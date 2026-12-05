@@ -1,0 +1,12 @@
+# Gitleaks reads this file from the repository's top when it scans the folder.
+# Keep the default rules; skip build output and installed packages, which git ignores
+# and which are too large to scan (target/ alone is over 100 GB).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Build output and installed packages, ignored by git"
+paths = [
+  '''(^|/)target/''',
+  '''(^|/)node_modules/''',
+]

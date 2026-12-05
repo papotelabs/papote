@@ -1,0 +1,10 @@
+{
+  "id": "slowpoke",
+  "name": "slowpoke",
+  "version": "0.0.1",
+  "api": 1,
+  "power": true,
+  "backend": { "kind": "native", "run": ["node", "main.mjs"] },
+  "permissions": { "programs": { "always": ["node"] } },
+  "contribute": { "owner.marks": [{ "handler": "marks", "priority": 1 }] }
+}

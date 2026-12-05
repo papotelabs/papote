@@ -1,0 +1,129 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <span class="crumb tb-long"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost tb-more" data-back>← <span class="tb-label">Back</span></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings: you are here" aria-current="page"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" data-go="settings-general"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button" data-go="settings-appearance"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" aria-current="true" data-go="prepared-conversations-settings"><i class="ico ico-wand" aria-hidden="true"></i> Prepared conversations</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4);max-inline-size:52rem">
+            <div class="page-head">
+              <nav class="wk-crumbs xs muted" aria-label="Back to the list"><button type="button" class="tool-link" data-go="prepared-conversations-settings">Prepared conversations</button> › Explain these lines</nav>
+              <div class="row wrap">
+                <h1>Explain these lines</h1>
+                <span class="ag-scope">in <span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><b>Dev</b></span>
+              </div>
+              <p class="xs muted">A preset of Dev: saving changes it here only; Marketing and Diet plan keep their own.</p>
+            </div>
+
+            <div class="pc-plugnote"><i class="ico ico-folder" aria-hidden="true" style="margin-block-start:0.15rem"></i><span><b>Lent by Files.</b> Your changes are kept over its default, through Files' updates; <b>Reset to Files' default</b> brings its own back. To hide it, use its switch in the list.</span></div>
+
+            <section class="card">
+              <div class="pc-form">
+                <label class="lbl" for="pc-name">Name<small>in menus and the conversation's title</small></label>
+                <input class="field" id="pc-name" value="Explain these lines">
+
+                <span class="lbl">Icon<small>in menus; buttons draw the wand</small></span>
+                <div class="pc-icons" role="group" aria-label="Icon">
+                  <button type="button" aria-pressed="true" aria-label="Wand"><i class="ico ico-wand" aria-hidden="true"></i></button>
+                  <button type="button" aria-pressed="false" aria-label="Search"><i class="ico ico-search" aria-hidden="true"></i></button>
+                  <button type="button" aria-pressed="false" aria-label="Book"><i class="ico ico-book" aria-hidden="true"></i></button>
+                  <button type="button" aria-pressed="false" aria-label="Branch"><i class="ico ico-branch" aria-hidden="true"></i></button>
+                  <button type="button" aria-pressed="false" aria-label="Play"><i class="ico ico-play" aria-hidden="true"></i></button>
+                  <button type="button" aria-pressed="false" aria-label="Bot"><i class="ico ico-bot" aria-hidden="true"></i></button>
+                  <button type="button" aria-pressed="false" aria-label="Pencil"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+                  <button type="button" aria-pressed="false" aria-label="Eye"><i class="ico ico-eye" aria-hidden="true"></i></button>
+                  <button type="button" aria-pressed="false" aria-label="Layout"><i class="ico ico-layout" aria-hidden="true"></i></button>
+                </div>
+
+                <label class="lbl" for="pc-place">Where it shows<small>one place, offered by a plugin</small></label>
+                <select class="field" id="pc-place">
+                  <option selected>Code selection · Files</option>
+                  <option>Open file · Files</option>
+                  <option>Folder · Files</option>
+                  <option>Wiki page · Wiki</option>
+                  <option>Changes · Git</option>
+                  <option>A run's log · Runner</option>
+                  <option>New conversation · Papote</option>
+                </select>
+
+                <span class="lbl">Starts with<small>empty: the agent's own</small></span>
+                <div class="pc-setup-grid">
+                  <label>Agent<select class="field"><option selected>Assistant</option><option>reviewer</option><option>runner.engineer</option><option>wiki.writer</option><option>git.engineer</option></select></label>
+                  <label>Provider<select class="field"><option>Not set</option><option selected>Anthropic</option><option>OpenAI</option><option>Ollama</option></select></label>
+                  <label>Model<select class="field"><option>Not set</option><option selected>Opus 4.6</option><option>Sonnet 4.6</option><option>Haiku 4.5</option><option>Balanced (tier)</option></select></label>
+                  <label>Effort<select class="field"><option>Not set</option><option>low</option><option>medium</option><option selected>high</option></select></label>
+                </div>
+
+                <span class="lbl">Prompt<small>filled in, never sent by itself</small></span>
+                <div class="stack" style="gap:var(--space-2)">
+                  <div class="pc-tpl">
+                    <textarea aria-label="Prompt template" rows="4">Explain lines {lines} of {path}: what they check, why, and what would happen without them.
+
+{selection}</textarea>
+                    <div class="ph-bar"><span>Insert:</span>
+                      <button type="button" class="ph" title="The file's path in the workspace">{path}</button>
+                      <button type="button" class="ph" title="The selected text, as a code block">{selection}</button>
+                      <button type="button" class="ph" title="The selected lines, as 9–13">{lines}</button>
+                      <button type="button" class="ph off" title="Not filled at a code selection: only on a wiki page">{page}</button>
+                      <button type="button" class="ph" title="The workspace's name">{workspace}</button>
+                      <span class="spacer"></span><span>{page} is empty here: choose the place Wiki page to use it</span>
+                    </div>
+                  </div>
+                  <div class="pc-facts" aria-label="What the chosen places provide"><span>The place chosen provides:</span><span><b>Files</b> (Code selection) gives <span class="mono">{path}</span>, <span class="mono">{lines}</span>, <span class="mono">{selection}</span></span><span>· Papote gives <span class="mono">{workspace}</span></span></div>
+                  <div class="pc-preview"><span class="k">Preview, with restart.rs lines 9–13 selected</span>Explain lines <span class="pc-filled">9–13</span> of <span class="pc-filled">crates/papote-server/src/runner/restart.rs</span>: what they check, why, and what would happen without them. <span class="pc-filled">[5 lines of Rust]</span></div>
+                </div>
+              </div>
+
+              <div class="pc-foot">
+                <button type="button" class="btn primary" data-go="prepared-conversations-settings">Save</button>
+                <button type="button" class="btn ghost" data-back>Cancel</button>
+                <button type="button" class="btn sm ghost" data-go="prepared-conversations-result"><i class="ico ico-wand" aria-hidden="true"></i> Try it on restart.rs</button>
+                <span class="spacer"></span>
+                <button type="button" class="tool-link xs">Reset to Files' default</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><i class="ico ico-gear" aria-hidden="true"></i></span>Settings</button>
+    <button type="button" class="tab-convo" data-show="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+</div>

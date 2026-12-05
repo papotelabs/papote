@@ -1,0 +1,78 @@
+{
+  "width": 1040,
+  "root": { "tag": "ui-splitter", "props": { "label": "Resize the file tree", "value": 30 }, "children": [
+    { "tag": "ui-stack", "props": { "gap": 1 }, "children": [
+      { "tag": "ui-tabs", "props": { "label": "Explorer and search" }, "children": [
+        { "tag": "ui-tab", "props": { "label": "Explorer", "icon": "folder", "current": true } },
+        { "tag": "ui-tab", "props": { "label": "Search", "icon": "search" } }
+      ] },
+      { "tag": "ui-stack", "props": { "gap": 1, "padInline": 2, "padBlock": 1 }, "children": [
+        { "tag": "ui-row", "props": { "gap": 1 }, "children": [
+          { "tag": "ui-icon-button", "props": { "icon": "plus", "label": "New file…", "size": "small" } },
+          { "tag": "ui-icon-button", "props": { "icon": "folder", "label": "New folder…", "size": "small" } }
+        ] }
+      ] },
+      { "tag": "ui-stack", "props": { "gap": 0, "padInline": 2 }, "children": [
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["▸ 📁 .papote"] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["▸ 📁 node_modules"] },
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["▾ 📁 plugins"] },
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["    ▾ 📁 files"] },
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["        ▸ 📁 backend"] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["        ▸ 📁 dist"] },
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["        ▾ 📁 views"] },
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["            📄 explorer.ts"] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "high" }, "children": ["            📄 filePane.ts  ●"] },
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["            📄 quickOpen.ts"] },
+        { "tag": "ui-text", "props": { "size": "small", "tone": "primary", "emphasis": "high" }, "children": ["            📄 tab.ts"] },
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["        📄 plugin.json"] },
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["        📄 README.md"] },
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["▸ 📁 shell"] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["▸ 📁 target"] },
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["📄 Cargo.toml"] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["📄 pnpm-lock.yaml"] }
+      ] },
+      { "tag": "ui-panel", "props": { "label": "Row menu (right-click)" }, "children": [
+        { "tag": "ui-stack", "props": { "gap": 1, "pad": 2 }, "children": [
+          { "tag": "ui-text", "props": { "size": "small" }, "children": ["Open"] },
+          { "tag": "ui-divider" },
+          { "tag": "ui-text", "props": { "size": "small" }, "children": ["New file…"] },
+          { "tag": "ui-text", "props": { "size": "small" }, "children": ["New folder…"] },
+          { "tag": "ui-divider" },
+          { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+            { "tag": "ui-text", "props": { "size": "small" }, "children": ["Rename or move…"] },
+            { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["F2"] }
+          ] }
+        ] }
+      ] }
+    ] },
+    { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+      { "tag": "ui-tabs", "props": { "label": "Open files" }, "children": [
+        { "tag": "ui-tab", "props": { "label": "tab.ts", "icon": "file-text", "current": true, "closable": true } },
+        { "tag": "ui-tab", "props": { "label": "filePane.ts", "icon": "file-text", "dot": true, "closable": true } },
+        { "tag": "ui-tab", "props": { "label": "README.md", "icon": "file-text", "closable": true } },
+        { "tag": "ui-tab", "props": { "label": "plugin.json", "icon": "file-text", "closable": true } }
+      ] },
+      { "tag": "ui-row", "props": { "gap": 2, "padInline": 3, "padBlock": 2, "justify": "between" }, "children": [
+        { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+          { "tag": "ui-text", "children": ["plugins/files/views/tab.ts"] },
+          { "tag": "ui-badge", "props": { "tone": "warning" }, "children": ["Unsaved"] }
+        ] },
+        { "tag": "ui-row", "props": { "gap": 1 }, "children": [
+          { "tag": "ui-button", "props": { "size": "small", "icon": "save" }, "children": ["Save"] },
+          { "tag": "ui-icon-button", "props": { "icon": "wand-sparkles", "label": "Explain this file", "size": "small" } }
+        ] }
+      ] },
+      { "tag": "ui-divider" },
+      { "tag": "ui-markdown", "props": { "text": "```ts\n125  // --- The left side: Explorer or Search ---------------------------\n126  \n127  type Side = \"explorer\" | \"search\";\n128  let side: Side = \"explorer\";\n129  const explorerTab = el(\"ui-tab\", { key: \"explorer\", label: s.t(\"explorer\"), icon: \"folder\", current: true });\n130  const searchTab = el(\"ui-tab\", { key: \"search\", label: s.t(\"search\"), icon: \"search\", current: false });\n131  const sideTabs = el(\"ui-tabs\", { label: s.t(\"sideLabel\") }, [explorerTab, searchTab]);\n132  const sideBox = el(\"ui-stack\", { gap: 1 }, [explorer.mount()]);\n133  \n134  /** Shows one side in place of the other. */\n135  function showSide(next: Side): void {\n136    if (next === side) return;\n137    side = next;\n138    // …\n139  }\n```" } },
+      { "tag": "ui-panel", "props": { "label": "Selection menu" }, "children": [
+        { "tag": "ui-stack", "props": { "gap": 1, "pad": 2 }, "children": [
+          { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Lines 135-139 selected → right-click or the wand:"] },
+          { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+            { "tag": "ui-button", "props": { "size": "small", "emphasis": "low", "icon": "message-square" }, "children": ["Explain these lines"] },
+            { "tag": "ui-button", "props": { "size": "small", "emphasis": "low", "icon": "flask-conical" }, "children": ["Write tests for this"] }
+          ] }
+        ] }
+      ] }
+    ] }
+  ] }
+}

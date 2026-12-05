@@ -1,0 +1,88 @@
+// What the file pane does on each event of its `ui-code-editor` (filePane.ts). An editor a redraw
+// removed may still send events: each one that acts on the pane's state first checks that its node
+// is the editor the pane holds (`host.live`).
+
+import { command, toast, type ElementNode, type EventHandlers } from "@papote/plugin/view";
+import type { AutoSave } from "./autoSave.ts";
+import { nameOf } from "./address.ts";
+import type { DiskSync } from "./diskSync.ts";
+import type { EditorExtensions } from "./editorExtensions.ts";
+import type { PaneHooks } from "./filePane.ts";
+import type { Strings } from "./strings.ts";
+import type { Restorer } from "./viewState.ts";
+
+/** What the editor's events need from the pane. */
+export interface EditorHost {
+  readonly hooks: PaneHooks;
+  readonly sync: DiskSync;
+  readonly extensions: EditorExtensions;
+  readonly restorer: Restorer;
+  readonly autoSave: AutoSave;
+  strings(): Strings;
+  /** Whether `node` is the editor the pane holds now. */
+  live(node: ElementNode<"ui-code-editor">): boolean;
+  /** The file shown. */
+  current(): string | null;
+  /** Runs the save of `path` in `node`. */
+  save(node: ElementNode<"ui-code-editor">, path: string): void;
+  setDirty(path: string, dirty: boolean): void;
+  /** The save running is an auto save. */
+  saveAuto(): boolean;
+  /** The file whose save runs. */
+  saveRunning(): string | null;
+  /** Tells those waiting on a save how it went. */
+  saveDone(ok: boolean): void;
+  /** `path` opened `locked` (read-only); `encoding` names the one that is not UTF-8. */
+  lock(path: string, locked: boolean, encoding?: string): void;
+  /** The editor refused `path`: it is binary or too large; the pane says so. */
+  refuse(path: string, kind: "binary" | "too-large"): void;
+}
+
+/** The handlers of the editor node `self()` showing `path`. */
+export function editorEvents(host: EditorHost, path: string, self: () => ElementNode<"ui-code-editor">): EventHandlers<"ui-code-editor"> {
+  const live = () => host.live(self());
+  return {
+    save: () => host.save(self(), path),
+    navigate: ({ path: to, line }) => host.hooks.navigate(to, line),
+    references: (found) => host.hooks.references(found),
+    ready: ({ encoding, lines, mode, version }) => {
+      if (live()) host.sync.ready(path, version);
+      host.restorer.ready(path, lines, host.hooks.views.get(path), (step) => {
+        if (live()) command(self(), step.name, step.args);
+      });
+      const notUtf8 = encoding !== "utf-8";
+      host.lock(path, notUtf8 || mode === "window", notUtf8 ? encoding : undefined);
+    },
+    scroll: ({ first, top }) => host.hooks.views.scrolled(path, first, top),
+    selection: ({ anchor, head }) => host.hooks.views.selected(path, anchor, head),
+    dirty: ({ dirty }) => host.setDirty(path, dirty),
+    change: () => {
+      if (live()) host.autoSave.changed(path);
+    },
+    saved: ({ version }) => {
+      host.setDirty(path, false);
+      if (live()) host.sync.saved(path, version);
+      if (!host.saveAuto()) toast(host.strings().t("saved", { name: nameOf(path) }), { id: "files-saved", timeoutMs: 2000 });
+      if (host.current() === path) host.saveDone(true);
+    },
+    conflict: ({ theirs }) => {
+      if (!live()) return;
+      host.sync.conflict(path, theirs);
+      host.saveDone(false);
+    },
+    merged: (e) => {
+      if (live()) host.sync.merged(path, e);
+    },
+    resolved: (e) => {
+      if (live()) host.sync.resolved(path, e);
+    },
+    proposal: (e) => host.sync.proposal(e),
+    error: ({ code, message }) => {
+      if (host.current() !== path) return;
+      if (code === "binary" || code === "too-large") return host.refuse(path, code);
+      if (host.saveRunning() !== path) return host.extensions.problem(path, nameOf(path), code, message);
+      host.saveDone(false);
+      toast(host.strings().t("saveFailed", { name: nameOf(path), reason: message }), { id: "files-save-failed", tone: "danger" });
+    },
+  };
+}

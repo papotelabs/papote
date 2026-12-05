@@ -1,0 +1,217 @@
+// Settings › Experimental (the flags Remote marketplace and Updates): the wire (the flags object,
+// `experimental.changed`, the `-32008` refusal), the flags' store (read, set, a refused set kept on
+// its row, an older answer never over a newer one, the handlers told only of a change), the gates of
+// the stores they hide (nothing asked while off, `-32008` read as off rather than an error) and the
+// category's place in the list.
+
+import type { ExperimentalFlags } from "@bindings/ExperimentalFlags";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RpcFailure, codes, parseIncoming } from "../src/api/rpc";
+
+const fake = vi.hoisted(() => {
+  const calls: { method: string; params: unknown }[] = [];
+  const handlers = new Map<string, (params: unknown) => Promise<unknown>>();
+  const changed = new Set<(flags: unknown) => void>();
+  const ready = new Set<() => void>();
+  return {
+    calls,
+    handlers,
+    changed,
+    ready,
+    connection: {
+      request: (method: string, params: unknown) => {
+        calls.push({ method, params });
+        const h = handlers.get(method);
+        return h ? h(params) : Promise.reject(new Error(`no answer for ${method}`));
+      },
+      onExperimentalChanged: (h: (flags: unknown) => void) => { changed.add(h); return () => changed.delete(h); },
+      onReady: (h: () => void) => { ready.add(h); return () => ready.delete(h); },
+      onPluginSourcesChanged: () => () => {},
+      onPluginInstalledChanged: () => () => {},
+      onPluginUpdatesChanged: () => () => {},
+    },
+  };
+});
+
+vi.mock("../src/state/client", () => ({
+  connection: fake.connection,
+  messageOf: (e: unknown) => (e instanceof Error ? e.message : String(e)),
+}));
+
+const { EXPERIMENTAL_FLAGS, experimentalFlagsOf, featureDisabledOf } = await import("../src/api/experimentalWire");
+const xp = await import("../src/state/experimental");
+const { experimental, takeFlags, loadFlags, setFlag, noteDisabled, onFlagsChanged, changedFlags, pluginUpdatesAllowed, startExperimental } = xp;
+const { loadSources, sourcesState } = await import("../src/state/pluginSources");
+const { loadRemote, remoteState } = await import("../src/state/remotePlugins");
+const { loadUpdates, pluginUpdates } = await import("../src/state/pluginUpdates");
+const { aroundLink, xp: words } = await import("../src/state/experimentalStrings");
+const { SETTINGS_CATEGORY_IDS, findCategory } = await import("../src/state/settingsCategories");
+
+const ON: ExperimentalFlags = { remoteMarketplace: true, updates: true };
+const OFF: ExperimentalFlags = { remoteMarketplace: false, updates: false };
+const disabled = (flag: string) => new RpcFailure({ code: codes.featureDisabled, message: "off", data: { flag } });
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+beforeEach(() => {
+  fake.calls.length = 0;
+  fake.handlers.clear();
+  takeFlags(OFF);
+});
+
+describe("the wire", () => {
+  it("reads the flags object only when each flag is a boolean", () => {
+    expect(experimentalFlagsOf({ remoteMarketplace: true, updates: false })).toEqual({ remoteMarketplace: true, updates: false });
+    expect(experimentalFlagsOf({ remoteMarketplace: true, updates: false, extra: 1 })).toEqual({ remoteMarketplace: true, updates: false });
+    expect(experimentalFlagsOf({ remoteMarketplace: "yes", updates: false })).toBeNull();
+    expect(experimentalFlagsOf({ remoteMarketplace: true })).toBeNull();
+    expect(experimentalFlagsOf(null)).toBeNull();
+  });
+
+  it("parses experimental.changed, and drops a malformed one", () => {
+    const text = (params: unknown) => JSON.stringify({ jsonrpc: "2.0", method: "experimental.changed", params });
+    expect(parseIncoming(text(ON))).toEqual({ kind: "experimental-changed", flags: ON });
+    expect(parseIncoming(text({ remoteMarketplace: 1, updates: true }))).toBeNull();
+  });
+
+  it("names the flag of a -32008 refusal, and nothing for any other error", () => {
+    expect(codes.featureDisabled).toBe(-32008);
+    expect(featureDisabledOf(disabled("remoteMarketplace"))).toBe("remoteMarketplace");
+    expect(featureDisabledOf(disabled("updates"))).toBe("updates");
+    expect(featureDisabledOf(disabled("teleport"))).toBeNull();
+    expect(featureDisabledOf(new RpcFailure({ code: codes.conflict, message: "x", data: { flag: "updates" } }))).toBeNull();
+    expect(featureDisabledOf(new Error("x"))).toBeNull();
+    expect(EXPERIMENTAL_FLAGS).toEqual(["remoteMarketplace", "updates", "experimentalPlugins"]);
+  });
+});
+
+describe("the flags' store", () => {
+  it("knows which flags changed, and that plugin updates need both", () => {
+    expect(changedFlags(OFF, ON)).toEqual(["remoteMarketplace", "updates"]);
+    expect(changedFlags(ON, { remoteMarketplace: true, updates: false })).toEqual(["updates"]);
+    expect(changedFlags(ON, ON)).toEqual([]);
+    expect(pluginUpdatesAllowed(ON)).toBe(true);
+    expect(pluginUpdatesAllowed({ remoteMarketplace: true, updates: false })).toBe(false);
+    expect(pluginUpdatesAllowed({ remoteMarketplace: false, updates: true })).toBe(false);
+  });
+
+  it("tells its handlers of a change only, with which flags changed", () => {
+    const seen: string[][] = [];
+    const stop = onFlagsChanged((_, changed) => seen.push([...changed]));
+    takeFlags(OFF);
+    takeFlags({ remoteMarketplace: true, updates: false });
+    takeFlags({ remoteMarketplace: true, updates: false });
+    stop();
+    takeFlags(ON);
+    expect(seen).toEqual([["remoteMarketplace"]]);
+  });
+
+  it("reads the flags at start, on experimental.changed and after a reconnect", async () => {
+    fake.handlers.set("experimental.get", () => Promise.resolve(ON));
+    startExperimental();
+    for (const h of fake.ready) h();
+    await flush();
+    expect(fake.calls.map((c) => c.method)).toEqual(["experimental.get"]);
+    expect(experimental.flags).toEqual(ON);
+    expect(experimental.load.status).toBe("ready");
+    for (const h of fake.changed) h({ remoteMarketplace: false, updates: true });
+    expect(experimental.flags).toEqual({ remoteMarketplace: false, updates: true });
+  });
+
+  it("never lets an older read replace a newer one", async () => {
+    let first: (v: unknown) => void = () => {};
+    fake.handlers.set("experimental.get", () => new Promise((r) => { first = r; }));
+    const older = loadFlags();
+    fake.handlers.set("experimental.get", () => Promise.resolve(ON));
+    await loadFlags();
+    first(OFF);
+    await older;
+    expect(experimental.flags).toEqual(ON);
+  });
+
+  it("sets a flag and keeps what the server answers", async () => {
+    fake.handlers.set("experimental.set", () => Promise.resolve({ remoteMarketplace: true, updates: false }));
+    await setFlag("remoteMarketplace", true);
+    expect(fake.calls).toEqual([{ method: "experimental.set", params: { flag: "remoteMarketplace", enabled: true } }]);
+    expect(experimental.flags.remoteMarketplace).toBe(true);
+    expect(experimental.errors.remoteMarketplace).toBeUndefined();
+    expect(experimental.saving.remoteMarketplace).toBe(false);
+  });
+
+  it("leaves the flag as it was when the set is refused, its words on its row", async () => {
+    fake.handlers.set("experimental.set", () => Promise.reject(new Error("disk full")));
+    await setFlag("updates", true);
+    expect(experimental.flags.updates).toBe(false);
+    expect(experimental.errors.updates).toBe("disk full");
+    expect(words("set.failedOn", { name: "Updates", message: "disk full" })).toBe("Updates could not be turned on: disk full");
+  });
+
+  it("takes a -32008 refusal as its flag off", () => {
+    takeFlags(ON);
+    expect(noteDisabled(new Error("other"))).toBe(false);
+    expect(noteDisabled(disabled("remoteMarketplace"))).toBe(true);
+    expect(experimental.flags).toEqual({ remoteMarketplace: false, updates: true });
+  });
+});
+
+describe("the gated stores", () => {
+  it("asks only for the sources and the listing while Remote marketplace is off, and keeps the sources on this computer", async () => {
+    takeFlags({ remoteMarketplace: false, updates: true });
+    fake.handlers.set("plugin.sources", () => Promise.resolve({
+      sources: [{ id: "l1", kind: "local-folder" }, { id: "r1", kind: "offline-export" }, { id: "n1", kind: "company-copy" }],
+      updates: { policy: "notify" },
+    }));
+    fake.handlers.set("plugin.remoteList", () => Promise.resolve({ plugins: [{ id: "p1", source: "r1" }] }));
+    await Promise.all([loadSources(), loadRemote(), loadUpdates()]);
+    expect(fake.calls.map((c) => c.method)).toEqual(["plugin.sources", "plugin.remoteList"]);
+    expect(sourcesState.load.status).toBe("ready");
+    expect(sourcesState.sources.map((s) => s.id)).toEqual(["l1", "r1"]);
+    expect(sourcesState.updates).toBeNull();
+    expect(remoteState.plugins.map((p) => p.id)).toEqual(["p1"]);
+    expect(pluginUpdates.offers).toEqual([]);
+    expect(pluginUpdates.load.status).toBe("ready");
+  });
+
+  it("asks for plugin updates only when Updates is on too", async () => {
+    takeFlags({ remoteMarketplace: true, updates: false });
+    await loadUpdates();
+    expect(fake.calls).toEqual([]);
+    takeFlags(ON);
+    fake.handlers.set("plugin.updates", () => Promise.resolve({ offers: [], withdrawn: [], checkedAt: null }));
+    await loadUpdates();
+    expect(fake.calls.map((c) => c.method)).toEqual(["plugin.updates"]);
+  });
+
+  it("reads a -32008 as off: the list is empty, not failed", async () => {
+    takeFlags(ON);
+    fake.handlers.set("plugin.sources", () => Promise.reject(disabled("remoteMarketplace")));
+    fake.handlers.set("plugin.remoteList", () => Promise.reject(disabled("remoteMarketplace")));
+    await loadSources();
+    await loadRemote();
+    expect(sourcesState.load.status).toBe("ready");
+    expect(remoteState.load.status).toBe("ready");
+    expect(experimental.flags.remoteMarketplace).toBe(false);
+  });
+});
+
+describe("the page's place and words", () => {
+  it("is the last category, reached at /settings/experimental", () => {
+    expect(SETTINGS_CATEGORY_IDS.at(-1)).toBe("experimental");
+    expect(findCategory(SETTINGS_CATEGORY_IDS.map((id) => ({ id })), "experimental")).toEqual({ id: "experimental" });
+  });
+
+  it("splits a note around its link", () => {
+    expect(aroundLink(words("off.remote"))).toEqual({ before: "Remote sources are an experimental feature. Turn them on in ", after: "." });
+    expect(aroundLink("no link")).toEqual({ before: "no link", after: undefined });
+    expect(words("off.updatesVersion", { version: words("off.version", { version: "0.2.0", channel: "stable" }) })).toBe(
+      "Papote 0.2.0 · stable channel. Updates are an experimental feature. Turn them on in {link}.",
+    );
+  });
+});
+
+describe("Advanced's summary with plugin updates off", () => {
+  it("names the sources alone", async () => {
+    const { advancedHint } = await import("../src/state/sourceRows");
+    expect(advancedHint([], null, 1, false)).toBe("sources (1 saved)");
+    expect(advancedHint(null, null, 1, false)).toBe("sources, update policy, checks");
+  });
+});

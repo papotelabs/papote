@@ -1,0 +1,103 @@
+import { createEffect, createMemo, createRoot, on } from "solid-js";
+import { render } from "solid-js/web";
+import { bootTransport } from "./api/boot";
+import { failureReason } from "./state/boot";
+import { createBoot } from "./state/bootController";
+import { startClient } from "./state/client";
+import { startDevLoop } from "./state/devLoopStart";
+import { startExperimental, updatesOn } from "./state/experimental";
+import { startNotifications } from "./state/notifications";
+import { startPanelMotion } from "./state/motion";
+import { startTheme } from "./state/theme";
+import { updates } from "./state/updateClient";
+import { startUpdateToasts } from "./state/updateToast";
+import { newsReady, pluginNews, securityText, withdrawnText } from "./state/pluginUpdateNews";
+import { startPluginUpdates } from "./state/pluginUpdates";
+import { App } from "./ui/App";
+import { BootPanel } from "./ui/boot/BootPanel";
+import { setNativeMenus, startContextMenus } from "./ui/lib/contextMenuListener";
+import { createNativeMenus } from "./ui/lib/nativeMenu";
+import { isTauri } from "./state/external";
+import { tauriBridge } from "./state/tauriBridge";
+// base.css, theme.css and boot.css are linked by index.html, for the boot screen's first paint.
+// Tailwind, then the keys pass's two stylesheets (Keyboard shortcuts and the palette, not migrated
+// yet): unlayered, so they still win over a utility.
+import "./styles/tailwind.css";
+import "./styles/keys-kept.css";
+import "./styles/keys.css";
+
+const root = document.getElementById("root");
+if (!root) throw new Error("index.html has no #root");
+// The WebView's own right-click menu never shows, from the boot screen on (ui/lib/contextMenu.ts).
+startContextMenus();
+// In the desktop app, the WebView's spelling suggestions join the menu of a field (ui/lib/nativeMenu.ts).
+async function installNativeMenus(): Promise<void> {
+  const nativeMenus = createNativeMenus({ bridge: tauriBridge });
+  await nativeMenus.start();
+  setNativeMenus(nativeMenus);
+}
+if (isTauri()) void installNativeMenus();
+// The saved theme (theme-boot.js drew it already), and the OS's for System, live.
+startTheme();
+// Whether panels animate as they collapse and open (Settings › Appearance).
+startPanelMotion();
+
+/** The shell proper: connects to the server (asking the app for its port and token) and draws. */
+function startShell(host: HTMLElement) {
+  // The bell, toasts, sounds and desktop notifications: listening before the connection opens.
+  startNotifications();
+  startClient();
+  // Settings › Experimental's flags, before the stores they gate.
+  startExperimental();
+  // Papote's own updates: the app's status and events, inside the desktop app only, and only while
+  // Updates is on (Settings › Experimental): no `update_*` command is sent while it is off.
+  createRoot(() => {
+    createEffect(on(updatesOn, (enabled) => { if (enabled) void updates.refresh(); }));
+  });
+  // The installed plugins' updates, from boot: the Marketplace's strip and the Settings list's count.
+  startPluginUpdates();
+  // Their news as a toast, once per version per run (the gear keeps its dot); the plugins' too.
+  const news = createRoot(() => createMemo(pluginNews));
+  startUpdateToasts({
+    digest: () => news().digest,
+    security: () => news().security,
+    securityText,
+    withdrawn: () => news().withdrawn,
+    withdrawnText,
+    ready: newsReady,
+  });
+  // The dev loop (debug builds started by Papote's dev script): whether Rebuild and restart works,
+  // and the failed rebuild's toast, once per launch. Nothing is asked in a browser.
+  startDevLoop();
+  render(() => <App />, host);
+}
+
+// The boot screen (index.html's #boot) stays until Papote is ready: the app's port and token are
+// asked for only then. Where nothing reports a start-up, the shell starts at once.
+const screen = document.getElementById("boot");
+const live = document.getElementById("boot-live");
+const transport = bootTransport();
+if (!transport || !screen || !live) {
+  screen?.remove();
+  startShell(root);
+} else {
+  live.textContent = "";
+  createRoot((dispose) => {
+    let disposePanel = () => {};
+    const handOver = () => {
+      // After this tick: the controller may call it while it is still being made.
+      queueMicrotask(() => {
+        disposePanel();
+        dispose();
+        screen.remove();
+        startShell(root);
+      });
+    };
+    const boot = createBoot(transport, handOver);
+    // The screen's name says what it shows.
+    createEffect(() => {
+      screen.setAttribute("aria-label", failureReason(boot.status()) ? "Papote couldn't start" : "Papote is starting");
+    });
+    disposePanel = render(() => <BootPanel boot={boot} />, live);
+  });
+}

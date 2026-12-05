@@ -1,0 +1,217 @@
+// The parts of a source's install view (mockup marketplace-install-source): the header, drawn from
+// the listing while the package downloads and from its own plugin.json once read; the download
+// under way; the refusal; and the Details column the source owns (version, source and its rank,
+// signature, updates, the other sources that offer it).
+
+import type { InstallRefusalData } from "@bindings/InstallRefusalData";
+import type { PlanSource } from "@bindings/PlanSource";
+import type { PluginMark } from "@bindings/PluginMark";
+import { For, Show, type JSX } from "solid-js";
+import { PAPOTE_BADGE, sourceName } from "../../state/marketRemote";
+import { sourcesState } from "../../state/pluginSources";
+import { remoteOf } from "../../state/remotePlugins";
+import { isSourceProblem } from "../../state/sourceInstall";
+import { elidedFingerprint, ordinal, sourceRefusalWords, sx, sxAround, type RefusalWords } from "../../state/sourceInstallStrings";
+import { Glyph } from "../lib";
+import { NMETA } from "../look";
+import { BADGE_NON } from "./look";
+import { IF_ERR, IF_ERR_ICON, IF_FROM, IS_DL, IS_FP } from "./installLook";
+import { InstallFromLink } from "./InstallFromLink";
+import { BADGE_ACCENT, BADGE_CUSTOM } from "./marketLook";
+import { PluginLogo } from "./PluginLogo";
+import { SourceBadge } from "./SourceBadge";
+import { MP_ACT, MP_BY, MP_CATNOTE, MP_DD, MP_DD_MONO, MP_DL, MP_DL_ROW, MP_DT, MP_FACTS, MP_HERO, MP_ID, MP_NAME, MP_SEC, MP_SEP, MP_SHORT, MP_SIDE } from "./storeLook";
+
+const nameOf = (id: string) => sourceName(id, sourcesState.sources);
+
+/** What the header shows: the listing's words while downloading, the package's once read. */
+export interface HeroFacts {
+  plugin: string;
+  name: string;
+  publisher: string | null;
+  category: string | null;
+  version: string | null;
+  license: string | null;
+  api: number | null;
+  published: number | null;
+  description: string | null;
+  logo: string | null;
+  /** The manifest's `icon` once the package is read; none from a listing. */
+  icon?: string;
+  /** The manifest's `mark` once the package is read; none from a listing. */
+  mark?: PluginMark;
+}
+
+export function SourceHero(props: {
+  facts: HeroFacts;
+  source: string;
+  /** The button and the state line. */
+  children: JSX.Element;
+  /** The package is here and checked. */
+  checked: boolean;
+  /** It replaces a version installed from a file (row 202 D4): installing switches it. */
+  switching: boolean;
+}) {
+  const published = () => {
+    const at = props.facts.published;
+    return at === null ? null : new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" });
+  };
+  const fromLine = () => sxAround("from.line", "source");
+  return (
+    <header class={MP_HERO} aria-labelledby="mp-name" data-part="hero" data-checked={props.checked ? "true" : "false"}>
+      <PluginLogo plugin={props.facts.plugin} name={props.facts.name} logo={null} src={props.facts.logo} icon={props.facts.icon} mark={props.facts.mark} size="lg" />
+      <div class={MP_ID}>
+        <h1 id="mp-name" class={MP_NAME}>{props.facts.name}</h1>
+        <span class={MP_BY}>
+          <Show when={props.facts.publisher}>{(p) => <>by {p()} </>}</Show>
+          <SourceBadge source={props.source} />
+        </span>
+        <div class={MP_FACTS}>
+          <Show when={props.facts.category}>{(c) => <span class={BADGE_NON}>{c()}</span>}</Show>
+          <Show when={props.facts.version}>{(v) => <span>v{v()}</span>}</Show>
+          <Show when={props.facts.license}>{(l) => <><span class={MP_SEP} aria-hidden="true">·</span><span>{l()}</span></>}</Show>
+          <Show when={props.facts.api}>{(a) => <><span class={MP_SEP} aria-hidden="true">·</span><span>plugin API {a()}</span></>}</Show>
+          <Show when={published()}>{(d) => <><span class={MP_SEP} aria-hidden="true">·</span><span>{sx("facts.published", { date: d() })}</span></>}</Show>
+        </div>
+      </div>
+      <div class={MP_ACT}>{props.children}</div>
+      <Show when={props.facts.description}>{(d) => <p class={MP_SHORT}>{d()}</p>}</Show>
+      <p class={IF_FROM} data-part="from">
+        <span><Glyph name="package" /> {fromLine()[0]}<b>{nameOf(props.source)}</b>{fromLine()[1]}</span>
+        <Show when={props.checked}><span>{sx("from.checked")}</span></Show>
+        <Show when={props.switching}><span data-part="switch">{sx("from.switch", { source: nameOf(props.source) })}</span></Show>
+      </p>
+    </header>
+  );
+}
+
+/** The download under way: no progress is sent, so a line and what comes once it is here. */
+export function Downloading(props: { name: string; version: string | null; source: string }) {
+  const line = () =>
+    props.version !== null
+      ? sx("dl.line", { name: props.name, version: props.version, source: nameOf(props.source) })
+      : sx("dl.lineAny", { name: props.name, source: nameOf(props.source) });
+  return (
+    <output class={IS_DL} data-part="downloading">
+      <span><b>{line()}</b> {sx("dl.checked")}</span>
+      <span class="text-xs text-muted">{sx("dl.note")}</span>
+    </output>
+  );
+}
+
+/** What refused a source's download, as the view and an add-plugin card say it. */
+export interface Refused {
+  name: string;
+  source: string;
+  refusal: InstallRefusalData | null;
+  unknownSource: boolean;
+  message: string;
+}
+
+/** A refusal in words: a heading, and the server's detail when there is one. */
+export function refusedWords(r: Refused): RefusalWords {
+  if (r.unknownSource) return { title: sx("err.unknownSource", { source: r.source }), detail: null };
+  if (r.refusal === null) return { title: sx("err.failed", { name: r.name, message: r.message }), detail: null };
+  // Since when the source has been unreachable, as its row says, as a time of day.
+  const at = sourcesState.sources.find((s) => s.id === r.source)?.since ?? null;
+  const since = at === null ? null : new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" });
+  return sourceRefusalWords(r.refusal, r.name, nameOf, since);
+}
+
+/** Why nothing was downloaded or installed, in the place of the view, with what can be done. */
+export function SourceRefused(props: Refused & {
+  /** Back to Marketplace, and Try again: drawn by the page. */
+  children: JSX.Element;
+}) {
+  const words = () => refusedWords(props);
+  return (
+    <section class={IF_ERR} role="alert" aria-labelledby="is-err-h" data-refusal={props.unknownSource ? "unknown-source" : (props.refusal?.reason ?? "error")}>
+      <Glyph name="triangle-alert" class={IF_ERR_ICON} />
+      <h2 id="is-err-h">{words().title}</h2>
+      <p class="text-sm">
+        {sx("err.nothing")}
+        <Show when={isSourceProblem(props.refusal)}> {sx("err.sourceProblem")}</Show>
+      </p>
+      <Show when={words().detail}>{(d) => <p class="text-xs text-muted [overflow-wrap:anywhere]" data-part="detail">{d()}</p>}</Show>
+      {props.children}
+    </section>
+  );
+}
+
+/** The Details column: what the source says of the package, and who vouches for it. */
+export function SourceDetails(props: {
+  source: PlanSource;
+  plugin: string;
+  name: string;
+  version: string;
+  replaces: string | null;
+  api: number;
+  license: string | null;
+  workspace: string;
+}) {
+  const rank = () => {
+    const i = sourcesState.sources.filter((s) => !s.derived).findIndex((s) => s.id === props.source.id);
+    return i < 0 ? null : ordinal(i + 1);
+  };
+  /** The other sources' offers of this plugin: the one listed first, then the others. */
+  const others = () => {
+    const r = remoteOf(props.plugin);
+    if (r === null) return [];
+    return [{ source: r.source, version: r.version }, ...r.offers].filter((o) => o.source !== props.source.id);
+  };
+  return (
+    <aside class={MP_SIDE} aria-label="Details">
+      <section class={MP_SEC} aria-labelledby="is-det-h" data-part="details">
+        <h2 id="is-det-h">Details</h2>
+        <dl class={MP_DL}>
+          <div class={MP_DL_ROW}>
+            <dt class={MP_DT}>Version</dt>
+            <dd class={MP_DD}>
+              <b>{props.version}</b>
+              <Show when={props.replaces}>{(r) => <span class={NMETA}> · replaces {r()}</span>}</Show>
+              <span class={NMETA}> · plugin API {props.api}</span>
+            </dd>
+          </div>
+          <div class={MP_DL_ROW} data-part="source">
+            <dt class={MP_DT}>{sx("det.source")}</dt>
+            <dd class={MP_DD}>
+              {props.source.name}
+              <Show when={rank()}>{(n) => <span class={NMETA}> · {sx("det.rank", { rank: n() })}</span>}</Show>
+            </dd>
+          </div>
+          <div class={MP_DL_ROW} data-part="signature">
+            <dt class={MP_DT}>{sx("det.signature")}</dt>
+            <dd class={MP_DD}>
+              <span class={IS_FP} title={props.source.keyFingerprint}>{sx("det.key", { source: props.source.name, fingerprint: elidedFingerprint(props.source.keyFingerprint) })}</span>
+              <Show when={props.source.badge} fallback={<span class={NMETA}>{sx("det.noBadge")}</span>}>
+                {(b) => <span class={NMETA}>{sx("det.grants")} <span class={b() === PAPOTE_BADGE ? BADGE_ACCENT : BADGE_CUSTOM}>{b()}</span></span>}
+              </Show>
+            </dd>
+          </div>
+          <div class={MP_DL_ROW} data-part="updates">
+            <dt class={MP_DT}>{sx("det.updates")}</dt>
+            <dd class={MP_DD}><span class="text-xs">{sx("det.updatesFrom", { source: props.source.name })}</span></dd>
+          </div>
+          <Show when={others().length > 0}>
+            <div class={MP_DL_ROW} data-part="also-in">
+              <dt class={MP_DT}>{sx("det.alsoIn")}</dt>
+              <dd class={MP_DD}>
+                <For each={others()}>
+                  {(o) => (
+                    <span class="block text-xs">
+                      {nameOf(o.source)} {o.version}{" "}
+                      <InstallFromLink source={o.source} plugin={props.plugin} name={props.name} workspace={props.workspace} />
+                    </span>
+                  )}
+                </For>
+              </dd>
+            </div>
+          </Show>
+          <Show when={props.license}>{(l) => <div class={MP_DL_ROW}><dt class={MP_DT}>License</dt><dd class={MP_DD}>{l()}</dd></div>}</Show>
+          <div class={MP_DL_ROW}><dt class={MP_DT}>Id</dt><dd class={MP_DD_MONO}>{props.plugin}</dd></div>
+        </dl>
+        <p class={MP_CATNOTE}>{sx("det.legend")}</p>
+      </section>
+    </aside>
+  );
+}

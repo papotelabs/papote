@@ -1,0 +1,106 @@
+// How the window is laid out, beside what the address holds: the conversations panel collapsed
+// to the pane bar, widened or dragged to a width, and on a phone which of the page or the conversations is on screen.
+// Not in the URL: the wiki lists `pane`/`rpane` for toolbar panes (router.ts), not the panel's width.
+// The panel's collapsed, wide and width are kept per machine in localStorage (`papote.layout`), so
+// Papote opens again as it was left, a restart included.
+
+import { createSignal } from "solid-js";
+import { isRecord } from "../api/patch";
+import { readStoredJson, writeStored } from "./browserStorage";
+import { navigate, rightPaneParam, withConversation, withRightPane } from "./router";
+
+/** localStorage's key. */
+export const LAYOUT_KEY = "papote.layout";
+
+export interface KeptLayout {
+  collapsed: boolean;
+  wide: boolean;
+  dockWidth: number | null;
+  /** The composer's text box height in CSS pixels as its top line was dragged; null: its two rows. */
+  composerHeight: number | null;
+}
+
+/** A positive finite number, rounded; anything else null. */
+function pixels(w: unknown): number | null {
+  return typeof w === "number" && Number.isFinite(w) && w > 0 ? Math.round(w) : null;
+}
+
+/** A stored value as the layout: what does not read keeps its default. Pure. */
+export function parseLayout(value: unknown): KeptLayout {
+  const v = isRecord(value) ? value : {};
+  return {
+    collapsed: v.collapsed === true,
+    wide: v.wide === true,
+    dockWidth: pixels(v.dockWidth),
+    composerHeight: pixels(v.composerHeight),
+  };
+}
+
+const kept = parseLayout(readStoredJson(LAYOUT_KEY));
+
+const [collapsedSignal, setCollapsedSignal] = createSignal(kept.collapsed);
+const [wideSignal, setWideSignal] = createSignal(kept.wide);
+const [dockWidthSignal, setDockWidthSignal] = createSignal<number | null>(kept.dockWidth);
+const [composerHeightSignal, setComposerHeightSignal] = createSignal<number | null>(kept.composerHeight);
+
+function save(): void {
+  writeStored(
+    LAYOUT_KEY,
+    JSON.stringify({ collapsed: collapsedSignal(), wide: wideSignal(), dockWidth: dockWidthSignal(), composerHeight: composerHeightSignal() }),
+  );
+}
+
+/** The composer's text box height as dragged; null: its natural two rows. */
+export const composerHeight = composerHeightSignal;
+export function setComposerHeight(value: number | null): void {
+  setComposerHeightSignal(value);
+  save();
+}
+
+export const collapsed = collapsedSignal;
+export function setCollapsed(value: boolean): void {
+  setCollapsedSignal(value);
+  save();
+}
+export const wide = wideSignal;
+export function setWide(value: boolean): void {
+  setWideSignal(value);
+  save();
+}
+/** The panel's width in CSS pixels as the splitter dragged it; null: the width `wide` picks. */
+export const dockWidth = dockWidthSignal;
+export function setDockWidth(value: number | null): void {
+  setDockWidthSignal(value);
+  save();
+}
+/** Phone only: the conversations fill the screen instead of the page. */
+export const [phoneConvo, setPhoneConvo] = createSignal(false);
+
+/** Opens the conversations panel, wherever the layout had put it (another right pane closes). */
+export function showConversations(): void {
+  setCollapsed(false);
+  if (rightPaneParam() !== null) navigate(withRightPane(null));
+  setPhoneConvo(true);
+}
+
+/** The top bar's workspace switcher is open; Settings' "in <workspace> ▾" opens it too. */
+export const [switcherOpen, setSwitcherOpen] = createSignal(false);
+
+/** The panel shows its New conversation form (its ＋ New, or the full view's). */
+export const [startingNew, setStartingNew] = createSignal(false);
+
+/** Bumped to have the New conversation form focus its message box, when it is already on screen too. */
+const [startFocusSignal, setStartFocus] = createSignal(0);
+export const startFocus = startFocusSignal;
+
+/**
+ * The panel's New conversation form, ready to type in: the open conversation closes, the panel
+ * opens, and the message box takes the focus. Its agent is the Assistant unless the form already
+ * on screen had another chosen. The `conversation.new` command and the work area's "Ask the Assistant".
+ */
+export function startNewConversation(): void {
+  navigate(withConversation(null));
+  showConversations();
+  setStartingNew(true);
+  setStartFocus((n) => n + 1);
+}

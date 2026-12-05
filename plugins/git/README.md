@@ -1,0 +1,223 @@
+# Git
+
+The workspace's Git repository, slices G1 and G1b of the wiki's [[Git plugin]] page: the
+agent's read-only tools `git.status`, `git.diff`, `git.log`, `git.show` and `git.blame`
+(`git__status`… on the wire), and the **Git tab** with its read-only **Changes** pane and diff
+view, the **blame gutter** in Files' editor, and the **branch switcher** in the top bar. All answered by running **git** through the runner's `papote:plugin/process`
+(`crates/papote-plugin-runner/wit/plugin.wit`). The backend is a WebAssembly component in Rust
+(`backend/`), as Files' and the Wiki's are; the views are TypeScript (`views/`).
+
+## Build, test, run
+
+- `pnpm build` (or `pnpm build:plugins` at the root): esbuild bundles `views/tab.ts`,
+  `views/pane.ts` and `views/branch.ts` into `dist/views/`, and `scripts/build-backend.mjs` builds
+  `backend/` for `wasm32-wasip2` into `dist/backend/git.wasm`; `plugin.json` names all four.
+- `pnpm typecheck`: the views, `shared/` and `test/`.
+- `pnpm test`: vitest on the views (`test/`: their logic, and the tab and the pane against a
+  stand-in shell and backend), then `cargo test` on the backend, natively. The parsers are tested on samples of git's
+  formats, the tools through the protocol against real temporary repositories, with the `git` on
+  PATH run as the runner runs it (`/workspace` mapped to a temp folder, `${workspace}` replaced,
+  a clean home). `pnpm lint`: clippy, warnings refused.
+- `pnpm smoke`: the built component in Papote's real runner (`papote-target/debug/papote-plugin-runner`, beside the repository),
+  git granted with its path recorded, against a small repository: every tool once, the tab's
+  handlers and `gutter`, and the branch switcher's handlers against a folder remote.
+
+## The Git tab
+
+- **`shell.tab` `git`** (`views/tab.ts`, `gitTab.ts`) and the **`shell.pane` `changes`** in its
+  rail (`bar: tab:git`, `views/pane.ts`), with the rail button's `badge` (the handler `badge`: the
+  number of changed files). Only a Git tab: no pane is lent into Files' tab (decision 6).
+- **Changes** groups `git status --porcelain=v2 --untracked-files=all` into Conflicts, Staged,
+  Changes and Untracked, each row with its letter and, for tracked files, its added and removed
+  lines (two `--numstat`s). At most `maxStatusFiles` files are listed; above it the pane says how
+  many there are and shows a filter (words of the path, read again by the backend). Read-only:
+  no Stage, Unstage, Discard or commit box (G2).
+- **The address:** `/w/<ws>/git/<path>?side=staged|unstaged|untracked|conflict`. A row is a
+  `papote:git/…` link (a pane cannot navigate within its workspace otherwise). The overview is
+  `/w/<ws>/git`.
+- **The diff:** `file { path, from?, side, whitespace? }` says what the change compares (staged:
+  HEAD against the index; unstaged: the index against the working folder; untracked: nothing
+  against it; conflict: HEAD against it), its counts, binary, submodule, the sides' sizes against
+  `maxDiffKB` (above: the counts and **Load the diff**) and whether the change is none once
+  whitespace is ignored. `ui-diff` reads each side itself through `side.open { path, ref }` and
+  `side.read` (`ref`: `head`, `index`, `worktree`, `empty`), as the editor reads a file: the text
+  whole up to 512 KiB, in parts above it, a side over 2 MiB answered as too large. Controls:
+  which change (a file staged and changed again has both), **Unified | Split** (unified on a
+  compact view until chosen), the whitespace option (the `whitespace` setting until chosen),
+  **Open in editor** (`papote:files/<path>`, Files' tab), Refresh, previous and next change.
+- **Whitespace:** `ui-diff` compares the texts as they are; it has no whitespace option. An ignore
+  option changes the counts, drops a CR at the end of each line from both texts, and a change
+  that is only whitespace is said in place of the diff. The diff itself still shows whitespace.
+- **Refresh:** when the tab opens or its address changes, on Refresh, and when another of Git's
+  views read something new (`view.event` `changes` with the status's fingerprint). Plugins have
+  no file watcher yet (`papote:watch` is proposed, not built), and the rail's badge is asked again
+  only when the plugin restarts (`badge.changed` is not built).
+- **Time:** a handler has 15 s; its git commands share 12 s (`handlers.rs`, `HANDLER_MS`), each
+  getting what is left, at most `timeoutReadS`. `changes` runs about five (the workspace's path
+  once per start, `rev-parse` twice, `status`, two `--numstat`s); a `--numstat` that fails or
+  runs out of time leaves the rows without counts.
+- **Edge states:** `changes` answers `{ state, message }` for a folder that is not a repository,
+  a repository whose top or `.git` is outside the workspace's folder, a bare one, git missing or
+  not granted, a read that ran out of time or failed; the pane and the tab say what it is and what
+  to do. No commits yet and detached HEAD are shown on the branch line.
+
+## Blame in Files' editor
+
+- **A contribution to Files' `files.editor.gutter`** (`plugin.json`, `contribute`), the handler
+  `gutter` (`backend/src/gutter.rs`), which Files calls through the core's `slot.call` with
+  `{ workspace, slot, args: { path, language, version, rev } }`. Not `live`: it is asked about the
+  **saved** file, when it opens, after each save and on `extend.refresh`.
+- **One marker on the first line of each blame row** (consecutive lines from one commit, `blame.rs`),
+  its tooltip `<hash> · <summary> · <author> · <date> · lines a to b`:
+  - a commit whose `Papote-Conversation:` trailer names a conversation: `message-square`,
+    tone `primary`, and a click opens it beside the file (`/w/<ws>/files/<path>?c=<id>`; `/c/<id>`
+    when the workspace's slug is not one an address carries);
+  - any other commit: `circle`, `neutral`, no click (the Git tab has no commit route yet);
+  - lines not committed yet: `pencil`, `warning`.
+  At most 5,000 markers (the editor's own cap per contribution).
+- **Too large:** above `maxBlameKB`, one `triangle-alert` marker on line 1, "… too large to blame".
+  A file git does not know, a folder that is not a repository, a branch with no commits or git
+  missing answer no marker; a failed or timed-out blame is the handler's error, which Files logs.
+- **Unsaved edits:** nothing hides. The editor maps the saved file's markers through the edits,
+  so each stays on its line; lines typed since have none until the save blames the file again.
+- **On and off:** the setting `blame` (**Blame in the editor**, on by default) is the entry's
+  `when: { setting: { blame: true } }`, judged by the core at each call: off, Git is not called,
+  and its markers go at the file's next open or save.
+- **Time:** a `slot.call` has 10 s in all (2/3 of a handler's 15 s), so `gutter`'s git
+  commands share `GUTTER_MS` (8 s) rather than `HANDLER_MS`: `blame --porcelain` and one
+  `log` for the trailers.
+- **Not built, and why:** the mockup's popover (commit, author, date, the conversation, **Open the
+  commit**, **Open the conversation**, **Why is this here?**) and the blame column with hash and
+  author drawn in the gutter: the editor runs only `{ link }` actions (`handler` and `popover` are
+  drawn but not run) and draws one icon per line in one of five tones. **Open the commit** has no
+  route in the Git tab. A "Blame on | off" chip in the editor's bar and a palette command are not
+  slots a plugin fills; the setting is the switch.
+
+## The branch switcher's backend (G1b)
+
+Git's first writes (decision 11 of the wiki's [[Git plugin]] page); the chip that calls them is
+under "The branch switcher" below. **View-only, not agent tools:** the
+spec gives the agent `git.branch` only in its own worktree (refused in the workspace folder,
+which is all there is until G3), and a fetch as a `git.run` call with its card (G4); the agent
+reads branches with `git.status`.
+
+- **`branches {}`** (`branches.rs`): `{ state: "ok", branch, detached, unborn, head, upstream,
+  ahead, behind, dirty, operation, local, localTotal, remote, remoteTotal, remotes }`, or
+  `{ state, message }` with the states of `changes`. `operation` is null or `{ kind, step, total, branch, onto }`
+  (step and total for a rebase only; `branch` is the branch a rebase is rebasing, read from
+  `rebase-merge/head-name` or `rebase-apply/head-name` since HEAD is detached meanwhile, and `onto`
+  the local branch whose tip is `rebase-merge/onto`, each null when unknown or not a rebase; a
+  write's `operation` refusal carries `branch` but no `onto`). `local` rows: `{ name, current, head, date, upstream,
+  upstreamGone, ahead, behind, worktree }`, `worktree` null or `{ path, inWorkspace, papote, slug }`
+  for a branch checked out in another worktree. `remote` rows, the remote branches no local branch
+  stands for: `{ ref, remote, name, date }`. `remotes`: `{ name, url, lastFetch }`, `lastFetch` the
+  time of `FETCH_HEAD` for the remotes it names, else null. Both lists newest commit first, at most
+  `branchesListed` each.
+- **Writes** (`switch.rs`, `fetch.rs`) answer `{ ok: true, …, list }` (`list`: the `branches`
+  answer after the write) or `{ ok: false, reason, message, … }`; a write that worked sends the
+  `view.event` `branch` `{ method, branch, head }`. A bad argument is the handler's error.
+  - `branch.switch { branch }` → `{ ok, branch, already?, warning? }`;
+  - `branch.create { name }` → `{ ok, branch, warning? }`: a branch at HEAD, switched to,
+    uncommitted changes along;
+  - `branch.track { ref, name? }` (`ref` is `origin/x`) → `{ ok, branch, upstream }`;
+  - `fetch { remote? }` (origin, else the only remote) → `{ ok, remote, new, updated, gone,
+    behind: [{ branch, behind, was }] }`.
+  - Reasons: `operation` (with `operation`), `overwrite` (with `files: [{ path, untracked }]`,
+    `filesTotal`; nothing is stashed), `elsewhere` (with `worktree`), `not-found`, `exists` (track:
+    with `tracks`), `invalid-name`, `conflicts`, `locked`, `no-remote`, `credentials`, `ssh`,
+    `host-not-granted`, `unreachable` (fetch: with `remote`), `timeout`, `failed`, and the
+    repository's states (`not-repository`, `outside`, `bare`, `git-missing`).
+- **Fetch never asks:** it clears the credential helpers (the system gitconfig of Git for Windows
+  names its Credential Manager) and the askpass program, sets `GCM_INTERACTIVE=never`, runs ssh in
+  batch mode, and `GIT_TERMINAL_PROMPT=0` holds for every run. So a remote that wants a password
+  answers `credentials` at once: there is no token yet (G4, the wiki's open question a). HTTPS goes
+  through the core's proxy, which lets only `permissions.network` through (`https://github.com`).
+- **No lock of its own:** the runner hands the component one call at a time, and git's
+  `index.lock` keeps another git out (`locked`). A fetch shares the handler's 12 s.
+
+## The branch switcher (G1b)
+
+The chip in the top bar right after the workspace switcher: the **`shell.status` item `branch`
+with `area: "workspace"`** (`views/branch.ts`, drawn by `branchView.ts`, its logic in
+`branchModel.ts`, the answers checked by `shared/branches.ts`). Mockup: papote/dev#dev-branch.
+
+- **The chip** (`ui-chip` with a caret and the `git-branch` icon): the branch as its `label`, in
+  the code font, cut by the shell at the chip's `maxWidth` (16rem; 9.5rem when the top bar is
+  `compact`, a phone), with `↑ahead ↓behind` when not level (hidden at `compact`); a detached HEAD
+  as its short hash and "detached", dashed; an operation in progress filled amber, with ⚠, the
+  branch being rebased and "rebasing 2/5", "merging"… (at `compact` the ⚠ and the branch only, the
+  step in the tooltip, since the bar leaves the chip little room). Its `ui-tooltip` says the whole name, the
+  upstream, ahead and behind, and uncommitted changes.
+- **The dropdown** (`ui-popover` 23rem wide, the window's width at `compact`, portalled above the
+  bar): a `search` filter with an Esc hint (words of the name, any case; Escape empties it, then
+  closes); one `ui-listbox` (`mono`, `check: "start"`) in two `groups`, its values `local:<name>`
+  and `remote:<ref>` (a local branch may be named like a remote one). **Local branches** (the
+  count, or "3 of 5" under a filter, at the heading's end), whose value is the current branch,
+  each row with its upstream ("no upstream", "…, gone") and its counts as `trailing`, a branch another worktree has checked out locked
+  and disabled ("in the worktree of the conversation “<slug in words>”"); **Remote branches**
+  ("without a local one"), each with the globe, "new local x, tracking it" and the age of its last
+  commit; **Create branch from here…** (`main at 4e1c2a9`), which turns into a `primary` panel
+  with the name field, Cancel and **Create and switch**; **Fetch**, with the remote and when it was last fetched.
+- **Answers:** a switch, create or track that worked closes the dropdown (unless git warned); a
+  fetch says what it got ("✓ Fetched origin just now: main ↓1, 1 new branch", a green line as the
+  mockup's). A refusal opens a `danger` panel, ⚠ before its title: for `overwrite` the files (8 shown, the rest counted), "Commit or discard them first",
+  **Open them in Git › Changes** and **Dismiss**; for the others a plain sentence (`credentials`:
+  signing in to a remote comes in a later version), with git's own where it adds something.
+- **An operation in progress:** a `warning` panel, ⚠ before its title, with the operation, its step and how to continue or abort
+  it in a terminal; switching, tracking and create are off; Fetch stays on.
+- **Reads:** at start, when the dropdown opens, on the notices `branch` and `changes` (the tab's
+  Refresh), when the view is shown again, and once a minute while shown. The Git tab and its
+  Changes pane read again on `branch` too.
+- **Open them in Git › Changes** is a `ui-link` in a small `ui-text`; following it closes the
+  dropdown (the shell closes a status view's popovers when the address moves).
+- **Not as the mockup** (what remains): the ⚠ before a box's title is a `ui-badge` with the
+  icon only (there is no bare icon component), in the box's tone; the files of a refused switch are
+  `ui-code` blocks, not a bulleted list; the new branch's name field is not in the code font
+  (`ui-text-field` has no `mono`); a remote branch's age reads "2 days ago", not "2 days"; a
+  disabled row is faded whole rather than its name muted, and a long name wraps rather than ending
+  in an ellipsis (the shell's choices; wiki: Remote rendering); at phone width the chip still gets
+  only the room the bar leaves, so a long branch is cut to a few letters ("fix/…"); a conversation
+  is named by its worktree's slug, not its title.
+
+## How a call runs
+
+1. **The workspace's host path.** The runner keeps host paths out of the component, but replaces
+   `${workspace}` in a program's arguments. Git learns it once per start by running
+   `git rev-parse --sq-quote ${workspace}` in `/data` (outside any repository) and reading the
+   argument back (`git.rs`, `workspace_host_path`).
+2. **The working folder.** `_meta["papote/workingFolder"]` of the tool call (proposed; the core
+   does not set it yet) when it lies inside the workspace folder, mapped to its name in the
+   component (`/workspace/.git/papote-worktrees/<slug>`); otherwise the workspace folder.
+3. **The repository.** `git rev-parse --is-bare-repository --is-inside-work-tree --show-prefix
+   --path-format=absolute --git-dir --git-common-dir` in that folder: not a repository, a bare
+   one, a workspace that is a subfolder of the repository, and a `.git` (or the common git
+   directory) outside the workspace folder are refused with what to do. `HEAD^{commit}` says
+   whether the branch is unborn.
+4. **Every git run** carries `-c safe.directory=<workspace>` (and the working folder's when it
+   differs; `/`-separated, never `*`), `-c core.fsmonitor=false` (a repository's config could
+   name a program to run on a read), `-c core.quotePath=false`, `-c color.ui=never`,
+   `--no-pager`, `--literal-pathspecs`, and the environment `GIT_TERMINAL_PROMPT=0`,
+   `GIT_OPTIONAL_LOCKS=0` (a read never takes the index lock), `LC_ALL=C`. Diffs add
+   `--no-ext-diff --no-textconv`. Revisions are refused when they start with `-`, and given
+   after `--end-of-options` where git takes it; paths after `--`.
+5. Each run is bounded by `timeoutReadS`; a run that git could not start (`program-missing`,
+   `cwd-refused`…) becomes a sentence the agent can act on. URLs in git's messages lose their
+   `user:password@`.
+
+## Settings
+
+`blame` (judged by the core, not read by the backend), `commitsListed`, `branchesListed`, `whitespace`, `maxDiffKB`, `maxAgentDiffKB`, `maxStatusFiles`, `maxBlameKB`,
+`diffContext`, `timeoutReadS`, from `_meta["papote/settings"]`, `papote/settings.changed` or
+`papote:plugin/settings` (`limits.rs`); a test keeps the defaults equal to the manifest's.
+
+## Files
+
+`backend/src/`: `plugin.rs` (the protocol, on papote-plugin-sdk), `tools.rs` (schemas, argument checks, dispatch),
+`handlers.rs` (the tab's handlers, their time), `gutter.rs` (the blame markers of Files' editor), `branches.rs`, `switch.rs` and `fetch.rs` (the branch switcher), `changes.rs` (the Changes pane), `sides.rs` (the diff
+view and its sides),
+`git.rs` (running git, finding the repository), `status.rs`, `diff.rs`, `history.rs` (log and
+show), `blame.rs`, `paths.rs` (host paths, the agent's paths and revisions, redaction),
+`limits.rs`, `host.rs` (what the component needs from the runner); `tests/`. `views/`: `tab.ts` and
+`gitTab.ts` (the tab), `pane.ts` (Changes), `branch.ts`, `branchView.ts` and `branchModel.ts` (the
+branch switcher), `parts.ts`, `model.ts`, `data.ts`, `strings.ts`; `shared/types.ts` and
+`shared/branches.ts` (the handlers' answers and their checks); `test/`.

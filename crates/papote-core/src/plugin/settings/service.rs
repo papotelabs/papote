@@ -1,0 +1,141 @@
+//! The `plugin.settings*` methods' side in the core: checks the workspace, keeps the approvals of
+//! `sensitive` values in the person's store and tells the host, which reads and writes the file
+//! ([`PluginHost::settings`], [`PluginHost::write_setting`]).
+//!
+//! A value the person saves from the form needs no approval: saving a `sensitive` one records
+//! its approval first, so the host applies it as soon as it reads the file back.
+
+use super::{
+    SettingApproval, SettingApprovalStore, SettingIssueKind, SettingsError, SettingsPage,
+    SettingsRefusal, value_hash,
+};
+use crate::ids::WorkspaceSlug;
+use crate::not_found::NotFoundReason;
+use crate::plugin::{PluginError, PluginHost};
+use crate::store::Store;
+use serde_json::Value;
+use std::sync::Arc;
+
+/// Plugin settings for the server. Cheap to clone.
+#[derive(Clone)]
+pub struct SettingsService {
+    store: Arc<dyn Store>,
+    host: Arc<dyn PluginHost>,
+    approvals: Arc<dyn SettingApprovalStore>,
+}
+
+impl SettingsService {
+    /// Over the workspaces of `store`, the plugin `host` and the person's `approvals`.
+    pub fn new(
+        store: Arc<dyn Store>,
+        host: Arc<dyn PluginHost>,
+        approvals: Arc<dyn SettingApprovalStore>,
+    ) -> Self {
+        Self {
+            store,
+            host,
+            approvals,
+        }
+    }
+
+    /// Tells the host every workspace's approvals. Called once at start, before plugins run, so
+    /// an approved value applies from the first start.
+    pub async fn load(&self) -> Result<(), SettingsError> {
+        for ws in self.store.workspaces().await? {
+            let list = self.approvals.setting_approvals(&ws.slug).await?;
+            self.host.set_setting_approvals(&ws.slug, list);
+        }
+        Ok(())
+    }
+
+    /// `plugin.settings`: the schema and settings of `plugin`, added to `workspace`.
+    pub async fn get(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+    ) -> Result<SettingsPage, SettingsError> {
+        self.check(workspace).await?;
+        Ok(self.host.settings(workspace, plugin)?)
+    }
+
+    /// `plugin.settings.set`: saves `value` for `key` (`None`: back to its default). A
+    /// `sensitive` value saved here is approved first.
+    pub async fn set(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+        key: &str,
+        value: Option<Value>,
+    ) -> Result<SettingsPage, SettingsError> {
+        self.check(workspace).await?;
+        let page = self.host.settings(workspace, plugin)?;
+        let schema = page
+            .schema
+            .get(key)
+            .ok_or_else(|| SettingsError::Invalid(format!("no setting {key:?}")))?;
+        if let Some(v) = &value
+            && schema.sensitive
+        {
+            schema
+                .check(v)
+                .map_err(|why| SettingsError::Invalid(format!("{key}: {why}")))?;
+            self.record(workspace, plugin, key, v).await?;
+        }
+        self.host.write_setting(workspace, plugin, key, value).await
+    }
+
+    /// `plugin.settings.approve`: the person approves the file's `sensitive` `value` of `key`,
+    /// which then applies. Refused ([`SettingsRefusal::Changed`]) when the file no longer holds
+    /// that value waiting for approval.
+    pub async fn approve(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+        key: &str,
+        value: &Value,
+    ) -> Result<SettingsPage, SettingsError> {
+        self.check(workspace).await?;
+        let page = self.host.settings(workspace, plugin)?;
+        let waiting = page.settings.issues.iter().any(|i| {
+            i.key == key && i.kind == SettingIssueKind::NeedsApproval && i.value == *value
+        });
+        if !waiting {
+            return Err(SettingsError::refused(
+                SettingsRefusal::Changed,
+                format!("the settings file holds no such value of {key:?} waiting for approval"),
+            ));
+        }
+        self.record(workspace, plugin, key, value).await?;
+        Ok(self.host.settings(workspace, plugin)?)
+    }
+
+    /// Stores the approval of `value`, then gives the host the workspace's approvals again.
+    async fn record(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+        key: &str,
+        value: &Value,
+    ) -> Result<(), SettingsError> {
+        let approval = SettingApproval {
+            plugin: plugin.to_owned(),
+            key: key.to_owned(),
+            hash: value_hash(value),
+        };
+        self.approvals.approve_setting(workspace, approval).await?;
+        let list = self.approvals.setting_approvals(workspace).await?;
+        self.host.set_setting_approvals(workspace, list);
+        Ok(())
+    }
+
+    async fn check(&self, workspace: &WorkspaceSlug) -> Result<(), SettingsError> {
+        match self.store.workspace(workspace).await? {
+            Some(_) => Ok(()),
+            None => Err(PluginError::not_found(
+                NotFoundReason::UnknownWorkspace,
+                format!("workspace {workspace}"),
+            )
+            .into()),
+        }
+    }
+}

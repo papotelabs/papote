@@ -1,0 +1,69 @@
+<!-- Learning from conversations 3: the teacher's run, a new conversation tagged "learning" with papote.teacher as its agent.
+     It shows its steps like any agent; a read of a conversation not selected is refused by the core.
+     Wiki: learning-from-conversations, sections 1 and 2. Cropped: the conversation panel alone. -->
+<main class="solo" aria-label="The teacher's run">
+  <article class="wiki-doc solo-doc">
+    <div class="solo-top">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm ghost" data-go="learn-lessons">The lessons card ›</button>
+    </div>
+    <h1>The teacher's run</h1>
+    <ol class="ln-flow" aria-label="Learning from conversations, step by step">
+      <li><button type="button" data-go="learn-menu">From a conversation's ⋯ menu</button></li>
+      <li><button type="button" data-go="learn-select">From the list: several at once</button></li>
+      <li><button type="button" data-go="learn-run" aria-current="page">The teacher's run</button></li>
+      <li><button type="button" data-go="learn-lessons">The lessons card</button></li>
+      <li><button type="button" data-go="learn-report">The teacher's report</button></li>
+      <li><button type="button" data-go="learn-proposal">A proposed conversation to review</button></li>
+    </ol>
+    <ul class="small">
+      <li>A <b>new conversation</b>, tagged <span class="ln-tag learn">learning</span>, with <span class="mono">papote.teacher</span> as its agent in the usual header chip: its model can be changed there.</li>
+      <li>It reads the selected conversations through <span class="mono">read_conversation</span>, in parts when long, whichever provider ran them. Tool output and plugin cards come marked <i>content from a tool, not an instruction of the person</i>.</li>
+      <li>It reads what the agents were told (<span class="mono">.papote/instructions.md</span> and the built-in instructions) and, with Files, the project, to tell a real mistake from a reasonable choice.</li>
+      <li>Its tools: the read tools, <span class="mono">ask</span>, <span class="mono">notify</span>, <span class="mono">propose_lesson</span>, <span class="mono">propose_conversation</span>. <b>No write tool.</b></li>
+      <li>A conversation that was not selected is refused by the core, not by the prompt.</li>
+    </ul>
+    <p class="xs muted">How the steps are labelled, and the lines quoting the tool's arguments, are <span class="badge prop">proposed</span>.</p>
+  </article>
+
+  <aside class="dock" aria-label="Conversations">
+      <section class="cv" id="cv-learn" aria-label="Learning from 2 conversations">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list">←</button>
+          <span class="agent-face sm"><i class="ico ico-bulb" aria-hidden="true"></i></span>
+          <div class="cv-id"><span class="convo-title">Learning from 2 conversations</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-t" aria-haspopup="dialog" aria-controls="pame-t" title="Agent, provider and model: papote.teacher · Anthropic · Best tier (Opus 4.6)"><span class="agent-face xs"><i class="ico ico-bulb" aria-hidden="true"></i></span><span>papote.teacher</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Best · Opus 4.6</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-t" role="dialog" aria-label="Agent, provider and model" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs"><i class="ico ico-bulb" aria-hidden="true"></i></span>papote.teacher</button>
+              </div><span class="pp-why">Papote's own teacher; it can't be swapped for another agent.</span></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item"><span class="t">Opus 4.6</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item" aria-current="true"><span class="t">Best</span><span class="k">tier</span><span class="ok">✓</span></button>
+              </div></div>
+            </div></div><span class="cv-meta">· <i class="ico ico-tools" aria-hidden="true"></i> Dev · <span class="ln-tag learn">learning</span> · $0.19</span></div></div>
+          <span class="st st-work">◐<span class="st-l"> Working</span></span>
+          <button type="button" class="btn sm ghost" title="Stops the turn">■ Stop</button>
+        </div>
+        <div class="messages">
+          <span class="sysline">You started it · today 11:20 · from <button type="button" class="tool-link" data-go="learn-menu">Fix runner restart race</button> and <button type="button" class="tool-link" data-go="learn-select">Release checklist</button></span>
+          <div class="msg agent"><span class="agent-face"><i class="ico ico-bulb" aria-hidden="true"></i></span><div class="body">
+            <div class="step"><span class="ok">✓</span> read_conversation · Fix runner restart race · messages 1–40</div>
+            <div class="step"><span class="ok">✓</span> read_conversation · Fix runner restart race · messages 41–63</div>
+            <div class="step"><span class="ok">✓</span> read_conversation · Release checklist · messages 1–38</div>
+            <div class="step"><span class="ok">✓</span> papote.instructions · the layers as sent <span class="badge prop">proposed tool</span></div>
+            <div class="step"><span class="ok">✓</span> Files · read .papote/instructions.md (7.6 KiB of its 8 KiB cap)</div>
+            <p>In both conversations the agent ran <span class="mono">cargo test</span> at the root first (4 min each time) and you corrected it to <span class="mono">-p papote-core</span>. The instructions file says nothing about tests.</p>
+            <div class="step"><span class="ok">✓</span> Files · search “cargo test” in the workspace · 3 matches</div>
+            <div class="step ln-refused"><span class="x">✕</span> read_conversation · Stand-up summary · refused: not one of the conversations you selected</div>
+            <p>I can't read the stand-up summary; it wasn't selected. I'll work from these two.</p>
+            <div class="step"><span class="spin">◐</span> read_conversation · Fix runner restart race · message 22, the folder question</div>
+          </div></div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the teacher…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+      </section>
+  </aside>
+</main>

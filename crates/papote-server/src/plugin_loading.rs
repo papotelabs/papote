@@ -1,0 +1,106 @@
+//! The plugins the binary loads at start: the local folders (`--plugins-dir`, else in a debug
+//! build the repository's `plugins/`), then the plugins installed under the app data folder, a
+//! local plugin shadowing an installed one of its id (wiki: Updates and distribution ›
+//! Installed plugins). Each is told to the boot screen and logged on stderr as it is read.
+
+use crate::boot_out::BootOut;
+use papote_plugin_host::{Catalog, InstalledStore, Loading};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+
+/// Reads the local plugin folders `given` (see [`plugin_dirs`]) and the enabled saved local
+/// folder sources `saved` after them (wiki: Updates and distribution › Local folders), then
+/// the plugins installed in `installed`, telling `boot` the count, then each plugin as it is
+/// read; the same goes to the log on stderr, with the warnings of the load. Fails only when
+/// the blocking task does.
+pub async fn load_plugins(
+    given: &[PathBuf],
+    saved: &[PathBuf],
+    installed: Arc<InstalledStore>,
+    boot: BootOut,
+) -> Result<Catalog, tokio::task::JoinError> {
+    let mut dirs = plugin_dirs(given);
+    dirs.extend(saved.iter().cloned());
+    let (catalog, warnings) = tokio::task::spawn_blocking(move || {
+        Catalog::load_with(&dirs, Some(&installed), &mut |loading| match loading {
+            Loading::Found { total } => {
+                boot.log(format_args!("{total} to load"));
+                boot.progress(0, total);
+            }
+            Loading::Read {
+                entry,
+                took,
+                done,
+                total,
+            } => {
+                let ms = took.as_millis();
+                let line = match &entry.manifest {
+                    Ok(m) => format!("{} {} found ({ms} ms)", m.id, m.version),
+                    Err(e) => format!("folder {} refused: {e}", entry.folder),
+                };
+                eprintln!("papote-server: plugin {line} in {}", entry.dir.display());
+                boot.log(&line);
+                boot.progress(done, total);
+            }
+            Loading::Shadowed {
+                id,
+                version,
+                done,
+                total,
+            } => {
+                let line = format!("installed {id} {version} shadowed by a local folder");
+                eprintln!("papote-server: plugin {line}");
+                boot.log(&line);
+                boot.progress(done, total);
+            }
+        })
+    })
+    .await?;
+    for w in warnings {
+        eprintln!("papote-server: plugins: {w}");
+    }
+    Ok(catalog)
+}
+
+/// The local plugin folders: those given, else in a debug build the repository's `plugins/`;
+/// each made absolute and clean ([`clean_dir`]), so the folder the catalogue reads is the one
+/// its `plugin.sources` row shows.
+pub fn plugin_dirs(given: &[PathBuf]) -> Vec<PathBuf> {
+    if !given.is_empty() || !cfg!(debug_assertions) {
+        return given.iter().map(|d| clean_dir(d)).collect();
+    }
+    let repo = clean_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins"));
+    if repo.is_dir() {
+        vec![repo]
+    } else {
+        Vec::new()
+    }
+}
+
+/// `dir` absolute, without `.` or `..` (`crates/papote-server/../../plugins` reads
+/// `plugins`), lexically: not `canonicalize`, whose Windows form is `\\?\C:\…`, and a folder
+/// that is not there yet is cleaned too. A path that cannot be made absolute (no current
+/// folder) is only cleaned.
+pub fn clean_dir(dir: &Path) -> PathBuf {
+    let dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let mut clean = PathBuf::new();
+    for part in dir.components() {
+        match part {
+            Component::CurDir => {}
+            // `..` of a root stays the root, as the system reads it.
+            Component::ParentDir => match clean.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    clean.pop();
+                }
+                Some(Component::RootDir | Component::Prefix(_)) => {}
+                Some(Component::CurDir | Component::ParentDir) | None => clean.push(part),
+            },
+            other => clean.push(other),
+        }
+    }
+    clean
+}
+
+#[cfg(test)]
+#[path = "plugin_loading_tests.rs"]
+mod tests;

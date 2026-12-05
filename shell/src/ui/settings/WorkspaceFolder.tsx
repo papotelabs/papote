@@ -1,0 +1,162 @@
+// Settings › This workspace › Folder (wiki: Plugin sandbox › The workspace folder and the data
+// folders). Shows the snapshot's `workspace.folder`; Save and Clear send one `settings.set`. The
+// new folder comes back as the topic's `set ["workspace","folder"]` patch, which this reads: the
+// result is never used. A refused path shows the server's message as it is.
+
+import type { Workspace } from "@bindings/Workspace";
+import { Show, createEffect, createSignal, on, onMount } from "solid-js";
+import { messageOf, setSettings } from "../../state/client";
+import { HOST_OS } from "../../state/unusable";
+import {
+  clearButton,
+  folderFieldText,
+  folderPlaceholder,
+  pendingAfterSave,
+  saveFolder,
+  shownFolder,
+} from "../../state/workspaceFolder";
+import { shellBrowser } from "../../state/fs";
+import { Button, PathField } from "../lib";
+import { CARD, SETROW_STACK, WS_ACTIONS, WS_FOLDER_FIELD, WS_FOLDER_NOW } from "./look";
+import { NMAIN } from "../look";
+
+/** The address fragment the plugin warnings link here with (UnusableNote's folderSettingHref). */
+const ANCHOR = "#workspace-folder";
+
+/** What the page says after a save that went through. */
+function savedNote(outcome: { kind: "unchanged" | "saved"; folder?: string | null }): string {
+  if (outcome.kind === "unchanged") return "Nothing to save: this is the folder in use.";
+  return outcome.folder === null ? "Folder cleared." : "Saved.";
+}
+
+export function WorkspaceFolder(props: { workspace: Workspace }) {
+  // A snapshot from a server older than the field has none: read it as not set.
+  const saved = () => props.workspace.folder ?? null;
+  const [draft, setDraft] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<string | null>(null);
+  const [saving, setSaving] = createSignal(false);
+  const [done, setDone] = createSignal<string | null>(null);
+
+  // The folder just saved, shown until the topic's patch changes the snapshot: no flash of the
+  // previous one in between.
+  const [pending, setPending] = createSignal<string | undefined>(undefined);
+  createEffect(on(saved, () => { setPending(undefined); }, { defer: true }));
+
+  // The page stays mounted when `?ws=` names another workspace: what was typed, said or waited
+  // for here was about the previous one, and must not be saved to this one.
+  createEffect(on(() => props.workspace.slug, () => {
+    setDraft(null);
+    setError(null);
+    setDone(null);
+    setPending(undefined);
+  }, { defer: true }));
+
+  // Reached from a plugin's "Set the folder" link: brought into view, its field focused.
+  let input: HTMLInputElement | undefined;
+  onMount(() => {
+    if (window.location.hash !== ANCHOR) return;
+    input?.scrollIntoView({ block: "center" });
+    input?.focus({ preventScroll: true });
+  });
+
+  const fieldText = () => folderFieldText(draft(), pending(), saved());
+  const current = () => shownFolder(pending(), saved());
+  const clearState = () => clearButton(pending(), saved());
+  const browser = shellBrowser();
+  /** Typed or chosen: the draft, until Save. */
+  const edit = (text: string) => { setDraft(text); setPending(undefined); setError(null); setDone(null); };
+
+  const send = async (clear: boolean) => {
+    if (saving()) return;
+    setError(null);
+    setDone(null);
+    setSaving(true);
+    const slug = props.workspace.slug;
+    const outcome = await saveFolder(slug, draft(), saved(), clear, setSettings);
+    setSaving(false);
+    // Switched to another workspace while the request ran: its answer is not about this page.
+    if (props.workspace.slug !== slug) return;
+    switch (outcome.kind) {
+      case "invalid":
+        setError(outcome.error);
+        return;
+      case "failed":
+        setError(messageOf(outcome.error));
+        return;
+      case "unchanged":
+      case "saved":
+        // Back to showing the snapshot, which the topic's patch updates; until it does, the
+        // folder just saved.
+        if (outcome.kind === "saved") setPending(pendingAfterSave(outcome.folder, saved()));
+        setDraft(null);
+        setDone(savedNote(outcome));
+    }
+  };
+
+  return (
+    <form
+      class={CARD}
+      id="workspace-folder"
+      aria-labelledby="folder-h"
+      novalidate
+      onSubmit={(e) => { e.preventDefault(); void send(false); }}
+    >
+      <div>
+        <h2 id="folder-h">Folder</h2>
+        <p class="text-xs text-muted" id="folder-hint">
+          Plugins that use the workspace folder need it set to start.
+        </p>
+      </div>
+      <div class={SETROW_STACK}>
+        <div class={NMAIN}>
+          <b>Current folder</b>
+          <span class={WS_FOLDER_NOW} data-folder-current="">
+            <Show when={current()} fallback={<span class="text-muted">None</span>}>
+              {(path) => path()}
+            </Show>
+          </span>
+        </div>
+      </div>
+      <div class={WS_FOLDER_FIELD}>
+        {/* The shell's own picker: the whole machine the server runs on. Choose only fills the
+            field, as typing does; Save (and the server's check) records it. */}
+        <PathField
+          ref={(el) => { input = el; }}
+          id="folder-input"
+          label="Folder path"
+          mode="folder"
+          browser={browser}
+          verify={false}
+          name="folder"
+          data-setting="folder"
+          placeholder={folderPlaceholder(HOST_OS)}
+          aria-describedby={error() ? "folder-hint folder-error" : "folder-hint"}
+          aria-invalid={error() ? "true" : undefined}
+          value={fieldText()}
+          start={current() ?? undefined}
+          onInput={edit}
+          onChange={(pick) => { if (pick.kind !== null) edit(pick.path); }}
+        />
+      </div>
+      <div class={WS_ACTIONS}>
+        <Button type="submit" tone="primary" size="large" disabled={saving()} data-action="save-workspace-folder">
+          {saving() ? "Saving…" : "Save"}
+        </Button>
+        <Show when={clearState() !== "hidden"}>
+          <Button
+            size="large"
+            disabled={saving() || clearState() === "disabled"}
+            data-action="clear-workspace-folder"
+            onPress={() => void send(true)}
+          >
+            Clear
+          </Button>
+        </Show>
+        <Show when={error()}>
+          {(m) => <p class="text-xs text-bad-text" role="alert" id="folder-error" data-save-error="">{m()}</p>}
+        </Show>
+        <output class="block text-xs text-muted">{done() ?? ""}</output>
+      </div>
+    </form>
+  );
+}

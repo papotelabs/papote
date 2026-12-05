@@ -1,0 +1,140 @@
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-restart aria-label="Papote: back to the first page"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+    <span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</button>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" title="Files plugin"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab" title="Git plugin"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+      <button type="button" class="htab" title="Runner plugin"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      <button type="button" class="htab" title="Wiki plugin"><i class="ico ico-book" aria-hidden="true"></i>Wiki</button>
+      <button type="button" class="htab" data-go="dashboard" title="Dashboard plugin"><i class="ico ico-dashboard" aria-hidden="true"></i>Dashboard</button>
+      <button type="button" class="htab" aria-current="page" data-go="signed-out" title="Claude plugin: Claude Code is not signed in"><i class="ico ico-claude" aria-hidden="true"></i>Claude<span class="hdot bad" aria-hidden="true"></span></button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="cl" aria-labelledby="cl-h">
+        <div class="cl-switch" role="group" aria-label="State drawn (mockup only)"><b>Mockup: state drawn</b>
+          <button type="button" class="chip" data-show=".v-out, .v-signin" data-hide=".v-exp, .v-miss">Not signed in</button>
+          <button type="button" class="chip" data-show=".v-exp, .v-signin" data-hide=".v-out, .v-miss">Sign-in expired</button>
+          <button type="button" class="chip" data-show=".v-miss" data-hide=".v-out, .v-exp, .v-signin">Claude Code not found</button>
+        </div>
+
+        <div class="cl-head">
+          <div class="t">
+            <h1 id="cl-h"><i class="ico ico-claude" aria-hidden="true"></i>Claude</h1>
+            <p>Claude Code on this computer, how much of your plan its turns have used, and the status of Claude's services.</p>
+          </div>
+          <div class="acts">
+            <span class="cl-read">Status read just now</span>
+            <button type="button" class="btn sm" data-go="signed-out" title="Ask the status page again and look for Claude Code again"><i class="ico ico-refresh" aria-hidden="true"></i>Refresh</button>
+          </div>
+        </div>
+
+        <div class="cl-banner bad v-out" role="alert"><i class="ico ico-lock" aria-hidden="true"></i><span class="nmain"><b>Claude Code is not signed in on this computer.</b> Papote's Claude agents will not answer until it is.</span><button type="button" class="btn sm" data-show="#si-steps" data-hide="#si-start">Sign in</button></div>
+        <div class="cl-banner v-exp" role="alert" hidden><i class="ico ico-lock" aria-hidden="true"></i><span class="nmain"><b>Claude Code's sign-in has expired.</b> It renews it the next time it runs; if an agent still cannot answer, sign in again.</span><button type="button" class="btn sm" data-show="#si-steps" data-hide="#si-start">Sign in again</button></div>
+        <div class="cl-banner bad v-miss" role="alert" hidden><i class="ico ico-alert" aria-hidden="true"></i><span class="nmain"><b>Claude Code is not installed on this computer.</b> Papote's Claude agents run it; its provider found no <code>claude</code> on the <code>PATH</code>.</span><button type="button" class="btn sm">How to install it <i class="ico ico-external" aria-hidden="true"></i></button></div>
+
+        <!-- The CLI, found -->
+        <section class="cl-card cl-cli v-signin" aria-labelledby="cl-cli-h">
+          <div class="cl-card-h"><h2 id="cl-cli-h">Claude Code</h2><span class="badge ok">✓ Found</span><span class="badge bad v-out">✕ Not signed in</span><span class="badge warn v-exp" hidden>! Sign-in expired</span><span class="spacer"></span>
+            <button type="button" class="btn sm ghost" data-go="signed-out"><i class="ico ico-refresh" aria-hidden="true"></i>Look again</button></div>
+          <dl class="cl-facts across">
+            <dt>Version</dt><dd><code>2.4.12</code></dd>
+            <dt>Program</dt><dd><code>C:\Users\marc\.local\bin\claude.exe</code></dd>
+            <dt>Found by</dt><dd>the <code>PATH</code></dd>
+            <dt>Plan</dt><dd><span class="v-out">None: not signed in</span><span class="v-exp" hidden>Max, until it expired</span></dd>
+          </dl>
+          <p class="cl-sub">As Papote's Claude Code provider detected it. Another program is set in <button type="button" class="tool-link">Settings › Providers &amp; models</button>.</p>
+        </section>
+        <!-- The CLI, not found -->
+        <section class="cl-card cl-cli bad v-miss" aria-labelledby="cl-cli-h2" hidden>
+          <div class="cl-card-h"><h2 id="cl-cli-h2">Claude Code</h2><span class="badge bad">✕ Not found</span><span class="spacer"></span>
+            <button type="button" class="btn sm ghost" data-go="signed-out"><i class="ico ico-refresh" aria-hidden="true"></i>Look again</button></div>
+          <p class="small">Papote's Claude Code provider found no <code>claude</code> on the <code>PATH</code>, and no program is set for it. Install it, or give its path in <button type="button" class="tool-link">Settings › Providers &amp; models</button>, then look again.</p>
+          <div class="row wrap"><button type="button" class="btn sm">How to install it <i class="ico ico-external" aria-hidden="true"></i></button><button type="button" class="btn sm ghost"><i class="ico ico-gear" aria-hidden="true"></i>Settings › Providers &amp; models</button></div>
+        </section>
+
+        <div class="cl-top">
+          <!-- Plan quota, in its place: the sign-in -->
+          <section class="cl-card bad" aria-labelledby="cl-quota-h">
+            <div class="cl-card-h"><h2 id="cl-quota-h">Plan quota</h2>
+              <span class="badge bad v-out">✕ Not signed in</span><span class="badge warn v-exp" hidden>! Expired 19 Nov</span><span class="badge v-miss" hidden>— Nothing to show</span></div>
+
+            <p class="small v-out">No Claude Code turn can run before it is signed in, so there is no quota to show. Signing in runs <code>claude auth login</code> for you and takes the code back here.</p>
+            <p class="small v-exp" hidden>Claude Code's sign-in expired on 19 Nov at 22:10, and the last turn's quota, from that day, is not shown. Signing in again runs <code>claude auth login</code> for you and takes the code back here.</p>
+            <div class="cl-none v-miss" hidden>
+              <i class="ico ico-claude" aria-hidden="true"></i>
+              <b>Claude Code is not installed, so nothing to sign in and no quota.</b>
+              <span>The quota shows after its first turn.</span>
+            </div>
+
+            <div class="v-signin">
+              <div class="cl-signin" id="si-start" hidden>
+                <div><button type="button" class="btn primary" data-show="#si-steps" data-hide="#si-start"><i class="ico ico-lock" aria-hidden="true"></i>Sign in</button></div>
+              </div>
+
+              <div class="cl-signin" id="si-steps">
+                <ol class="cl-steps">
+                  <li class="cl-step done"><div><span>Papote started <code>claude auth login</code>.</span></div></li>
+                  <li class="cl-step"><div>
+                    <span>Open the sign-in page in your browser and sign in to your Claude account.</span>
+                    <div class="row wrap"><button type="button" class="btn primary sm"><i class="ico ico-external" aria-hidden="true"></i>Open the sign-in page</button><button type="button" class="btn sm ghost"><i class="ico ico-copy" aria-hidden="true"></i>Copy the link</button></div>
+                    <span class="cl-url" title="https://claude.ai/oauth/authorize?code=true&amp;client_id=9d1c250a-…&amp;state=Qm9…">https://claude.ai/oauth/authorize?code=true&amp;client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e&amp;response_type=code&amp;state=Qm9vbGVhbg</span>
+                  </div></li>
+                  <li class="cl-step"><div>
+                    <label for="si-code">Paste the code the page shows.</label>
+                    <div class="cl-code"><input id="si-code" class="field" autocomplete="off" spellcheck="false" placeholder="Code from the sign-in page" value="hL3k9Qx…#Zr72"><button type="button" class="btn primary" data-go="tab">Send code</button></div>
+                  </div></li>
+                </ol>
+                <div class="row wrap"><span class="cl-wait"><span class="cl-spin" aria-hidden="true"></span>Waiting for the code · the sign-in stops in 9 min</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-hide="#si-steps" data-show="#si-start">Cancel</button></div>
+                <p class="cl-sub">The code goes to Claude Code, which keeps the sign-in in its own file; Papote does not store it.</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Service status: as usual -->
+          <section class="cl-card" aria-labelledby="cl-svc-h">
+            <div class="cl-card-h"><h2 id="cl-svc-h">Service status</h2><span class="spacer"></span>
+              <button type="button" class="tool-link xs">status.claude.com <i class="ico ico-external" aria-hidden="true"></i></button></div>
+            <div class="cl-overall" role="status"><span class="mk" aria-hidden="true">✓</span>All systems operational</div>
+            <ul class="cl-svcs" aria-label="Services">
+              <li class="cl-svc"><span class="nm">claude.ai</span><span class="st">✓ Operational</span></li>
+              <li class="cl-svc"><span class="nm">Claude API</span><span class="st">✓ Operational</span></li>
+              <li class="cl-svc"><span class="nm">Claude Code</span><span class="st">✓ Operational</span></li>
+              <li class="cl-svc"><span class="nm">platform.claude.com</span><span class="st">✓ Operational</span></li>
+            </ul>
+            <p class="cl-sub">Updated 14:28. The status page needs no sign-in.</p>
+          </section>
+        </div>
+
+        <nav class="cl-pager" aria-label="Pages of the Claude plugin mockup"><span>Claude plugin (draft):</span>
+          <button type="button" data-go="tab">1 Signed in</button><button type="button" aria-current="page" data-go="signed-out">2 Signed out</button><button type="button" data-go="degraded">3 Degraded, near the limit</button><button type="button" data-go="dashboard">4 Dashboard panel</button>
+        </nav>
+      </main>
+    </div>
+
+    <aside class="dock" id="dock" aria-label="Conversations" hidden>
+      <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#dock" aria-label="Close the conversations">✕</button></div>
+      <ul class="dock-list">
+        <li><button type="button" class="dock-row"><b>Fix runner restart race</b><span class="m">rust-engineer · Claude Opus · stopped: Claude Code is not signed in</span></button></li>
+      </ul>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-convo" data-toggle="#dock" aria-label="Conversations"><i class="ico ico-bubble" aria-hidden="true"></i></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb"><i class="ico ico-terminal" aria-hidden="true"></i>Terminal</button>
+    <button type="button" class="sb plug"><i class="ico ico-branch" aria-hidden="true"></i>fix/runner-restart ↑2</button>
+    <button type="button" class="sb plug"><span class="dot-run"></span> dev</button>
+  </footer>
+</div>

@@ -1,0 +1,70 @@
+//! Settings › Providers & models over the socket: `providers.list`, `providers.detect` and
+//! `providers.setDefault`, with its refusals (`-32602`, nothing saved). The server's set is
+//! fixed here ([`papote_server::provider_admin::ProviderAdmin::fixed`]): Detect finds nothing.
+
+// Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use crate::common;
+
+use common::*;
+use serde_json::{Value, json};
+
+fn ids(view: &Value) -> Vec<&str> {
+    view["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn the_list_detect_and_refused_defaults() {
+    let (port, _provider) = start().await;
+    let mut c = Client::connect(port).await;
+    c.hello().await;
+
+    let listed = c.call("providers.list", Value::Null).await;
+    let view = &listed["result"];
+    // Nothing found: the demo is the default the page names (the engine's set stays fixed).
+    assert_eq!(ids(view), ["demo", "anthropic", "claude-code"], "{listed}");
+    assert_eq!(view["providers"][1]["state"], "not-configured");
+    assert_eq!(view["providers"][2]["detail"], "not found");
+    assert!(view["detectedAt"].is_number());
+    assert_eq!(view["forcedBy"], Value::Null);
+    assert_eq!(view["savedDefault"], Value::Null);
+
+    let detected = c.call("providers.detect", json!({})).await;
+    assert_eq!(ids(&detected["result"]), ids(view), "{detected}");
+
+    for (provider, says) in [
+        (json!("openai"), "unknown provider"),
+        (json!("anthropic"), "not available"),
+    ] {
+        let refused = c
+            .call("providers.setDefault", json!({ "provider": provider }))
+            .await;
+        assert_eq!(refused["error"]["code"], -32602, "{refused}");
+        let message = refused["error"]["message"].as_str().unwrap();
+        assert!(message.contains(says), "{message}");
+    }
+    let bad = c
+        .call("providers.setDefault", json!({ "provider": 1, "x": 2 }))
+        .await;
+    assert_eq!(bad["error"]["code"], -32602, "{bad}");
+
+    let automatic = c
+        .call("providers.setDefault", json!({ "provider": null }))
+        .await;
+    assert_eq!(
+        automatic["result"]["savedDefault"],
+        Value::Null,
+        "{automatic}"
+    );
+    let choices = c.call("conversation.choices", json!({})).await;
+    assert_eq!(
+        choices["result"]["providers"][0]["id"], "fake",
+        "the fixed set is kept: {choices}"
+    );
+}

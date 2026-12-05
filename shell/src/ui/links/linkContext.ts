@@ -1,0 +1,31 @@
+// Where the links drawn below resolve, and the asking of them. No markup here, so it is tested
+// without a page; LinkChip.tsx re-exports it.
+
+import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
+import { createContext, createEffect, useContext, type Accessor } from "solid-js";
+import { linkCache } from "../../state/links";
+
+/** Where links drawn below resolve: the workspace, the conversation that wrote them, its plugins. */
+export interface LinkScope {
+  workspace: Accessor<string | null>;
+  conversation: Accessor<string | null>;
+  plugins: Accessor<PluginsSnapshot | undefined>;
+}
+
+const NO_SCOPE: LinkScope = { workspace: () => null, conversation: () => null, plugins: () => undefined };
+export const LinkScopeContext = createContext<LinkScope>(NO_SCOPE);
+export const useLinkScope = (): LinkScope => useContext(LinkScopeContext);
+
+/**
+ * Asks the links `links` reads in the scope's workspace, and again whenever one is dropped from
+ * the cache (`link.changed`, a plugin removed or added). Calls in one tick share one request.
+ */
+export function useLinkResolution(links: Accessor<readonly string[]>, cache: Pick<typeof linkCache, "get" | "resolve"> = linkCache): void {
+  const scope = useLinkScope();
+  createEffect(() => {
+    const ws = scope.workspace();
+    if (ws === null) return;
+    const missing = links().filter((l) => cache.get(ws, l) === undefined);
+    if (missing.length > 0) void cache.resolve(ws, missing, scope.conversation());
+  });
+}

@@ -1,0 +1,116 @@
+// Tool calls in a row, folded into one disclosure, closed at first (state/toolGroups.ts). It is drawn
+// by the reply its first call is in, where that call stands; its calls may run on into later replies.
+// Its summary says how many calls, which tools how many times, and how many failed. Opened, each
+// block is drawn as it would be alone. A later reply folded whole is not drawn itself: the group
+// keeps its anchor (so a link to it lands here) and, after the group, the done or wait line it ends with.
+
+import type { Message } from "@bindings/Message";
+import { For, Show, createMemo } from "solid-js";
+import type { ToolResult } from "../../state/command";
+import { toolName } from "../../state/format";
+import { groupState, summarize, toolsText, type Member } from "../../state/toolGroups";
+import { tt } from "../../state/turnStrings";
+import { BlockView, STEP_GLYPH, STEP_WORDS, stepState } from "./Blocks";
+import { DoneTail, WaitLine, type TurnView } from "./TurnLines";
+import * as L from "./look";
+
+/** Which blocks are folded into tool groups, read from the conversation's layout. */
+export interface ToolsView {
+  /** A reply's parts, when some of its blocks are folded: `b:<i>` its own blocks, a group's key. */
+  parts: (message: string) => string[] | undefined;
+  /** A group's blocks, in order. */
+  members: (group: string) => Member[] | undefined;
+  /** Whether a reply is folded whole into a group drawn earlier. */
+  hidden: (message: string) => boolean;
+}
+
+/**
+ * One reply's blocks inside a group's body. A reply folded whole keeps its anchor here; one drawn
+ * itself has it there.
+ */
+function GroupReply(props: {
+  id: string;
+  message: Message;
+  blocks: number[];
+  tools: ToolsView;
+  conversation: string;
+  resultOf: (call: string) => ToolResult | undefined;
+  turn: TurnView;
+}) {
+  const blocks = () => (
+    <For each={props.blocks}>
+      {(i) => (
+        <Show when={props.message.blocks[i]}>
+          {(b) => <BlockView block={b()} last={false} conversation={props.conversation} resultOf={props.resultOf} turn={props.turn} />}
+        </Show>
+      )}
+    </For>
+  );
+  return (
+    <Show when={props.tools.hidden(props.id)} fallback={blocks()}>
+      <div class={L.TOOL_GROUP_REPLY} id={props.id} tabindex="-1" data-message={props.id} data-role="assistant" data-folded>
+        {blocks()}
+      </div>
+    </Show>
+  );
+}
+
+export function ToolGroup(props: {
+  group: string;
+  tools: ToolsView;
+  messageOf: (id: string) => Message | undefined;
+  conversation: string;
+  resultOf: (call: string) => ToolResult | undefined;
+  turn: TurnView;
+}) {
+  const members = () => props.tools.members(props.group) ?? [];
+  /** The replies its blocks are in, in order: strings, so the body is kept while the group grows. */
+  const messages = createMemo(() => [...new Set(members().map((m) => m.message))], undefined, {
+    equals: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]),
+  });
+  const blocksOf = (message: string) => members().filter((m) => m.message === message).map((m) => m.block);
+  const summary = createMemo(() =>
+    summarize(members().flatMap((m) => {
+      const b = props.messageOf(m.message)?.blocks[m.block];
+      return b?.type === "toolCall" ? [{ name: toolName(b.name), state: stepState(props.resultOf(b.id)) }] : [];
+    })),
+  );
+  /** The last reply, when it is folded whole: the group ends it, so it carries its lines. */
+  const ended = () => { const id = messages().at(-1); return id !== undefined && props.tools.hidden(id) ? id : null; };
+  const tail = () => { const id = ended(); const d = id === null ? undefined : props.turn.done(id); return d?.place === "tail" ? d : false; };
+  const waitHere = () => {
+    const l = props.turn.live();
+    return l.kind === "thinking" && !l.head && l.at !== null && l.at === ended() ? l : false;
+  };
+  return (
+    <>
+      <details class={L.TOOL_GROUP} data-tool-group={props.group}>
+        <summary class={L.TOOL_GROUP_SUMMARY} title={toolsText(summary())}>
+          <span class={L.TOOL_GROUP_CHEVRON} aria-hidden="true">›</span>
+          <span class={L.STEP_MARK[groupState(summary())]} aria-hidden="true" data-group-state={groupState(summary())}>
+            {STEP_GLYPH[groupState(summary())]}
+          </span>
+          <span class="sr-only">{tt(STEP_WORDS[groupState(summary())])}</span>
+          <span>{summary().total} tool calls</span>
+          <span class={L.TOOL_GROUP_TOOLS}>· {toolsText(summary())}</span>
+          <Show when={summary().failed > 0}>
+            <span class={L.TOOL_GROUP_FAILED}>· {summary().failed} failed</span>
+          </Show>
+        </summary>
+        <div class={L.TOOL_GROUP_BODY}>
+          <For each={messages()}>
+            {(id) => (
+              <Show when={props.messageOf(id)}>
+                {(m) => (
+                  <GroupReply id={id} message={m()} blocks={blocksOf(id)} tools={props.tools} conversation={props.conversation} resultOf={props.resultOf} turn={props.turn} />
+                )}
+              </Show>
+            )}
+          </For>
+        </div>
+      </details>
+      <Show when={tail()}>{(d) => <DoneTail ms={d().ms} />}</Show>
+      <Show when={waitHere()}>{(l) => <WaitLine agent={props.turn.agent()} since={l().since} />}</Show>
+    </>
+  );
+}

@@ -1,0 +1,470 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "files",
+  "name": "Files",
+  "description": "The workspace’s files: a Files tab to browse, edit and save them, quick open, search and file: links, and read, search, edit and write for the agent, with a version check so no writer overwrites another.",
+  "category": "Development",
+  "icon": "folder",
+  "mark": {
+    "colouring": "sage",
+    "pieces": [
+      { "tone": "accent", "points": [[0, 0], [6, 0], [8, 3], [0, 3]] },
+      { "tone": "ink", "points": [[0, 3], [16, 3], [0, 16]] },
+      { "tone": "ink", "points": [[16, 3], [16, 16], [0, 16]] }
+    ]
+  },
+  "version": "0.12.1",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "about": "Files shows the workspace’s folder in a **Files tab** and gives the agent five tools on it.\n\n**The Files tab:** a tree of the workspace folder on the left, excluded and `.gitignore`d entries dimmed; each file you open in a tab of its own on the right, in the code editor, to edit and save (Ctrl S); closing a tab with unsaved edits asks first. A file over the editor’s limit opens read-only, a part at a time, and Ctrl F searches all of it on disk. A save is refused when the file changed on disk since you opened it, and the tab says so: nothing is overwritten. Right-click a row for **New file**, **New folder**, **Rename or move** and **Delete**; **Delete** (or the Delete key) sends a file or folder to the system trash, with **Undo** in the toast. **Ctrl P** opens a file by name, **Ctrl Shift F** searches all files; in **Ctrl K**, Files lists files and offers to search the text. `file:` links in a conversation open the file at its lines. Right-click the open file’s header, or press its wand, for **Explain this file**; select lines and right-click, or press the wand under them, for **Explain these lines** or **Write tests for this**: a new conversation opens with the prompt ready, for you to edit and send.\n\n**The agent’s tools:**\n\n- **read**: a file numbered, a line range, or an outline; never the bytes of a binary file.\n- **search**: counts per file first, then lines; in one file, its matching lines, even in a file too large to read. Uses `rg` when it is installed.\n- **edit**: replaces exact text, or a line range.\n- **write**: creates a file, or replaces one.\n- **delete**: moves one file, never a folder, to the system trash, with **Undo** in the Files tab’s toast; Papote asks you first, and it is refused when the file changed since the agent’s read, has unsaved edits in the Files tab, or is reached through a link.\n\nEvery read answers the file’s version; an edit by lines or a write over a file is refused when the file changed since that read, so two agents sharing a folder never overwrite each other.\n\n**Changes on disk:** the Files tab looks at the open file every two seconds. A change that doesn’t touch your unsaved lines is merged into them, with **Undo the merge** and **Compare**; one that does asks: **Compare**, **Keep mine** or **Take theirs** (the setting *Always ask* asks every time). **Auto save**, off by default, saves after a delay or when the editor loses focus. When the agent edits a file you have unsaved edits in, nothing is written: its edit shows in the editor for you to accept or reject.\n\n**Other plugins in the editor:** Files offers the editor’s extension points to other plugins: marks in the gutter, underlined problems, a line of actions above a line, a card on hover and go to definition (F12 or Ctrl click), about the saved file and, for a plugin that asks, about the text as you type. A plugin can also change the text on save (the save chain, on by default with **Format on save**): when one fails, nothing is written and the tab says why.\n\nNot yet: watching the whole folder (only the open file is looked at).",
+  "keywords": [
+    "files",
+    "search",
+    "edit",
+    "ripgrep"
+  ],
+  "license": "BUSL-1.1",
+  "releaseNotes": "Delete to the system trash, with Undo, in the Files tab and for the agent; no new permission.\n\n- **Right-click a row and choose Delete**, or select it and press **Delete**: the file or folder (a folder goes whole) moves to the system trash. Its open tabs close first; one with unsaved edits asks, as closing a tab does, and Cancel deletes nothing.\n- **Undo** in the toast puts it back, for 10 minutes, on every OS: Papote keeps its own copy of items up to 256 MB. A larger item still goes to the trash, without Undo here. Nothing is put back over a file made at the same place since.\n- **Never deleted for good:** on a drive with no trash (a network share), nothing is deleted and the toast says so.\n- **The agent’s delete goes to the trash too**, after you confirm as before: the Files tab closes the file’s tab and offers **Undo** in the same toast.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/files.wasm"
+  },
+  "permissions": {
+    "files": {
+      "write": [
+        "${workspace}"
+      ]
+    },
+    "programs": {
+      "detect": [
+        "rg"
+      ]
+    }
+  },
+  "settings": {
+    "exclude": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "format": "glob",
+      "title": "Excluded files",
+      "description": "Skipped by search, for the person and the agent; still readable when named.",
+      "default": [
+        "target/",
+        "node_modules/",
+        "*.lock",
+        ".env*",
+        "dist/"
+      ]
+    },
+    "respectGitignore": {
+      "type": "boolean",
+      "title": "Respect .gitignore",
+      "default": true
+    },
+    "maxOpenMB": {
+      "type": "integer",
+      "title": "Largest file the editor opens",
+      "unit": "MB",
+      "minimum": 1,
+      "maximum": 32,
+      "default": 10
+    },
+    "maxReadKB": {
+      "type": "integer",
+      "title": "Max read size for the agent",
+      "unit": "KB",
+      "minimum": 1,
+      "maximum": 3072,
+      "default": 256
+    },
+    "searchMaxMatches": {
+      "type": "integer",
+      "title": "Max matches of a one-file search",
+      "minimum": 1,
+      "maximum": 1000,
+      "default": 50
+    },
+    "searchContext": {
+      "type": "integer",
+      "title": "Context lines of a one-file search",
+      "minimum": 0,
+      "default": 0
+    },
+    "onDiskChange": {
+      "type": "string",
+      "title": "When a file changes on disk",
+      "description": "While it is open with unsaved edits. Without unsaved edits the editor reloads it silently.",
+      "oneOf": [
+        {
+          "const": "merge",
+          "title": "Merge what doesn’t overlap, with Undo; ask on a clash"
+        },
+        {
+          "const": "ask",
+          "title": "Always ask"
+        }
+      ],
+      "default": "merge"
+    },
+    "formatOnSave": {
+      "type": "boolean",
+      "title": "Format on save",
+      "description": "A save runs the plugins that change the text on save (the save chain).",
+      "default": true
+    },
+    "autoSave": {
+      "type": "string",
+      "title": "Auto save",
+      "description": "Saves as Ctrl S does: the save chain runs, and a file changed on disk is not overwritten.",
+      "oneOf": [
+        {
+          "const": "off",
+          "title": "Off"
+        },
+        {
+          "const": "afterDelay",
+          "title": "After a delay"
+        },
+        {
+          "const": "onFocusChange",
+          "title": "When the editor loses focus"
+        }
+      ],
+      "default": "off"
+    },
+    "autoSaveDelayMs": {
+      "type": "integer",
+      "title": "Auto save delay",
+      "description": "With “After a delay”: how long after you stop typing the file is saved.",
+      "unit": "ms",
+      "minimum": 100,
+      "maximum": 60000,
+      "default": 1000
+    },
+    "liveDebounceMs": {
+      "type": "integer",
+      "title": "Delay before the buffer goes to plugins",
+      "description": "How long the editor waits after you stop typing before the plugins that read unsaved text get it.",
+      "unit": "ms",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 300
+    },
+    "liveMaxKB": {
+      "type": "integer",
+      "title": "Largest buffer sent to plugins",
+      "description": "A file being edited over this size is not sent to plugins as you type; they get the saved file.",
+      "unit": "KB",
+      "minimum": 1,
+      "maximum": 3072,
+      "default": 1024
+    }
+  },
+  "offer": {
+    "tree-row": {
+      "kind": "menu",
+      "context": {
+        "path": "string",
+        "dir": "bool",
+        "link": "string"
+      }
+    },
+    "editor-tab": {
+      "kind": "menu",
+      "context": {
+        "path": "string",
+        "dirty": "bool",
+        "others": "bool",
+        "right": "bool"
+      }
+    },
+    "editor": {
+      "kind": "menu",
+      "context": {
+        "path": "string",
+        "link": "string"
+      }
+    },
+    "editor-selection": {
+      "kind": "menu",
+      "context": {
+        "path": "string",
+        "from": "integer",
+        "to": "integer",
+        "lines": "string",
+        "link": "string",
+        "selection": "string"
+      }
+    },
+    "editor.gutter": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {
+        "path": "string"
+      }
+    },
+    "editor.diagnostics": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {
+        "path": "string"
+      }
+    },
+    "editor.lens": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {
+        "path": "string"
+      }
+    },
+    "editor.hover": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {
+        "path": "string"
+      }
+    },
+    "editor.definition": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {
+        "path": "string"
+      }
+    },
+    "editor.type-definition": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {
+        "path": "string"
+      }
+    },
+    "editor.implementation": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {
+        "path": "string"
+      }
+    },
+    "editor.references": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {
+        "path": "string"
+      }
+    },
+    "save.transform": {
+      "kind": "chain",
+      "accepts": "data",
+      "context": {
+        "path": "string",
+        "text": "string"
+      }
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "files",
+        "title": "Files",
+        "icon": "folder",
+        "view": "dist/views/tab.js"
+      }
+    ],
+    "shell.command": [
+      {
+        "id": "quick-open",
+        "title": "Go to file…",
+        "icon": "file",
+        "keys": "Mod+P",
+        "handler": "command.run",
+        "group": "files"
+      },
+      {
+        "id": "search-files",
+        "title": "Search in all files",
+        "icon": "search",
+        "keys": "Mod+Shift+F",
+        "handler": "command.run",
+        "group": "files"
+      },
+      {
+        "id": "new-file",
+        "title": "New file…",
+        "icon": "plus",
+        "handler": "command.run",
+        "group": "files"
+      },
+      {
+        "id": "new-folder",
+        "title": "New folder…",
+        "icon": "folder",
+        "handler": "command.run",
+        "group": "files"
+      }
+    ],
+    "shell.menu": [
+      {
+        "id": "open",
+        "place": "files.tree-row",
+        "title": "Open",
+        "icon": "file",
+        "handler": "menu.run",
+        "group": "open",
+        "when": {
+          "context": {
+            "dir": false
+          }
+        }
+      },
+      {
+        "id": "new-file",
+        "place": "files.tree-row",
+        "title": "New file…",
+        "icon": "plus",
+        "handler": "menu.run",
+        "group": "create"
+      },
+      {
+        "id": "new-folder",
+        "place": "files.tree-row",
+        "title": "New folder…",
+        "icon": "folder",
+        "handler": "menu.run",
+        "group": "create"
+      },
+      {
+        "id": "rename",
+        "place": "files.tree-row",
+        "title": "Rename or move…",
+        "icon": "pencil",
+        "handler": "menu.run",
+        "group": "edit",
+        "keys": "F2"
+      },
+      {
+        "id": "delete",
+        "place": "files.tree-row",
+        "title": "Delete",
+        "icon": "trash-2",
+        "handler": "menu.run",
+        "group": "edit",
+        "keys": "Delete"
+      },
+      {
+        "id": "tab-close",
+        "place": "files.editor-tab",
+        "title": "Close",
+        "icon": "x",
+        "handler": "menu.run",
+        "group": "close"
+      },
+      {
+        "id": "tab-close-others",
+        "place": "files.editor-tab",
+        "title": "Close the others",
+        "icon": "x",
+        "handler": "menu.run",
+        "group": "close",
+        "when": {
+          "context": {
+            "others": true
+          }
+        }
+      },
+      {
+        "id": "tab-close-right",
+        "place": "files.editor-tab",
+        "title": "Close to the right",
+        "icon": "x",
+        "handler": "menu.run",
+        "group": "close",
+        "when": {
+          "context": {
+            "right": true
+          }
+        }
+      },
+      {
+        "id": "tab-save",
+        "place": "files.editor-tab",
+        "title": "Save",
+        "icon": "save",
+        "handler": "menu.run",
+        "group": "edit",
+        "when": {
+          "context": {
+            "dirty": true
+          }
+        }
+      },
+      {
+        "id": "tab-reveal",
+        "place": "files.editor-tab",
+        "title": "Reveal in the Explorer",
+        "icon": "folder",
+        "handler": "menu.run",
+        "group": "reveal"
+      },
+      {
+        "id": "explain-file",
+        "place": "files.editor",
+        "title": "Explain this file",
+        "group": "ask",
+        "prepared": {
+          "prompt": "Explain what {path} does: its main parts, and how it fits in the project."
+        }
+      },
+      {
+        "id": "explain-lines",
+        "place": "files.editor-selection",
+        "title": "Explain these lines",
+        "group": "ask",
+        "prepared": {
+          "prompt": "Explain what these lines of {path} ({lines}) do and why:\n\n{selection}",
+          "choice": {
+            "effort": "medium"
+          }
+        }
+      },
+      {
+        "id": "write-tests",
+        "place": "files.editor-selection",
+        "title": "Write tests for this",
+        "group": "ask",
+        "prepared": {
+          "prompt": "Write tests for these lines of {path} ({lines}), in the project’s test conventions, next to its existing tests. Cover the normal cases, the edge cases and the errors; run them, and tell me what you found if a test fails because of the code:\n\n{selection}"
+        }
+      }
+    ],
+    "shell.search": [
+      {
+        "id": "files",
+        "title": "Files",
+        "icon": "file",
+        "handler": "search.palette"
+      }
+    ],
+    "shell.link": [
+      {
+        "scheme": "file",
+        "handler": "links.resolve"
+      }
+    ]
+  },
+  "tools": [
+    "read",
+    "search",
+    "edit",
+    "write",
+    "delete"
+  ],
+  "confirm": {
+    "write": "hard-to-undo",
+    "delete": "hard-to-undo"
+  }
+}

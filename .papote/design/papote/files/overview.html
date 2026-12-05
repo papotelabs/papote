@@ -1,0 +1,135 @@
+<div class="app">
+  <div class="specbar"><b>Files plugin</b>
+    <button type="button" class="chip on" aria-current="page">Overview</button>
+    <button type="button" class="chip" data-go="files-tab">1 · Files tab</button>
+    <button type="button" class="chip" data-go="search">2 · Quick open, search</button>
+    <button type="button" class="chip" data-go="editor-extensions">3 · Editor extensions</button>
+    <button type="button" class="chip" data-go="open-with">4 · Open with…</button>
+    <button type="button" class="chip" data-go="agent-files">5 · The agent on files</button>
+    <button type="button" class="chip" data-go="settings">6 · Settings</button>
+    <button type="button" class="chip" data-go="edge-states">7 · Edge states</button>
+    <button type="button" class="chip" data-go="keyboard-shortcuts">8 · Keyboard shortcuts</button>
+  </div>
+
+  <div class="pagecol" style="flex:1">
+    <main class="page">
+      <div class="stack">
+        <span class="badge plug" style="align-self:flex-start">Dev starter · Files, Git, Runner</span>
+        <h1>Files: browse and edit the workspace's files</h1>
+        <p class="lede">Files is the plugin of the Dev starter that lends the <b>Files tab</b> (a file tree and an editor), quick open and search, the agent tools <span class="mono">files.read</span>, <span class="mono">files.search</span>, <span class="mono">files.edit</span>, <span class="mono">files.write</span>, and three slots other plugins fill in its editor. It owns <span class="mono">file:</span> links. Its spec is the wiki page <span class="wl">Files plugin</span>, made from these pages; they are now redrawn to its decisions 1 to 31 (16 to 31 added on 16 Nov).</p>
+        <p class="small muted">Reading the pages: what <span class="wl">Files plugin</span> decides is drawn plainly. What it still marks <i>proposed</i> carries <span class="prop-tag">proposed</span> where it appears. A number with a dashed box, like <span class="lim">10 MB</span>, is a <b>setting with that default</b>, never a fixed limit (<span class="wl">Design principles: Limits are settings</span>). Every page has <b>Notes for the spec</b> at the right of the dark bar.</p>
+      </div>
+
+      <section class="panel" style="border-color:var(--accent);background:#fbfaff">
+        <h2>Changed on 18 Nov 2026: decided by the person</h2>
+        <ol class="small" style="margin:0;padding-inline-start:1.2rem;display:flex;flex-direction:column;gap:0.3rem">
+          <li><b>Edge to edge.</b> A plugin tab holding a splitter, an editor, a tree or list, or rendered Markdown has no margin between the app's rail, header, status bar or right panel and its content; a content-only tab (Dice) keeps the page's padding and a ~60rem cap. In Files: the <b>Explorer | Search</b> strip runs flush to the top and both sides of the left side (no box); the <b>＋ New file</b> and <b>New folder</b> toolbar sits under it with a small inset; the tree's rows, the editor and the rendered document run to the edges; the file pane's head row has a small inset. Drawn on every page with the tab; the shell's rail now holds only panes other plugins lend. <button type="button" class="tool-link" data-go="files-tab">Page 1</button>, <button type="button" class="tool-link" data-go="search">page 2</button>.</li>
+          <li><b>Markdown files: Text | Rendered.</b> A <span class="mono">.md</span> opens <b>Rendered</b>; the switch is at the head row's end, Save just before it (Text only), the path plain text. Rendered pads its own text, lines at most 48rem on the start side, images as a placeholder with their alt text; with unsaved edits, a one-line warning above the document. On page 1: open <b>README.md</b> in the tree. <span class="wl">Remote rendering: ui-markdown, justify, pad</span></li>
+          <li><b>Save floated right.</b> In the file pane's head row the path (or a code file's breadcrumbs) and its "not saved" note stand alone on the left; on the right, grouped, <b>Save</b> <span class="kbd">Ctrl S</span> then, for Markdown, the <b>Text | Rendered</b> switch at the row's end. A code file has only Save there (after Find); Rendered shows no Save. <button type="button" class="tool-link" data-go="files-tab">Page 1</button>, <button type="button" class="tool-link" data-go="edge-states">page 7</button>.</li>
+          <li><b>Folders open on one click</b>; the arrow keys move through the tree without opening them. On page 1: <b>conversations</b>.</li>
+        </ol>
+        <p class="xs muted"><b>As built differs, not redrawn</b> (<span class="wl">Files plugin: As built: Files 0.3.1</span>): New file and Rename run through a <b>dialog</b>, not the inline row drawn on page 1; <b>Delete is not built</b> (it waits for <span class="mono">papote:trash</span>); the tree's filter, the breadcrumbs and the editor's tabs are drawn from the spec; the as-built record does not mention them.</p>
+      </section>
+
+      <div class="cards">
+        <article class="card">
+          <h3><span class="n">1</span>The Files tab</h3>
+          <p class="small">Edge to edge: the <b>Explorer | Search</b> strip and its toolbar, the tree (filter, new file and folder, rename, delete to the system trash with Undo; folders open on one click), excluded files dimmed, the row menu Files names in the core's <span class="mono">shell.menu</span> with Git's and Runner's items, the editor's tabs, unsaved marker and breadcrumbs; a <span class="mono">README.md</span> <b>Rendered</b> and in <b>Text</b>.</p>
+          <div class="wls"><span class="wl">Files plugin: The tab</span><span class="wl">Decisions 8, 9, 12</span><span class="wl">Slot gaps #1, #3</span><span class="wl">URL format</span></div>
+          <button type="button" class="btn sm primary" data-go="files-tab" style="align-self:flex-start">Open the page</button>
+        </article>
+        <article class="card">
+          <h3><span class="n">2</span>Quick open and search</h3>
+          <p class="small">Ctrl P, Files' own file picker; Ctrl K, with files listed below commands; search across files, the <b>Search</b> tab of the left side's strip: counts per file first, matching lines when you open a file, a replace preview before anything is written.</p>
+          <div class="wls"><span class="wl">Files plugin: Quick open and search</span><span class="wl">Decisions 11, 12</span><span class="wl">Slot gaps #8</span></div>
+          <button type="button" class="btn sm primary" data-go="search" style="align-self:flex-start">Open the page</button>
+        </article>
+        <article class="card">
+          <h3><span class="n">3</span>The editor's extension points</h3>
+          <p class="small">Gutter items, code lens, diagnostics, hover and go to definition from the Rust plugin; the formatter (<i>one</i>), the save-transform chain (ESLint → Prettier) and a conflict between Prettier and Biome, which the person settles.</p>
+          <div class="wls"><span class="wl">Files plugin: Slots Files offers</span><span class="wl">Plugin manifest §5</span><span class="wl">Slot gaps #18</span></div>
+          <button type="button" class="btn sm primary" data-go="editor-extensions" style="align-self:flex-start">Open the page</button>
+        </article>
+        <article class="card">
+          <h3><span class="n">4</span>Open with…</h3>
+          <p class="small">The core's <span class="mono">shell.viewer</span>, one per type: a CSV handed to Tables' grid, an image in the default image viewer Files ships, and a type nobody can show yet.</p>
+          <div class="wls"><span class="wl">Files plugin: Open with…</span><span class="wl">Decision 10</span><span class="wl">Slot gaps #7</span></div>
+          <button type="button" class="btn sm primary" data-go="open-with" style="align-self:flex-start">Open the page</button>
+        </article>
+        <article class="card">
+          <h3><span class="n">5</span>The agent on files</h3>
+          <p class="small">The cards of <span class="mono">files.search</span> (counts first), <span class="mono">files.read</span> (outline, then a range), <span class="mono">files.edit</span> (brief answer; a pending inline proposal on a file with unsaved edits), <span class="mono">files.write</span>, with the proposed argument names and answers; a <span class="mono">file:</span> link opening the file at lines.</p>
+          <div class="wls"><span class="wl">Files plugin: The agent's tools</span><span class="wl">Decisions 13, 15</span><span class="wl">Token savings §6–8</span></div>
+          <button type="button" class="btn sm primary" data-go="agent-files" style="align-self:flex-start">Open the page</button>
+        </article>
+        <article class="card">
+          <h3><span class="n">6</span>Settings and permissions</h3>
+          <p class="small">Saved in <span class="mono">.papote/settings/files.json</span> in the workspace, overrides only. The two size limits, excluded globs and <span class="mono">.gitignore</span>, changes on disk, format on save, live text to extensions, every other limit as a setting; the <b>Extension slots</b> section Papote draws (formatter per language, save chain, gutter); the agent tools and the permissions.</p>
+          <div class="wls"><span class="wl">Files plugin: Settings, Permissions</span><span class="wl">Decisions 1, 3, 12, 23, 24, 28, 30</span><span class="wl">Plugin manifest §8: Stored values</span></div>
+          <button type="button" class="btn sm primary" data-go="settings" style="align-self:flex-start">Open the page</button>
+        </article>
+        <article class="card">
+          <h3><span class="n">7</span>Edge states</h3>
+          <p class="small">An empty workspace; a 1.8 GB log (read-only in the editor, refused whole to the agent); a binary database, an image and a Latin-1 file; a file changed on disk by a command (merged when it doesn't overlap, asked on a clash, a toast for you; the agent learns at its next Files call); the workspace folder gone, a state Papote owns and shows in every tab.</p>
+          <div class="wls"><span class="wl">Files plugin: Edge states, Changes on disk</span><span class="wl">Decisions 1–7, 14, 16, 27, 31</span><span class="wl">App shell and workspace: folder gone</span></div>
+          <button type="button" class="btn sm primary" data-go="edge-states" style="align-self:flex-start">Open the page</button>
+        </article>
+        <article class="card">
+          <h3><span class="n">8</span>Settings › Keyboard shortcuts</h3>
+          <p class="small">Every command's keys, Papote's and each plugin's, on one page: grouped by owner, searchable, a conflict (Files and Wiki on Ctrl ⇧ F) and how to settle it, rebind by clicking the key, reset per row, per owner or all, reserved keys locked. Kept in your own store, not the workspace.</p>
+          <div class="wls"><span class="wl">Plugin manifest: Keys and focus scopes</span><span class="wl">Decision 29</span></div>
+          <button type="button" class="btn sm primary" data-go="keyboard-shortcuts" style="align-self:flex-start">Open the page</button>
+        </article>
+      </div>
+
+      <section class="panel">
+        <h2>What <span class="wl">Files plugin</span> decides</h2>
+        <ol class="small" style="margin:0;padding-inline-start:1.2rem;display:flex;flex-direction:column;gap:0.3rem">
+          <li><b>Two size limits</b>, both Files' settings: the editor's (<span class="lim">10 MB</span>; larger opens read-only, a part at a time) and <span class="mono">files.read</span>'s (<span class="lim">256 KB</span>; a larger whole-file read is refused with size, line count and a hint). Every limit is a setting with a default.</li>
+          <li><b>Changes on disk:</b> Files watches the folder <i>and</i> checks again before every save.</li>
+          <li>Changes that <b>don't overlap</b> your unsaved lines are merged, with a notice and Undo; only a clash asks <b>Compare / Keep mine / Take theirs</b>.</li>
+          <li>A <b>command</b> writing a file open with unsaved edits: Files tells <b>you</b>; the core does not warn before runs. <i>Amended by 27:</i> the agent is not told by a card; it learns at its next Files tool call on that file.</li>
+          <li><b>Binary to the agent:</b> never bytes. PNG, JPEG, GIF, WebP as an image block when the model takes images and the file is under the read limit; others <span class="mono">binary: true</span>, type, size.</li>
+          <li><b>Binary detection:</b> a NUL in the first 8 KB. Invalid UTF-8 without NUL is text, with a guessed encoding in the status bar.</li>
+          <li><b>Folder gone:</b> the <b>core</b> owns it, in every plugin's tab, with <i>Locate it…</i> and <i>Create it again</i>; Files' tools fail with an error; open buffers are kept.</li>
+          <li><b>Delete</b> goes to the system trash, with Undo in the toast; an agent's delete too.</li>
+          <li><b>Menus:</b> a core <span class="mono">shell.menu</span>; Files names its tree-row item menu (<span class="wl">Slot gaps #1</span>).</li>
+          <li><b>Viewers:</b> a core <span class="mono">shell.viewer</span> by mime or glob; Files ships the default image viewer (<span class="wl">Slot gaps #7</span>).</li>
+          <li><b>Quick open:</b> Ctrl P is Files' picker; Ctrl K also lists files, below commands, through <span class="mono">shell.search</span> (name <span class="prop-tag">proposed</span>).</li>
+          <li><b>Excluded globs and <span class="mono">.gitignore</span>:</b> skipped by search and the agent's search, dimmed in the tree, readable when named.</li>
+          <li><b>Two writers:</b> <span class="mono">files.edit</span> on a file with unsaved edits becomes an inline proposal; the agent is told it is pending.</li>
+          <li><b>Outline of a file with no symbols:</b> line count, size, first and last ~5 lines.</li>
+          <li><b>Tool schemas:</b> drafted on the page, <span class="prop-tag">proposed</span> for review.</li>
+          <li><b>A version check</b> between agents: every read answers a content hash; an edit by <span class="mono">lines</span> or a write over a file must send it, else nothing is written.</li>
+          <li><b>Search in one file:</b> a find bar for you (Ctrl F, the whole file on disk for a huge one); <span class="mono">files.search</span> on one file for the agent.</li>
+          <li><b>Ctrl K searches text too:</b> find in the open file, search in all files, in a group after commands and files.</li>
+          <li><b>The gutter is data:</b> markers the editor draws; a view only for the popover.</li>
+          <li><b>Unsaved buffers are backed up</b> every 10 s (a setting) and offered back at the next start.</li>
+          <li><b>One message at a time</b> in the wasm runner; plugins slice long work.</li>
+          <li><b><span class="mono">papote/step</span></b> is one conversation-wide counter.</li>
+          <li><b>Plugin settings live in a file in the workspace</b>, shareable; overrides only, secrets never, limits too; grants stay in Papote's store.</li>
+          <li><b>Choices on <i>one</i> and <i>chain</i> slots</b> are drawn by Papote in an Extension slots section of the owner's page.</li>
+          <li><b>Sub-paths of a tab are opaque</b>; the manifest declares no routes.</li>
+          <li><b>Slot calls</b> go through the core's <span class="mono">slot.call</span>, for the slot's owner only.</li>
+          <li><b>Cards are for the person only;</b> the agent learns only through tool answers.</li>
+          <li><b>Undo of a delete works on every OS:</b> a copy kept 10 minutes, up to 256 MB.</li>
+          <li><b>Keys:</b> reserved keys refused, plugin conflicts settled by a card at add, and every binding on <b>Settings › Keyboard shortcuts</b>.</li>
+          <li><b>Editor extensions see the unsaved text</b>, debounced, with the buffer's version; Files' tools still read the disk.</li>
+          <li><b>Toasts:</b> a view may raise one with one action (Undo); a message you must not miss stays a <span class="mono">notify</span>.</li>
+        </ol>
+      </section>
+
+      <section class="panel">
+        <h2>Still open on <span class="wl">Files plugin</span></h2>
+        <ol class="small" style="margin:0;padding-inline-start:1.2rem;display:flex;flex-direction:column;gap:0.3rem">
+          <li><b>Find in one file:</b> find in selection, F3 / ⇧ F3, Ctrl F outside the editor; for Ctrl K's Search rows, the count pause, Alt Enter and their wording; the defaults of <span class="mono">searchMaxMatches</span> (50) and <span class="mono">searchContext</span> (0).</li>
+          <li><b>Keys and defaults</b> of the settings, apart from the two sizes (page 6), and the <b>tool schemas</b> (page 5): the argument names (<span class="mono">version</span> among them), the hash and its length, the <span class="mono">_meta</span> carrying conversation and step; <span class="mono">old</span>/<span class="mono">new</span> against one <span class="mono">replacements</span> array; whether a range read is also bounded by the read limit; <span class="mono">lines</span> as a bool or a path; the names <span class="mono">context</span>, <span class="mono">maxMatches</span>, <span class="mono">total</span>, <span class="mono">more</span>.</li>
+          <li><b>Field lists</b> of <span class="mono">shell.menu</span>, <span class="mono">shell.viewer</span> and <span class="mono">shell.search</span>, still <span class="prop-tag">proposed</span>.</li>
+          <li>Whether Files may ask to <b>widen its grant</b> for a file outside the workspace.</li>
+          <li><b>Row badges</b> (<span class="mono">files.tree.decoration</span>, <span class="wl">Slot gaps #3</span>), and <b>quick fixes</b> and <b>inlay hints</b> in the editor.</li>
+          <li>Where the <b>core's result-size cap</b> is edited: Settings › Providers &amp; models or Files (it is the core's, so probably the former).</li>
+        </ol>
+      </section>
+    </main>
+  </div>
+</div>

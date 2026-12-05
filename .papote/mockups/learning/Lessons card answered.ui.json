@@ -1,0 +1,20 @@
+{"width":640,"root":{"tag":"ui-panel","props":{"label":"Lessons"},"children":[{"tag":"ui-stack","props":{"gap":3,"pad":4},"children":[
+{"tag":"ui-heading","props":{"level":3},"children":["Lessons from \"Fix the runner restart\" (3 found)"]},
+{"tag":"ui-divider"},
+{"tag":"ui-stack","props":{"gap":2},"children":[
+{"tag":"ui-row","props":{"gap":2,"justify":"between"},"children":[{"tag":"ui-text","props":{"emphasis":"high"},"children":["1. It guessed the test command instead of checking the workspace instructions"]},{"tag":"ui-badge","props":{"tone":"success","icon":"check"},"children":["Applied"]}]},
+{"tag":"ui-row","props":{"gap":2},"children":[{"tag":"ui-chip","props":{"label":".papote/instructions.md","icon":"file-text","mono":true}},{"tag":"ui-link","children":["message 14"]}]},
+{"tag":"ui-markdown","props":{"text":"```diff\n@@ ## Testing\n+ Run tests with `cargo test -p papote-core --quiet`.\n+ Why: the full workspace run takes 9 minutes.\n```"}}]},
+{"tag":"ui-divider"},
+{"tag":"ui-stack","props":{"gap":2},"children":[
+{"tag":"ui-row","props":{"gap":2,"justify":"between"},"children":[{"tag":"ui-text","props":{"emphasis":"high"},"children":["2. The reviewer approved a change without running the tests"]},{"tag":"ui-badge","props":{"tone":"success","icon":"check"},"children":["Edited, applied"]}]},
+{"tag":"ui-row","props":{"gap":2},"children":[{"tag":"ui-chip","props":{"label":".papote/agents/reviewer.md","icon":"file-text","mono":true}},{"tag":"ui-link","children":["message 22"]}]},
+{"tag":"ui-markdown","props":{"text":"```diff\n@@ ## Review\n- Check that the change looks correct.\n+ Run the tests the change touches before approving. Say which ones you ran.\n```"}}]},
+{"tag":"ui-divider"},
+{"tag":"ui-stack","props":{"gap":2},"children":[
+{"tag":"ui-row","props":{"gap":2,"justify":"between"},"children":[{"tag":"ui-text","props":{"tone":"neutral"},"children":["3. docker.engineer rebuilt the image when a restart was enough"]},{"tag":"ui-badge","props":{"tone":"neutral"},"children":["Skipped"]}]},
+{"tag":"ui-row","props":{"gap":2},"children":[{"tag":"ui-chip","props":{"label":".papote/instructions.md","icon":"file-text","mono":true,"disabled":true}},{"tag":"ui-link","children":["message 31"]}]},
+{"tag":"ui-text","props":{"size":"small","tone":"neutral"},"children":["Nothing was written."]}]},
+{"tag":"ui-divider"},
+{"tag":"ui-text","props":{"size":"small"},"children":["2 applied, 1 skipped. Applied lessons reach running conversations from their next step."]}
+]}]}}

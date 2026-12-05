@@ -1,0 +1,288 @@
+<div class="app">
+  <!-- 6 · Settings › Plugins in Dev › Files: the drawn form, the slots it offers and who fills them, its agent tools, its permissions -->
+  <div class="specbar"><b>Files plugin</b>
+    <button type="button" class="chip" data-go="overview">Overview</button>
+    <button type="button" class="chip" data-go="files-tab">1 · Files tab</button>
+    <button type="button" class="chip" data-go="search">2 · Quick open, search</button>
+    <button type="button" class="chip" data-go="editor-extensions">3 · Editor extensions</button>
+    <button type="button" class="chip" data-go="open-with">4 · Open with…</button>
+    <button type="button" class="chip" data-go="agent-files">5 · The agent on files</button>
+    <button type="button" class="chip on" aria-current="page">6 · Settings</button>
+    <button type="button" class="chip" data-go="edge-states">7 · Edge states</button>
+    <button type="button" class="chip" data-go="keyboard-shortcuts">8 · Keyboard shortcuts</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes for the spec ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>6 · Settings and permissions</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <ul class="small">
+      <li>Spec: <span class="wl">Files plugin: Settings</span> and <span class="wl">Permissions</span>. A form Papote draws from the manifest's <span class="mono">settings</span> (<span class="wl">Plugin manifest §8</span>). Address: <span class="mono">/settings/plugins/files?ws=dev</span>.</li>
+      <li><b>Decided:</b> the two sizes and their defaults, editor <span class="lim">10 MB</span> and agent read <span class="lim">256 KB</span> (decision 1); <b>every</b> limit is a setting with a default, none hard-coded (<span class="wl">Design principles: Limits are settings</span>): see <i>Other limits</i>.</li>
+      <li><b>Changes on disk:</b> merging what doesn't overlap is the rule (decision 3); “Always ask” is the other option (built in Files 0.9.0).</li>
+      <li><b>Excluded globs and <span class="mono">.gitignore</span></b> (decision 12): skipped by search and the agent's search, dimmed in the tree, readable when named.</li>
+      <li><b>Where the values live</b> (decision 23): a file in the workspace, <span class="mono">.papote/settings/files.json</span> (path <span class="prop-tag">proposed</span>), shared with the team when committed. Only overrides are stored; defaults come from the manifest; secrets never; limits live there too. A hand edit or a <span class="mono">git pull</span> is read again at once. An invalid file: its values are ignored and the page says so. Grants stay in Papote's store, so a cloned file cannot widen what Files may do.</li>
+      <li><b>Sensitive settings</b> (<span class="mono">"sensitive": true</span>, a command or a path to run) are inert when their value comes from the file until approved on this page. Files has none, so none is drawn.</li>
+      <li><b>Extension slots</b> (decision 24): the formatter per language and the save chain's order are drawn by <b>Papote</b>, from Files' <span class="mono">offer</span>, in a generic section; Files draws no view of its own. Stored in the same file as <span class="mono">slot.&lt;slot id&gt;</span>.</li>
+      <li><b>Live text</b> (decision 30): editor extensions get the unsaved buffer, debounced (<span class="mono">liveDebounceMs</span>), not above <span class="mono">liveMaxKB</span>. Files' own tools still read the disk.</li>
+      <li><b>Backup of unsaved buffers</b> (decision 20, every <span class="lim">10 s</span>) is Papote's setting, on your side, not this file: the shell writes the backups to the app's data folder.</li>
+      <li>The core's result-size cap and its 400-line read are the core's settings, not Files' (<span class="wl">Token savings</span>); where they are edited is still open.</li>
+      <li><span class="mono">confirm</span> on a tool (<span class="mono">outside-workspace</span>, <span class="mono">hard-to-undo</span>) is itself proposed (<span class="wl">Plugin manifest: marking tools that need confirmation</span>).</li>
+    </ul>
+    <p class="xs muted"><b>Still proposed:</b> every key, and every default but the two sizes, the backup's 10 s and the delete copy's 10 min and 256 MB; the file's path and shape; the layout of Extension slots; <span class="mono">.gitignore</span> on by default; which tools carry <span class="mono">confirm</span>; the search index; <span class="mono">rg</span> as a detected program.</p>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <span class="crumb"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost sm" data-go="files-tab">← Back to Files</button>
+  </header>
+
+  <div class="shell" style="grid-template-columns:minmax(0,1fr) 3rem">
+    <div class="pagecol">
+      <main class="page" style="max-inline-size:68rem">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button">This workspace</button>
+            <button type="button">Providers &amp; models</button>
+            <button type="button">Agents</button>
+            <button type="button" data-go="keyboard-shortcuts">Keyboard shortcuts</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button" aria-current="true"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button"><i class="ico ico-rust" aria-hidden="true"></i> Rust</button>
+            <button type="button"><span class="fi ts">ts</span> TypeScript</button>
+            <button type="button"><span class="fi">P</span> Prettier</button>
+            <button type="button"><span class="fi">E</span> ESLint</button>
+            <button type="button"><i class="ico ico-table" aria-hidden="true"></i> Tables</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="row" style="gap:var(--space-3)">
+              <span class="ws-ico" style="inline-size:2.6rem;block-size:2.6rem;font-size:1.3rem;border-radius:0.8rem;background:var(--alt-bg);color:var(--alt-text)"><i class="ico ico-folder" aria-hidden="true"></i></span>
+              <div>
+                <div class="row wrap">
+                  <h1 style="font-size:var(--fs-lg)">Files</h1>
+                  <span class="ag-scope-wrap">
+                    <button type="button" class="ag-scope" data-toggle="#scope-pop" aria-haspopup="dialog" aria-controls="scope-pop" aria-label="Settings of Dev. Show another workspace's">in <span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><b>Dev</b> ▾</button>
+                    <div class="scope-pop start" id="scope-pop" role="dialog" aria-label="Settings of" hidden>
+                      <h4>Settings of</h4>
+                      <button type="button" class="opt" aria-current="true" data-hide="#scope-pop"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta">100 steps · $5.00 per turn</span></span><span class="chk" aria-hidden="true">✓</span></button>
+                      <button type="button" class="opt" data-hide="#scope-pop"><span class="ws-ico ws-blog"><i class="ico ico-book" aria-hidden="true"></i></span><span class="nmain"><b>Blog</b><span class="nmeta">100 steps · $5.00 per turn</span></span></button>
+                      <button type="button" class="opt" data-hide="#scope-pop"><span class="ws-ico ws-diet"><i class="ico ico-table" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta">100 steps · $5.00 per turn</span></span></button>
+                    </div>
+                  </span>
+                </div>
+                <p class="small muted">v1.0 · from the Dev starter · in 1 workspace · lends the Files tab, quick open, search and 4 agent tools</p></div>
+              <span class="spacer"></span><span class="badge plug">on in Dev</span>
+            </div>
+
+            <!-- Decision 23: the values live in a file in the workspace, overrides only -->
+            <div class="savedin">
+              <i class="ico ico-file" aria-hidden="true"></i>
+              <span>Saved in <span class="mono">.papote/settings/files.json</span> · in Dev's folder, shared with the repository · only what differs from the defaults: <b>3 values</b> <span class="prop-tag">path proposed</span></span>
+              <span class="spacer"></span>
+              <button type="button" class="btn sm ghost" data-go="files-tab">Open the file</button>
+              <button type="button" class="chip" data-toggle="#set-invalid" aria-controls="set-invalid" title="Mockup only">mockup: the file made invalid</button>
+            </div>
+            <div class="strip bad" id="set-invalid" role="alert" hidden style="border:1px solid var(--bad-border);border-radius:var(--radius-sm)">
+              <span><b><span class="mono">.papote/settings/files.json</span> is not valid JSON (line 4): its values are ignored.</b> Files runs on the defaults until it is fixed; Papote does not rewrite a file you are editing.</span>
+              <span class="spacer"></span>
+              <button type="button" class="btn sm" data-go="files-tab">Open the file</button>
+            </div>
+
+            <section class="panel" aria-label="General">
+              <h2>Files and the agent</h2>
+              <div class="set">
+                <div class="lbl"><b>Excluded files</b><span>Skipped by search, quick open's content search and the agent's search; dimmed in the tree; still opened or read when named.</span><br><span class="key">exclude</span> <span class="prop-tag">key proposed</span></div>
+                <div class="ctl">
+                  <div class="globs"><span class="chip">target/ ✕</span><span class="chip">node_modules/ ✕</span><span class="chip">*.lock ✕</span><span class="chip">.env* ✕</span><span class="chip">dist/ ✕</span></div>
+                  <div class="row"><input type="text" aria-label="Add a glob" placeholder="Add a glob, e.g. **/*.min.js"><button type="button" class="btn sm">Add</button></div>
+                  <label class="sw"><i></i> Also respect <span class="mono">.gitignore</span> <span class="key xs muted">respectGitignore</span> <span class="prop-tag">on by default: proposed</span></label>
+                  <span class="xs muted">Same rule for you and the agent: the tree shows them dimmed; a file opened from the tree, read by <span class="mono">files.read</span> or reached by a <span class="mono">file:</span> link opens; a search that names the path searches it.</span>
+                </div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Max read size for the agent</b><span>Above it, a whole-file <span class="mono">files.read</span> is refused with the size, the line count and a hint to read a range or search. Ranges and outlines still work.</span><br><span class="key">maxReadKB</span> <span class="prop-tag">key proposed</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Max read size in KB" value="256" style="inline-size:6rem"> KB <span class="xs muted">default 256 KB</span></div><span class="xs muted">Also bounds images sent to the model. Papote's own cap on any tool result still applies.</span></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Largest file the editor opens</b><span>Above it the file opens read-only, a part at a time (<button type="button" class="tool-link" data-go="edge-states">page 7</button>).</span><br><span class="key">maxOpenMB</span> <span class="prop-tag">key proposed</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Largest file the editor opens, in MB" value="20" style="inline-size:6rem"> MB <span class="overridden">in the file</span> <span class="xs muted">default 10 MB</span> <button type="button" class="tool-link xs">Reset to default</button></div><span class="xs muted">Set by Ana, committed 9 Nov: the team shares it.</span></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Max matches of a one-file search</b><span>Cap on the lines <span class="mono">files.search</span> returns when <span class="mono">path</span> names one file (decision 17).</span><br><span class="key">searchMaxMatches</span> <span class="prop-tag">key, default proposed</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Max matches of a one-file search" value="50" style="inline-size:6rem"> matches <span class="xs muted">default 50</span></div></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Context lines of a one-file search</b><span>Default of <span class="mono">context</span>: lines before and after each match.</span><br><span class="key">searchContext</span> <span class="prop-tag">key, default proposed</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Context lines of a one-file search" value="0" style="inline-size:6rem"> lines <span class="xs muted">default 0</span></div></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>When a file changes on disk</b><span>While it is open with unsaved edits. Files watches the folder and checks the file again before every save.</span><br><span class="key">onDiskChange</span></div>
+                <div class="ctl"><select aria-label="When a file changes on disk"><option selected>Merge what doesn’t overlap, with Undo; ask on a clash</option><option>Always ask</option></select><span class="xs muted">Default: Merge what doesn’t overlap, with Undo; ask on a clash. Without unsaved edits the editor reloads silently.</span></div>
+              </div>
+            </section>
+
+            <section class="panel" aria-label="Editing">
+              <h2>Editing and saving</h2>
+              <div class="set">
+                <div class="lbl"><b>Format on save</b><span>Runs the save chain below.</span><br><span class="key">formatOnSave</span> <span class="prop-tag">proposed</span></div>
+                <div class="ctl"><label class="sw"><i></i> On</label></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Auto save</b><span>Saves as Ctrl S does: the save chain runs, and a file changed on disk is not overwritten.</span><br><span class="key">autoSave</span></div>
+                <div class="ctl"><select aria-label="Auto save"><option selected>Off</option><option>After a delay</option><option>When the editor loses focus</option></select><span class="xs muted">Default: Off · <button type="button" class="tool-link" data-go="keyboard-shortcuts">Ctrl S</button> saves</span></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Auto save delay</b><span>With “After a delay”: how long after you stop typing the file is saved. Shown only when that option is chosen.</span><br><span class="key">autoSaveDelayMs</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Auto save delay, in ms" value="1000" min="100" max="60000" style="inline-size:6rem"> ms <span class="xs muted">100–60000 · default 1000 ms</span></div></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Delay before the editor's text goes to extensions</b><span>Extensions see your unsaved text too (decision 30): live diagnostics as you type. The changes are sent after this pause; a stale answer is dropped.</span><br><span class="key">liveDebounceMs</span> <span class="prop-tag">key, default proposed</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Delay before live text goes to extensions, in ms" value="300" style="inline-size:6rem"> ms <span class="xs muted">default 300 ms</span></div><span class="xs muted">Files' own tools and the agent still read the disk, not your buffer.</span></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Largest buffer sent live</b><span>Above it, extensions get the saved file only. A file over the editor's limit gets nothing live.</span><br><span class="key">liveMaxKB</span> <span class="prop-tag">key, default proposed</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Largest buffer sent live, in KB" value="1024" style="inline-size:6rem"> KB <span class="xs muted">default 1 MB</span></div></div>
+              </div>
+              <p class="xs muted">Unsaved buffers are also <b>backed up</b> every <span class="lim" title="Papote's own setting, on your side: key and page proposed">10 s</span> to the app's data folder and offered back at the next start (decision 20). That interval is Papote's, not Files': it is not in <span class="mono">files.json</span>.</p>
+            </section>
+
+            <!-- Decision 24: drawn by Papote from Files' offer, the same section on every owner's page; no plugin draws it -->
+            <section class="panel" aria-label="Extension slots">
+              <div class="row"><h2>Extension slots</h2><span class="badge core">drawn by Papote</span><span class="spacer"></span><span class="xs muted">from Files' <span class="mono">offer</span> · saved as <span class="mono">slot.&lt;id&gt;</span> in <span class="mono">files.json</span></span></div>
+              <p class="xs muted">The same section on the page of every plugin that offers a <i>one</i> or <i>chain</i> slot: a choice per <span class="mono">by</span> value for <i>one</i>, an order for <i>chain</i>, a switch and a priority for <i>many</i>. Layout and key names <span class="prop-tag">proposed</span>.</p>
+              <div class="set">
+                <div class="lbl"><b>Formatter per language</b><span><span class="mono">files.editor.formatter</span>, kind <i>one</i>, by <span class="mono">language</span>: one per language, the others stay installed.</span><br><span class="key">slot.files.editor.formatter</span> <span class="overridden">in the file</span></div>
+                <div class="ctl" style="inline-size:100%">
+                  <table class="spec">
+                    <thead><tr><th>Language</th><th>Formatter</th><th>Also claims it</th></tr></thead>
+                    <tbody>
+                      <tr><td>Rust</td><td><select aria-label="Formatter for Rust"><option>rustfmt · Rust</option><option>None</option></select></td><td class="muted">—</td></tr>
+                      <tr><td>TypeScript, JSX</td><td><select aria-label="Formatter for TypeScript"><option>Prettier</option><option>Biome</option><option>None</option></select></td><td><span class="badge">Biome · off here</span> <span class="xs muted">picked 11:54, <button type="button" class="tool-link" data-go="editor-extensions">in a conversation</button></span></td></tr>
+                      <tr><td>JSON, Markdown</td><td><select aria-label="Formatter for JSON and Markdown"><option>Prettier</option></select></td><td class="muted">—</td></tr>
+                      <tr><td>TOML</td><td class="muted">none installed</td><td class="muted">—</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Save chain</b><span><span class="mono">files.save.transform</span>, kind <i>chain</i>: each runs on the previous output. Order from <span class="mono">before</span>/<span class="mono">after</span>, then yours.</span><br><span class="key">slot.files.save.transform</span> <span class="overridden">in the file</span></div>
+                <div class="ctl" style="inline-size:100%">
+                  <div class="order">
+                    <div class="oi"><span class="grip">⠿</span><b>ESLint</b> · fix<span class="spacer"></span><span class="xs muted">*.ts, *.tsx</span><span class="sw"><i></i></span></div>
+                    <div class="oi"><span class="grip">⠿</span><b>Prettier</b> · format<span class="spacer"></span><span class="xs muted">after eslint · conflicts biome</span><span class="sw"><i></i></span></div>
+                    <div class="oi"><span class="grip">⠿</span><b>rustfmt</b> · Rust<span class="spacer"></span><span class="xs muted">*.rs</span><span class="sw"><i></i></span></div>
+                    <div class="oi"><span class="grip">⠿</span><b>EditorConfig</b> · final newline, trim<span class="spacer"></span><span class="xs muted">all files</span><span class="sw"><i></i></span></div>
+                  </div>
+                  <span class="xs muted">The per-contribution switch is Papote's (<span class="mono">Plugin manifest §8</span>); dragging an item past a declared order is refused, with why.</span>
+                </div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Gutter markers</b><span><span class="mono">files.editor.gutter</span>, kind <i>many</i>, data: markers the editor draws (decision 19); a view only for the popover a click opens.</span></div>
+                <div class="ctl" style="inline-size:100%">
+                  <div class="order">
+                    <div class="oi"><b>Runner</b> · ▶ run this test<span class="spacer"></span><span class="xs muted">priority 20</span><span class="sw"><i></i></span></div>
+                    <div class="oi"><b>Wiki</b> · spec links<span class="spacer"></span><span class="xs muted">priority 10</span><span class="sw"><i></i></span></div>
+                    <div class="oi"><b>Mockups</b> · mockup of this screen<span class="spacer"></span><span class="xs muted">priority 10</span><span class="sw off"><i></i></span></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel" aria-label="Viewers">
+              <div class="set">
+                <div class="lbl"><b>Viewers</b><span>The core's <span class="mono">shell.viewer</span>: what opens a file of each type, <i>one</i> per type, per workspace. Its owner is Papote, so the choice is Papote's <span class="mono">slot.shell.viewer</span>, shown here for the types Files opens <span class="prop-tag">proposed</span>.</span></div>
+                <div class="ctl" style="inline-size:100%">
+                  <table class="spec">
+                    <thead><tr><th>Files</th><th>Opens in</th><th>Others</th></tr></thead>
+                    <tbody>
+                      <tr><td class="mono">*.csv, *.tsv</td><td>Tables · grid</td><td class="xs muted">Text editor, Charts</td></tr>
+                      <tr><td class="mono">*.png, *.jpg, *.gif, *.webp, *.svg</td><td>Image viewer · Files (the default)</td><td class="xs muted">Text editor (svg)</td></tr>
+                      <tr><td class="mono">*.md</td><td>Text editor · Files</td><td class="xs muted">Wiki preview</td></tr>
+                    </tbody>
+                  </table>
+                  <button type="button" class="tool-link" data-go="open-with">See Open with…</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel" aria-label="Other limits">
+              <h2>Other limits</h2>
+              <p class="xs muted">Every limit is a setting with a default; none is hard-coded (<span class="wl">Design principles: Limits are settings</span>). Keys and defaults <span class="prop-tag">proposed</span>.</p>
+              <div class="set">
+                <div class="lbl"><b>Show a file's size in the tree from</b><br><span class="key">treeSizeFromMB</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Show sizes in the tree from, in MB" value="1" style="inline-size:6rem"> MB <span class="xs muted">default 1 MB</span></div></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Keep replaced versions in local history for</b><span>After <i>Take theirs</i>, <i>Keep mine</i> or a merge. Local history itself is <span class="prop-tag">proposed</span>.</span><br><span class="key">historyHours</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Local history, in hours" value="1" style="inline-size:6rem"> h <span class="xs muted">default 1 h</span></div></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Bytes checked to tell binary from text</b><span>A NUL byte in them means binary (decision 6).</span><br><span class="key">binarySniffKB</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Bytes checked for binary, in KB" value="8" style="inline-size:6rem"> KB <span class="xs muted">default 8 KB</span></div></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Lines at each end of a symbol-less outline</b><span>A log's outline: line count, size, first and last lines (decision 14).</span><br><span class="key">outlineEdgeLines</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Lines at each end of an outline" value="5" style="inline-size:6rem"> lines <span class="xs muted">default 5</span></div></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Bytes shown by “Show the bytes”</b><span>The hex view of a binary file, itself <span class="prop-tag">proposed</span>.</span><br><span class="key">hexViewKB</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Bytes in the hex view, in KB" value="64" style="inline-size:6rem"> KB <span class="xs muted">default 64 KB</span></div></div>
+              </div>
+              <div class="set">
+                <div class="lbl"><b>Undo copy of a deleted file</b><span>Files keeps a copy so <b>Undo</b> in the toast works on every OS, whatever the trash does (decision 28).</span><br><span class="key">undoCopyMinutes, undoCopyMB</span> <span class="prop-tag">keys proposed</span></div>
+                <div class="ctl"><div class="row"><input type="number" aria-label="Keep the undo copy for, in minutes" value="10" style="inline-size:5rem"> min <input type="number" aria-label="Undo copies up to, in MB" value="256" style="inline-size:5rem"> MB <span class="xs muted">default 10 min, 256 MB</span></div></div>
+              </div>
+              <p class="xs muted">Not here, because they are Papote's: the re-check of a missing workspace folder (<span class="lim">10 s</span>, in <i>This workspace</i>), the backup of unsaved buffers (<span class="lim">10 s</span>, on your side), the tool-result size cap and 400-line read (Settings › Providers &amp; models, place still open), and your keys (<button type="button" class="tool-link" data-go="keyboard-shortcuts">Keyboard shortcuts</button>).</p>
+            </section>
+
+            <section class="panel" aria-label="Slots Files offers">
+              <h2>Slots Files offers, and who fills them in Dev</h2>
+              <table class="spec">
+                <thead><tr><th>Slot</th><th>Kind</th><th>Filled by</th></tr></thead>
+                <tbody>
+                  <tr><td class="mono">files.editor.gutter</td><td>many · data <span class="xs muted">(view: the popover)</span></td><td>Runner, Wiki, Mockups</td></tr>
+                  <tr><td class="mono">files.editor.formatter</td><td>one · data</td><td>Rust (Rust), Prettier (TypeScript, JSON, Markdown) · Biome off</td></tr>
+                  <tr><td class="mono">files.save.transform</td><td>chain · data</td><td>ESLint → Prettier → rustfmt → EditorConfig</td></tr>
+                  <tr><td class="mono">files.editor.lens, .diagnostics, .hover, .completion, .definition</td><td>many / one · data</td><td>Rust, TypeScript, Clippy, Git, Wiki <span class="prop-tag">proposed slots, Slot gaps #18</span></td></tr>
+                </tbody>
+              </table>
+              <p class="xs muted"><b>Core slots Files uses:</b> <span class="mono">shell.menu</span> (it names its tree-row item menu), <span class="mono">shell.viewer</span> (it ships the default image viewer), <span class="mono">shell.search</span> (files in Ctrl K; name <span class="prop-tag">proposed</span>), <span class="mono">shell.link</span> (<span class="mono">file:</span> links).</p>
+              <button type="button" class="tool-link" data-go="editor-extensions" style="align-self:flex-start">See them in the editor</button>
+            </section>
+
+            <section class="panel" aria-label="Agent tools">
+              <h2>Agent tools</h2>
+              <p class="xs muted">Every agent that lists them gets them, as <span class="mono">files__read</span> on the wire. Claude Code's Read, Grep/Glob, Edit and Write map to them.</p>
+              <table class="spec">
+                <thead><tr><th>Tool</th><th>Does</th><th>Asks first</th></tr></thead>
+                <tbody>
+                  <tr><td class="mono">files.read</td><td>The whole file under <span class="lim">256 KB</span>, refused above it; a line range (<span class="mono">from</span>, <span class="mono">to</span>); an outline; <i>unchanged since step n</i> for a repeat (<span class="mono">force</span>). Binary: never bytes; an image as an image block, else <span class="mono">binary: true</span>.</td><td class="xs">outside the workspace <span class="prop-tag">proposed</span></td></tr>
+                  <tr><td class="mono">files.search</td><td>Names or contents (<span class="mono">query</span>, <span class="mono">names</span>, <span class="mono">path</span>); counts first, <span class="mono">lines</span> on request. Skips excluded, <span class="mono">.gitignore</span>d and binary files, and says so.</td><td class="xs muted">never</td></tr>
+                  <tr><td class="mono">files.edit</td><td>Replaces <span class="mono">old</span> with <span class="mono">new</span>, or <span class="mono">lines</span>, in an existing file; brief answer. On a file with unsaved edits: an inline proposal, <span class="mono">pending</span>.</td><td class="xs">outside the workspace <span class="prop-tag">proposed</span></td></tr>
+                  <tr><td class="mono">files.write</td><td>Creates a file, or replaces its whole content (<span class="mono">path</span>, <span class="mono">content</span>).</td><td class="xs">replacing an existing file: <span class="mono">hard-to-undo</span> <span class="prop-tag">proposed</span></td></tr>
+                </tbody>
+              </table>
+            </section>
+
+            <section class="panel" aria-label="Permissions">
+              <div class="row"><h2>Permissions</h2><span class="spacer"></span><span class="xs muted">granted when Files was added to Dev, 3 Nov</span></div>
+              <div class="perm"><span class="pk">files.read</span><span><span class="mono">${workspace}</span> · the workspace's folder, every worktree of its conversations</span></div>
+              <div class="perm"><span class="pk">files.write</span><span><span class="mono">${workspace}</span> · same</span></div>
+              <div class="perm"><span class="pk">files.cache</span><span><span class="mono">${data}</span> · its search index <span class="prop-tag">proposed</span></span></div>
+              <div class="perm"><span class="pk">programs.detect</span><span><span class="mono">rg</span> · used for search when installed, else its own <span class="prop-tag">proposed</span></span></div>
+              <div class="perm"><span class="pk">network</span><span class="muted">none</span></div>
+              <div class="perm"><span class="pk">embed, secrets</span><span class="muted">none</span></div>
+              <p class="xs muted">A path outside <span class="mono">${workspace}</span> (a <span class="mono">file:</span> link to <span class="mono">~/notes.md</span>, an agent reading <span class="mono">/etc/hosts</span>) is outside the grant: Papote refuses it, with a card. Whether Files may ask to widen it is open.</p>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+    <nav class="rail" aria-label="Right panes"><button type="button" class="pb pb-convo" id="rail-convo" aria-label="Conversations" title="Conversations"><i class="ico ico-bubble" aria-hidden="true"></i></button></nav>
+  </div>
+</div>

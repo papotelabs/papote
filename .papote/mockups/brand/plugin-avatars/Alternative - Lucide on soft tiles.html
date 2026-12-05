@@ -1,0 +1,184 @@
+<meta name="mockup-size" content="1100">
+<style>
+body{margin:0;font:13px system-ui,sans-serif;background:#efe9e1;color:#2a2238}
+.wrap{padding:20px}
+h1{font-size:18px;margin:0 0 4px}
+p.lead{margin:0 0 14px;max-width:900px;line-height:1.45;color:#5b5368}
+.panel{border-radius:14px;padding:14px 18px 16px;margin-bottom:14px}
+.panel.light{background:#fbf7f2;color:#2a2238}
+.panel.dark{background:#181715;color:#fff8f1}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin:10px 0 8px;opacity:.6}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.t{display:inline-block;border-radius:28%;background:var(--t);line-height:0;overflow:hidden;flex:none;--il:var(--d)}
+.bub{display:inline-block;border-radius:50% 50% 50% 14%;background:var(--t);line-height:0;overflow:hidden;flex:none;--il:var(--d)}
+.t svg,.bub svg{width:100%;height:100%}
+.z40{width:40px;height:40px}.z28{width:28px;height:28px}.z18{width:18px;height:18px;border-radius:50%}
+.l{fill:none;stroke:var(--il);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.s-fig{--t:#f5e8ef;--d:#8a4a72}
+.s-lagoon{--t:#e1f0f0;--d:#2f7178}
+.s-sage{--t:#e8efdf;--d:#577534}
+.s-iris{--t:#ebe8f8;--d:#5a50b0}
+.s-honey{--t:#f7eed6;--d:#85601f}
+.s-papote{--t:#211f1c;--d:#fff8f1}
+.dark .s-fig{--t:#3a2a35;--d:#e4b9d0}
+.dark .s-lagoon{--t:#20343a;--d:#a3d2d6}
+.dark .s-sage{--t:#2a3223;--d:#bfd3a0}
+.dark .s-iris{--t:#2c2847;--d:#c3bcf3}
+.dark .s-honey{--t:#372f1f;--d:#e7c983}
+.dark .s-papote{--t:#2c2926;--d:#fff8f1}
+.cmp{display:flex;gap:30px;margin-top:6px;font-size:12px;opacity:.7}
+</style>
+<svg width="0" height="0" style="position:absolute"><defs>
+<polygon id="acc" points="28,-4 28,6 18,-4" fill="#ff7043"/>
+<polygon id="dot" points="21,0.5 23.5,3 21,5.5 18.5,3" fill="#ff7043"/>
+<g id="l-browser" class="l"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20"/></g>
+<g id="l-claude" class="l"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2zM19 3v4M17 5h4"/></g>
+<g id="l-dashboard" class="l"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></g>
+<g id="l-diagrams" class="l"><rect x="3" y="3" width="8" height="8" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect x="13" y="13" width="8" height="8" rx="2"/></g>
+<g id="l-docker" class="l"><path d="M12 2l9 5v10l-9 5-9-5V7zM12 12l9-5M12 12v10M12 12L3 7"/></g>
+<g id="l-files" class="l"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></g>
+<g id="l-git" class="l"><path d="M6 3v12M18 9a9 9 0 0 1-9 9"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></g>
+<g id="l-mockups" class="l"><path d="M12 19l7-7 3 3-7 7zM18 13l-1.5-7.5L2 2l3.5 14.5L13 18zM2 2l7.6 7.6"/><circle cx="11" cy="11" r="2"/></g>
+<g id="l-rust" class="l"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></g>
+<g id="l-screenshot" class="l"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></g>
+<g id="l-security" class="l"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></g>
+<g id="l-typescript" class="l"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M10 13l-2 2 2 2M14 13l2 2-2 2"/></g>
+<g id="l-wiki" class="l"><path d="M2 4h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></g>
+<g id="l-pencil" class="l"><path d="M17 3l4 4L7 21H3v-4z"/></g>
+<g id="l-eye" class="l"><path d="M2 12s4-8 10-8 10 8 10 8-4 8-10 8S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g>
+<g id="l-flask" class="l"><path d="M10 2v7.5L4 20a1.5 1.5 0 0 0 1.4 2h13.2A1.5 1.5 0 0 0 20 20l-6-10.5V2M8 2h8"/></g>
+<g id="l-bug" class="l"><path d="M8 8h8v8a4 4 0 0 1-8 0zM12 2v3M3 9l3 2M21 9l-3 2M3 17l3-2M21 17l-3-2"/></g>
+<g id="l-palette" class="l"><circle cx="12" cy="12" r="10"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="10" r="1"/></g>
+<g id="l-shield" class="l"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></g>
+<g id="l-wrench" class="l"><path d="M14.7 6.3a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3z"/></g>
+</defs></svg>
+<div class="wrap">
+<h1>Alternative: lighter touch</h1>
+<p class="lead">Keep the Lucide icons (no new drawing to maintain) but redraw them in the colouring's ink on the pale "soft" tiles, with one tangerine tangram piece in the corner as Papote's signature. Same fixed colouring per plugin as the tangram direction; agents take their plugin's colouring and a tangerine diamond. Cheaper to build, less distinctive: the icons still look like any app, and the piece is the only brand cue.</p>
+
+<div class="panel light">
+<h2>Plugin tiles, 40 px and 18 px (light)</h2>
+<div class="row">
+<i class="t s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-browser"/><use href="#acc"/></svg></i>
+<i class="t s-papote z40"><svg viewBox="-4 -4 32 32"><use href="#l-claude"/><use href="#acc"/></svg></i>
+<i class="t s-sage z40"><svg viewBox="-4 -4 32 32"><use href="#l-dashboard"/><use href="#acc"/></svg></i>
+<i class="t s-iris z40"><svg viewBox="-4 -4 32 32"><use href="#l-diagrams"/><use href="#acc"/></svg></i>
+<i class="t s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-docker"/><use href="#acc"/></svg></i>
+<i class="t s-sage z40"><svg viewBox="-4 -4 32 32"><use href="#l-files"/><use href="#acc"/></svg></i>
+<i class="t s-sage z40"><svg viewBox="-4 -4 32 32"><use href="#l-git"/><use href="#acc"/></svg></i>
+<i class="t s-iris z40"><svg viewBox="-4 -4 32 32"><use href="#l-mockups"/><use href="#acc"/></svg></i>
+<i class="t s-honey z40"><svg viewBox="-4 -4 32 32"><use href="#l-rust"/><use href="#acc"/></svg></i>
+<i class="t s-honey z40"><svg viewBox="-4 -4 32 32"><use href="#l-screenshot"/><use href="#acc"/></svg></i>
+<i class="t s-fig z40"><svg viewBox="-4 -4 32 32"><use href="#l-security"/><use href="#acc"/></svg></i>
+<i class="t s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-typescript"/><use href="#acc"/></svg></i>
+<i class="t s-fig z40"><svg viewBox="-4 -4 32 32"><use href="#l-wiki"/><use href="#acc"/></svg></i>
+</div>
+<div class="row" style="margin-top:10px">
+<i class="t s-lagoon z18"><svg viewBox="-4 -4 32 32"><use href="#l-browser"/></svg></i>
+<i class="t s-papote z18"><svg viewBox="-4 -4 32 32"><use href="#l-claude"/></svg></i>
+<i class="t s-sage z18"><svg viewBox="-4 -4 32 32"><use href="#l-dashboard"/></svg></i>
+<i class="t s-iris z18"><svg viewBox="-4 -4 32 32"><use href="#l-diagrams"/></svg></i>
+<i class="t s-lagoon z18"><svg viewBox="-4 -4 32 32"><use href="#l-docker"/></svg></i>
+<i class="t s-sage z18"><svg viewBox="-4 -4 32 32"><use href="#l-files"/></svg></i>
+<i class="t s-sage z18"><svg viewBox="-4 -4 32 32"><use href="#l-git"/></svg></i>
+<i class="t s-iris z18"><svg viewBox="-4 -4 32 32"><use href="#l-mockups"/></svg></i>
+<i class="t s-honey z18"><svg viewBox="-4 -4 32 32"><use href="#l-rust"/></svg></i>
+<i class="t s-honey z18"><svg viewBox="-4 -4 32 32"><use href="#l-screenshot"/></svg></i>
+<i class="t s-fig z18"><svg viewBox="-4 -4 32 32"><use href="#l-security"/></svg></i>
+<i class="t s-lagoon z18"><svg viewBox="-4 -4 32 32"><use href="#l-typescript"/></svg></i>
+<i class="t s-fig z18"><svg viewBox="-4 -4 32 32"><use href="#l-wiki"/></svg></i>
+</div>
+<h2>Agents: rust x4, typescript x4, designer, engineer, investigator, wiki writer (40 px, 28 px)</h2>
+<div class="row">
+<b class="bub s-honey z40"><svg viewBox="-4 -4 32 32"><use href="#l-pencil"/><use href="#dot"/></svg></b>
+<b class="bub s-honey z40"><svg viewBox="-4 -4 32 32"><use href="#l-eye"/><use href="#dot"/></svg></b>
+<b class="bub s-honey z40"><svg viewBox="-4 -4 32 32"><use href="#l-flask"/><use href="#dot"/></svg></b>
+<b class="bub s-honey z40"><svg viewBox="-4 -4 32 32"><use href="#l-bug"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-pencil"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-eye"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-flask"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-bug"/><use href="#dot"/></svg></b>
+<b class="bub s-iris z40"><svg viewBox="-4 -4 32 32"><use href="#l-palette"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-wrench"/><use href="#dot"/></svg></b>
+<b class="bub s-fig z40"><svg viewBox="-4 -4 32 32"><use href="#l-shield"/><use href="#dot"/></svg></b>
+<b class="bub s-fig z40"><svg viewBox="-4 -4 32 32"><use href="#l-pencil"/><use href="#dot"/></svg></b>
+</div>
+<div class="row" style="margin-top:10px">
+<b class="bub s-honey z28"><svg viewBox="-4 -4 32 32"><use href="#l-pencil"/><use href="#dot"/></svg></b>
+<b class="bub s-honey z28"><svg viewBox="-4 -4 32 32"><use href="#l-eye"/><use href="#dot"/></svg></b>
+<b class="bub s-honey z28"><svg viewBox="-4 -4 32 32"><use href="#l-flask"/><use href="#dot"/></svg></b>
+<b class="bub s-honey z28"><svg viewBox="-4 -4 32 32"><use href="#l-bug"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z28"><svg viewBox="-4 -4 32 32"><use href="#l-pencil"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z28"><svg viewBox="-4 -4 32 32"><use href="#l-eye"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z28"><svg viewBox="-4 -4 32 32"><use href="#l-flask"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z28"><svg viewBox="-4 -4 32 32"><use href="#l-bug"/><use href="#dot"/></svg></b>
+<b class="bub s-iris z28"><svg viewBox="-4 -4 32 32"><use href="#l-palette"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z28"><svg viewBox="-4 -4 32 32"><use href="#l-wrench"/><use href="#dot"/></svg></b>
+<b class="bub s-fig z28"><svg viewBox="-4 -4 32 32"><use href="#l-shield"/><use href="#dot"/></svg></b>
+<b class="bub s-fig z28"><svg viewBox="-4 -4 32 32"><use href="#l-pencil"/><use href="#dot"/></svg></b>
+</div>
+</div>
+
+<div class="panel dark">
+<h2>Plugin tiles, 40 px and 18 px (dark)</h2>
+<div class="row">
+<i class="t s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-browser"/><use href="#acc"/></svg></i>
+<i class="t s-papote z40"><svg viewBox="-4 -4 32 32"><use href="#l-claude"/><use href="#acc"/></svg></i>
+<i class="t s-sage z40"><svg viewBox="-4 -4 32 32"><use href="#l-dashboard"/><use href="#acc"/></svg></i>
+<i class="t s-iris z40"><svg viewBox="-4 -4 32 32"><use href="#l-diagrams"/><use href="#acc"/></svg></i>
+<i class="t s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-docker"/><use href="#acc"/></svg></i>
+<i class="t s-sage z40"><svg viewBox="-4 -4 32 32"><use href="#l-files"/><use href="#acc"/></svg></i>
+<i class="t s-sage z40"><svg viewBox="-4 -4 32 32"><use href="#l-git"/><use href="#acc"/></svg></i>
+<i class="t s-iris z40"><svg viewBox="-4 -4 32 32"><use href="#l-mockups"/><use href="#acc"/></svg></i>
+<i class="t s-honey z40"><svg viewBox="-4 -4 32 32"><use href="#l-rust"/><use href="#acc"/></svg></i>
+<i class="t s-honey z40"><svg viewBox="-4 -4 32 32"><use href="#l-screenshot"/><use href="#acc"/></svg></i>
+<i class="t s-fig z40"><svg viewBox="-4 -4 32 32"><use href="#l-security"/><use href="#acc"/></svg></i>
+<i class="t s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-typescript"/><use href="#acc"/></svg></i>
+<i class="t s-fig z40"><svg viewBox="-4 -4 32 32"><use href="#l-wiki"/><use href="#acc"/></svg></i>
+</div>
+<div class="row" style="margin-top:10px">
+<i class="t s-lagoon z18"><svg viewBox="-4 -4 32 32"><use href="#l-browser"/></svg></i>
+<i class="t s-papote z18"><svg viewBox="-4 -4 32 32"><use href="#l-claude"/></svg></i>
+<i class="t s-sage z18"><svg viewBox="-4 -4 32 32"><use href="#l-dashboard"/></svg></i>
+<i class="t s-iris z18"><svg viewBox="-4 -4 32 32"><use href="#l-diagrams"/></svg></i>
+<i class="t s-lagoon z18"><svg viewBox="-4 -4 32 32"><use href="#l-docker"/></svg></i>
+<i class="t s-sage z18"><svg viewBox="-4 -4 32 32"><use href="#l-files"/></svg></i>
+<i class="t s-sage z18"><svg viewBox="-4 -4 32 32"><use href="#l-git"/></svg></i>
+<i class="t s-iris z18"><svg viewBox="-4 -4 32 32"><use href="#l-mockups"/></svg></i>
+<i class="t s-honey z18"><svg viewBox="-4 -4 32 32"><use href="#l-rust"/></svg></i>
+<i class="t s-honey z18"><svg viewBox="-4 -4 32 32"><use href="#l-screenshot"/></svg></i>
+<i class="t s-fig z18"><svg viewBox="-4 -4 32 32"><use href="#l-security"/></svg></i>
+<i class="t s-lagoon z18"><svg viewBox="-4 -4 32 32"><use href="#l-typescript"/></svg></i>
+<i class="t s-fig z18"><svg viewBox="-4 -4 32 32"><use href="#l-wiki"/></svg></i>
+</div>
+<h2>Agents (40 px, 28 px)</h2>
+<div class="row">
+<b class="bub s-honey z40"><svg viewBox="-4 -4 32 32"><use href="#l-pencil"/><use href="#dot"/></svg></b>
+<b class="bub s-honey z40"><svg viewBox="-4 -4 32 32"><use href="#l-eye"/><use href="#dot"/></svg></b>
+<b class="bub s-honey z40"><svg viewBox="-4 -4 32 32"><use href="#l-flask"/><use href="#dot"/></svg></b>
+<b class="bub s-honey z40"><svg viewBox="-4 -4 32 32"><use href="#l-bug"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-pencil"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-eye"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-flask"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-bug"/><use href="#dot"/></svg></b>
+<b class="bub s-iris z40"><svg viewBox="-4 -4 32 32"><use href="#l-palette"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z40"><svg viewBox="-4 -4 32 32"><use href="#l-wrench"/><use href="#dot"/></svg></b>
+<b class="bub s-fig z40"><svg viewBox="-4 -4 32 32"><use href="#l-shield"/><use href="#dot"/></svg></b>
+<b class="bub s-fig z40"><svg viewBox="-4 -4 32 32"><use href="#l-pencil"/><use href="#dot"/></svg></b>
+</div>
+<div class="row" style="margin-top:10px">
+<b class="bub s-honey z28"><svg viewBox="-4 -4 32 32"><use href="#l-pencil"/><use href="#dot"/></svg></b>
+<b class="bub s-honey z28"><svg viewBox="-4 -4 32 32"><use href="#l-eye"/><use href="#dot"/></svg></b>
+<b class="bub s-honey z28"><svg viewBox="-4 -4 32 32"><use href="#l-flask"/><use href="#dot"/></svg></b>
+<b class="bub s-honey z28"><svg viewBox="-4 -4 32 32"><use href="#l-bug"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z28"><svg viewBox="-4 -4 32 32"><use href="#l-pencil"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z28"><svg viewBox="-4 -4 32 32"><use href="#l-eye"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z28"><svg viewBox="-4 -4 32 32"><use href="#l-flask"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z28"><svg viewBox="-4 -4 32 32"><use href="#l-bug"/><use href="#dot"/></svg></b>
+<b class="bub s-iris z28"><svg viewBox="-4 -4 32 32"><use href="#l-palette"/><use href="#dot"/></svg></b>
+<b class="bub s-lagoon z28"><svg viewBox="-4 -4 32 32"><use href="#l-wrench"/><use href="#dot"/></svg></b>
+<b class="bub s-fig z28"><svg viewBox="-4 -4 32 32"><use href="#l-shield"/><use href="#dot"/></svg></b>
+<b class="bub s-fig z28"><svg viewBox="-4 -4 32 32"><use href="#l-pencil"/><use href="#dot"/></svg></b>
+</div>
+</div>
+</div>

@@ -1,0 +1,15 @@
+{
+  "name": "papote-plugin-dice-faces",
+  "private": true,
+  "version": "1.3.0",
+  "description": "Papote example plugin: lends the demo plugin the faces of its dice, through the demo's slot demo.face. Its backend is a WebAssembly component in Rust.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-backend.mjs",
+    "test": "cargo fmt --check --manifest-path backend/Cargo.toml && cargo test --manifest-path backend/Cargo.toml"
+  },
+  "devDependencies": {
+    "@papote/plugin-common": "workspace:*"
+  }
+}

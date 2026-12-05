@@ -1,0 +1,423 @@
+<!-- Settings › Marketplace › Install from folder or zip (built 2026-11-25; wiki "Updates and distribution").
+     After the file dialog: the folder question (a folder only), then the install view, built like a store page, then a confirmation dialog.
+     Not built yet: running a folder in place (saved sources) and the Papote catalogue. Those two are marked on the page.
+     Installing from a source has its own view: marketplace-install-source.
+     The flags (#pk-*, #in-*, #st-err) pick the state drawn; the chips under the breadcrumb switch them. -->
+<style>
+  .lg-focus { --c: #0e7490; }
+  /* The origin badge of a plugin installed from a file: unsigned, no source behind it */
+  .badge.file { background: var(--surface); color: var(--text); border: 1px dashed var(--border-strong); font-weight: 600; }
+
+  /* Store-page layout, as in marketplace-plugin */
+  .mp { gap: var(--space-4); min-inline-size: 0; }
+  .mp-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); font-size: var(--fs-sm); }
+  .mp-nav .tool-link { text-decoration: none; font-weight: 600; }
+  .mp-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; color: var(--muted); font-size: var(--fs-xs); list-style: none; margin: 0; padding: 0; }
+  .mp-crumbs li + li::before { content: "›"; margin-inline-end: 0.3rem; }
+  .mp-crumbs [aria-current] { color: var(--text); font-weight: 600; }
+  .mp-hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3) var(--space-4); align-items: start; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+  .mp-logo.plug-ico { inline-size: 4.5rem; block-size: 4.5rem; border-radius: 1.1rem; font-size: 2.2rem; }
+  .mp-id { display: flex; flex-direction: column; gap: 0.35rem; min-inline-size: 0; }
+  .mp-id h1 { font-size: var(--fs-xl); letter-spacing: -0.01em; line-height: 1.15; }
+  .mp-by { font-size: var(--fs-sm); color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+  .mp-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem var(--space-2); font-size: var(--fs-xs); color: var(--muted); }
+  .mp-facts .sep { color: var(--border-strong); }
+  .mp-short { margin: 0; font-size: var(--fs-sm); max-inline-size: 40rem; grid-column: 2 / -1; }
+  .mp-act { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
+  .mp-act .btn { white-space: nowrap; }
+  .mp-stateline { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.35rem; font-size: var(--fs-xs); color: var(--muted); text-align: end; }
+  .mp-cols { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: var(--space-4); align-items: start; }
+  .mp-main, .mp-side { display: flex; flex-direction: column; gap: var(--space-4); min-inline-size: 0; }
+  .mp-sec h2 { font-size: var(--fs-md); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+  .mp-sec h2 .xs { font-weight: 400; }
+  .mp-sec h3 { font-size: var(--fs-sm); }
+  .mp-deps { display: flex; flex-direction: column; }
+  .mp-dgroup { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding: var(--space-3) 0; border-block-start: 1px solid var(--border); align-items: start; }
+  .mp-dgroup:first-child { border-block-start: 0; padding-block-start: 0; }
+  .mp-dgroup > h3 { padding-block-start: 0.35rem; }
+  .mp-dlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .mp-dep { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--fs-sm); }
+  .mp-dep .plug-ico { inline-size: 1.7rem; block-size: 1.7rem; font-size: 0.9rem; }
+  .mp-dep .nmain b { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; }
+  .mp-dep .mono { font-size: var(--fs-xs); }
+  .mp-dep.adds { border-style: dashed; border-color: #b07a12; background: var(--pending-bg); }
+  .mp-dep.adds .nmeta { color: var(--pending-text); }
+  .mp-ver { font-family: var(--font-mono); font-size: var(--fs-xs); padding: 0 0.35rem; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); font-weight: 500; }
+  .mp-none { font-size: var(--fs-sm); color: var(--muted); padding-block-start: 0.35rem; margin: 0; }
+  .mp-adds { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--space-2); }
+  .mp-add { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr); gap: var(--space-2); align-items: start; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--fs-sm); background: var(--surface); }
+  .mp-add .k { inline-size: 1.8rem; block-size: 1.8rem; border-radius: 0.45rem; display: inline-grid; place-items: center; background: var(--alt-bg); color: var(--alt-text); font-size: 0.95rem; }
+  .mp-add .slot { font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted); }
+  .mp-perm-ask { border: 1px solid #b07a12; background: var(--pending-bg); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+  .mp-perm-ask > h3 { color: var(--pending-text); display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+  .mp-perm-ask > h3 .xs { font-weight: 400; }
+  .mp-perms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .mp-perm { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr); gap: var(--space-2); align-items: start; font-size: var(--fs-sm); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); }
+  .mp-perm > .ico { inline-size: 1.15rem; block-size: 1.15rem; margin: 0.15rem auto 0; color: var(--muted); }
+  .mp-perm .mono { font-size: var(--fs-xs); }
+  .mp-dl { display: flex; flex-direction: column; margin: 0; font-size: var(--fs-sm); }
+  .mp-dl > div { display: flex; flex-direction: column; gap: 0.15rem; padding: var(--space-2) 0; border-block-start: 1px solid var(--border); }
+  .mp-dl > div:first-child { border-block-start: 0; padding-block-start: 0; }
+  .mp-dl dt { font-size: var(--fs-xs); color: var(--muted); }
+  .mp-dl dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; min-inline-size: 0; overflow-wrap: anywhere; }
+
+  /* Install from a file: where it came from, the confirmation, the error */
+  .if-from { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem var(--space-2); font-size: var(--fs-xs); color: var(--muted); }
+  .if-path { font-family: var(--font-mono); font-size: 0.72rem; color: var(--text); overflow-wrap: anywhere; }
+  .if-note { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--fs-xs); }
+  .if-note .ico { flex: none; margin-block-start: 0.15rem; color: var(--muted); }
+  .if-confirm { font-size: var(--fs-sm); }
+  .if-confirm > b { color: var(--pending-text); }
+  .if-confirm ul { margin: 0; padding-inline-start: 1.2rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--fs-sm); }
+  .if-confirm .row { flex-wrap: wrap; }
+  .nb-note { font-size: var(--fs-xs); color: var(--muted); }
+  /* Uninstall: only for a plugin installed from a file; off while it is added to a workspace */
+  .u-ad, .u-no { display: none; }
+  #in-old:not([hidden]) ~ #ad-yes:not([hidden]) ~ .app .u-ad,
+  #in-old:not([hidden]) ~ #ad-no:not([hidden]) ~ .app .u-no { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; }
+  .u-ad .xs { text-align: end; max-inline-size: 14rem; }
+  .if-err { border: 1px solid var(--bad-border, #e3b4ad); background: var(--bad-bg); border-radius: var(--radius-md); padding: var(--space-5, 1.5rem) var(--space-4); display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
+  .if-err .big-ico { font-size: 1.8rem; color: var(--bad-text); }
+  .if-err h2 { font-size: var(--fs-md); color: var(--bad-text); }
+  .if-err p { margin: 0; max-inline-size: 36rem; }
+  /* The folder question: a radio group and Continue */
+  .fc-opts { display: flex; flex-direction: column; gap: var(--space-2); }
+  .fc-opts label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); font-size: var(--fs-sm); }
+  .fc-opts label input { margin-block-start: 0.2rem; }
+  .fc-opts label.off { color: var(--muted); background: var(--surface-2); }
+  .fc-opts .xs { display: block; }
+
+  /* State: what was picked (zip, a folder copied, a folder in place) and whether an older version is installed */
+  .v-copy, .v-dev, .v-folder, .v-old, .v-err { display: none; }
+  #pk-copy:not([hidden]) ~ .app .v-zip, #pk-dev:not([hidden]) ~ .app .v-zip,
+  #pk-copy:not([hidden]) ~ .app .v-dev, #pk-dev:not([hidden]) ~ .app .v-copy,
+  #pk-dev:not([hidden]) ~ .app .v-file,
+  #in-old:not([hidden]) ~ .app .v-new,
+  #st-err:not([hidden]) ~ .app .iv { display: none; }
+  #pk-copy:not([hidden]) ~ .app span.v-copy, #pk-dev:not([hidden]) ~ .app span.v-dev,
+  #pk-copy:not([hidden]) ~ .app span.v-folder, #pk-dev:not([hidden]) ~ .app span.v-folder,
+  #in-old:not([hidden]) ~ .app span.v-old { display: inline; }
+  #pk-copy:not([hidden]) ~ .app div.v-copy, #pk-dev:not([hidden]) ~ .app div.v-dev,
+  #pk-copy:not([hidden]) ~ .app div.v-folder, #pk-dev:not([hidden]) ~ .app div.v-folder,
+  #in-old:not([hidden]) ~ .app div.v-old,
+  #st-err:not([hidden]) ~ .app .v-err { display: flex; }
+  #in-old:not([hidden]) ~ .app li.mp-perm.v-old { display: grid; }
+  #in-old:not([hidden]) ~ .app .if-confirm li.v-old, #pk-dev:not([hidden]) ~ .app .if-confirm li.v-dev { display: list-item; }
+  #pk-copy:not([hidden]) ~ .app .badge.v-folder, #pk-dev:not([hidden]) ~ .app .badge.v-dev { display: inline-block; }
+  #in-old:not([hidden]) ~ .app .btn.v-old { display: inline-flex; }
+  /* The chip of the state drawn is lit */
+  #pk-zip:not([hidden]) ~ .app .gu-mock [data-st="zip"],
+  #pk-copy:not([hidden]) ~ .app .gu-mock [data-st="copy"],
+  #pk-dev:not([hidden]) ~ .app .gu-mock [data-st="dev"],
+  #in-new:not([hidden]) ~ .app .gu-mock [data-st="new"],
+  #in-old:not([hidden]) ~ .app .gu-mock [data-st="old"],
+  #st-err:not([hidden]) ~ .app .gu-mock [data-st="err"] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); font-weight: 600; }
+
+  @container page (width < 64rem) { .mp-cols { grid-template-columns: minmax(0, 1fr) 15rem; } }
+  @container page (width < 56rem) { .mp-cols { grid-template-columns: minmax(0, 1fr); } }
+  @container page (width < 44rem) {
+    .mp-hero { grid-template-columns: auto minmax(0, 1fr); padding: var(--space-3); gap: var(--space-3); }
+    .mp-logo.plug-ico { inline-size: 3.5rem; block-size: 3.5rem; font-size: 1.7rem; border-radius: 0.9rem; }
+    .mp-id h1 { font-size: var(--fs-lg); }
+    .mp-act { grid-column: 1 / -1; grid-row: 2; align-items: stretch; }
+    .mp-act .btn { justify-content: center; min-block-size: 44px; }
+    .mp-stateline { justify-content: flex-start; text-align: start; }
+    .mp-short, .if-from { grid-column: 1 / -1; }
+    .mp-dgroup { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+    .mp-dgroup > h3 { padding-block-start: 0; }
+  }
+  @container page (width < 30rem) {
+    .mp-dep { grid-template-columns: auto minmax(0, 1fr); }
+    .mp-dep > :last-child { grid-column: 2; justify-self: start; }
+  }
+</style>
+<span class="f" id="pk-zip"></span>
+<span class="f" id="pk-copy" hidden></span>
+<span class="f" id="pk-dev" hidden></span>
+<span class="f" id="in-new"></span>
+<span class="f" id="in-old" hidden></span>
+<span class="f" id="ad-yes"></span>
+<span class="f" id="ad-no" hidden></span>
+<span class="f" id="st-err" hidden></span>
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-go="app-shell-panes"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt" data-go="glue-inside"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt" data-go="app-shell-workspace"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" data-go="overview"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <span class="crumb tb-long"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost tb-more" data-back>← <span class="tb-label">Back</span></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings: you are here" aria-current="page" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-back>← Back</button>
+      <button type="button" class="menu-item" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+      <button type="button" class="menu-item" data-go="plugin-catalogue"><i class="ico ico-puzzle" aria-hidden="true"></i> Plugins of Dev</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" data-go="settings-general"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" aria-current="true" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button" data-go="settings-appearance"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button" data-go="plugin-settings"><i class="ico ico-book" aria-hidden="true"></i> Wiki</button>
+            <button type="button"><i class="ico ico-layout" aria-hidden="true"></i> Mockups</button>
+            <button type="button"><i class="ico ico-shield" aria-hidden="true"></i> Security</button>
+            <button type="button"><i class="ico ico-rust" aria-hidden="true"></i> Rust</button>
+            <button type="button"><i class="ico ico-atom" aria-hidden="true"></i> TypeScript</button>
+            <span class="label">Your customisations in Dev</span>
+            <button type="button" data-go="backbone-vs-plugins">✦ 2 · stand-up summary, runner.json</button>
+          </nav>
+
+          <div class="stack mp">
+            <div class="mp-nav">
+              <button type="button" class="tool-link" data-go="settings-marketplace">‹ Marketplace</button>
+              <nav aria-label="Breadcrumb">
+                <ol class="mp-crumbs">
+                  <li><button type="button" class="tool-link" data-go="settings-workspace" style="color:inherit">Settings</button></li>
+                  <li><button type="button" class="tool-link" data-go="settings-marketplace" style="color:inherit">Marketplace</button></li>
+                  <li><span aria-current="page">Install from a file</span></li>
+                </ol>
+              </nav>
+            </div>
+
+            <!-- Mockup only: what was picked in the system file dialog, and what Dev has already -->
+            <div class="gu-mock" role="group" aria-label="Mockup state">
+              <span class="gu-mock-l">Picked</span>
+              <button type="button" class="chip" data-st="zip" data-show="#pk-zip" data-hide="#pk-copy, #pk-dev, #st-err, #ins-confirm, #t-done">A zip</button>
+              <button type="button" class="chip" data-show="#fc" data-hide="#st-err, #ins-confirm, #t-done"><i class="ico ico-folder" aria-hidden="true"></i> A folder: the question</button>
+              <button type="button" class="chip" data-st="copy" data-show="#pk-copy" data-hide="#pk-zip, #pk-dev, #st-err, #ins-confirm, #t-done">A folder, copied</button>
+              <button type="button" class="chip" data-st="dev" data-show="#pk-dev" data-hide="#pk-zip, #pk-copy, #st-err, #ins-confirm, #t-done">A folder, in place (not built)</button>
+              <button type="button" class="chip" data-st="err" data-show="#st-err" data-hide="#ins-confirm, #t-done">A zip with no plugin</button>
+              <span class="gu-mock-sep" aria-hidden="true"></span>
+              <span class="gu-mock-l">In Dev</span>
+              <button type="button" class="chip" data-st="new" data-show="#in-new" data-hide="#in-old, #st-err, #ins-confirm, #t-done">Not installed</button>
+              <button type="button" class="chip" data-st="old" data-show="#in-old" data-hide="#in-new, #st-err, #ins-confirm, #t-done">1.0.3 installed</button>
+              <button type="button" class="chip" data-show="#ad-yes" data-hide="#ad-no">Added to Dev</button>
+              <button type="button" class="chip" data-show="#ad-no" data-hide="#ad-yes">Not added to a workspace</button>
+            </div>
+
+            <!-- The error: a zip without plugin.json at its root or in a single top folder -->
+            <section class="if-err v-err" role="alert" aria-labelledby="err-h">
+              <span class="big-ico"><i class="ico ico-warning" aria-hidden="true"></i></span>
+              <h2 id="err-h">This zip holds no plugin: plugin.json was not found.</h2>
+              <p class="small">Papote looked at the zip's root, and inside its single top folder. Nothing was installed.</p>
+              <p class="xs muted"><span class="if-path">C:\Users\ben\Downloads\focus-timer-main.zip</span> · 2 top folders: <span class="mono">src</span>, <span class="mono">docs</span></p>
+              <div class="row wrap" style="justify-content:center">
+                <button type="button" class="btn" data-go="settings-marketplace">‹ Back to Marketplace</button>
+                <button type="button" class="btn primary" data-hide="#st-err"><i class="ico ico-folder" aria-hidden="true"></i> Choose another folder or zip…</button>
+              </div>
+            </section>
+
+            <!-- 1. Header: what the picked plugin.json says, and where it came from -->
+            <header class="mp-hero iv" aria-labelledby="mp-name">
+              <span class="plug-ico plug-logo lg-focus mp-logo" aria-hidden="true"><i class="ico ico-clock"></i></span>
+              <div class="mp-id">
+                <h1 id="mp-name">Focus timer</h1>
+                <span class="mp-by">by Tom Varga
+                  <span class="badge file v-file" title="Installed from a file, unsigned: no source or publisher vouches for it"><i class="ico ico-file" aria-hidden="true"></i> From a file</span>
+                  <span class="badge local v-dev" title="Unsigned, run in place from a Local folder source">local</span>
+                </span>
+                <div class="mp-facts">
+                  <span class="badge non"><i class="ico ico-calendar" aria-hidden="true"></i>Time and reminders</span>
+                  <span>v1.2.0</span><span class="sep">·</span>
+                  <span>MIT</span><span class="sep">·</span>
+                  <span>plugin API 1</span>
+                </div>
+              </div>
+              <div class="mp-act">
+                <button type="button" class="btn primary v-new" data-show="#ins-confirm" data-hide="#t-done" aria-controls="ins-confirm">Install</button>
+                <button type="button" class="btn primary v-old" data-show="#ins-confirm" data-hide="#t-done" aria-controls="ins-confirm">Update to 1.2.0</button>
+                <span class="mp-stateline"><span class="v-new">Not installed</span><span class="v-old"><span class="badge non">1.0.3</span> installed, from a file since 3 Oct</span></span>
+                <div class="u-ad">
+                  <button type="button" class="btn" disabled aria-describedby="un-why">Uninstall…</button>
+                  <span class="xs muted" id="un-why">To uninstall it, remove it from Dev first.</span>
+                </div>
+                <div class="u-no"><button type="button" class="btn">Uninstall…</button></div>
+              </div>
+              <p class="mp-short muted">Pomodoro sessions in the status bar, with a break reminder and a tool agents can start.</p>
+              <div class="if-from">
+                <span class="v-zip"><i class="ico ico-file" aria-hidden="true"></i> From the zip <span class="if-path">C:\Users\ben\Downloads\focus-timer-1.2.0.zip</span></span>
+                <span class="v-copy"><i class="ico ico-folder" aria-hidden="true"></i> A copy of the folder <span class="if-path">D:\code\focus-timer</span> · later edits to the folder change nothing until you install again</span>
+                <span class="v-dev"><i class="ico ico-folder" aria-hidden="true"></i> Run in place from <span class="if-path">D:\code\focus-timer</span> · added as a Local folder source; Reload reads it again</span>
+              </div>
+            </header>
+
+            <div class="mp-cols iv">
+              <div class="mp-main">
+                <!-- Permissions -->
+                <section class="card mp-sec" aria-labelledby="mp-perm-h">
+                  <h2 id="mp-perm-h">Permissions <span class="xs muted">· from its plugin.json</span></h2>
+                  <div class="mp-perm-ask">
+                    <h3><i class="ico ico-lock" aria-hidden="true"></i> Asked when you add it <span class="xs">· you can say no to each, and change them later in its settings</span></h3>
+                    <ul class="mp-perms">
+                      <li class="mp-perm"><i class="ico ico-globe" aria-hidden="true"></i><div class="nmain"><b>Network</b><span class="nmeta"><span class="mono">api.todoist.com</span> only, to tick off the task a session was for</span></div></li>
+                      <li class="mp-perm"><i class="ico ico-key" aria-hidden="true"></i><div class="nmain"><b>Secret <span class="mono">todoist-token</span></b><span class="nmeta">Stored by Secrets, never shown to agents.</span></div></li>
+                      <li class="mp-perm v-old"><i class="ico ico-bell" aria-hidden="true"></i><div class="nmain"><b>Notifications <span class="badge accent">new in 1.2.0</span></b><span class="nmeta">A toast when a session or a break ends. 1.0.3 did not ask for it.</span></div></li>
+                    </ul>
+                  </div>
+                </section>
+
+                <!-- Dependencies -->
+                <section class="card mp-sec" aria-labelledby="mp-deps-h">
+                  <h2 id="mp-deps-h">Dependencies <span class="xs muted">checked against Dev</span></h2>
+                  <div class="mp-deps">
+                    <div class="mp-dgroup">
+                      <h3>Requires</h3>
+                      <ul class="mp-dlist">
+                        <li class="mp-dep adds">
+                          <span class="plug-ico plug-logo lg-calendar" aria-hidden="true"><i class="ico ico-calendar"></i></span>
+                          <div class="nmain"><b>Calendar <span class="mono">calendar</span> <span class="mp-ver">&gt;=2.0.0</span></b><span class="nmeta">Not in Dev: Calendar 2.2.0 from the Papote catalogue, signed, is added too.</span></div>
+                          <span class="badge prop">will be added too</span>
+                        </li>
+                        <li class="mp-dep">
+                          <span class="plug-ico" aria-hidden="true"><i class="ico ico-key"></i></span>
+                          <div class="nmain"><b>Secrets <span class="mono">secrets</span> <span class="mp-ver">&gt;=1.0.0</span></b><span class="nmeta">Secrets 1.2.0 is in Dev, which fits.</span></div>
+                          <span class="badge ok">✓ in Dev</span>
+                        </li>
+                      </ul>
+                    </div>
+                    <div class="mp-dgroup">
+                      <h3>Conflicts</h3>
+                      <p class="mp-none">None.</p>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- What it adds -->
+                <section class="card mp-sec" aria-labelledby="mp-adds-h">
+                  <h2 id="mp-adds-h">What it adds</h2>
+                  <ul class="mp-adds">
+                    <li class="mp-add"><span class="k"><i class="ico ico-clock" aria-hidden="true"></i></span><div class="nmain"><b>A status item: the session's time left</b><span class="slot">shell.status</span></div></li>
+                    <li class="mp-add"><span class="k"><i class="ico ico-terminal" aria-hidden="true"></i></span><div class="nmain"><b>2 commands</b><span class="nmeta">Start a session · Take a break</span><span class="slot">shell.command</span></div></li>
+                    <li class="mp-add"><span class="k"><i class="ico ico-wrench" aria-hidden="true"></i></span><div class="nmain"><b>2 tools for agents</b><span class="nmeta"><span class="mono">start_session</span>, <span class="mono">sessions_today</span></span><span class="slot">tools</span></div></li>
+                  </ul>
+                </section>
+              </div>
+
+              <!-- Details: the origin, which no source owns here -->
+              <aside class="mp-side" aria-label="Details">
+                <section class="card mp-sec" aria-labelledby="mp-det-h">
+                  <h2 id="mp-det-h">Details</h2>
+                  <dl class="mp-dl">
+                    <div><dt>Version</dt><dd><b>1.2.0</b><span class="xs muted v-old">· replaces 1.0.3</span></dd></div>
+                    <div><dt>Origin</dt><dd>
+                      <span class="v-file"><span class="badge file"><i class="ico ico-file" aria-hidden="true"></i> From a file</span></span>
+                      <span class="v-dev"><span class="badge local">local</span> Local folder source</span>
+                    </dd></div>
+                    <div><dt>Picked</dt><dd>
+                      <span class="if-path v-zip">C:\Users\ben\Downloads\focus-timer-1.2.0.zip</span>
+                      <span class="if-path v-folder">D:\code\focus-timer</span>
+                      <span class="xs muted">today, 14:20</span>
+                    </dd></div>
+                    <div><dt>Signature</dt><dd><span style="color:var(--bad-text)">Not signed</span><span class="xs muted">no source vouches for it, so no source's badge</span></dd></div>
+                    <div><dt>Updates</dt><dd>
+                      <span class="xs v-file">None on its own: no source offers this copy. Install a newer file to update it.</span>
+                      <span class="xs v-dev">Reload, in Marketplace › Advanced › Sources, reads the folder again.</span>
+                    </dd></div>
+                    <div><dt>License</dt><dd>MIT</dd></div>
+                  </dl>
+                </section>
+                <div class="if-note"><i class="ico ico-package" aria-hidden="true"></i><span><b>Also available from Papote catalogue 1.1.0.</b> It never replaces this copy on its own, and is not listed in the updates. <button type="button" class="tool-link" data-go="marketplace-install-source">Install from Papote catalogue…</button> switches it: a downgrade here, with its confirmation and Undo. <b>Designed, not built yet.</b></span></div>
+              </aside>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+          <li><button type="button" class="crow" data-go="plugin-links"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Document the plugin slots</span><span class="crow-when">20 min</span></span><span class="crow-meta">wiki.writer · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+        </ul>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>Settings</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+
+  <!-- The confirmation: a modal dialog once Install / Update is pressed. Installing adds the plugin to no workspace. -->
+  <div class="scrim" id="ins-confirm" hidden>
+    <div class="dialog stack if-confirm" role="dialog" aria-labelledby="ins-h">
+      <div class="row"><h2 id="ins-h"><span class="v-new">Install Focus timer 1.2.0?</span><span class="v-old">Update Focus timer to 1.2.0?</span></h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Cancel" data-hide="#ins-confirm">✕</button></div>
+      <b><i class="ico ico-warning" aria-hidden="true"></i> No publisher vouches for this plugin: it was not signed.</b>
+      <ul>
+        <li class="v-file"><span class="v-zip">Papote copies the zip's plugin into its plugins folder</span><span class="v-copy">Papote copies the folder into its plugins folder, as it is now</span>, with the <span class="badge file">From a file</span> badge. No source updates it: install a newer file to update it.</li>
+        <li class="v-dev">Papote adds <span class="mono">D:\code\focus-timer</span> as a Local folder source, first in the list, and runs the plugin from there, with the <span class="badge local">local</span> badge.</li>
+        <li class="v-old">1.0.3 is kept: Undo puts it back, with its settings, until the next update.</li>
+      </ul>
+      <p class="nb-note">Install alone adds it to no workspace. Install and add asks nothing more when Dev's add needs only what is listed here; otherwise the Add dialog opens.</p>
+      <div class="row">
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-hide="#ins-confirm">Cancel</button>
+        <button type="button" class="btn v-new" data-hide="#ins-confirm" data-show="#t-done">Install</button>
+        <button type="button" class="btn primary v-new" data-hide="#ins-confirm" data-show="#t-done">Install and add to Dev</button>
+        <button type="button" class="btn primary v-old" data-hide="#ins-confirm" data-show="#t-done">Update to 1.2.0</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- After Install / Update: a toast. Undo (update, reinstall, downgrade only) puts the old version back; a new install has no action. -->
+  <div class="gu-toast" id="t-done" role="status" aria-labelledby="t-done-t" hidden style="border-inline-start-color:var(--ok-text)">
+    <span class="plug-ico plug-logo lg-focus" aria-hidden="true"><i class="ico ico-clock"></i></span>
+    <div class="nmain">
+      <b id="t-done-t"><span class="v-new">Focus timer 1.2.0 installed</span><span class="v-old">Focus timer updated to 1.2.0</span></b>
+      <span class="nmeta"><span class="v-new">It is not added to any workspace yet.</span><span class="v-old">1.0.3 is kept until the next update.</span></span>
+      <div class="row wrap gu-toast-acts v-old">
+        <button type="button" class="btn sm primary" data-hide="#t-done">Undo</button>
+      </div>
+    </div>
+    <button type="button" class="icon-btn" aria-label="Close" data-hide="#t-done">✕</button>
+  </div>
+</div>
+
+<!-- A folder was picked: how to use it. A zip skips this. -->
+<div class="scrim" id="fc" hidden>
+  <div class="dialog stack" role="dialog" aria-labelledby="fc-t" aria-describedby="fc-d">
+    <div class="row"><h2 id="fc-t">Use this folder how?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Cancel" data-hide="#fc">✕</button></div>
+    <p id="fc-d" class="small"><span class="if-path">D:\code\focus-timer</span></p>
+    <div class="fc-opts" role="radiogroup" aria-label="Use this folder how?">
+      <label><input type="radio" name="fc" checked><span><b>Install a copy</b><span class="xs muted">A snapshot, into Papote's plugins folder. Later edits to the folder change nothing until you install again.</span></span></label>
+      <label class="off"><input type="radio" name="fc" disabled><span><b>Use this folder while I develop it</b><span class="xs">Comes with saved sources: not available yet.</span></span></label>
+    </div>
+    <div class="row"><span class="spacer"></span><button type="button" class="btn ghost" data-hide="#fc">Cancel</button><button type="button" class="btn primary" data-show="#pk-copy" data-hide="#fc, #pk-zip, #pk-dev">Continue</button></div>
+  </div>
+</div>

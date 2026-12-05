@@ -1,0 +1,28 @@
+{
+  "name": "papote-plugin-git",
+  "private": true,
+  "version": "0.1.1",
+  "description": "Papote's Git plugin, slices G1 and G1b: the agent's read-only tools (status, diff, log, show, blame), the Git tab with its Changes pane and diff view, and the branch switcher in the top bar (switch, create, track, fetch), answered by running git through the runner; its backend a WebAssembly component in Rust.",
+  "license": "BUSL-1.1",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm run build:views && pnpm run build:backend",
+    "build:views": "esbuild views/tab.ts views/pane.ts views/branch.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
+    "build:backend": "node scripts/build-backend.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run && cargo fmt --check --manifest-path backend/Cargo.toml && cargo test --manifest-path backend/Cargo.toml",
+    "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary",
+    "lint": "cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings",
+    "smoke": "node scripts/runner-smoke.mjs"
+  },
+  "dependencies": {
+    "@papote/plugin": "workspace:*"
+  },
+  "devDependencies": {
+    "@papote/plugin-common": "workspace:*",
+    "@vitest/coverage-v8": "5.1.0",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  }
+}

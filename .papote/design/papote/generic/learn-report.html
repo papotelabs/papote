@@ -1,0 +1,89 @@
+<!-- Learning from conversations 5: the teacher's report, the conversation's last message: what went wrong, the lessons,
+     where the tokens went, coaching when the person's request misled the agent, what the built-in instructions should say,
+     and a missing tool turned into a proposed conversation (propose_conversation). Wiki: learning-from-conversations, sections 1 and 2.
+     Cropped: the conversation panel alone. -->
+<main class="solo" aria-label="The teacher's report">
+  <article class="wiki-doc solo-doc">
+    <div class="solo-top">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm ghost" data-go="learn-proposal">The proposed conversation ›</button>
+    </div>
+    <h1>The teacher's report</h1>
+    <ol class="ln-flow" aria-label="Learning from conversations, step by step">
+      <li><button type="button" data-go="learn-menu">From a conversation's ⋯ menu</button></li>
+      <li><button type="button" data-go="learn-select">From the list: several at once</button></li>
+      <li><button type="button" data-go="learn-run">The teacher's run</button></li>
+      <li><button type="button" data-go="learn-lessons">The lessons card</button></li>
+      <li><button type="button" data-go="learn-report" aria-current="page">The teacher's report</button></li>
+      <li><button type="button" data-go="learn-proposal">A proposed conversation to review</button></li>
+    </ol>
+    <ul class="small">
+      <li>The conversation's <b>last message</b>: each lesson and what became of it, the tokens the conversations spent and where.</li>
+      <li><b>Coaching</b> when your request misled the agent: a link to the message, what the agent couldn't tell from it, and the message as it could have been written. Advice to you only: <b>never written to a file</b>.</li>
+      <li>A lesson that belongs in the Assistant's built-in instructions can't go there (they ship with Papote): it goes in the file, and the report says what they should say.</li>
+      <li><b>A missing tool</b>: when the agent did by hand what one tool call would do, the teacher prepares a conversation for the agent that builds it, with the whole task. Nothing runs until you start it.</li>
+      <li>When it finds nothing, it says so and no card appears.</li>
+    </ul>
+    <p class="xs muted"><span class="badge prop">proposed</span> the report's headings and the token table's columns.</p>
+  </article>
+
+  <aside class="dock" aria-label="Conversations">
+      <section class="cv" id="cv-learn" aria-label="Learning from 2 conversations">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-go="learn-proposal">←</button>
+          <span class="agent-face sm"><i class="ico ico-bulb" aria-hidden="true"></i></span>
+          <div class="cv-id"><span class="convo-title">Learning from 2 conversations</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" title="Agent, provider and model: papote.teacher · Anthropic · Best tier (Opus 4.6)"><span class="agent-face xs"><i class="ico ico-bulb" aria-hidden="true"></i></span><span>papote.teacher</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Best · Opus 4.6</span><span class="caret">▾</span></button></div><span class="cv-meta">· <i class="ico ico-tools" aria-hidden="true"></i> Dev · <span class="ln-tag learn">learning</span> · $0.41</span></div></div>
+          <span class="st st-turn">↩<span class="st-l"> Your turn</span></span>
+        </div>
+        <div class="messages">
+          <div class="msg agent"><span class="agent-face"><i class="ico ico-bulb" aria-hidden="true"></i></span><div class="body">
+            <div class="step"><span class="ok">✓</span> 13 steps · read 2 conversations, the instructions and the project</div>
+            <div class="kc-settled" style="white-space:nowrap"><span class="when">Lessons</span>✓ 1 applied · 1 skipped · <span class="mono" style="font-size:11px">.papote/instructions.md</span> <span class="up">+2</span> · <button type="button" class="tool-link" data-go="learn-lessons">see the card</button></div>
+            <div class="step"><span class="ok">✓</span> propose_conversation · for plugin-writer · “Add a wait-for-log tool to the Runner”</div>
+          </div></div>
+
+          <div class="msg agent"><span class="agent-face"><i class="ico ico-bulb" aria-hidden="true"></i></span><div class="body ln-report">
+            <p><b>What went wrong</b>, in <button type="button" class="tool-link" data-go="learn-menu">Fix runner restart race</button> and <button type="button" class="tool-link" data-go="learn-select">Release checklist</button>:</p>
+            <ul class="small">
+              <li>Both times the agent ran <span class="mono">cargo test</span> at the root first, and you corrected it <button type="button" class="plink" data-go="learn-menu"><span class="k2">msg</span>14</button>. <b>Lesson 1</b>, applied.</li>
+              <li>It asked which folder to build in although the working folder was set <button type="button" class="plink" data-go="learn-select"><span class="k2">msg</span>22</button>. <b>Lesson 2</b>, skipped by you.</li>
+              <li>It tailed the run's log by hand six times, waiting for “listening on”: see the missing tool below.</li>
+            </ul>
+
+            <h4>Where the tokens went</h4>
+            <table class="t">
+              <thead><tr><th>Conversation</th><th>On</th><th class="num">Share</th><th class="num">Cost</th></tr></thead>
+              <tbody>
+                <tr><td>Fix runner restart race</td><td>Full test runs read back (msgs 9–19)</td><td class="num">41%</td><td class="num">$0.58</td></tr>
+                <tr><td></td><td>Re-reading restart.rs three times</td><td class="num">18%</td><td class="num">$0.26</td></tr>
+                <tr><td>Release checklist</td><td>Polling the run log (msgs 24–35)</td><td class="num">52%</td><td class="num">$0.21</td></tr>
+              </tbody>
+            </table>
+
+            <h4>For you</h4>
+            <div class="ln-coach" aria-label="Coaching, for you only">
+              <span class="k">Your message <button type="button" class="plink" data-go="learn-menu"><span class="k2">msg</span>1</button></span>
+              <q>Fix it, with a test, and note it in the docs.</q>
+              <span>The agent couldn't tell which docs: this workspace has both the wiki and <span class="mono">docs/runner.md</span>. It guessed, then asked at message 17, one round trip later.</span>
+              <span class="k">It could have read</span>
+              <span class="better">Fix it with a test in <span class="mono">server/tests</span>, and add a line to the wiki page Runner › Restarts.</span>
+              <span class="xs muted">Advice for you only: not written to any file.</span>
+            </div>
+
+            <h4>Not in the file</h4>
+            <p class="small">The Assistant's built-in instructions should say to read the workspace's instructions before guessing a command. They ship with Papote, so lesson 1 carries it in the file for now.</p>
+
+            <h4>A missing tool</h4>
+            <p class="small">One call that waits for a line in a run's log would have replaced six reads. I prepared a conversation for the agent that writes plugins:</p>
+            <div class="req">
+              <div class="req-title"><span class="agent-face sm alt"><i class="ico ico-hammer" aria-hidden="true"></i></span><span>Prepared for <b>plugin-writer</b>: Add a wait-for-log tool to the Runner</span></div>
+              <div class="actions"><button type="button" class="btn sm primary" data-go="learn-proposal">Review</button><span class="xs muted">Nothing runs until you start it.</span></div>
+            </div>
+          </div></div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the teacher…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+      </section>
+  </aside>
+</main>

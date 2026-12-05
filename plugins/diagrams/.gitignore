@@ -1,0 +1,3 @@
+node_modules/
+# The built render frame: `pnpm build` makes it from frame/.
+dist/

@@ -1,0 +1,63 @@
+// A plugin's tab in the work area (`shell.tab`), at `/w/<ws>/<tab>[/<plugin path>][?<query>]`:
+// the plugin's view, or its failure with Reload. The view runs while the tab is shown and is
+// disposed when it is left; a move of the address under the tab reaches it as `context`, and
+// its `navigate` moves the address (wiki: URL format, "A plugin's part of the address").
+
+import { Show } from "solid-js";
+import type { NavigateMessage } from "../../plugins/protocol";
+import { tabHref, type PluginQuery } from "../../state/pluginAddress";
+import type { PluginTab } from "../../state/plugins";
+import { currentSearch, navigate } from "../../state/router";
+import { Button, Glyph } from "../lib";
+import { createPluginReload } from "./pluginReload";
+import { RemoteView } from "./RemoteView";
+import { TAB_PAGE, VIEW_FAILED_PAGE } from "./viewLook";
+
+export function PluginTabPage(props: { workspace: string; entry: PluginTab; path: string[]; query: PluginQuery }) {
+  const plugin = () => props.entry.plugin;
+  /** `path` and `query` replace the tab's part (the shell's own parameters stay); `route` goes anywhere in the app. */
+  const onNavigate = (m: NavigateMessage) => {
+    const replace = m.replace === true;
+    if (m.route !== undefined) {
+      navigate(m.route, { replace });
+      return;
+    }
+    navigate(tabHref(props.workspace, props.entry.segment, m.path ?? props.path, m.query ?? props.query, currentSearch()), { replace });
+  };
+  return (
+    <main class={TAB_PAGE} id="work-area" data-slot="shell.tab" data-plugin={plugin().id} data-tab={props.entry.tab.id}>
+      <Show
+        when={plugin().state !== "failed"}
+        fallback={<PluginFailed workspace={props.workspace} id={plugin().id} name={plugin().name} error={plugin().error} />}
+      >
+        <RemoteView
+          workspace={props.workspace}
+          plugin={plugin().id}
+          pluginName={plugin().name}
+          path={props.entry.tab.view}
+          viewId={props.entry.tab.id}
+          slot="shell.tab"
+          context={{ tab: props.entry.tab.id, path: props.path, query: props.query }}
+          onNavigate={onNavigate}
+          label={props.entry.tab.title}
+        />
+      </Show>
+    </main>
+  );
+}
+
+export function PluginFailed(props: { workspace: string; id: string; name: string; error: string | null }) {
+  const { busy, error, reload } = createPluginReload(() => props.workspace, () => props.id);
+  return (
+    <div class={VIEW_FAILED_PAGE} role="alert" data-plugin-failed={props.id}>
+      <p><Glyph name="triangle-alert" /> <b>{props.name} failed.</b></p>
+      <Show when={props.error}>{(e) => <pre class="my-[1em] overflow-auto rounded-sm bg-code-bg px-3 py-2 font-mono text-xs leading-[1.55] whitespace-pre text-code-text">{e()}</pre>}</Show>
+      <div class="flex items-center gap-2">
+        <Button tone="primary" disabled={busy()} data-action="reload-plugin" onPress={() => void reload()}>
+          Reload
+        </Button>
+      </div>
+      <Show when={error()}>{(m) => <p class="text-xs text-bad-text">{m()}</p>}</Show>
+    </div>
+  );
+}

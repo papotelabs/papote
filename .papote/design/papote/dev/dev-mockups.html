@@ -1,0 +1,279 @@
+<span class="f f-collapsed" id="f-collapsed" hidden></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<span class="f" id="vp-tab" hidden></span>
+<span class="f" id="vp-desk" hidden></span>
+<span class="f" id="mk-diff"></span>
+<div class="app">
+  <!-- Dev · The Mockups plugin. Its tab: the repository's mockups (.papote/mockups/), one open with its pages, the page
+       drawn at a chosen width, what links to it (code, a wiki page, a conversation). In the conversation, mockups.designer
+       (the agent Mockups lends) adds a page; its card shows the change and opens the page. The doc comment of
+       restart.rs links the page back: see dev-editor. -->
+  <header class="topbar">
+    <button type="button" class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-hide="#ws-pop"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <span class="br-wrap"><button type="button" class="br-chip" data-go="dev-branch" aria-haspopup="dialog" aria-label="Branch main, 3 ahead and 1 behind origin/main. Switch branch" title="main · tracks origin/main · 3 ahead, 1 behind · lent by Git"><i class="ico ico-branch" aria-hidden="true"></i><span class="br-name">main</span><span class="br-ab"><span>↑3</span><span>↓1</span></span><span class="br-caret" aria-hidden="true">▾</span></button></span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="dev-editor" title="Files plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+      <button type="button" class="htab" data-go="dev-changes" title="Git plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git <span class="hb">3</span></button>
+      <button type="button" class="htab" data-go="dev-runner" title="Runner plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+      <button type="button" class="htab" aria-current="page" title="Mockups plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 9-9 9-9-9z"/></svg></span>Mockups</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="hitem" data-go="dev-runner" title="Header item lent by Runner"><span class="dot-run"></span>dev · :5173</button>
+    <button type="button" class="icon-btn cmdk" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <div class="bell-wrap">
+      <button type="button" class="icon-btn bell" data-toggle="#notif-pop" aria-haspopup="dialog" aria-controls="notif-pop" aria-label="Notifications: 1 unread"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge run">1</span><span class="tbtip"><b>Notifications</b>1 unread</span></button>
+      <section class="popover notif-pop" id="notif-pop" role="dialog" aria-label="Notifications" hidden>
+        <div class="np-head"><h3>Notifications</h3><span class="badge accent np-new">1 new</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#f-read">Mark all read</button><button type="button" class="icon-btn" aria-label="Close notifications" data-hide="#notif-pop">✕</button></div>
+        <div class="pane-body">
+          <div class="pgroup">Today</div>
+          <div class="nitem unread"><span class="agent-face sm pink"><i class="ico ico-layout" aria-hidden="true"></i></span><div class="nmain"><p><b>mockups.designer</b> added the page <b>Restarting</b> to Runs panel. Check passed.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Mockup: restarting state · 11:32</span><div class="row"><button type="button" class="btn sm primary" data-show="#mp-restart" data-hide=".mkpage:not(#mp-restart), #notif-pop">Open the page</button></div></div></div>
+        </div>
+      </section>
+    </div>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-show="#palette" data-hide="#topmenu"><i class="ico ico-search" aria-hidden="true"></i> Search or run a command</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <div class="ws">
+        <nav class="lbar" aria-label="Panes of the Mockups tab">
+          <button type="button" class="lb" data-lp="mk" data-toggle="#lp-mk" aria-label="Mockups"><svg viewBox="0 0 24 24"><path d="m12 3 9 9-9 9-9-9z"/></svg><span class="rtip"><b>Mockups</b>Mockups plugin · .papote/mockups</span></button>
+        </nav>
+
+        <section class="lpane" id="lp-mk" aria-label="Mockups">
+          <div class="lpane-head"><h2>Mockups</h2><span class="spacer"></span><span class="from">Mockups</span></div>
+          <div class="lpane-body">
+            <div class="search"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Filter mockups" placeholder="Filter mockups and pages…"></div>
+            <div class="lgroup">.papote/mockups <span class="badge">4</span></div>
+            <button type="button" class="tree-item">▾ <i class="ico ico-folder" aria-hidden="true"></i> web</button>
+            <button type="button" class="tree-item ind1">▾ <i class="ico ico-layout" aria-hidden="true"></i> <b>Runs panel</b> <span class="ln">4 pages</span></button>
+            <button type="button" class="tree-item ind2" data-show="#mp-list" data-hide=".mkpage:not(#mp-list)">Runs</button>
+            <button type="button" class="tree-item ind2">Run detail</button>
+            <button type="button" class="tree-item ind2" data-show="#mp-restart" data-hide=".mkpage:not(#mp-restart)">Restarting <span class="badge accent" style="margin-inline-start:auto">new</span></button>
+            <button type="button" class="tree-item ind2">Phone menu</button>
+            <button type="button" class="tree-item ind1">▸ <i class="ico ico-layout" aria-hidden="true"></i> Runner settings <span class="ln">2 pages</span></button>
+            <button type="button" class="tree-item ind1">▸ <i class="ico ico-layout" aria-hidden="true"></i> Plugin card <span class="ln">3 pages</span></button>
+            <button type="button" class="tree-item">▸ <i class="ico ico-layout" aria-hidden="true"></i> Onboarding <span class="ln">5 pages</span></button>
+            <div class="row wrap" style="margin-top:var(--space-3);padding:0 0.3rem"><button type="button" class="btn sm">＋ New mockup</button><button type="button" class="btn sm ghost" data-show="#cv-mk" data-hide=".cv:not(#cv-mk), #f-collapsed, .xpane">✦ Ask mockups.designer</button></div>
+            <p class="xs muted" style="padding:var(--space-3) 0.3rem 0">Plain HTML in the repository: reviewed, branched and merged like code. Mockups draws them; no script runs.</p>
+          </div>
+        </section>
+
+        <div class="content">
+          <div class="mk-head">
+            <span class="plug-ico"><i class="ico ico-layout" aria-hidden="true"></i></span>
+            <div class="nmain"><h2>Runs panel</h2><span class="nmeta">The web app's runs page: the list, a run, a restart in progress, the phone menu · <span class="mono">web/runs-panel</span></span></div>
+            <div class="mk-tools">
+              <span class="badge ok">✓ check passed 11:32</span>
+              <span class="seg" role="group" aria-label="Width"><button type="button" data-vp="phone" data-hide="#vp-tab, #vp-desk">Phone</button><button type="button" data-vp="tab" data-show="#vp-tab" data-hide="#vp-desk">Tablet</button><button type="button" data-vp="desk" data-show="#vp-desk" data-hide="#vp-tab">Desktop</button></span>
+              <button type="button" class="btn sm ghost" data-toggle="#mk-diff" title="Outline what the last change touched">Show the change</button>
+              <button type="button" class="btn sm ghost" data-go="dev-editor">Open the HTML</button>
+            </div>
+          </div>
+          <div class="mk-pages" role="tablist" aria-label="Pages of Runs panel">
+            <button type="button" class="chip" data-mp="list" data-show="#mp-list" data-hide=".mkpage:not(#mp-list)">1 · Runs</button>
+            <button type="button" class="chip">2 · Run detail</button>
+            <button type="button" class="chip" data-mp="restart" data-show="#mp-restart" data-hide=".mkpage:not(#mp-restart)">3 · Restarting <span class="badge accent">new</span></button>
+            <button type="button" class="chip">4 · Phone menu</button>
+            <span class="spacer"></span>
+            <span class="xs muted">Buttons in the page work: Restart opens page 3.</span>
+          </div>
+          <div class="mk-split">
+            <div class="mk-stage" aria-label="Page preview">
+              <!-- Page 3 · Restarting: what mockups.designer added -->
+              <div class="mk-frame mkpage" id="mp-restart">
+                <div class="ext">
+                  <div class="ext-top">papote <span>runs</span></div>
+                  <div class="ext-body">
+                    <h3>Runs</h3>
+                    <div class="ext-row"><span class="d"></span><span><b>dev</b> · pnpm dev</span><span>12 min</span><button type="button">Restart</button></div>
+                    <div class="ext-row mk-chg"><span class="d wait"></span><span><b>server</b> · cargo run</span><span>restarting · 3 s</span><button type="button" disabled>Restart</button></div>
+                    <div class="ext-note mk-chg">Waiting for the old server to stop (up to 5 s). Calls to /api wait too.</div>
+                    <div class="ext-row"><span class="d off"></span><span><b>test</b> · cargo test</span><span>exited 0</span><button type="button">Run</button></div>
+                  </div>
+                  <div class="ext-tabs"><b>Runs</b><span>Logs</span><span>Settings</span></div>
+                </div>
+              </div>
+              <!-- Page 1 · Runs -->
+              <div class="mk-frame mkpage" id="mp-list" hidden>
+                <div class="ext">
+                  <div class="ext-top">papote <span>runs</span></div>
+                  <div class="ext-body">
+                    <h3>Runs</h3>
+                    <div class="ext-row"><span class="d"></span><span><b>dev</b> · pnpm dev</span><span>12 min</span><button type="button">Restart</button></div>
+                    <div class="ext-row"><span class="d"></span><span><b>server</b> · cargo run</span><span>40 min</span><button type="button" data-show="#mp-restart" data-hide=".mkpage:not(#mp-restart)">Restart</button></div>
+                    <div class="ext-row"><span class="d off"></span><span><b>test</b> · cargo test</span><span>exited 0</span><button type="button">Run</button></div>
+                  </div>
+                  <div class="ext-tabs"><b>Runs</b><span>Logs</span><span>Settings</span></div>
+                </div>
+              </div>
+            </div>
+
+            <aside class="mk-side" aria-label="About this page">
+              <div class="stack">
+                <h3>This page</h3>
+                <span class="mono xs" style="overflow-wrap:anywhere">.papote/mockups/web/runs-panel/restarting.html</span>
+                <span class="xs muted">Added by <b>mockups.designer</b>, 11:32, in <button type="button" class="tool-link" data-show="#cv-mk" data-hide=".cv:not(#cv-mk), #f-collapsed, .xpane">Mockup: restarting state</button> · on main, not committed</span>
+              </div>
+              <div class="stack">
+                <h3>Linked from <span class="badge">3</span></h3>
+                <button type="button" class="plink" data-go="dev-editor"><span class="k2">file</span>restart.rs:6 · doc comment</button>
+                <button type="button" class="plink"><span class="k2">wiki</span>Runner › Restarts</button>
+                <button type="button" class="plink" data-show="#cv-mk" data-hide=".cv:not(#cv-mk), #f-collapsed, .xpane"><span class="k2">conv</span>Mockup: restarting state</button>
+              </div>
+              <div class="stack">
+                <h3>Link to it</h3>
+                <span class="pchip">[[mockup:web/runs-panel#restarting]]</span>
+                <span class="xs muted">In code, a doc or a message. Mockups opens it here, on this page.</span>
+                <button type="button" class="btn sm" style="align-self:flex-start">Copy link</button>
+              </div>
+              <div class="stack">
+                <h3>Next</h3>
+                <button type="button" class="btn sm" style="align-self:flex-start" data-go="dev-editor">✦ Build it in RunPanel.tsx</button>
+                <span class="xs muted">Starts a conversation with this page attached, in a worktree of its own.</span>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations" title="Drag to resize · click to widen or narrow"></button>
+
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="btn sm primary" data-go="dev-start">＋ New</button><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 3</span></li>
+          <li><button type="button" class="crow" data-show="#cv-mk" data-hide=".cv:not(#cv-mk)"><span class="agent-face sm pink"><i class="ico ico-layout" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Mockup: restarting state</span><span class="crow-when">now</span></span><span class="crow-meta">mockups.designer<span class="mdl"> · Sonnet 4.6</span></span><span class="crow-last">Added Runs panel › Restarting</span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.18</span></span></button></li>
+          <li><button type="button" class="crow" data-go="dev-editor"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">10 min</span></span><span class="crow-meta"><span class="wf"><i class="ico ico-branch" aria-hidden="true"></i>fix/runner-restart</span><span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$1.04</span></span></button></li>
+          <li><button type="button" class="crow" data-go="dev-runner-setup"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Runner: e2e tests</span><span class="crow-when">1 h</span></span><span class="crow-meta">runner.engineer<span class="mdl"> · Sonnet 4.6</span></span></span><span class="crow-side"><span class="st st-done">✓<span class="st-l"> Done</span></span><span class="cost">$0.06</span></span></button></li>
+        </ul>
+        <div class="clist-foot"><span class="xs muted">3 open</span><span class="spacer"></span><button type="button" class="btn sm ghost">Open full view ⤢</button></div>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <!-- Mockup: restarting state, with mockups.designer, the agent Mockups lends -->
+      <section class="cv" id="cv-mk" aria-label="Mockup: restarting state">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm pink"><i class="ico ico-layout" aria-hidden="true"></i></span>
+          <div class="cv-id"><span class="convo-title">Mockup: restarting state</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-mk" aria-haspopup="dialog" aria-controls="pame-mk" title="Agent, provider, model and effort, for this conversation: mockups.designer · Anthropic Sonnet 4.6 · medium"><span class="agent-face xs pink"><i class="ico ico-layout" aria-hidden="true"></i></span><span>mockups.designer</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Sonnet 4.6</span><span class="ag-pk-k">·</span><span>medium</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-mk" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent"><span class="agent-face xs">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs pink"><i class="ico ico-layout" aria-hidden="true"></i></span>mockups.designer</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item"><span class="t">Opus 4.6</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Sonnet 4.6</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" aria-pressed="false">low</button><button type="button" class="on" aria-pressed="true">medium</button><button type="button" aria-pressed="false">high</button></div></div>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" data-hide="#pame-mk" title="Settings › Agents is drawn in the Papote mockup"><span class="t">Defaults in Settings › Agents</span><span class="k">→</span></button>
+            </div></div><span class="cv-meta">· lent by Mockups · <span class="wf main">main</span> · $0.18</span></div></div>
+          <span class="st st-turn">↩<span class="st-l"> Your turn</span></span>
+        </div>
+        <div class="messages">
+          <div class="msg user">In the runs panel mockup, add the restarting state: the server's row waits instead of the 502 toast. Phone first.</div>
+          <div class="msg agent"><span class="agent-face pink"><i class="ico ico-layout" aria-hidden="true"></i></span><div class="body">
+            <span class="who">mockups.designer</span>
+            <div class="step"><span class="ok">✓</span> Mockups · read web/runs-panel, 3 pages</div>
+            <div class="step"><span class="ok">✓</span> Files · read web/src/runs/RunPanel.tsx, server/src/runner/restart.rs</div>
+            <div class="step"><span class="ok">✓</span> Mockups · wrote restarting.html · styles.css +8 lines</div>
+            <div class="step"><span class="ok">✓</span> Mockups · check web/runs-panel: no problems</div>
+            <div class="xcard">
+              <div class="xcard-head"><span class="plug-ico"><i class="ico ico-layout" aria-hidden="true"></i></span><b>Runs panel › Restarting</b><span class="badge accent">new page</span><span class="spacer"></span><span class="badge plug">mockup card · Mockups</span></div>
+              <div class="xcard-body">
+                <div class="mk-thumb">
+                  <div class="mini" aria-hidden="true"><i class="top"></i><i></i><i class="wait"></i><i class="wait" style="block-size:10px"></i><i></i></div>
+                  <div class="stack" style="gap:0.2rem">
+                    <span class="small">Page 3 of 4 · phone</span>
+                    <span class="xs muted">server's row: amber dot, “restarting · 3 s”, Restart disabled. A note replaces the 502 toast. Runs › server's Restart now opens it.</span>
+                  </div>
+                </div>
+              </div>
+              <div class="xcard-foot"><button type="button" class="btn sm primary" data-show="#mp-restart, #mk-diff" data-hide=".mkpage:not(#mp-restart)">Open the page</button><button type="button" class="plink" data-show="#mp-restart" data-hide=".mkpage:not(#mp-restart)"><span class="k2">mockup</span>web/runs-panel#restarting</button></div>
+            </div>
+            <p>The wait is <span class="mono">restart_grace</span>, 5 s by default, as in the code. I linked the page from restart.rs's doc comment, so the code points at it: <button type="button" class="plink" data-go="dev-editor"><span class="k2">file</span>restart.rs:6</button></p>
+          </div></div>
+          <div class="msg user" id="m-q3" hidden>Good. What does the person see if it times out?</div>
+          <div class="msg agent" id="m-a3" hidden><span class="agent-face pink"><i class="ico ico-layout" aria-hidden="true"></i></span><div class="body">
+            <span class="who">mockups.designer</span>
+            <div class="step"><span class="spin">◐</span> Mockups · writing restart-timeout.html</div>
+          </div></div>
+        </div>
+        <div class="composer ag-foot"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Ask for a page, or a change to one…">Good. What does the person see if it times out?</textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Insert a link">[[</button><span class="spacer"></span><button type="button" class="btn sm primary" data-show="#m-q3, #m-a3">Send</button></div></div></div>
+      </section>
+    </aside>
+
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="st st-work">◐ 1 running</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <p class="pane-src">Agents (Papote) · runs (Runner)</p>
+      <div class="pane-body">
+        <div class="ritem"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>dev</b><span class="nmeta">Runner · <span class="mono">pnpm dev</span> · :5173 · main</span></div><span class="dot-run"></span></div><div class="row"><button type="button" class="btn sm" data-go="dev-runner">Logs</button></div></div>
+      </div>
+    </aside>
+    <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+      <div class="dock-head"><h2>Usage</h2><span class="badge">November</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body">
+        <div class="ucard"><div class="row"><span class="big">$2.16</span><span class="muted small">of $20</span></div><div class="ubar"><i style="inline-size:11%"></i></div></div>
+        <div class="urow"><span><span class="prov-dot p-anthropic"></span>Mockup: restarting state</span><span class="ubar"><i style="inline-size:12%"></i></span><b>$0.18</b></div>
+      </div>
+    </aside>
+
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane, .cv:not(#cv-list), .dock-pop" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge review">2</span><span class="rtip"><b>Conversations</b><span class="rtip-d">2 your turn</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge review">2</span><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rbadge run">1</span><span class="rtip"><b>Activity</b><span class="rtip-d">1 running</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rbadge run">1</span><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-label="Usage"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:11%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$2.16 of $20</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:11%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb plug" data-go="dev-changes" data-from="Lent by Git"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>main · 2 uncommitted</button>
+    <span class="sb plug" data-from="Lent by Mockups"><i class="ico ico-layout" aria-hidden="true"></i> web/runs-panel · page 3 of 4</span>
+    <button type="button" class="sb plug" data-go="dev-runner" data-from="Lent by Runner"><span class="dot-run"></span> dev</button>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 9-9 9-9-9z"/></svg></span>Mockups</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane, .cv:not(#cv-list), .dock-pop"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg><span class="rbadge review">2</span></span>Conversations</button>
+  </nav>
+
+  <div class="scrim top" id="palette" hidden>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <div class="palette-in"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Command" value="mockup"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+      <div class="palette-list">
+        <button type="button" class="cmd sel" data-show="#mp-restart" data-hide=".mkpage:not(#mp-restart), #palette"><span class="plug-ico"><i class="ico ico-layout" aria-hidden="true"></i></span><span class="t"><b>Runs panel › Restarting</b> <span class="xs muted">web/runs-panel</span></span><span class="from">Mockups</span></button>
+        <button type="button" class="cmd" data-show="#cv-mk" data-hide=".cv:not(#cv-mk), #f-collapsed, .xpane, #palette"><span class="agent-face sm pink"><i class="ico ico-layout" aria-hidden="true"></i></span><span class="t"><b>mockups.designer</b> · draws screens</span><span class="from">Mockups</span></button>
+        <button type="button" class="cmd" data-hide="#palette"><span class="plug-ico"><i class="ico ico-layout" aria-hidden="true"></i></span><span class="t"><b>Mockups:</b> Check this mockup</span><span class="from">Mockups</span></button>
+      </div>
+      <div class="palette-foot"><span>↑↓ choose · ↵ run</span><span>Commands come from Papote and each plugin</span></div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,82 @@
+<!-- Mockup flags: the theme and the state drawn (styles.css, "Boot") -->
+<span class="f bt-f-dark" id="bt-f-dark" hidden></span>
+<span class="f bt-f-slow" id="bt-f-slow" hidden></span>
+<span class="f bt-f-fail" id="bt-f-fail" hidden></span>
+
+<main class="boot" aria-label="Papote is starting">
+  <!-- Mockup only: switches the state and the theme drawn; not part of the screen -->
+  <div class="gu-mock boot-ctl" role="group" aria-label="Mockup state">
+    <span class="gu-mock-l">Mockup state</span>
+    <button type="button" class="chip" data-st="start" data-hide="#bt-f-slow, #bt-f-fail">Starting</button>
+    <button type="button" class="chip" data-st="slow" data-show="#bt-f-slow" data-hide="#bt-f-fail">Taking longer than usual</button>
+    <button type="button" class="chip" data-st="fail" data-show="#bt-f-fail" data-hide="#bt-f-slow">Couldn't start</button>
+    <span class="gu-mock-sep" aria-hidden="true"></span>
+    <button type="button" class="chip" data-th="light" data-hide="#bt-f-dark">Light</button>
+    <button type="button" class="chip" data-th="dark" data-show="#bt-f-dark">Dark</button>
+    <span class="gu-mock-sep" aria-hidden="true"></span>
+    <button type="button" class="chip" data-go="overview">Overview</button>
+  </div>
+
+  <div class="boot-main">
+    <!-- The tangram loader (logo mockup, card 3c): the square turns into one figure after another -->
+    <svg class="boot-loader" width="120" height="120" viewBox="0 0 13 13" role="img" aria-label="Loading">
+      <defs>
+        <polygon id="bt-l" points="0,0 5.6569,0 0,5.6569"/>
+        <polygon id="bt-m" points="0,0 4,0 0,4"/>
+        <polygon id="bt-s" points="0,0 2.8284,0 0,2.8284"/>
+        <polygon id="bt-q" points="0,0 2.8284,0 2.8284,2.8284 0,2.8284"/>
+        <polygon id="bt-p" points="0,0 4,0 6,2 2,2"/>
+      </defs>
+      <g>
+        <use href="#bt-l" class="tg-l1 ink" transform="translate(6.5 6.5) rotate(-135)"/>
+        <use href="#bt-l" class="tg-l2 ink" transform="translate(6.5 6.5) rotate(-45)"/>
+        <use href="#bt-m" class="tg-m acc" transform="translate(2.5 10.5) rotate(-90)"/>
+        <use href="#bt-s" class="tg-s1 acc" transform="translate(4.5 4.5) rotate(135)"/>
+        <use href="#bt-s" class="tg-s2 acc" transform="translate(6.5 6.5) rotate(45)"/>
+        <use href="#bt-q" class="tg-q acc" transform="translate(2.5 6.5) rotate(-45)"/>
+        <use href="#bt-p" class="tg-p acc" transform="translate(4.5 8.5)"/>
+      </g>
+    </svg>
+
+    <!-- The wordmark: "papote", its "o" a speech bubble (shell ui/brand/Logo.tsx, Wordmark) -->
+    <svg class="boot-word" viewBox="5.5 7.5 257 72" role="img" aria-label="Papote">
+      <g class="ink" fill="none" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 25.5 V74"/><circle cx="25.5" cy="40" r="14.5"/>
+        <circle cx="71.5" cy="40" r="14.5"/><path d="M86 25.5 V54.5"/>
+        <path d="M107 25.5 V74"/><circle cx="121.5" cy="40" r="14.5"/>
+        <path d="M203 13 V45.5 Q203 54.5 213 54.5 M194 25.5 H212"/>
+        <path d="M227.5 40 H256.5 A14.5 14.5 0 1 0 252.25 50.25"/>
+      </g>
+      <circle class="acc" cx="167.5" cy="40" r="14.5" fill="none" stroke-width="11"/>
+      <path class="acc-fill" d="M152.1 47.2 L160.3 55.4 L147.5 64 Z" stroke-width="3" stroke-linejoin="round"/>
+    </svg>
+
+    <!-- Starting: one step at a time -->
+    <p class="boot-status" role="status" aria-live="polite">
+      <span>Starting the server…</span>
+      <span>Loading plugins…</span>
+      <span>Opening your workspace…</span>
+    </p>
+
+    <!-- Taking longer than usual: after 15 s on one step -->
+    <div class="boot-slow" role="status">
+      <p class="boot-now">Loading plugins… 14 of 17</p>
+      <p class="boot-hint">This is taking longer than usual. <button type="button" class="tool-link" data-toggle="#bt-log">Show details</button></p>
+      <pre class="boot-log" id="bt-log" hidden>09:41:02.114  server   listening on 127.0.0.1:4317
+09:41:02.380  plugins  17 to load
+09:41:03.020  plugins  files 1.4.0 ready (210 ms)
+09:41:03.511  plugins  git 2.1.3 ready (488 ms)
+09:41:04.090  plugins  runner 0.9.1 ready (579 ms)
+<span class="warn">09:41:04.102  plugins  calendar 1.2.0 waiting for its first sync… 18 s</span></pre>
+    </div>
+
+    <!-- Couldn't start: the still square, the reason, two ways out -->
+    <div class="boot-fail" role="alert">
+      <p class="boot-why"><b>Papote couldn't start:</b> port 4317 is already used by another program.</p>
+      <div class="boot-acts">
+        <button type="button" class="btn primary" data-hide="#bt-f-fail, #bt-f-slow">Retry</button>
+        <button type="button" class="btn" title="Opens papote.log in your text editor">Open logs</button>
+      </div>
+    </div>
+  </div>
+</main>

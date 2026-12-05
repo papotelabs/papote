@@ -1,0 +1,44 @@
+[package]
+name = "papote-artifacts"
+description = "Papote's release repository: a TUF repository of static files holding Papote installers and plugin packages, and papote-publish, the command line that edits it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "papote-publish"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+aws-lc-rs.workspace = true
+base64.workspace = true
+clap.workspace = true
+# The reader of a plugin source streams through it (`client::transport`).
+futures-util.workspace = true
+jiff.workspace = true
+papote-core.workspace = true
+# The installer's zip and manifest reader (`installed::Incoming`), so add-plugin refuses what
+# installing would.
+papote-plugin-host.workspace = true
+# The https transport of a remote source (`client::transport`), rather than tough's `http`
+# feature, which would bring a second HTTP and TLS stack.
+reqwest.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The scratch folder the zip is read into.
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "fs"] }
+tough.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+# Builds the plugin zips the tests publish.
+zip.workspace = true
+
+[lints]
+workspace = true

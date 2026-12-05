@@ -1,0 +1,152 @@
+// The `data` of the server's errors, typed from the Rust types (bindings/, by ts-rs) and read at
+// runtime: what comes off the wire is untrusted, so each reader checks every field it returns and
+// answers `null` for anything that is not the shape it names (an older or newer server, a bug).
+//
+// - `-32001` → NotFoundData `{ reason }`
+// - `-32002` from plugin.add / addPlan / remove → ChangeRefusalData, tagged by `reason`
+// - `-32005` → PluginUnavailableData `{ reason }`
+// - `-32006` → PluginErrorData `{ code, message }`
+
+import type { ChangeRefusalData } from "@bindings/ChangeRefusalData";
+import type { NotFoundReason } from "@bindings/NotFoundReason";
+import type { PluginErrorData } from "@bindings/PluginErrorData";
+import type { PluginRef } from "@bindings/PluginRef";
+import type { RequirementFault } from "@bindings/RequirementFault";
+import type { UnavailableReason } from "@bindings/UnavailableReason";
+import type { WorkspaceDeleteRefusalData } from "@bindings/WorkspaceDeleteRefusalData";
+import { isRecord } from "./patch";
+import { RpcFailure, codes } from "./rpc";
+
+/** Longest id, name, range or version kept from an error's data; longer is cut. */
+export const MAX_TEXT = 200;
+/** Most plugins a refusal's list keeps. */
+export const MAX_REFS = 20;
+
+const NOT_FOUND: readonly NotFoundReason[] = [
+  "unknown-workspace",
+  "unknown-conversation",
+  "unknown-turn",
+  "unknown-card",
+  "unknown-plugin",
+  "not-added",
+  "undeclared",
+  "unknown-output",
+  "unknown-attachment",
+  "output-removed",
+];
+const UNAVAILABLE: readonly UnavailableReason[] = ["unavailable", "timeout", "protocol"];
+
+export function text(value: unknown): string | null {
+  return typeof value === "string" ? value.slice(0, MAX_TEXT) : null;
+}
+
+function oneOf<T extends string>(list: readonly T[], value: unknown): T | null {
+  return list.find((x) => x === value) ?? null;
+}
+
+/** `{ id, name? }`, with a non-empty id; a blank or non-string name is dropped. */
+export function readRef(value: unknown): PluginRef | null {
+  if (!isRecord(value)) return null;
+  const id = text(value.id);
+  if (id === null || id === "") return null;
+  const name = text(value.name)?.trim();
+  return name ? { id, name } : { id };
+}
+
+function readRefs(value: unknown): PluginRef[] | null {
+  if (!Array.isArray(value)) return null;
+  const refs: PluginRef[] = [];
+  for (const v of value.slice(0, MAX_REFS)) {
+    const r = readRef(v);
+    if (r === null) return null;
+    refs.push(r);
+  }
+  return refs;
+}
+
+function readIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, MAX_REFS).flatMap((v) => {
+    const t = text(v);
+    return t === null ? [] : [t];
+  });
+}
+
+export function readFault(value: unknown): RequirementFault | null {
+  if (!isRecord(value)) return null;
+  switch (value.kind) {
+    case "missing":
+      return { kind: "missing" };
+    case "unreadable-range":
+      return { kind: "unreadable-range" };
+    case "wrong-version": {
+      const found = text(value.found);
+      const wanted = text(value.wanted);
+      return found !== null && wanted !== null ? { kind: "wrong-version", found, wanted } : null;
+    }
+  }
+  return null;
+}
+
+/** A `-32002` refusal's data, or `null` when it is not one of the known rules in full. */
+export function readRefusal(data: unknown): ChangeRefusalData | null {
+  if (!isRecord(data)) return null;
+  const plugin = readRef(data.plugin);
+  if (plugin === null) return null;
+  const plugins = readIds(data.plugins);
+  switch (data.reason) {
+    case "already-added":
+      return { reason: "already-added", plugin, plugins };
+    case "changed":
+      return { reason: "changed", plugin, plugins };
+    case "requirement": {
+      const requires = readRef(data.requires);
+      const range = text(data.range);
+      const cause = readFault(data.cause);
+      if (requires === null || range === null || cause === null) return null;
+      return { reason: "requirement", plugin, requires, range, cause, plugins };
+    }
+    case "conflict": {
+      const other = readRef(data.with);
+      return other === null ? null : { reason: "conflict", plugin, with: other, plugins };
+    }
+    case "required-by": {
+      const by = readRefs(data.by);
+      return by === null ? null : { reason: "required-by", plugin, by, plugins };
+    }
+  }
+  return null;
+}
+
+/** A `-32001`'s reason, or `null`. */
+export function readNotFound(data: unknown): NotFoundReason | null {
+  return isRecord(data) ? oneOf(NOT_FOUND, data.reason) : null;
+}
+
+/** A `-32005`'s reason, or `null`. */
+export function readUnavailable(data: unknown): UnavailableReason | null {
+  return isRecord(data) ? oneOf(UNAVAILABLE, data.reason) : null;
+}
+
+/** A `-32006`'s data (the plugin handler's own error), or `null`. */
+export function readPluginError(data: unknown): PluginErrorData | null {
+  if (!isRecord(data) || typeof data.code !== "number" || !Number.isFinite(data.code)) return null;
+  const message = typeof data.message === "string" ? data.message.slice(0, 2000) : null;
+  return message === null ? null : { code: data.code, message };
+}
+
+/** Whether `error` is the `-32002` refusal of a stale plan (`reason: "changed"`). */
+export function isPlanChanged(error: unknown): boolean {
+  return error instanceof RpcFailure && error.code === codes.conflict && readRefusal(error.data)?.reason === "changed";
+}
+
+/**
+ * A `-32002` of `workspace.delete`: the conversations still running there, or the trash refusing
+ * its folder (the message capped, as text); `null` for anything else.
+ */
+export function readWorkspaceDeleteRefusal(data: unknown): WorkspaceDeleteRefusalData | null {
+  if (!isRecord(data)) return null;
+  if (data.reason === "running") return { reason: "running", conversations: readIds(data.conversations).filter((id) => id !== "") };
+  if (data.reason === "folder" && typeof data.message === "string") return { reason: "folder", message: data.message.slice(0, 2000) };
+  return null;
+}

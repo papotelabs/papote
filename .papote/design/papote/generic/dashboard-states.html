@@ -1,0 +1,168 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-go="app-shell-panes" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</button>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="app-shell-panes" title="Files plugin"><span class="ti"><i class="ico ico-folder" aria-hidden="true"></i></span>Files</button>
+      <button type="button" class="htab" data-go="app-shell-panes" title="Git plugin"><span class="ti"><i class="ico ico-branch" aria-hidden="true"></i></span>Git</button>
+      <button type="button" class="htab" data-go="app-shell-panes" title="Runner plugin"><span class="ti"><i class="ico ico-play" aria-hidden="true"></i></span>Runner</button>
+      <button type="button" class="htab" data-go="plugin-links" title="Wiki plugin"><span class="ti"><i class="ico ico-book" aria-hidden="true"></i></span>Wiki</button>
+      <button type="button" class="htab" aria-current="page" data-go="dashboard-wide" title="Dashboard plugin"><span class="ti"><i class="ico ico-dashboard" aria-hidden="true"></i></span>Dashboard</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="dashboard-settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="db" aria-label="Dashboard: states">
+        <div class="db-switch">
+          <span>Show:</span>
+          <button type="button" class="chip" data-show="#v-bar, #v-panels" data-hide="#v-save, #v-changed, #v-unread, #v-nofolder, #v-gone, #v-nosuch">Panel states</button>
+          <button type="button" class="chip" data-show="#v-bar, #v-panels, #v-save" data-hide="#v-changed, #v-unread, #v-nofolder, #v-gone, #v-nosuch">Layout not saved</button>
+          <button type="button" class="chip" data-show="#v-bar, #v-panels, #v-changed" data-hide="#v-save, #v-unread, #v-nofolder, #v-gone, #v-nosuch">Changed by a git pull</button>
+          <button type="button" class="chip" data-show="#v-unread" data-hide="#v-bar, #v-panels, #v-save, #v-changed, #v-nofolder, #v-gone, #v-nosuch">Layout unreadable</button>
+          <button type="button" class="chip" data-show="#v-nofolder" data-hide="#v-bar, #v-panels, #v-save, #v-changed, #v-unread, #v-gone, #v-nosuch">No workspace folder</button>
+          <button type="button" class="chip" data-show="#v-gone" data-hide="#v-bar, #v-panels, #v-save, #v-changed, #v-unread, #v-nofolder, #v-nosuch">Folder gone</button>
+          <button type="button" class="chip" data-show="#v-bar, #v-nosuch" data-hide="#v-panels, #v-save, #v-changed, #v-unread, #v-nofolder, #v-gone">No such dashboard</button>
+        </div>
+
+        <div class="db-bar" id="v-bar">
+          <nav class="db-tabs" aria-label="Dashboards of Dev">
+            <button type="button" class="db-tab" data-go="dashboard-wide"><i class="ico ico-dashboard" aria-hidden="true"></i>Today</button>
+            <button type="button" class="db-tab" data-go="dashboard-manage"><i class="ico ico-flag" aria-hidden="true"></i>Release 0.9</button>
+            <button type="button" class="db-tab" aria-current="page"><i class="ico ico-shield" aria-hidden="true"></i>Health</button>
+          </nav>
+          <button type="button" class="btn sm ghost db-new" aria-label="New dashboard"><i class="ico ico-plus" aria-hidden="true"></i><span class="t">New dashboard</span></button>
+          <span class="spacer"></span>
+          <button type="button" class="db-ib" data-go="dashboard-manage" aria-label="Rename or change icon of Health"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+        </div>
+
+        <!-- Saving the layout failed -->
+        <div class="db-banner" id="v-save" role="alert" hidden><i class="ico ico-warning" aria-hidden="true"></i><div class="nmain"><b>Could not save the layout: the disk is full.</b><span>The dashboard shows the last saved layout.</span></div></div>
+        <!-- The file changed outside the plugin since the page read it: the write is refused and the page reads it again -->
+        <div class="db-banner warn" id="v-changed" role="status" hidden><i class="ico ico-refresh" aria-hidden="true"></i>
+          <div class="nmain"><b>Your last change was not saved: this workspace's dashboards changed since you read them.</b><span><span class="mono">.papote/dashboard/dashboards.json</span> was changed outside the Dashboard, by a git pull or another editor. The page was read again from the file; make your change again if you still want it.</span><span class="xs">Another Papote window on Dev needs no message: it follows each save as it is made.</span></div>
+        </div>
+
+        <ul class="db-grid" id="v-panels" aria-label="Panels of Health">
+          <!-- Loading -->
+          <li class="db-cell fixed" style="--c:1;--r:1;--w:2;--h:2">
+            <section class="db-frame lent" aria-label="Runs, lent by Runner" aria-busy="true">
+              <div class="db-head"><h3 class="db-title">Runs</h3><span class="db-from"><i class="ico ico-play" aria-hidden="true"></i>Runner</span><span class="spacer"></span><button type="button" class="db-link" data-go="app-shell-panes">Open Runner</button><button type="button" class="db-ib" aria-label="Edit Runs" data-go="dashboard-edit"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-state"><span class="w"><span class="db-spin" aria-hidden="true"></span>Loading Runs…</span></div><span class="skeleton" style="inline-size:80%"></span><span class="skeleton" style="inline-size:60%"></span><span class="skeleton" style="inline-size:70%"></span></div>
+            </section>
+          </li>
+          <!-- Failed: the shell's own text for the slot -->
+          <li class="db-cell fixed" style="--c:3;--r:1;--w:1;--h:2">
+            <section class="db-frame lent" aria-label="Branch, lent by Git">
+              <div class="db-head"><h3 class="db-title">Branch</h3><span class="db-from"><i class="ico ico-branch" aria-hidden="true"></i>Git</span><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Branch" data-go="dashboard-edit"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-state bad"><span class="w"><i class="ico ico-warning" aria-hidden="true"></i>This panel failed</span><span>It sent too many updates for 5 s and was stopped. The other panels still run.</span><span class="code">rate-limited</span><div class="row wrap"><button type="button" class="btn sm"><i class="ico ico-refresh" aria-hidden="true"></i> Reload</button></div></div></div>
+            </section>
+          </li>
+          <!-- Plugin failed -->
+          <li class="db-cell fixed" style="--c:4;--r:1;--w:1;--h:2">
+            <section class="db-frame lent" aria-label="Findings, lent by Security">
+              <div class="db-head"><h3 class="db-title">Findings</h3><span class="db-from"><i class="ico ico-shield" aria-hidden="true"></i>Security</span><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Findings" data-go="dashboard-edit"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-state bad"><span class="w"><i class="ico ico-warning" aria-hidden="true"></i>Plugin not loaded</span><span>The Security plugin did not load: its backend stopped while starting (exit code 101).</span><span class="xs">The panel comes back when it loads.</span></div></div>
+            </section>
+          </li>
+          <!-- Not added: remove only. The panel came in the file (a teammate's commit); the file installs nothing -->
+          <li class="db-cell fixed" style="--c:1;--r:3;--w:2;--h:2">
+            <section class="db-frame gone" aria-label="Pull requests, from GitHub">
+              <div class="db-head"><h3 class="db-title">Pull requests</h3><span class="db-from" style="color:var(--muted)"><i class="ico ico-github" aria-hidden="true"></i>GitHub</span><span class="spacer"></span><button type="button" class="db-ib danger" aria-label="Remove Pull requests" title="Remove this panel"><i class="ico ico-trash" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-state off"><span class="w"><i class="ico ico-plug" aria-hidden="true"></i>Not added</span><span>This panel comes from the GitHub plugin, which this workspace does not use.</span><span class="xs">It came with the workspace's dashboards file. Nothing was installed: Add it… opens the plugin's store page, and its permissions are asked there.</span><button type="button" class="btn sm" data-go="marketplace-plugin">Add it…</button></div></div>
+            </section>
+          </li>
+          <!-- No longer offered: remove only -->
+          <li class="db-cell fixed" style="--c:3;--r:3;--w:1;--h:2">
+            <section class="db-frame gone" aria-label="Mockup preview, from Mockups">
+              <div class="db-head"><h3 class="db-title">Mockup preview</h3><span class="db-from" style="color:var(--muted)"><i class="ico ico-layout" aria-hidden="true"></i>Mockups</span><span class="spacer"></span><button type="button" class="db-ib danger" aria-label="Remove Mockup preview" title="Remove this panel"><i class="ico ico-trash" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-state off"><span class="w"><i class="ico ico-x" aria-hidden="true"></i>No longer offered</span><span>The Mockups plugin no longer offers this panel.</span></div></div>
+            </section>
+          </li>
+          <!-- Switched off: remove only -->
+          <li class="db-cell fixed" style="--c:4;--r:3;--w:1;--h:2">
+            <section class="db-frame gone" aria-label="Recent pages, from Wiki">
+              <div class="db-head"><h3 class="db-title">Recent pages</h3><span class="db-from" style="color:var(--muted)"><i class="ico ico-book" aria-hidden="true"></i>Wiki</span><span class="spacer"></span><button type="button" class="db-ib danger" aria-label="Remove Recent pages" title="Remove this panel"><i class="ico ico-trash" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-state off"><span class="w"><i class="ico ico-eye" aria-hidden="true"></i>Switched off</span><span>This panel is switched off in the <button type="button" class="tool-link" data-go="plugin-settings">Wiki plugin's settings</button>.</span></div></div>
+            </section>
+          </li>
+          <li class="db-cell" style="--c:1;--r:5;--w:4;--h:1">
+            <button type="button" class="db-slot" data-go="dashboard-add"><i class="ico ico-plus" aria-hidden="true"></i><b>Add a panel</b><span class="xs">4 columns free</span></button>
+          </li>
+        </ul>
+
+        <!-- The file cannot be read: nothing is saved over it, the page is read-only -->
+        <div class="stack db-readonly" id="v-unread" hidden>
+          <div class="db-banner" role="alert"><i class="ico ico-warning" aria-hidden="true"></i>
+            <div class="nmain"><b>Could not read this workspace's dashboards: <span class="mono">.papote/dashboard/dashboards.json</span> has git conflict markers (line 41) and is not valid JSON.</b><span>Nothing is saved over it. Until it can be read, the dashboard is empty and cannot be changed. The same happens to a file over 1 MiB or written by a newer version of the plugin.</span></div>
+            <div class="row"><button type="button" class="btn sm"><i class="ico ico-refresh" aria-hidden="true"></i> Try again</button><button type="button" class="btn sm ghost"><i class="ico ico-folder" aria-hidden="true"></i> Open the file's folder</button></div>
+          </div>
+          <div class="db-bar"><nav class="db-tabs" aria-label="Dashboards of Dev"><span class="db-tab" aria-current="page"><i class="ico ico-dashboard" aria-hidden="true"></i>Dashboard</span></nav><button type="button" class="btn sm ghost db-new" disabled><i class="ico ico-plus" aria-hidden="true"></i><span class="t">New dashboard</span></button></div>
+          <ul class="db-grid" aria-label="No panels: read-only"><li class="db-cell" style="--c:1;--r:1;--w:4;--h:2"><button type="button" class="db-slot" disabled aria-disabled="true"><b>Read-only</b><span class="xs">Panels can be added once the file can be read.</span></button></li></ul>
+        </div>
+
+        <!-- No workspace folder: the plugin does not start; the core's text fills the tab -->
+        <div class="db-nosuch" id="v-nofolder" hidden>
+          <i class="ico ico-folder" aria-hidden="true"></i>
+          <h2>The Dashboard needs a workspace folder</h2>
+          <p class="small">Dev has no folder, so the Dashboard plugin cannot start: it keeps its dashboards and todos in <span class="mono">.papote/dashboard/</span> inside that folder.</p>
+          <button type="button" class="btn primary" data-go="settings-workspace">Set it in Settings › This workspace › Folder</button>
+          <p class="xs"><span class="badge core">Papote</span> The core's text for a plugin whose permission names the workspace folder.</p>
+        </div>
+
+        <!-- The folder is gone: the shell's notice strip, the same in every tab whose plugin needs the folder -->
+        <div class="stack" id="v-gone" hidden>
+          <div class="db-banner warn" role="alert"><i class="ico ico-folder" aria-hidden="true"></i>
+            <div class="nmain"><b>The folder of Dev is gone: <span class="mono">C:\projects\dev</span></b><span>It was moved, renamed or deleted. The Dashboard and the other plugins that work in it wait until it is back.</span></div>
+            <div class="row"><button type="button" class="btn sm">Locate it…</button><button type="button" class="btn sm ghost">Create it again</button></div>
+          </div>
+          <p class="xs muted"><span class="badge core">Papote</span> Drawn by the shell, not by the Dashboard, which does not start without its folder; no dashboard is shown until the folder is back.</p>
+        </div>
+
+        <!-- An address names a dashboard that was deleted -->
+        <div class="db-nosuch" id="v-nosuch" hidden>
+          <i class="ico ico-dashboard" aria-hidden="true"></i>
+          <h2>No such dashboard</h2>
+          <p class="small">This workspace has no such dashboard; it may have been removed.</p>
+          <p class="mono xs">/w/dev/dashboard/d_01JC9Z4M7Q</p>
+          <button type="button" class="btn primary" data-go="dashboard-wide">Open the first one</button>
+        </div>
+
+        <nav class="db-pager" aria-label="Pages of the Dashboard plugin mockup"><span>Dashboard plugin (draft):</span>
+          <button type="button" data-go="dashboard-wide">1 Wide</button><button type="button" data-go="dashboard-edit">2 Editing</button><button type="button" data-go="dashboard-add">3 Add a panel</button><button type="button" data-go="dashboard-empty">4 No panels</button><button type="button" data-go="dashboard-manage">5 Dashboards</button><button type="button" aria-current="page" data-go="dashboard-states">6 States</button><button type="button" data-go="dashboard-note-todos">7 Note, Todos</button><button type="button" data-go="dashboard-phone">8 Phone</button><button type="button" data-go="dashboard-settings">9 Settings</button><button type="button" data-go="dashboard-cards">10 Add card, store</button><button type="button" data-go="dashboard-tools">11 Agents' tools</button>
+        </nav>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations"><li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant</span></span></button></li></ul>
+      </section>
+      <div class="dock-empty"><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list">Show the list</button></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .cv:not(#cv-list)" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb" data-go="app-shell-panes"><svg viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></svg>Terminal</button>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><i class="ico ico-dashboard" aria-hidden="true"></i></span>Dashboard</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list"><span class="ti"><i class="ico ico-bubble" aria-hidden="true"></i></span>Conversations</button>
+  </nav>
+</div>

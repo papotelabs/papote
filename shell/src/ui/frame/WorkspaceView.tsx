@@ -1,0 +1,142 @@
+// One workspace: the page (left bar and the work area, showing the tab the address names; or
+// another page of the workspace's, such as Settings › This workspace), the splitter, the conversations panel, the Activity
+// pane (`?rpane=activity`, in the conversations' place) or a plugin's right pane (`?rpane=<plugin>:<id>`),
+// the pane bar, the status bar, and the phone's bottom bar.
+
+import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
+import { Match, Show, Switch, createEffect, createMemo, type JSX } from "solid-js";
+import { dropStaleRestore } from "../../state/placeMemory";
+import type { RouteInfo } from "@papote/plugin";
+import { codes } from "../../api/rpc";
+import { useWorkspace } from "../../state/client";
+import { byRecent, presentConversations } from "../../state/conversationGroups";
+import { rightPanes, usePlugins, useWorkFacts } from "../../state/plugins";
+import { followLink, navigate, pluginQuery, rightPaneParam, route } from "../../state/router";
+import { Dock, type ListSource } from "../dock/Dock";
+import { PageIcon } from "../icons";
+import { RightPane } from "../plugins/Panes";
+import { ActivityPane } from "./ActivityPane";
+import { ConversationsRail, PhoneTabbar, Splitter, collapseRight } from "./PanelChrome";
+import { StatusBar } from "./StatusBar";
+import { cx } from "../lib/native";
+import { CONVERSATIONS_PANE, FrameShell, PageColumn } from "./Layout";
+import { WorkArea } from "./WorkArea";
+import { DOCK } from "../dock/look";
+import { LOADING_LINE, VIEW_ERROR } from "../look";
+
+/** A page the frame shows instead of the work area, and how the phone's bottom bar names it. */
+export interface FramePage {
+  label: string;
+  icon: () => JSX.Element;
+  render: (snapshot: WorkspaceSnapshot) => JSX.Element;
+}
+
+export function WorkspaceView(props: { slug: string; page?: FramePage }) {
+  const topic = useWorkspace(() => props.slug);
+  // A restored last address whose workspace is gone (new data folder): Home, not an error page.
+  createEffect(() => {
+    if (topic().status === "error" && topic().errorCode === codes.notFound && dropStaleRestore()) {
+      navigate("/", { replace: true });
+    }
+  });
+  return (
+    <Switch>
+      <Match when={topic().status === "error"}>
+        <PageColumn>
+          <div class={VIEW_ERROR} role="alert" data-view-error="workspace">
+            {topic().errorCode === codes.notFound
+              ? `There is no workspace “${props.slug}”.`
+              : `This workspace could not be opened: ${topic().error ?? "unknown error"}.`}{" "}
+            <a href="/" onClick={(e) => { followLink(e, "/"); }}>Go to Home</a>
+          </div>
+        </PageColumn>
+      </Match>
+      <Match when={topic().data}>
+        {(data) => <Frame snapshot={data()} page={props.page} />}
+      </Match>
+      <Match when={true}>
+        <output class={cx(LOADING_LINE, "block")}>Opening the workspace…</output>
+      </Match>
+    </Switch>
+  );
+}
+
+function Frame(props: { snapshot: WorkspaceSnapshot; page: FramePage | undefined }) {
+  const conversations = createMemo(() => presentConversations(props.snapshot.conversations));
+  const needsYou = createMemo(() => conversations().filter((c) => c.state === "needs-you").length);
+  /** The panel lists this workspace's conversations, as one group. */
+  const list = createMemo((): ListSource => {
+    const ws = props.snapshot.workspace;
+    const rows = [...conversations()].sort(byRecent);
+    return { status: "ready", error: null, groups: rows.length > 0 ? [{ slug: ws.slug, name: ws.name, rows }] : [] };
+  });
+  const plugins = usePlugins(() => props.snapshot.workspace.slug);
+  /** The panes plugins lend the right bar, after Conversations and Activity. */
+  const facts = useWorkFacts(() => plugins().data);
+  const right = createMemo(() => rightPanes(plugins().data, facts()));
+  const openRight = createMemo(() => {
+    const key = rightPaneParam();
+    return key === null || key === "activity" ? null : (right().find((p) => p.key === key) ?? null);
+  });
+  const openRightKey = createMemo(() => openRight()?.key ?? null);
+  /** Where the work area stands, read only, for a right pane's view. */
+  const routeInfo = createMemo((): RouteInfo => {
+    const r = route();
+    return r.name === "workspace" ? { tab: r.tab, path: r.path, query: pluginQuery() } : { tab: null, path: [], query: {} };
+  });
+  return (
+    <>
+      <FrameShell workspace={props.snapshot.workspace.slug}>
+        <Show
+          when={props.page}
+          fallback={
+            <PageColumn fixed>
+              <div class="flex flex-1 min-block-0 @max-regular:flex-col">
+                <WorkArea slug={props.snapshot.workspace.slug} name={props.snapshot.workspace.name} />
+              </div>
+            </PageColumn>
+          }
+        >
+          {(page) => <PageColumn>{page().render(props.snapshot)}</PageColumn>}
+        </Show>
+
+        <Splitter />
+
+        <aside class={cx(DOCK, CONVERSATIONS_PANE)} aria-label="Conversations" id="conversations-panel">
+          <Dock workspace={props.snapshot.workspace} list={list()} />
+        </aside>
+
+        {/* Shown in place of the conversations, which stay mounted (Layout.tsx hides them). */}
+        <Show when={rightPaneParam() === "activity"}>
+          <ActivityPane
+            slug={props.snapshot.workspace.slug}
+            settings={props.snapshot.workspace.settings}
+            onCollapse={collapseRight}
+          />
+        </Show>
+
+        <Show when={openRightKey()} keyed>
+          {(k) => (
+            <Show when={openRight()?.key === k ? openRight() : null}>
+              {(entry) => (
+                <RightPane workspace={props.snapshot.workspace.slug} snapshot={plugins().data} entry={entry()} route={routeInfo()} onCollapse={collapseRight} />
+              )}
+            </Show>
+          )}
+        </Show>
+
+        <ConversationsRail needsYou={needsYou()} withActivity panes={right()} />
+      </FrameShell>
+
+      <StatusBar snapshot={props.snapshot} />
+
+      <PhoneTabbar
+        pageLabel={props.page?.label ?? props.snapshot.workspace.name}
+        pageIcon={<Show when={props.page} fallback={<PageIcon />}>{(page) => page().icon()}</Show>}
+        needsYou={needsYou()}
+        withActivity
+        panes={right()}
+      />
+    </>
+  );
+}

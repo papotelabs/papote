@@ -1,0 +1,150 @@
+<!-- Dashboard plugin 11: the tools it lends agents. Left, a conversation where the Assistant arranges
+     the Dev workspace's dashboards: two read tools run without a card, then the core's gate holds add_panel
+     (changes-workspace) and delete_dashboard (hard-to-undo). Right, the open dashboard following the change.
+     A gallery: in the app only one card waits at a time. -->
+<div class="db-solo">
+  <div class="db-solo-head">
+    <button type="button" class="btn ghost" data-go="dashboard-wide">← Dashboard</button>
+    <div>
+      <h1>Agents' tools</h1>
+      <p>The Dashboard lends agents 13 tools. Two only read (<span class="mono">list_dashboards</span>, <span class="mono">get_dashboard</span>) and run at once. The other eleven change the workspace's dashboards, so Papote holds each one and asks you first, whoever calls it: the eight that can be changed back with the reason <span class="mono">changes-workspace</span>, the three removals with <span class="mono">hard-to-undo</span>. Declined, a tool does not run. Confirmed, the Dashboard writes the file and every open dashboard reads it again.</p>
+    </div>
+  </div>
+
+  <div class="db-specs" style="grid-template-columns:minmax(0,1fr)">
+    <!-- The conversation -->
+    <div class="db-spec" style="max-inline-size:48rem">
+      <div class="cap"><b>In a conversation</b> · the core's confirmation cards, raised by the gate</div>
+      <section class="card db-convo" aria-label="Conversation: Set up the release dashboard">
+        <div class="db-convo-head"><span class="agent-face sm">✦</span><b>Set up the release dashboard</b><span class="xs muted">· Assistant · Dev</span><span class="spacer"></span><span class="st st-need">⏸<span class="st-l"> Needs you</span></span></div>
+        <div class="messages">
+          <div class="msg user">Add a todo list for the release to Release 0.9, and delete the old Reading dashboard, I don't use it.</div>
+
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Dashboard · <span class="mono">list_dashboards</span> · 3 dashboards</div>
+            <div class="step"><span class="ok">✓</span> Dashboard · <span class="mono">get_dashboard</span> Release 0.9 · 3 panels</div>
+            <p>Release 0.9 has room under its notes. I'll put a Todos panel there.</p>
+
+            <!-- add_panel: changes-workspace -->
+            <div class="kc">
+              <fieldset class="pd" id="add-req" aria-labelledby="add-req-t">
+                <div class="pd-title" id="add-req-t">Add a Todos panel to “Release 0.9”?</div>
+                <div class="pd-by">asked by the Assistant</div>
+                <p class="xs muted">A new, empty Todos panel, half wide and 3 rows high, in the free space at column 1, row 3 of Release 0.9. Nothing else moves. You can move or remove it later.</p>
+                <div class="pq-actions"><button type="button" class="btn sm primary" data-hide="#add-req, #slot-new, #lv-before" data-show="#add-ok, #add-step, #p-new, #lv-after">Confirm</button><button type="button" class="btn sm ghost" data-toggle="#dec-add">Decline…</button></div>
+                <div class="pq-reason" id="dec-add" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-add">Decline</button></div>
+                <details class="pq-more">
+                  <summary>Papote checks with you first · details</summary>
+                  <div class="pq-more-body">
+                    <p>The Dashboard's manifest marks <span class="mono">add_panel</span> as needing your go-ahead. Only you can answer; the Assistant waits.</p>
+                    <div class="code">dashboard.add_panel {"dashboard": "d_01JD3X9B7Q", "plugin": "dashboard", "panel": "todos", "width": 2}</div>
+                  </div>
+                </details>
+              </fieldset>
+              <div class="kc-cap"><span class="badge kind">confirmation</span><span class="mono">source: gate</span> · raised by the core, before <span class="mono">dashboard.add_panel</span> runs · <span class="wait">⏸ the turn waits</span></div>
+              <div class="kc-settled" id="add-ok" hidden><span class="when">Settled</span>✓ You confirmed: <b>add a Todos panel to “Release 0.9”</b></div>
+            </div>
+            <div class="step" id="add-step" hidden><span class="ok">✓</span> Dashboard · <span class="mono">add_panel</span> · placed at column 1, row 3, 2 × 3</div>
+
+            <p>Now the Reading dashboard.</p>
+            <div class="step"><span class="ok">✓</span> Dashboard · <span class="mono">get_dashboard</span> Reading · 4 panels</div>
+
+            <!-- delete_dashboard: hard-to-undo, naming what is lost -->
+            <div class="kc">
+              <fieldset class="pd careful" id="del-req" aria-labelledby="del-req-t">
+                <div class="pd-title" id="del-req-t">Delete the dashboard “Reading”?</div>
+                <div class="pd-by">asked by the Assistant</div>
+                <div class="pd-note"><i class="ico ico-warning" aria-hidden="true"></i><span>Its <b>4 panels and 9 todo items</b> are deleted with it, and cannot be brought back from Papote:</span></div>
+                <ul class="db-del-list" style="font-size:var(--fs-xs)">
+                  <li>To read <span class="muted">· note, 14 lines of text</span></li>
+                  <li>Papers <span class="muted">· Todos, 9 items: 6 open, 3 done</span></li>
+                  <li>Recent pages <span class="muted">· Wiki</span></li>
+                  <li>Branch <span class="muted">· Git</span></li>
+                </ul>
+                <p class="xs muted">Today and Release 0.9 stay. If <span class="mono">.papote/dashboard/</span> is committed, git still has the last committed copy.</p>
+                <div class="pq-actions"><button type="button" class="btn sm primary" data-hide="#del-req, #tab-reading" data-show="#del-ok, #del-step, #lv-del">Confirm</button><button type="button" class="btn sm ghost" data-toggle="#dec-del">Decline…</button></div>
+                <div class="pq-reason" id="dec-del" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-del">Decline</button></div>
+                <details class="pq-more">
+                  <summary>Papote checks with you first · details</summary>
+                  <div class="pq-more-body">
+                    <p>The Dashboard's manifest marks <span class="mono">delete_dashboard</span> as needing your go-ahead. Only you can answer; the Assistant waits. Declined, nothing is deleted and the Assistant is told your reason.</p>
+                    <div class="code">dashboard.delete_dashboard {"dashboard": "d_01JD3XA4M1"}</div>
+                  </div>
+                </details>
+              </fieldset>
+              <div class="kc-cap"><span class="badge kind">confirmation</span><span class="mono">source: gate</span> · raised by the core, before <span class="mono">dashboard.delete_dashboard</span> runs · <span class="wait">⏸ the turn waits</span></div>
+              <div class="kc-settled" id="del-ok" hidden><span class="when">Settled</span>✓ You confirmed: <b>delete the dashboard “Reading”, its 4 panels and 9 todo items</b></div>
+            </div>
+            <div class="step" id="del-step" hidden><span class="ok">✓</span> Dashboard · <span class="mono">delete_dashboard</span> · 4 panels and 9 todo items deleted</div>
+          </div></div>
+        </div>
+      </section>
+      <p class="xs muted">Press Confirm on each card: the dashboard on the right follows.</p>
+    </div>
+
+    <!-- The open dashboard, following the change -->
+    <div class="db-spec">
+      <div class="cap"><b>Release 0.9, open in the Dashboard tab</b> ·
+        <button type="button" class="chip" data-show="#slot-new, #lv-before" data-hide="#p-new, #lv-after">Before add_panel</button>
+        <button type="button" class="chip" data-show="#p-new, #lv-after" data-hide="#slot-new, #lv-before">After</button>
+      </div>
+      <section class="db card" aria-label="Dashboard: Release 0.9" style="padding:var(--space-3)">
+        <div class="db-bar">
+          <nav class="db-tabs" aria-label="Dashboards of Dev">
+            <button type="button" class="db-tab" data-go="dashboard-wide"><i class="ico ico-dashboard" aria-hidden="true"></i>Today</button>
+            <button type="button" class="db-tab" aria-current="page"><i class="ico ico-flag" aria-hidden="true"></i>Release 0.9</button>
+            <button type="button" class="db-tab" id="tab-reading"><i class="ico ico-book" aria-hidden="true"></i>Reading</button>
+          </nav>
+        </div>
+        <ul class="db-grid" aria-label="Panels of Release 0.9">
+          <li class="db-cell fixed" style="--c:1;--r:1;--w:2;--h:2">
+            <section class="db-frame" aria-label="Release notes"><div class="db-head"><h3 class="db-title">Release notes</h3><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Release notes: size, place, removal"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-md"><ul><li>Runner restarts wait for the old process.</li><li>Files search is 4× faster.</li></ul></div></div></section>
+          </li>
+          <li class="db-cell fixed" style="--c:3;--r:1;--w:2;--h:2">
+            <section class="db-frame lent" aria-label="Runs, lent by Runner"><div class="db-head"><h3 class="db-title">Runs</h3><span class="db-from"><i class="ico ico-play" aria-hidden="true"></i>Runner</span><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Runs: size, place, removal"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-runs"><div class="db-run"><span class="dot-stop"></span><span class="t"><b>build</b> release</span><span class="badge">✓</span></div><div class="db-run"><span class="dot-fail"></span><span class="t"><b>lint</b></span><span class="badge bad">✕</span></div></div></div></section>
+          </li>
+          <!-- Before: the free space the tool will fill -->
+          <li class="db-cell" id="slot-new" style="--c:1;--r:3;--w:2;--h:3">
+            <button type="button" class="db-slot" data-go="dashboard-add"><i class="ico ico-plus" aria-hidden="true"></i><b>Add a panel</b><span class="xs">2 columns · 3 rows free</span></button>
+          </li>
+          <!-- After: the panel add_panel placed, drawn once the view has read the file again -->
+          <li class="db-cell fixed" id="p-new" style="--c:1;--r:3;--w:2;--h:3" hidden>
+            <section class="db-frame db-fresh" aria-label="Todos, just added by the Assistant">
+              <div class="db-head"><h3 class="db-title">Todos</h3><span class="db-fresh-tag">New · by the Assistant</span><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Todos: size, place, removal"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body">
+                <div class="db-add-row"><input class="field" aria-label="New todo" placeholder="Add a todo"><button type="button" class="btn sm">Add</button></div>
+                <p class="db-empty">Nothing to do.</p>
+              </div>
+            </section>
+          </li>
+
+          <li class="db-cell fixed" style="--c:3;--r:3;--w:2;--h:3">
+            <section class="db-frame lent" aria-label="Release checklist, lent by Wiki"><div class="db-head"><h3 class="db-title">Release checklist</h3><span class="db-from"><i class="ico ico-book" aria-hidden="true"></i>Wiki</span><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Release checklist: size, place, removal"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-md"><ol><li>CI green on main</li><li>Changelog reviewed</li><li>Tag and push</li></ol></div></div></section>
+          </li>
+
+          <li class="db-cell" style="--c:1;--r:6;--w:4;--h:1">
+            <button type="button" class="db-slot" data-go="dashboard-add"><i class="ico ico-plus" aria-hidden="true"></i><b>Add a panel</b><span class="xs">4 columns free</span></button>
+          </li>
+        </ul>
+        <p class="db-live" role="status"><span class="badge">live region</span>
+          <span class="db-lv" id="lv-before">Waiting: the Assistant's <span class="mono">add_panel</span> is held for your go-ahead.</span>
+          <span class="db-lv" id="lv-after" hidden><b>Dashboards changed by the Assistant: Todos added to Release 0.9.</b></span>
+          <span class="db-lv" id="lv-del" hidden><b>Dashboard Reading deleted by the Assistant.</b></span>
+        </p>
+      </section>
+      <ol class="db-flow">
+        <li><b>The tool runs in the Dashboard's backend</b>, the one writer of <span class="mono">.papote/dashboard/dashboards.json</span>, with the same placing rules as a drag.</li>
+        <li><b>The backend tells every open view</b> that the file changed (<span class="mono">changed</span>, with the new version).</li>
+        <li><b>The view reads the file again</b> and draws the new panel, with no reload. A note you are typing, or a drag under way, is kept: the view reads again once you are done.</li>
+        <li>A change to the file by any other way (a git pull, the Files plugin's tools, an editor) is read when the tab is shown, and the next save over it is refused.</li>
+      </ol>
+    </div>
+  </div>
+
+  <nav class="db-pager" aria-label="Pages of the Dashboard plugin mockup"><span>Dashboard plugin (draft):</span>
+    <button type="button" data-go="dashboard-wide">1 Wide</button><button type="button" data-go="dashboard-edit">2 Editing</button><button type="button" data-go="dashboard-add">3 Add a panel</button><button type="button" data-go="dashboard-empty">4 No panels</button><button type="button" data-go="dashboard-manage">5 Dashboards</button><button type="button" data-go="dashboard-states">6 States</button><button type="button" data-go="dashboard-note-todos">7 Note, Todos</button><button type="button" data-go="dashboard-phone">8 Phone</button><button type="button" data-go="dashboard-settings">9 Settings</button><button type="button" data-go="dashboard-cards">10 Add card, store</button><button type="button" aria-current="page" data-go="dashboard-tools">11 Agents' tools</button>
+  </nav>
+</div>

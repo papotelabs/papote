@@ -1,0 +1,299 @@
+// `ui-tabs`, a strip of tabs: the Files mockup's editor tabs (unsaved dot, lock, preview in
+// italics, close ✕, a ⋯ that opens the tab's menu, right-click, middle-click to close, double-click,
+// drag to reorder: rowDrag.ts; an inline rename: TabRename.tsx). Calls back with the tab's `key`:
+// `onSelect`, `onClose`, `onReorder(key, to)`, `onContextMenu`, `onActivate` (double-click) and
+// `onRename`. Keys: ← → Home End move among the tabs, Enter or Space selects, Delete closes,
+// Ctrl+Shift+← → moves the tab, the Menu key or Shift+F10 opens its menu. A long label is cut with
+// an ellipsis at 16rem; the tab's accessible name and tooltip keep it whole. A tab's `mark` (an
+// agent's session: `bot` and a title) is a pill after the label, its text cut the same way; its
+// `label` joins the tab's name and tooltip, the pill itself is not read out.
+// The mark's text is cut at 10rem (the label's stays 16rem), so a tab stays under about 27rem.
+
+import type { TabMark } from "@papote/plugin";
+import { createEffect, For, Show, splitProps } from "solid-js";
+import type { RenameEnd } from "./renameEnd";
+import { TabRename } from "./TabRename";
+import { tabText, tabTitle } from "./tabStrings";
+import { Icon } from "./Icon";
+import { FOCUS_INSET } from "./look";
+import { classes, cx, type Native } from "./native";
+import { dropTarget } from "./listOrder";
+import { isMenuKey } from "./menuKey";
+import { createRowDrag } from "./rowDrag";
+import { moveSettled, orderOf, type PendingMove } from "./tabMoveFocus";
+
+/** The strip: the Files mockup's editor tabs (`.edtabs`), scrolling sideways without a bar. */
+const STRIP = "ui-tabs flex items-stretch overflow-x-auto border-be border-border bg-surface-2 [scrollbar-width:none]";
+/** A tab; the current one on the surface, the accent on its top edge. */
+const TAB = cx(
+  "ui-tab group inline-flex flex-none items-center whitespace-nowrap border-e border-border text-xs text-muted",
+  "data-current:bg-surface data-current:font-semibold data-current:text-text data-current:shadow-[inset_0_2px_0_var(--accent)]",
+);
+const TAB_BUTTON = cx(
+  "ui-tab-btn inline-flex min-inline-0 items-center gap-[0.4rem] border-0 bg-transparent px-[0.8rem] py-[0.4rem]",
+  "[&_.ui-icon]:inline-[0.85rem] [&_.ui-icon]:block-[0.85rem]",
+  FOCUS_INSET,
+);
+/** The ✕ and the ⋯ at a tab's end. */
+const TAB_END_BUTTON = cx(
+  "inline-grid place-items-center inline-[1.2rem] block-[1.2rem] me-[0.35rem] rounded-sm border-0 bg-transparent p-0 text-muted hover:bg-surface-2 hover:text-text",
+  "[&_.ui-icon]:inline-[0.85rem] [&_.ui-icon]:block-[0.85rem]",
+);
+const TAB_CLOSE = cx("ui-tab-x", TAB_END_BUTTON);
+/** The ⋯ of a tab with a menu: shown on hover, on the current tab and while the tab has focus. */
+const TAB_MORE = cx(
+  "ui-tab-more",
+  TAB_END_BUTTON,
+  "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-data-current:opacity-100 focus-visible:opacity-100",
+);
+/** The label, cut with an ellipsis past 16rem. */
+const TAB_LABEL = "ui-tab-label min-inline-0 max-inline-[16rem] overflow-hidden text-ellipsis";
+/** A tab's second mark: the Terminal mockup's `.tm-agent` pill. */
+const TAB_MARK = cx(
+  "ui-tab-mark inline-flex flex-none items-center gap-[0.2rem] rounded-pill bg-accent-soft ps-[0.3rem] pe-[0.4rem] py-[0.05rem]",
+  "text-[0.62rem] font-bold text-accent-text [&_.ui-icon]:inline-[0.75rem] [&_.ui-icon]:block-[0.75rem]",
+);
+/** The mark's text, cut with an ellipsis past 10rem (the label's limit is 16rem). */
+const TAB_MARK_TEXT = "ui-tab-mark-text min-inline-0 max-inline-[10rem] overflow-hidden text-ellipsis";
+
+export interface TabItem {
+  key: string;
+  label: string;
+  icon?: string;
+  /** Not saved. */
+  dot?: boolean;
+  /** Read only. */
+  lock?: boolean;
+  /** In italics. */
+  preview?: boolean;
+  closable?: boolean;
+  current?: boolean;
+  /** The tab has a menu: a ⋯ button opens it (onContextMenu), as right-click does. */
+  menu?: boolean;
+  /** The label is drawn in a field to rename it (onRename). */
+  editing?: boolean;
+  /** The longest name the rename field takes (1 to 10,000; 256 when absent). */
+  maxLength?: number;
+  /** A second mark after the label; its `label` joins the tab's name and tooltip. */
+  mark?: TabMark | undefined;
+}
+
+/** Where a tab's menu was asked for: a right-click's point, or below the tab for a key. */
+export interface TabMenuRequest {
+  key: string;
+  /** In window pixels. */
+  x: number;
+  y: number;
+  via: "mouse" | "key";
+  from: HTMLElement;
+}
+
+export interface TabsProps extends Native<HTMLDivElement> {
+  /** The strip's accessible name. */
+  label: string;
+  tabs: readonly TabItem[];
+  reorderable?: boolean;
+  onSelect?: (key: string) => void;
+  onClose?: (key: string) => void;
+  onReorder?: (key: string, to: number) => void;
+  onContextMenu?: (request: TabMenuRequest) => void;
+  /** A double-click on the tab. */
+  onActivate?: (key: string) => void;
+  /** The rename of tab `key` ended: its new name (trimmed), or a cancel. */
+  onRename?: (key: string, end: RenameEnd) => void;
+  /** A plugin view's strip: its view's root, so a rename field takes the focus only as focusGate.ts allows. */
+  focusRoot?: () => Element | undefined;
+}
+
+/** The Menu key or Shift+F10. */
+export { isMenuKey };
+
+export function Tabs(props: TabsProps) {
+  const [own, rest] = splitProps(props, ["label", "tabs", "reorderable", "onSelect", "onClose", "onReorder", "onContextMenu", "onActivate", "onRename", "focusRoot", "class"]);
+  const hasCurrent = () => own.tabs.some((t) => t.current === true);
+  let strip: HTMLElement | undefined;
+
+  const select = (tab: TabItem) => { if (tab.current !== true) own.onSelect?.(tab.key); };
+  const close = (tab: TabItem) => { if (tab.closable === true) own.onClose?.(tab.key); };
+  const reorder = (key: string, to: number) => {
+    const from = own.tabs.findIndex((t) => t.key === key);
+    if (from < 0 || to < 0 || to >= own.tabs.length || to === from || own.reorderable !== true) return;
+    own.onReorder?.(key, to);
+  };
+  const drag = createRowDrag({
+    axis: "x",
+    item: "[data-key]",
+    // The tab is a button: a press on it may start a drag, one on its close button may not.
+    pressable: (e) => !(e.target instanceof Element && e.target.closest("[data-action=\"close-tab\"], [data-action=\"tab-menu\"]")),
+    enabled: () => own.reorderable === true && own.onReorder !== undefined,
+    moving: (key) => [key],
+    target: (keys, over, side) => dropTarget([own.tabs.map((t) => t.key)], keys, over, side, false),
+    drop: (keys, to) => { if (keys[0] !== undefined) reorder(keys[0], to.index); },
+  });
+  /** Focus moves among the tabs; nothing is selected until Enter, Space or a click. */
+  const focusTab = (i: number) => {
+    const all = strip?.querySelectorAll<HTMLElement>('[role="tab"]');
+    if (!all || all.length === 0) return;
+    all[(i + all.length) % all.length]?.focus();
+  };
+  /** The tab of `key`, as drawn now. */
+  const tabButton = (key: string) => {
+    for (const b of strip?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []) if (b.closest<HTMLElement>("[data-key]")?.dataset.key === key) return b;
+    return undefined;
+  };
+  /** A tab moved by the keys keeps the focus once drawn at its place, though drawn anew (tabMoveFocus.ts). */
+  let pending: PendingMove | null = null;
+  createEffect(() => {
+    const keys = own.tabs.map((t) => t.key);
+    if (!pending) return;
+    if (moveSettled(pending, keys) === "wait") return;
+    const key = pending.key;
+    pending = null;
+    const active = document.activeElement;
+    // Only when the focus fell with the old tab (or stayed in the strip): never taken from elsewhere.
+    if (active === null || active === document.body || strip?.contains(active) === true) tabButton(key)?.focus();
+  });
+  /** A rename ended: by Enter or Escape, focus goes back to the tab, drawn again by then. */
+  const renamed = (tab: TabItem, end: RenameEnd, byKey: boolean) => {
+    const key = tab.key;
+    own.onRename?.(key, end);
+    if (!byKey) return;
+    requestAnimationFrame(() => { tabButton(key)?.focus(); });
+  };
+  /** The ⋯ opens the menu below itself, as right-click does at the pointer. */
+  const openMenu = (tab: TabItem, from: HTMLElement) => {
+    const r = from.getBoundingClientRect();
+    own.onContextMenu?.({ key: tab.key, x: r.left, y: r.bottom, via: "mouse", from });
+  };
+  const onKey = (e: KeyboardEvent & { currentTarget: HTMLElement }, tab: TabItem, i: number) => {
+    if (e.ctrlKey && e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      const to = i + (e.key === "ArrowLeft" ? -1 : 1);
+      if (to >= 0 && to < own.tabs.length && own.reorderable === true) pending = { key: tab.key, order: orderOf(own.tabs.map((t) => t.key)) };
+      reorder(tab.key, to);
+      return;
+    }
+    pending = null;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const moves: Record<string, number> = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: -1 };
+    const to = moves[e.key];
+    if (to !== undefined) {
+      e.preventDefault();
+      focusTab(to);
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      close(tab);
+    } else if (isMenuKey(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      const r = e.currentTarget.getBoundingClientRect();
+      own.onContextMenu?.({ key: tab.key, x: r.left, y: r.bottom, via: "key", from: e.currentTarget });
+    }
+  };
+
+  return (
+    <div
+      {...rest}
+      ref={(el) => {
+        strip = el;
+        if (typeof rest.ref === "function") rest.ref(el);
+      }}
+      class={classes(STRIP, own.class)}
+      role="tablist"
+      aria-label={own.label}
+      {...drag.handlers}
+      onPointerDown={(e) => { pending = null; drag.handlers.onPointerDown(e); }}
+    >
+      <For each={own.tabs}>
+        {(tab, i) => (
+          <div class={TAB} role="presentation" data-current={tab.current === true ? "" : undefined} data-key={tab.key}>
+            <Show when={tab.editing === true} fallback={<button
+              type="button"
+              role="tab"
+              class={cx(TAB_BUTTON, tab.closable === true && "pe-1")}
+              data-preview={tab.preview === true ? "" : undefined}
+              aria-selected={tab.current === true ? "true" : "false"}
+              tabindex={tab.current === true || (!hasCurrent() && i() === 0) ? 0 : -1}
+              aria-keyshortcuts={tab.closable === true ? "Delete" : undefined}
+              title={tabTitle(tab)}
+              onClick={() => { if (!drag.takeClick()) select(tab); }}
+              onDblClick={() => { own.onActivate?.(tab.key); }}
+              onAuxClick={(e) => {
+                if (e.button !== 1) return;
+                e.preventDefault();
+                close(tab);
+              }}
+              on:contextmenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                own.onContextMenu?.({ key: tab.key, x: e.clientX, y: e.clientY, via: "mouse", from: e.currentTarget });
+              }}
+              on:keydown={(e) => { onKey(e, tab, i()); }}
+            >
+              <Icon name={tab.icon ?? null} />
+              <Show when={tab.lock === true}>
+                <Icon name="lock" class="ui-tab-lock" />
+                <span class="sr-only">{tabText("readOnly")}</span>
+              </Show>
+              <span class={cx(TAB_LABEL, tab.preview === true && "italic")}>{tab.label}</span>
+              <Show when={tab.dot === true}>
+                <span class="ui-tab-dot mx-[0.2rem] inline-[7px] block-[7px] rounded-[50%] bg-pending-text" aria-hidden="true" />
+                <span class="sr-only">{tabText("notSaved")}</span>
+              </Show>
+              <Show when={tab.mark}>
+                {(mark) => (
+                  <>
+                    <Show when={mark().icon !== undefined || mark().text !== undefined}>
+                      <span class={TAB_MARK} aria-hidden="true">
+                        <Show when={mark().icon}>{(icon) => <Icon name={icon()} />}</Show>
+                        <Show when={mark().text}>{(text) => <span class={TAB_MARK_TEXT}>{text()}</span>}</Show>
+                      </span>
+                    </Show>
+                    <span class="sr-only">{tabText("marked", { mark: mark().label })}</span>
+                  </>
+                )}
+              </Show>
+            </button>}>
+              <span class="ui-tab-editing inline-flex min-inline-0 items-center ps-[0.45rem] [&_.ui-icon]:inline-[0.85rem] [&_.ui-icon]:block-[0.85rem]">
+                <Icon name={tab.icon ?? null} />
+                <TabRename label={tab.label} maxLength={tab.maxLength} focusRoot={own.focusRoot} onEnd={(end, byKey) => { renamed(tab, end, byKey); }} />
+              </span>
+            </Show>
+            {/* The ⋯ and the ✕ are for the mouse only: a tab list holds only tabs; the Menu key or
+                Shift+F10 opens the menu and Delete closes the focused tab (its aria-keyshortcuts
+                says so). They keep their names for tools that read them. */}
+            <Show when={tab.menu === true && tab.editing !== true}>
+              <button
+                type="button"
+                class={TAB_MORE}
+                tabindex="-1"
+                aria-hidden="true"
+                aria-label={tabText("more", { label: tab.label })}
+                title={tabText("more", { label: tab.label })}
+                aria-haspopup="menu"
+                data-action="tab-menu"
+                onClick={(e) => { openMenu(tab, e.currentTarget); }}
+              >
+                <Icon name="ellipsis" />
+              </button>
+            </Show>
+            <Show when={tab.closable === true && tab.editing !== true}>
+              <button
+                type="button"
+                class={TAB_CLOSE}
+                tabindex="-1"
+                aria-hidden="true"
+                aria-label={tabText("close", { label: tab.label })}
+                title={tabText("close", { label: tab.label })}
+                data-action="close-tab"
+                onClick={() => { close(tab); }}
+              >
+                <Icon name="x" />
+              </button>
+            </Show>
+          </div>
+        )}
+      </For>
+    </div>
+  );
+}

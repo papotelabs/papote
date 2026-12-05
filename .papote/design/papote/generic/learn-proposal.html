@@ -1,0 +1,142 @@
+<!-- Learning from conversations 6: a conversation prepared by propose_conversation, awaiting review, in the conversations
+     list and opened: its agent, its message, Start / Edit / Delete. A second proposal names an agent that does not exist:
+     Start is disabled with the reason, and the agent is changed first. Wiki: learning-from-conversations, section 5.
+     Cropped: the conversation panel alone, its list first. -->
+<main class="solo" aria-label="A proposed conversation awaiting review">
+  <article class="wiki-doc solo-doc">
+    <div class="solo-top">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm ghost" data-go="learn-report">‹ The report</button>
+    </div>
+    <h1>A proposed conversation</h1>
+    <ol class="ln-flow" aria-label="Learning from conversations, step by step">
+      <li><button type="button" data-go="learn-menu">From a conversation's ⋯ menu</button></li>
+      <li><button type="button" data-go="learn-select">From the list: several at once</button></li>
+      <li><button type="button" data-go="learn-run">The teacher's run</button></li>
+      <li><button type="button" data-go="learn-lessons">The lessons card</button></li>
+      <li><button type="button" data-go="learn-report">The teacher's report</button></li>
+      <li><button type="button" data-go="learn-proposal" aria-current="page">A proposed conversation to review</button></li>
+    </ol>
+    <ul class="small">
+      <li><span class="mono">propose_conversation</span> lists a conversation <b>awaiting review</b>, with a notification. Any agent may call it, with no limit.</li>
+      <li>It names an agent and the whole task; the new agent sees nothing of the conversation that proposed it. It never starts it: <b>nothing is sent until you press Start</b>.</li>
+      <li>It runs with your defaults (provider, model, working folder) and the workspace's grants.</li>
+      <li>A proposal never started <b>stays</b> until you start or delete it.</li>
+      <li>It may name <b>any agent</b>. When none has that name, it is listed all the same, but <b>Start is disabled with the reason</b>; change the agent first. Nothing falls back to the Assistant.</li>
+    </ul>
+    <div class="row wrap">
+      <button type="button" class="btn sm" data-show="#cv-p1" data-hide=".cv:not(#cv-p1)">Open: for plugin-writer</button>
+      <button type="button" class="btn sm" data-show="#cv-p2" data-hide=".cv:not(#cv-p2)">Open: agent not found</button>
+      <button type="button" class="btn sm ghost" data-show="#cv-list" data-hide=".cv:not(#cv-list)">The list</button>
+    </div>
+    <p class="xs muted"><span class="badge prop">proposed</span> the <span class="ln-tag">from-convo</span> tag, the read-then-Edit form, the agent field's list, and Delete without a second question.</p>
+  </article>
+
+  <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="st st-review need-sum">✎ 2 awaiting review</span><span class="spacer"></span><button type="button" class="btn sm primary">＋ New</button></div>
+        <ul class="clist" aria-label="Open conversations">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 4</span></li>
+          <li id="row-p1"><button type="button" class="crow" data-show="#cv-p1" data-hide=".cv:not(#cv-p1)"><span class="agent-face sm alt"><i class="ico ico-hammer" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Add a wait-for-log tool to the Runner</span><span class="crow-when">2 min</span></span><span class="crow-meta">plugin-writer · proposed by papote.teacher <span class="ln-tag">from-convo</span><span class="ln-tag">runner</span></span></span><span class="crow-side"><span class="st st-review">✎<span class="st-l"> Awaiting review</span></span></span></button></li>
+          <li id="row-p2"><button type="button" class="crow" data-show="#cv-p2" data-hide=".cv:not(#cv-p2)"><span class="agent-face sm red">?</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Changelog for 0.4.0</span><span class="crow-when">Thu</span></span><span class="crow-meta ln-bad">changelog-writer · no such agent <span class="ln-tag">from-convo</span></span></span><span class="crow-side"><span class="st st-review">✎<span class="st-l"> Awaiting review</span></span></span></button></li>
+          <li><button type="button" class="crow" data-go="learn-report"><span class="agent-face sm"><i class="ico ico-bulb" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Learning from 2 conversations</span><span class="crow-when">2 min</span></span><span class="crow-meta">papote.teacher<span class="mdl"> · Opus 4.6</span> <span class="ln-tag learn">learning</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.41</span></span></button></li>
+          <li><button type="button" class="crow" data-go="learn-menu"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">11:02</span></span><span class="crow-meta">Assistant<span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$1.42</span></span></button></li>
+        </ul>
+        <div class="clist-foot"><span class="xs muted">4 open · 9 ended</span></div>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <!-- A proposal for an agent that exists -->
+      <section class="cv" id="cv-p1" aria-label="Add a wait-for-log tool to the Runner" hidden>
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>
+          <div class="cv-id"><span class="convo-title">Add a wait-for-log tool to the Runner</span><span class="cv-meta">proposed by papote.teacher in <button type="button" class="tool-link" data-go="learn-report">Learning from 2 conversations</button></span></div>
+          <span class="st st-review">✎<span class="st-l"> Awaiting review</span></span>
+        </div>
+        <div class="startform ln-pform">
+          <p class="notice">Nothing is sent until you start it.</p>
+          <div id="p1-view" class="ln-pane">
+            <div class="row wrap"><span class="xs muted">With</span><span class="ag-pick"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer<span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span>Sonnet 4.6</span><span class="xs muted">your defaults</span></div>
+            <div class="row wrap"><span class="xs muted">Tags</span><span class="ln-tag">from-convo</span><span class="ln-tag">runner</span><span class="ln-tag">tools</span></div>
+            <div class="lbl">Message<div class="msgbox">Add a tool to the Runner plugin, runner.wait_for, that waits until a line matching a pattern appears in a run's log, or a timeout passes, and returns that line or "timed out".
+
+Why: in the conversation "Release checklist" (Dev) the Assistant read the dev run's log six times, waiting for "listening on 127.0.0.1:1420"; each read cost a full log.
+
+Arguments: run (id), pattern (regex), timeout_s (default 60). Add it to the Runner's manifest and tools, with a test that starts a run printing the line after 2 s.</div></div>
+            <div class="row wrap"><button type="button" class="btn ghost danger" data-hide="#row-p1, .cv:not(#cv-list)" data-show="#cv-list"><i class="ico ico-trash" aria-hidden="true"></i> Delete</button><span class="spacer"></span><button type="button" class="btn" data-show="#p1-edit" data-hide="#p1-view"><i class="ico ico-pencil" aria-hidden="true"></i> Edit</button><button type="button" class="btn primary" data-show="#cv-p1-started" data-hide=".cv:not(#cv-p1-started), #row-p1">Start</button></div>
+          </div>
+          <div id="p1-edit" class="ln-pane" hidden>
+            <div class="lbl">Agent · in Dev<div class="ln-agents pp-agents">
+              <button type="button" class="pp-agent"><span class="agent-face xs">✦</span>Assistant</button>
+              <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+              <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+              <button type="button" class="pp-agent"><span class="agent-face xs warm">✎</span>release-notes</button>
+            </div></div>
+            <label class="lbl">Message<textarea class="field" rows="7">Add a tool to the Runner plugin, runner.wait_for, that waits until a line matching a pattern appears in a run's log, or a timeout passes, and returns that line or "timed out".
+
+Why: in the conversation "Release checklist" (Dev) the Assistant read the dev run's log six times, waiting for "listening on 127.0.0.1:1420"; each read cost a full log.
+
+Arguments: run (id), pattern (regex), timeout_s (default 60). Add it to the Runner's manifest and tools, with a test that starts a run printing the line after 2 s.</textarea></label>
+            <div class="row wrap"><span class="spacer"></span><button type="button" class="btn ghost" data-show="#p1-view" data-hide="#p1-edit">Cancel</button><button type="button" class="btn" data-show="#p1-view" data-hide="#p1-edit">Save</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Started: the proposal becomes an ordinary conversation, its message the first one sent -->
+      <section class="cv" id="cv-p1-started" aria-label="Add a wait-for-log tool to the Runner, started" hidden>
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>
+          <div class="cv-id"><span class="convo-title">Add a wait-for-log tool to the Runner</span><span class="cv-meta">plugin-writer · Sonnet 4.6 · <i class="ico ico-tools" aria-hidden="true"></i> Dev · $0.01</span></div>
+          <span class="st st-work">◐<span class="st-l"> Working</span></span>
+          <button type="button" class="btn sm ghost">■ Stop</button>
+        </div>
+        <div class="messages">
+          <span class="sysline">Started by you · proposed by papote.teacher</span>
+          <div class="msg user">Add a tool to the Runner plugin, runner.wait_for, that waits until a line matching a pattern appears in a run's log, or a timeout passes…</div>
+          <div class="msg agent"><span class="agent-face alt"><i class="ico ico-hammer" aria-hidden="true"></i></span><div class="body"><div class="step"><span class="spin">◐</span> Files · read plugins/runner/plugin.json</div></div></div>
+        </div>
+        <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the teacher…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+      </section>
+
+      <!-- A proposal naming an agent that does not exist: Start disabled with the reason; change the agent first -->
+      <section class="cv" id="cv-p2" aria-label="Changelog for 0.4.0" hidden>
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm red">?</span>
+          <div class="cv-id"><span class="convo-title">Changelog for 0.4.0</span><span class="cv-meta">proposed by the Assistant in Release checklist</span></div>
+          <span class="st st-review">✎<span class="st-l"> Awaiting review</span></span>
+        </div>
+        <div class="startform ln-pform">
+          <p class="notice">Nothing is sent until you start it.</p>
+          <div id="p2-view" class="ln-pane">
+            <div class="row wrap"><span class="xs muted">With</span><span class="ag-pick ln-gone"><span class="agent-face xs red">?</span>changelog-writer</span></div>
+            <div class="ln-missing" role="status"><span><b>No agent named <span class="mono">changelog-writer</span></b> in Dev. Change the agent to start this conversation.</span><div class="row"><button type="button" class="btn sm" data-show="#p2-edit" data-hide="#p2-view">Change the agent</button></div></div>
+            <div class="row wrap"><span class="xs muted">Tags</span><span class="ln-tag">from-convo</span><span class="ln-tag">release</span></div>
+            <div class="lbl">Message<div class="msgbox">Write the changelog for 0.4.0 from the merged pull requests since the tag v0.3.2: one line per change, grouped as Added, Fixed, Changed, in CHANGELOG.md. Leave out the PRs labelled "internal".</div></div>
+            <div class="row wrap"><button type="button" class="btn ghost danger" data-hide="#row-p2, .cv:not(#cv-list)" data-show="#cv-list"><i class="ico ico-trash" aria-hidden="true"></i> Delete</button><span class="spacer"></span><button type="button" class="btn" data-show="#p2-edit" data-hide="#p2-view"><i class="ico ico-pencil" aria-hidden="true"></i> Edit</button><button type="button" class="btn primary" disabled title="No agent named changelog-writer: change the agent first">Start</button></div>
+            <p class="xs muted" style="text-align:end;margin:0">Start: no agent named <span class="mono">changelog-writer</span></p>
+          </div>
+          <div id="p2-edit" class="ln-pane" hidden>
+            <div class="lbl">Agent · in Dev<div class="ln-agents pp-agents">
+              <span class="ag-pick ln-gone"><span class="agent-face xs red">?</span>changelog-writer · not found</span>
+              <button type="button" class="pp-agent"><span class="agent-face xs">✦</span>Assistant</button>
+              <button type="button" class="pp-agent" data-show="#p2-fixed" data-hide="#p2-edit"><span class="agent-face xs warm">✎</span>release-notes</button>
+              <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+              <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+            </div><span class="ln-why">Pick release-notes to see Start come back.</span></div>
+            <label class="lbl">Message<textarea class="field" rows="4">Write the changelog for 0.4.0 from the merged pull requests since the tag v0.3.2: one line per change, grouped as Added, Fixed, Changed, in CHANGELOG.md. Leave out the PRs labelled "internal".</textarea></label>
+            <div class="row wrap"><span class="spacer"></span><button type="button" class="btn ghost" data-show="#p2-view" data-hide="#p2-edit">Cancel</button></div>
+          </div>
+          <div id="p2-fixed" class="ln-pane" hidden>
+            <div class="row wrap"><span class="xs muted">With</span><span class="ag-pick"><span class="agent-face xs warm">✎</span>release-notes<span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span>Sonnet 4.6</span><span class="xs muted">changed by you</span></div>
+            <div class="row wrap"><span class="xs muted">Tags</span><span class="ln-tag">from-convo</span><span class="ln-tag">release</span></div>
+            <div class="lbl">Message<div class="msgbox">Write the changelog for 0.4.0 from the merged pull requests since the tag v0.3.2: one line per change, grouped as Added, Fixed, Changed, in CHANGELOG.md. Leave out the PRs labelled "internal".</div></div>
+            <div class="row wrap"><button type="button" class="btn ghost danger" data-hide="#row-p2, .cv:not(#cv-list)" data-show="#cv-list"><i class="ico ico-trash" aria-hidden="true"></i> Delete</button><span class="spacer"></span><button type="button" class="btn" data-show="#p2-edit" data-hide="#p2-fixed"><i class="ico ico-pencil" aria-hidden="true"></i> Edit</button><button type="button" class="btn primary" data-show="#cv-list" data-hide=".cv:not(#cv-list), #row-p2">Start</button></div>
+          </div>
+        </div>
+      </section>
+  </aside>
+</main>

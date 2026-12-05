@@ -1,0 +1,6 @@
+{
+  // The tests of the Node scripts, checked as the scripts are (tsconfig.node.json): the
+  // shell's tsconfig.json excludes this folder. Here so ESLint's project service finds them.
+  "extends": "../../tsconfig.node.json",
+  "include": ["*.test.ts", "../../scripts/*.mjs"]
+}

@@ -1,0 +1,274 @@
+{
+  "accepted": [
+    {
+      "id": "da2d9c3cea8d84a2",
+      "path": "plugins/security/agents/investigator.md",
+      "what": "password in a connection string",
+      "reason": "A masked example in the investigator's instructions (the password is bullet characters), showing how to quote a line without its value; it opens nothing.",
+      "by": "agent",
+      "at": "2026-11-29"
+    },
+    {
+      "id": "d916b74c704ef398",
+      "path": "plugins/security/backend/src/tests.rs",
+      "what": "AWS access key id",
+      "reason": "AWS's documented example key id (AKIA…EXAMPLE), used by a test to check Semgrep's matched text never reaches a finding; it is no one's key.",
+      "by": "agent",
+      "at": "2026-11-29"
+    },
+    {
+      "id": "56173dd4bfec7b1d",
+      "path": "experiments/plugin-runner/component/package-lock.json",
+      "what": "minimatch 7.0.0 - 11.0.0: minimatch has potential denial of service via globparts amplification (moderate)",
+      "reason": "Dev-only transitive dependency of @bytecodealliance/jco-std (pinned to 10.2.6) in a local build experiment; it only matches glob patterns the project writes itself, so no attacker-controlled pattern reaches it.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "3aef3b79141a01eb",
+      "path": "pnpm-lock.yaml",
+      "what": "minimatch 10.2.6: minimatch has potential denial of service via globparts amplification (moderate, GHSA-g3hv-75wg-m249)",
+      "reason": "Pulled in only by eslint and typescript-eslint as devDependencies of shell and packages/plugin, which match the project's own lint and tsconfig globs; nothing shipped uses it and no outside input reaches it.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "path": "crates/papote-provider-claude-code/tests/fixtures/",
+      "reason": "Recorded Claude Code stream events used as parser test fixtures; the flagged lines hold message ids, model names and token counts, no credential.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "e089fab30fbbe657",
+      "path": "crates/papote-server/tests/hostile_auth.rs",
+      "what": "generic api key",
+      "reason": "The Sec-WebSocket-Key on this line is the published sample nonce from RFC 6455, used to build a test handshake; it is not a credential.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "e978b00647386272",
+      "path": "shell/test/launch.hostile.test.ts",
+      "what": "generic api key",
+      "reason": "A made-up launch token built by repeating a hex counting pattern, used only by the shell's launch tests; it opens nothing.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "5cc4488a275404d3",
+      "path": ".sonar/db.env",
+      "what": "generic api key",
+      "reason": "Password of the local SonarQube Postgres container; the file is gitignored and never committed, and the db service publishes no port, so only the Sonar container on its Docker network can use it.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "b12c734b66fc71bd",
+      "path": "shell/scripts/dev-boot.mjs",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+202A–U+202E, U+2066–U+2069) are only the range ends of a regex character class that rejects bidi controls; no other line of the file has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "29dbdf99ca32aa08",
+      "path": "shell/scripts/dev-boot.mjs",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+202A–U+202E, U+2066–U+2069) are only the range ends of a regex character class that rejects bidi controls; no other line of the file has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "6b1cc2d9d94fb48d",
+      "path": "shell/scripts/dev-boot.mjs",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+202A–U+202E, U+2066–U+2069) are only the range ends of a regex character class that rejects bidi controls; no other line of the file has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "1bc794f87f30d710",
+      "path": "shell/scripts/dev-boot.mjs",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+202A–U+202E, U+2066–U+2069) are only the range ends of a regex character class that rejects bidi controls; no other line of the file has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "b68db98808570cfb",
+      "path": "shell/src/state/pluginAddress.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from plugin query values; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "ac7350d3b8f5ce20",
+      "path": "shell/src/state/pluginAddress.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from plugin query values; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "1643b8e0f709f2b6",
+      "path": "shell/src/state/pluginAddress.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from plugin query values; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "a4c344fe3920f59d",
+      "path": "shell/src/state/pluginAddress.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from plugin query values; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "ecaeea25bce26e47",
+      "path": "shell/src/state/query.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from the search text; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "b457f34164e6be1f",
+      "path": "shell/src/state/query.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from the search text; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "ff4f4c37804ea39b",
+      "path": "shell/src/state/query.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from the search text; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "039f8774fb774c4e",
+      "path": "shell/src/state/query.ts",
+      "what": "Semgrep Finding: generic.unicode.security.bidi.contains-bidirectional-characters",
+      "reason": "The bidi characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) sit only in the UNSAFE character class that strips them from the search text; no other line has any.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "42c81c52a0787874",
+      "path": "shell/src/api/patch.ts",
+      "what": "Semgrep Finding: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop",
+      "reason": "Line 57 indexes an array by a checked integer; string segments are refused when they are __proto__ (checkPath) and read only as own properties (own), so a patch path cannot reach a prototype.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "6cf2c9f60cd2ce5e",
+      "path": "shell/src/ui/keys/Palette.tsx",
+      "what": "Semgrep Finding: javascript.lang.security.audit.incomplete-sanitization.incomplete-sanitization",
+      "reason": "The replace only makes a readable data-row attribute for tests and lookups, not a sanitizer; Solid sets it as an attribute, so a remaining newline injects nothing.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "2a5d05affecc7609",
+      "path": "tools/triangle-morph/cli.js",
+      "what": "Semgrep Finding: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal",
+      "reason": "A local logo-rendering CLI that reads the shape files the developer names on its own command line or config; no other party supplies the path and it is not shipped.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "ebc1f9f6153bcd03",
+      "path": "tools/triangle-morph/cli.js",
+      "what": "Semgrep Finding: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal",
+      "reason": "A local logo-rendering CLI that reads the shape files the developer names on its own command line or config; no other party supplies the path and it is not shipped.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "9d874660b42a68df",
+      "path": "tools/triangle-morph/cli.js",
+      "what": "Semgrep Finding: javascript.lang.security.insecure-object-assign.insecure-object-assign",
+      "reason": "Object.assign merges the developer's own command-line flags into the config of a local, unshipped CLI; the values are strings, numbers or booleans, so nothing reaches a prototype.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "22e27d4d1c0f2b41",
+      "path": "tools/triangle-morph/mockup.js",
+      "what": "Semgrep Finding: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal",
+      "reason": "example() is only called with the literal name rooster.json, under the tool's own examples folder; no input reaches the joined path.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "435574cfc14ac36c",
+      "path": "tools/triangle-morph/morph.js",
+      "what": "Semgrep Finding: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "reason": "attr() builds its regex only from literal attribute names (fill, d, x, r…) written in the file, in a local unshipped tool; no input reaches the pattern.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "c780cc4178c6280d",
+      "path": "pnpm-workspace.yaml",
+      "what": "Semgrep Finding: package_managers.pnpm.pnpm-missing-minimum-release-age.pnpm-minimum-release-age",
+      "reason": "Line 14 sets minimumReleaseAge to 1440 minutes (one day), a deliberate choice documented on line 13, under the root pnpm 10.34.9 pin that honours it; the guard is present, not missing.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "d783a3fa4fc5790b",
+      "path": "crates/papote-app/src/update_source.rs",
+      "what": "Semgrep Finding: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket",
+      "reason": "A JavaScript rule matched a Rust unit test: the unencrypted WebSocket URL is one of the bad update bases the test asserts base_url refuses, so it is never connected to.",
+      "by": "agent",
+      "at": "2026-11-22"
+    },
+    {
+      "id": "12b68328b8b30fd8",
+      "path": "plugins/git/backend/src/tests/paths_tests.rs",
+      "what": "password in a connection string",
+      "reason": "Made-up user and token in a sample git error message, the input of the unit test that checks redact() strips credentials from URLs; it opens nothing.",
+      "by": "agent",
+      "at": "2026-11-24"
+    },
+    {
+      "id": "2b9ecb3c0e36acae",
+      "path": "plugins/git/backend/src/tests/repo_tests.rs",
+      "what": "password in a connection string",
+      "reason": "Made-up password in a remote URL added to a throwaway temp repo, so the test can assert status reports the remote without it (line 74); no fetch or push uses it.",
+      "by": "agent",
+      "at": "2026-11-24"
+    },
+    {
+      "id": "1b884972baef6ed8",
+      "path": "plugins/diagrams/dist/frame/draw.js",
+      "what": "generic api key",
+      "reason": "Gitignored esbuild bundle of the diagrams frame (Mermaid); line 597 is minified library code whose key:\"...\" matches are transpiled class method names, not credentials.",
+      "by": "agent",
+      "at": "2026-12-02"
+    },
+    {
+      "id": "8d1b769977df7fa9",
+      "path": "pnpm-lock.yaml",
+      "what": "minimatch 10.2.6: minimatch: minimatch.escape() output matches more or less than the literal input (moderate, GHSA-c859-jr93-m5j4)",
+      "reason": "Only eslint and typescript-eslint (devDependencies of shell and packages/plugin) pull it in, and no installed package or project source calls minimatch.escape(), the only affected function.",
+      "by": "agent",
+      "at": "2026-12-02"
+    },
+    {
+      "id": "9b4a2d7c5d6ed588",
+      "path": "pnpm-lock.yaml",
+      "what": "cross-spawn 7.0.6: cross-spawn: Command injection on Windows when spawning batch files (critical, GHSA-ghv9-86vm-4v8m)",
+      "reason": "Only eslint (a devDependency) uses it, to run npx/npm with fixed arguments for --init, --inspect-config and --env-info on the developer's own command line; no outside input reaches the spawned arguments, and nothing shipped includes it.",
+      "by": "agent",
+      "at": "2026-12-02"
+    }
+  ]
+}

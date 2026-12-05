@@ -1,0 +1,241 @@
+//! `plugin.revoke` through the gateway: the grant loses only what was named, the host is told,
+//! a running plugin restarts only for a file root, and **Always allow** gives it back.
+
+// A broken test setup panics: that is a failing test.
+#![allow(clippy::unwrap_used)]
+
+use super::tests::{Setup, dev, setup_with};
+use super::*;
+use crate::fakes::block_on;
+use crate::plugin::permissions::{FilePermissions, Permissions};
+use crate::plugin::refused::Addition;
+use crate::plugin::view::PluginsSnapshot;
+use serde_json::json;
+use std::collections::BTreeMap;
+
+fn tools() -> serde_json::Value {
+    json!({ "id": "tools", "name": "Tools", "version": "1.0.0", "api": 1,
+        "permissions": {
+            "network": ["https://a.example", "https://b.example"],
+            "programs": { "always": ["git"] },
+            "files": { "read": ["${workspace}"] },
+            "host": ["clipboard.write"] } })
+}
+
+fn added_tools() -> Setup {
+    let s = setup_with(vec![tools()]);
+    s.plugins.set_programs(BTreeMap::from([(
+        "git".to_owned(),
+        PathBuf::from("/usr/bin/git"),
+    )]));
+    let plan = block_on(s.gateway.add_plan(&dev(), "tools")).unwrap();
+    block_on(s.gateway.add(&dev(), "tools", &plan)).unwrap();
+    s
+}
+
+fn grant_of(s: &Setup) -> PluginGrant {
+    let list = block_on(s.store.added_plugins(&dev())).unwrap();
+    list.into_iter()
+        .find(|g| g.plugin.as_str() == "tools")
+        .unwrap()
+}
+
+/// The host says `tools` is in `state` in `dev`.
+fn in_state(s: &Setup, state: &str) {
+    let view = json!({
+        "id": "tools", "name": "Tools", "version": "1.0.0", "description": "",
+        "keywords": [], "warnings": [], "added": null, "host": [], "unusableHere": [],
+        "requiredBy": [], "state": state, "error": null, "tabs": [], "status": [],
+        "cards": [], "panes": [], "commands": [], "menus": [], "viewers": [], "search": [],
+        "links": [], "workspaceHas": {}, "settings": null
+    });
+    let snapshot: PluginsSnapshot =
+        serde_json::from_value(json!({ "plugins": { "tools": view } })).unwrap();
+    s.plugins.set_snapshot(snapshot);
+}
+
+fn network(entry: &str) -> Permissions {
+    Permissions {
+        network: vec![entry.to_owned()],
+        ..Permissions::default()
+    }
+}
+
+#[test]
+fn revoking_writes_the_reduced_grant_and_tells_the_host() {
+    let s = added_tools();
+    in_state(&s, "running");
+    let restarted = block_on(
+        s.gateway
+            .revoke(&dev(), "tools", &network("https://b.example")),
+    );
+    assert_eq!(restarted, Ok(false), "network applies at once: no restart");
+    let grant = grant_of(&s);
+    assert_eq!(grant.permissions.network, ["https://a.example"]);
+    assert_eq!(s.plugins.added(&dev()).last(), Some(&grant));
+    assert!(s.plugins.restarts().is_empty());
+}
+
+#[test]
+fn a_revoked_program_forgets_its_path_and_always_allow_finds_it_again() {
+    let s = added_tools();
+    assert!(grant_of(&s).program_paths.contains_key("git"));
+    let git = Permissions {
+        programs: crate::plugin::permissions::ProgramPermissions {
+            always: vec!["git".into()],
+            detect: Vec::new(),
+            homes: None,
+        },
+        ..Permissions::default()
+    };
+    block_on(s.gateway.revoke(&dev(), "tools", &git)).unwrap();
+    let grant = grant_of(&s);
+    assert!(grant.permissions.programs.always.is_empty());
+    assert!(grant.program_paths.is_empty());
+    assert!(grant.program_checks.is_empty());
+    // The card's **Always allow** after a refusal gives it back, found anew.
+    let again = block_on(
+        s.gateway
+            .allow_always(&dev(), "tools", &Addition::Program("git".into())),
+    )
+    .unwrap();
+    assert_eq!(again.permissions.programs.always, ["git"]);
+    assert_eq!(
+        again.program_paths.get("git"),
+        Some(&PathBuf::from("/usr/bin/git"))
+    );
+}
+
+#[test]
+fn a_file_root_restarts_a_running_plugin_and_not_an_idle_one() {
+    let files = Permissions {
+        files: FilePermissions {
+            read: vec!["${workspace}".into()],
+            ..FilePermissions::default()
+        },
+        ..Permissions::default()
+    };
+    let s = added_tools();
+    in_state(&s, "idle");
+    assert_eq!(
+        block_on(s.gateway.revoke(&dev(), "tools", &files)),
+        Ok(false)
+    );
+    assert!(s.plugins.restarts().is_empty(), "it starts reduced anyway");
+
+    let s = added_tools();
+    in_state(&s, "running");
+    assert_eq!(
+        block_on(s.gateway.revoke(&dev(), "tools", &files)),
+        Ok(true)
+    );
+    assert_eq!(s.plugins.restarts(), [(dev(), "tools".to_owned())]);
+    assert!(grant_of(&s).permissions.files.read.is_empty());
+}
+
+#[test]
+fn an_entry_gone_since_it_was_shown_is_refused_and_takes_nothing() {
+    let s = added_tools();
+    let before = grant_of(&s);
+    let mut both = network("https://b.example");
+    both.network.push("https://gone.example".into());
+    let refused = block_on(s.gateway.revoke(&dev(), "tools", &both));
+    assert!(
+        matches!(
+            refused,
+            Err(GatewayError::Refused(ChangeRefusal::GrantChanged(_)))
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(grant_of(&s), before);
+}
+
+#[test]
+fn revoking_nothing_or_where_it_is_not_added_is_refused() {
+    let s = added_tools();
+    let nothing = block_on(s.gateway.revoke(&dev(), "tools", &Permissions::default()));
+    assert!(
+        matches!(nothing, Err(GatewayError::Plugin(PluginError::Invalid(_)))),
+        "{nothing:?}"
+    );
+    let not_added = block_on(
+        s.gateway
+            .revoke(&dev(), "demo", &network("https://a.example")),
+    );
+    assert!(
+        matches!(
+            not_added,
+            Err(GatewayError::Plugin(PluginError::NotFound {
+                reason: NotFoundReason::NotAdded,
+                ..
+            }))
+        ),
+        "{not_added:?}"
+    );
+    let ws = WorkspaceSlug::parse("nowhere").unwrap();
+    let unknown = block_on(
+        s.gateway
+            .revoke(&ws, "tools", &network("https://a.example")),
+    );
+    assert!(
+        matches!(
+            unknown,
+            Err(GatewayError::Plugin(PluginError::NotFound {
+                reason: NotFoundReason::UnknownWorkspace,
+                ..
+            }))
+        ),
+        "{unknown:?}"
+    );
+}
+
+#[test]
+fn a_revoke_waits_for_no_other_change_of_the_workspace() {
+    let s = added_tools();
+    let _held = s.gateway.hold(&dev()).unwrap();
+    let busy = block_on(
+        s.gateway
+            .revoke(&dev(), "tools", &network("https://a.example")),
+    );
+    assert_eq!(busy, Err(GatewayError::Busy));
+}
+
+#[test]
+fn grant_changes_are_logged_once_recorded_and_refusals_leave_nothing() {
+    use crate::fakes::RecordingSink;
+    use crate::plugin::activity::{ActivityInterface, ActivityOutcome};
+    let s = added_tools();
+    let sink = Arc::new(RecordingSink::default());
+    let gateway = s.gateway.clone().with_activity(sink.clone());
+
+    let both = Permissions {
+        network: vec!["https://a.example".into(), "https://b.example".into()],
+        ..Permissions::default()
+    };
+    block_on(gateway.revoke(&dev(), "tools", &both)).unwrap();
+    let logged = sink.activities();
+    assert_eq!(logged.len(), 2, "one entry per entry changed");
+    for a in &logged {
+        assert_eq!(a.interface, ActivityInterface::Grant);
+        assert_eq!(a.outcome, ActivityOutcome::Revoked);
+        assert_eq!((a.plugin.as_str(), a.workspace.clone()), ("tools", dev()));
+        assert_eq!(a.reason.as_deref(), Some("network"));
+    }
+    assert_eq!(logged[1].target, "https://b.example");
+
+    // Refused (already gone) and empty revokes log nothing.
+    assert!(block_on(gateway.revoke(&dev(), "tools", &network("https://a.example"))).is_err());
+    assert!(block_on(gateway.revoke(&dev(), "tools", &Permissions::default())).is_err());
+    assert_eq!(sink.activities().len(), 2);
+
+    block_on(gateway.allow_always(
+        &dev(),
+        "tools",
+        &Addition::Network("https://c.example".into()),
+    ))
+    .unwrap();
+    let last = sink.activities().pop().unwrap();
+    assert_eq!(last.outcome, ActivityOutcome::Allowed);
+    assert_eq!(last.interface, ActivityInterface::Grant);
+    assert_eq!(last.target, "https://c.example");
+}

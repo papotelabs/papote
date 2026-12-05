@@ -1,0 +1,137 @@
+<!-- Restart request (decided 2026-11-28): in development, an agent working inside Papote asks the person to rebuild and
+     restart Papote with papote.request_restart { reason }. The core's notification card in the conversation, a toast and
+     a bell entry; the pre-flight when turns are working; the card in a browser; the toast at boot when the rebuild failed.
+     Cropped like "The core's cards": the conversation panel alone, the explanation beside it, the state switcher in it. -->
+<span class="f f-read" id="f-read" hidden></span>
+<main class="solo" aria-label="Papote needs a restart">
+  <article class="wiki-doc solo-doc">
+    <div class="solo-top">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm ghost" data-go="core-cards"><i class="ico ico-bubble" aria-hidden="true"></i> The core's cards ›</button>
+    </div>
+    <div class="wiki-meta"><span><b>Decided 2026-11-28</b></span><span>·</span><span>development only</span></div>
+    <h1>Papote needs a restart</h1>
+    <p class="small">An agent that changed Papote's own code asks you to rebuild and restart it, with <span class="mono">papote.request_restart { reason }</span>. It is the core's <button type="button" class="tool-link" data-go="core-cards">notification card</button>, also raised as a toast and a bell entry. Papote never restarts on the agent's word: only your press does.</p>
+
+    <!-- Mockup only: what is drawn -->
+    <div class="gu-mock" role="group" aria-label="Mockup state">
+      <span class="gu-mock-l">Mockup state</span>
+      <button type="button" class="chip" data-st="card" data-show="#rr-desk" data-hide="#rr-web, #rr-toasts, #notif-pop, #rr-preflight, #rr-failed, #rr-waiting">The card</button>
+      <button type="button" class="chip" data-st="toast" data-show="#rr-desk, #rr-toasts" data-hide="#rr-web, #notif-pop, #rr-preflight, #rr-failed, #rr-waiting"><i class="ico ico-bell" aria-hidden="true"></i> The toast</button>
+      <button type="button" class="chip" data-st="bell" data-show="#rr-desk, #notif-pop" data-hide="#rr-web, #rr-toasts, #rr-preflight, #rr-failed, #rr-waiting">The bell entry</button>
+      <button type="button" class="chip" data-st="preflight" data-show="#rr-desk, #rr-preflight" data-hide="#rr-web, #rr-toasts, #notif-pop, #rr-failed, #rr-waiting">The pre-flight</button>
+      <span class="gu-mock-sep" aria-hidden="true"></span>
+      <button type="button" class="chip" data-st="waiting" data-show="#rr-desk, #rr-waiting" data-hide="#rr-web, #rr-toasts, #notif-pop, #rr-preflight, #rr-failed">Waiting for turns</button>
+      <button type="button" class="chip" data-st="web" data-show="#rr-web" data-hide="#rr-desk, #rr-toasts, #notif-pop, #rr-preflight, #rr-failed, #rr-waiting">In a browser</button>
+      <button type="button" class="chip" data-st="failed" data-show="#rr-desk, #rr-failed" data-hide="#rr-web, #rr-toasts, #notif-pop, #rr-preflight, #rr-waiting">Rebuild failed, at boot</button>
+    </div>
+
+    <h2>What happens</h2>
+    <ul class="small">
+      <li><b>Rebuild and restart</b>, with no turn working anywhere: Papote rebuilds and restarts at once.</li>
+      <li>With turns working in any workspace: <b>the pre-flight</b> lists them, as the updater's does. <i>Restart when they finish</i> is the default; <i>Restart now</i> stops them, and you can resume them.</li>
+      <li><b>In a browser</b>, Papote cannot restart the app that serves it: the button is disabled and the card says where to do it.</li>
+      <li>If the rebuild fails, Papote comes back <b>on the previous build</b> and says so in a toast at boot, with the first compiler error and <b>Open log</b>.</li>
+    </ul>
+  </article>
+
+  <!-- The bell's dropdown, without the bell: the same notification as a bell entry -->
+  <section class="popover notif-pop solo-pop" id="notif-pop" role="dialog" aria-label="Notifications" hidden>
+    <div class="np-head"><h3>Notifications</h3><span class="badge accent np-new">2 new</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#f-read">Mark all read</button><button type="button" class="icon-btn" aria-label="Close notifications" data-hide="#notif-pop">✕</button></div>
+    <div class="pane-body">
+      <div class="pgroup">Today</div>
+      <div class="nitem unread"><span class="agent-face sm"><i class="ico ico-bell" aria-hidden="true"></i></span><div class="nmain"><p><b>Papote needs a restart.</b> I added the next-message field to conversations (papote-core) and its use in the server; the app must be rebuilt to load it.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Add the next-message field · now</span><div class="row"><button type="button" class="btn sm primary" data-show="#rr-preflight" data-hide="#notif-pop">Rebuild and restart</button></div></div></div>
+      <div class="nitem unread" role="button" tabindex="0" data-hide="#notif-pop"><span class="agent-face sm blue">↩</span><div class="nmain"><p><b>November newsletter</b>: your turn. The draft is ready for you to read.</p><span class="nmeta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing · Assistant · 12 min ago</span></div></div>
+    </div>
+  </section>
+
+  <aside class="dock" aria-label="Conversations">
+    <section class="cv" id="cv-next" aria-label="Add the next-message field">
+      <div class="convo-head">
+        <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-go="conversations-list">←</button>
+        <span class="agent-face sm">✦</span>
+        <div class="cv-id"><span class="convo-title">Add the next-message field</span><div class="cv-sub"><span class="cv-meta"><span class="agent-face xs">✦</span> Assistant · Opus 4.6 · <i class="ico ico-tools" aria-hidden="true"></i> Dev · $2.06</span></div></div>
+        <span class="st st-turn">↩<span class="st-l"> Your turn</span></span>
+      </div>
+      <div class="messages">
+        <div class="msg user">Add a next-message field to conversations, so the composer can keep a draft for the next turn. Core and server.</div>
+
+        <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+          <div class="step"><span class="ok">✓</span> Files · edited crates/papote-core/src/conversation.rs</div>
+          <div class="step"><span class="ok">✓</span> Files · edited crates/papote-server/src/routes/conversations.rs</div>
+          <div class="step"><span class="ok">✓</span> Runner · cargo test -p papote-core · 148 passed</div>
+          <p>The field is in, with its tests. The running Papote still has the old code, so you need to restart it before trying the draft:</p>
+
+          <!-- Desktop app: the notification card, its button live -->
+          <div class="kc" id="rr-desk">
+            <div class="kline rr-kline">
+              <i class="ico ico-refresh" aria-hidden="true"></i><span class="t">Papote needs a restart</span><span class="spacer"></span><span class="badge core">notification · Papote</span>
+              <p class="rr-why">I added the next-message field to conversations (papote-core) and its use in the server; the app must be rebuilt to load it.</p>
+              <div class="rr-acts"><button type="button" class="btn sm primary" data-show="#rr-preflight" title="Rebuilds papote-app and restarts it; asks first while turns are working">Rebuild and restart</button></div>
+              <p class="rr-note rr-waiting-note" id="rr-waiting" hidden>Papote restarts once the working conversations finish. Press again to change that.</p>
+            </div>
+            <div class="kc-cap"><span class="badge kind">notification</span>raised by the Assistant with <span class="mono">papote.request_restart</span> · <span class="nowait">the turn doesn't wait</span> · also a <button type="button" class="tool-link" data-show="#rr-toasts" data-hide="#notif-pop, #rr-preflight, #rr-failed">toast</button> and a <button type="button" class="tool-link" data-show="#notif-pop" data-hide="#rr-toasts, #rr-preflight, #rr-failed">bell entry</button></div>
+          </div>
+
+          <!-- In a browser: the same card, the button disabled, the note saying where to restart -->
+          <div class="kc" id="rr-web" hidden>
+            <div class="kline rr-kline">
+              <i class="ico ico-refresh" aria-hidden="true"></i><span class="t">Papote needs a restart</span><span class="spacer"></span><span class="badge core">notification · Papote</span>
+              <p class="rr-why">I added the next-message field to conversations (papote-core) and its use in the server; the app must be rebuilt to load it.</p>
+              <div class="rr-acts"><button type="button" class="btn sm primary" disabled aria-describedby="rr-web-note">Rebuild and restart</button><span class="rr-note" id="rr-web-note"><i class="ico ico-play" aria-hidden="true"></i> Works only when papote-app runs in its dev loop</span></div>
+            </div>
+            <div class="kc-cap"><span class="badge kind">notification</span>the same card, in a browser: only the desktop app can rebuild and restart itself</div>
+          </div>
+
+          <p>Once it's back, open any conversation and type without sending: the draft should survive switching tabs.</p>
+        </div></div>
+      </div>
+      <div class="composer ag-foot">
+        <div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the Assistant…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+    </section>
+  </aside>
+</main>
+
+<!-- The toast: the same notification, bottom right; it stays until closed, as notify's toasts do -->
+<div class="nt-stack rr-toasts" id="rr-toasts" aria-live="polite" hidden>
+  <div class="nt-toast" role="status">
+    <span class="agent-face sm"><i class="ico ico-bell" aria-hidden="true"></i></span>
+    <div class="nmain"><b>Papote needs a restart</b><span class="nt-body">I added the next-message field to conversations (papote-core) and its use in the server; the app must be rebuilt to load it.</span><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Add the next-message field</span><div class="nt-acts"><button type="button" class="btn sm primary" data-show="#rr-preflight" data-hide="#rr-toasts">Rebuild and restart</button></div></div>
+    <button type="button" class="icon-btn" aria-label="Close" data-hide="#rr-toasts">✕</button>
+  </div>
+</div>
+
+<!-- The failed-rebuild toast, raised by Papote at boot when the rebuild failed and it started the previous build -->
+<div class="gu-toast rr-fail" id="rr-failed" role="alert" aria-labelledby="rr-failed-t" hidden>
+  <span class="rr-fail-ico" aria-hidden="true">!</span>
+  <div class="nmain">
+    <b id="rr-failed-t">The rebuild failed: Papote is running the previous build</b>
+    <div class="code">error[E0063]: missing field `next_message` in initializer of `Conversation`</div>
+    <div class="row wrap gu-toast-acts">
+      <button type="button" class="btn sm" title="The whole compiler output of the rebuild">Open log</button>
+    </div>
+  </div>
+  <button type="button" class="icon-btn" aria-label="Close" data-hide="#rr-failed">✕</button>
+</div>
+
+<!-- Pre-flight: opened by Rebuild and restart while turns are working, in any workspace. Modelled on the updater's. -->
+<div class="scrim" id="rr-preflight" hidden>
+  <div class="dialog wide" role="dialog" aria-labelledby="rr-pf-t">
+    <div class="row"><h2 id="rr-pf-t">Rebuild and restart Papote?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#rr-preflight">✕</button></div>
+
+    <section class="gu-pf-sec" aria-labelledby="rr-pf-run-h">
+      <h3 id="rr-pf-run-h">2 conversations are working</h3>
+      <ul class="gu-runs">
+        <li><span class="dot-run" aria-hidden="true"></span><span class="nmain"><b>Fix runner restart race</b><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · working · last change 3 minutes ago</span></span></li>
+        <li><span class="dot-run" aria-hidden="true"></span><span class="nmain"><b>Plan next week's meals</b><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · working · last change 1 minute ago</span></span></li>
+      </ul>
+    </section>
+
+    <div class="del-choices gu-choices">
+      <div class="del-choice"><button type="button" class="btn primary" data-hide="#rr-preflight" data-show="#rr-waiting">Restart when they finish</button><span class="xs muted">Papote waits for both, then rebuilds and restarts.</span></div>
+      <div class="del-choice"><button type="button" class="btn" data-hide="#rr-preflight">Restart now</button><span class="xs muted">They stop; you can resume them.</span></div>
+    </div>
+    <div class="row"><span class="spacer"></span><button type="button" class="btn ghost" data-hide="#rr-preflight">Cancel</button></div>
+  </div>
+</div>

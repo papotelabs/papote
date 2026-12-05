@@ -1,0 +1,329 @@
+<div class="app">
+  <!-- 5 · The agent working on files: files.search (counts first), files.read (outline, then a range), "unchanged since",
+       files.edit (replacement, brief answer, diff link into the editor), a refused edit, files.write; file: links;
+       the version check (decision 16): a lines edit with a stale version refused, read again, retried -->
+
+  <div class="specbar"><b>Files plugin</b>
+    <button type="button" class="chip" data-go="overview">Overview</button>
+    <button type="button" class="chip" data-go="files-tab">1 · Files tab</button>
+    <button type="button" class="chip" data-go="search">2 · Quick open, search</button>
+    <button type="button" class="chip" data-go="editor-extensions">3 · Editor extensions</button>
+    <button type="button" class="chip" data-go="open-with">4 · Open with…</button>
+    <button type="button" class="chip on" aria-current="page">5 · The agent on files</button>
+    <button type="button" class="chip" data-go="settings">6 · Settings</button>
+    <button type="button" class="chip" data-go="edge-states">7 · Edge states</button>
+    <button type="button" class="chip" data-go="keyboard-shortcuts">8 · Keyboard shortcuts</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes for the spec ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>5 · The agent on files</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <p>Try: a card's head (opens it), <b>What the model got</b> on the cards, the <span class="mono">file:</span> chips, <b>Open in the editor</b> on the edit card, the <b>config.rs</b> tab or <b>Show the proposal</b> on the pending edit.</p>
+    <ul class="small">
+      <li>Spec: <span class="wl">Files plugin: The agent's tools</span>. Narrow first: search, outline, range, whole file last (<span class="wl">Token savings §7, §8</span>, now specified there).</li>
+      <li>The card heads show the <b>arguments</b> of each call, and <i>What the model got</i> its answer, as the wiki page drafts them: <span class="mono">files.read</span> <span class="mono">path, outline, from, to, force</span>; <span class="mono">files.search</span> <span class="mono">query, names, path, regex, caseSensitive, lines</span>, and for one file <span class="mono">context, maxMatches</span>; <span class="mono">files.edit</span> <span class="mono">path, old, new</span> or <span class="mono">path, lines, version, new</span>; <span class="mono">files.write</span> <span class="mono">path, content</span>, plus <span class="mono">version</span> over an existing file. All of it is <span class="prop-tag">proposed</span> for review (decision 15).</li>
+      <li><b>Two writers</b> (decision 13): <span class="mono">files.edit</span> on a file with unsaved edits is not written; it becomes an inline proposal in the editor, and the agent gets <span class="mono">"pending": true</span>. The same for <span class="mono">files.write</span> over such a file.</li>
+      <li><b>Version check</b> (decision 16): every <span class="mono">files.read</span> answers the file's <span class="mono">version</span>, a short content hash. <span class="mono">files.edit</span> by <span class="mono">lines</span> and <span class="mono">files.write</span> over an existing file send it; an edit by exact <span class="mono">old</span> text does not need it (the text is its own check). If the file changed since, nothing is written: <i>changed since your read at step n, by &lt;conversation&gt;; read it again</i>. Every successful edit or write answers the new version. Try the <b>Tidy runner logs</b> sequence in the conversation.</li>
+      <li>Agents in their own working folders (Git worktrees) never clash here: each has its own copy of the file, and Git handles it at <b>Finish</b>. The check is for conversations sharing one folder.</li>
+      <li><b>Search in one file</b> (decision 17, <span class="wl">Files plugin: Search in one file</span>): step 2. No new tool: <span class="mono">files.search</span> with a <span class="mono">path</span> naming one file answers its matching lines with numbers, bounded by <span class="mono">searchMaxMatches</span> (<span class="mono">total</span>, <span class="mono">more</span>), with <span class="mono">context</span> lines on request and the file's <span class="mono">version</span>. The person's side is the find bar (Ctrl F) on <button type="button" class="tool-link" data-go="files-tab">page 1</button>.</li>
+      <li>“Unchanged since step n” for a second read of an unchanged file; <span class="mono">force</span> reads it again (<span class="wl">Token savings §6</span>).</li>
+      <li><span class="mono">file:</span> links resolve through Files and ring the lines: <span class="mono">/w/dev/files/server/src/runner/restart.rs?line=16-17</span> (<span class="wl">URL format</span>, <span class="wl">Core slot handlers: shell.link</span>).</li>
+    </ul>
+    <p class="xs muted"><b>Still proposed:</b> the schemas and wording; a link made before an edit warning that its lines moved; <b>Revert this edit</b>; the token estimates on cards; <span class="mono">context</span>, <span class="mono">maxMatches</span>, <span class="mono">total</span>, <span class="mono">more</span>, <span class="mono">match</span> and the defaults of <span class="mono">searchMaxMatches</span> (50) and <span class="mono">searchContext</span> (0). Open for review: <span class="mono">old</span>/<span class="mono">new</span> against a <span class="mono">replacements</span> array; whether <span class="mono">lines</span> in <span class="mono">files.search</span> is a bool or a path.</p>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs">
+      <button type="button" class="htab" aria-current="page" data-go="files-tab"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab"><i class="ico ico-branch" aria-hidden="true"></i>Git <span class="hb">2</span></button>
+      <button type="button" class="htab"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" data-go="settings" aria-label="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell wide-dock no-lpane">
+    <!-- The shell's rail: only panes other plugins lend (none here). Files' left side (Explorer | Search) is dragged shut here, to leave room for the conversation -->
+    <nav class="lbar" aria-label="Panes lent to the Files tab"></nav>
+    <div></div>
+
+    <div class="content">
+      <div class="edtabs" role="tablist" aria-label="Open files">
+        <button type="button" class="edtab" aria-current="true" data-show="#ed-after" data-hide="#ed-ring, #ed-before, #ed-diff, #ed-test, #ed-prop"><span class="fi rs">rs</span>restart.rs<span class="x">✕</span></button>
+        <button type="button" class="edtab" data-show="#ed-test" data-hide="#ed-after, #ed-ring, #ed-before, #ed-diff, #ed-prop"><span class="fi rs">rs</span>restart_timeout.rs<span class="x">✕</span></button>
+        <button type="button" class="edtab" data-show="#ed-prop" data-hide="#ed-after, #ed-ring, #ed-before, #ed-diff, #ed-test" title="config.rs · not saved · 1 proposal from the agent"><span class="fi rs">rs</span>config.rs<span class="mod" title="Not saved"></span></button>
+      </div>
+      <div class="edcrumb"><button type="button" class="cb">server</button>›<button type="button" class="cb">src</button>›<button type="button" class="cb">runner</button>›<button type="button" class="cb last">restart.rs</button><span class="spacer"></span>
+        <span class="xs" style="color:var(--accent-text)">▎ changed by <b>Fix restart hang</b> · 11:31</span>
+        <button type="button" class="btn sm ghost" data-show="#ed-after" data-hide="#ed-ring, #ed-before, #ed-test, #ed-diff, #ed-prop">Clear the ring</button>
+      </div>
+
+      <!-- After the edit, its lines marked -->
+      <div class="ed" id="ed-after" aria-label="restart.rs">
+        <div class="l"><em></em><i>13</i><b></b><span>    run.state = <span class="ty">RunState</span>::Stopping;</span></div>
+        <div class="l"><em></em><i>14</i><b></b><span>    run.child.<span class="fn">start_kill</span>()?;</span></div>
+        <div class="l"><em></em><i>15</i><b></b><span>    <span class="k">let</span> grace = config.<span class="fn">restart_grace</span>();</span></div>
+        <div class="l agent"><em></em><i>16</i><b></b><span>    <span class="k">let</span> status = <span class="k">match</span> tokio::time::<span class="fn">timeout</span>(grace, run.child.<span class="fn">wait</span>()).<span class="k">await</span> {</span></div>
+        <div class="l agent"><em></em><i>17</i><b></b><span>        <span class="ty">Ok</span>(status) =&gt; status?,</span></div>
+        <div class="l agent"><em></em><i>18</i><b></b><span>        <span class="ty">Err</span>(_) =&gt; {</span></div>
+        <div class="l agent"><em></em><i>19</i><b></b><span>            run.child.<span class="fn">kill</span>().<span class="k">await</span>?; <span class="c">// SIGKILL: it ignored SIGTERM</span></span></div>
+        <div class="l agent"><em></em><i>20</i><b></b><span>            run.state = <span class="ty">RunState</span>::Failed;</span></div>
+        <div class="l agent"><em></em><i>21</i><b></b><span>            <span class="k">return</span> <span class="ty">Err</span>(<span class="ty">RunError</span>::Timeout(id));</span></div>
+        <div class="l agent"><em></em><i>22</i><b></b><span>        }</span></div>
+        <div class="l agent"><em></em><i>23</i><b></b><span>    };</span></div>
+        <div class="l"><em></em><i>24</i><b></b><span>    tracing::<span class="fn">info!</span>(%id, ?status, <span class="s">"old process exited"</span>);</span></div>
+        <div class="l"><em></em><i>25</i><b></b><span>    <span class="k">let</span> next = run.<span class="fn">spawn_again</span>()?;</span></div>
+      </div>
+      <!-- The same, after "Open in the editor at 16–23": the lines ringed -->
+      <div class="ed" id="ed-ring" aria-label="restart.rs, lines 16 to 23" hidden>
+        <div class="strip info" style="margin:-0.5rem 0 0.5rem;font-family:var(--font-sans)">Opened from <b>Fix restart hang</b>, step 6 · lines 16–23 · <button type="button" class="tool-link" data-show="#ed-diff" data-hide="#ed-ring">see as a diff</button></div>
+        <div class="l"><em></em><i>15</i><b></b><span>    <span class="k">let</span> grace = config.<span class="fn">restart_grace</span>();</span></div>
+        <div class="l agent ring"><em></em><i>16</i><b></b><span>    <span class="k">let</span> status = <span class="k">match</span> tokio::time::<span class="fn">timeout</span>(grace, run.child.<span class="fn">wait</span>()).<span class="k">await</span> {</span></div>
+        <div class="l agent ring"><em></em><i>17</i><b></b><span>        <span class="ty">Ok</span>(status) =&gt; status?,</span></div>
+        <div class="l agent ring"><em></em><i>18</i><b></b><span>        <span class="ty">Err</span>(_) =&gt; {</span></div>
+        <div class="l agent ring"><em></em><i>19</i><b></b><span>            run.child.<span class="fn">kill</span>().<span class="k">await</span>?; <span class="c">// SIGKILL: it ignored SIGTERM</span></span></div>
+        <div class="l agent ring"><em></em><i>20</i><b></b><span>            run.state = <span class="ty">RunState</span>::Failed;</span></div>
+        <div class="l agent ring"><em></em><i>21</i><b></b><span>            <span class="k">return</span> <span class="ty">Err</span>(<span class="ty">RunError</span>::Timeout(id));</span></div>
+        <div class="l agent ring"><em></em><i>22</i><b></b><span>        }</span></div>
+        <div class="l agent ring"><em></em><i>23</i><b></b><span>    };</span></div>
+        <div class="l"><em></em><i>24</i><b></b><span>    tracing::<span class="fn">info!</span>(%id, ?status, <span class="s">"old process exited"</span>);</span></div>
+      </div>
+      <!-- The diff of that edit, in the editor -->
+      <div class="ed" id="ed-diff" aria-label="Diff of the edit" hidden>
+        <div class="strip info" style="margin:-0.5rem 0 0.5rem;font-family:var(--font-sans)">Diff of step 6 · <span class="mono">files.edit</span> · <span class="up">+7</span> <span class="down">−2</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#ed-ring" data-hide="#ed-diff">Back to the file</button><button type="button" class="btn sm ghost">Revert this edit <span class="prop-tag">proposed</span></button></div>
+        <div class="dl"><i>15</i><b></b><span>    let grace = config.restart_grace();</span></div>
+        <div class="dl del"><i>16</i><b>−</b><span>    let status = tokio::time::timeout(grace, run.child.wait())</span></div>
+        <div class="dl del"><i>17</i><b>−</b><span>        .await.map_err(|_| RunError::Timeout(id))??;</span></div>
+        <div class="dl add"><i>16</i><b>+</b><span>    let status = match tokio::time::timeout(grace, run.child.wait()).await {</span></div>
+        <div class="dl add"><i>17</i><b>+</b><span>        Ok(status) =&gt; status?,</span></div>
+        <div class="dl add"><i>18</i><b>+</b><span>        Err(_) =&gt; {</span></div>
+        <div class="dl add"><i>19</i><b>+</b><span>            run.child.kill().await?; // SIGKILL: it ignored SIGTERM</span></div>
+        <div class="dl add"><i>20</i><b>+</b><span>            run.state = RunState::Failed;</span></div>
+        <div class="dl add"><i>21</i><b>+</b><span>            return Err(RunError::Timeout(id));</span></div>
+        <div class="dl add"><i>22</i><b>+</b><span>        }</span></div>
+        <div class="dl add"><i>23</i><b>+</b><span>    };</span></div>
+      </div>
+      <!-- Before the edit, as the agent read it, lines 16–17 ringed (the link in its first message) -->
+      <div class="ed" id="ed-before" aria-label="restart.rs, lines 16 to 17, before the edit" hidden>
+        <div class="strip warn" style="margin:-0.5rem 0 0.5rem;font-family:var(--font-sans)">Linked before step 6 · the file has changed since: these lines are now 16–23 <span class="prop-tag">proposed</span></div>
+        <div class="l"><em></em><i>15</i><b></b><span>    <span class="k">let</span> grace = config.<span class="fn">restart_grace</span>();</span></div>
+        <div class="l ring"><em></em><i>16</i><b></b><span>    <span class="k">let</span> status = tokio::time::<span class="fn">timeout</span>(grace, run.child.<span class="fn">wait</span>())</span></div>
+        <div class="l ring"><em></em><i>17</i><b></b><span>        .<span class="k">await</span>.<span class="fn">map_err</span>(|_| <span class="ty">RunError</span>::Timeout(id))??;</span></div>
+        <div class="l"><em></em><i>18</i><b></b><span>    tracing::<span class="fn">info!</span>(%id, ?status, <span class="s">"old process exited"</span>);</span></div>
+      </div>
+      <!-- The new test file -->
+      <div class="ed" id="ed-test" aria-label="restart_timeout.rs" hidden>
+        <div class="l add"><em></em><i>1</i><b></b><span><span class="k">use</span> papote_server::runner::{restart, <span class="ty">RunError</span>, <span class="ty">RunState</span>};</span></div>
+        <div class="l add"><em></em><i>2</i><b></b><span></span></div>
+        <div class="l add"><em></em><i>3</i><b></b><span><span class="c">/// A process that ignores SIGTERM is killed after the grace, and the run is Failed, not Stopping.</span></span></div>
+        <div class="l add"><em></em><i>4</i><b></b><span>#[tokio::test]</span></div>
+        <div class="l add"><em></em><i>5</i><b></b><span><span class="k">async fn</span> <span class="fn">stubborn_process_is_killed</span>() {</span></div>
+        <div class="l add"><em></em><i>6</i><b></b><span>    <span class="k">let</span> (runs, id, cfg) = fixtures::<span class="fn">stubborn</span>(<span class="ty">Duration</span>::<span class="fn">from_millis</span>(<span class="n">50</span>)).<span class="k">await</span>;</span></div>
+        <div class="l add"><em></em><i>7</i><b></b><span>    <span class="fn">assert!</span>(<span class="fn">matches!</span>(<span class="fn">restart</span>(&amp;runs, id, &amp;cfg).<span class="k">await</span>, <span class="ty">Err</span>(<span class="ty">RunError</span>::Timeout(_))));</span></div>
+        <div class="l add"><em></em><i>8</i><b></b><span>    <span class="fn">assert_eq!</span>(runs.<span class="fn">lock</span>().<span class="k">await</span>[&amp;id].state, <span class="ty">RunState</span>::Failed);</span></div>
+        <div class="l add"><em></em><i>9</i><b></b><span>}</span></div>
+      </div>
+      <!-- config.rs, open with your unsaved line 45: the agent's files.edit held as an inline proposal -->
+      <div class="ed" id="ed-prop" aria-label="config.rs, with a pending proposal from the agent" hidden>
+        <div class="strip info" style="margin:-0.5rem 0 0.5rem;font-family:var(--font-sans)"><b>config.rs</b> · server/src/runner · you have 1 unsaved line, so the agent's edit waits here for you</div>
+        <div class="l"><em></em><i>40</i><b></b><span><span class="k">impl</span> <span class="ty">RunnerConfig</span> {</span></div>
+        <div class="l"><em></em><i>41</i><b></b><span>    <span class="c">/// How long a stopping process gets before a restart gives up.</span></span></div>
+        <div class="l"><em></em><i>42</i><b></b><span>    <span class="k">pub fn</span> <span class="fn">restart_grace</span>(&amp;<span class="k">self</span>) -&gt; <span class="ty">Duration</span> {</span></div>
+        <div class="l" id="p-old"><em></em><i>43</i><b></b><span>        <span class="ty">Duration</span>::<span class="fn">from_secs</span>(<span class="k">self</span>.restart_grace_secs.<span class="fn">unwrap_or</span>(<span class="n">5</span>))</span></div>
+        <div class="l agent" id="p-new" hidden><em></em><i>43</i><b></b><span>        <span class="ty">Duration</span>::<span class="fn">from_secs</span>(<span class="k">self</span>.restart_grace_secs.<span class="fn">unwrap_or</span>(<span class="n">5</span>).<span class="fn">max</span>(<span class="n">1</span>))</span></div>
+        <div class="proposal" id="p-box">
+          <div class="proposal-head"><span class="agent-face sm" style="inline-size:1.2rem;block-size:1.2rem;font-size:0.6rem">✦</span><b>Fix restart hang</b> proposes · step 9 · <span class="mono">files.edit</span><span class="spacer"></span>
+            <button type="button" class="btn sm primary" data-hide="#p-box, #p-old, #c9-pending" data-show="#p-new, #c9-ok">Accept</button>
+            <button type="button" class="btn sm" data-hide="#p-box, #c9-pending" data-show="#c9-no">Reject</button>
+          </div>
+          <div class="dl del"><i>43</i><b>−</b><span>        Duration::from_secs(self.restart_grace_secs.unwrap_or(5))</span></div>
+          <div class="dl add"><i>43</i><b>+</b><span>        Duration::from_secs(self.restart_grace_secs.unwrap_or(5).max(1))</span></div>
+        </div>
+        <div class="l"><em></em><i>44</i><b></b><span>    }</span></div>
+        <div class="l mine"><em></em><i>45</i><b></b><span>    <span class="c">// TODO: read it from the workspace's runner.toml too</span></span></div>
+        <div class="l"><em></em><i>46</i><b></b><span>}</span></div>
+      </div>
+    </div>
+
+    <!-- Open on this page: the agent's tool cards are its point. The rail's conversation button (#rail-convo) closes it -->
+    <aside class="dock" id="convo" aria-label="Conversation: Fix restart hang">
+      <div class="convo-head"><span class="agent-face sm">✦</span><div class="cv-id"><span class="convo-title">Fix restart hang</span><div class="cv-sub">Assistant · Opus 4.6 · high · main · $0.38</div></div><span class="st st-turn">↩ Your turn</span></div>
+      <div class="messages">
+        <div class="msg user">A second restart hangs when the old process ignores SIGTERM. Can you fix it?</div>
+        <p class="sysline">Arguments and answers on these cards: the drafted schemas <span class="prop-tag">proposed</span></p>
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+
+          <!-- Step 1: search, counts first -->
+          <div class="tcard">
+            <button type="button" class="tcard-head" data-toggle="#c1" aria-controls="c1"><span class="ok">✓</span><span class="tn">files.search</span><span class="ta">query "timeout(" · path server/**</span><span class="tsize">4 files · 9 matches · ~70 tok</span></button>
+            <div class="tcard-body" id="c1" hidden>
+              <pre class="raw"><span class="c">// what the model got back: counts, no line</span>
+{ <span class="s">"files"</span>: [ { <span class="s">"path"</span>: <span class="s">"server/src/runner/restart.rs"</span>, <span class="s">"count"</span>: 2 }, … ],
+  <span class="s">"matches"</span>: 9, <span class="s">"skipped"</span>: { <span class="s">"excluded"</span>: [<span class="s">"target/"</span>], <span class="s">"binary"</span>: [] } }</pre>
+              <div class="counts">
+                <div class="c-row"><span>server/src/runner/restart.rs</span><span class="bar-n"><i style="inline-size:22%"></i></span><span class="n">2</span></div>
+                <div class="c-row"><span>server/src/runner/supervise.rs</span><span class="bar-n"><i style="inline-size:44%"></i></span><span class="n">4</span></div>
+                <div class="c-row"><span>server/src/conversations/turn.rs</span><span class="bar-n"><i style="inline-size:22%"></i></span><span class="n">2</span></div>
+                <div class="c-row"><span>server/tests/restart.rs</span><span class="bar-n"><i style="inline-size:11%"></i></span><span class="n">1</span></div>
+              </div>
+              <p class="xs muted">Paths and counts only: no line was sent. Skipped <span class="mono">target/</span> (excluded) and <span class="mono">.gitignore</span>d files, and says so.</p>
+            </div>
+          </div>
+
+          <!-- Step 2: search in one file (decision 17): a path naming one file answers its matching lines at once, with the version -->
+          <div class="tcard" id="c2-card">
+            <button type="button" class="tcard-head" data-toggle="#c2" aria-controls="c2"><span class="ok">✓</span><span class="tn">files.search</span><span class="ta">query "timeout(" · path …/restart.rs · context 1</span><span class="tsize">2 of 2 matches · version 9f3a… · ~70 tok</span></button>
+            <div class="tcard-body" id="c2">
+              <div>
+                <div class="smatch ctx" style="padding-inline-start:0"><span class="ln">15</span><span>    let grace = config.restart_grace();</span></div>
+                <div class="smatch" style="padding-inline-start:0"><span class="ln">16</span><span>    let status = tokio::time::<mark>timeout(</mark>grace, run.child.wait())</span></div>
+                <div class="smatch ctx" style="padding-inline-start:0"><span class="ln">17</span><span>        .await.map_err(|_| RunError::Timeout(id))??;</span></div>
+                <div class="smatch gap" style="padding-inline-start:0"><span class="ln">⋮</span><span></span></div>
+                <div class="smatch ctx" style="padding-inline-start:0"><span class="ln">43</span><span>    }</span></div>
+                <div class="smatch" style="padding-inline-start:0"><span class="ln">44</span><span>        let r = <mark>timeout(</mark>Duration::from_millis(10), restart(&amp;runs, id, &amp;cfg)).await;</span></div>
+                <div class="smatch ctx" style="padding-inline-start:0"><span class="ln">45</span><span>        assert!(r.is_err());</span></div>
+              </div>
+              <pre class="raw" id="c2-raw" hidden><span class="c">// what the model got back: the lines, no counts-first step for one file</span>
+{ <span class="s">"path"</span>: <span class="s">"server/src/runner/restart.rs"</span>, <span class="s">"version"</span>: <span class="s">"9f3a…"</span>, <span class="s">"total"</span>: 2,
+  <span class="s">"matches"</span>: [ { <span class="s">"line"</span>: 15, <span class="s">"text"</span>: <span class="s">"    let grace = config.restart_grace();"</span> },
+               { <span class="s">"line"</span>: 16, <span class="s">"text"</span>: <span class="s">"    let status = tokio::time::timeout(grace, …"</span>, <span class="s">"match"</span>: true },
+               { <span class="s">"line"</span>: 17, <span class="s">"text"</span>: <span class="s">"…"</span> }, { <span class="s">"line"</span>: 43, … }, { <span class="s">"line"</span>: 44, …, <span class="s">"match"</span>: true }, { <span class="s">"line"</span>: 45, … } ] }</pre>
+              <p class="xs muted">A <span class="mono">path</span> naming one file: no counts first, no <span class="mono">lines</span> needed. <span class="mono">context</span> <span class="prop-tag">proposed</span> (default <button type="button" class="lim" data-go="settings" title="searchContext, a setting of Files (proposed), default 0">0</button>) adds lines around each match. Over <button type="button" class="lim" data-go="settings" title="searchMaxMatches, a setting of Files (proposed), default 50">50</button> matches the answer stops and says <span class="mono">"more": 162</span>: <i>212 matches, 50 shown; 162 more: narrow the query or give maxMatches</i>. Its <span class="mono">version</span> lets a <span class="mono">files.edit</span> by <span class="mono">lines</span> follow without a <span class="mono">files.read</span> (decision 16).</p>
+            </div>
+            <div class="tcard-foot"><button type="button" class="btn sm ghost" data-toggle="#c2-raw" aria-controls="c2-raw">What the model got</button><span class="spacer"></span><span>version 9f3a… · good for a <span class="mono">lines</span> edit</span></div>
+          </div>
+
+          <!-- Step 3: outline, then a range -->
+          <div class="tcard">
+            <button type="button" class="tcard-head" data-toggle="#c3" aria-controls="c3"><span class="ok">✓</span><span class="tn">files.read</span><span class="ta">path …/restart.rs · outline: true</span><span class="tsize">4 symbols · ~90 tok of ~1,900</span></button>
+            <div class="tcard-body" id="c3">
+              <div class="outline">
+                <div class="o"><span class="sym fn">fn</span>restart<span class="ln">7–22</span></div>
+                <div class="o"><span class="sym md">mod</span>tests<span class="ln">31–58</span></div>
+                <div class="o d1"><span class="sym fn">fn</span>second_restart_is_busy<span class="ln">35–43</span></div>
+                <div class="o d1"><span class="sym fn">fn</span>grace_comes_from_config<span class="ln">44–58</span></div>
+              </div>
+              <pre class="raw" id="c3-raw" hidden>{ <span class="s">"path"</span>: <span class="s">"server/src/runner/restart.rs"</span>, <span class="s">"lines"</span>: 58, <span class="s">"version"</span>: <span class="s">"9f3a…"</span>,
+  <span class="s">"symbols"</span>: [ { <span class="s">"kind"</span>: <span class="s">"fn"</span>, <span class="s">"name"</span>: <span class="s">"restart"</span>, <span class="s">"from"</span>: 7, <span class="s">"to"</span>: 22, <span class="s">"depth"</span>: 0 },
+    { <span class="s">"kind"</span>: <span class="s">"mod"</span>, <span class="s">"name"</span>: <span class="s">"tests"</span>, <span class="s">"from"</span>: 31, <span class="s">"to"</span>: 58, <span class="s">"depth"</span>: 0 }, … ] }</pre>
+              <p class="xs muted">Symbols from the Rust plugin, else headings or top-level blocks; a file with no symbols answers its line count, size, and first and last ~5 lines (see the log on <button type="button" class="tool-link" data-go="edge-states">page 7</button>).</p>
+            </div>
+            <div class="tcard-foot"><button type="button" class="btn sm ghost" data-toggle="#c3-raw">What the model got</button></div>
+          </div>
+          <div class="tcard">
+            <button type="button" class="tcard-head" data-toggle="#c4" aria-controls="c4"><span class="ok">✓</span><span class="tn">files.read</span><span class="ta">path …/restart.rs · from 7 · to 22</span><span class="tsize">16 lines · ~260 tok</span></button>
+            <div class="tcard-body" id="c4" hidden>
+              <pre class="raw">{ <span class="s">"path"</span>: <span class="s">"server/src/runner/restart.rs"</span>, <span class="s">"from"</span>: 7, <span class="s">"to"</span>: 22, <span class="s">"version"</span>: <span class="s">"9f3a…"</span> }
+<span class="c">  7</span> pub async fn restart(runs: &amp;Mutex&lt;Runs&gt;, id: RunId, …
+<span class="c"> …</span>
+<span class="c"> 16</span>     let status = tokio::time::timeout(grace, run.child.wait())
+<span class="c"> 17</span>         .await.map_err(|_| RunError::Timeout(id))??;</pre>
+            </div>
+            <div class="tcard-foot"><button type="button" class="btn sm ghost" data-show="#ed-before" data-hide="#ed-after, #ed-ring, #ed-diff, #ed-test, #ed-prop">Open at 7–22</button></div>
+          </div>
+          <div class="tcard">
+            <button type="button" class="tcard-head" data-toggle="#c7" aria-controls="c7"><span class="ok">✓</span><span class="tn">files.read</span><span class="ta">path …/restart.rs · outline: true</span><span class="tsize">unchanged since step 3 · ~8 tok</span></button>
+            <div class="tcard-body" id="c7" hidden><p class="xs muted">Read earlier in this conversation, unchanged, and still in the model's view: only <span class="mono">unchanged since step 3</span> and its <span class="mono">version</span>, still <span class="mono">9f3a…</span>, were sent. <span class="mono">force: true</span> reads it again.</p></div>
+          </div>
+
+          <p>Found it: on timeout, <button type="button" class="plink" data-show="#ed-before" data-hide="#ed-after, #ed-ring, #ed-diff, #ed-test, #ed-prop" title="file:server/src/runner/restart.rs#16-17 · opens it in Files"><span class="k2">file</span>restart.rs:16–17</button> returns <span class="mono">Timeout</span> but leaves the process alive and the run <span class="mono">Stopping</span>, so every later restart answers <span class="mono">Busy</span>. I'll kill it and mark the run failed.</p>
+
+          <!-- Meanwhile, another conversation in the same folder edits restart.rs: the version the agent holds (9f3a…) is stale -->
+          <div class="strip warn xs" id="vc-other" style="display:block;margin-block:0.25rem;border:1px solid var(--pending-border);border-radius:6px">Meanwhile <b>Tidy runner logs</b>, another conversation in this folder (no working folder of its own), edited <span class="mono">restart.rs</span> line 12 · 11:29</div>
+
+          <!-- Step 5: an edit by lines with the stale version: refused, nothing written -->
+          <div class="tcard" id="vc-refused" style="border-color:var(--bad-border)">
+            <button type="button" class="tcard-head" data-toggle="#c5x" aria-controls="c5x" style="background:var(--bad-bg)"><span style="color:var(--bad-text);font-weight:700">✕</span><span class="tn">files.edit</span><span class="ta">path …/restart.rs · lines "16-17" · version "9f3a…" · new</span><span class="tsize">isError · stale version</span></button>
+            <div class="tcard-body" id="c5x">
+              <p class="xs"><span class="mono">restart.rs</span> changed since your read at step 4, by <b>Tidy runner logs</b>; nothing was changed: read it again.</p>
+              <p class="xs muted">The version is the whole file's hash: lines 16–17 may well be the same, but the agent cannot know it without reading. An edit by exact <span class="mono">old</span> text skips the check.</p>
+            </div>
+          </div>
+          <!-- Step 6: read the range again: a new version -->
+          <div class="tcard" id="vc-reread">
+            <button type="button" class="tcard-head" data-toggle="#c5r" aria-controls="c5r"><span class="ok">✓</span><span class="tn">files.read</span><span class="ta">path …/restart.rs · from 7 · to 22</span><span class="tsize">16 lines · ~260 tok · version d02c…</span></button>
+            <div class="tcard-body" id="c5r" hidden>
+              <pre class="raw">{ <span class="s">"path"</span>: <span class="s">"server/src/runner/restart.rs"</span>, <span class="s">"from"</span>: 7, <span class="s">"to"</span>: 22, <span class="s">"version"</span>: <span class="s">"d02c…"</span> }
+<span class="c"> 12</span>     tracing::info!(%id, "restarting run");   <span class="c">// Tidy runner logs</span>
+<span class="c"> …</span>
+<span class="c"> 16</span>     let status = tokio::time::timeout(grace, run.child.wait())
+<span class="c"> 17</span>         .await.map_err(|_| RunError::Timeout(id))??;</pre>
+            </div>
+          </div>
+
+          <!-- Step 7: the edit retried, by lines with the fresh version; a brief answer -->
+          <div class="tcard" id="vc-retry">
+            <button type="button" class="tcard-head" data-toggle="#c5" aria-controls="c5"><span class="ok">✓</span><span class="tn">files.edit</span><span class="ta">path …/restart.rs · lines "16-17" · version "d02c…" · new</span><span class="tsize">16–17 → 16–23 · <span class="up">+7</span> <span class="down">−2</span></span></button>
+            <div class="tcard-body" id="c5">
+              <div class="dl del"><i>16</i><b>−</b><span>let status = tokio::time::timeout(grace, …)</span></div>
+              <div class="dl add"><i>16</i><b>+</b><span>let status = match tokio::time::timeout(grace, …).await {</span></div>
+              <div class="dl add"><i>19</i><b>+</b><span>    run.child.kill().await?;</span></div>
+              <div class="dl add"><i>20</i><b>+</b><span>    run.state = RunState::Failed;</span></div>
+              <pre class="raw" id="c5-raw" hidden><span class="c">// what the model got back: brief, never the file</span>
+{ <span class="s">"path"</span>: <span class="s">"server/src/runner/restart.rs"</span>,
+  <span class="s">"replaced"</span>: <span class="s">"16-17"</span>, <span class="s">"now"</span>: <span class="s">"16-23"</span>, <span class="s">"added"</span>: 7, <span class="s">"removed"</span>: 2, <span class="s">"version"</span>: <span class="s">"c41e…"</span> }</pre>
+            </div>
+            <div class="tcard-foot">
+              <button type="button" class="btn sm" data-show="#ed-ring" data-hide="#ed-after, #ed-before, #ed-diff, #ed-test, #ed-prop">Open in the editor at 16–23</button>
+              <button type="button" class="btn sm ghost" data-show="#ed-diff" data-hide="#ed-after, #ed-before, #ed-ring, #ed-test, #ed-prop">Diff</button>
+              <button type="button" class="btn sm ghost" data-toggle="#c5-raw">What the model got</button>
+              <span class="spacer"></span><span>lines at version d02c… · saved to disk</span>
+            </div>
+          </div>
+
+          <!-- Step 6: an edit refused, then redone -->
+          <div class="tcard" style="border-color:var(--bad-border)">
+            <button type="button" class="tcard-head" data-toggle="#c6" aria-controls="c6" style="background:var(--bad-bg)"><span style="color:var(--bad-text);font-weight:700">✕</span><span class="tn">files.edit</span><span class="ta">path server/tests/restart.rs · old "cfg.restart_grace_secs = Some("</span><span class="tsize">isError · nothing changed</span></button>
+            <div class="tcard-body" id="c6" hidden>
+              <p class="xs">The text to replace appears <b>2 times</b> (lines 9 and 22). Nothing was changed: give more context, or a line range.</p>
+              <p class="xs muted">No match answers <span class="mono">text not found; nothing was changed</span>. The agent then gave <span class="mono">lines: "9-9"</span> with the file's <span class="mono">version</span>, which this refusal gives along with the lines, so no read is needed <span class="prop-tag">proposed</span>.</p>
+            </div>
+          </div>
+          <div class="tcard">
+            <button type="button" class="tcard-head" data-toggle="#c6b" aria-controls="c6b"><span class="ok">✓</span><span class="tn">files.edit</span><span class="ta">path server/tests/restart.rs · lines "9-9" · version "2b07…" · new</span><span class="tsize">9 → 9 · <span class="up">+1</span> <span class="down">−1</span></span></button>
+            <div class="tcard-body" id="c6b" hidden>
+              <pre class="raw">{ <span class="s">"path"</span>: <span class="s">"server/tests/restart.rs"</span>, <span class="s">"replaced"</span>: <span class="s">"9-9"</span>, <span class="s">"now"</span>: <span class="s">"9-9"</span>, <span class="s">"added"</span>: 1, <span class="s">"removed"</span>: 1, <span class="s">"version"</span>: <span class="s">"5e90…"</span> }</pre>
+            </div>
+          </div>
+
+          <!-- Step 8: a new file -->
+          <div class="tcard">
+            <button type="button" class="tcard-head" data-toggle="#c8" aria-controls="c8"><span class="ok">✓</span><span class="tn">files.write</span><span class="ta">path server/tests/restart_timeout.rs · content</span><span class="tsize">created · 9 lines</span></button>
+            <div class="tcard-body" id="c8" hidden>
+              <pre class="raw">{ <span class="s">"path"</span>: <span class="s">"server/tests/restart_timeout.rs"</span>, <span class="s">"created"</span>: true, <span class="s">"lines"</span>: 9, <span class="s">"version"</span>: <span class="s">"a7d1…"</span> }</pre>
+              <p class="xs muted">For new files; its folder is created if needed, and a new file inside the workspace needs no confirmation. Over an existing file it must send the <span class="mono">version</span> it read, is refused if the file changed since, and answers <span class="mono">"replaced": true</span>, and asking first (<span class="mono">hard-to-undo</span>) is <span class="prop-tag">proposed</span>. Over a file with unsaved edits it is never written: a proposal, as below.</p>
+            </div>
+            <div class="tcard-foot"><button type="button" class="btn sm" data-show="#ed-test" data-hide="#ed-after, #ed-before, #ed-ring, #ed-diff, #ed-prop">Open</button></div>
+          </div>
+
+          <!-- Step 9: an edit on a file the person has open with unsaved edits: pending, as an inline proposal -->
+          <div class="tcard" style="border-color:#d6cff8">
+            <button type="button" class="tcard-head" data-toggle="#c9" aria-controls="c9" style="background:var(--accent-soft)"><span style="color:var(--accent-text);font-weight:700">◐</span><span class="tn">files.edit</span><span class="ta">path …/config.rs · old "unwrap_or(5))" · new</span>
+              <span class="tsize" id="c9-pending">pending · you have unsaved edits</span><span class="tsize" id="c9-ok" hidden>accepted · 43</span><span class="tsize" id="c9-no" hidden>rejected</span></button>
+            <div class="tcard-body" id="c9">
+              <pre class="raw"><span class="c">// what the model got back: not written, waiting for the person</span>
+{ <span class="s">"path"</span>: <span class="s">"server/src/runner/config.rs"</span>, <span class="s">"pending"</span>: true,
+  <span class="s">"note"</span>: <span class="s">"open with unsaved edits: proposed inline, the person accepts or rejects it"</span> }</pre>
+            </div>
+            <div class="tcard-foot"><button type="button" class="btn sm" data-show="#ed-prop" data-hide="#ed-after, #ed-before, #ed-ring, #ed-diff, #ed-test">Show the proposal</button><span class="spacer"></span><span>never over your unsaved lines</span></div>
+          </div>
+
+          <p>Done. The kill is in <button type="button" class="plink" data-show="#ed-ring" data-hide="#ed-after, #ed-before, #ed-diff, #ed-test, #ed-prop"><span class="k2">file</span>restart.rs:16–23</button> and the test in <button type="button" class="plink" data-show="#ed-test" data-hide="#ed-after, #ed-before, #ed-ring, #ed-diff, #ed-prop"><span class="k2">file</span>restart_timeout.rs</button>. A zero grace in <button type="button" class="plink" data-show="#ed-prop" data-hide="#ed-after, #ed-before, #ed-ring, #ed-diff, #ed-test"><span class="k2">file</span>config.rs:43</button> would kill at once: you have it open with unsaved edits, so my change waits there for you. Run the test?</p>
+          <div class="row wrap"><button type="button" class="chip">Run the test</button><button type="button" class="chip">Commit it</button></div>
+          <p class="xs muted">12 file calls · ~1,560 tokens read in all, against ~7,600 for whole files <span class="prop-tag">proposed</span></p>
+        </div></div>
+      </div>
+      <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply…"></textarea><div class="composer-tools"><span class="spacer"></span><button type="button" class="btn sm primary">Send</button></div></div></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes"><button type="button" class="pb pb-convo" id="rail-convo" data-toggle="#convo" aria-controls="convo" aria-label="Conversations" title="Conversations · open or close"><i class="ico ico-bubble" aria-hidden="true"></i><span class="rbadge">1</span></button></nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb plug"><i class="ico ico-branch" aria-hidden="true"></i> main · 2 changed</span>
+    <span class="sb end">Ln 16, Col 1</span><span class="sb">Rust · UTF-8 · LF</span>
+  </footer>
+</div>

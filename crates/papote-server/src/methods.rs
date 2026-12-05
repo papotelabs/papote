@@ -1,0 +1,272 @@
+//! The JSON-RPC methods: `sub`, `unsub` and the routing of every other method to the module
+//! that owns its namespace. Each request runs in its own task (`connection.rs`), so a slow one
+//! never holds up the next.
+
+use crate::error_data::{NotFoundData, WorkspaceDeleteRefusalData, data};
+use crate::hub::{ConnId, Hub, Outbox, Prepared};
+use crate::rpc::{Request, RpcError, TopicParams, codes, parse_params, response, to_json};
+use papote_core::engine::{Engine, EngineError};
+use papote_core::plugin::activity_log::ActivityLog;
+use papote_core::plugin::gateway::PluginGateway;
+use papote_core::view::Topic;
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+/// What the methods act on.
+pub struct App {
+    /// The core.
+    pub engine: Arc<Engine>,
+    /// The topics; also the engine's event sink.
+    pub hub: Arc<Hub>,
+    /// The way to plugins for the `plugin.*` methods and the plugins topic. It holds the same
+    /// `Arc<dyn PluginHost>` the engine calls tools through; the server never holds the host.
+    pub plugins: PluginGateway,
+    /// What the workspaces' plugins reached or were refused: the `workspace/<slug>/activity`
+    /// topic and `activity.list`. The plugin host feeds it through an
+    /// [`papote_core::plugin::activity_log::ActivitySink`].
+    pub activity: Arc<ActivityLog>,
+    /// Writes [`App::activity`] to its store in batches and answers `activity.list` from it.
+    /// Started by [`crate::activity_writer::ActivityWriter::start`] before plugins run.
+    pub activity_writer: Arc<crate::activity_writer::ActivityWriter>,
+    /// The person's own key bindings, for the `keys.*` methods. Instance-wide: the same in
+    /// every workspace.
+    pub keymap: papote_core::keymap::Keymap,
+    /// Plugin settings, for the `plugin.settings*` methods: the files in the workspace folders
+    /// (through the host) and the approvals in the person's store.
+    pub settings: papote_core::plugin::settings::service::SettingsService,
+    /// Settings › Providers & models: the provider list, Detect and the default, for the
+    /// `providers.*` methods. It owns the engine's replaceable provider set.
+    pub providers: Arc<crate::provider_admin::ProviderAdmin>,
+    /// The person's bell, for the `notifications.*` methods; the engine raises into the same.
+    pub notifications: Arc<papote_core::notification::Notifications>,
+    /// The secret store, for the `secrets.*` methods and the topic `secrets`; also what the
+    /// engine and the runners read secrets from.
+    pub secrets: Arc<papote_core::secret_store::service::SecretService>,
+    /// The installed plugins, for `plugin.installed`; `None` without an app data folder.
+    pub installed: Option<crate::installed_methods::InstalledPlugins>,
+    /// The saved plugin sources, for `plugin.sources` and its changes; `None` without an app
+    /// data folder.
+    pub sources: Option<crate::sources_methods::PluginSources>,
+    /// The install plans shown and not yet confirmed, with their unpacked packages.
+    pub installs: Arc<crate::install_pending::PendingInstalls>,
+    /// The experimental flags (Settings › Experimental), for `experimental.*` and the gates of
+    /// the features behind them; the same as [`crate::sources_methods::PluginSources`] holds.
+    pub experimental: Arc<crate::experimental::Experimental>,
+    /// The Papote-wide settings of this computer (Settings › General), for `general.*` and
+    /// where `papote.create_workspace` puts a new workspace's folder.
+    pub general: Arc<crate::general::General>,
+    /// The streams of browser pages' frames, for the `screencast.*` methods (Browser plugin,
+    /// piece 9); refuses every stream without a browser.
+    pub screencasts: crate::screencast_methods::Streams,
+    /// The core's terminals (Terminal plugin): the registry of each workspace's sessions the
+    /// plugins' `terminal.*` requests use, for the `pty.*` wire of the widgets
+    /// (`Terminals::existing`); `None` without the plugin runner.
+    pub terminals: Option<Arc<papote_plugin_host::Terminals>>,
+    /// The terminal widgets' streams of those sessions, for the `pty.*` methods.
+    pub pty: crate::pty_methods::PtyStreams,
+}
+
+impl From<EngineError> for RpcError {
+    fn from(e: EngineError) -> Self {
+        let (code, data) = match &e {
+            EngineError::NotFound { reason, .. } => {
+                (codes::NOT_FOUND, data(&NotFoundData { reason: *reason }))
+            }
+            EngineError::Invalid(_) => (codes::INVALID_PARAMS, None),
+            EngineError::Conflict(_) => (codes::CONFLICT, None),
+            EngineError::WorkspaceRunning { conversations, .. } => (
+                codes::CONFLICT,
+                data(&WorkspaceDeleteRefusalData::Running {
+                    conversations: conversations.clone(),
+                }),
+            ),
+            EngineError::FolderNotTrashed { message, .. } => (
+                codes::CONFLICT,
+                data(&WorkspaceDeleteRefusalData::Folder {
+                    message: message.clone(),
+                }),
+            ),
+            EngineError::Busy => (codes::BUSY, None),
+            EngineError::Store(_) => (codes::INTERNAL, None),
+            // Not the server's fault: the person may retry or pick another model.
+            EngineError::Provider(_) => (codes::CONFLICT, None),
+        };
+        RpcError {
+            code,
+            message: e.to_string(),
+            data,
+        }
+    }
+}
+
+impl App {
+    /// Handles one request after `hello`. Returns `None` when the response was already sent
+    /// (`sub` sends its own, so that it precedes the topic's next patch).
+    pub async fn call(
+        &self,
+        conn: ConnId,
+        outbox: &Outbox,
+        req: &Request,
+    ) -> Option<Result<Value, RpcError>> {
+        match req.method.as_str() {
+            "sub" => self.sub(conn, outbox, req).await,
+            // Its frames go to this connection's outbox.
+            m if m.starts_with("screencast.") => {
+                let p = req.params.clone();
+                let answer = self.call_screencast_method(conn, outbox, m, p).await;
+                Some(answer.unwrap_or_else(|| {
+                    Err(RpcError::new(
+                        codes::METHOD_NOT_FOUND,
+                        format!("unknown method {m}"),
+                    ))
+                }))
+            }
+            // Its output goes to this connection's outbox; `pty.attach` answers first itself.
+            m if m.starts_with("pty.") => self.call_pty_method(conn, outbox, req).await,
+            other => Some(self.call_simple(conn, other, req).await),
+        }
+    }
+
+    /// Routes a method by its namespace, the part before the first `.`, to the one module that
+    /// owns it. `plugin.settings*` belong to the settings module, the rest of `plugin.*` and
+    /// `link.*` to the plugin module.
+    async fn call_simple(
+        &self,
+        conn: ConnId,
+        method: &str,
+        req: &Request,
+    ) -> Result<Value, RpcError> {
+        let p = req.params.clone();
+        let namespace = method.split_once('.').map_or(method, |(ns, _)| ns);
+        let routed = match namespace {
+            "unsub" => Some(self.unsub(conn, p)),
+            "conversation" | "card" => self.call_conversation_method(method, p).await,
+            "settings" => self.call_core_settings_method(method, p).await,
+            "workspace" => self.call_workspace_method(method, p).await,
+            "attachment" => self.call_attachment_method(method, p).await,
+            "notifications" => self.call_notification_method(method, p).await,
+            "activity" => self.call_activity_method(method, p).await,
+            "keys" => self.call_keys_method(method, p).await,
+            "prepared" => self.call_prepared_method(method, p).await,
+            "providers" => self.call_provider_method(method, p).await,
+            "fs" => self.call_fs_method(method, p).await,
+            "secrets" => self.call_secret_method(method, p).await,
+            "experimental" => self.call_experimental_method(method, p).await,
+            "general" => self.call_general_method(method, p).await,
+            "plugin" if method.starts_with("plugin.settings") => {
+                self.call_settings_method(method, p).await
+            }
+            "plugin" | "link" => self.call_plugin_method(method, conn, p).await,
+            _ => None,
+        };
+        routed.unwrap_or_else(|| {
+            Err(RpcError::new(
+                codes::METHOD_NOT_FOUND,
+                format!("unknown method {method:?}"),
+            ))
+        })
+    }
+
+    fn unsub(&self, conn: ConnId, params: Value) -> Result<Value, RpcError> {
+        let p: TopicParams = parse_params(params)?;
+        let topic = parse_topic(&p.topic)?;
+        self.hub.detach(&topic, conn);
+        Ok(json!({}))
+    }
+
+    async fn sub(
+        &self,
+        conn: ConnId,
+        outbox: &Outbox,
+        req: &Request,
+    ) -> Option<Result<Value, RpcError>> {
+        let topic = match parse_params::<TopicParams>(req.params.clone())
+            .and_then(|p| parse_topic(&p.topic))
+        {
+            Ok(t) => t,
+            Err(e) => return Some(Err(e)),
+        };
+        loop {
+            match self.hub.prepare(&topic) {
+                Prepared::Ready => break,
+                // Another `sub` loads it: once it is done (or failed), prepare again.
+                Prepared::Wait(mut done) => {
+                    let _ = done.changed().await;
+                }
+                Prepared::Load => {
+                    if let Err(e) = self.load(&topic).await {
+                        return Some(Err(e));
+                    }
+                    break;
+                }
+            }
+        }
+
+        let name = topic.to_string();
+        let attached = self.hub.attach(&topic, conn, outbox, |seq, snapshot| {
+            response(
+                &req.id,
+                Ok(json!({ "topic": name, "seq": seq, "snapshot": snapshot })),
+            )
+        });
+        if attached {
+            None
+        } else {
+            Some(Err(RpcError::new(
+                codes::INTERNAL,
+                "the snapshot could not be loaded",
+            )))
+        }
+    }
+
+    /// Loads `topic`'s snapshot after [`Prepared::Load`] and hands it to the hub. The hub hears
+    /// of the end even when this future is dropped half-way, so the `sub`s waiting on it go on.
+    async fn load(&self, topic: &Topic) -> Result<(), RpcError> {
+        struct Unfinished<'a> {
+            hub: &'a Hub,
+            topic: &'a Topic,
+            finished: bool,
+        }
+        impl Drop for Unfinished<'_> {
+            fn drop(&mut self) {
+                if !self.finished {
+                    self.hub.loaded(self.topic, None);
+                }
+            }
+        }
+        let mut guard = Unfinished {
+            hub: &self.hub,
+            topic,
+            finished: false,
+        };
+        let loaded = self.snapshot(topic).await;
+        let snapshot = loaded.as_ref().ok().cloned();
+        guard.finished = true;
+        match topic {
+            // The answers still streaming are in memory only: laid over the store's
+            // snapshot while the engine holds off their patches.
+            Topic::Conversation(id) => self.engine.with_streaming(id, |streaming| {
+                self.hub.loaded_with(topic, snapshot, streaming)
+            }),
+            _ => self.hub.loaded(topic, snapshot),
+        }
+        loaded.map(|_| ())
+    }
+
+    async fn snapshot(&self, topic: &Topic) -> Result<Value, RpcError> {
+        match topic {
+            Topic::Workspaces => to_json(self.engine.workspaces_snapshot().await?),
+            Topic::Conversations => to_json(self.engine.conversations_snapshot().await?),
+            Topic::Workspace(slug) => to_json(self.engine.workspace_snapshot(slug).await?),
+            Topic::Conversation(id) => to_json(self.engine.conversation_snapshot(id).await?),
+            Topic::Plugins(slug) => to_json(self.plugins_snapshot(slug).await?),
+            Topic::Activity(slug) => to_json(self.activity_snapshot(slug).await?),
+            Topic::Agents(slug) => to_json(self.engine.agents_snapshot(slug).await?),
+            Topic::Secrets => to_json(self.secrets.snapshot().await),
+        }
+    }
+}
+
+fn parse_topic(text: &str) -> Result<Topic, RpcError> {
+    Topic::parse(text).map_err(|e| RpcError::new(codes::INVALID_PARAMS, e.to_string()))
+}

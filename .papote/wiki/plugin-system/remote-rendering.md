@@ -1,0 +1,388 @@
+# Remote rendering
+
+The contract between a view's Web Worker and the app shell: the messages that build a tree, the events that come back, the components that exist and the limits that keep a view in check. For people writing the shell, the view bindings or a view. The model (a view is code in a worker, drawn by the shell) is on [[Plugin runtime]].
+
+Code: the contract is `packages/plugin/src/{protocol,components,componentSpecs,componentEvents}.ts` (the one definition the shell and views import, [[Plugin SDK]]); the shell side is `shell/src/plugins/` (runtime, tree, slots, limits, watchdog) and `shell/src/ui/plugins/` (the `Remote*.tsx` bridges to the component library in `shell/src/ui/lib/`). The shell checks the contract's `COMPONENTS` list against the prop types in tests.
+
+## The app shell is SolidJS
+- **SolidJS**, for fine-grained updates while agents stream ([[Frontend performance principles]]).
+- **No `@remote-dom/*` package.** Papote wrote its own protocol and tree on both sides: a mutation sets one signal or inserts one node. The message format is Papote's own contract, versioned with the manifest's `api` ([[Plugin manifest]]), not "whatever a library does".
+- **JS-only features stay out** (functions passed across): events and calls are named messages with JSON payloads.
+- **Accessible primitives** (menus, popovers, dialogs, tooltips, comboboxes) are the shell's own, in `shell/src/ui/lib/`.
+
+## What a view author writes
+Official **React** and **Solid** bindings run in the worker; plain JS on raw elements (`document.createElement('ui-button')`) also works. The view toolkit is `packages/plugin/src/view/view.ts` ([[Plugin SDK]]).
+
+| Choice | Cost |
+|---|---|
+| React | Its runtime loads in each view's worker: more memory |
+| Solid | Small; fine-grained like the shell |
+| Plain JS | No framework; most work by hand |
+
+- **Only Papote's components exist in the worker**: libraries that draw HTML themselves (date picker, charts) do not work; rich widgets cover them.
+- **One worker per view**: each tab, status view and card runs in its own, from a Blob URL. The module comes from `plugin.view` (at most 2 MiB, one self-contained file). Workers, idle stop and isolation: [[Plugin runtime]], [[Plugin isolation]].
+- React and Solid DevTools cannot see into a worker.
+
+## Message kinds
+Each message is a JSON object with a type `t`. Node ids are strings; the root is `"~"`.
+
+| Direction | Kinds |
+|---|---|
+| Shell → worker | `init`, `context`, `event`, `result`, `view-event`, `hidden`, `visible`, `ping`, `toast-action`, `error`, `dispose` |
+| Worker → shell | `mutations`, `call`, `suggest`, `command`, `navigate`, `toast`, `announce`, `config`, `pong`, `error` |
+
+```mermaid
+sequenceDiagram
+    box rgba(100,150,240,0.15) App shell
+        participant S as Shell
+    end
+    box rgba(240,180,60,0.15) Plugin slot
+        participant W as View worker
+    end
+    box rgba(90,190,120,0.15) Core backend
+        participant C as Core
+    end
+    box rgba(200,110,200,0.15) Plugin backend
+        participant B as Plugin process
+    end
+    S->>W: init (api, slot, context, theme, locale, size)
+    W->>S: mutations
+    Note over S,W: init is sent again when the size class,<br/>theme or locale changes
+    S->>W: init (again)
+    S->>W: event (node, name, payload, seq)
+    W->>S: call (handler, args)
+    S->>C: plugin.call (handler, args)
+    C->>B: handler
+    B-->>C: result
+    C-->>S: result
+    S-->>W: result
+    S->>W: context / visible / hidden
+    B-->>C: view.event (name, data), at any time
+    C-->>S: plugin.event
+    S->>W: view-event (name, data)
+    S->>W: dispose
+```
+
+### Worker → shell: mutations
+One message holds the changes of one update: the view calls `send(...records)` once per update. The toolkit does not coalesce per frame.
+
+```json
+{ "t": "mutations", "records": [
+  { "op": "insert", "parent": "~", "index": 0,
+    "node": { "id": "n1", "kind": "element", "tag": "ui-button",
+              "props": { "tone": "primary" }, "events": ["press"], "children": [] } },
+  { "op": "prop",   "id": "n1", "name": "tone", "value": "danger" },
+  { "op": "remove", "parent": "~", "index": 0 }
+] }
+```
+
+| `op` | Meaning |
+|---|---|
+| `insert` | Insert a node (and subtree) as child `index` of `parent`; a text node is `{ id, kind: "text", data }` |
+| `remove` | Remove child `index` of `parent` |
+| `text` | Set a text node's data |
+| `prop` | Set one element property; plain JSON, `null` clears |
+
+`events` lists the event names the worker listens to; the shell sends only those. Records are named objects (no comments, attributes or event-listener kinds). An unknown tag or prop is refused with an `error`, never guessed; the rest of the batch is applied.
+
+### Shell → worker: events
+```json
+{ "t": "event", "node": "n7", "name": "input", "payload": { "value": "wiki" }, "seq": 12 }
+```
+`payload` is plain JSON, defined per component (`packages/plugin/src/componentEvents.ts`). `seq` goes only with the events of a shell-owned value ([[Remote rendering#Text fields: the shell owns the value]]).
+
+### Lifecycle
+
+| Message | Meaning |
+|---|---|
+| `init` | First, shell → worker: `api` (`VIEW_API`, `1`), `slot` id, `context`, `theme` (`mode`, `tokens`), `locale`, `size` (a **size class**: `compact`, `regular`, `wide`; not pixels). The shell computes the class from the view's **container width** (compact under 48rem, regular 48 to under 75rem, wide 75rem and up, [[UI component guidelines]]) and **resends `init`** when it crosses a class; a theme or locale change resends it too (`ViewRuntime.setEnvironment`). A view must accept `init` more than once. The toolkit keeps a new `size`, `theme` or `locale` without remounting and tells the `onEnvironmentChange` handlers ([[Plugin SDK]]); a repeat that changes none of them is ignored, and `api`, `slot` and `context` stay as in the first `init`. |
+| `context` | `{ "t": "context", "context": { … } }`: the whole new context, sent when it changes (compared as JSON), never before `init`; a context set before the worker starts goes in its first `init`. |
+| `hidden` / `visible` | See below. |
+| `view-event` | The plugin backend's `view.event`, relayed by the core. See below. |
+| `dispose` | The worker is stopped 1 s later. |
+
+The context per slot (the SDK's `TabContext`, `PaneContext`, `ViewerContext`, `CardContext`, `StatusContext`):
+
+| Slot | `context` |
+|---|---|
+| Tab | `{ tab, path, query }` |
+| Pane | `{ pane, tab, route }` |
+| Viewer | `{ name, path?, mime, size?, source }` |
+| Card | `{ id, kind, data }` |
+| Status view | `{ id }` |
+
+A tab's context changes when the address under it does (a link, Back, Forward, its own `navigate`); a pane's when the work area moves; a viewer's when the hosting `ui-slot`'s `context` prop does. The address a tab gets: [[URL format]].
+
+### Hidden and visible
+`shell/src/ui/plugins/viewShown.ts`, `shell/src/plugins/watchdog.ts`; toolkit `visible()` and `onVisibilityChange(fn)`.
+
+```json
+{ "t": "hidden" }
+{ "t": "visible" }
+```
+
+- **When:** `hidden` is sent once the view's frame has been out of sight for 1 s without a break: scrolled out of the window, under `display: none`, or the window hidden. One shared IntersectionObserver plus `visibilitychange` decide it. `visible` is sent at once when the view is back. Tabs and panes are unmounted when left, so for them only the window or scrolling hides.
+- **Order:** never before `init`, never twice in a row. A view hidden before it starts gets `hidden` right after its first `init`.
+- **Updates are not held back:** the shell keeps applying what a hidden worker sends. The view may pause its own work (polling, timers) and, on `visible`, send what changed.
+- **Watchdog:** `ping` every 30 s instead of 5 s while hidden; the answer is still due in 10 s.
+
+### View events: the backend tells a view something
+```json
+{ "t": "view-event", "name": "rolled", "data": { "value": 4 } }
+```
+
+- **Path:** the plugin backend sends the JSON-RPC notification `view.event` `{ name, data }` ([[Plugin runtime]]); the core relays it to the connections watching that plugin's workspace as `plugin.event` `{ workspace, plugin, name, data }` (typed by `bindings/PluginEventParams.ts`); the shell sends `view-event` to the workers. (The server's `notice` notification, a toast, is another thing.)
+- **Registry:** `shell/src/plugins/viewEvents.ts` keeps the running views per workspace and plugin; each slot's view joins as it starts and leaves as it goes.
+- **Who gets it:** every running view of that plugin in that workspace, whatever its slot (tab, status view, cards). Only the plugin's own views: no cross-plugin delivery.
+- **`name`** is a bare identifier; **`data`** is any JSON, at most **64 KiB** (larger is dropped and logged by the core; the SDK's `pushEvent` throws before sending it).
+- **An event, not state:** nothing is stored or replayed. A view that starts later asks with `call`. A view that has not started, is loading, or has ended drops view events: there is no queue.
+- The toolkit ignores a `view-event` before `init` and still accepts the old tag `"notice"`. The SDK side: `pushEvent`, `onViewEvent` (`onNotice` is a deprecated alias), type `ViewEventMessage` ([[Plugin SDK]]). The demo's Dice tab follows the Assistant's rolls this way.
+
+### Calls and errors
+- **Calls:** only `call` leaves the worker; the shell relays it as `plugin.call` ([[Backend design]]). The worker never sees the socket or the token. The core checks permissions; `id` pairs the answer.
+  `{ "t": "call", "id": 5, "handler": "listPages", "args": {…} }` → `{ "t": "result", "id": 5, "ok": true, "value": … }` or `"ok": false, "error": { "code", "message" }`. The code is a number or a string; a handler's own error keeps its code.
+- **Errors** `{ "t": "error", "code", "node", "message" }`. Shell → worker: a record or message was refused (the shell ignores it and keeps the rest). Worker → shell: an uncaught error, `{ code, message }`, which stops the view ([[Remote rendering#Watchdog]]).
+
+| Code | Refused |
+|---|---|
+| `bad-tag` | An unknown tag |
+| `bad-prop` | A prop the tag does not have |
+| `bad-node` | A missing parent or index, a child the parent does not take (see `only` and `within` in `COMPONENTS`), more than 20,000 nodes in the view, a tree deeper than 64 |
+| `bad-record` | A record that is not a mutation |
+| `bad-command` | A `command` to a node that is not a widget, or a name the widget does not take |
+| `bad-navigate` | A `navigate` that breaks the rules below |
+
+### `command`, `navigate`, `config`, `announce`, `toast`
+- **`command`** `{ "t": "command", "node", "name", "args" }`: a command to a rich widget (`ui-code-editor`, `ui-diff`, `ui-log`, `ui-slot`), typed in the SDK by `WidgetCommands`; `view.command(node, name, args)`. A `focus` command, and the focus part of a `select`, moves the focus only under the focus rule of [[Remote rendering#Menus, keys and focus]]; the selection is set either way (`shell/src/editor/reveal.ts` `selectForView`, `shell/src/terminal/TerminalWidget.tsx`). One sent before the widget is drawn waits for it (32 per node). See [[Code editor widget]], [[Diff widget]], [[Log widget]].
+- **`navigate`** `{ path?, query?, route?, replace? }`. Checked before anything moves: a `path` segment empty, `.`, `..`, over 1,024 characters or with a control character, more than 64 segments, a `query` that is not an object, or a `route` that is not an in-app route is answered with an `error` of code `bad-navigate`. A `route` may also be a `papote:` address of the view's own workspace ([[URL format]]). A query value that is not a string, a key outside `[A-Za-z0-9_.-]{1,64}` and the shell's own keys are dropped. `route` with `path` or `query` is refused. A message with nothing to do is ignored. **More than 10 a second are dropped.** A tab may send all of it; a pane and a status view only `route` (their `path` and `query` are ignored); a viewer and a card are not listened to.
+- **`config`** `{ "t": "config", "id": 4, "config": { … } }`: a lent view saves its settings through its host ([[Remote rendering#Hosting a lent view, and the editable grid]]).
+- **`announce`** `{ "t": "announce", "text", "assertive"? }`; toolkit `announce(text, { assertive? })`. An announcement is an event, not state, so it is a message and not a live-region node; the shell owns one region per view, drawn by `RemoteView` as two visually hidden regions (`role="status"` `aria-live="polite"`, and `aria-live="assertive"`, `data-view-live`). Limits, as the view is untrusted: one line (white space collapsed), cut to **300** characters (`ANNOUNCE_TEXT_MAX`), blank is nothing; `assertive` only when exactly `true`; at most one each **500 ms** (`ANNOUNCE_GAP_MS`): a sent-sooner one waits and a newer one replaces it, so a burst is said once; the same words twice in a row are read again; nothing after the view ended.
+- **`toast`** `{ "t": "toast", "id"?, "text", "tone"?, "action"?: { "label", "id" }, "timeoutMs"? }`, answered by `toast-action` `{ "id" }` when the action is pressed. A view raises a shell toast through the shell's one toast list (`shell/src/state/toastList.ts`, also the backend's `notice` toasts). `text` is cut to 200 characters, an `id` over 64 is dropped, an action `label` cut to 40; an action without an `id` is dropped. 6 s, 10 s with an action, the view's `timeoutMs` kept within 2 to 30 s; the time stops while the pointer or focus is on the toast. At most three toasts at once, the oldest going first. A toast with the `id` of one of the same view's still shown replaces it. When a view ends, its toasts with an action go; the others stay until their time. A message the person must not miss is a core `notify` card, not a toast. The SDK's `toast(text, { id?, tone?, action?: { label, run }, timeoutMs? })` answers the id and runs `run` once on `toast-action`.
+
+## Text fields: the shell owns the value
+Typing never waits on the worker.
+1. The shell shows the typed text at once.
+2. It sends an `input` event **without waiting**, with a `seq` that rises by one per input of that field.
+3. The worker may answer with **suggestions** for a `seq`.
+4. The shell shows them in **its own popup** and handles arrows, Enter, Escape itself.
+5. **An answer for a `seq` lower than the field's latest is dropped.**
+6. The worker can set the value with a `prop` on `value`; a `prop` on `value` with an older `seq` is dropped the same way.
+
+**Other shell-owned values.** A choice in `ui-select`, a box checked, a switch flipped, the tab selected (`current` moves) and an overlay closed (`open` becomes false) are shown at once; the shell writes the prop in the tree, then sends the event. The view may set the prop back; no `seq` on these. A list's `selected` takes a `seq` ([[Remote rendering#Virtual lists]]). The SDK's `setProp` stamps a `selected` or `value` set without a `seq` with the latest `select` or `input` the node has had, so a view's own change is shown unless the person changed the value since.
+
+**Suggestions** (`shell/src/ui/lib/Suggestions.tsx`; toolkit `suggest(node, seq, items)`; `SUGGEST_MAX` and `SUGGEST_TEXT_MAX` in `protocol.ts`):
+- **Message:** worker → shell `{ "t": "suggest", "node", "seq", "items": [{ "value", "label"?, "detail"? }] }`, answering a `ui-text-field`'s `input` of that `seq`. Only the latest `seq` is shown. At most **20** items, each text cut at **200** characters; an item without a string `value` is dropped.
+- **Popup:** a combobox with a listbox. ↓ and ↑ move the active item and wrap; Enter picks the active item (none active: it submits the field); Escape closes. It also closes on blur, submit, pick or an empty list. A live region announces "N suggestions".
+- **The list stays until the view answers again**, so a view that suggests must answer every `input`; an empty list closes the popup.
+- **A chosen suggestion** puts its `value` in the field with a new `seq`, then the shell sends the event `pick` `{ value }` with that `seq`. A view that does not listen to `pick` gets an `input` instead.
+- A text field inside a shell overlay: the overlay's Escape wins, except that a `search` field with text takes the first Escape (it empties) and open suggestions take it before their overlay does (`OWN_ESCAPE` in `overlay.ts`, `fieldTakesEscape` in `suggestionKeys.ts`).
+
+Code-editor completion is a different path: data from the plugin's backend ([[Plugin runtime]]).
+
+## Virtual lists
+A **virtual list** never receives all its rows. It declares a `count`; the shell asks for the rows near the window and the worker inserts them as keyed children. Code: `packages/plugin/src/list.ts` (props and events), `packages/plugin/src/view/rows.ts` (`virtualRows`), `shell/src/ui/lib/{virtual.ts,VirtualList.tsx}` (the drawing), `shell/src/ui/plugins/RemoteList.tsx` (the bridge), `shell/src/plugins/tree.ts` (the selection's seq).
+
+**`ui-list` and `ui-tree`.** There is one component: a short list is a virtual one with a small `count`. A `ui-tree` is a `ui-list` whose rows have a `depth`; the worker keeps the tree and sends the **flattened visible rows**, so a collapsed folder costs nothing. They take only `ui-list-item` children; a `ui-list-item` anywhere else is refused (`bad-node`).
+
+| Prop on the list | Meaning |
+|---|---|
+| `count` | Rows in the whole list, capped at **500,000** (a taller scroll area breaks in some engines); anything not a whole number is 0 |
+| `density` | `compact` (22 px rows, the default) or `regular` (28 px): the shell's own row height; a view sends no pixels |
+| `selected` | Array of row keys; the shell shows a click's selection at once and the view may override it with `seq` as text fields do |
+| `focusKey` | The row with keyboard focus; written back into the tree as focus moves |
+| `scrollTo` | `{ index, align: "start"\|"center"\|"nearest", seq }`, a command by prop |
+| `multiselect`, `typeahead` | booleans |
+| `menu`, `menuContext`, `keys`, `scope`, `label` | [[Remote rendering#Menus, keys and focus]] |
+
+| Prop on a `ui-list-item` | Meaning |
+|---|---|
+| `index` | Its position in the list, 0-based; the shell places the row by it, so the worker may send rows in any order |
+| `key` | A stable id (the path); selection, focus and events use it |
+| `depth`, `expandable`, `expanded` | Tree rows; `expanded` null for a leaf |
+| `icon`, `label`, `dim` | `dim` draws an excluded file muted |
+| `menuContext` | JSON for the menu this row opens (≤ 1 KB) |
+| children | `ui-badge`, `ui-text`, a `ui-text-field` for an inline rename or "new file" row (`autoFocus`) |
+
+**The flow.** The shell draws the rows that exist, each at `index × row height`; **a visible index with no row is a skeleton row**.
+1. On mount and on every scroll that moves the range by a row or more, **at most once per frame**, the shell sends the event `range` `{ from, to, seq }`: the rows in view plus one screen on each side; `seq` rises per list. The shell draws the rows in view plus 6 on each side.
+2. The worker answers with `insert` records for the rows it lacks and removes the rows it was told are out of range (plus a margin of its own). The worker owns its nodes; the shell never removes them.
+3. A change of `count` is a `prop` on the list. The scroll position is kept.
+
+**SDK helper `virtualRows(view, count, row, { margin })`** keeps which child is which row and answers a `range` with the `remove` and `insert` records (`range`, `refresh` after a `count` change, `update` for one row, `held`).
+
+**Events**, from rows:
+- **`select`** `{ key, index, via, mods, selected, anchor? }`. `selected` is what the shell shows; with Shift, `anchor` is where the range started, since rows between that the shell does not hold are not in `selected` (the view adds them). `via` is `click` (Ctrl or Shift in `mods`), `key` (arrows, Home/End, Page Up/Down, Space, type-ahead) or `menu` (a right-click on a row not yet selected), so a view can act on a click alone without acting on each row arrowed past. Its `seq` goes with a `selected` the view sets back; one older than the person's latest change is dropped.
+- **`activate`** (Enter, double-click), **`toggle`** (`expanded`; the chevron, → and ←).
+- **`typeahead { text, from }`**: letters within 700 ms make one search of the held rows after focus (case and accents aside; a repeated letter cycles); a miss is sent, `from` being the row after focus.
+- Send `focusKey` and a new `scrollTo` together to bring a row into view.
+
+**Focus and keys.** Focus stays on the list element (one tab stop, `aria-activedescendant`); its first focus takes the top row in view. ↑ ↓ Home End Page Up/Down move without wrapping; a key to a row not held yet moves focus and selects that row once it comes. In a `multiselect` list, Shift extends from the anchor, Ctrl+arrows move focus alone, Ctrl+click toggles, Space selects. In a tree, → opens a closed folder or goes to its first child, ← closes an open one or climbs to its folder (mirrored right to left). Roles `tree`/`treeitem` (or `listbox`/`option`), `aria-level` from `depth`, `aria-setsize` from `count`, `aria-posinset` from `index`.
+
+**Size.** The list fills a parent of definite height (a pane). A tab whose view holds a splitter, an editor, a list or a tree fills the page (full width and height; only the list and the editor scroll); the list then takes the room left, with a floor of 4.5rem (`--list-min`). Elsewhere the floor is at least `min(count × row height, 24rem)`. Code: `shell/src/ui/plugins/viewLook.ts`, `shell/src/ui/lib/VirtualList.tsx`.
+
+## Components
+Custom elements named `ui-…`. The current list of tags, with the status and page of each, is [[Widgets]]; the contract is `COMPONENTS` in `packages/plugin/src/componentSpecs.ts` (props, events, children, and the parent rules `only` and `within`). Size props are `small` and `large`; `emphasis` is `low` or `high`; `gap` is 0 to 6.
+
+| Group | Components |
+|---|---|
+| Layout | `ui-stack`, `ui-row`, `ui-grid` with `ui-grid-cell`, `ui-scroll`, `ui-divider`, `ui-panel` |
+| Text | `ui-text`, `ui-heading`, `ui-code`, `ui-link` |
+| Controls | `ui-button`, `ui-icon-button`, `ui-text-field`, `ui-text-area`, `ui-select`, `ui-checkbox`, `ui-switch`, `ui-segmented`, `ui-radio-group`, `ui-listbox`, `ui-path-field` |
+| Navigation | `ui-tabs` with `ui-tab`, `ui-rail` with `ui-rail-item`, `ui-splitter` |
+| Data display | `ui-list`, `ui-tree`, `ui-list-item`, `ui-table` with `ui-table-row`, `ui-badge`, `ui-chip`, `ui-progress`, `ui-spinner`, `ui-empty`, `ui-avatar` |
+| Overlays | `ui-popover`, `ui-menu` with `ui-menu-item`, `ui-tooltip`, `ui-dialog`, `ui-file-dialog` |
+| Hosting | `ui-slot` |
+| Rich widgets | [[Remote rendering#Rich widgets]] |
+
+- **Parents and children:** `ui-tabs` holds only `ui-tab`; `ui-menu` only `ui-menu-item` and `ui-divider`; `ui-rail` only `ui-rail-item` and `ui-divider`; `ui-table` only `ui-table-row`; `ui-grid-cell` only inside a `ui-grid`. Anything else is refused with `bad-node`. The rule is data in `COMPONENTS` (`only`, `within`).
+- **Overlays are drawn by the shell**, so focus and Ctrl K keep working above them. They are drawn in a portal above the view (`z-index` above the toasts), opaque, `position: fixed`, placed beside the anchor and turned to the other side when there is no room, then kept 8 px inside the window; they follow scroll and resize. Inside an open modal dialog they are drawn in the dialog (the rest of the page is inert).
+- **Icons:** a **Lucide name** (`icon="git-branch"`) from the shell's set (`shell/src/ui/lib/Icon.tsx`); other names draw a placeholder. No SVG markup or colour from the view. The full-colour `logo` is no component's icon; emoji are text. Rules: [[Plugin manifest]].
+
+### Buttons, links, selects, tabs, overlays
+Code: `shell/src/ui/plugins/{RemoteControls,RemoteTabs,RemoteOverlays,RemoteDialog}.tsx`, `overlay.ts`, `remoteCtx.ts`, `shell/src/plugins/{keys,placement}.ts`, `shell/src/ui/lib/Button.tsx`.
+
+| Tag | Props | Events |
+|---|---|---|
+| `ui-icon-button` | `icon`, `label` (the accessible name, required), `tone`, `size`, `disabled` | `press` |
+| `ui-link` | `href`, `tone`; children are the text | none: the shell navigates |
+| `ui-select` | `value`, `options` `[{ value, label, detail? }]` (at most 500; `detail` is a tooltip), `label`, `placeholder`, `disabled` | `change { value }` |
+| `ui-checkbox`, `ui-switch` | `checked`, `indeterminate` (checkbox), `label`, `disabled`; a checkbox also `detail` (a second line) and `badge` (a short mark, `Recommended`) | `change { checked }` |
+| `ui-tabs` | `label`, `reorderable`; holds `ui-tab` `{ key, label, icon, dot, lock, preview, closable, current, menu, menuContext, editing?, maxLength?, mark? }` | `select { key }`, `close { key }`, `reorder { key, to }`, `activate { key }`, `rename { key, value }`, `renamecancel { key }`, `contextmenu`, `key` |
+| `ui-menu` | `open`, `anchor` (a node id) or `at: { x, y }` (the coordinates of `contextmenu`), `label`; holds `ui-menu-item` `{ label, icon, keys, danger, disabled, checked }` | `select` on the item, `close` on the menu |
+| `ui-popover` | `open`, `anchor`, `placement`, `label`, `width` (rem, 10 to 40, never wider than the window less 8 px each side), `compactWidth: "fill"` | `close` |
+| `ui-dialog` | `open`, `title` (a long one wraps anywhere instead of widening the dialog, **built 2026-12-05**), `size` (`small`, `regular`); children are the body and the actions | `close` |
+| `ui-tooltip` | `for` (node id), `text` | none |
+
+- **`ui-link` `href`:** an in-app route is followed in place; a page of the view's own workspace written `papote:<route>` is followed in place too; an `https://` address opens outside Papote, its tooltip always `title · href`, the real address (`externalTitle`, as for Markdown links); a link of a plugin's scheme (`file:…`) resolves through its owner ([[Core slot handlers]]) and is drawn as a link chip with the view's own words; anything else is drawn as text. Inside a `ui-text` or `ui-heading` a link takes that text's size; alone in a row or stack, the body text's.
+- **`papote:<route>` links** (`shell/src/state/workspaceLink.ts`; SDK `workspaceLink(segments, query?)`): a view is not told its workspace's slug, so it writes the page without it and the shell puts in the slug of the workspace the view is drawn in. `papote:settings/<…>` is `/settings/<…>?ws=<slug>` (a `ws` the link wrote is replaced); `papote:<tab>/<…>[?…][#…]` is `/w/<slug>/<tab>/<…>`; `papote:` alone is `/w/<slug>`. Segments are percent-encoded. **Refused**, drawn as unresolved text: a route starting with `/`, a `\`, an empty segment, a `.` or `..` segment (also as `%2e`), a control character, and any `papote:` link outside a workspace. `papote` is a reserved scheme: the core refuses it as a `shell.link` scheme (`RESERVED_SCHEMES` in `crates/papote-core/src/plugin/slots.rs` holds `conversation`, `show` and `papote`). The contract has no way to open a folder in the system's file manager.
+- **Closing overlays:** `close` carries `{ reason: "escape" | "outside" | "select" | "button" | "navigate" }`. Choosing a menu item sends `select` on the item, then `close { reason: "select" }` on the menu. Escape closes only the innermost open overlay. Focus moves into the overlay when it opens (a menu's first item, a popover's first control, a dialog's first control) and goes back to what had it when it closes.
+- **A status view's open `ui-popover`s and `ui-menu`s close when the address moves**, whatever moved it: shown closed at once, then `close { reason: "navigate" }`. A `ui-dialog` stays open.
+- **`ui-popover`** is `role="dialog"`, non-modal; its anchor gets `aria-haspopup` and `aria-expanded`. Without `width` it sizes to its content from 14rem to 26rem.
+- **`ui-dialog`** is a native modal `<dialog>`, with the title as its heading and a close icon button (`reason: "button"`); a press on the backdrop is `outside`.
+- **`ui-tooltip`** shows after 400 ms of hover, at once on keyboard focus, and hides on Escape, leaving or a press. Its text is also the node's `aria-describedby`. While its anchor's `aria-expanded` is `true` it is hidden, and stays hidden after the panel closes until the pointer re-enters the anchor (`shell/src/ui/lib/tipGate.ts`).
+- **`disabled` on `ui-button` and `ui-icon-button` keeps focus** (`shell/src/ui/lib/{Button.tsx,heldDisabled.ts}`): a button that becomes disabled while focused is drawn with `aria-disabled="true"` and the disabled look, and ignores clicks, Enter, Space and its `keys` shortcuts. When focus leaves (not when only the window loses focus) it switches to native `disabled` and leaves the Tab order. A button disabled while not focused is natively disabled at once.
+- **`ui-tabs` keys:** ← → Home End move focus among tabs without selecting, Enter or Space selects, Delete closes a closable tab, Ctrl+Shift+← → reorders, the Menu key or Shift+F10 sends `contextmenu`; middle-click closes; drag reorders when `reorderable`. The close ✕ is for the mouse only. The strip's `key` event is `{ name, mods, key? }`: `key` is the tab the keys were pressed on (absent when focus is in the strip on no tab). A tab with `menu` opens the shell's menu ([[Remote rendering#Menus, keys and focus]]).
+
+### Choices, pickers, pane rails and splitters
+Code: `packages/plugin/src/{components,choices}.ts`, `shell/src/ui/lib/{RadioGroup,Listbox,Rail,Splitter}.tsx`, `shell/src/ui/plugins/RemoteChoices.tsx`. The shell draws its own screens with the same library ([[UI component guidelines]]).
+- **`ChoiceOption`** (shared by `ui-radio-group` and `ui-listbox`): `{ value, label, detail?, badge?, badgeTone?, icon?, disabled?, trailing?, group? }`. Unlike a `ui-select` option it is drawn in full: `detail` is a wrapped second line, `badge` a short mark after the label in `badgeTone`, `icon` a Lucide name before it (a list box draws it; a radio does not), `trailing` plain muted text at the row's end in tabular figures, `group` the key of its heading.
+- **`ui-radio-group`** `{ value?, options, label, disabled? }`, event `change { value }`. Native radios sharing one name inside `role="radiogroup"`: Tab enters at the chosen one, the arrows move the choice.
+- **`ui-listbox`** `{ value?, options, label, disabled?, mono?, check?, groups? }`, event `change { value }`, at most 500 options. `role="listbox"` of `role="option"` items with `aria-selected`, one tab stop. ↑ ↓ Home End and a typed letter move among the items; Enter, Space or a click chooses, at once, then `change` (also when the chosen item is chosen again). Inline, or in a popover as a picker. `mono` draws labels in the code font; `check: "start"` puts the chosen item's ✓ (or else its `icon`) in a leading column, `end` (the default) after the label; `groups` (`ListboxGroup` `{ key, label, trailing? }`, at most 50) draws a heading before each run of options of one group, the run a `role="group"` named by it. The keys move across groups as one list.
+- **`ui-chip`** `{ label, icon, tone, size, caret, mono, dashed, maxWidth }`: `caret` ends the chip with ▾ (the trigger of a `ui-menu` or `ui-popover`), `size: "large"` is the body text's size, `label` is the part cut with an ellipsis, `mono` the code font, `dashed` a dashed border, `maxWidth` its widest in rem (4 to 40; else none). Tones `warning`, `danger`, `success` fill it; `neutral` and `primary` keep their look. A pressable chip (a view listens to `press`) takes any children and is 44 px tall at phone width. **Picker pattern:** a `ui-chip` with `caret`, a `ui-popover` whose `anchor` is the chip's id, and a `ui-listbox` inside it; on the list's `change` the view sets the popover's `open` to false and updates the chip's text.
+- **`ui-rail`** `{ label, side?: "start" | "end", orientation?: "vertical" | "horizontal" }`, event `select { key }`; holds only `ui-rail-item` and `ui-divider`. A bar of toggle buttons that show or hide panes; `horizontal` draws a bottom bar with the labels shown. Arrows (← → when horizontal), Home and End move among the buttons.
+- **`ui-rail-item`** `{ key, label, icon?, detail?, badge?, badgeTone?, pressed?, lent? }`, only inside a `ui-rail`. `key` is its id in `select`; `pressed` (`aria-pressed`) is set by the view (a press sends `select`, nothing changes by itself); `badge` is cut to 4 characters; `lent` marks a pane another plugin lends.
+- **`ui-splitter`** `{ label, value?, min?, max?, direction?: "row" | "column" }`, event `change { value }`. Its first two children are the regions (others are not drawn). `value` is the first region's share in percent (50 by default) within `min` and `max` (10 and 90). The bar is `role="separator"`, focusable, with `aria-valuenow/-min/-max`; dragged, or moved by ← → (↑ ↓ when stacked), Shift for 10, Home and End. `change` is sent when a drag ends or a key moves it. The share is kept in the view's tree only.
+- **Keys are the shell's:** none of these keys reaches the view, only the event.
+- **`ui-path-field`** `{ label, mode: "file" | "folder" | "any", value?, placeholder?, disabled?, extensions?, writable?, start? }`, event `change { path }`: a text field with a **Browse…** button. **`ui-file-dialog`** `{ open?, title, mode, extensions?, writable?, start?, value?, confirm? }`, events `change { path }` and `close`. The shell owns the value as a text field's does; `change` is sent on a pick or on typed text that passes an `fs.stat` check. The dialog lists folders through the server (`fs.list`, `fs.stat`, `shell/src/state/fs.ts`), so no listing crosses the worker boundary; only `value`, `start` and `extensions` cross (a `value` or `start` over 4,096 characters is read as none; bad `extensions` as none, `shell/src/plugins/components.ts`). The shell sends the plugin id and workspace from the view's own context, so the picker lists only the folders that plugin was granted. Spec: [[File selector]]. Code: `shell/src/ui/lib/{FileDialog,PathField}.tsx`, `shell/src/ui/plugins/RemotePath.tsx`.
+
+### The rest of the first component set
+Code: `packages/plugin/src/display.ts` (props and limits), `shell/src/plugins/components.ts`, `shell/src/ui/lib/{display.tsx,displayLook.ts}`, `shell/src/ui/plugins/RemoteDisplay.tsx`. None sends an event.
+- **`ui-grid`** `{ columns, gap? }`: `columns` equal columns, 1 to 12 (anything else is 1), `gap` on the spacing scale (2 when absent). Each child takes one cell in order, or where a **`ui-grid-cell`** `{ column?, row?, columns?, rows? }` says: a column past the last is the last, a span is cut at the grid's edge, a row is at most 1,000 and spans at most 12. **Under 48rem of its own box (a container query) the grid draws one column**, in reading order, unless `fold: false`. The numbers reach the CSS as variables (`--grid-cols`, `--cell-col`, `--cell-row`), never as a class built from a prop. The editable mode, `move`/`resize` events and handles: [[Grid widget]].
+- **`ui-scroll`** `{ label }`: a box whose content scrolls both ways; `label` names it as a focusable region (`role="region"`, `tabindex="0"`). It is at most 24rem tall, unless its tab fills for another reason (then it grows into the room left). It does not make a tab fill the page.
+- **`ui-table`** `{ label, columns: { label, align?: "start" | "end" }[] }` holds only **`ui-table-row`**s. Each child of a row (a text or one node) is one cell, in the columns' order; extra children are not drawn. At most 64 columns. `end` aligns a column in tabular figures. A table wider than its box scrolls sideways. **Not virtual**, no sorting, selection or row events: a long or interactive list is a `ui-list`.
+- **`ui-progress`** `{ label, value?, max?, tone? }`: `role="progressbar"` named by `label`; `value` out of `max` (100 when absent or not above 0), kept within 0 and `max`; without a `value` the progress is unknown and a bar slides along (still under reduced motion). The label is not shown: a view writes the words beside it.
+- **`ui-empty`** `{ title, text?, icon? }`, children: its action (a `ui-button`, two at most). The core's empty state with a Lucide `icon` above; heading level 2 in a tab, 4 in a card.
+- **`ui-avatar`** `{ name, label?, shape?: "circle" | "square", size? }`: the core's `NameAvatar` (`shell/src/ui/brand/Avatar.tsx`): the name's initial on a pale tile coloured from `name`; 20, 28 or 40 px. Never Papote's own "o", which only the Assistant wears. Decorative unless `label` is given.
+- **`ui-panel`** `{ label?, lent?, missing?, tone? }`, any children, no events: a framed surface (fill, 1 px border, `--radius-md`, clipped), a column that fills the box it is in. No padding: the view pads its head and body. `label` makes it a named region (`<section>`); `lent` adds a band in the plugins' colour along its top; `missing` draws it dashed. `tone` `danger`, `warning`, `success` or `primary` makes it a notice box (filled and bordered in the tone, its `ui-link`s too, `--radius-sm`, its content's height); `missing` is not drawn on a toned one.
+- **`ui-badge`** is a `<strong>`, so its word stays in the accessibility tree. **`ui-text-field`** also has `labelHidden` (the label is the accessible name only and the `placeholder` stands in the field), `search` (a search icon at its start, in a box that takes the field's border and focus ring) and `keyHint` (at most 12 characters, a key at its end, `aria-hidden`); **`ui-text-area`** and **`ui-segmented`** are as their props in `COMPONENTS`.
+
+**Built 2026-12-05, `ui-text-field`:** `autoFocus?: boolean` focuses the field and selects its text when it appears, and, inside a `ui-dialog`, each time the dialog opens; outside an open dialog it takes the focus only under the focus rule of [[Remote rendering#Menus, keys and focus]] and is otherwise ignored (`shell/src/ui/lib/autoFocus.ts`, `focusGate.ts`, `fields.tsx` `focusRoot`, `shell/src/ui/plugins/RemoteTextField.tsx`); `maxLength?: number` caps the text, a whole number from 1 to 10,000, and any other value means no limit.
+
+**Built 2026-12-05, renaming a tab in place** (`shell/src/ui/lib/{TabRename.tsx,renameEnd.ts,tabStrings.ts,Tabs.tsx}`, `shell/src/ui/plugins/RemoteTabs.tsx`; contracts in `packages/plugin/src/{components,componentEvents,componentSpecs}.ts`):
+- **Events of `ui-tabs`:** `activate { key }` on a double-click (on a tab that is not current it comes after `select`); `rename { key, value }` on Enter or on leaving the field, `value` trimmed; `renamecancel { key }` on Escape, an empty name or an unchanged name.
+- **`ui-tab` `editing?: boolean`, `maxLength?: number`** (whole number 1 to 10,000; 256 when absent). While `editing`, the label is a text field, focused with its text selected when the focus rule of [[Remote rendering#Menus, keys and focus]] allows (`TabRename.tsx` `focusRoot`); otherwise the field is drawn without taking the focus. Ordinary keys stay in the field; Ctrl, Alt and Meta shortcuts and F-keys still reach the app. On commit or cancel the shell turns `editing` off at once; the view sets the new `label` itself; focus returns to the tab.
+- **`ui-tab` `mark?: { icon?, text?, label }`** (built 2026-12-05; `TabMark` in `packages/plugin/src/components.ts`, `tabMarkOf` in `shell/src/plugins/components.ts`): a second mark drawn after the tab's label as a small pill, `icon` then `text`. `text` is plain text, never markup; it has no length cap in the contract and is cut with an ellipsis past 10rem (the label's cut is 16rem). `label` is required: it joins the tab's accessible name and tooltip after the label (`Windows PowerShell, opened by an agent: Start the dev server`), and the pill itself is hidden from assistive software, so say in `label` what `icon` and `text` show. Values are trimmed; without a non-blank `label` no mark is drawn, and a mark with neither `icon` nor `text` draws no pill but still adds its `label` to the name.
+- **The ⋯ button:** a tab with `menu` set has a ⋯ button, shown on hover, on the current tab and when the tab has focus. It opens the `menu` place with the tab's `menuContext` below the button, as a right-click does. Named and titled "More actions for <label>". Mouse only (`tabindex="-1"`, `aria-hidden`): the keyboard uses the Menu key or Shift+F10. The ✕ is named and titled "Close <label>".
+- **Long labels** are cut with an ellipsis past 16rem; the tooltip keeps the full text.
+- **Not checked:** `dir="rtl"`.
+
+### Layout props: `justify`, inset, `wandSlot`
+- **`justify?: "start" | "between" | "end"`** on `ui-row` (`Justify` in `components.ts`): the main-axis placement of the items; `start` is the default and any other value. For some items at the start and the rest at the end, group each side in its own row and give the outer row `between`. `ui-stack` has no `justify`.
+- **`pad?`, `padInline?`, `padBlock?`** on `ui-stack` and `ui-row` (`Inset`): a step of the spacing scale as `gap` (`0` to `6`; a number or its text). `pad` insets all four sides; each axis's own prop overrides it. Drawn as logical padding. Any other value (`7`, `2.5`, `"4px"`) is no inset; no CSS length crosses from a view. A tab whose view fills (see Size above) has no page padding around it, so a view that wants an inset gives its own.
+- **`wandSlot`** (bool on `ui-stack` and `ui-row`): where the shell draws the wand of the prepared conversations of a `menu` place ([[Prepared conversations]]). A node with `wandSlot` draws, at the end of its children, the wand of the nearest enclosing `menu` node; that node then draws none of its own. Without a slot, a `menu` node's wand goes at the end of its own children. Code: `shell/src/ui/plugins/wandSlots.ts`, `NodeWand.tsx`.
+- **The top bar:** a status view with `area` `header` or `workspace` gets its `init.size` measured on the top bar (`header.topbar`), so `compact` means a phone; a status-bar item's stays `compact`. At compact width the bar stays one row (`shell/src/ui/frame/topbarLook.ts`).
+
+### Hosting a lent view, and the editable grid
+Code: `packages/plugin/src/{slot,display,components,protocol}.ts`, `view/{view,viewTypes,index}.ts`; `shell/src/plugins/{slotViews,slotConfig,slotContext,runtime,protocol,components}.ts`; `shell/src/ui/lib/{gridGeometry,gridEdit}.ts`; `shell/src/ui/plugins/{RemoteGrid,RemoteHostedSlot,RemoteSlot,RemoteView}.tsx`. What the Dashboard does with it: [[Dashboard plugin]].
+
+**`ui-slot` `{ slot, contribution?, context?, layout?, fallback? }`, events `config`; takes `command`.**
+- **`slot="shell.viewer"`** is hosted: `context` `{ name, path?, mime, size?, source, viewer? }` (`name`, `mime` and `source` required, else the `fallback`); `viewer` is the person's choice, `<plugin>.<id>`, which the owner's view passes on. The chosen viewer runs in its own worker inside the slot, with the context minus `viewer`; another choice starts another worker, the same one gets `context`.
+- **A slot of the hosting view's own plugin** (`dashboard.panel` in a Dashboard view): `contribution` `<plugin>.<id>` names the lent view to run, the entry of that plugin's `slotViews` with that `slot` and `id` ([[Plugin runtime]]). It runs in its own worker (`init` with that `slot` and the `context` prop, an object, else `{}`), keeps its plugin from the idle stop while shown, gets `context` again when it changes, and another `contribution` starts another worker. Its region is named "Runs, lent by Runner" (the title alone when it is the hosting plugin's own), unless a labelled `ui-panel` of the host frames the slot. The shell judges neither `when` nor a failed plugin; the owner knows those from `slot.list`.
+- **Not hosted:** any other slot draws `fallback` (nothing without one) with `data-slot-state="not-hosted"`. `data-slot-state` is `hosted`, `loading`, `empty` (not found), `not-hosted` or `failed`; `data-viewer` is the viewer's key.
+- **The `context` cap:** the prop as JSON text in UTF-8, at most **4,096 bytes** (`SLOT_CONTEXT_MAX_BYTES`) in a core slot (`shell.viewer`) and **20,480 bytes** (`OWNED_SLOT_CONTEXT_MAX_BYTES`) in a view slot the hosting view's own plugin owns; anything that is not JSON is over. Over it, the slot runs no view (a running one is stopped) and shows `role="alert"`, `data-slot-state="failed"`, `data-slot-error="context-too-large"`. Back under the cap, the view starts again. The lent view never gets a context cut short. A tab's or card's context is the shell's own and not capped.
+- **One `ui-slot` runs one contribution**; a *many* slot is not drawn whole: the owner places one per contributor it wants.
+- **The write-back, `config`** (worker → shell): `{ "t": "config", "id": 4, "config": { … } }`, `config` an object (else ignored), `id` counted with `call`'s. Relayed to the hosting view as the `ui-slot`'s event `config { request, config }` (`request` the shell's `c1`, `c2`…), answered by the host with the command `config-result { request, error? }` on that `ui-slot`. The panel gets a `result` of its `id`: `ok` with `value: null`, or an error: `refused` with the host's line (cut to 300 characters), `no-host` (not hosted, the host does not listen to `config`, or the slot went away), `timeout` (15 s), `refused` "Too many settings writes are waiting" past 8 waiting per slot. Toolkit: `saveConfig(config): Promise<void>` ([[Plugin SDK]]).
+- **`ui-grid`'s `fold`, `fixedRows`, `maxRows`, `editable`, `move` and `resize`, `ui-grid-cell`'s `key` and `label`, and `ui-grid-handle`:** [[Grid widget]].
+- **Region names:** a hosted view of another plugin is "Runs, lent by Runner"; a tab's view is named by the tab's title alone; a pane's view is no region of its own (`shell/src/plugins/viewLabel.ts`). The tab strip's tooltips, the pane rail and the status items' hidden text keep "lent by" to tag the origin of items of several plugins side by side.
+
+### `ui-markdown`, a Markdown document
+Code: `packages/plugin/src/markdown.ts` (`MarkdownProps`, `MarkdownLinkPayload`, `MarkdownScroll`, `MarkdownScrollTo`, `MAX_MARKDOWN_TEXT`), `shell/src/state/{markdown,markdownLinks}.ts` (the safe tree and the link rules), `shell/src/ui/lib/{Markdown,MarkdownTree}.tsx` and `markdownLook.ts` (the drawing, shared with the store page's `MarkdownView`), `shell/src/ui/plugins/RemoteMarkdown.tsx` (the bridge).
+- **Props `{ text, path?, wikiLinks?, scrollTo? }`, no children; events `link`, `scroll`.** `text` is drawn up to **512 KiB**; past it the rest is cut and the shell says so under the text. `path` (at most 4,096 characters) is the document's own path, which relative links resolve against.
+- **One parser, never HTML:** `mdast-util-from-markdown` with GitHub's extensions (`micromark-extension-gfm`, `mdast-util-gfm`). Drawn: headings h1–h6 (shifted by the slot's heading offset, at most h6), paragraphs, emphasis, strong, strikethrough, inline code, fenced and indented code blocks (monospace, focusable, scrolling sideways; the language kept as `data-lang`, no syntax colours), nested lists, task lists (a read-only box), block quotes, tables with their alignment (at most 64 columns), rules, links, bare `https://` autolinks. Footnotes show as `[^n]` text where written. Raw HTML stays visible as text.
+- **Links:** an `https:` link opens outside Papote through `openExternal`; its tooltip is always the real address, `title · href` (or `href` alone when there is no title), never the author's title alone (`shell/src/state/external.ts` `externalTitle`; WebView2 shows no status bar). A local link (relative, `/` from the workspace's root, or `#anchor`) never navigates the page: an anchor of a heading of this document (GitHub's anchors) is scrolled to and focused by the shell, and no event is sent; any other is sent as `link { href, path?, anchor? }` with `href` as written, `path` resolved against `path`'s folder (each segment percent-decoded before `..` is read, so `%2e%2e` is a step up; `?query` dropped; absent for an anchor alone, a link climbing above the root, or a segment that decodes to `/` or `\`) and `anchor` decoded. `file:`, `http:`, `mailto:` and any other scheme are drawn as text.
+- **`wikiLinks`:** `[[target]]` and `[[target|label]]` outside code become link chips, resolved in one batch through `shell.link`. A target with no scheme takes the first scheme the hosting plugin owns (`[[Runner]]` in the Wiki plugin is `wiki:Runner`). A document is capped at **1000 links**; past that the rest stay text. Inside a GFM table cell, `|` needs `\|`. For a resolved chip the shell opens the target itself, then sends `link` with only `{ href }`.
+- **Diagrams:** a fenced block is drawn by the plugin that claims its language through `shell.fence`, in that plugin's sandboxed render frame; the shell cleans the SVG and shows it with zoom, pan and maximise. With no such plugin the block is code ([[Diagrams plugin]]).
+- **Images: none is loaded**, local or remote (privacy): each is a placeholder with an image icon and its alt text.
+- **Fills a tab:** `.ui-markdown` joins the `fills` variant (`tailwind.css`, `TAB_PAGE`): in a tab's main area the document takes the room left and only it scrolls; elsewhere it is as tall as its text. The text keeps lines of at most 48rem on the start side. A filling tab runs edge to edge (no page padding around a splitter, the code editor, a list, a tree or a Markdown document, `fills:p-0`); the document pads its own text inside the box that scrolls. A content-only view takes the full width of the page, with the page's padding.
+- **Keeping its place:** the event **`scroll { block, top, anchor? }`**, at most every 100 ms, sent only to a view that listens and only while the document scrolls itself (in a tab): `block` the index from 0 of the top-level block whose bottom is below the top edge, `top` the whole pixels of it hidden above the edge, `anchor` the anchor of the last heading at or above the edge. The prop **`scrollTo { block?, top?, anchor?, seq }`** is followed once per new `seq`, after the text of the same update is drawn; `block` (clamped) wins; without it, `anchor` puts that heading there (less `top`). For the same text `{ block, top }` comes back to the pixel; after the text changed, `{ anchor }` is the safer way back. Code: `shell/src/ui/lib/markdownScroll.ts` (tested in `shell/test/scrollPlace.test.ts`), `Markdown.tsx`, `RemoteMarkdown.tsx`.
+- **Parsing off the main thread** when the text is not small and plain (the parser is quadratic on long runs of `[`, `*` and `_`; [[Frontend performance principles]]). Code: `shell/src/state/{markdownJob,markdownPool,parsedMarkdown}.ts`, `markdown.worker.ts`, `shell/src/ui/lib/{MarkdownPlain.tsx,markdownStrings.ts}`. It serves every Markdown surface (`ui-markdown`, the store page's `MarkdownView`, an agent's reply in `MessageMarkdown`).
+  - **Routing:** a text of at most **8 KiB** with at most **256** of the characters `[`, `*` and `_` is parsed on the page, in the same render. Anything else goes to a pool of **two** shared Web Workers, started on first use.
+  - **Time budget:** **2 s plus 4 ms per KiB** of text. The clock starts when a worker picks the job up. When it runs out the worker is terminated and replaced, and the surface shows "This text took too long to format, so it is shown as plain text." followed by the text as plain, wrapped text. A worker that fails, or a parse that throws, shows "This text could not be formatted, so it is shown as plain text."
+  - **One running, one waiting:** each surface keeps one parse running and one waiting; a newer text replaces the waiting one, and an answer older than what is shown is dropped.
+  - **No flash:** a text that grows past the limit keeps its last blocks until the worker answers.
+
+## Menus, keys and focus
+Common to lists, tabs and containers; each is **opt-in by the node's props and `events`**, so no key and no focus event crosses the worker unless asked. Nodes that take them: `ui-stack`, `ui-row`, `ui-button`, `ui-icon-button`, `ui-text-field`, `ui-tabs`, `ui-list`, `ui-tree`.
+
+| Prop or event | Meaning |
+|---|---|
+| `menu="<place>"` | The shell opens that menu on right-click, the Menu key or Shift+F10, with the facts `menuContext` (an object; anything else counts as `{}`; a list row's over 1 KB of JSON is dropped), the view's plugin as the owner; the view gets no `contextmenu`. A bare place (`pane:explorer/item`) is the view's own plugin's. On `ui-tab`, `ui-stack`, `ui-row` and list rows; the innermost node with `menu` wins. A list row is selected first if it was not. The menu is drawn by the shell ([[Plugin manifest]]) |
+| event `contextmenu` | Without `menu`: `{ key?, index?, x, y, via: "mouse"\|"key" }`; `x`, `y` are CSS pixels from the view's top-left corner. The view opens its own `ui-menu` (with `at`) |
+| `keys: ["F2", "Delete", "Mod+Enter"]` | Only these keys, when focus is in the node or below, are sent as the event `key` `{ name, mods: { ctrl, shift, alt, meta }, key?, index? }` (`key` and `index`: the focused tab or row). `name` is the entry as the view wrote it. Matching needs the exact modifiers; a letter or digit also matches by its place (`Shift+1`). `Mod+K` and `Mod+,` never reach a node. A matched key is kept from the page and from the nodes around it: the innermost node that asks gets it. A list's keys come before its own |
+| `scope="<plugin>.<name>"` | Becomes `data-key-scope` on the node's outer element only when the prefix is the view's own plugin; `shell.command` entries may name it ([[Plugin manifest]]) |
+| events `focus`, `blur` | `{}`; sent when focus crosses the node's edge, not on moves inside it |
+
+**The focus rule.** A view may move the focus (a field's `autoFocus`, a tab's `editing`, a terminal's `autoFocus`, the `focus` and `select` commands of the code editor and the terminal) only when the focus is already inside that view's root, or on nothing (`body`), or within **1 s** of a trusted key or pointer press inside the view's root, or when the element is inside an open `<dialog>` (a `ui-dialog` is modal). Otherwise the request is ignored, so a status item or a card cannot take the typing from the Composer mid-word (`shell/src/ui/lib/focusGate.ts`, `GESTURE_MS`). The shell's own fields are not gated.
+
+**Fields inside a node.** A right-click or Menu key made inside an input, textarea or editable region nested in a plugin node no longer reaches the node: neither its `menu` nor its `contextmenu` fires, and the person gets the shell's edit menu. A `ui-text-field` that listens for `contextmenu` itself still receives it (`inInnerField` in `remoteCtx.ts`; `remoteCtx.ts` also sends no key event from an `aria-disabled="true"` element).
+
+## Styling: design props, no CSS
+A view **cannot send CSS**. The `<style>` of an SVG it draws (`ui-svg`, a fenced diagram) stays inside that drawing's own shadow root, so it styles only the drawing, not the shell (`shell/src/ui/lib/diagrams/drawingRoot.ts`). Components take `tone` (neutral, primary, success, warning, danger), `size` (`small`, `large`) and `emphasis` (`low`, `high`); spacing is a token scale (`gap`, `pad` from 0 to 6). The shell applies the tokens, so provenance colours and themes hold ([[Design principles]]).
+
+Tailwind CSS v4 is internal to the shell ([[UI component guidelines]]): a plugin passes no CSS and no class. Each design prop maps to a table of Tailwind classes in the library (`shell/src/ui/lib/look.ts`: `TONE_TEXT` and `TONE_FILL` by `tone`, `GAP` by `gap`), so a prop's value is a key of the table and nothing a view sends reaches a class name.
+
+## Rich widgets
+Run in the shell, not the worker, which sends data and props and receives events. Plugins fill their extension points as data from backends. Every widget, with its tag and page, is listed in [[Widgets]].
+
+| Widget | Page |
+|---|---|
+| `ui-code-editor` (CodeMirror 6) | [[Code editor widget]] |
+| `ui-diff` | [[Diff widget]] |
+| `ui-log` | [[Log widget]] |
+| `ui-markdown` | Above, `ui-markdown`, a Markdown document |
+| `ui-svg`, fenced diagrams | [[Diagrams plugin]] |
+| `ui-graph` | [[Graph widget]] |
+| `ui-grid` (editable) | [[Grid widget]] |
+| `ui-capture` | [[Screenshot plugin]] |
+
+**`ui-capture`:** a full-window veil to select an area of Papote's window or, in the desktop app, of the screen, then a sketch modal (Pen, Rectangle, Ellipse, Arrow, Text, four colours, Undo), and a PNG to the clipboard. Props `open`, `source`, `handle`; events `done`, `cancel`, `error`. Code: `shell/src/ui/lib/capture/`, `shell/src/ui/plugins/RemoteCapture.tsx`, `shell/src/capture/`, `packages/plugin/src/capture.ts`. DOM capture uses `modern-screenshot`; the gesture window is 1000 ms; a second capture while one is open fails with `capture-failed`; `handle` is honoured only for the plugin and workspace it was given to, once, within 30 s, and is passed in the same batch as `open`. It needs the grants `capture.window`, `capture.screen`, `clipboard.write` ([[Plugin manifest]]) and a person's gesture just before `open`. *Why a widget and not a canvas in the worker:* the picture is megabytes and a worker message is capped at 1,000,000 bytes, and the veil must cover the whole window, which a view cannot. As with the code editor's text, the image stays in the shell and only props and events cross.
+
+## Watchdog
+The shell stops a worker and shows "this plugin failed" with **Reload** in its slot, which keeps its size. The shell checks every message a worker posts before it reads it (`shell/src/plugins/limits.ts`); a message that breaks a limit is never applied. The ping is `shell/src/plugins/watchdog.ts`.
+
+| Trigger | Value |
+|---|---|
+| No `pong` (`{ "t": "ping" }` every 5 s; every 30 s while hidden) | stopped after 10 s |
+| Uncaught error in the worker | stopped at once |
+| A message over 1 MB (**1,000,000 bytes** of its JSON text in UTF-8) | stopped at once, `batch-too-large` |
+| A hot moment: a message and the 120 before it within one second (any kind), or one `mutations` message over 1,000 records; hot moments lasting 5 s with no gap over 1 s between two of them | stopped, `rate-limited` |
+| More than 20,000 nodes in a view, a tree deeper than 64 | the record is refused, `bad-node` |
+| Notifications of a topic buffered while its `sub` snapshot loads | 100 `patch` notifications per topic; the oldest are dropped, nothing is stopped ([[Backend design]]) |
+
+- Each of the two hot rules keeps its own run; a gap over 1 s starts a new run.
+- The code and a one-line message appear in the failure text and are logged.
+- Unlike view events, which are dropped while a worker is not running, the only queue is the per-topic buffer of `patch` notifications.
+
+## Versioning
+- Components and props are added only in a new `api`; a view for `api` 1 sees the same library whatever Papote's version. The build supports `api` `1` only (`VIEW_API`).
+- An unknown tag or prop gets an `error`, never a guess.

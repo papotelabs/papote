@@ -1,0 +1,57 @@
+[package]
+name = "papote-plugin-runner"
+description = "Runs one plugin backend built as a WebAssembly component (wasmtime) with only what its grant allows, and relays JSON-RPC between stdio and the component."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+# The integration tests are one binary (tests/main.rs declares each file as a module): a binary
+# per file compiled and linked the dependency graph once per file.
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"
+
+[dependencies]
+papote-core.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+trash.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util", "io-std", "time", "net", "sync", "fs"] }
+papote-process.workspace = true
+papote-proxy.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+webpki-roots.workspace = true
+http-body-util.workspace = true
+wasmtime.workspace = true
+wasmtime-wasi.workspace = true
+wasmtime-wasi-http.workspace = true
+hyper.workspace = true
+
+# A folder's identity (volume serial, file index) through a safe API, to check the pre-opens
+# wasmtime opened (src/preopen.rs); already in the lock through other crates.
+[target.'cfg(windows)'.dependencies]
+winapi-util.workspace = true
+
+# SIGTERM from the host: the runner kills its programs before it exits (src/main.rs).
+[target.'cfg(unix)'.dependencies]
+tokio = { workspace = true, features = ["signal"] }
+
+[dev-dependencies]
+# tests/host.rs drives wasm plugins through the host; here, cargo builds this runner first.
+papote-plugin-host.workspace = true
+# tests/host_terminal.rs: the fixed profiles of the core's terminals.
+papote-terminal.workspace = true
+papote-core = { workspace = true, features = ["fakes"] }
+papote-process.workspace = true
+tempfile.workspace = true
+base64.workspace = true
+async-trait.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util", "time", "process"] }
+
+[lints]
+workspace = true

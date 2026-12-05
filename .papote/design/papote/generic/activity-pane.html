@@ -1,0 +1,119 @@
+<span class="f f-collapsed" id="f-collapsed" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <span class="spacer"></span>
+    <button type="button" class="icon-btn bell" data-go="notifications" aria-label="Notifications: 1 unread"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge run">1</span></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page">
+        <div class="page-head">
+          <h1>Dev</h1>
+          <p class="muted small">The workspace's tabs sit here. This page is about the Activity pane on the right: the log of what Dev's plugins reached through the sandbox, the same one the bell's “See Activity” button opens.</p>
+        </div>
+        <p class="xs muted"><button type="button" class="tool-link" data-go="notifications">Bell and “See Activity” notices</button> · <button type="button" class="tool-link" data-go="settings-workspace">Keep it for less or longer: Settings › This workspace</button></p>
+      </main>
+    </div>
+
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span></div>
+        <ul class="clist" aria-label="Conversations">
+          <li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+        </ul>
+      </section>
+    </aside>
+
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity">
+      <div class="dock-head"><h2>Activity</h2><span class="badge bad" id="act-refused-n">1 refused</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar" title="Collapse to the bar">⇥</button></div>
+      <p class="pane-src">What this workspace's plugins reached: network, programs, secrets, files · the last 30 days</p>
+      <div class="act-filters" role="group" aria-label="Filter the activity">
+        <select class="field" aria-label="Plugin"><option>All plugins</option><option>Git</option><option>Runner</option><option>Security</option><option>Wiki</option></select>
+        <span class="seg" role="group" aria-label="Outcome">
+          <button type="button" class="on" data-show=".act-ok, .act-fail, .act-revoked">All</button>
+          <button type="button" data-hide=".act-ok, .act-fail, .act-revoked">Refused 1</button>
+          <button type="button" data-hide=".act-ok, .act-refused, .act-revoked">Failed 1</button>
+          <button type="button" data-hide=".act-ok, .act-refused, .act-fail">Revoked 1</button>
+        </span>
+      </div>
+      <div class="pane-body">
+        <ol class="act-list" aria-label="Activity, newest first">
+          <li class="act-row act-revoked">
+            <span class="act-mark" aria-hidden="true"><i class="ico ico-shield"></i></span>
+            <div class="nmain">
+              <div class="act-top"><span class="act-target">Revoked C:\projects\papote\docs</span><time class="act-time">14:07:48</time></div>
+              <span class="nmeta"><b>Wiki</b> · Grant · folder (read)</span>
+            </div>
+            <span class="badge">Revoked</span>
+          </li>
+          <li class="act-row act-ok">
+            <span class="act-mark" aria-hidden="true"><i class="ico ico-key"></i></span>
+            <div class="nmain">
+              <div class="act-top"><span class="act-target">Always allowed api.osv.dev</span><time class="act-time">14:06:20</time></div>
+              <span class="nmeta"><b>Security</b> · Grant · network</span>
+            </div>
+          </li>
+          <li class="act-row refused act-refused">
+            <span class="act-mark" aria-hidden="true">⊘</span>
+            <div class="nmain">
+              <div class="act-top"><span class="act-target">git push origin main</span><time class="act-time">14:05:09</time></div>
+              <span class="nmeta"><b>Git</b> · Program</span>
+              <span class="act-why">Refused: git is not in the commands Dev's Git plugin may run.</span>
+            </div>
+            <span class="badge bad">Refused</span>
+          </li>
+          <li class="act-row act-ok">
+            <span class="act-mark" aria-hidden="true">✓</span>
+            <div class="nmain">
+              <div class="act-top"><span class="act-target">pnpm dev</span><time class="act-time">14:04:31</time></div>
+              <span class="nmeta"><b>Runner</b> · Program</span>
+            </div>
+          </li>
+          <li class="act-row act-fail">
+            <span class="act-mark" aria-hidden="true">!</span>
+            <div class="nmain">
+              <div class="act-top"><span class="act-target">https://api.osv.dev/v1/querybatch</span><time class="act-time">14:02:17</time></div>
+              <span class="nmeta"><b>Security</b> · HTTP</span>
+              <span class="act-why">Connection timed out after 30 s.</span>
+            </div>
+            <span class="badge">Failed</span>
+          </li>
+          <li class="act-row act-ok">
+            <span class="act-mark" aria-hidden="true">✓</span>
+            <div class="nmain">
+              <div class="act-top"><span class="act-target">C:\projects\papote\.papote\wiki\mvp-scope.md</span><time class="act-time">13:58:44</time></div>
+              <span class="nmeta"><b>Wiki</b> · Files · write · 3 uses · 8.2 KB</span>
+            </div>
+          </li>
+          <li class="act-row act-ok">
+            <span class="act-mark" aria-hidden="true">✓</span>
+            <div class="nmain">
+              <div class="act-top"><span class="act-target">github-token</span><time class="act-time">13:41:02</time></div>
+              <span class="nmeta"><b>Git</b> · Secret</span>
+            </div>
+          </li>
+          <li class="act-row act-ok">
+            <span class="act-mark" aria-hidden="true">✓</span>
+            <div class="nmain">
+              <div class="act-top"><span class="act-target">https://osv.dev/v1/query</span><time class="act-time">20 Nov 17:12:30</time></div>
+              <span class="nmeta"><b>Security</b> · HTTP · 2 uses · 12 KB</span>
+            </div>
+          </li>
+        </ol>
+        <div class="row wrap" style="justify-content:center;padding:var(--space-3)"><button type="button" class="btn">Load older</button></div>
+      </div>
+      <p class="nmeta" role="status" style="margin:0;padding:0.3rem var(--space-4);border-block-start:1px solid var(--border);background:var(--bg)">8 entries</p>
+    </aside>
+
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-label="Activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+</div>

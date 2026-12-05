@@ -1,0 +1,1024 @@
+<style>
+  /* Browse: search, filters, cards */
+  .mk-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+  .mk-tools .search { flex: 1 1 18rem; min-inline-size: 0; }
+  .mk-tools select.field { flex: none; inline-size: auto; }
+  .mk-filters { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; }
+  .mk-filters .chips { flex: 1 1 24rem; }
+  .mk-recent { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: center; font-size: var(--fs-xs); color: var(--muted); }
+  .mk-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+  .mk-count b { font-size: var(--fs-md); }
+  .mk-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); font-size: var(--fs-sm); }
+  .mk-strip .lbl { font-weight: 600; }
+  .mk-strip .btn { flex: none; }
+  .mk-warn { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); border: 1px solid #b07a12; background: var(--pending-bg); color: var(--pending-text); border-radius: var(--radius-sm); font-size: var(--fs-xs); }
+  .mk-warn .tool-link { color: inherit; font-weight: 600; }
+  /* the link sits on a line of its own, under the text */
+  .mk-warn > .tool-link { flex-basis: 100%; text-align: start; }
+  /* untrusted: refused, in the error colour, never worded as unreachable */
+  .mk-warn.bad { border-color: var(--bad-border); background: var(--bad-bg); color: var(--bad-text); }
+  /* a source that grants no badge: its name, as plain text, where the badge would be */
+  .mk-nobadge { flex: none; font-size: var(--fs-xs); color: var(--muted); padding-block-start: 0.1rem; }
+  /* the fingerprint of a source's root, in groups of four */
+  .mk-fp { font-family: var(--font-mono); font-size: 0.72rem; color: var(--text); white-space: nowrap; }
+  .mk-derived { font-size: var(--fs-xs); color: var(--muted); display: inline-flex; align-items: center; gap: 0.3rem; }
+  .mk-fpbox { display: flex; flex-direction: column; gap: 0.3rem; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--fs-xs); }
+  .mk-fpbox .mk-fp { font-size: 0.85rem; font-weight: 600; white-space: normal; letter-spacing: 0.02em; }
+  .mk-rootpick { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-sm); }
+  .mk-rootpick label { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+  .mk-ic-perms { margin: 0; padding-inline-start: 1.2rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--fs-sm); }
+  .mk-signed { color: var(--ok-text); display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; font-size: var(--fs-sm); }
+  .mk-card { gap: var(--space-2); min-inline-size: 0; }
+  .mk-card:has(.mk-menu:not([hidden])) { position: relative; z-index: 31; }
+  .mk-top { display: flex; align-items: flex-start; gap: var(--space-2); }
+  .mk-logo.plug-ico { inline-size: 2.5rem; block-size: 2.5rem; border-radius: 0.6rem; flex: none; font-size: 1.15rem; display: inline-grid; place-items: center; }
+  .mk-id { display: flex; flex-direction: column; min-inline-size: 0; flex: 1; }
+  .mk-id b { font-size: var(--fs-md); }
+  /* A card opens its plugin's page: the name is the button, its top and description click through too */
+  .mk-top, .mk-desc { cursor: pointer; }
+  .mk-open { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; text-align: start; cursor: pointer; text-underline-offset: 2px; }
+  .mk-top:hover .mk-open, .mk-card:has(.mk-desc:hover) .mk-open, .mk-open:focus-visible { text-decoration: underline; color: var(--accent-text); }
+  .mk-id .xs { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mk-top > .badge { flex: none; }
+  .mk-desc { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mk-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-size: var(--fs-xs); color: var(--muted); }
+  .mk-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-start: auto; padding-block-start: var(--space-2); border-block-start: 1px solid var(--border); }
+  .mk-state { font-size: var(--fs-xs); color: var(--muted); display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; min-inline-size: 0; flex: 1 1 8rem; }
+  .mk-acts2 { display: flex; gap: var(--space-1); flex: none; margin-inline-start: auto; }
+  .mk-addwrap { position: relative; }
+  .mk-menu.popover { inset-inline-end: 0; inset-inline-start: auto; inline-size: 16rem; padding: var(--space-2); }
+  .mk-menu .pop-item { inline-size: 100%; background: none; text-align: start; font: inherit; font-size: var(--fs-sm); color: inherit; cursor: pointer; }
+  .mk-menu .pop-item .k { margin-inline-start: auto; }
+  .mk-menu .pop-item[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+  .mk-more { display: flex; justify-content: center; }
+  .mk-empty { border: 1px dashed var(--border-strong); border-radius: var(--radius-md); padding: var(--space-5, 1.5rem) var(--space-4); display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; background: var(--surface); }
+  .mk-empty .big-ico { font-size: 1.8rem; color: var(--muted); }
+  .mk-empty p { max-inline-size: 34rem; margin: 0; }
+  .lg-rust { --c: #b7410e; } .lg-ts { --c: #3178c6; } .lg-jira { --c: #0052cc; } .lg-acme { --c: #7a2e8e; }
+  .lg-core { --c: #4a5568; } .lg-weather { --c: #d08a00; } .lg-focus { --c: #0e7490; }
+  /* Installed from a folder or zip: unsigned, no source behind it */
+  .badge.file { background: var(--surface); color: var(--text); border: 1px dashed var(--border-strong); font-weight: 600; }
+  .mk-also { display: flex; align-items: center; gap: 0.35rem; font-size: var(--fs-xs); color: var(--muted); }
+  .mk-filebtn { flex: none; }
+  .mk-filebtn > .btn { white-space: nowrap; }
+  .mk-filebtn .mk-menu.popover { inline-size: 18rem; }
+  /* Installed app: built-in, local folder, shadowing */
+  .mk-shadow { display: flex; gap: 0.4rem; align-items: flex-start; padding: 0.35rem var(--space-2); border: 1px solid #b07a12; background: var(--pending-bg); color: var(--pending-text); border-radius: var(--radius-sm); font-size: var(--fs-xs); }
+  .mk-shadow .ico { flex: none; margin-block-start: 0.1rem; }
+  .mk-path { font-family: var(--font-mono); font-size: 0.7rem; overflow-wrap: anywhere; }
+  .mk-lock { font-size: var(--fs-xs); color: var(--muted); display: inline-flex; align-items: center; gap: 0.3rem; }
+
+  /* Advanced: a button stands in for <summary> so the notice's link can open it */
+  .mk-adv-sum { inline-size: 100%; display: flex; align-items: baseline; gap: var(--space-1) var(--space-2); flex-wrap: wrap; padding: var(--space-3) var(--space-4); border: 0; background: none; text-align: start; font: inherit; color: inherit; cursor: pointer; border-radius: var(--radius-md); }
+  .mk-adv-sum:hover { background: var(--surface-2); }
+  .mk-adv-sum h2 { font-size: var(--fs-md); }
+  .mk-adv-sum::before { content: "▸"; color: var(--muted); display: inline-block; inline-size: 0.8rem; transition: transform 0.15s; }
+  .adv:has(> .adv-body:not([hidden])) > .mk-adv-sum::before { transform: rotate(90deg); }
+  .adv:has(> .adv-body:not([hidden])) > .mk-adv-sum { border-end-start-radius: 0; border-end-end-radius: 0; }
+
+  /* Sources, inside Advanced */
+  .mk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .mk-src { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; padding: var(--space-3) 0; border-block-start: 1px solid var(--border); }
+  .mk-src:first-child { border-block-start: 0; padding-block-start: 0; }
+  .mk-rank { inline-size: 1.6rem; block-size: 1.6rem; border-radius: 50%; display: inline-grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-xs); font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mk-main { display: flex; flex-direction: column; gap: 0.3rem; min-inline-size: 0; }
+  .mk-name { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+  .mk-addr { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
+  .mk-facts { display: flex; flex-wrap: wrap; gap: 0.3rem var(--space-4); margin: 0.2rem 0 0; font-size: var(--fs-xs); }
+  .mk-facts > div { display: flex; align-items: center; gap: 0.4rem; min-inline-size: 0; }
+  .mk-facts dt { color: var(--muted); }
+  .mk-facts dd { margin: 0; display: inline-flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+  .mk-key { font-family: var(--font-mono); font-size: 0.72rem; color: var(--text); }
+  .mk-bad { color: var(--bad-text); }
+  .mk-acts { display: flex; align-items: center; gap: var(--space-1); }
+  .mk-acts .icon-btn[disabled] { opacity: 0.35; cursor: not-allowed; }
+  .mk-acts .btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+  .mk-src.mk-off .mk-main { opacity: 0.55; }
+  .mk-headrow { display: flex; align-items: flex-start; gap: var(--space-2) var(--space-3); flex-wrap: wrap; }
+  .mk-headrow > div { flex: 1 1 18rem; min-inline-size: 0; }
+  /* the button keeps its natural size: it never shrinks into a tall pill */
+  .mk-headrow > .btn { flex: none; align-self: flex-start; white-space: nowrap; block-size: auto; }
+  .mk-form { border: 1px dashed var(--border-strong); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); background: var(--surface-2); }
+  .mk-form h3 { font-size: var(--fs-sm); }
+  .mk-grid { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: center; font-size: var(--fs-sm); }
+  .mk-grid > label { color: var(--muted); }
+  .mk-inline { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+  .mk-inline .field { flex: 1 1 14rem; min-inline-size: 0; }
+  .mk-confirm { border: 1px solid #b07a12; background: var(--pending-bg); color: var(--pending-text); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); font-size: var(--fs-xs); display: flex; flex-direction: column; gap: var(--space-2); }
+  .mk-note { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--fs-xs); color: var(--muted); padding-block-start: var(--space-2); border-block-start: 1px solid var(--border); }
+  .mk-note .ico { flex: none; margin-block-start: 0.1rem; }
+  .mk-radio { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--fs-sm); }
+  .mk-radio label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; }
+  .mk-radio input { margin-block-start: 0.2rem; }
+  /* Edit a source: the dialog reuses the Add a source form's grid */
+  .mk-edit .mk-grid { grid-template-columns: 7rem minmax(0, 1fr); }
+  .mk-ferr { font-size: var(--fs-xs); color: var(--bad-text); }
+  .mk-fixed { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; font-size: var(--fs-sm); }
+  @media (max-width: 767px) {
+    .mk-adv-sum { padding: var(--space-3); min-block-size: 44px; }
+    .mk-tools select.field { flex: 1 1 10rem; }
+    .mk-menu.popover { inset-inline: 0 !important; inline-size: auto !important; }
+    .mk-addwrap { position: static; }
+    .mk-foot { position: relative; }
+  }
+  @media (max-width: 560px) {
+    .mk-src { grid-template-columns: auto minmax(0, 1fr); }
+    .mk-acts { grid-column: 2; flex-wrap: wrap; }
+    .mk-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-go="app-shell-panes"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt" data-go="glue-inside"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt" data-go="app-shell-workspace"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" data-go="overview"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Overview of all workspaces</span></button>
+    </div>
+    <span class="crumb tb-long"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost tb-more" data-back>← <span class="tb-label">Back</span></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings: you are here" aria-current="page" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-back>← Back</button>
+      <button type="button" class="menu-item" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+      <button type="button" class="menu-item" data-go="plugin-catalogue"><i class="ico ico-puzzle" aria-hidden="true"></i> Plugins of Dev</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" data-go="settings-general"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" aria-current="true"><i class="ico ico-package" aria-hidden="true"></i> Marketplace <span class="badge accent xr" title="4 plugin updates">4 plugin updates</span></button>
+            <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button" data-go="settings-appearance"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button" data-go="plugin-settings"><i class="ico ico-book" aria-hidden="true"></i> Wiki</button>
+            <button type="button"><i class="ico ico-layout" aria-hidden="true"></i> Mockups</button>
+            <button type="button"><i class="ico ico-shield" aria-hidden="true"></i> Security</button>
+            <button type="button"><i class="ico ico-rust" aria-hidden="true"></i> Rust</button>
+            <button type="button"><i class="ico ico-atom" aria-hidden="true"></i> TypeScript</button>
+            <span class="label">Your customisations in Dev</span>
+            <button type="button" data-go="backbone-vs-plugins">✦ 2 · stand-up summary, runner.json</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="page-head ag-head">
+              <div class="row wrap">
+                <h1>Marketplace</h1>
+                <span class="badge non" title="Applies to this Papote, every workspace">every workspace</span>
+              </div>
+              <p>Plugins from every source this Papote trusts, for any of its workspaces. <button type="button" class="tool-link" data-go="plugin-catalogue">This workspace's plugins ›</button></p>
+            </div>
+
+            <!-- Search and filters -->
+            <section class="stack" style="gap:var(--space-2)" aria-label="Search and filters">
+              <div class="mk-tools">
+                <div class="search"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Search the marketplace" placeholder="Search name, description, category or publisher…"><span class="xs muted xr">3 sources</span><span class="xs muted xr-off" hidden>2 sources</span></div>
+                <select class="field xr-off" aria-label="Source" hidden><option selected>All sources</option><optgroup label="Saved sources"><option>My plugins</option><option>October export</option></optgroup><optgroup label="Not saved: where a plugin came from"><option>Local folders</option><option>From a file</option><option>Built in</option><option>Starter plugins</option></optgroup></select>
+                <select class="field xr" aria-label="Source"><option selected>All sources</option><optgroup label="Saved sources"><option>My plugins</option><option>Acme internal</option><option>Papote catalogue</option><option disabled>Open Plugin Registry (unreachable)</option><option disabled>October export (off)</option></optgroup><optgroup label="Not saved: where a plugin came from"><option>Local folders</option><option>From a file</option><option>Built in</option><option>Starter plugins</option></optgroup></select>
+                <select class="field" aria-label="Sort"><option selected>Relevance</option><option>Recently updated</option><option>Name</option></select>
+                <div class="mk-addwrap mk-filebtn">
+                  <button type="button" class="btn" data-toggle="#file-pick" aria-haspopup="dialog" aria-controls="file-pick" title="Install a plugin from a folder or a .zip on this PC"><i class="ico ico-folder" aria-hidden="true"></i> Install from folder or zip…</button>
+                  <!-- In the Tauri app: a menu, because one Windows dialog cannot take both a folder and a zip. In a browser: Papote's own file dialog. -->
+                  <div class="popover mk-menu" id="file-pick" role="menu" aria-label="Install from" hidden>
+                    <h4>Install from</h4>
+                    <button type="button" class="pop-item" role="menuitem" data-go="marketplace-install-file"><i class="ico ico-folder" aria-hidden="true"></i> <span class="t">Folder…</span></button>
+                    <button type="button" class="pop-item" role="menuitem" data-go="marketplace-install-file"><i class="ico ico-file" aria-hidden="true"></i> <span class="t">Zip…</span></button>
+                    <span class="pop-sep"></span>
+                    <span class="xs muted">In a browser, this opens Papote's own file dialog instead. In this mockup either item opens the install page, whose chips switch to a folder (and its question), an older version installed, or a zip with no plugin.</span>
+                  </div>
+                </div>
+              </div>
+              <div class="mk-filters">
+                <div class="chips" role="group" aria-label="Category">
+                  <button type="button" class="chip on" aria-pressed="true">All</button>
+                  <button type="button" class="chip" aria-pressed="false"><i class="ico ico-table" aria-hidden="true"></i> Data and lists</button>
+                  <button type="button" class="chip" aria-pressed="false"><i class="ico ico-calendar" aria-hidden="true"></i> Time and reminders</button>
+                  <button type="button" class="chip" aria-pressed="false"><i class="ico ico-note" aria-hidden="true"></i> Writing</button>
+                  <button type="button" class="chip" aria-pressed="false"><i class="ico ico-plug" aria-hidden="true"></i> Connectors</button>
+                  <button type="button" class="chip" aria-pressed="false"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+                  <button type="button" class="chip" aria-pressed="false"><i class="ico ico-terminal" aria-hidden="true"></i> Developer tools</button>
+                </div>
+              </div>
+              <div class="mk-recent">
+                <span>Recent searches:</span>
+                <button type="button" class="chip" data-show="#q-git" data-hide="#mk-browse, #q-empty">git</button>
+                <button type="button" class="chip" data-show="#q-empty" data-hide="#mk-browse, #q-git">kanban board</button>
+              </div>
+            </section>
+
+            <!-- Mockup only: which problem Open Plugin Registry has, and a dev build with no catalogue address -->
+            <div class="gu-mock" role="group" aria-label="Mockup state">
+              <span class="gu-mock-l">Open Plugin Registry</span>
+              <button type="button" class="chip" data-show=".ps-unr" data-hide=".ps-exp, .ps-unt">Unreachable</button>
+              <button type="button" class="chip" data-show=".ps-exp" data-hide=".ps-unr, .ps-unt">Expired</button>
+              <button type="button" class="chip" data-show=".ps-unt" data-hide=".ps-unr, .ps-exp">Untrusted</button>
+              <span class="gu-mock-sep" aria-hidden="true"></span>
+              <span class="gu-mock-l">Papote catalogue</span>
+              <button type="button" class="chip" data-show=".pc-ok" data-hide=".pc-dev">Release build</button>
+              <button type="button" class="chip" data-show=".pc-dev, #adv-body" data-hide=".pc-ok">Dev build: not configured</button>
+              <span class="gu-mock-sep" aria-hidden="true"></span>
+              <!-- Settings › Experimental › Remote marketplace: on draws the page as it is; off hides every .xr and shows every .xr-off -->
+              <span class="gu-mock-l">Remote marketplace flag</span>
+              <button type="button" class="chip" data-show=".xr" data-hide=".xr-off">On</button>
+              <button type="button" class="chip" data-show=".xr-off, #adv-body" data-hide=".xr, #src-add, #src-add-local, #src-add-export" title="Settings › Experimental › Remote marketplace turned off">Off</button>
+            </div>
+
+            <!-- Remote marketplace flag off: one quiet line where the remote parts were -->
+            <p class="xp-off xr-off" hidden><i class="ico ico-flask" aria-hidden="true"></i><span>Remote sources are an experimental feature. Turn them on in <button type="button" class="tool-link" data-go="settings-experimental">Experimental</button>.</span></p>
+
+            <!-- A source with a problem lists nothing new: only the plugins already installed from it -->
+            <div class="stack xr" style="gap:var(--space-2)">
+            <div class="mk-warn ps-unr" role="status"><i class="ico ico-warning" aria-hidden="true"></i><span><b>Open Plugin Registry is unreachable</b> since 09:12: its plugins are not listed, except those already installed.</span><button type="button" class="tool-link" data-show="#adv-body" aria-controls="adv-body">Sources in Advanced</button></div>
+            <div class="mk-warn ps-exp" role="status" hidden><i class="ico ico-clock" aria-hidden="true"></i><span><b>Open Plugin Registry's signatures expired on 18 Nov</b>, so its plugins are not listed and nothing can be installed or updated from it until its publisher renews them. Those already installed keep running.</span><button type="button" class="tool-link" data-show="#adv-body" aria-controls="adv-body">Sources in Advanced</button></div>
+            <div class="mk-warn bad ps-unt" role="alert" hidden><i class="ico ico-shield" aria-hidden="true"></i><span><b>Open Plugin Registry was refused: its signatures do not verify.</b> Its plugins are not listed and nothing can be installed or updated from it until it verifies again or you remove it. Those already installed keep running.</span><button type="button" class="tool-link" data-show="#adv-body" aria-controls="adv-body">Sources in Advanced</button></div>
+            </div>
+
+            <!-- Default: browsing everything -->
+            <section class="stack" style="gap:var(--space-3)" id="mk-browse" aria-labelledby="mk-count-h">
+              <div class="mk-count xr"><b id="mk-count-h">147 plugins from 4 sources and Papote</b><span class="xs muted">Acme internal 9 · Papote catalogue 133 · local folders 2 · from a file 1 · built in 2 · sorted by relevance for Dev</span></div>
+              <div class="mk-count xr-off" hidden><b>141 plugins installed or from sources on this computer</b><span class="xs muted">October export 128 · installed 10, 1 of them from a file · built in 2 · local folders 1 · sorted by relevance for Dev</span></div>
+
+              <div class="mk-strip xr">
+                <span class="lbl"><i class="ico ico-bolt" aria-hidden="true"></i> 4 updates</span>
+                <span class="xs muted" data-part="strip-line">Git 2.4.1 → 2.5.0 · Security 1.7.2 → 1.8.0, a security fix · Rust 0.8.1 → 0.8.2, 0.8.1 withdrawn by its source · Calendar 2.2.0 → 2.3.0 · each from the source it was installed from · Calendar adds a permission: review it on its card</span>
+                <span class="spacer"></span>
+                <button type="button" class="btn sm primary" data-show="#all-confirm" aria-haspopup="dialog">Update all</button>
+                <p class="mk-warn" data-part="withdrawn" style="flex-basis:100%"><i class="ico ico-warning" aria-hidden="true"></i><span>TypeScript 0.6.0 was withdrawn by its source, with nothing newer to update to. It keeps running; remove it if you no longer trust it.</span></p>
+              </div>
+
+              <div class="plug-grid">
+                <!-- GitHub: not installed, suggested -->
+                <article class="plug-card mk-card xr" aria-label="GitHub">
+                  <div class="mk-top" data-go="marketplace-install-source"><span class="plug-ico plug-logo lg-github mk-logo"><i class="ico ico-github" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-install-source">GitHub</button></b><span class="xs muted">by Papote</span></div><span class="badge accent" title="The Papote catalogue's badge: every plugin from that source shows it">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-install-source">Pull requests, issues and Actions runs, with a status item and agent tools.</p>
+                  <div class="mk-meta"><span class="badge non">Connectors</span><span>v1.3.0 · Papote catalogue</span></div>
+                  <span class="mk-also"><i class="ico ico-package" aria-hidden="true"></i> Also in Acme internal 1.2.0</span>
+                  <div class="mk-foot">
+                    <span class="mk-state">Not installed ·<span class="badge ok">suggested for Dev</span></span>
+                    <div class="mk-acts2 mk-addwrap">
+                      <button type="button" class="btn sm primary" data-toggle="#menu-github" aria-haspopup="menu" aria-controls="menu-github">Add to a workspace… ▾</button>
+                      <div class="popover mk-menu" id="menu-github" role="menu" aria-label="Add GitHub to" hidden>
+                        <h4>Add GitHub to</h4>
+                        <button type="button" class="pop-item" role="menuitem" data-hide="#menu-github" data-show="#gh-confirm"><i class="ico ico-tools" aria-hidden="true"></i> <span class="t">Dev</span><span class="k">suggested</span></button>
+                        <button type="button" class="pop-item" role="menuitem" data-hide="#menu-github"><i class="ico ico-megaphone" aria-hidden="true"></i> <span class="t">Marketing</span></button>
+                        <button type="button" class="pop-item" role="menuitem" data-hide="#menu-github"><i class="ico ico-salad" aria-hidden="true"></i> <span class="t">Diet plan</span></button>
+                        <span class="pop-sep"></span>
+                        <span class="xs muted">Not installed yet: one confirmation installs it, and adds it if you say so.</span>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Git: update available -->
+                <article class="plug-card mk-card" aria-label="Git">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-git mk-logo"><i class="ico ico-branch" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin">Git</button></b><span class="xs muted">by Papote</span></div><span class="badge accent" title="The Papote catalogue's badge: every plugin from that source shows it">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">Branches, diffs and commits, with a status item and agent tools.</p>
+                  <div class="mk-meta"><span class="badge non">Developer tools</span><span>v2.4.1 · Papote catalogue</span></div>
+                  <div class="mk-shadow" id="git-shadow" role="note"><i class="ico ico-warning" aria-hidden="true"></i><span>Your local copy (<span class="mono">0.3.0-dev</span>, My plugins) is used instead of 2.4.1 from Papote catalogue. Remove it from the folder to go back.</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state"><span class="badge local">local copy</span> in Dev<span class="xr"> · <span class="badge accent">Update · 2.5.0</span></span></span>
+                    <div class="mk-acts2"><button type="button" class="btn sm" data-go="plugin-settings">Open</button><button type="button" class="btn sm primary xr" title="Updates the catalogue copy; your local copy stays in use">Update</button></div>
+                  </div>
+                </article>
+
+                <!-- Weather: from a local folder, being written -->
+                <article class="plug-card mk-card" aria-label="Weather">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-weather mk-logo"><i class="ico ico-sun" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin">Weather</button></b><span class="xs muted">by you</span></div><span class="badge local" title="Unsigned, from the local folder My plugins">local</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">Forecast for a city in a status item, and a tool agents can ask.</p>
+                  <div class="mk-meta"><span class="badge non">Connectors</span><span><span class="mono">0.1.0-dev</span> · My plugins (local folder)</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state" style="display:block" title="Reload copies the built files to a dev copy and starts that, so a rebuild never hits a locked file">Read from <span class="mk-path">D:\code\papote-plugins\weather</span> · runs a dev copy made at Reload, 14:02, in Dev</span>
+                    <div class="mk-acts2"><button type="button" class="btn sm" title="Read the folder again and restart the plugin">Reload</button><button type="button" class="btn sm">Open</button></div>
+                  </div>
+                </article>
+
+                <!-- Focus timer: installed from a zip; the catalogue also offers it, and never replaces it on its own -->
+                <article class="plug-card mk-card" aria-label="Focus timer">
+                  <div class="mk-top" data-go="marketplace-install-file"><span class="plug-ico plug-logo lg-focus mk-logo"><i class="ico ico-clock" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-install-file">Focus timer</button></b><span class="xs muted">by Tom Varga</span></div><span class="badge file" title="Installed from a file, unsigned: no source or publisher vouches for it"><i class="ico ico-file" aria-hidden="true"></i> From a file</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-install-file">Pomodoro sessions in the status bar, with a break reminder and a tool agents can start.</p>
+                  <div class="mk-meta"><span class="badge non">Time and reminders</span><span>v1.2.0 · from <span class="mono">focus-timer-1.2.0.zip</span></span></div>
+                  <span class="mk-also xr" title="The catalogue never replaces a plugin installed from a file on its own, nor lists it in the updates: Install from Papote catalogue… on its page switches"><i class="ico ico-package" aria-hidden="true"></i> Also available from Papote catalogue 1.1.0</span>
+                  <div class="mk-foot">
+                    <span class="mk-state"><span class="badge ok">✓ Installed</span> in Dev</span>
+                    <div class="mk-acts2"><button type="button" class="btn sm">Open</button></div>
+                  </div>
+                </article>
+
+                <!-- Acme Jira: not installed -->
+                <article class="plug-card mk-card xr" aria-label="Jira for Acme">
+                  <div class="mk-top" data-go="marketplace-install-source"><span class="plug-ico plug-logo lg-jira mk-logo"><i class="ico ico-check-square" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-install-source">Jira for Acme</button></b><span class="xs muted">by Acme Platform team</span></div><span class="badge custom" title="Acme internal's badge: the name you gave it when you added the source">Acme</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-install-source">Acme's Jira issues in a tab; links the issue keys in Git commits and branches.</p>
+                  <div class="mk-meta"><span class="badge non">Connectors</span><span>v0.9.4 · Acme internal</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state">Not installed</span>
+                    <div class="mk-acts2 mk-addwrap">
+                      <button type="button" class="btn sm" data-toggle="#menu-jira" aria-haspopup="menu" aria-controls="menu-jira">Add to a workspace… ▾</button>
+                      <div class="popover mk-menu" id="menu-jira" role="menu" aria-label="Add Jira for Acme to" hidden>
+                        <h4>Add Jira for Acme to</h4>
+                        <button type="button" class="pop-item" role="menuitem" data-hide="#menu-jira" data-go="marketplace-install-source"><i class="ico ico-tools" aria-hidden="true"></i> <span class="t">Dev</span></button>
+                        <button type="button" class="pop-item" role="menuitem" data-hide="#menu-jira" data-go="marketplace-install-source"><i class="ico ico-megaphone" aria-hidden="true"></i> <span class="t">Marketing</span></button>
+                        <button type="button" class="pop-item" role="menuitem" data-hide="#menu-jira" data-go="marketplace-install-source"><i class="ico ico-salad" aria-hidden="true"></i> <span class="t">Diet plan</span></button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Wiki: installed in two -->
+                <article class="plug-card mk-card" aria-label="Wiki">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-wiki mk-logo"><i class="ico ico-book" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin">Wiki</button></b><span class="xs muted">by Papote</span></div><span class="badge accent" title="The Papote catalogue's badge: every plugin from that source shows it">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">Linked pages for specs and notes, that agents read before they write.</p>
+                  <div class="mk-meta"><span class="badge non">Writing</span><span>v3.1.0 · Papote catalogue</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state"><span class="badge ok">✓ Installed</span> in Dev, Marketing</span>
+                    <div class="mk-acts2"><button type="button" class="btn sm" data-go="plugin-settings">Open</button></div>
+                  </div>
+                </article>
+
+                <!-- Security: update available -->
+                <article class="plug-card mk-card" aria-label="Security">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-security mk-logo"><i class="ico ico-shield" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin">Security</button></b><span class="xs muted">by Papote</span></div><span class="badge accent" title="The Papote catalogue's badge: every plugin from that source shows it">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">Finds leaked secrets and vulnerable dependencies before you push.</p>
+                  <div class="mk-meta"><span class="badge non">Developer tools</span><span>v1.7.2 · Papote catalogue</span></div>
+                  <span class="mk-also xr" title="Installed from the Papote catalogue, so it updates from there only: another source's copy is never an update"><i class="ico ico-package" aria-hidden="true"></i> Also in Acme internal 1.7.2</span>
+                  <div class="mk-foot">
+                    <span class="mk-state"><span class="badge ok xr-off" hidden>✓ Installed</span><span class="badge accent xr">Update · 1.8.0</span><span class="badge bad xr" title="A security fix">security fix</span> in Dev</span>
+                    <div class="mk-acts2"><button type="button" class="btn sm">Open</button><button type="button" class="btn sm primary xr">Update</button></div>
+                  </div>
+                </article>
+
+                <!-- Acme Standup digest: needs a newer Papote, so Add is off -->
+                <article class="plug-card mk-card xr" aria-label="Standup digest">
+                  <div class="mk-top" data-go="marketplace-install-source"><span class="plug-ico plug-logo lg-acme mk-logo"><i class="ico ico-note" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-install-source">Standup digest</button></b><span class="xs muted">by Acme Platform team</span></div><span class="badge custom" title="Acme internal's badge: the name you gave it when you added the source">Acme</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-install-source">A daily summary of what each team member shipped, posted before stand-up.</p>
+                  <div class="mk-meta"><span class="badge non">Writing</span><span>v2.0.0 · Acme internal</span><span class="badge non" title="This version does not fit this Papote (&gt;=1.5), so it cannot be added">needs Papote &gt;=1.5</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state">Not installed</span>
+                    <div class="mk-acts2"><button type="button" class="btn sm" disabled title="This version does not fit this Papote (&gt;=1.5), so it cannot be added">Add to Dev…</button></div>
+                  </div>
+                </article>
+
+                <!-- Acme release reviewer: agent, not installed -->
+                <article class="plug-card mk-card xr" aria-label="Release reviewer">
+                  <div class="mk-top" data-go="marketplace-install-source"><span class="plug-ico plug-logo lg-acme mk-logo"><i class="ico ico-check-square" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-install-source">Release reviewer</button></b><span class="xs muted">by Acme Platform team</span></div><span class="badge custom" title="Acme internal's badge: the name you gave it when you added the source">Acme</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-install-source">An agent that checks a release branch against Acme's rollout checklist.</p>
+                  <div class="mk-meta"><span class="badge non">Agents</span><span>v1.2.0 · Acme internal</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state">Not installed</span>
+                    <div class="mk-acts2 mk-addwrap">
+                      <button type="button" class="btn sm" data-toggle="#menu-release" aria-haspopup="menu" aria-controls="menu-release">Add to a workspace… ▾</button>
+                      <div class="popover mk-menu" id="menu-release" role="menu" aria-label="Add Release reviewer to" hidden>
+                        <h4>Add Release reviewer to</h4>
+                        <button type="button" class="pop-item" role="menuitem" data-hide="#menu-release" data-go="marketplace-install-source"><i class="ico ico-tools" aria-hidden="true"></i> <span class="t">Dev</span></button>
+                        <button type="button" class="pop-item" role="menuitem" data-hide="#menu-release" data-go="marketplace-install-source"><i class="ico ico-megaphone" aria-hidden="true"></i> <span class="t">Marketing</span></button>
+                        <button type="button" class="pop-item" role="menuitem" aria-disabled="true" title="Needs Git, which Diet plan does not have"><i class="ico ico-salad" aria-hidden="true"></i> <span class="t">Diet plan</span><span class="k">needs Git</span></button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Files -->
+                <article class="plug-card mk-card" aria-label="Files">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-files mk-logo"><i class="ico ico-folder" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin">Files</button></b><span class="xs muted">by Papote</span></div><span class="badge accent" title="The Papote catalogue's badge: every plugin from that source shows it">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">A folder's tree, an editor with previews, and file tools for agents.</p>
+                  <div class="mk-meta"><span class="badge non">Developer tools</span><span title="The copy the installer carried; the Papote catalogue has not been reached yet">v4.0.2 · from Starter plugins</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state"><span class="badge ok">✓ Installed</span> in Dev</span>
+                    <div class="mk-acts2"><button type="button" class="btn sm" data-go="app-shell-panes">Open</button></div>
+                  </div>
+                </article>
+
+                <!-- Activity: built in, part of Papote -->
+                <article class="plug-card mk-card" aria-label="Activity">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-core mk-logo"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true" style="inline-size:1.2rem;block-size:1.2rem;fill:none;stroke:currentColor;stroke-width:1.75"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin">Activity</button></b><span class="xs muted">by Papote</span></div><span class="badge accent" title="Part of Papote">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">What runs now and what ran: runs, agents and jobs, in the right pane.</p>
+                  <div class="mk-meta"><span class="badge non">Developer tools</span><span title="Bundled with Papote: it updates when Papote does">v1.4.0 · updates with Papote</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state"><span class="badge core" title="Bundled with Papote 1.4, in every workspace; it updates with Papote and cannot be removed">Built in</span> every workspace</span>
+                    <div class="mk-acts2"><button type="button" class="btn sm" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)">Open</button></div>
+                  </div>
+                </article>
+
+                <!-- Usage: built in, part of Papote -->
+                <article class="plug-card mk-card" aria-label="Usage">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-core mk-logo"><i class="ico ico-coins" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin">Usage</button></b><span class="xs muted">by Papote</span></div><span class="badge accent" title="Part of Papote">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">Spend per provider and per agent, against the budget you set.</p>
+                  <div class="mk-meta"><span class="badge non">Data and lists</span><span title="Bundled with Papote: it updates when Papote does">v1.4.0 · updates with Papote</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state"><span class="badge core" title="Bundled with Papote 1.4, in every workspace; it updates with Papote and cannot be removed">Built in</span> every workspace</span>
+                    <div class="mk-acts2"><button type="button" class="btn sm" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)">Open</button></div>
+                  </div>
+                </article>
+
+                <!-- Rust -->
+                <article class="plug-card mk-card" aria-label="Rust">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-rust mk-logo"><i class="ico ico-rust" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin">Rust</button></b><span class="xs muted">by Papote</span></div><span class="badge accent" title="The Papote catalogue's badge: every plugin from that source shows it">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">rust-analyzer diagnostics and go-to-definition, in the editor and for agents.</p>
+                  <div class="mk-meta"><span class="badge non">Developer tools</span><span>v0.8.1 · Papote catalogue</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state"><span class="badge ok">✓ Installed</span><span class="badge accent xr">Update · 0.8.2</span><span class="mk-bad xr" title="Its source withdrew the version in use: the update replaces it">0.8.1 withdrawn by its source</span> in Dev</span>
+                    <div class="mk-acts2"><button type="button" class="btn sm">Open</button><button type="button" class="btn sm primary xr" aria-label="Update Rust to 0.8.2">Update</button></div>
+                  </div>
+                </article>
+
+                <!-- TypeScript -->
+                <article class="plug-card mk-card" aria-label="TypeScript">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-ts mk-logo"><i class="ico ico-atom" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin">TypeScript</button></b><span class="xs muted">by Papote</span></div><span class="badge accent" title="The Papote catalogue's badge: every plugin from that source shows it">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">Type errors and definitions for .ts and .js files, in the editor and for agents.</p>
+                  <div class="mk-meta"><span class="badge non">Developer tools</span><span>v0.6.0 · Papote catalogue</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state"><span class="badge ok">✓ Installed</span><span class="mk-bad xr" title="Its source withdrew the version in use and offers nothing newer. It keeps running.">0.6.0 withdrawn by its source</span> in Dev</span>
+                    <div class="mk-acts2"><button type="button" class="btn sm">Open</button></div>
+                  </div>
+                </article>
+
+                <!-- Mockups -->
+                <article class="plug-card mk-card" aria-label="Mockups">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-mockups mk-logo"><i class="ico ico-layout" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin">Mockups</button></b><span class="xs muted">by Papote</span></div><span class="badge accent" title="The Papote catalogue's badge: every plugin from that source shows it">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">Clickable screens in plain HTML, drawn by an agent and checked before you see them.</p>
+                  <div class="mk-meta"><span class="badge non">Developer tools</span><span>v1.4.0 · Papote catalogue</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state"><span class="badge ok">✓ Installed</span> in Dev</span>
+                    <div class="mk-acts2"><button type="button" class="btn sm">Open</button></div>
+                  </div>
+                </article>
+
+                <!-- Calendar -->
+                <article class="plug-card mk-card" aria-label="Calendar">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-calendar mk-logo"><i class="ico ico-calendar" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin">Calendar</button></b><span class="xs muted">by Papote</span></div><span class="badge accent" title="The Papote catalogue's badge: every plugin from that source shows it">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">Events and reminders, with a week view and tools to plan around them.</p>
+                  <div class="mk-meta"><span class="badge non">Time and reminders</span><span>v2.2.0 · Papote catalogue</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state"><span class="badge ok">✓ Installed</span><span class="badge accent xr">Update · 2.3.0</span> in Marketing, Diet plan</span>
+                    <div class="mk-acts2 mk-addwrap">
+                      <button type="button" class="btn sm primary xr" title="This update asks for a permission 2.2.0 did not: it is never part of Update all" aria-label="Review update of Calendar to 2.3.0: it adds a permission" data-show="#cal-review" aria-haspopup="dialog">Review update</button>
+                      <button type="button" class="btn sm" data-toggle="#menu-calendar" aria-haspopup="menu" aria-controls="menu-calendar">Add to… ▾</button>
+                      <div class="popover mk-menu" id="menu-calendar" role="menu" aria-label="Add Calendar to" hidden>
+                        <h4>Add Calendar to</h4>
+                        <button type="button" class="pop-item" role="menuitem" data-hide="#menu-calendar"><i class="ico ico-tools" aria-hidden="true"></i> <span class="t">Dev</span></button>
+                        <button type="button" class="pop-item" role="menuitem" aria-disabled="true"><i class="ico ico-megaphone" aria-hidden="true"></i> <span class="t">Marketing</span><span class="k">✓ in it</span></button>
+                        <button type="button" class="pop-item" role="menuitem" aria-disabled="true"><i class="ico ico-salad" aria-hidden="true"></i> <span class="t">Diet plan</span><span class="k">✓ in it</span></button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- Chef agent: community, beta, installed from the unreachable registry -->
+                <article class="plug-card mk-card" aria-label="Chef agent">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-chef mk-logo"><i class="ico ico-pan" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin">Chef agent</button></b><span class="xs muted">by Léa Moreau</span></div><span class="mk-nobadge" title="Open Plugin Registry grants no badge: its name is shown instead">Open Plugin Registry</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">Invents recipes from what is in your Tables, on any provider.</p>
+                  <div class="mk-meta"><span class="badge non">Agents</span><span>v0.5.0-beta.3 <span class="badge prop">beta</span> · Open Plugin Registry</span></div>
+                  <div class="mk-foot">
+                    <span class="mk-state"><span class="badge ok">✓ Installed</span> in Diet plan<span class="xr"> · <span class="mk-bad ps-unr">source unreachable</span><span class="mk-bad ps-exp" hidden>source expired</span><span class="mk-bad ps-unt" hidden>source refused</span></span></span>
+                    <div class="mk-acts2"><button type="button" class="btn sm">Open</button></div>
+                  </div>
+                </article>
+              </div>
+
+              <div class="mk-more xr"><button type="button" class="btn">Show 130 more</button></div>
+              <div class="mk-more xr-off" hidden><button type="button" class="btn">Show 128 more</button></div>
+            </section>
+
+            <!-- Search state: "git" typed in the field -->
+            <section class="stack" style="gap:var(--space-3)" id="q-git" aria-labelledby="q-git-h" hidden>
+              <div class="mk-count"><b id="q-git-h">3 plugins match “git”</b><span class="xs muted">in name, description, category or publisher · from 2 sources</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#mk-browse" data-hide="#q-git, #q-empty">✕ Clear search</button></div>
+              <div class="plug-grid">
+                <article class="plug-card mk-card" aria-label="Git">
+                  <div class="mk-top" data-go="marketplace-plugin"><span class="plug-ico plug-logo lg-git mk-logo"><i class="ico ico-branch" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-plugin"><mark>Git</mark></button></b><span class="xs muted">by Papote</span></div><span class="badge accent">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-plugin">Branches, diffs and commits, with a status item and agent tools.</p>
+                  <div class="mk-meta"><span class="badge non">Developer tools</span><span>v2.4.1 · Papote catalogue</span></div>
+                  <div class="mk-foot"><span class="mk-state"><span class="badge accent">Update · 2.5.0</span> in Dev</span><div class="mk-acts2"><button type="button" class="btn sm" data-go="plugin-settings">Open</button><button type="button" class="btn sm primary">Update</button></div></div>
+                </article>
+                <article class="plug-card mk-card" aria-label="GitHub">
+                  <div class="mk-top" data-go="marketplace-install-source"><span class="plug-ico plug-logo lg-github mk-logo"><i class="ico ico-github" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-install-source"><mark>Git</mark>Hub</button></b><span class="xs muted">by Papote</span></div><span class="badge accent">Papote</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-install-source">Pull requests, issues and Actions runs, with a status item and agent tools.</p>
+                  <div class="mk-meta"><span class="badge non">Connectors</span><span>v1.3.0 · Papote catalogue</span></div>
+                  <div class="mk-foot"><span class="mk-state"><span class="badge ok">suggested for Dev</span></span><div class="mk-acts2"><button type="button" class="btn sm primary">Add to a workspace… ▾</button></div></div>
+                </article>
+                <article class="plug-card mk-card" aria-label="Jira for Acme">
+                  <div class="mk-top" data-go="marketplace-install-source"><span class="plug-ico plug-logo lg-jira mk-logo"><i class="ico ico-check-square" aria-hidden="true"></i></span><div class="mk-id"><b><button type="button" class="mk-open" data-go="marketplace-install-source">Jira for Acme</button></b><span class="xs muted">by Acme Platform team</span></div><span class="badge custom">Acme</span></div>
+                  <p class="muted mk-desc" data-go="marketplace-install-source">Links the issue keys in <mark>Git</mark> commits and branches to Acme's Jira.</p>
+                  <div class="mk-meta"><span class="badge non">Connectors</span><span>v0.9.4 · Acme internal</span></div>
+                  <div class="mk-foot"><span class="mk-state">Not installed</span><div class="mk-acts2"><button type="button" class="btn sm">Add to a workspace… ▾</button></div></div>
+                </article>
+              </div>
+              <p class="xs muted">Open Plugin Registry was not searched: <span class="ps-unr">it is unreachable</span><span class="ps-exp" hidden>its signatures expired</span><span class="ps-unt" hidden>it was refused</span>.</p>
+            </section>
+
+            <!-- Empty result: "kanban board" -->
+            <section class="mk-empty" id="q-empty" aria-labelledby="q-empty-h" hidden>
+              <span class="big-ico"><i class="ico ico-search" aria-hidden="true"></i></span>
+              <h2 id="q-empty-h" style="font-size:var(--fs-md)">No plugin matches “kanban board”</h2>
+              <p class="small muted">Searched My plugins, Acme internal and the Papote catalogue. Open Plugin Registry <span class="ps-unr">is unreachable</span><span class="ps-exp" hidden>has expired signatures</span><span class="ps-unt" hidden>was refused</span> and October export is turned off: change which sources are searched in <button type="button" class="tool-link" data-show="#adv-body" aria-controls="adv-body">Advanced › Sources</button>.</p>
+              <div class="row wrap" style="justify-content:center">
+                <button type="button" class="btn ghost" data-show="#mk-browse" data-hide="#q-git, #q-empty">✕ Clear search</button>
+                <button type="button" class="btn">✦ Ask for something no plugin does</button>
+              </div>
+            </section>
+
+            <!-- Advanced: sources, update policy, checks -->
+            <section class="adv" id="advanced" aria-labelledby="adv-h">
+              <button type="button" class="mk-adv-sum" data-toggle="#adv-body" aria-controls="adv-body"><h2 id="adv-h">Advanced</h2><span class="adv-hint xr">· sources (5 saved, 1 <span class="ps-unr">unreachable</span><span class="ps-exp" hidden>expired</span><span class="ps-unt" hidden>refused</span>), update policy (Ask), checks at start and daily</span><span class="adv-hint xr-off" hidden>· sources (2 saved, on this computer only)</span></button>
+              <div class="adv-body" id="adv-body" hidden>
+                <section class="adv-sec" id="sources" aria-labelledby="src-h">
+                  <div class="mk-headrow">
+                    <div>
+                      <h3 id="src-h">Sources</h3>
+                      <p class="xs muted">Looked up in this order: when two sources offer the same plugin, the higher one wins; a plugin you installed updates from its own source only. A plugin's origin badge comes from its source, never from the plugin itself: the Papote catalogue grants <span class="badge accent">Papote</span>, another source the badge you gave it, or its name when it has none; Edit… changes both, except where the badge follows the root.</p>
+                    </div>
+                    <button type="button" class="btn primary sm xr" data-show="#src-add" data-hide="#src-add-local" aria-controls="src-add">+ Add a source</button>
+                    <!-- Flag off: only sources on this computer can be added (local folder, offline export): it opens the local folder form, which links to the export one -->
+                    <button type="button" class="btn primary sm xr-off" data-show="#src-add-local" data-hide="#src-add-export" aria-controls="src-add-local" hidden>+ Add a source</button>
+                  </div>
+
+                  <ol class="mk-list" aria-label="Sources, in priority order">
+                    <li class="mk-src">
+                      <span class="mk-rank" aria-label="Priority 1">1</span>
+                      <div class="mk-main">
+                        <div class="mk-name"><b>Local folder</b><span class="badge kind">local folder</span><span class="badge non">added by the command line</span></div>
+                        <span class="mono mk-addr">D:\code\recipe-import</span>
+                        <dl class="mk-facts">
+                          <div><dt>Trust</dt><dd>unsigned · grants <span class="badge local">local</span></dd></div>
+                          <div><dt>State</dt><dd><span class="dot-run" aria-hidden="true"></span> last read at start · 1 plugin</dd></div>
+                        </dl>
+                        <span class="mk-lock"><i class="ico ico-lock" aria-hidden="true"></i> Not saved: <span class="mono">--plugins-dir</span> adds it for this run only. It is first, cannot be moved or removed, and goes when Papote restarts without it.</span>
+                      </div>
+                      <div class="mk-acts">
+                        <button type="button" class="btn sm" aria-label="Reload Local folder">Reload</button>
+                      </div>
+                    </li>
+
+                    <li class="mk-src">
+                      <span class="mk-rank" aria-label="Priority 2">2</span>
+                      <div class="mk-main">
+                        <div class="mk-name"><b>My plugins</b><span class="badge kind">local folder</span></div>
+                        <span class="mono mk-addr">D:\code\papote-plugins</span>
+                        <dl class="mk-facts">
+                          <div><dt>Trust</dt><dd>no key · unsigned · grants <span class="badge local">local</span></dd></div>
+                          <div><dt>State</dt><dd><span class="dot-run" aria-hidden="true"></span> last read 2 min ago · 2 plugins</dd></div>
+                        </dl>
+                        <span class="xs muted">A plugin you're writing: its copy here wins over the same plugin from any source below (Git 0.3.0-dev now).</span>
+                      </div>
+                      <div class="mk-acts">
+                        <button type="button" class="btn sm" aria-label="Reload My plugins" title="Read the folder again and restart its plugins">Reload</button>
+                        <button type="button" class="btn ghost sm" data-show="#se-mine" aria-haspopup="dialog" aria-controls="se-mine" aria-label="Edit My plugins">Edit…</button>
+                        <button type="button" class="toggle" aria-pressed="true" aria-label="My plugins: on. Turn off"></button>
+                        <button type="button" class="btn ghost sm">Remove</button>
+                      </div>
+                    </li>
+
+                    <li class="mk-src xr">
+                      <span class="mk-rank" aria-label="Priority 3">3</span>
+                      <div class="mk-main">
+                        <div class="mk-name"><b>Papote catalogue</b><span class="badge kind">Papote's own</span><span class="badge accent">default</span></div>
+                        <span class="mk-addr pc-ok"><span class="mono">https://releases.papote.dev</span> · set by this build, with its root</span>
+                        <span class="mk-addr pc-dev" hidden>no address: this is a dev build</span>
+                        <dl class="mk-facts">
+                          <div class="pc-ok"><dt>Root</dt><dd><i class="ico ico-key" aria-hidden="true"></i><span class="mk-fp" title="Built into Papote">4f9a 33c1 d7e0 … c21e</span> grants <span class="badge accent">Papote</span></dd></div>
+                          <div class="pc-dev" hidden><dt>Root</dt><dd><i class="ico ico-key" aria-hidden="true"></i>none in this build</dd></div>
+                          <div><dt>Channel</dt><dd><select class="field" aria-label="Channel of Papote catalogue" style="inline-size:fit-content"><option selected>stable</option><option>beta</option></select></dd></div>
+                          <div class="pc-ok"><dt>State</dt><dd><span class="dot-run" aria-hidden="true"></span> last checked 4 min ago · 133 plugins</dd></div>
+                          <div class="pc-dev" hidden><dt>State</dt><dd><span class="dot-stop" aria-hidden="true"></span> not configured: This build has no catalogue address.</dd></div>
+                        </dl>
+                        <span class="xs muted pc-dev" hidden>Nothing is fetched or listed from it, and it is not a problem: Papote works as before. A debug build can point it at a test repository with <span class="mono">--catalogue-url</span> and <span class="mono">--catalogue-root</span>.</span>
+                      </div>
+                      <div class="mk-acts">
+                        <button type="button" class="icon-btn" disabled aria-label="Move Papote catalogue up (local folders always come first)" title="Local folders always come first">↑</button>
+                        <button type="button" class="icon-btn" aria-label="Move Papote catalogue down">↓</button>
+                        <button type="button" class="toggle" aria-pressed="true" aria-label="Papote catalogue: on. Turn off"></button>
+                        <button type="button" class="btn ghost sm" disabled title="Papote's own source cannot be removed, only turned off">Remove</button>
+                      </div>
+                    </li>
+
+                    <li class="mk-src xr">
+                      <span class="mk-rank" aria-label="Priority 4">4</span>
+                      <div class="mk-main">
+                        <div class="mk-name"><b class="acme-was">Acme internal</b><b class="acme-now" hidden>Acme plugins</b><span class="badge kind">company copy</span></div>
+                        <span class="mono mk-addr">https://plugins.acme.internal/papote</span>
+                        <dl class="mk-facts">
+                          <div><dt>Root</dt><dd><i class="ico ico-key" aria-hidden="true"></i><span class="mk-fp" title="Fingerprint of the root you confirmed on 3 Sep">7c1e 0a42 9f13 … a90d</span> grants <span class="badge custom acme-was">Acme</span><span class="badge custom acme-now" hidden>Acme Corp</span></dd></div>
+                          <div><dt>Channel</dt><dd><select class="field" aria-label="Channel of Acme internal" style="inline-size:fit-content"><option selected>stable</option><option>beta</option></select></dd></div>
+                          <div><dt>State</dt><dd><span class="dot-run" aria-hidden="true"></span> last checked 4 min ago · 11 plugins</dd></div>
+                        </dl>
+                        <span class="xs muted">Below the Papote catalogue: where both offer a plugin (GitHub, Security), the catalogue's wins and the card says “Also in Acme internal”.</span>
+                      </div>
+                      <div class="mk-acts">
+                        <button type="button" class="icon-btn" aria-label="Move Acme internal up">↑</button>
+                        <button type="button" class="icon-btn" aria-label="Move Acme internal down">↓</button>
+                        <button type="button" class="btn ghost sm" data-show="#se-acme" aria-haspopup="dialog" aria-controls="se-acme" aria-label="Edit Acme internal">Edit…</button>
+                        <button type="button" class="toggle" aria-pressed="true" aria-label="Acme internal: on. Turn off"></button>
+                        <button type="button" class="btn ghost sm">Remove</button>
+                      </div>
+                    </li>
+
+                    <li class="mk-src xr">
+                      <span class="mk-rank" aria-label="Priority 5">5</span>
+                      <div class="mk-main">
+                        <div class="mk-name"><b>Open Plugin Registry</b><span class="badge kind">community registry</span></div>
+                        <span class="mono mk-addr">https://registry.papote-community.org</span>
+                        <dl class="mk-facts">
+                          <div><dt>Root</dt><dd><i class="ico ico-key" aria-hidden="true"></i><span class="mk-fp">b03d 81aa 0c6e … 5e17</span> <span class="xs muted">no badge: its plugins show its name</span></dd></div>
+                          <div><dt>Channel</dt><dd><select class="field" aria-label="Channel of Open Plugin Registry" style="inline-size:fit-content"><option>stable</option><option selected>beta</option></select></dd></div>
+                          <div class="ps-unr"><dt>State</dt><dd class="mk-bad"><span class="dot-fail" aria-hidden="true"></span> unreachable since 09:12 today · last checked 3 min ago</dd></div>
+                          <div class="ps-exp" hidden><dt>State</dt><dd class="mk-bad"><span class="dot-fail" aria-hidden="true"></span> expired since 18 Nov: its publisher has not renewed its signatures · last checked 3 min ago</dd></div>
+                          <div class="ps-unt" hidden><dt>State</dt><dd class="mk-bad"><span class="dot-fail" aria-hidden="true"></span> refused: the timestamp's signature does not verify against the root you confirmed · last checked 3 min ago</dd></div>
+                        </dl>
+                        <span class="xs muted">While it has a problem, it lists nothing new while this lasts: only Chef agent, already installed from it, which keeps running.</span>
+                      </div>
+                      <div class="mk-acts">
+                        <button type="button" class="icon-btn" aria-label="Move Open Plugin Registry up">↑</button>
+                        <button type="button" class="icon-btn" aria-label="Move Open Plugin Registry down">↓</button>
+                        <button type="button" class="btn ghost sm" data-show="#se-opr" aria-haspopup="dialog" aria-controls="se-opr" aria-label="Edit Open Plugin Registry">Edit…</button>
+                        <button type="button" class="toggle" aria-pressed="true" aria-label="Open Plugin Registry: on. Turn off"></button>
+                        <button type="button" class="btn ghost sm">Remove</button>
+                      </div>
+                    </li>
+
+                    <li class="mk-src mk-off xr">
+                      <span class="mk-rank" aria-label="Priority 6">6</span>
+                      <div class="mk-main">
+                        <div class="mk-name"><b>October export</b><span class="badge kind">offline export</span><span class="badge off">off</span></div>
+                        <span class="mono mk-addr">D:\papote\export-2026-10\</span>
+                        <dl class="mk-facts">
+                          <div><dt>Root</dt><dd><i class="ico ico-key" aria-hidden="true"></i><span class="mk-fp">4f9a 33c1 d7e0 … c21e</span> grants <span class="badge accent">Papote</span> <span class="xs muted">· an export of the Papote catalogue</span></dd></div>
+                          <div><dt>Channel</dt><dd><select class="field" aria-label="Channel of October export" style="inline-size:fit-content"><option selected>stable</option><option>beta</option></select></dd></div>
+                          <div><dt>State</dt><dd><span class="dot-stop" aria-hidden="true"></span> off · made on 14 Oct · 128 plugins when last read</dd></div>
+                        </dl>
+                        <span class="xs muted">A folder: its signatures do not lapse after a week, so it shows the date it was made instead.</span>
+                      </div>
+                      <div class="mk-acts">
+                        <button type="button" class="icon-btn" aria-label="Move October export up">↑</button>
+                        <button type="button" class="icon-btn" disabled aria-label="Move October export down (Starter plugins always come last)" title="Starter plugins always come last">↓</button>
+                        <button type="button" class="btn ghost sm" data-show="#se-oct" aria-haspopup="dialog" aria-controls="se-oct" aria-label="Edit October export">Edit…</button>
+                        <button type="button" class="toggle" aria-pressed="false" aria-label="October export: off. Turn on"></button>
+                        <button type="button" class="btn ghost sm">Remove</button>
+                      </div>
+                    </li>
+
+                    <!-- Flag off: an offline export is a folder on this computer, so it stays usable, and on here -->
+                    <li class="mk-src xr-off" hidden>
+                      <span class="mk-rank" aria-label="Priority 3">3</span>
+                      <div class="mk-main">
+                        <div class="mk-name"><b>October export</b><span class="badge kind">offline export</span></div>
+                        <span class="mono mk-addr">D:\papote\export-2026-10\</span>
+                        <dl class="mk-facts">
+                          <div><dt>Root</dt><dd><i class="ico ico-key" aria-hidden="true"></i><span class="mk-fp">4f9a 33c1 d7e0 … c21e</span> grants <span class="badge accent">Papote</span> <span class="xs muted">· an export of the Papote catalogue</span></dd></div>
+                          <div><dt>State</dt><dd><span class="dot-run" aria-hidden="true"></span> made on 14 Oct · 128 plugins when last read</dd></div>
+                        </dl>
+                        <span class="xs muted">Read from the folder: it needs no network, so it stays usable while Remote marketplace is off.</span>
+                      </div>
+                      <div class="mk-acts">
+                        <button type="button" class="icon-btn" disabled aria-label="Move October export up (local folders always come first)" title="Local folders always come first">↑</button>
+                        <button type="button" class="icon-btn" disabled aria-label="Move October export down (Starter plugins always come last)" title="Starter plugins always come last">↓</button>
+                        <button type="button" class="btn ghost sm" data-show="#se-oct" aria-haspopup="dialog" aria-controls="se-oct" aria-label="Edit October export">Edit…</button>
+                        <button type="button" class="toggle" aria-pressed="true" aria-label="October export: on. Turn off"></button>
+                        <button type="button" class="btn ghost sm">Remove</button>
+                      </div>
+                    </li>
+
+                    <li class="mk-src">
+                      <span class="mk-rank"><span class="xr" aria-label="Priority 7">7</span><span class="xr-off" aria-label="Priority 4" hidden>4</span></span>
+                      <div class="mk-main">
+                        <div class="mk-name"><b>Starter plugins</b><span class="badge kind">built-in export</span><span class="badge non">not built yet</span></div>
+                        <span class="mk-addr">shipped with Papote 1.4 · Files, Git, Wiki</span>
+                        <dl class="mk-facts">
+                          <div><dt>Root</dt><dd><i class="ico ico-key" aria-hidden="true"></i><span class="mk-fp">4f9a 33c1 d7e0 … c21e</span> grants <span class="badge accent">Papote</span></dd></div>
+                          <div><dt>State</dt><dd><span class="dot-run" aria-hidden="true"></span> made on 20 Nov · read from the installer</dd></div>
+                        </dl>
+                        <span class="mk-lock"><i class="ico ico-lock" aria-hidden="true"></i> Not saved: part of this Papote, always last, cannot be moved or removed. Newer versions come from the Papote catalogue.</span>
+                      </div>
+                      <div class="mk-acts">
+                        <button type="button" class="toggle" aria-pressed="true" aria-label="Starter plugins: on. Turn off"></button>
+                      </div>
+                    </li>
+                  </ol>
+                  <p class="xp-off xr-off" hidden><i class="ico ico-flask" aria-hidden="true"></i><span>Remote sources are an experimental feature. Turn them on in <button type="button" class="tool-link" data-go="settings-experimental">Experimental</button>.</span></p>
+
+                  <form class="mk-form" id="src-add" aria-labelledby="add-h" hidden>
+                    <h3 id="add-h">Add a source</h3>
+                    <div class="mk-grid">
+                      <label for="add-kind">Kind</label>
+                      <select class="field" id="add-kind"><option selected>Company copy</option><option>Community registry</option><option>Offline export (a folder)</option><option>Local folder (a plugin you're writing)</option></select>
+                      <span></span>
+                      <span class="xs muted">A copy of another source (a mirror, an offline copy on a share) is a company copy given the original's root, and its badge follows that root: a copy of the Papote catalogue's root grants <span class="badge accent">Papote</span>. Local folder changes the form: <button type="button" class="tool-link" data-show="#src-add-local" data-hide="#src-add, #src-confirm" aria-controls="src-add-local">see it</button></span>
+                      <label for="add-addr">Address or folder</label>
+                      <input class="field mono" id="add-addr" type="text" value="https://plugins.globex.example/papote" placeholder="https://plugins.example.com/papote" aria-label="Address or folder">
+                      <span></span>
+                      <span class="xs muted">An https address; plain http is refused. Its root is read when you leave the field. (Offline export: a path field with <b>Browse…</b>, read once the folder is chosen.)</span>
+                      <span id="add-root-l">Root to trust</span>
+                      <div class="mk-rootpick" role="radiogroup" aria-labelledby="add-root-l">
+                        <label><input type="radio" name="add-root" checked> Fetch it from the address <span class="xs muted mono">metadata/1.root.json</span></label>
+                        <label><input type="radio" name="add-root"> A <span class="mono">root.json</span> file the publisher gave me <button type="button" class="btn sm" title="Opens the system file picker"><i class="ico ico-file" aria-hidden="true"></i> Choose…</button> <span class="xs muted">read once chosen</span></label>
+                      </div>
+                      <span>Fingerprint</span>
+                      <div class="mk-fpbox" role="status">
+                        <span class="mk-fp">9d42 e1b7 0c55 31fa 6e08 … e0b8</span>
+                        <span class="muted">Fetched now from the address · root version 3, expires 1 Jun 2027. Check it against the fingerprint its publisher gives you: nothing is trusted until you add the source.</span>
+                      </div>
+                      <label for="add-name">Name</label>
+                      <input class="field" id="add-name" type="text" value="Globex plugins">
+                      <label for="add-badge">Origin badge</label>
+                      <div class="mk-inline"><input class="field" id="add-badge" type="text" value="Globex" aria-describedby="add-badge-h"><span class="xs muted">shown as <span class="badge custom">Globex</span></span></div>
+                      <span></span>
+                      <span class="xs muted" id="add-badge-h">Leave empty for none: its plugins then show the source's name as plain text. Papote, Local, From a file and Built in are taken.</span>
+                      <label for="add-chan">Channel</label>
+                      <select class="field" id="add-chan" style="inline-size:fit-content"><option selected>stable</option><option>beta</option></select>
+                    </div>
+                    <div class="mk-confirm" id="src-confirm" role="alertdialog" aria-labelledby="src-confirm-h" hidden>
+                      <span><b id="src-confirm-h">Every plugin from this source will show <span class="badge custom">Globex</span>.</b> Continue only if you trust whoever runs it. Root <span class="mk-fp">9d42 e1b7 … e0b8</span>; added permissions still ask at install.</span>
+                      <div class="row"><button type="button" class="btn sm" data-hide="#src-confirm">Not now</button><button type="button" class="btn sm primary" data-hide="#src-add, #src-confirm">Trust and add</button></div>
+                    </div>
+                    <div class="row">
+                      <span class="spacer"></span>
+                      <button type="button" class="btn ghost sm" data-hide="#src-add, #src-confirm">Cancel</button>
+                      <button type="button" class="btn primary sm" data-show="#src-confirm">Add source</button>
+                    </div>
+                  </form>
+
+                  <!-- Variant: Kind set to Local folder -->
+                  <form class="mk-form" id="src-add-local" aria-labelledby="add-local-h" hidden>
+                    <h3 id="add-local-h">Add a source</h3>
+                    <div class="mk-grid">
+                      <label class="xr" for="addl-kind">Kind</label>
+                      <select class="field xr" id="addl-kind"><option>Company copy</option><option>Community registry</option><option>Offline export (a folder)</option><option selected>Local folder (a plugin you're writing)</option></select>
+                      <label class="xr-off" for="addl-kind-off" hidden>Kind</label>
+                      <select class="field xr-off" id="addl-kind-off" style="inline-size:fit-content" hidden><option selected>Local folder (a plugin you're writing)</option><option>Offline export (a folder)</option></select>
+                      <label for="addl-addr">Address or folder</label>
+                      <div class="mk-inline"><input class="field mono" id="addl-addr" type="text" value="D:\code\papote-plugins" aria-label="Folder"><button type="button" class="btn sm"><i class="ico ico-folder" aria-hidden="true"></i> Browse…</button></div>
+                      <span></span>
+                      <span class="xs muted">A folder holding one plugin or several.</span>
+                      <label for="addl-name">Name</label>
+                      <input class="field" id="addl-name" type="text" value="My plugins">
+                      <span>Trust</span>
+                      <span class="xs">Unsigned: its plugins show the <span class="badge local">local</span> badge. Each plugin still asks for its permissions when added.</span>
+                    </div>
+                    <p class="xs muted">A local folder goes above every other source, so your copy of a plugin is used instead of the published one. Papote reads it again when you press Reload.</p>
+                    <div class="row">
+                      <button type="button" class="tool-link xr" data-show="#src-add" data-hide="#src-add-local">‹ Other kinds</button>
+                      <button type="button" class="tool-link xr-off" data-show="#src-add-export" data-hide="#src-add-local" aria-controls="src-add-export" hidden>Offline export instead ›</button>
+                      <span class="spacer"></span>
+                      <button type="button" class="btn ghost sm" data-hide="#src-add-local">Cancel</button>
+                      <button type="button" class="btn primary sm" data-hide="#src-add-local">Add folder</button>
+                    </div>
+                  </form>
+
+                  <!-- Flag off: Kind set to Offline export (a folder on this computer) -->
+                  <form class="mk-form" id="src-add-export" aria-labelledby="add-export-h" hidden>
+                    <h3 id="add-export-h">Add a source</h3>
+                    <div class="mk-grid">
+                      <label for="adde-kind">Kind</label>
+                      <select class="field" id="adde-kind" style="inline-size:fit-content"><option>Local folder (a plugin you're writing)</option><option selected>Offline export (a folder)</option></select>
+                      <label for="adde-addr">Folder</label>
+                      <div class="mk-inline"><input class="field mono" id="adde-addr" type="text" value="D:\papote\export-2026-10\" aria-label="Folder"><button type="button" class="btn sm"><i class="ico ico-folder" aria-hidden="true"></i> Browse…</button></div>
+                      <span></span>
+                      <span class="xs muted">A copy of a repository, made on another machine. Its root is read once the folder is chosen.</span>
+                      <span>Fingerprint</span>
+                      <div class="mk-fpbox" role="status">
+                        <span class="mk-fp">4f9a 33c1 d7e0 … c21e</span>
+                        <span class="muted">Read from the folder · the Papote catalogue's root, so it grants <span class="badge accent">Papote</span>. Nothing is trusted until you add the source.</span>
+                      </div>
+                      <label for="adde-name">Name</label>
+                      <input class="field" id="adde-name" type="text" value="October export">
+                    </div>
+                    <div class="row">
+                      <button type="button" class="tool-link" data-show="#src-add-local" data-hide="#src-add-export" aria-controls="src-add-local">‹ Local folder instead</button>
+                      <span class="spacer"></span>
+                      <button type="button" class="btn ghost sm" data-hide="#src-add-export">Cancel</button>
+                      <button type="button" class="btn primary sm" data-hide="#src-add-export">Add source</button>
+                    </div>
+                  </form>
+
+                  <div class="mk-note"><i class="ico ico-lock" aria-hidden="true"></i><span>Not sources: <b>Built in</b> (Activity, Usage, part of Papote, updated with it) and <b>From a file</b> (installed from a folder or zip, updated by installing a newer file) are where a plugin came from, filters of the list above, with nothing to move or remove here.</span></div>
+                  <div class="mk-note"><i class="ico ico-globe" aria-hidden="true"></i><span>Papote works offline: when every source is unreachable, installed plugins keep running; only new installs and updates wait.</span></div>
+                </section>
+
+                <section class="adv-sec xr" aria-labelledby="pol-h">
+                  <h3 id="pol-h">Plugin updates</h3>
+                  <p class="xs muted">One policy for every plugin of this Papote, each updated from the source it was installed from. Plugins from a file or a local folder are not updated by it.</p>
+                  <div class="mk-radio" role="radiogroup" aria-labelledby="pol-h">
+                    <label><input type="radio" name="pol" checked><span><b>Ask</b> <span class="badge non">default</span><br><span class="xs muted">Nothing is installed on its own. One notification lists what is new; you choose.</span></span></label>
+                    <label><input type="radio" name="pol"><span><b>Patch and security only</b><br><span class="xs muted">Papote installs a patch (1.7.2 → 1.7.3) or a security fix on its own, with a bell entry and Undo for each; the rest waits for you.</span></span></label>
+                    <label><input type="radio" name="pol"><span><b>All compatible</b><br><span class="xs muted">Papote installs every update that fits this Papote and the plugins around it, with a bell entry and Undo for each.</span></span></label>
+                    <label><input type="radio" name="pol"><span><b>Never</b><br><span class="xs muted">No notification and nothing installed; the Update buttons and the strip above the plugins still show what is available.</span></span></label>
+                  </div>
+                  <p class="xs muted">Whatever the policy: an update that adds a permission is never applied on its own (<b>Review update</b> on its card), and none is applied while an agent turn runs in a workspace that has the plugin; it is tried again when the turns end. Each update applied on its own leaves a bell entry, “Files updated to 1.2.1 (patch)”, with Undo.</p>
+                </section>
+
+                <section class="adv-sec xr" aria-labelledby="chk-h">
+                  <h3 id="chk-h">Check for updates</h3>
+                  <div>
+                    <div class="setrow">
+                      <div class="nmain"><b>When Papote starts</b></div>
+                      <button type="button" class="toggle" aria-pressed="true" aria-label="Check when Papote starts: on"></button>
+                    </div>
+                    <div class="setrow">
+                      <div class="nmain"><b>Every day</b><span class="nmeta">Once a day while Papote runs.</span></div>
+                      <button type="button" class="toggle" aria-pressed="true" aria-label="Check every day: on"></button>
+                    </div>
+                    <div class="setrow">
+                      <div class="nmain"><b>On demand</b><span class="nmeta">Reads every source that is on again. Listing the plugin updates comes later: then it will also say “Last checked 4 min ago · 2 updates”, listed above the plugins.</span></div>
+                      <button type="button" class="btn sm">Check now</button>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+          <li><button type="button" class="crow" data-go="plugin-links"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Document the plugin slots</span><span class="crow-when">20 min</span></span><span class="crow-meta">wiki.writer · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+        </ul>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+    </aside>
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body"><div class="ritem"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>dev</b><span class="nmeta">Runner · :5173</span></div><span class="dot-run"></span></div></div></div>
+    </aside>
+    <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+      <div class="dock-head"><h2>Usage</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body"><div class="ucard"><div class="row"><span class="big">$4.18</span><span class="muted small">of $10</span></div><div class="ubar"><i style="inline-size:42%"></i></div></div></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-label="Activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-label="Usage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:42%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$4.18 of $10</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:42%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>Settings</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+
+  <!-- Update all: one confirmation, the updates that add no permission, then the one left for review -->
+  <div class="scrim" id="all-confirm" hidden>
+    <div class="dialog stack" role="dialog" aria-labelledby="all-h" data-dialog="update-all">
+      <div class="row"><h2 id="all-h">Update 3 plugins?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Cancel" data-hide="#all-confirm">✕</button></div>
+      <p class="small">Each from the source it was installed from, one after another. Each version replaced is kept: Undo puts them back.</p>
+      <ul class="mk-ic-perms" data-part="taken">
+        <li>Git 2.4.1 → 2.5.0</li>
+        <li>Security 1.7.2 → 1.8.0, a security fix</li>
+        <li>Rust 0.8.1 → 0.8.2, 0.8.1 withdrawn by its source</li>
+      </ul>
+      <p class="small">Left out:</p>
+      <ul class="mk-ic-perms muted" data-part="left"><li>Calendar 2.3.0 adds a permission: review it on its card.</li></ul>
+      <div class="row wrap">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-hide="#all-confirm">Cancel</button>
+        <button type="button" class="btn primary" data-hide="#all-confirm" data-action="confirm-update-all">Update 3</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Review update on Calendar: the update's confirmation, with its permission change -->
+  <div class="scrim" id="cal-review" hidden>
+    <div class="dialog stack" role="dialog" aria-labelledby="calr-h">
+      <div class="row"><h2 id="calr-h">Update Calendar to 2.3.0?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Cancel" data-hide="#cal-review">✕</button></div>
+      <ul class="mk-ic-perms">
+        <li><span class="badge prop">new permission</span> It asks for what 2.2.0 did not: network to <span class="mono">calendar.google.com</span>. Where it is added, this is asked before it runs with it.</li>
+      </ul>
+      <div class="row wrap">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-hide="#cal-review">Cancel</button>
+        <button type="button" class="btn primary" data-hide="#cal-review">Update</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add to <ws>… on a plugin not yet installed: one confirmation, the install view's permissions, two actions -->
+  <div class="scrim" id="gh-confirm" hidden>
+    <div class="dialog stack" role="dialog" aria-labelledby="ghc-h">
+      <div class="row"><h2 id="ghc-h">Install GitHub 1.3.0?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Cancel" data-hide="#gh-confirm">✕</button></div>
+      <span class="mk-signed"><i class="ico ico-shield" aria-hidden="true"></i> Signed by Papote catalogue's key (<span class="mk-fp">4f9a…c21e</span>) · <span class="badge accent">Papote</span></span>
+      <span class="small">Read from the downloaded package, not the card. It asks for:</span>
+      <ul class="mk-ic-perms">
+        <li>Network: <span class="mono">api.github.com</span>, <span class="mono">github.com</span> only</li>
+        <li>The secret <span class="mono">github-token</span>, kept by Secrets</li>
+        <li>Running <span class="mono">gh</span>, if present</li>
+      </ul>
+      <p class="xs muted">Needs Secrets 1.2.0, from the Papote catalogue too, installed with it. Installing alone adds it to no workspace.</p>
+      <div class="row wrap">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-hide="#gh-confirm">Cancel</button>
+        <button type="button" class="btn" data-hide="#gh-confirm">Install</button>
+        <button type="button" class="btn primary" data-hide="#gh-confirm">Install and add to Dev</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit… on a saved source: its name and its badge (plugin.sourceUpdate). Not on the Papote catalogue, nor on Starter plugins or a command-line folder. -->
+  <div class="scrim" id="se-acme" hidden>
+    <div class="dialog stack mk-edit" role="dialog" aria-labelledby="se-acme-h">
+      <div class="row"><h2 id="se-acme-h">Edit Acme internal</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#se-acme, #se-acme-confirm">✕</button></div>
+      <div class="mk-grid">
+        <label for="se-acme-name">Name</label>
+        <input class="field se-ok" id="se-acme-name" type="text" value="Acme plugins" maxlength="60">
+        <input class="field se-bad" type="text" value="Papote Catalogue" aria-label="Name" aria-invalid="true" aria-describedby="se-acme-err" hidden>
+        <span class="se-bad" hidden></span>
+        <span class="mk-ferr se-bad" id="se-acme-err" hidden>“Papote Catalogue” is reserved to Papote. Papote, Papote catalogue, Local, From a file and Built in are taken, whatever their case, spaces or punctuation.</span>
+        <label for="se-acme-badge">Origin badge</label>
+        <div class="mk-inline"><input class="field" id="se-acme-badge" type="text" value="Acme Corp" maxlength="30" aria-describedby="se-acme-badge-h"><span class="xs muted">shown as <span class="badge custom">Acme Corp</span></span></div>
+        <span></span>
+        <span class="xs muted" id="se-acme-badge-h">Up to 30 characters. Leave empty for none: its plugins then show the source's name as plain text. Papote, Local, From a file and Built in are taken.</span>
+      </div>
+      <div class="mk-confirm" id="se-acme-confirm" role="alertdialog" aria-labelledby="se-acme-confirm-h" hidden>
+        <span><b id="se-acme-confirm-h">Every plugin from this source will show <span class="badge custom">Acme Corp</span>.</b> Continue only if you trust whoever runs it. Root <span class="mk-fp">7c1e 0a42 … a90d</span>; added permissions still ask at install.</span>
+        <div class="row"><button type="button" class="btn sm" data-hide="#se-acme-confirm">Not now</button><button type="button" class="btn sm primary" data-hide="#se-acme, #se-acme-confirm, .acme-was" data-show=".acme-now">Trust and save</button></div>
+      </div>
+      <div class="row wrap">
+        <button type="button" class="tool-link" data-toggle="#se-acme .se-ok, #se-acme .se-bad" data-hide="#se-acme-confirm">See a refused name</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-hide="#se-acme, #se-acme-confirm">Cancel</button>
+        <button type="button" class="btn primary se-ok" data-show="#se-acme-confirm">Save</button>
+        <button type="button" class="btn primary se-bad" disabled title="Choose another name first" hidden>Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrim" id="se-opr" hidden>
+    <div class="dialog stack mk-edit" role="dialog" aria-labelledby="se-opr-h">
+      <div class="row"><h2 id="se-opr-h">Edit Open Plugin Registry</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#se-opr">✕</button></div>
+      <div class="mk-grid">
+        <label for="se-opr-name">Name</label>
+        <input class="field" id="se-opr-name" type="text" value="Open Plugin Registry" maxlength="60">
+        <label for="se-opr-badge">Origin badge</label>
+        <input class="field" id="se-opr-badge" type="text" value="" placeholder="None" maxlength="30" aria-describedby="se-opr-badge-h">
+        <span></span>
+        <span class="xs muted" id="se-opr-badge-h">None: its plugins show <span class="mk-nobadge" style="padding:0">Open Plugin Registry</span> as plain text. Giving it one, up to 30 characters, asks you to confirm before saving. Papote, Local, From a file and Built in are taken.</span>
+      </div>
+      <div class="row wrap">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-hide="#se-opr">Cancel</button>
+        <button type="button" class="btn primary" data-hide="#se-opr">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrim" id="se-oct" hidden>
+    <div class="dialog stack mk-edit" role="dialog" aria-labelledby="se-oct-h">
+      <div class="row"><h2 id="se-oct-h">Edit October export</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#se-oct">✕</button></div>
+      <div class="mk-grid">
+        <label for="se-oct-name">Name</label>
+        <input class="field" id="se-oct-name" type="text" value="October export" maxlength="60">
+        <span>Origin badge</span>
+        <span class="mk-fixed"><span class="badge accent">Papote</span><i class="ico ico-lock" aria-hidden="true"></i><span class="xs muted">Follows its root, the Papote catalogue's (<span class="mk-fp">4f9a … c21e</span>): it cannot be changed.</span></span>
+      </div>
+      <div class="row wrap">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-hide="#se-oct">Cancel</button>
+        <button type="button" class="btn primary" data-hide="#se-oct">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrim" id="se-mine" hidden>
+    <div class="dialog stack mk-edit" role="dialog" aria-labelledby="se-mine-h">
+      <div class="row"><h2 id="se-mine-h">Edit My plugins</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#se-mine">✕</button></div>
+      <div class="mk-grid">
+        <label for="se-mine-name">Name</label>
+        <input class="field" id="se-mine-name" type="text" value="My plugins" maxlength="60">
+        <span>Origin badge</span>
+        <span class="mk-fixed"><span class="badge local">local</span><i class="ico ico-lock" aria-hidden="true"></i><span class="xs muted">Unsigned: a local folder's plugins always show local.</span></span>
+      </div>
+      <div class="row wrap">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-hide="#se-mine">Cancel</button>
+        <button type="button" class="btn primary" data-hide="#se-mine">Save</button>
+      </div>
+    </div>
+  </div>
+</div>

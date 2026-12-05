@@ -1,0 +1,195 @@
+<div class="um-page ps-page">
+  <section class="um-intro" style="max-inline-size:none">
+    <div class="ps-nav">
+      <button type="button" class="chip" data-go="plugin-slots">← Plugin anatomy</button>
+      <button type="button" class="chip" data-go="slots-shell">1 · Shell</button>
+      <button type="button" class="chip" data-go="slots-conversation">2 · Conversation</button>
+      <button type="button" class="chip on" aria-current="page">3 · Slots Files offers</button>
+      <button type="button" class="chip" data-go="slots-proposals">4 · Proposals in the shell</button>
+      <button type="button" class="chip" data-go="slots-proposals-editor">5 · Proposals in the editor and conversation</button>
+    </div>
+    <h1>Slots a plugin offers: Files' editor</h1>
+    <p class="small muted" style="max-inline-size:52rem">Not the core's: Files declares three slots under <span class="mono">offer</span>, and other plugins fill them. Each shows one way several plugins share a slot: <b>many</b> (all shown, merged), <b>one</b> (the person picks), <b>chain</b> (each runs on the previous output). Dev, <span class="mono">RunPanel.tsx</span> open, right after the Assistant added Biome.</p>
+    <div class="ps-keys">
+      <span><span class="mk">1</span> decided core slot</span>
+      <span><span class="mk off">1</span> offered by a plugin</span>
+      <span><span class="mk prop">1</span> proposal</span>
+      <span><span class="mk non">1</span> not a slot</span>
+    </div>
+  </section>
+
+  <div class="ps-wrap">
+  <div class="um-frame">
+    <span class="f f-collapsed" id="f-collapsed" hidden></span>
+    <span class="f f-wide" id="f-wide" hidden></span>
+    <span class="f f-convo" id="f-convo" hidden></span>
+    <span class="f f-read" id="f-read" hidden></span>
+    <div class="app">
+      <header class="topbar">
+        <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+        <button type="button" class="crumb" data-go="ui-map" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+        <div class="htabs-strip">
+        <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+          <button type="button" class="htab" aria-current="page"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+          <button type="button" class="htab"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git</button>
+          <button type="button" class="htab"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+          <button type="button" class="htab" data-go="slots-shell"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h6"/></svg></span>Wiki</button>
+          <button type="button" class="htab"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 9-9 9-9-9z"/></svg></span>Mockups</button>
+        </nav>
+        <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        </div>
+        <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+        <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+      </header>
+
+      <div class="shell">
+        <div class="pagecol fixed">
+          <div class="ws">
+            <nav class="lbar" aria-label="Panes of the Files tab">
+              <button type="button" class="lb" data-lp="files" aria-label="Explorer"><svg viewBox="0 0 24 24"><path d="M4 4h6l2 2h8v13H4z"/></svg><span class="rtip"><b>Explorer</b>Files plugin</span></button>
+              <button type="button" class="lb" data-lp="search" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span class="rtip"><b>Search</b>Files plugin</span></button>
+            </nav>
+            <section class="lpane" id="lp-files" aria-label="Explorer">
+              <div class="lpane-head"><h2>Explorer</h2><span class="spacer"></span><span class="from">Files</span></div>
+              <div class="lpane-body">
+                <button type="button" class="tree-item">▾ <i class="ico ico-folder" aria-hidden="true"></i> papote</button>
+                <button type="button" class="tree-item ind1">▸ <i class="ico ico-folder" aria-hidden="true"></i> server</button>
+                <button type="button" class="tree-item ind1">▾ <i class="ico ico-folder" aria-hidden="true"></i> web/src/runs</button>
+                <button type="button" class="tree-item ind2"><i class="ico ico-atom" aria-hidden="true"></i> RunHeader.tsx</button>
+                <button type="button" class="tree-item ind2 cur"><i class="ico ico-atom" aria-hidden="true"></i> RunPanel.tsx</button>
+                <button type="button" class="tree-item ind2"><i class="ico ico-atom" aria-hidden="true"></i> RunPanel.test.tsx</button>
+                <button type="button" class="tree-item ind1"><i class="ico ico-file" aria-hidden="true"></i> .editorconfig</button>
+                <button type="button" class="tree-item ind1"><i class="ico ico-file" aria-hidden="true"></i> biome.json</button>
+                <button type="button" class="tree-item ind1"><i class="ico ico-file" aria-hidden="true"></i> .prettierrc</button>
+              </div>
+            </section>
+
+            <div class="content ps-ed">
+              <div class="edtabs" role="tablist" aria-label="Open files">
+                <button type="button" class="edtab" aria-current="true"><i class="ico ico-atom" aria-hidden="true"></i> RunPanel.tsx</button>
+                <button type="button" class="edtab"><i class="ico ico-atom" aria-hidden="true"></i> RunHeader.tsx</button>
+              </div>
+              <div class="edcrumb">web › src › runs › <b style="color:var(--text)">RunPanel.tsx</b></div>
+              <!-- files.save.transform: the chain Files ran on the last save, in its order -->
+              <div class="ps-chain" data-um="3"><span class="mk off" title="3 · files.save.transform">3</span>Saved 11:52 · on save:
+                <span class="lk"><i>1</i> ESLint · fix</span>→
+                <span class="lk"><i>2</i> Prettier</span>→
+                <span class="lk"><i>3</i> EditorConfig · final newline</span>
+                <span class="spacer"></span><button type="button" class="btn sm ghost">Reorder…</button>
+              </div>
+              <div class="ed" aria-label="RunPanel.tsx">
+                <div class="l gl"><em></em><i>1</i><b></b><span><span class="k">import</span> { useState } <span class="k">from</span> <span class="s">'react'</span>;</span></div>
+                <div class="l gl"><em></em><i>2</i><b></b><span><span class="k">import type</span> { <span class="ty">RunView</span> } <span class="k">from</span> <span class="s">'../api/runs'</span>;</span></div>
+                <div class="l gl"><em></em><i>3</i><b></b><span></span></div>
+                <div class="l gl"><em data-um="1"><span class="mk off" title="1 · files.editor.gutter">1</span><span class="gut run" title="Runner: run RunPanel.test.tsx"><i class="ico ico-play" aria-hidden="true"></i></span></em><i>4</i><b></b><span><span class="c">/** The run panel: restart, logs. Spec in Runner › Restarts. */</span></span></div>
+                <div class="l gl"><em data-um="1"><span class="gut run" title="Runner: run RunPanel.test.tsx"><i class="ico ico-play" aria-hidden="true"></i></span><span class="gut mock" title="Mockups: drawn in Papote › app-shell-panes"><i class="ico ico-layout" aria-hidden="true"></i></span></em><i>5</i><b></b><span><span class="k">export function</span> <span class="fn">RunPanel</span>({ run }: { run: <span class="ty">RunView</span> }) {</span></div>
+                <div class="l gl"><em></em><i>6</i><b></b><span>  <span class="k">const</span> [busy, setBusy] = <span class="fn">useState</span>(<span class="k">false</span>);</span></div>
+                <div class="l gl mod"><em></em><i>7</i><b></b><span>  <span class="k">async function</span> <span class="fn">restart</span>() {</span></div>
+                <div class="l gl"><em></em><i>8</i><b></b><span>    <span class="fn">setBusy</span>(<span class="k">true</span>);</span></div>
+                <div class="l gl add hl"><em></em><i>9</i><b></b><span>    <span class="k">await</span> api.<span class="fn">restart</span>(run.id, { waitForExit: <span class="k">true</span> });</span></div>
+                <div class="l gl"><em></em><i>10</i><b></b><span>    <span class="fn">setBusy</span>(<span class="k">false</span>);</span></div>
+                <div class="l gl"><em></em><i>11</i><b></b><span>  }</span></div>
+                <div class="l gl"><em></em><i>12</i><b></b><span>  <span class="k">return</span> (</span></div>
+                <div class="l gl"><em></em><i>13</i><b></b><span>    &lt;<span class="ty">section</span> className=<span class="s">"run-panel"</span>&gt;</span></div>
+                <div class="l gl"><em data-um="1"><span class="gut mock" title="Mockups: drawn in Papote › app-shell-panes"><i class="ico ico-layout" aria-hidden="true"></i></span></em><i>14</i><b></b><span>      &lt;<span class="ty">RunHeader</span> run={run} /&gt;</span></div>
+                <div class="l gl"><em></em><i>15</i><b></b><span>      &lt;<span class="ty">button</span> onClick={restart} disabled={busy}&gt;Restart&lt;/<span class="ty">button</span>&gt;</span></div>
+                <div class="l gl"><em></em><i>16</i><b></b><span>    &lt;/<span class="ty">section</span>&gt;</span></div>
+                <div class="l gl"><em></em><i>17</i><b></b><span>  );</span></div>
+                <div class="l gl"><em></em><i>18</i><b></b><span>}</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations"></button>
+
+        <aside class="dock" aria-label="Conversations">
+          <section class="cv" id="cv-biome" aria-label="Add Biome">
+            <div class="convo-head">
+              <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-go="conversations-list">←</button>
+              <span class="agent-face sm">✦</span>
+              <div class="cv-id"><span class="convo-title">Add Biome</span><div class="cv-sub"><span class="pk"><span class="ag-pick pame" title="Agent, provider, model and effort, for this conversation (the chip opens its panel; drawn closed here)"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Sonnet 4.6</span><span class="ag-pk-k">·</span><span>medium</span><span class="caret">▾</span></span></span><span class="cv-meta">· <i class="ico ico-tools" aria-hidden="true"></i> Dev · $0.04</span></div></div>
+              <span class="st st-need">⏸<span class="st-l"> Needs you</span></span>
+            </div>
+            <div class="messages">
+              <div class="msg user">Add Biome to Dev, people say it's faster than Prettier.</div>
+              <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+                <fieldset class="req done"><div class="req-title"><span class="plug-ico plug-logo"><i class="ico ico-check-square" aria-hidden="true"></i></span>Biome added to Dev</div><p class="xs" style="color:var(--ok-text)">✓ Its lint pane is in the Files tab.</p></fieldset>
+                <!-- files.editor.formatter is "one": two claims on it, so the core asks -->
+                <fieldset class="req" data-um="2" aria-label="Pick a formatter">
+                  <div class="req-title"><span class="mk off" title="2 · files.editor.formatter">2</span>Two plugins format TypeScript</div>
+                  <p class="xs">Files lets <b>one</b> plugin format a language. Pick the one Dev uses; the other stays installed, switched off for this slot only.</p>
+                  <label class="bundle-item"><input type="radio" name="fmt" checked> <span class="nmain"><span class="name">Prettier 1.4.2</span><span class="nmeta">formats today · also runs on save, after ESLint</span></span></label>
+                  <label class="bundle-item"><input type="radio" name="fmt"> <span class="nmain"><span class="name">Biome 2.1</span><span class="nmeta">just added · formats and lints</span></span></label>
+                  <p class="xs muted">Prettier also declares <span class="mono">conflicts: ["biome"]</span> on save, so the one you pick also runs on save. Kept for Dev in Files' settings; nothing is removed.</p>
+                  <div class="actions"><button type="button" class="btn sm primary">Use Prettier</button><button type="button" class="btn sm ghost">Use Biome</button></div>
+                </fieldset>
+              </div></div>
+            </div>
+            <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the Assistant…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+          </section>
+        </aside>
+
+        <nav class="rail" aria-label="Right panes">
+          <button type="button" class="pb pb-close" data-pane="convs" aria-pressed="true" aria-label="Conversations (shown)" data-show="#f-collapsed"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge need">1</span><span class="rtip"><b>Conversations</b><span class="rtip-d">1 needs you</span></span></button>
+          <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge need">1</span><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+          <button type="button" class="pb pb-open" data-pane="runs" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Papote</span></span></button>
+          <button type="button" class="pb pb-open" data-pane="usage" aria-label="Usage"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:38%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Papote</span></span></button>
+        </nav>
+      </div>
+
+      <footer class="statusbar" aria-label="Status bar">
+        <span class="sb"><svg viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></svg>Terminal</span>
+        <span class="sb plug"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>main</span>
+        <span class="sb end">Ln 9, Col 41</span>
+        <span class="sb" data-um="2" data-from="Files: the formatter for TypeScript">{ } Prettier ⚠ pick one</span>
+        <span class="mk off um-sb" title="2 · files.editor.formatter">2</span>
+        <span class="sb">TypeScript JSX</span>
+      </footer>
+
+      <nav class="tabbar" aria-label="Switch view">
+        <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+        <button type="button" class="tab-convo" data-show="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversation</button>
+      </nav>
+    </div>
+  </div>
+
+  <section class="ps-side" aria-label="The slots on this screen">
+    <h2>What Files offers</h2>
+    <pre class="code ps-snip"><span class="c">// Files' plugin.json</span>
+<span class="s">"offer"</span>: {
+  <span class="s">"editor.gutter"</span>:    { <span class="s">"kind"</span>: <span class="s">"many"</span>,  <span class="s">"accepts"</span>: <span class="s">"view"</span>,
+    <span class="s">"context"</span>: { <span class="s">"path"</span>: <span class="s">"string"</span>, <span class="s">"line"</span>: <span class="s">"number"</span> } },
+  <span class="s">"editor.formatter"</span>: { <span class="s">"kind"</span>: <span class="s">"one"</span>,   <span class="s">"accepts"</span>: <span class="s">"data"</span> },
+  <span class="s">"save.transform"</span>:   { <span class="s">"kind"</span>: <span class="s">"chain"</span>, <span class="s">"accepts"</span>: <span class="s">"data"</span> }
+}</pre>
+    <p class="xs muted">Full ids are <span class="mono">files.&lt;name&gt;</span>. A contribution to them is a soft dependency on Files: inactive, with no error, while Files is off. Conflicts are found when a plugin is added or updated; the choice is kept per workspace.</p>
+    <ol class="um-list">
+      <li class="um-row" data-n="1"><span class="mk off">1</span><div>
+        <div class="ps-id"><b class="mono">files.editor.gutter</b><span class="badge kind">many · view</span><span class="badge off">offered by Files</span></div>
+        <p>Small views beside a line, each in its contributor's own worker; Files passes <span class="mono">path</span> and <span class="mono">line</span>. All shown, ordered by priority, then by the person. <span class="ps-fill">Runner's <i class="ico ico-play" aria-hidden="true"></i> test, Mockups' <i class="ico ico-layout" aria-hidden="true"></i> “drawn in a mockup”; line 5 has two.</span></p>
+        <pre class="code ps-snip"><span class="c">// Mockups' plugin.json</span>
+<span class="s">"files.editor.gutter"</span>: [{ <span class="s">"id"</span>: <span class="s">"drawn-in"</span>,
+  <span class="s">"view"</span>: <span class="s">"gutter/drawn-in.js"</span>, <span class="s">"priority"</span>: 10,
+  <span class="s">"when"</span>: { <span class="s">"file"</span>: <span class="s">"**/*.tsx"</span> } }]</pre>
+      </div></li>
+      <li class="um-row" data-n="2"><span class="mk off">2</span><div>
+        <div class="ps-id"><b class="mono">files.editor.formatter</b><span class="badge kind">one · data</span><span class="badge off">offered by Files</span></div>
+        <p>One active per language; the person picks, the others stay installed and switched off for that slot. <span class="ps-fill">Prettier had it; adding Biome made a second claim, so the core asks with a card. The status item shows the choice.</span></p>
+        <pre class="code ps-snip"><span class="c">// Biome's plugin.json</span>
+<span class="s">"files.editor.formatter"</span>: [{ <span class="s">"handler"</span>: <span class="s">"format"</span>,
+  <span class="s">"when"</span>: { <span class="s">"file"</span>: <span class="s">"**/*.{ts,tsx,json}"</span> } }]</pre>
+      </div></li>
+      <li class="um-row" data-n="3"><span class="mk off">3</span><div>
+        <div class="ps-id"><b class="mono">files.save.transform</b><span class="badge kind">chain · data</span><span class="badge off">offered by Files</span></div>
+        <p>Each handler runs on the previous one's output. Order from the declared <span class="mono">before</span>/<span class="mono">after</span>, then the person; an order that cannot hold is a conflict. <span class="ps-fill">ESLint fix → Prettier (after eslint) → EditorConfig's final newline.</span></p>
+        <pre class="code ps-snip"><span class="c">// Prettier's plugin.json</span>
+<span class="s">"files.save.transform"</span>: [{ <span class="s">"handler"</span>: <span class="s">"format"</span>,
+  <span class="s">"priority"</span>: 50, <span class="s">"after"</span>: [<span class="s">"eslint"</span>],
+  <span class="s">"conflicts"</span>: [<span class="s">"biome"</span>] }]</pre>
+      </div></li>
+    </ol>
+    <p class="xs muted">The code lens, the diagnostics, hover, completion and “go to definition” that the editor also shows have no offer yet: they are <button type="button" class="tool-link" data-go="slots-proposals-editor">proposals, on page 5</button>.</p>
+  </section>
+  </div>
+</div>

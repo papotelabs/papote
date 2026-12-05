@@ -1,0 +1,87 @@
+import { realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { defineConfig, type Plugin } from "vite";
+import tailwindcss from "@tailwindcss/vite";
+import solid from "vite-plugin-solid";
+import { expandBreakpoints } from "./src/styles/breakpoints.ts";
+import { devServerOptions } from "./scripts/dev-server-options.mjs";
+
+/** The dev-only seam that hands the sidecar's port and token to the page (see src/api/launch.ts). */
+const DEV_LAUNCH_ID = "virtual:papote-dev-launch";
+
+/**
+ * `scripts/papote-dev.mjs` starts `papote-server`, then this Vite server with `PAPOTE_DEV_PORT` and
+ * `PAPOTE_DEV_TOKEN` in its environment. The module exists only while serving: a production
+ * build resolves it to `null`, and `launch.ts` imports it only under `import.meta.env.DEV`,
+ * so the token never reaches a built bundle.
+ */
+function papoteDevLaunch(): Plugin {
+  let serving = false;
+  return {
+    name: "papote-dev-launch",
+    configResolved(config) {
+      serving = config.command === "serve";
+    },
+    resolveId(id) {
+      return id === DEV_LAUNCH_ID ? `\0${DEV_LAUNCH_ID}` : null;
+    },
+    load(id) {
+      if (id !== `\0${DEV_LAUNCH_ID}`) return null;
+      const port = Number(process.env.PAPOTE_DEV_PORT);
+      const token = process.env.PAPOTE_DEV_TOKEN ?? "";
+      if (!serving || !Number.isInteger(port) || port <= 0 || !/^[0-9a-f]{32,128}$/.test(token)) {
+        return "export default null;";
+      }
+      return `export default ${JSON.stringify({ port, token })};`;
+    },
+  };
+}
+
+/**
+ * `bp(regular)` / `bp(wide)` in the shell's stylesheets become the shared breakpoints of
+ * src/styles/breakpoints.ts, before any other CSS step (a custom property cannot sit in a query).
+ */
+function breakpointsPlugin(): Plugin {
+  return {
+    name: "papote-breakpoints",
+    enforce: "pre",
+    transform(code, id) {
+      const [file = id, query = ""] = id.split("?");
+      // `?raw` is the file's text as written (the tests read it so).
+      if (!file.endsWith(".css") || /(^|&)raw(&|=|$)/.test(query) || !code.includes("bp(")) return null;
+      return { code: expandBreakpoints(code, file), map: null };
+    },
+  };
+}
+
+/**
+ * The Markdown parser's entity decoder, as its plain-JS entry (a table). Its `browser` entry
+ * decodes through a DOM element's innerHTML: harmless for the names micromark lets through, but
+ * the shell keeps no HTML sink at all, and the table needs no DOM (the tests run in Node).
+ */
+const markdownPackage = realpathSync(fileURLToPath(new URL("./node_modules/mdast-util-from-markdown/package.json", import.meta.url)));
+const entityDecoder = createRequire(markdownPackage).resolve("decode-named-character-reference");
+
+export default defineConfig({
+  plugins: [breakpointsPlugin(), tailwindcss(), solid(), papoteDevLaunch()],
+  resolve: {
+    alias: [
+      { find: "@bindings", replacement: fileURLToPath(new URL("../bindings", import.meta.url)) },
+      // The plugin contract from its source, so the shell needs no build of the package; plugins
+      // use its built dist/ like any dependency (packages/plugin/README.md).
+      { find: /^decode-named-character-reference$/, replacement: entityDecoder },
+      { find: /^@papote\/plugin$/, replacement: fileURLToPath(new URL("../packages/plugin/src/index.ts", import.meta.url)) },
+    ],
+  },
+  server: {
+    host: "127.0.0.1",
+    port: 1420,
+    strictPort: true,
+    fs: { allow: [".", "../bindings", "../packages/plugin/src"] },
+    // Under the desktop dev loop: no watcher, no HMR, no reload (see scripts/dev-server-options.mjs).
+    ...devServerOptions(process.env),
+  },
+  preview: { host: "127.0.0.1", port: 1421, strictPort: true },
+  build: { target: "es2022" },
+});

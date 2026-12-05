@@ -1,0 +1,246 @@
+// The top bar, about 40px high from regular width (44px touch targets below it): the logo mark
+// (Home; the wordmark is on Home itself), Back and Forward (HistoryNav.tsx), the workspace
+// switcher, the items plugins lend the workspace (`shell.status` with `area: "workspace"`, the Git
+// branch chip) right after it, the header tabs plugins lend with their "All tabs" list (HeaderTabs.tsx; on a Settings
+// page, a "Settings" pill), the items plugins lend the header (`shell.status` with `area:
+// "header"`, the Screenshot plugin's camera), Search (the palette), the bell (Bell.tsx) and the
+// Settings gear at the right end.
+
+import type { Workspace } from "@bindings/Workspace";
+import { For, Show, createMemo, createSignal } from "solid-js";
+import { workspaces } from "../../state/client";
+import { setSwitcherOpen, switcherOpen } from "../../state/layout";
+import { pluginTabs, statusItems, tabAt, usePlugins, workFacts } from "../../state/plugins";
+import { PaletteOpener } from "../keys/PaletteOpener";
+import { PluginStatusItems } from "../plugins/StatusItems";
+import { followLink, pluginSettingsHref, route, settingsHref, workspaceHref } from "../../state/router";
+import { workspaceReturnHref } from "../../state/placeMemory";
+import { DEFAULT_CATEGORY } from "../../state/settingsCategories";
+import { updatesOn } from "../../state/experimental";
+import { updates } from "../../state/updateClient";
+import { gearUpdate } from "../../state/updates";
+import { WorkspaceAvatar } from "../brand/Avatar";
+import { Loader } from "../brand/Loader";
+import { Logo } from "../brand/Logo";
+import { GearIcon, HomeIcon } from "../icons";
+import { Button, Glyph, Popover } from "../lib";
+import { cx } from "../lib/native";
+import { menuTriggers } from "../lib/contextMenu";
+import { createWorkspaceMenu } from "../workspace/WorkspaceMenu";
+import { Bell } from "./Bell";
+import { HeaderTabs } from "./HeaderTabs";
+import { HistoryNav } from "./HistoryNav";
+import { BAR, HEADER_ITEMS, TB_ICON, TOUCH, WORKSPACE_ITEMS } from "./topbarLook";
+import { POP_ITEM, POP_ITEM_TEXT, POP_SEP } from "../dock/look";
+import { NMAIN, NMETA } from "../look";
+import { SICO_STROKE } from "../lib/look";
+
+const LOGO = cx("inline-flex items-center rounded-sm px-[0.3rem] py-[0.125rem] text-inherit no-underline", TOUCH);
+/**
+ * Where the header tabs go on a Settings page: the room they would take. None at compact width,
+ * where the tabs have a row of their own and it would halve the room the workspace items grow into.
+ */
+const SPACER = "flex-1 max-regular:hidden";
+/** On a Settings page, "Settings" after the switcher; the pressed gear says it at compact width. */
+const HERE = cx(
+  "inline-flex flex-none cursor-default items-center gap-2 rounded-pill border border-border bg-surface px-[0.7rem] py-[0.125rem] text-sm font-semibold",
+  "max-regular:hidden",
+);
+/**
+ * The gear, at the end on every page; pressed on a Settings page. From regular width its end
+ * margin puts its centre on the right pane bar's icon column: that bar is Layout.tsx's last grid
+ * column (3rem, 3.25rem from wide) with a 1px start border and its icons centred, against the
+ * top bar's px-4 plus half this 1.75rem gear (TB_ICON).
+ */
+const GEAR = cx(
+  "relative ms-auto regular:me-[calc((3rem-1px)/2-0.875rem-var(--space-4))] wide:me-[calc((3.25rem-1px)/2-0.875rem-var(--space-4))] inline-grid flex-none place-items-center rounded-pill border border-transparent text-[1rem] text-inherit no-underline",
+  "hover:bg-surface-2 aria-[current=page]:border-accent-line aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent-text",
+  "[&_.sico]:block-[1.1rem] [&_.sico]:inline-[1.1rem] max-regular:block-[44px] max-regular:inline-[44px]",
+  TB_ICON,
+);
+/** The gear's dot while an update of Papote can be downloaded or installed. */
+const UPDATE_DOT = "absolute inset-bs-[4px] end-[4px] block-[8px] inline-[8px] rounded-[50%] border-2 border-surface bg-accent";
+/** The switcher's button: the compact button, less tall, its name at the tabs' size. */
+const SWITCH_BUTTON = "py-[0.125rem]! text-sm! font-semibold";
+/** The switcher's popover, under the chip; at compact width the bar's width. */
+const SWITCHER = "flex inline-[min(24rem,calc(100vw_-_1rem))] flex-col gap-[2px] border-border";
+/** The workspace list's rows, on the library's popover (its frame, padding and place). */
+const OPTION = cx(
+  "flex inline-full items-center gap-3 rounded-sm border border-transparent bg-transparent p-2 text-start text-sm text-inherit no-underline",
+  "hover:bg-surface-2 aria-[current=true]:border-accent-line aria-[current=true]:bg-accent-soft",
+  TOUCH,
+);
+
+export function Topbar(props: { workspace: Workspace | null; settings: boolean }) {
+  // While an update of Papote can be downloaded or installed, the gear has a dot and leads to General.
+  // None while Updates is off (Settings › Experimental).
+  const update = createMemo(() => (updatesOn() ? gearUpdate(updates.state.status?.state, updates.state.laterVersion) : null));
+  // On a plugin's tab the gear opens that plugin's own settings page (row 118 of MVP scope).
+  const plugins = usePlugins(() => props.workspace?.slug ?? null);
+  const tabPlugin = createMemo(() => {
+    const r = route();
+    if (props.settings || r.name !== "workspace" || r.slug !== props.workspace?.slug) return null;
+    return tabAt(pluginTabs(plugins().data, null), r.tab)?.plugin.id ?? null;
+  });
+  const gearHref = () => {
+    const ws = props.workspace?.slug ?? null;
+    if (update()) return settingsHref("general", ws);
+    const plugin = tabPlugin();
+    return plugin !== null ? pluginSettingsHref(plugin, ws) : settingsHref(DEFAULT_CATEGORY, ws);
+  };
+  const gearLabel = () => {
+    const n = update();
+    if (!n) return null;
+    const next = n.ready ? "install" : "download";
+    return `Papote ${n.version} is ready to ${next}`;
+  };
+  const gearTitle = () => {
+    const base = props.settings ? "Settings: you are here" : "Settings";
+    const label = gearLabel();
+    return label ? `${base} · ${label}` : base;
+  };
+  return (
+    <header class={BAR}>
+      <a class={LOGO} href="/" onClick={(e) => { followLink(e, "/"); }}>
+        <Logo size={24} />
+        <span class="sr-only">Papote, Home</span>
+      </a>
+      <HistoryNav />
+      <WorkspaceSwitcher current={props.workspace} />
+      <Show when={props.workspace?.slug}>{(slug) => <WorkspaceItems slug={slug()} />}</Show>
+      <Show
+        when={props.settings}
+        fallback={
+          <Show when={props.workspace?.slug} fallback={<span class={SPACER} />}>{(slug) => <HeaderTabs slug={slug()} />}</Show>
+        }
+      >
+        <span class={HERE}><GearIcon class={cx(SICO_STROKE, "inline-[1rem] block-[1rem]")} /> Settings</span>
+        <span class={SPACER} />
+      </Show>
+      <Show when={props.workspace?.slug}>{(slug) => <HeaderItems slug={slug()} />}</Show>
+      <PaletteOpener />
+      <Bell workspace={props.workspace?.slug ?? null} />
+      <a
+        class={GEAR}
+        href={gearHref()}
+        aria-label={gearLabel() ? `Settings: ${gearLabel()}` : "Settings"}
+        title={gearTitle()}
+        aria-current={props.settings ? "page" : undefined}
+        data-action="open-settings"
+        onClick={(e) => { followLink(e, gearHref()); }}
+      >
+        <GearIcon />
+        <Show when={update()}><span class={UPDATE_DOT} aria-hidden="true" data-part="update-dot" /></Show>
+      </a>
+    </header>
+  );
+}
+
+/**
+ * The items plugins lend the workspace (`area: "workspace"`, the Git branch chip), right after
+ * the workspace switcher and close to it, as a pair; on every page of the workspace. A popover
+ * a view opens from one is drawn by the library on the overlay layer, so the bar does not clip it.
+ */
+function WorkspaceItems(props: { slug: string }) {
+  const plugins = usePlugins(() => props.slug);
+  // No item: no box either, or its gap would widen the bar.
+  const any = () => statusItems(plugins().data, "workspace", workFacts(plugins().data)).length > 0;
+  return (
+    <Show when={any()}>
+      <span class={WORKSPACE_ITEMS} data-slot="shell.status" data-area="workspace">
+        <PluginStatusItems workspace={props.slug} snapshot={plugins().data} place="workspace" />
+      </span>
+    </Show>
+  );
+}
+
+/**
+ * The items plugins lend the header, after the tabs, on every page of the workspace (Settings
+ * too): a running view hears its plugin's notices, such as the camera's `capture`.
+ */
+function HeaderItems(props: { slug: string }) {
+  const plugins = usePlugins(() => props.slug);
+  return (
+    <span class={HEADER_ITEMS} data-slot="shell.status" data-area="header">
+      <PluginStatusItems workspace={props.slug} snapshot={plugins().data} place="header" />
+    </span>
+  );
+}
+
+/**
+ * It opens a workspace, from a Settings page too (the workspace menu's Settings item leads to a
+ * workspace's settings). Its button, when it shows a workspace, and each row of its list have the
+ * workspace menu (ui/workspace/WorkspaceMenu.tsx). The list is the library's popover, on the
+ * overlay stack: the menu opened over it, and a dialog that menu opens, take Escape and presses
+ * first, and the list stays open meanwhile; focus moves into it and back to the button.
+ */
+function WorkspaceSwitcher(props: { current: Workspace | null }) {
+  const open = switcherOpen;
+  const setOpen = setSwitcherOpen;
+  const [button, setButton] = createSignal<HTMLButtonElement>();
+  const close = () => setOpen(false);
+  // A row deleted from the list gives focus to the button.
+  const menu = createWorkspaceMenu({ id: "ws-switcher-menu", fallback: button, onLeave: close });
+
+  const label = () => props.current?.name ?? "Home";
+  /** The button's workspace menu, while it shows a workspace (on Home it has none). */
+  const openButtonMenu = (at: { x: number; y: number }, from: HTMLElement): boolean => {
+    const slug = props.current?.slug;
+    if (slug === undefined) return false;
+    menu.open(slug, at, from);
+    return true;
+  };
+  return (
+    <>
+      {/* A low-emphasis button: no outline at rest, a fill on hover; keyboard focus shows the
+          global focus-visible ring (styles/base.css). The compact size keeps the bar about 40px. */}
+      <Button
+        ref={setButton}
+        emphasis="low"
+        class={SWITCH_BUTTON}
+        id="workspace-switcher"
+        aria-controls="ws-pop"
+        aria-label={props.current ? `Workspace: ${label()}. Switch workspace` : "Home. Open a workspace"}
+        onPress={() => setOpen(!open())}
+        {...menuTriggers<HTMLButtonElement>(openButtonMenu)}
+      >
+        <Show when={props.current} fallback={<HomeIcon />}>
+          {(ws) => <WorkspaceAvatar slug={ws().slug} avatar={ws().avatar} size={20} />}
+        </Show>
+        {label()}
+        <span class="text-[0.85em] text-muted" aria-hidden="true">▾</span>
+      </Button>
+      {/* The popover sets the button's aria-haspopup and aria-expanded. */}
+      <Popover open={open()} anchor={button()} placement="bottom-start" label="Switch workspace" id="ws-pop" class={SWITCHER} onClose={close}>
+        <h4 class="mbe-2 text-xs tracking-[0.05em] text-muted uppercase">Workspaces</h4>
+        <Show when={workspaces.status !== "loading"} fallback={<output class="text-xs text-muted flex items-center gap-1"><Loader size={16} decorative /> Loading…</output>}>
+          <Show when={workspaces.status === "ready"} fallback={<p class="text-xs text-bad-text">{workspaces.error}</p>}>
+            <For each={workspaces.list} fallback={<p class="text-xs text-muted">No workspace yet.</p>}>
+              {(ws) => (
+                <a
+                  class={OPTION}
+                  href={workspaceHref(ws.slug)}
+                  aria-current={ws.slug === props.current?.slug ? "true" : undefined}
+                  data-workspace={ws.slug}
+                  onClick={(e) => { close(); followLink(e, workspaceReturnHref(ws.slug)); }}
+                  {...menu.triggers(ws.slug)}
+                >
+                  <WorkspaceAvatar slug={ws.slug} avatar={ws.avatar} size={28} />
+                  <span class={NMAIN}>
+                    <b class="text-sm">{ws.name}</b>{" "}
+                    <span class={NMETA}>/w/{ws.slug}</span>
+                  </span>
+                </a>
+              )}
+            </For>
+          </Show>
+        </Show>
+        <span class={POP_SEP} />
+        <a class={POP_ITEM} href="/" onClick={(e) => { close(); followLink(e, "/"); }}>
+          <Glyph name="house" /> <span class={POP_ITEM_TEXT}>Home</span>
+        </a>
+      </Popover>
+      {menu.view}
+    </>
+  );
+}

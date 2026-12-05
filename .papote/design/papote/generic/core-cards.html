@@ -1,0 +1,455 @@
+<!-- The core's cards: the ten kinds Papote itself draws in a conversation (wiki "Core tools and cards").
+     One story in Dev: the Assistant fixes the runner restart race and ships it. Each pending card is drawn
+     with its buttons; under it, its caption (kind, who raised it, whether the turn waits) and, for the cards
+     that wait, the one line it collapses to once settled. A gallery: in the app only one card waits at a time.
+     Cropped: the conversation panel alone, with the wiki page's key beside it; no app around them. -->
+<span class="f f-read" id="f-read" hidden></span>
+<main class="solo" aria-label="The core's cards">
+  <article class="wiki-doc solo-doc">
+    <div class="solo-top">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="icon-btn cmdk" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+      <button type="button" class="btn sm ghost" data-go="conversation-cards"><i class="ico ico-bubble" aria-hidden="true"></i> Cards plugins lend ›</button>
+    </div>
+    <div class="wiki-meta"><span><b>Decided 2026-11-10</b>, except where marked <i>proposed</i></span><span>·</span><span>Papote draws these ten itself; a plugin's cards are on <button type="button" class="tool-link" data-go="conversation-cards">another page</button></span></div>
+    <h1>The core's cards</h1>
+    <p class="small">Six come from the core's tools, four the core raises itself. Click a kind to see its card in the conversation on the right.</p>
+    <table class="t kc-table">
+      <thead><tr><th>Kind</th><th>Raised by</th><th>The turn waits</th></tr></thead>
+      <tbody>
+        <tr><td><a href="#k-question">question</a></td><td class="small"><span class="mono">papote.ask</span></td><td class="small">Yes</td></tr>
+        <tr><td><a href="#k-confirmation">confirmation</a></td><td class="small"><span class="mono">papote.confirm</span>, and the core's gate</td><td class="small">Yes</td></tr>
+        <tr><td><a href="#k-notification">notification</a></td><td class="small"><span class="mono">papote.notify</span></td><td class="small">No</td></tr>
+        <tr><td><a href="#k-secret">secret</a></td><td class="small"><span class="mono">papote.show_secret</span></td><td class="small">No</td></tr>
+        <tr><td><a href="#k-agent-call">agent-call</a></td><td class="small"><span class="mono">papote.call_agent</span></td><td class="small">While its review is pending</td></tr>
+        <tr><td><a href="#k-add-plugin">add-plugin</a></td><td class="small"><span class="mono">papote.propose_plugin</span></td><td class="small">Yes</td></tr>
+        <tr><td><a href="#k-budget-paused">budget-paused</a></td><td class="small">the core</td><td class="small">Yes, paused ⏸</td></tr>
+        <tr><td><a href="#k-turn-failed">turn-failed</a></td><td class="small">the core</td><td class="small">Yes</td></tr>
+        <tr><td><a href="#k-permission-refused">permission-refused</a></td><td class="small">the core, from a plugin's sandbox</td><td class="small">No: the call already failed</td></tr>
+        <tr><td><a href="#k-working-folder-failed">working-folder-failed</a></td><td class="small">the core, when the plugin that fills the working folder fails</td><td class="small">Yes: the turn hasn't started</td></tr>
+      </tbody>
+    </table>
+    <h2>Reading a card</h2>
+    <ul class="small">
+      <li>A card that waits is amber until you answer, except a confirmation, whose tone follows the risk (quiet, a bordered note, an amber edge); a failure's is red.</li>
+      <li>Once settled, a card <b>collapses to one line</b> saying what you chose, so the conversation reads as a record.</li>
+      <li>What the card showed is saved as it was shown and never changes. Live state (a call still running, its cost) is drawn from the conversation, not saved.</li>
+      <li>Stopping a turn is always the <b>■ Stop</b> button in the conversation's header, never a card's button.</li>
+    </ul>
+  </article>
+
+  <!-- The bell's dropdown, opened from the notification card's "bell entry" link -->
+      <section class="popover notif-pop solo-pop" id="notif-pop" role="dialog" aria-label="Notifications" hidden>
+        <div class="np-head"><h3>Notifications</h3><span class="badge accent np-new">2 new</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#f-read">Mark all read</button><button type="button" class="icon-btn" aria-label="Close notifications" data-hide="#notif-pop">✕</button></div>
+        <div class="pane-body">
+          <!-- The same notification card, as a bell entry: its fallback text and its button -->
+          <div class="nitem unread"><span class="agent-face sm">✦</span><div class="nmain"><p><b>dev is still on the old build.</b> Restart the dev run to pick up the fix.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Fix runner restart race · now</span><div class="row"><button type="button" class="btn sm" data-show="#nt-pressed" data-hide="#notif-pop" title="Runs runner.restart">↻ Restart the run</button><span class="xs muted">runs <span class="mono">runner.restart</span></span></div></div></div>
+          <div class="nitem unread"><span class="agent-face sm">✦</span><div class="nmain"><p><b>Fix runner restart race</b> needs you: Papote holds a push.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · 1 min ago</span><div class="row"><button type="button" class="btn sm primary" data-hide="#notif-pop">Answer</button></div></div></div>
+        </div>
+      </section>
+
+  <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="btn sm primary">＋ New</button><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 2</span></li>
+          <li><button type="button" class="crow" data-show="#cv-fix" data-hide=".cv:not(#cv-fix)"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant<span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-need">⏸<span class="st-l"> Needs you</span></span><span class="cost">$1.42</span></span></button></li>
+          <li><button type="button" class="crow" data-go="plugin-links"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Document the plugin slots</span><span class="crow-when">20 min</span></span><span class="crow-meta">wiki.writer<span class="mdl"> · from Wiki</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span></span></button></li>
+        </ul>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <div class="dock-pop right" id="cv-menu" hidden>
+        <button type="button" class="pop-item" data-show="#cv-list" data-hide=".cv:not(#cv-list), #cv-menu"><i class="ico ico-menu" aria-hidden="true"></i> <span class="t">Back to the list</span></button>
+        <button type="button" class="pop-item" data-toggle="#f-wide, #cv-menu">⇔ <span class="t">Widen / narrow</span></button>
+        <span class="pop-sep"></span>
+        <button type="button" class="pop-item danger" data-hide="#cv-menu">■ <span class="t">End conversation</span></button>
+      </div>
+
+      <section class="cv" id="cv-fix" aria-label="Fix runner restart race">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm">✦</span>
+          <div class="cv-id"><span class="convo-title">Fix runner restart race</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-fix" aria-haspopup="dialog" aria-controls="pame-fix" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Opus 4.6 · high"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-fix" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs blue"><i class="ico ico-search" aria-hidden="true"></i></span>reviewer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs warm">✎</span>release-notes</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs pink"><i class="ico ico-bulb" aria-hidden="true"></i></span>explainer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-book" aria-hidden="true"></i></span>wiki.writer</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Opus 4.6</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" aria-pressed="false">low</button><button type="button" aria-pressed="false">medium</button><button type="button" class="on" aria-pressed="true">high</button></div></div>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" data-go="settings-agents"><span class="t">Defaults in Settings › Agents</span><span class="k">→</span></button>
+            </div></div><span class="cv-meta">· <i class="ico ico-tools" aria-hidden="true"></i> Dev · worktree <span class="mono">fix/runner-restart</span> · $1.42</span></div></div>
+          <span class="st st-need">⏸<span class="st-l"> Needs you</span></span>
+          <button type="button" class="btn sm ghost" title="Stops the turn: the only way to stop, whatever card is open">■ Stop</button>
+          <button type="button" class="icon-btn" aria-label="More" data-toggle="#cv-menu">⋯</button>
+        </div>
+        <div class="messages">
+          <div class="msg user">Restarting a run twice quickly panics the server. Fix it with a test, push the branch and open a PR.</div>
+
+          <!-- 10. working-folder-failed (raised by the core, before the first turn) -->
+          <div class="kc" id="k-working-folder-failed">
+            <div class="req bad" role="group" aria-label="Couldn't make this conversation's working folder">
+              <div class="req-title"><span class="plug-ico"><i class="ico ico-folder" aria-hidden="true"></i></span>Couldn't make this conversation's working folder<span class="spacer"></span><span class="badge core">working-folder-failed · Papote</span></div>
+              <div class="row xs"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>Git · worktree <span class="mono">fix/runner-restart</span></div>
+              <div class="code">fatal: 'fix/runner-restart' is already checked out at '.git/papote-worktrees/fix-runner-restart'</div>
+              <p class="xs">The turn hasn't started. Nothing was written to the workspace folder.</p>
+              <div class="actions"><button type="button" class="btn sm primary">Retry</button><button type="button" class="btn sm">Work in the workspace folder</button></div>
+            </div>
+            <div class="kc-cap"><span class="badge kind">working-folder-failed</span>raised by the core · <span class="wait">⏸ the turn waits</span></div>
+            <div class="kc-settled"><span class="when">Settled</span>✓ You chose the workspace folder</div>
+          </div>
+
+          <!-- 1. question (papote.ask) -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Files · read server/src/runner/restart.rs</div>
+            <div class="step"><span class="ok">✓</span> Runner · read the log of dev #482</div>
+            <p>The restart reads the old process's exit before it has stopped. Two choices before I write the fix:</p>
+            <div class="kc" id="k-question">
+              <form class="req" aria-label="2 questions from the Assistant">
+                <div class="req-title"><span class="plug-ico">?</span>2 questions from the Assistant<span class="spacer"></span><span class="badge core">question · Papote</span></div>
+                <fieldset class="kq">
+                  <legend><span class="hdr">Grace</span>How long should a restart wait for the old process to exit?<button type="button" class="btn sm ghost dismiss">Dismiss</button></legend>
+                  <label class="kopt"><input type="radio" name="q-grace" checked><span>5 seconds<span class="rec">Recommended</span></span><span class="d">Enough for dev and test runs; past it the restart fails with Timeout.</span></label>
+                  <label class="kopt"><input type="radio" name="q-grace"><span>15 seconds</span><span class="d">Safer on slow CI machines; a stuck process blocks the restart longer.</span></label>
+                  <label class="kopt"><input type="radio" name="q-grace"><span>A setting in runner.toml</span><span class="d">5 s by default; each machine can change it.</span></label>
+                  <label class="kopt"><input type="radio" name="q-grace"><span><input class="field" aria-label="Other answer" placeholder="Other: type your own answer"></span></label>
+                </fieldset>
+                <fieldset class="kq">
+                  <legend><span class="hdr">Tests</span>Which cases should the new test cover? <span class="xs muted" style="font-weight:400">Choose any</span><button type="button" class="btn sm ghost dismiss">Dismiss</button></legend>
+                  <label class="kopt"><input type="checkbox" checked><span>Two restarts racing<span class="rec">Recommended</span></span><span class="d">The bug seen in run #482.</span></label>
+                  <label class="kopt"><input type="checkbox" checked><span>A process that ignores SIGTERM</span><span class="d">Covers the Timeout path.</span></label>
+                  <label class="kopt"><input type="checkbox"><span>Restart right after a crash</span><span class="d">The old process is already gone.</span></label>
+                  <label class="kopt"><input type="checkbox"><span><input class="field" aria-label="Other answer" placeholder="Other: type your own answer"></span></label>
+                </fieldset>
+                <textarea class="field kq-notes" rows="1" aria-label="Notes">CI sets 15 s, keep the default at 5</textarea>
+                <div class="actions"><button type="button" class="btn sm primary">Submit</button><span class="xs muted">Dismissing every question declines the card.</span></div>
+              </form>
+              <div class="kc-cap"><span class="badge kind">question</span>raised by the Assistant with <span class="mono">papote.ask</span> · <span class="wait">⏸ the turn waits</span></div>
+              <div class="kc-settled"><span class="when">Settled</span>✓ You answered: <b>Grace</b> 5 seconds · <b>Tests</b> Two restarts racing, A process that ignores SIGTERM · note “CI sets 15 s, keep the default at 5”</div>
+            </div>
+          </div></div>
+
+          <!-- 9. permission-refused (raised by the core; the turn does not wait) -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Files · edited server/src/runner/restart.rs</div>
+            <div class="step"><span style="color:var(--bad-text)">✕</span><span>Runner · <span class="mono">pnpm install</span> in web/ · a postinstall script's fetch of <span class="mono">cdn.jsdelivr.net</span> refused by the sandbox</span></div>
+          </div></div>
+          <div class="kc" id="k-permission-refused">
+            <div class="req bad" role="group" aria-label="Runner was refused a connection">
+              <div class="req-title"><span class="plug-ico"><i class="ico ico-lock" aria-hidden="true"></i></span>Runner's sandbox refused a connection<span class="spacer"></span><span class="badge core">permission-refused · Papote</span></div>
+              <dl class="perms">
+                <dt><i class="ico ico-globe" aria-hidden="true"></i> Network</dt><dd><span class="pchip big">https://cdn.jsdelivr.net</span></dd>
+                <dt><i class="ico ico-terminal" aria-hidden="true"></i> During</dt><dd><span class="pchip">pnpm install <i>web/ · a postinstall script fetching a binary · tool runner.run</i></span></dd>
+              </dl>
+              <p class="xs">Runner's permissions in Dev don't list this host. The command has already failed; the Assistant goes on and is told your answer at its next step.</p>
+              <div class="actions"><button type="button" class="btn sm primary">Allow once</button><button type="button" class="btn sm">Always allow</button><button type="button" class="btn sm ghost">Keep refused</button></div>
+              <p class="xs muted"><b>Allow once</b>: for the rest of this turn. <b>Always allow</b>: added to Runner's granted permissions in this workspace (its manifest is not changed); you can revoke it in <button type="button" class="tool-link" data-go="plugin-settings">Runner's settings › What it may touch</button>.</p>
+            </div>
+            <div class="kc-cap"><span class="badge kind">permission-refused</span>raised by the core, from Runner's sandbox · <span class="nowait">the turn goes on</span> (the tool call already failed)</div>
+            <div class="kc-settled"><span class="when">Settled</span>✓ Allowed once for this turn: <b>https://cdn.jsdelivr.net</b></div>
+          </div>
+
+          <!-- 5. agent-call (papote.call_agent, review: true) -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span><span>Runner · <span class="mono">pnpm install</span> in web/ · retried, <span class="mono">cdn.jsdelivr.net</span> allowed once</span></div>
+            <p>I'd like runner.engineer to write the test. It runs commands, so I've asked to have you check the call first.</p>
+            <div class="kc" id="k-agent-call">
+              <details class="call" open>
+                <summary><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><b>Call runner.engineer?</b><span class="badge plug">agent · Runner</span><span class="model-chip"><span class="prov-dot p-anthropic"></span>Sonnet 4.6</span><span class="spacer"></span><span class="badge core">agent-call · Papote</span></summary>
+                <div class="call-body">
+                  <span class="xs muted">Task, as the Assistant wrote it. It sees nothing else of this conversation.</span>
+                  <p class="small">Write <span class="mono">server/tests/restart.rs</span>: two restarts racing on a run whose process takes 3 s to exit (exactly one wins, the run ends Running), and a process that ignores SIGTERM (the restart fails with Timeout after the grace). Run them with the Runner and answer with the result.</p>
+                  <div class="row wrap"><button type="button" class="btn sm primary">Run</button><button type="button" class="btn sm ghost">Decline</button><span class="xs muted">You can't edit the task here.</span></div>
+                </div>
+              </details>
+              <div class="kc-cap"><span class="badge kind">agent-call</span>raised by the Assistant with <span class="mono">papote.call_agent</span>, <span class="mono">review: true</span> · <span class="wait">⏸ waits only while the review is pending</span></div>
+              <span class="xs muted">After Run, the same card shows the call live, drawn from the nested run (none of it is saved in the card):</span>
+              <details class="call">
+                <summary><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><b>Called runner.engineer</b><span class="badge plug">agent · Runner</span><span class="model-chip"><span class="prov-dot p-anthropic"></span>Sonnet 4.6</span><span class="spacer"></span><span class="st st-work">◐ running · 1 m 12 s · $0.04</span></summary>
+                <div class="call-body">
+                  <div class="step"><span class="ok">✓</span> Files · wrote tests/restart.rs (24 lines)</div>
+                  <div class="step"><span class="spin">◐</span><span>Runner · <span class="mono">cargo test -p server restart</span></span></div>
+                </div>
+              </details>
+              <div class="kc-settled no"><span class="when">Or</span>You declined the call to runner.engineer</div>
+            </div>
+          </div></div>
+
+          <!-- 8. turn-failed (raised by the core) -->
+          <div class="kc" id="k-turn-failed">
+            <div class="req bad" role="group" aria-label="The turn stopped: rate limit">
+              <div class="req-title"><span class="plug-ico"><i class="ico ico-warning" aria-hidden="true"></i></span>The turn stopped: rate limit<span class="spacer"></span><span class="badge core">turn-failed · Papote</span></div>
+              <div class="row xs"><span class="prov-dot p-anthropic"></span>Anthropic · Claude Opus 4.6</div>
+              <div class="code">429 rate_limit_error: This request would exceed your organization's rate limit of 30,000 input tokens per minute.</div>
+              <div class="kretry"><span>Anthropic asks to wait 30 s</span><span class="prog"><i style="inline-size:40%"></i></span><b>18 s left</b></div>
+              <div class="actions" style="position:relative"><button type="button" class="btn sm primary" disabled title="Clickable when the countdown reaches zero">Retry</button><button type="button" class="btn sm" data-toggle="#mm-rate">Switch model</button><button type="button" class="btn sm ghost">Stop</button>
+                <div class="dock-pop pame-pop" id="mm-rate" role="menu" aria-label="Switch model and retry" hidden>
+                  <div class="pp-sec"><span class="pop-label">Switch model and retry</span>
+                    <button type="button" class="pop-item" role="menuitem"><span class="t">Sonnet 4.6</span><span class="k">Anthropic</span></button>
+                    <button type="button" class="pop-item" role="menuitem"><span class="t">Haiku 4.5</span><span class="k">Anthropic</span></button>
+                    <button type="button" class="pop-item" role="menuitem"><span class="t">GPT-5</span><span class="k">OpenAI</span></button>
+                    <button type="button" class="pop-item" aria-current="true" disabled><span class="t">Opus 4.6</span><span class="ok">✓ current</span></button>
+                  </div>
+                </div>
+              </div>
+              <p class="xs muted kc-when">At zero: wait for you · change in <button type="button" class="tool-link" data-go="providers">Settings › Providers &amp; models</button></p>
+            </div>
+            <div class="kc-cap"><span class="badge kind">turn-failed</span>raised by the core · <span class="wait">⏸ the turn waits</span> (expires if you stop it)</div>
+            <div class="kc-settled"><span class="when">Settled</span>✓ Retried · the turn went on</div>
+            <div class="kc-settled"><span class="when">Or</span>✓ Switched to Sonnet 4.6 and retried</div>
+            <div class="kc-settled no"><span class="when">Or</span>■ You stopped the turn</div>
+            <!-- The context-full variant: a plain retry cannot help; a larger context can. No Retry; "Compact and retry" comes with compaction -->
+            <div class="req bad" role="group" aria-label="The turn stopped: context full" style="padding:var(--space-2) var(--space-3)">
+              <div class="req-title" style="font-size:var(--fs-xs)"><span class="plug-ico"><i class="ico ico-warning" aria-hidden="true"></i></span>Variant: context full<span class="xs muted" style="font-weight:400">Anthropic · Claude Sonnet 4.6</span></div>
+              <div class="code">prompt is too long: 214,388 tokens &gt; 200,000 maximum</div>
+              <p class="xs">This conversation no longer fits the model. Switch to a model with a larger context.</p>
+              <div class="actions" style="position:relative"><button type="button" class="btn sm primary" data-toggle="#mm-ctx">Switch model</button><button type="button" class="btn sm ghost">Stop</button>
+                <div class="dock-pop pame-pop" id="mm-ctx" role="menu" aria-label="Switch model and retry" hidden>
+                  <div class="pp-sec"><span class="pop-label">Switch model and retry</span>
+                    <button type="button" class="pop-item" role="menuitem"><span class="t">Opus 4.6</span><span class="k">1M context</span></button>
+                    <button type="button" class="pop-item" role="menuitem"><span class="t">GPT-5</span><span class="k">400k context</span></button>
+                    <button type="button" class="pop-item" aria-current="true" disabled><span class="t">Sonnet 4.6</span><span class="ok">✓ current</span></button>
+                  </div>
+                </div>
+              </div>
+              <p class="xs muted">“Compact and retry” will come with compaction.</p>
+            </div>
+            <div class="kc-settled"><span class="when">Settled</span>✓ Switched to Opus 4.6 and retried</div>
+            <div class="kc-settled no"><span class="when">Or</span>■ You stopped the turn</div>
+            <!-- The interrupted variant: the backend restarted mid-turn; resume from the last saved point -->
+            <div class="req bad" id="k-turn-failed-interrupted" role="group" aria-label="The turn stopped: Papote restarted" style="padding:var(--space-2) var(--space-3)">
+              <div class="req-title" style="font-size:var(--fs-xs)"><span class="plug-ico"><i class="ico ico-warning" aria-hidden="true"></i></span>Variant: interrupted<span class="xs muted" style="font-weight:400">The turn stopped: Papote restarted</span></div>
+              <p class="xs">Papote restarted while this turn was running, so its last step was cut off. A tool that was running (<span class="mono">cargo test -p server restart</span>) may have partly run.</p>
+              <div class="actions"><button type="button" class="btn sm primary" title="Re-sends from the last saved point; the model is told the cut-off call may have partly run">Resume</button><button type="button" class="btn sm ghost">Stop</button></div>
+            </div>
+            <div class="kc-cap"><span class="badge kind">turn-failed</span><span class="mono">reason: interrupted</span> · raised by the core · <span class="wait">⏸ the turn waits</span> · Stop expires the card</div>
+            <div class="kc-settled"><span class="when">Settled</span>✓ Resumed · the turn went on from the last saved point</div>
+            <div class="kc-settled no"><span class="when">Or</span>■ You stopped the turn</div>
+          </div>
+
+          <!-- 7. budget-paused (raised by the core) -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span><span>Runner · <span class="mono">cargo test -p server restart</span> · 2 passed</span></div>
+          </div></div>
+          <div class="kc" id="k-budget-paused">
+            <div class="req" role="group" aria-label="Budget reached">
+              <div class="req-title"><span class="plug-ico"><i class="ico ico-coins" aria-hidden="true"></i></span>Budget reached: $20.00 of $20.00 this month for Dev<span class="spacer"></span><span class="badge core">budget-paused · Papote</span></div>
+              <div class="ubar"><i style="inline-size:100%;background:var(--pending-text)"></i></div>
+              <p class="xs">The running step finished (the tests above); the turn is paused ⏸ before its next model call. Scope: the Dev workspace's budget.</p>
+              <div class="actions"><button type="button" class="btn sm primary" data-toggle="#raise">Raise budget</button><button type="button" class="btn sm" title="This turn runs to its end; the next one pauses again">Continue once</button><button type="button" class="btn sm" data-show="#pk-model" data-hide="#pk-agent, #pk-effort">Switch model</button></div>
+              <div class="reason" id="raise" hidden><label class="xs" for="raise-in">New monthly limit for Dev, $</label><input class="field" id="raise-in" value="30.00" style="flex:0 1 6rem"><button type="button" class="btn sm primary" data-hide="#raise">Save and continue</button></div>
+              <p class="xs muted"><b>Continue once</b>: this turn only. To stop, use ■ Stop in the header.</p>
+            </div>
+            <div class="kc-cap"><span class="badge kind">budget-paused</span>raised by the core · <span class="wait">⏸ the turn is paused</span> · no tool call is open</div>
+            <div class="kc-settled"><span class="when">Settled</span>✓ You continued once: this turn runs to its end</div>
+            <!-- The per-turn cap variant (scope: turn): one turn hit the workspace's per-turn limit -->
+            <div class="req" id="k-budget-paused-turn" role="group" aria-label="Turn limit reached" style="padding:var(--space-2) var(--space-3)">
+              <div class="req-title" style="font-size:var(--fs-xs)"><span class="plug-ico"><i class="ico ico-coins" aria-hidden="true"></i></span>Variant: per-turn cap<span class="xs muted" style="font-weight:400">Turn limit reached: 100 steps in this turn</span></div>
+              <div class="ubar"><i style="inline-size:100%;background:var(--pending-text)"></i></div>
+              <p class="xs muted">From <button type="button" class="tool-link" data-go="settings-workspace">Settings › This workspace › Per-turn cap</button>: 100 steps or $5 per turn, nested agents included.</p>
+              <div class="actions"><button type="button" class="btn sm primary" title="Allows another 100 steps, then pauses again">Continue once</button><button type="button" class="btn sm ghost">Stop</button></div>
+            </div>
+            <div class="kc-cap"><span class="badge kind">budget-paused</span><span class="mono">scope: turn</span> · raised by the core · <span class="wait">⏸ the turn is paused</span> · no tool call is open</div>
+          </div>
+
+          <!-- 2. confirmation, from the agent (papote.confirm) -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Git · committed 3 commits on fix/runner-restart</div>
+            <p>Before pushing, I'd tidy the branch into one commit:</p>
+            <div class="kc" id="k-confirmation">
+              <fieldset class="pd careful" aria-labelledby="pd-agent-t">
+                <div class="pd-title" id="pd-agent-t">Squash the 3 commits of fix/runner-restart into one?</div>
+                <div class="pd-by">asked by the Assistant</div>
+                <div class="pd-note"><i class="ico ico-warning" aria-hidden="true"></i><span>This rewrites the branch's history: <span class="mono">a1b9f03</span>, <span class="mono">7c2e410</span> and <span class="mono">c90d5e4</span> become one commit, “runner: wait for the old process before restarting”. It is hard to undo, though the old commits stay in Git's reflog for 90 days.</span></div>
+                <div class="pq-actions"><button type="button" class="btn sm primary">Confirm</button><button type="button" class="btn sm ghost" data-toggle="#dec-agent">Decline…</button></div>
+                <div class="pq-reason" id="dec-agent" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-agent">Decline</button></div>
+                <details class="pq-more">
+                  <summary>Why am I asked? · details</summary>
+                  <div class="pq-more-body"><p>The Assistant asked for your go-ahead before rewriting history, with <span class="mono">papote.confirm</span>. Only you can answer; the Assistant waits. Declined, nothing is squashed and the Assistant is told your reason.</p></div>
+                </details>
+              </fieldset>
+              <div class="kc-cap"><span class="badge kind">confirmation</span><span class="mono">source: agent</span> · raised by the Assistant with <span class="mono">papote.confirm</span> · <span class="wait">⏸ the turn waits</span></div>
+              <div class="kc-settled"><span class="when">Settled</span>✓ You confirmed: <b>squash the 3 commits of fix/runner-restart into one</b></div>
+            </div>
+            <div class="step"><span class="ok">✓</span> Git · squashed into 7f3d2c1</div>
+            <div class="step"><span class="spin">◐</span><span>Git · <span class="mono">git.push</span> · held by Papote</span></div>
+          </div></div>
+
+          <!-- 2b. confirmation, from the core's gate -->
+          <div class="kc">
+            <fieldset class="pd careful" aria-labelledby="pd-gate-t">
+              <div class="pd-title" id="pd-gate-t">Push fix/runner-restart to origin?</div>
+              <div class="pd-by">asked by the Assistant</div>
+              <div class="pd-note"><i class="ico ico-globe" aria-hidden="true"></i><span>Others will see this: 1 commit, <span class="mono">7f3d2c1</span>, goes to github.com/acme/papote, for everyone with access to the repository. A push is hard to take back.</span></div>
+              <div class="pq-actions"><button type="button" class="btn sm primary">Confirm</button><button type="button" class="btn sm ghost" data-toggle="#dec-gate">Decline…</button></div>
+              <div class="pq-reason" id="dec-gate" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-gate">Decline</button></div>
+              <details class="pq-more">
+                <summary>Papote checks with you first · details</summary>
+                <div class="pq-more-body">
+                  <p>Git's manifest marks <span class="mono">git.push</span> as needing your go-ahead, so Papote asks before it runs, whichever agent calls it. Only you can answer; the Assistant waits. Declined, nothing is pushed and the Assistant is told your reason.</p>
+                  <div class="code">git.push {"remote": "origin", "branch": "fix/runner-restart", "force": false}</div>
+                </div>
+              </details>
+            </fieldset>
+            <div class="kc-cap"><span class="badge kind">confirmation</span><span class="mono">source: gate</span> · raised by the core, before <span class="mono">git.push</span> runs · <span class="wait">⏸ the turn waits</span></div>
+            <div class="kc-alts">
+              <div class="kc-settled"><span class="when">Settled</span>✓ You confirmed: <b>push fix/runner-restart to origin</b></div>
+              <div class="kc-settled no"><span class="when">Or</span>✕ You declined: <b>push fix/runner-restart to origin</b>: “wait until CI on main is green”</div>
+            </div>
+          </div>
+
+          <!-- 2c. confirmation, from the core's gate, before papote.delete_workspace with the folder -->
+          <div class="kc" id="k-delete-workspace">
+            <fieldset class="pd careful" aria-labelledby="pd-delws-t">
+              <div class="pd-title" id="pd-delws-t">Delete the workspace “Website”?</div>
+              <div class="pd-by">asked by the Assistant</div>
+              <div class="pd-note"><i class="ico ico-warning" aria-hidden="true"></i><span>Its <b>3 conversations</b> move to “No workspace”, with their messages. Its folder <span class="mono">C:\projects\website</span>, with any working folders inside it, goes to the Recycle Bin: restore it from there to get the files back.</span></div>
+              <div class="pq-actions"><button type="button" class="btn sm primary">Confirm</button><button type="button" class="btn sm ghost" data-toggle="#dec-delws">Decline…</button></div>
+              <div class="pq-reason" id="dec-delws" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-delws">Decline</button></div>
+              <details class="pq-more">
+                <summary>Papote checks with you first · details</summary>
+                <div class="pq-more-body">
+                  <p>Deleting a workspace always needs your go-ahead, so Papote asks before it runs, whichever agent calls it. Only you can answer; the Assistant waits. Declined, nothing is deleted or moved and the Assistant is told your reason.</p>
+                  <div class="code">papote.delete_workspace {"workspace": "website", "deleteFolder": true}</div>
+                </div>
+              </details>
+            </fieldset>
+            <div class="kc-cap"><span class="badge kind">confirmation</span><span class="mono">source: gate</span> · raised by the core, before <span class="mono">papote.delete_workspace</span> runs · <span class="wait">⏸ the turn waits</span></div>
+            <div class="kc-alts">
+              <div class="kc-settled"><span class="when">Settled</span>✓ You confirmed: <b>delete the workspace “Website”</b>; its folder went to the Recycle Bin</div>
+              <div class="kc-settled no"><span class="when">Or</span>✕ You declined: <b>delete the workspace “Website”</b>: “keep it, I'm still on the redesign”</div>
+            </div>
+          </div>
+
+          <!-- 6. add-plugin (papote.propose_plugin) -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Git · pushed fix/runner-restart</div>
+            <p>To open the pull request, this workspace needs GitHub:</p>
+            <div class="kc" id="k-add-plugin">
+              <div class="req" role="group" aria-label="Add a plugin">
+                <div class="req-title"><span class="plug-ico plug-logo lg-github"><i class="ico ico-github" aria-hidden="true"></i></span>Add the <b>GitHub</b> plugin to Dev?<span class="badge">1.4.0</span><span class="spacer"></span><span class="badge core">add-plugin · Papote</span></div>
+                <p class="xs"><span class="muted">The Assistant's reason:</span> “To open the pull request for fix/runner-restart and show its checks in the Git tab.”</p>
+                <div class="flow"><span class="xs muted">It lends:</span><span class="chip">4 tools: open_pr, list_prs, checks, comment</span><span class="chip">pane “Pull requests” in Git</span><span class="chip">status item “checks”</span><span class="chip">card “PR”</span><span class="chip">no agents</span></div>
+                <div class="pgrant">
+                  <div class="pgrant-head"><b>It asks for</b><span class="spacer"></span><span class="xs muted">read from its manifest by Papote</span></div>
+                  <dl class="perms">
+                    <dt><i class="ico ico-globe" aria-hidden="true"></i> Network</dt><dd><span class="pchip">https://api.github.com</span><span class="pchip">https://github.com</span></dd>
+                    <dt><i class="ico ico-key" aria-hidden="true"></i> Secrets</dt><dd><span class="pchip">secret:github/token <i>a token you save once</i></span></dd>
+                    <dt><i class="ico ico-terminal" aria-hidden="true"></i> Runs</dt><dd><span class="none">no programs</span></dd>
+                    <dt><i class="ico ico-folder" aria-hidden="true"></i> Folders</dt><dd><span class="none">none</span></dd>
+                  </dl>
+                  <span class="perm-note">Adding it grants all of these. You can see and remove them in its settings.</span>
+                </div>
+                <div class="actions"><button type="button" class="btn sm primary">Add GitHub</button><button type="button" class="btn sm ghost" data-toggle="#dec-plug">Decline…</button></div>
+                <div class="reason" id="dec-plug" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-plug">Decline</button></div>
+              </div>
+              <div class="kc-cap"><span class="badge kind">add-plugin</span>raised by the Assistant with <span class="mono">papote.propose_plugin</span> · <span class="wait">⏸ the turn waits</span></div>
+              <div class="kc-settled"><span class="when">Settled</span>✓ You added <b>GitHub 1.4.0</b> to Dev: its tools reach the Assistant from its next step</div>
+            </div>
+          </div></div>
+
+          <!-- 6b. add-plugin, a plugin not installed yet (data.install): offered by a marketplace source -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <p>Git is not in this workspace yet. It is offered by the built-in source:</p>
+            <div class="kc" id="k-add-plugin-install">
+              <div class="req" role="group" aria-label="Add a plugin">
+                <div class="req-title"><span class="plug-ico"><i class="ico ico-puzzle" aria-hidden="true"></i></span>Add the <b>Git</b> plugin to Dev?<span class="badge">0.9.2</span><span class="spacer"></span><span class="badge core">add-plugin · Papote</span></div>
+                <p class="xs">Status, diff, commit and branches for the workspace's folder, in the Git tab.</p>
+                <p class="xs"><span class="muted">The Assistant's reason:</span> “To commit the fix on fix/runner-restart and show the diff in a tab.”</p>
+                <p class="xs" data-part="install-from">It will be installed from <b>Papote (built in)</b>, then added.</p>
+                <span class="xs muted">What it lends and the permissions it asks for are read from its package, and shown before installing.</span>
+                <p class="xs" id="inst-fail" role="alert" style="margin:0;color:var(--bad-text)" hidden><b>The install failed:</b> the package could not be read (checksum mismatch). Nothing was installed or added.</p>
+                <div class="actions"><button type="button" class="btn sm primary" id="inst-add">Add Git</button><button type="button" class="btn sm primary" id="inst-retry" hidden>Try again</button><button type="button" class="btn sm ghost" data-toggle="#dec-plug2">Decline…</button></div>
+                <div class="reason" id="dec-plug2" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-plug2">Decline</button></div>
+              </div>
+              <div class="kc-cap"><span class="badge kind">add-plugin</span>plugin not installed yet · raised with <span class="mono">papote.propose_plugin</span> · <span class="wait">⏸ the turn waits</span> · <button type="button" class="tool-link" data-toggle="#inst-fail, #inst-add, #inst-retry">the same card after a failed install</button></div>
+            </div>
+          </div></div>
+
+          <!-- 4. secret (papote.show_secret) -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> GitHub · opened PR #214</div>
+            <p>CI needs your GitHub token as the repository secret <span class="mono">GH_TOKEN</span>. Here it is to paste in the repository's settings; I can't see it.</p>
+            <div class="kc" id="k-secret">
+              <div class="xcard">
+                <div class="xcard-head"><span class="plug-ico"><i class="ico ico-key" aria-hidden="true"></i></span><b>GitHub token</b><span class="mono xs muted">secret:github/token</span><span class="spacer"></span><span class="badge core">secret · Papote</span></div>
+                <div class="xcard-body">
+                  <div class="ksecret" id="sec-masked">●●●●●●●●●●●●●●●●●●●●●●●●</div>
+                  <div class="ksecret" id="sec-shown" hidden style="color:var(--text)">‹your token, drawn on your screen only, read from the store now›<span class="spacer"></span><span class="ksecret-left">hides in 27 s</span></div>
+                  <div class="ksecret sx-copied" id="sec-copied" hidden>✓ Copied<span class="spacer"></span><span class="ksecret-left" style="color:inherit">the clipboard is cleared in 28 s, if it still holds it</span></div>
+                  <div class="ksecret" id="sec-locked" hidden style="border-color:var(--pending-border);background:var(--pending-bg);color:var(--pending-text);font-family:var(--font-sans)"><i class="ico ico-lock" aria-hidden="true"></i> The secret store is locked<span class="spacer"></span><button type="button" class="btn sm primary" data-show="#sx-unlock">Unlock…</button></div>
+                  <span class="xs muted">Shown for 30 s at most, or until you leave the conversation or Papote · Copy clears the clipboard after 30 s</span>
+                </div>
+                <div class="xcard-foot" id="sec-foot"><button type="button" class="btn sm" id="sec-show" data-toggle="#sec-masked, #sec-shown, #sec-show, #sec-hide"><i class="ico ico-eye" aria-hidden="true"></i> Show</button><button type="button" class="btn sm" id="sec-hide" hidden data-toggle="#sec-masked, #sec-shown, #sec-show, #sec-hide"><i class="ico ico-eye" aria-hidden="true"></i> Hide</button><button type="button" class="btn sm" data-toggle="#sec-copied">Copy</button></div>
+              </div>
+              <div class="kc-cap"><span class="badge kind">secret</span>raised by the Assistant with <span class="mono">papote.show_secret</span> · <span class="nowait">the turn doesn't wait</span> · <button type="button" class="tool-link" data-toggle="#sec-locked, #sec-masked, #sec-foot">the same card while the store is locked</button></div>
+            </div>
+          </div></div>
+
+          <!-- Proposed: a plugin's call needed a secret while the store was locked. Not an eleventh card kind:
+               a line the core adds under the failed step; the agent is told once it is unlocked. -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step ln-refused"><span class="x">✕</span> GitHub · list_pull_requests: the secret store is locked</div>
+            <div class="kc" id="k-store-locked">
+              <div class="kline sx-locked">
+                <i class="ico ico-lock" aria-hidden="true"></i><span class="t">The secret store is locked</span><span class="muted">GitHub needs <span class="mono">secret:github/token</span>.</span><span class="spacer"></span>
+                <button type="button" class="btn sm primary" data-show="#sx-unlock">Unlock…</button><span class="badge core">Papote</span>
+              </div>
+              <div class="kc-cap"><span class="badge prop">proposed</span>added by the core when a plugin's call needs a secret and the store is locked · <span class="nowait">the turn doesn't wait</span> · once unlocked, the Assistant is told and can try again</div>
+              <div class="kc-settled" id="lk-done" hidden>✓ Unlocked: the Assistant was told and can call <b>list_pull_requests</b> again</div>
+            </div>
+            <p>The store is locked, so I can't list the open pull requests yet. Unlock it and I'll check whether #214 has reviews.</p>
+          </div></div>
+
+          <!-- 3. notification (papote.notify) -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <p>PR #214 is open and CI is running. One thing left on your side:</p>
+            <div class="kc" id="k-notification">
+              <div class="kline">
+                <i class="ico ico-bell" aria-hidden="true"></i><span class="t">dev is still on the old build</span><span class="muted">Restart the dev run to pick up the fix.</span><span class="spacer"></span>
+                <button type="button" class="btn sm" data-show="#nt-pressed" title="Runs runner.restart when you press it">↻ Restart the run</button><span class="badge core">notification · Papote</span>
+              </div>
+              <div class="kc-cap"><span class="badge kind">notification</span>raised by the Assistant with <span class="mono">papote.notify</span> · <span class="nowait">the turn doesn't wait</span> · the button runs <span class="mono">runner.restart</span> only when you press it · also a toast and a <button type="button" class="tool-link" data-show="#notif-pop">bell entry</button></div>
+              <div class="kc-settled" id="nt-pressed" hidden>✓ Pressed: ran <b>runner.restart</b> · dev restarted</div>
+            </div>
+          </div></div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the Assistant…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+      </section>
+  </aside>
+</main>
+
+<div class="scrim top" id="palette" hidden>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <div class="palette-in"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Command" value="restart"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+      <div class="palette-list">
+        <button type="button" class="cmd sel" data-show="#nt-pressed" data-hide="#palette"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><span class="t"><b>Runner:</b> Restart the run <span class="mono xs muted">runner.restart</span></span><span class="from">Runner</span></button>
+      </div>
+      <div class="palette-foot"><span>A notification's button runs the same command</span></div>
+    </div>
+</div>
+
+<!-- The unlock prompt (as on Settings › Secrets), from the locked line or the locked secret card -->
+<div class="scrim" id="sx-unlock" hidden>
+  <div class="dialog sx-unlock stack" role="dialog" aria-labelledby="sx-unlock-t">
+    <div class="row"><h2 id="sx-unlock-t"><i class="ico ico-lock" aria-hidden="true"></i> Unlock the secret store</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#sx-unlock">✕</button></div>
+    <div class="sx-who"><span class="plug-ico plug-logo lg-github" aria-hidden="true"><i class="ico ico-github"></i></span><span><b>GitHub</b> needs <span class="mono">secret:github/token</span> <span class="muted">· in “Fix runner restart race”, Dev</span></span></div>
+    <label class="lbl">Master password<input class="field" type="password" value="" autocomplete="current-password" placeholder="Your master password"></label>
+    <p class="xs muted">It stays unlocked until Papote quits or you lock it in <button type="button" class="tool-link" data-go="settings-secrets">Settings › Secrets</button>.</p>
+    <div class="row"><span class="spacer"></span><button type="button" class="btn ghost" data-hide="#sx-unlock">Not now</button><button type="button" class="btn primary" data-show="#lk-done, #sec-masked, #sec-foot" data-hide="#sx-unlock, #sec-locked">Unlock</button></div>
+  </div>
+</div>

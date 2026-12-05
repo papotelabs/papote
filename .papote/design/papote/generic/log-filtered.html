@@ -1,0 +1,109 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<div class="app">
+  <!-- Log widget 3 · filtered to errors and warnings. Hidden lines are signalled three ways: the pressed chips, the
+       count in the toolbar ("44 of 10,000 lines"), and the line numbers, which are the lines' own and jump (a dashed
+       edge where lines are hidden). Following stays on; new matching lines follow. -->
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="htabs-strip">
+      <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+        <button type="button" class="htab" title="Files plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+        <button type="button" class="htab" title="Git plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git</button>
+        <button type="button" class="htab" aria-current="page" title="Runner plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+      </nav>
+    </div>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" data-go="log-settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <div class="ws">
+        <nav class="lbar" aria-label="Panes of the Runner tab">
+          <button type="button" class="lb" data-lp="cfg" data-go="log-runner" aria-label="Run configurations"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg><span class="rbadge run">2</span><span class="rtip"><b>Run configurations</b>Runner plugin · 2 running</span></button>
+        </nav>
+
+        <div class="content">
+          <div class="gu-mock" role="group" aria-label="Mockup pages of the log widget">
+            <span class="gu-mock-l">Log widget</span>
+            <button type="button" class="chip" data-go="log-runner">1 · Following</button>
+            <button type="button" class="chip" data-go="log-scrolled">2 · Scrolled back, find</button>
+            <button type="button" class="chip on">3 · Filtered</button>
+            <button type="button" class="chip" data-go="log-states">4 · States</button>
+            <button type="button" class="chip" data-go="log-light">5 · Light ground</button>
+            <button type="button" class="chip" data-go="log-settings">6 · Settings</button>
+          </div>
+          <div class="runhead">
+            <span class="dot-run"></span><h2>dev</h2><span class="mono muted">pnpm dev</span><span class="badge"><i class="ico ico-folder" aria-hidden="true"></i> main</span><span class="xs muted">running · 3 h 02 min · pid 18244</span>
+            <span class="spacer"></span>
+            <button type="button" class="btn sm" data-go="log-states">↻ Restart</button><button type="button" class="btn sm" data-go="log-states">■ Stop</button><button type="button" class="btn sm ghost" data-go="log-states">Clear</button>
+            <span class="badge plug">Runner</span>
+          </div>
+          <div class="runlog" style="flex:1">
+            <div class="lg">
+              <div class="lg-bar" role="toolbar" aria-label="Log tools">
+                <label class="lg-field"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg><input aria-label="Filter lines" placeholder="Filter lines"></label>
+                <span class="lg-lv lg-wide" role="group" aria-label="Levels">
+                  <button type="button" class="lg-chip e" aria-pressed="true" data-go="log-runner"><span class="gl" aria-hidden="true">✕</span> Errors <b>3</b></button>
+                  <button type="button" class="lg-chip w" aria-pressed="true" data-go="log-runner"><span class="gl" aria-hidden="true">▲</span> Warnings <b>41</b></button>
+                  <button type="button" class="lg-chip" aria-pressed="false">Info</button>
+                  <button type="button" class="lg-chip" aria-pressed="false">Debug</button>
+                </span>
+                <span class="lg-shown" role="status">44 <span class="x">of 10,000 lines</span></span>
+                <button type="button" class="lg-ib" data-go="log-runner" aria-label="Clear the filter" title="Clear the filter">✕</button>
+                <span class="spacer"></span>
+                <button type="button" class="lg-ib" data-go="log-scrolled" aria-label="Find (Ctrl F)" title="Find (Ctrl F) · searches the shown lines only"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+                <button type="button" class="lg-ib txt lg-wide" aria-label="Timestamps: time of day. Click for elapsed" title="Timestamps: time of day · off · elapsed"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Time</button>
+                <button type="button" class="lg-ib lg-wide" aria-pressed="false" aria-label="Wrap long lines" title="Wrap long lines"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4"/><path d="m15 16-2 2 2 2"/><path d="M4 18h5"/></svg></button>
+                <button type="button" class="lg-ib" aria-pressed="true" aria-label="Follow the newest line (End)" title="Following: new matching lines scroll in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></button>
+                <button type="button" class="lg-ib lg-wide" aria-label="Copy the 44 shown lines" title="Copy the selection, or the 44 shown lines"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button>
+                <button type="button" class="lg-ib lg-more" data-toggle="#lg-menu" aria-haspopup="menu" aria-label="More log tools">⋯</button>
+                <div class="lg-menu" id="lg-menu" role="menu" aria-label="More log tools" hidden>
+                  <button type="button" class="pop-item" role="menuitemcheckbox" aria-checked="true" data-go="log-runner"><span class="t">✕ Errors (3)</span><span class="k">✓</span></button>
+                  <button type="button" class="pop-item" role="menuitemcheckbox" aria-checked="true" data-go="log-runner"><span class="t">▲ Warnings (41)</span><span class="k">✓</span></button>
+                  <span class="pop-sep"></span>
+                  <button type="button" class="pop-item" role="menuitem"><span class="t">Timestamps</span><span class="k">Time</span></button>
+                  <button type="button" class="pop-item" role="menuitemcheckbox" aria-checked="false"><span class="t">Wrap long lines</span></button>
+                  <button type="button" class="pop-item" role="menuitem" data-hide="#lg-menu"><span class="t">Copy 44 lines</span></button>
+                </div>
+              </div>
+              <div class="lg-body">
+                <div class="lg-scroll" role="log" aria-live="off" aria-label="Log of dev, filtered: errors and warnings, 44 of 10,000 lines" tabindex="0"><div class="lg-rows">
+<div class="lg-cut" aria-hidden="true">mockup · 30 earlier matching lines not drawn</div>
+<div class="lg-row warn"><span class="lg-gut" aria-hidden="true"><span class="lg-n">8907</span><span class="lg-g w">▲</span><span class="lg-t">09:58:14</span></span><span class="lg-x"><span class="lg-vh">Warning: </span><span class="a-c">[vite]</span> <span class="a-y">(!) src/log/LogRows.tsx: "rowHeight" is imported from "./look" but never used</span></span></div>
+<div class="lg-row warn gap" title="1,013 lines hidden by the filter"><span class="lg-gut" aria-hidden="true"><span class="lg-n">9921</span><span class="lg-g w">▲</span><span class="lg-t">10:12:53</span></span><span class="lg-x"><span class="lg-vh">Warning: </span><span class="a-c">[vite]</span> <span class="a-y">GET /api/workspaces 502 (proxy: server restarting)</span></span></div>
+<div class="lg-row err"><span class="lg-gut" aria-hidden="true"><span class="lg-n">9922</span><span class="lg-g e">✕</span><span class="lg-t">10:12:53</span></span><span class="lg-x"><span class="lg-vh">Error: </span><span class="a-c">[vite]</span> <span class="a-r">http proxy error: /api/workspaces</span></span></div>
+<div class="lg-row warn gap" title="2 lines hidden by the filter"><span class="lg-gut" aria-hidden="true"><span class="lg-n">9925</span><span class="lg-g w">▲</span><span class="lg-t">10:12:55</span></span><span class="lg-x"><span class="lg-vh">Warning: </span><span class="a-c">[vite]</span> <span class="a-y">GET /api/runs 502 (proxy: server restarting)</span></span></div>
+<div class="lg-row warn gap" title="388 lines hidden by the filter"><span class="lg-gut" aria-hidden="true"><span class="lg-n">10314</span><span class="lg-g w">▲</span><span class="lg-t">10:21:06</span></span><span class="lg-x"><span class="lg-vh">Warning: </span><span class="a-m">[server]</span> <span class="a-y">WARN papote_server::plugins: runner · notice log.chunk took 41 ms to relay (over 16 ms)</span></span></div>
+<div class="lg-row warn gap" title="211 lines hidden by the filter"><span class="lg-gut" aria-hidden="true"><span class="lg-n">10526</span><span class="lg-g w">▲</span><span class="lg-t">10:27:44</span></span><span class="lg-x"><span class="lg-vh">Warning: </span><span class="a-m">[server]</span> <span class="a-y a-bold">warning</span><span class="a-bold">: unused import: `std::collections::VecDeque`</span></span></div>
+<div class="lg-row warn gap" title="402 lines hidden by the filter"><span class="lg-gut" aria-hidden="true"><span class="lg-n">10929</span><span class="lg-g w">▲</span><span class="lg-t">10:36:02</span></span><span class="lg-x"><span class="lg-vh">Warning: </span><span class="a-c">[vite]</span> <span class="a-y">(!) src/log/LogView.tsx: "createMemo" is imported from "solid-js" but never used</span></span></div>
+<div class="lg-row warn gap" title="255 lines hidden by the filter"><span class="lg-gut" aria-hidden="true"><span class="lg-n">11185</span><span class="lg-g w">▲</span><span class="lg-t">10:42:03</span></span><span class="lg-x"><span class="lg-vh">Warning: </span><span class="a-m">[server]</span> <span class="a-y a-bold">warning</span><span class="a-bold">: unused variable: `held`</span></span></div>
+<div class="lg-row warn gap" title="7 lines hidden by the filter"><span class="lg-gut" aria-hidden="true"><span class="lg-n">11193</span><span class="lg-g w">▲</span><span class="lg-t">10:42:11</span></span><span class="lg-x"><span class="lg-vh">Warning: </span><span class="a-c">[vite]</span> <span class="a-y">GET /api/workspaces 502 (proxy: server restarting)</span></span></div>
+<div class="lg-row err"><span class="lg-gut" aria-hidden="true"><span class="lg-n">11194</span><span class="lg-g e">✕</span><span class="lg-t">10:42:12</span></span><span class="lg-x"><span class="lg-vh">Error: </span><span class="a-c">[vite]</span> <span class="a-r">http proxy error: /api/workspaces</span></span></div>
+<div class="lg-row err"><span class="lg-gut" aria-hidden="true"><span class="lg-n">11195</span><span class="lg-g e">✕</span><span class="lg-t"></span></span><span class="lg-x"><span class="lg-vh">Error: </span><span class="a-r">Error: connect ECONNREFUSED 127.0.0.1:8080</span></span></div>
+                </div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations"></button>
+    <aside class="dock" aria-label="Conversations">
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Click to show</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb plug" data-from="Lent by Runner"><span class="dot-run"></span> dev</button>
+    <button type="button" class="sb plug bad" data-go="log-states" data-from="Lent by Runner"><span class="dot-fail"></span> test</button>
+  </footer>
+</div>

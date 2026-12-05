@@ -1,0 +1,160 @@
+[
+  {
+    "description": "Lists the pages of this workspace's wiki: each one's id, name, description, folder, sources and page (its Markdown file, relative to the workspace folder, to read with files.read). Also lists `orphans`: Markdown files in the wiki's folder that no entry lists, which the Wiki tab shows apart.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "list"
+  },
+  {
+    "description": "Adds a page to this workspace's wiki, with its Markdown file. Returns its id and its file's path, relative to the workspace folder.",
+    "inputSchema": {
+      "properties": {
+        "description": {
+          "description": "What the page covers, in one to three sentences.",
+          "type": "string"
+        },
+        "dir": {
+          "description": "The folder the page is filed in, `/`-separated; \"\" for the top level.",
+          "type": "string"
+        },
+        "markdown": {
+          "description": "The page, in Markdown. [[Page name]] links to another page, [[Page name#Heading]] to a heading of it.",
+          "type": "string"
+        },
+        "name": {
+          "description": "A short name, a few words; other pages link to it as [[name]].",
+          "type": "string"
+        },
+        "sources": {
+          "description": "What the page is written from, in order: files of the workspace ({\"kind\":\"file\",\"path\":\"src/main.rs\"}), web pages ({\"kind\":\"url\",\"url\":\"https://…\",\"title\":\"…\"}) and pasted text ({\"kind\":\"text\",\"text\":\"…\"}). Given on update, it replaces the whole list: keep the ones the person added.",
+          "items": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "file",
+                  "url",
+                  "text"
+                ],
+                "type": "string"
+              },
+              "path": {
+                "description": "For a file: its path relative to the workspace folder, `/`-separated.",
+                "type": "string"
+              },
+              "text": {
+                "description": "For a text: a note, a quote or a requirement, at most 4000 characters.",
+                "type": "string"
+              },
+              "title": {
+                "description": "For a url: what to call it; optional.",
+                "type": "string"
+              },
+              "url": {
+                "description": "For a url: an http or https address.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "markdown"
+      ],
+      "type": "object"
+    },
+    "name": "create"
+  },
+  {
+    "description": "Changes a page: what is given changes, the rest is kept. A new name or folder moves its file, and a new name changes the [[links]] to it in every page.",
+    "inputSchema": {
+      "properties": {
+        "description": {
+          "description": "What the page covers, in one to three sentences.",
+          "type": "string"
+        },
+        "dir": {
+          "description": "The folder the page is filed in, `/`-separated; \"\" for the top level.",
+          "type": "string"
+        },
+        "id": {
+          "description": "The page's id, as list gives it.",
+          "type": "string"
+        },
+        "markdown": {
+          "description": "The page, in Markdown. [[Page name]] links to another page, [[Page name#Heading]] to a heading of it.",
+          "type": "string"
+        },
+        "name": {
+          "description": "A short name, a few words; other pages link to it as [[name]].",
+          "type": "string"
+        },
+        "sources": {
+          "description": "What the page is written from, in order: files of the workspace ({\"kind\":\"file\",\"path\":\"src/main.rs\"}), web pages ({\"kind\":\"url\",\"url\":\"https://…\",\"title\":\"…\"}) and pasted text ({\"kind\":\"text\",\"text\":\"…\"}). Given on update, it replaces the whole list: keep the ones the person added.",
+          "items": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "file",
+                  "url",
+                  "text"
+                ],
+                "type": "string"
+              },
+              "path": {
+                "description": "For a file: its path relative to the workspace folder, `/`-separated.",
+                "type": "string"
+              },
+              "text": {
+                "description": "For a text: a note, a quote or a requirement, at most 4000 characters.",
+                "type": "string"
+              },
+              "title": {
+                "description": "For a url: what to call it; optional.",
+                "type": "string"
+              },
+              "url": {
+                "description": "For a url: an http or https address.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "update"
+  },
+  {
+    "description": "Removes a page from this workspace's wiki, and deletes its file.",
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "description": "The page's id, as list gives it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "delete"
+  }
+]

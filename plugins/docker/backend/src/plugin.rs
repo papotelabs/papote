@@ -1,0 +1,343 @@
+//! The plugin's part of the protocol: the Docker tab's calls (by name) and the
+//! runner timer `jobs` that follows compose up and the scans. No agent tools.
+
+use std::collections::BTreeSet;
+
+use papote_plugin_sdk::{Outbox, Plugin, RpcError};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::configured::{self, Link, Source};
+use crate::containers::{self, Container, Listing};
+use crate::engine;
+use crate::files;
+use crate::host::Host;
+use crate::image;
+use crate::jobs::{self, Jobs};
+use crate::logs;
+use crate::sockets::Target;
+
+const CONFIG_TIMEOUT_MS: u32 = 14_000;
+
+pub struct DockerPlugin {
+    host: Box<dyn Host>,
+    pub settings: Value,
+    pub jobs: Jobs,
+    /// The containers' last `state` (`available`, `missing`, `unavailable`), to tell a change once.
+    engine_state: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct All {
+    #[serde(default)]
+    all: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Nothing {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Ids {
+    ids: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    file: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LogsArgs {
+    id: String,
+    lines: Option<u32>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct Project {
+    project: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ScanArgs {
+    project: String,
+    /// 0: one pass; absent: the `scanSeconds` setting.
+    seconds: Option<u64>,
+}
+
+fn args<T: for<'de> Deserialize<'de>>(params: &Value) -> Result<T, String> {
+    let params = if params.is_null() { json!({}) } else { params.clone() };
+    serde_json::from_value(params).map_err(|error| format!("invalid arguments: {error}"))
+}
+
+fn to_value(value: impl serde::Serialize) -> Result<Value, String> {
+    serde_json::to_value(value).map_err(|error| error.to_string())
+}
+
+impl DockerPlugin {
+    pub fn new(host: Box<dyn Host>) -> Self {
+        Self { host, settings: json!({}), jobs: Jobs::default(), engine_state: None }
+    }
+
+    fn program(&self) -> String {
+        engine::command(&self.settings)
+    }
+
+    fn setting(&self, key: &str, default: u64, min: u64, max: u64) -> u64 {
+        self.settings.get(key).and_then(Value::as_u64).unwrap_or(default).clamp(min, max)
+    }
+
+    fn files(&self) -> files::DockerFiles {
+        files::read(&self.host.root())
+    }
+
+    pub fn call(&mut self, method: &str, params: &Value) -> Result<Value, String> {
+        let program = self.program();
+        match method {
+            "files" => to_value(self.files()),
+            "settings" => Ok(json!({
+                "command": program,
+                "refreshSeconds": self.setting("refreshSeconds", 10, 2, 300),
+                "scanSeconds": self.setting("scanSeconds", 20, 5, 120),
+                "sharedCallers": self.setting("sharedCallers", 6, 0, 100),
+                "logLines": logs::lines_setting(&self.settings),
+            })),
+            "containers" => {
+                let All { all } = args(params)?;
+                let images = self.files().images();
+                let listing = if all { Listing::Machine } else { Listing::Project };
+                to_value(containers::list(self.host.as_mut(), &program, &images, listing).containers)
+            }
+            "start" => {
+                let Ids { ids } = args(params)?;
+                let images = self.files().images();
+                to_value(containers::start(self.host.as_mut(), &program, &images, &ids)?)
+            }
+            "stop" => {
+                let Ids { ids } = args(params)?;
+                let images = self.files().images();
+                to_value(containers::stop(self.host.as_mut(), &program, &images, &ids)?)
+            }
+            "engineStart" | "engineStop" => {
+                args::<Nothing>(params)?;
+                Ok(json!({ "message": engine::power(self.host.as_mut(), &program, method == "engineStart")? }))
+            }
+            "up" => {
+                let File { file } = args(params)?;
+                if !self.files().compose_files.iter().any(|compose| compose.path == file) {
+                    return Err(format!("{file} is not one of this workspace's compose files"));
+                }
+                engine::check(&program).map_err(|error| error.message().to_owned())?;
+                to_value(self.jobs.up(self.host.as_mut(), &program, &file)?)
+            }
+            "upRuns" => to_value(self.jobs.ups.values().collect::<Vec<_>>()),
+            "logs" => {
+                let LogsArgs { id, lines } = args(params)?;
+                let images = self.files().images();
+                let (containers, _) = containers::project_containers(self.host.as_mut(), &program, &images)?;
+                let ids: Vec<String> = containers.into_iter().map(|container| container.id).collect();
+                let lines = lines.map_or_else(|| logs::lines_setting(&self.settings), |n| n.clamp(1, 1000));
+                to_value(logs::read(self.host.as_mut(), &program, &ids, &id, lines)?)
+            }
+            "connections" => {
+                let Project { project } = args(params)?;
+                Ok(self.connections(&program, project))
+            }
+            "scan" => {
+                let ScanArgs { project, seconds } = args(params)?;
+                let seconds = seconds.unwrap_or_else(|| self.setting("scanSeconds", 20, 5, 120)).min(600);
+                let image = self
+                    .settings
+                    .get("helperImage")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|image| !image.is_empty())
+                    .unwrap_or(image::DEFAULT)
+                    .to_owned();
+                if !image::is_reference(&image) {
+                    return Err(format!(
+                        "the setting helperImage ({image:?}) is not an image reference such as {}: fix it in the Docker plugin's settings",
+                        image::DEFAULT
+                    ));
+                }
+                let targets = self.targets(&program, &project)?;
+                to_value(self.jobs.scan(self.host.as_mut(), &program, &image, &project, targets, seconds))
+            }
+            "scanState" => {
+                let Project { project } = args(params)?;
+                Ok(match project {
+                    Some(project) => self.jobs.scans.get(&project).map_or(json!({ "state": "idle" }), |scan| json!(scan)),
+                    None => to_value(self.jobs.scans.values().collect::<Vec<_>>())?,
+                })
+            }
+            "scanStop" => {
+                let Project { project } = args(params)?;
+                to_value(self.jobs.stop_scan(self.host.as_mut(), project.as_deref())?)
+            }
+            _ => Err(format!("no-method:{method}")),
+        }
+    }
+
+    /// The running containers of `project` with their process ids and addresses.
+    fn targets(&mut self, program: &str, project: &str) -> Result<Vec<Target>, String> {
+        let images = self.files().images();
+        let (containers, _) = containers::project_containers(self.host.as_mut(), program, &images)?;
+        let running: Vec<&Container> = containers.iter().filter(|c| c.compose_project == project && c.state == "running").collect();
+        if running.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut args = vec!["inspect", "--format", "{{.Id}} {{.State.Pid}}{{range .NetworkSettings.Networks}} {{.IPAddress}}{{end}}"];
+        args.extend(running.iter().map(|container| container.id.as_str()));
+        let stdout = engine::run(self.host.as_mut(), program, &args, None, CONFIG_TIMEOUT_MS).map_err(|error| error.message().to_owned())?;
+        Ok(stdout
+            .lines()
+            .filter_map(|line| {
+                let mut words = line.split_whitespace();
+                let id = words.next()?.to_owned();
+                let pid = words.next()?.parse().ok()?;
+                let service = running.iter().find(|container| container.id == id || id.starts_with(&container.id))?.service.clone();
+                Some(Target { id, service, pid, addresses: words.map(str::to_owned).collect() })
+            })
+            .collect())
+    }
+
+    /// Which services of a compose project talk to which: the configuration's links, and those
+    /// the last scan saw.
+    fn connections(&mut self, program: &str, project: Option<String>) -> Value {
+        let images = self.files().images();
+        let listed = containers::list(self.host.as_mut(), program, &images, Listing::Project);
+        let containers = match listed.containers {
+            containers::Containers::Available { containers } => containers,
+            other => return json!(other),
+        };
+        let projects: BTreeSet<String> = containers.iter().map(|c| c.compose_project.clone()).filter(|p| !p.is_empty()).collect();
+        let Some(project) = project.filter(|p| projects.contains(p)).or_else(|| projects.iter().next().cloned()) else {
+            return json!({ "state": "available", "projects": [], "project": null, "services": [], "links": [],
+                "notes": ["No compose project of this workspace has containers: bring a compose file's services up first."] });
+        };
+        let mine: Vec<&Container> = containers.iter().filter(|c| c.compose_project == project).collect();
+        let mut notes = Vec::new();
+        let mut config = configured::Configuration::default();
+        if let Some(first) = mine.first() {
+            let cwd = listed.workspace.as_deref().and_then(|ws| containers::in_component(ws, &first.working_dir));
+            let mut args: Vec<String> = vec!["compose".into(), "-p".into(), project.clone()];
+            for file in &first.config_files {
+                args.push("-f".into());
+                args.push(file.clone());
+            }
+            args.extend(["config".into(), "--format".into(), "json".into()]);
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            match engine::run(self.host.as_mut(), program, &args, cwd.as_deref(), CONFIG_TIMEOUT_MS)
+                .map_err(|e| e.message().to_owned())
+                .and_then(|json| configured::parse(&json))
+            {
+                Ok(parsed) => config = parsed,
+                Err(message) => notes.push(format!("The compose configuration could not be read, so only the scan's links are shown: {message}")),
+            }
+        }
+        let mut names: BTreeSet<String> = config.services.iter().map(|(name, _)| name.clone()).collect();
+        names.extend(mine.iter().map(|c| c.service.clone()).filter(|s| !s.is_empty()));
+        let services: Vec<Value> = names
+            .iter()
+            .map(|name| {
+                let container = mine.iter().find(|c| &c.service == name);
+                let image = config.services.iter().find(|(n, _)| n == name).and_then(|(_, image)| image.clone()).or_else(|| container.map(|c| c.image.clone()));
+                json!({ "name": name, "image": image, "state": container.map(|c| c.state.as_str()), "health": container.and_then(|c| c.health.clone()) })
+            })
+            .collect();
+        let mut links: Vec<Link> = config.links;
+        let scan = self.jobs.scans.get(&project);
+        if let Some(scan) = scan {
+            links.extend(scan.links().into_iter().map(|(from, to, port)| Link { from, to, source: Source::Observed, port: Some(port), keys: Vec::new() }));
+        }
+        json!({
+            "state": "available",
+            "projects": projects,
+            "project": project,
+            "services": services,
+            "links": links,
+            "notes": notes,
+            "scan": scan,
+        })
+    }
+
+    /// Tells the person, in the bell, what they would otherwise only see in the tab: an action
+    /// that failed, and the engine going from answering to not (once per change, not per poll).
+    fn tell(&mut self, method: &str, answer: &Result<Value, String>, out: &mut Outbox) {
+        let action = match method {
+            "start" => Some("Starting containers failed"),
+            "stop" => Some("Stopping containers failed"),
+            "up" => Some("Bringing services up failed"),
+            "engineStart" => Some("Starting the engine failed"),
+            "engineStop" => Some("Stopping the engine failed"),
+            _ => None,
+        };
+        if let (Some(title), Err(error)) = (action, answer) {
+            out.notice(title, Some(error));
+        }
+        let state = match (method, answer) {
+            ("containers" | "start" | "stop", Ok(value)) => value.get("state").and_then(Value::as_str).map(str::to_owned),
+            _ => None,
+        };
+        if let Some(state) = state {
+            let was = self.engine_state.replace(state.clone());
+            if state != "available" && was.as_deref() != Some(state.as_str()) {
+                let message = answer.as_ref().ok().and_then(|v| v.get("message")).and_then(Value::as_str);
+                let title = if state == "missing" { "Docker cannot be run" } else { "The Docker engine is not answering" };
+                out.notice(title, message);
+            }
+        }
+    }
+
+    /// Follows the jobs once: what the timer does.
+    pub fn tick(&mut self) {
+        self.jobs.tick(self.host.as_mut());
+    }
+
+    fn timer_for_jobs(&self, out: &mut Outbox) {
+        if self.jobs.is_running() {
+            out.every(jobs::TIMER, jobs::TICK_MS);
+        } else {
+            out.stop_timer(jobs::TIMER);
+        }
+    }
+}
+
+impl Plugin for DockerPlugin {
+    const NAME: &'static str = "docker";
+    const VERSION: &'static str = env!("CARGO_PKG_VERSION");
+    const SETTINGS: bool = true;
+
+    fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
+        let answer = self.call(method, params);
+        if matches!(method, "up" | "scan" | "scanStop") {
+            self.timer_for_jobs(out);
+        }
+        self.tell(method, &answer, out);
+        answer.map_err(|error| match error.strip_prefix("no-method:") {
+            Some(method) => RpcError::no_method(method),
+            None => RpcError::invalid_params(error),
+        })
+    }
+
+    fn timer(&mut self, id: &str, out: &mut Outbox) {
+        if id == jobs::TIMER {
+            let running: Vec<String> = self.jobs.ups.values().filter(|u| u.state == jobs::State::Running).map(|u| u.file.clone()).collect();
+            self.jobs.tick(self.host.as_mut());
+            for up in self.jobs.ups.values().filter(|u| u.state == jobs::State::Failed && running.contains(&u.file)) {
+                out.notice(&format!("Bringing up {} failed", up.file), up.message.as_deref());
+            }
+            self.timer_for_jobs(out);
+        }
+    }
+
+    fn settings(&mut self, values: &Value, _out: &mut Outbox) {
+        self.settings = values.clone();
+    }
+}

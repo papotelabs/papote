@@ -1,0 +1,79 @@
+<div class="deck">
+  <header class="deck-top">
+    <span class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></span>
+    <span class="deck-name">How a plugin plugs in</span>
+    <span class="spacer"></span>
+    <nav class="sdots" aria-label="Slides">
+      <button type="button" data-go="title" aria-label="Slide 1: How a plugin plugs in">1</button>
+      <button type="button" data-go="add-plugin" aria-label="Slide 2: Adding it">2</button>
+      <button type="button" data-go="manifest" aria-label="Slide 3: The manifest">3</button>
+      <button type="button" data-go="slots" aria-label="Slide 4: The slots fill">4</button>
+      <button type="button" data-go="cards" aria-label="Slide 5: Cards">5</button>
+      <button type="button" data-go="plugin-to-plugin" aria-current="step" aria-label="Slide 6: Plugins extending plugins">6</button>
+      <button type="button" data-go="permissions" aria-label="Slide 7: Permissions">7</button>
+    </nav>
+    <span class="count">6 / 7</span>
+  </header>
+  <div class="progress"><i style="--from:71.4%;--to:85.7%"></i></div>
+
+  <main class="slide" aria-labelledby="s-title">
+    <div class="slide-head">
+      <span class="kicker">6 · Plugins talking to each other</span>
+      <h1 id="s-title">A plugin can offer slots, and others fill them</h1>
+      <p class="lede">The app shell's slots are only the slots <b class="core">offered by the shell</b>. A plugin offers its own the same way, under <span class="mono">offer</span>; another plugin fills one with the same <span class="mono">contribute</span> map. A plugin extends another only through the slots it offers, and always through the core.</p>
+    </div>
+
+    <div class="cols three">
+      <section class="panel tint-core in left" style="--d:1" aria-label="Files offers three slots">
+        <div class="panel-title"><span class="plug-ico"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>Files offers</div>
+<div class="code"><span class="ln"><span class="k">"offer"</span>: {</span><span class="ln">  <span class="k">"editor.gutter"</span>:    { <span class="k">"kind"</span>: <span class="s">"many"</span>,</span><span class="ln">    <span class="k">"accepts"</span>: <span class="s">"view"</span>, <span class="k">"context"</span>: { … } },</span><span class="ln">  <span class="k">"editor.formatter"</span>: { <span class="k">"kind"</span>: <span class="s">"one"</span>,</span><span class="ln">    <span class="k">"accepts"</span>: <span class="s">"data"</span> },</span><span class="ln">  <span class="k">"save.transform"</span>:   { <span class="k">"kind"</span>: <span class="s">"chain"</span>,</span><span class="ln">    <span class="k">"accepts"</span>: <span class="s">"data"</span> }</span><span class="ln">}</span></div>
+        <p class="xs muted">Full ids: <span class="mono">files.editor.gutter</span>, <span class="mono">files.editor.formatter</span>, <span class="mono">files.save.transform</span>.</p>
+      </section>
+
+      <section class="panel in" style="--d:2.5" aria-label="On save, the chain runs">
+        <div class="panel-title">On save: <span class="mono" style="text-transform:none">files.save.transform</span>, a chain</div>
+        <div class="chain" style="--c0:3.2s">
+          <div class="cn files" style="--i:0">💾 Ctrl S<small>Files</small></div><span class="to" aria-hidden="true">↓</span>
+          <div class="cn" style="--i:1">ESLint<small>a contributor</small></div><span class="to" aria-hidden="true">↓</span>
+          <div class="cn" style="--i:2">Prettier<small>after eslint · priority 50</small></div><span class="to" aria-hidden="true">↓</span>
+          <div class="cn files" style="--i:3">✓ written<small>Files</small></div>
+        </div>
+        <div class="core-bar">each step: the core calls the contributor's <span class="mono">handler</span> on its backend</div>
+        <div class="row" style="justify-content:center"><div class="cn off" style="min-inline-size:0">Biome</div><span class="xs muted">conflicts with Prettier: found when it is added, a card asks you to choose</span></div>
+      </section>
+
+      <section class="panel tint-plug in right" style="--d:1.5" aria-label="Prettier contributes">
+        <div class="panel-title"><span class="plug-ico"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0zM20 3v4M22 5h-4M4 17v2M5 18H3"/></svg></span>Prettier contributes</div>
+<div class="code"><span class="ln"><span class="k">"contribute"</span>: {</span><span class="ln">  <span class="k">"files.save.transform"</span>: [{</span><span class="ln">    <span class="k">"handler"</span>: <span class="s">"format"</span>,</span><span class="ln">    <span class="k">"priority"</span>: <span class="n">50</span>,</span><span class="ln">    <span class="k">"after"</span>: [<span class="s">"eslint"</span>],</span><span class="ln">    <span class="k">"conflicts"</span>: [<span class="s">"biome"</span>]</span><span class="ln">  }]</span><span class="ln">}</span></div>
+        <p class="xs muted">No <span class="mono">requires</span>: a contribution to another plugin's slot is a <b>soft</b> dependency, inactive while Files is absent or off.</p>
+      </section>
+    </div>
+
+    <div class="cols">
+      <section class="panel in" style="--d:5" aria-label="Slot kinds">
+        <div class="panel-title">When several plugins fill one slot</div>
+        <div class="kinds">
+          <div class="kind"><b>Many</b><span>All shown, ordered by priority, then by you.</span><span class="muted">gutter icons, diagnostics, panes, cards</span></div>
+          <div class="kind"><b>One</b><span>One active, you pick; the others stay installed.</span><span class="muted">formatter, editor font, “Open with…”</span></div>
+          <div class="kind"><b>Chain</b><span>Each runs on the previous output.</span><span class="muted">transforms on save, filters on tool output</span></div>
+        </div>
+        <p class="xs muted">The choice is kept per workspace; an update that creates a conflict is blocked with a warning. <span class="tag decided">✓ decided 2026-11-10</span> <span class="tag open">? where per-workspace choices are stored; the JSON-RPC methods behind handlers</span></p>
+      </section>
+      <section class="panel in" style="--d:6" aria-label="Other ways plugins meet">
+        <div class="panel-title">Other ways plugins meet, all through the core</div>
+        <div class="ways">
+          <div class="way"><span class="row">↗ Links <span class="tag decided">✓ settled</span></span><span>Any plugin writes <span class="mono">[[run:dev #482]]</span>; the owner of the target opens it.</span></div>
+          <div class="way"><span class="row">▯ Lent panes <span class="tag decided">✓ settled</span></span><span>Wiki adds a pane to the Files tab: it adds, it does not change.</span></div>
+          <div class="way"><span class="row">⛓ Hard dependencies <span class="tag decided">✓ 2026-11-10</span></span><span><span class="mono">"requires": { "git": "&gt;=1.2.0 &lt;2.0.0" }</span>: adding offers to add Git too.</span></div>
+          <div class="way"><span class="row">⚡ Services, triggers <span class="tag later">after the MVP</span></span><span><span class="mono">calendar.events(…)</span>, “on Analytics −30%”: drawn, mechanism open.</span></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="deck-foot">
+    <button type="button" class="btn" data-go="cards">← Previous</button>
+    <span class="src">Sources: Plugin manifest § 5, § 6, example Prettier · Plugin runtime § Slots that plugins offer · Plugin system design</span>
+    <button type="button" class="btn primary" data-go="permissions">Next: permissions →</button>
+  </footer>
+</div>

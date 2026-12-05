@@ -1,0 +1,4 @@
+# The built views and component: `pnpm build` makes them from views/ and backend/.
+dist/
+backend/target/
+e2e/target/

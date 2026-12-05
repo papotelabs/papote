@@ -1,0 +1,271 @@
+// The shell's one connection and its subscriptions, and the actions views call. Views read
+// stores from here; none of them sees the socket.
+
+import type { ActivityListParams } from "@bindings/ActivityListParams";
+import type { ActivityListResult } from "@bindings/ActivityListResult";
+import type { ActivitySnapshot } from "@bindings/ActivitySnapshot";
+import type { CardAnswer } from "@bindings/CardAnswer";
+import type { ChoicePatch } from "@bindings/ChoicePatch";
+import type { Conversation } from "@bindings/Conversation";
+import type { ConversationExportResult } from "@bindings/ConversationExportResult";
+import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
+import type { ConversationsSnapshot } from "@bindings/ConversationsSnapshot";
+import type { SettingsPatch } from "@bindings/SettingsPatch";
+import type { Workspace } from "@bindings/Workspace";
+import type { WorkspaceDeleteParams } from "@bindings/WorkspaceDeleteParams";
+import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
+import type { WorkspacesSnapshot } from "@bindings/WorkspacesSnapshot";
+import { createMemo, createRoot, type Accessor } from "solid-js";
+import { Connection, type SocketLike } from "../api/connection";
+import { getLaunch } from "../api/launch";
+import { RpcFailure, codes } from "../api/rpc";
+import { Topics, type TopicState } from "../api/topics";
+import { dropDraft, setDraft } from "./drafts";
+import { stopTurn } from "./stop";
+import { useTopicOf } from "./useTopic";
+import { findWorkspaceOf } from "./workspaceOf";
+import { workspaceListOf, type WorkspaceList } from "./workspaceList";
+
+/** The browser's WebSocket behind the connection's small socket interface. */
+function openWebSocket(url: string, protocols: string[]): SocketLike {
+  const ws = new WebSocket(url, protocols);
+  const socket: SocketLike = {
+    send: (data) => { ws.send(data); },
+    close: (code, reason) => { ws.close(code, reason); },
+    onopen: null,
+    onmessage: null,
+    onclose: null,
+    onerror: null,
+  };
+  ws.onopen = (event) => socket.onopen?.(event);
+  ws.onmessage = (event: MessageEvent<unknown>) => socket.onmessage?.({ data: event.data });
+  ws.onclose = (event) => socket.onclose?.({ code: event.code, reason: event.reason });
+  ws.onerror = (event) => socket.onerror?.(event);
+  return socket;
+}
+
+export const connection = new Connection({ getLaunch, openSocket: openWebSocket });
+export const topics = new Topics(connection);
+
+/**
+ * The workspaces (Home, the switcher, the pickers), from the topic `workspaces`, held for the
+ * shell's life: a create, rename, delete or settings change in any window arrives as a patch.
+ */
+const workspaceList = createRoot(() => {
+  const handle = topics.acquire<WorkspacesSnapshot>("workspaces");
+  return createMemo(() => workspaceListOf(handle.state));
+});
+export const workspaces: WorkspaceList = {
+  get status() { return workspaceList().status; },
+  get error() { return workspaceList().error; },
+  get list() { return workspaceList().list; },
+};
+
+/** Starts the connection; called once by main.tsx. */
+export function startClient(): void {
+  connection.start();
+}
+
+/** A failure in words for the person, never with the token or a stack. */
+export function messageOf(error: unknown): string {
+  if (error instanceof RpcFailure) {
+    switch (error.code) {
+      case codes.disconnected:
+        return "Not connected to Papote's backend. Try again once it is back.";
+      case codes.busy:
+        return "Papote is busy with this conversation. Try again in a moment.";
+      default:
+        return error.message;
+    }
+  }
+  return error instanceof Error ? error.message : "Something went wrong.";
+}
+
+/** Subscribes to a topic while the calling component lives (see useTopicOf). */
+export function useTopic<T>(name: Accessor<string | null>): Accessor<TopicState<T>> {
+  return useTopicOf<T>(topics, name);
+}
+
+export function useWorkspace(slug: Accessor<string | null>): Accessor<TopicState<WorkspaceSnapshot>> {
+  return useTopic<WorkspaceSnapshot>(() => {
+    const s = slug();
+    return s === null ? null : `workspace/${s}`;
+  });
+}
+
+export function useConversation(id: Accessor<string | null>): Accessor<TopicState<ConversationSnapshot>> {
+  return useTopic<ConversationSnapshot>(() => {
+    const c = id();
+    return c === null ? null : `conversation/${c}`;
+  });
+}
+
+/** A workspace's activity log (`workspace/<slug>/activity`, state/activity.ts), while the caller lives. */
+export function useActivity(slug: Accessor<string | null>): Accessor<TopicState<ActivitySnapshot>> {
+  return useTopic<ActivitySnapshot>(() => {
+    const s = slug();
+    return s === null ? null : `workspace/${s}/activity`;
+  });
+}
+
+/**
+ * A conversation's header from a list a view already holds (Home's `conversations`, a workspace's
+ * own), for the opening view to say how long it is before its snapshot loads; undefined when none
+ * holds it. Subscribes to nothing.
+ */
+export function knownConversation(id: string): Conversation | undefined {
+  // The topics' snapshots are typed by their name, as useTopic's are.
+  const all = (topics.peek("conversations") as ConversationsSnapshot | undefined)?.conversations[id];
+  if (all) return all;
+  for (const w of workspaces.list) {
+    const own = (topics.peek(`workspace/${w.slug}`) as WorkspaceSnapshot | undefined)?.conversations[id];
+    if (own) return own;
+  }
+  return undefined;
+}
+
+/** Every conversation's header, of every workspace and outside any (Home's panel). */
+export function useConversations(): Accessor<TopicState<ConversationsSnapshot>> {
+  return useTopic<ConversationsSnapshot>(() => "conversations");
+}
+
+// Actions. Each returns what the backend answered, or throws an RpcFailure the view shows.
+
+/**
+ * Creates a conversation in `workspace`, or outside any workspace when it is null, with the agent,
+ * provider, model and effort of `choice` where they differ from the defaults.
+ */
+export async function createConversation(workspace: string | null, choice?: ChoicePatch): Promise<string> {
+  const result = await connection.request("conversation.create", {
+    ...(workspace === null ? {} : { workspace }),
+    ...(choice === undefined ? {} : { choice }),
+  });
+  return result.conversation.id;
+}
+
+/**
+ * Starts a conversation with its first message: `create`, then `send`. A failed `create` throws
+ * (nothing exists; the caller keeps the text). A failed `send` does not: the conversation exists,
+ * so it opens with the text unsent in its composer rather than start another one on the next
+ * try; sending it again there shows the error. Answers the new conversation's id.
+ */
+export async function startConversation(
+  workspace: string | null,
+  text: string,
+  choice?: ChoicePatch,
+  images?: FirstImages,
+): Promise<string> {
+  const id = await createConversation(workspace, choice);
+  try {
+    // The images go up once the conversation exists (`attachment.add` names it); one that fails
+    // stays on its thumbnail in the composer, and the message goes with those that are up.
+    const attachments = images ? await images.upload(id) : [];
+    // Sent before opening it: its first patches land in the snapshot the view loads.
+    await sendMessage(id, text, attachments);
+    images?.sent(id);
+  } catch {
+    setDraft(id, text);
+  }
+  return id;
+}
+
+/** The images of a first message, uploaded into the conversation just created. */
+export interface FirstImages {
+  /** Uploads them into `conversation`; answers the ids of those that went up, in order. */
+  upload: (conversation: string) => Promise<readonly string[]>;
+  /** The message went with them. */
+  sent: (conversation: string) => void;
+}
+
+/** Moves a conversation from outside any workspace into `workspace`; its patches come first. */
+export async function moveConversation(conversation: string, workspace: string): Promise<void> {
+  await connection.request("conversation.move", { conversation, workspace });
+}
+
+/** Marks a conversation done, ends it or reopens it (`your-turn`); its patches come first. */
+export async function setConversationState(conversation: string, state: "done" | "ended" | "your-turn"): Promise<void> {
+  await connection.request("conversation.setState", { conversation, state });
+}
+
+/** Renames a conversation; its patches come first. Rejects with `-32602` (bad title) or `-32002` (a turn runs). */
+export async function renameConversation(conversation: string, title: string): Promise<void> {
+  await connection.request("conversation.rename", { conversation, title });
+}
+
+/**
+ * Compacts a conversation on the person's turn: the model's view shrinks to a summary (or the
+ * provider's own compaction); `with` picks the model, else the conversation's. Its patch comes
+ * first.
+ */
+export async function compactConversation(conversation: string, with_?: { provider: string; model: string }): Promise<void> {
+  await connection.request("conversation.compact", with_ ? { conversation, with: with_ } : { conversation });
+}
+
+/** Deletes a conversation; answers how long, in ms, `restoreConversation` may undo it. */
+export async function deleteConversation(conversation: string): Promise<number> {
+  const result = await connection.request("conversation.delete", { conversation });
+  dropDraft(conversation);
+  return result.undoMs;
+}
+
+/** Brings a deleted conversation back, within the undo window. */
+export async function restoreConversation(conversation: string): Promise<void> {
+  await connection.request("conversation.restore", { conversation });
+}
+
+/** The conversation as a document to save (redacted by the server), and the file name to offer. */
+export async function exportConversation(conversation: string): Promise<ConversationExportResult> {
+  return connection.request("conversation.export", { conversation });
+}
+
+/** The message, with the images uploaded for it (`attachment.add`), in their order. */
+export async function sendMessage(conversation: string, text: string, attachments: readonly string[] = []): Promise<void> {
+  await connection.request("conversation.send", attachments.length > 0 ? { conversation, text, attachments: [...attachments] } : { conversation, text });
+}
+
+/** Stops the conversation's turn; its effect comes as patches. Retries briefly while busy. */
+export async function stopConversation(conversation: string): Promise<void> {
+  await stopTurn(conversation, { request: (id) => connection.request("conversation.stop", { conversation: id }) });
+}
+
+export async function answerCard(card: string, answer: CardAnswer): Promise<void> {
+  await connection.request("card.answer", { card, answer });
+}
+
+/** A page of a workspace's Activity log from the store (`activity.list`), newest first. */
+export function listActivity(params: ActivityListParams): Promise<ActivityListResult> {
+  return connection.request("activity.list", params);
+}
+
+/**
+ * Changes some of a workspace's settings. The open workspace gets the new values as its topic's
+ * patch, the list as the `workspaces` topic's.
+ */
+export async function setSettings(workspace: string, settings: SettingsPatch): Promise<void> {
+  await connection.request("settings.set", { workspace, settings });
+}
+
+/** A new workspace named `name`, in `folder` when given; answers it as saved (its slug the server's). */
+export async function createWorkspace(name: string, folder: string | null): Promise<Workspace> {
+  const result = await connection.request("workspace.create", folder === null ? { name } : { name, folder });
+  return result.workspace;
+}
+
+/** Renames a workspace; its slug, and so its address, stays. */
+export async function renameWorkspace(workspace: string, name: string): Promise<Workspace> {
+  const result = await connection.request("workspace.rename", { workspace, name });
+  return result.workspace;
+}
+
+/** Deletes a workspace: its conversations go to no workspace, its folder stays on disk. */
+export async function deleteWorkspace(params: WorkspaceDeleteParams): Promise<void> {
+  await connection.request("workspace.delete", params);
+}
+
+/**
+ * Finds a conversation's workspace, for the `/c/<id>` entry address: its slug, or null for a
+ * conversation outside any workspace. Abort `signal` when the answer is no longer wanted.
+ */
+export function workspaceOf(conversation: string, signal?: AbortSignal): Promise<string | null> {
+  return findWorkspaceOf(topics, conversation, signal);
+}

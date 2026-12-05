@@ -1,0 +1,91 @@
+/* The Ctrl K palette, the keys it shows, and Settings › Keyboard shortcuts
+   (mockups: generic/app-shell-workspace.html #palette, files/search.html #cmdk-pal,
+   files/keyboard-shortcuts.html). */
+
+.ico-keyboard { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='16' x='2' y='4' rx='2'/%3E%3Cpath d='M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10'/%3E%3C/svg%3E"); }
+
+.kbd { font: 600 0.625rem/1 var(--font-mono); padding: 0.15rem 0.3rem; border-radius: 4px; border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--muted); white-space: nowrap; }
+
+/* The palette: a modal dialog dropping from the top */
+.pal-dialog { padding: 0; border: 0; background: transparent; max-inline-size: 100vw; max-block-size: 100vh;
+  inline-size: min(38rem, calc(100vw - 2 * var(--space-4))); margin-block: 12vh auto; margin-inline: auto; overflow: visible; }
+.pal-dialog::backdrop { background: var(--backdrop, rgb(31 29 26 / 0.35)); }
+.pal-dialog .palette { inline-size: 100%; background: var(--surface); color: var(--text); border-radius: var(--radius-lg); box-shadow: var(--pop-shadow, var(--shadow));
+  overflow: hidden; display: flex; flex-direction: column; max-block-size: 70vh; animation: pal-in var(--dur-med, 160ms) var(--ease-out, ease-out) backwards; }
+@keyframes pal-in { from { transform: translateY(-0.75rem); } }
+@media (prefers-reduced-motion: reduce) { .pal-dialog .palette { animation: none; } }
+.palette-in { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-block-end: 1px solid var(--border); }
+.palette-in > .sico { inline-size: 1rem; block-size: 1rem; color: var(--muted); flex: none; }
+.palette-in input { flex: 1; border: 0; outline: none; font: inherit; font-size: var(--fs-md); background: transparent; color: inherit; min-inline-size: 0; }
+.palette-list { overflow: auto; padding: var(--space-2); display: flex; flex-direction: column; gap: 1px; overscroll-behavior: contain; }
+.pal-group { padding: var(--space-2) 0.6rem var(--space-1); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.pal-group .pal-from { font-weight: 400; text-transform: none; letter-spacing: 0; }
+.pal-row { display: flex; align-items: center; gap: var(--space-3); padding: 0.45rem 0.6rem; border-radius: var(--radius-sm); font-size: var(--fs-sm); cursor: pointer; }
+.pal-row.sel { background: var(--accent-soft); }
+.pal-row .t { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-row mark { background: transparent; color: var(--accent-text); font-weight: 700; }
+.pal-ico { inline-size: 1rem; flex: none; display: inline-grid; place-items: center; color: var(--muted); }
+.pal-ico .sico { inline-size: 1rem; block-size: 1rem; }
+.pal-from { color: var(--muted); font-size: var(--fs-xs); }
+.pal-enter { font: 600 0.7rem/1 var(--font-mono); color: var(--muted); }
+.pal-note { padding: var(--space-3) 0.6rem; color: var(--muted); font-size: var(--fs-sm); }
+.palette-foot { display: flex; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-block-start: 1px solid var(--border); background: var(--bg);
+  font-size: var(--fs-xs); color: var(--muted); flex-wrap: wrap; }
+@media (width < bp(regular)) {
+  .pal-dialog { inline-size: 100vw; margin-block-start: 0; }
+  .pal-dialog .palette { border-radius: 0 0 var(--radius-lg) var(--radius-lg); max-block-size: 85vh; }
+  .palette-in input { font-size: 16px; }
+  .pal-row { min-block-size: 44px; }
+}
+
+/* Settings › Keyboard shortcuts */
+.ks-page { container: ks / inline-size; }
+.savedin { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: 0.45rem 0.7rem; border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--fs-xs); }
+.inert { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: 0.35rem 0.55rem; border: 1px solid var(--pending-border);
+  background: var(--pending-bg); color: var(--pending-text); border-radius: var(--radius-sm); font-size: var(--fs-xs); }
+.ks-tools { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.ks-search { flex: 1; min-inline-size: 14rem; display: flex; align-items: center; gap: var(--space-2); border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm); padding: 0.1rem 0.55rem; background: var(--surface); }
+.ks-search > .sico { inline-size: 1rem; block-size: 1rem; color: var(--muted); flex: none; }
+.ks-search :is(.field, .ui-text-field) { border: 0; outline: 0; flex: 1; font-size: var(--fs-sm); background: transparent; box-shadow: none; padding-inline: 0; }
+.ks-search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.ks-legend { display: flex; gap: var(--space-4); flex-wrap: wrap; font-size: var(--fs-xs); color: var(--muted); }
+.ks-panel { padding: 0; overflow-x: auto; }
+table.ks { border-collapse: collapse; inline-size: 100%; font-size: var(--fs-sm); }
+table.ks th, table.ks td { border-block-end: 1px solid var(--border); padding: 0.38rem 0.55rem; text-align: start; vertical-align: middle; }
+table.ks thead th { font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+table.ks .ks-col-cmd { inline-size: 38%; }
+table.ks .ks-col-reset { inline-size: 7rem; }
+table.ks .ks-hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
+table.ks tbody th { font-weight: 400; }
+table.ks tr.owner th { background: var(--surface-2); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-block: 0.45rem; }
+table.ks tr.owner :is(.btn, .ui-button) { text-transform: none; letter-spacing: 0; }
+table.ks .ks-quiet { text-transform: none; letter-spacing: 0; font-weight: 400; }
+table.ks tr.conflict > * { background: var(--pending-bg); }
+table.ks tr.gone > * { opacity: 0.6; }
+table.ks .cid { font: var(--fs-xs) var(--font-mono); color: var(--muted); display: block; overflow-wrap: anywhere; }
+table.ks .scope { font: var(--fs-xs) var(--font-mono); color: var(--muted); }
+.keycell { display: inline-flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; min-inline-size: 8rem; padding: 0.2rem 0.45rem; border: 1px solid transparent;
+  border-radius: var(--radius-sm); background: transparent; font: inherit; color: inherit; cursor: pointer; }
+:is(.btn, .ui-button).keycell { min-block-size: 0; }
+.keycell:hover { border-color: var(--border-strong); background: var(--surface); }
+.keycell.set-by-you { border-color: var(--alt-text); border-style: dashed; }
+.keycell.rec { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-xs); font-weight: 600; }
+.keycell.locked { cursor: default; color: var(--muted); }
+.keycell.locked:hover { border-color: transparent; background: transparent; }
+.keycell .none { color: var(--muted); font-size: var(--fs-xs); font-style: italic; }
+.keycell .ico { inline-size: 0.85rem; block-size: 0.85rem; }
+.ks-legend .keycell { min-inline-size: 0; padding: 0 0.3rem; cursor: default; }
+.overridden { font-size: 0.62rem; font-weight: 700; color: var(--alt-text); background: var(--alt-bg); border-radius: var(--radius-pill); padding: 0 0.4rem; white-space: nowrap; }
+.ks-clash-line { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; margin-inline-start: var(--space-1); }
+.clash { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.05rem 0.45rem; border-radius: var(--radius-pill); background: var(--pending-bg);
+  color: var(--pending-text); border: 1px solid var(--pending-border); font-size: var(--fs-xs); font-weight: 600; }
+.resolve { margin-block-start: 0.35rem; display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: 0.45rem 0.6rem; border: 1px solid var(--pending-border);
+  background: var(--pending-bg); color: var(--pending-text); border-radius: var(--radius-sm); font-size: var(--fs-xs); }
+.resolve.refused { border-color: var(--bad-border); background: var(--bad-bg); color: var(--bad-text); }
+@container ks (width < 40rem) {
+  table.ks .ks-col-cmd { inline-size: auto; }
+  table.ks th, table.ks td { padding-inline: 0.35rem; }
+}

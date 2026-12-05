@@ -1,0 +1,126 @@
+//! The core browser service of the Browser plugin (wiki: Browser plugin › Contributions › 1.
+//! Core browser service; build piece 1, *Engine start*).
+//!
+//! The engine, its process and its pixels belong to the core, never to the plugin (decision 11):
+//! the plugin's backend will reach it through the `browser.*` core requests that piece 2 adds on
+//! top of [`BrowserService`]. This crate:
+//!
+//! - **finds the engine** ([`find`]): the `browser` setting when given, else the default browser
+//!   of the machine that runs the server when it is Chromium-based, else an installed Edge or
+//!   Chrome (decision 2). Only Chromium-based browsers: the engine is driven over CDP;
+//! - **starts it headless** on Papote's one shared profile ([`profile_dir`], decision 4), never
+//!   the person's everyday profile, with the debugging channel on a pipe ([`launch`],
+//!   [`CdpPipe`]): no port, so no other program can reach it (threat model: anything that
+//!   reaches the channel controls the signed-in profile);
+//! - **stops it when idle** ([`BrowserService`], 10 minutes by default, the plugin's
+//!   `idleMinutes`).
+//!
+//! Every process goes through `papote-process`: the browser's whole tree lives in a Job object
+//! (Windows) or process group (Unix) and dies with the service.
+
+mod audit;
+mod capture;
+mod cdp;
+mod choose;
+mod client;
+mod guard;
+mod input;
+mod input_scripts;
+mod keys;
+mod launch;
+mod locate;
+mod lookup;
+mod ops;
+mod page;
+mod page_log;
+mod pages;
+mod popups;
+mod relay;
+mod screencast;
+mod scripts;
+mod service;
+mod wheel;
+
+#[cfg(test)]
+mod choose_tests;
+#[cfg(test)]
+mod history_tests;
+#[cfg(test)]
+mod parse_tests;
+
+pub use cdp::{CdpPipe, MAX_MESSAGE};
+pub use choose::{Choice, DefaultBrowser, DefaultLookup, Facts, Reason, choose, is_chromium};
+pub use launch::{Engine, EngineInfo, launch};
+pub use lookup::{facts, find};
+pub use pages::Browser;
+pub use service::{
+    BrowserService, DEFAULT_IDLE, DEFAULT_START_TIMEOUT, EngineConfig, ProgramChoice, profile_dir,
+    screenshots_dir,
+};
+
+use std::path::PathBuf;
+
+/// Why the engine could not be found, started or stopped. Each message is written for the
+/// person: it says what was looked at and what to do.
+#[derive(Debug, thiserror::Error)]
+pub enum BrowserError {
+    /// No Chromium-based browser: the default is another kind (or unknown) and neither Edge nor
+    /// Chrome is installed. `seen` says what the default browser was.
+    #[error(
+        "no Chromium-based browser was found: {seen}, and neither Microsoft Edge nor Google \
+         Chrome is installed. Install one of them, or set the Browser plugin's `browser` \
+         setting to the program of a Chromium-based browser"
+    )]
+    NotFound {
+        /// What was found as the machine's default browser, in words.
+        seen: String,
+    },
+    /// The `browser` setting names a program that is not there.
+    #[error("the Browser plugin's `browser` setting names {}, which does not exist", path.display())]
+    SettingMissing {
+        /// The path, as set.
+        path: PathBuf,
+    },
+    /// The profile folder could not be created.
+    #[error("could not create the browser profile folder {}: {source}", path.display())]
+    Profile {
+        /// The folder.
+        path: PathBuf,
+        /// The OS error.
+        source: std::io::Error,
+    },
+    /// The browser could not be started, waited for or stopped.
+    #[error(transparent)]
+    Process(#[from] papote_process::ProcessError),
+    /// The browser's debugging channel ended before it answered its first command: another
+    /// browser holding the profile, a program that is not Chromium-based, a crash.
+    #[error("{browser} exited before opening its debugging channel ({status}){output}")]
+    ExitedEarly {
+        /// The browser's name.
+        browser: String,
+        /// How it ended, in words.
+        status: String,
+        /// Its last lines of error output, prefixed with ": ", or empty.
+        output: String,
+    },
+    /// The browser ran but its debugging channel never answered.
+    #[error(
+        "{browser} did not open its debugging channel within {seconds} s; is it a \
+         Chromium-based browser?{output}"
+    )]
+    StartTimeout {
+        /// The browser's name.
+        browser: String,
+        /// The time it was given.
+        seconds: u64,
+        /// Its last lines of error output, prefixed with ": ", or empty.
+        output: String,
+    },
+    /// The debugging channel has ended: the browser exited or was stopped. The next
+    /// [`BrowserService::start`] starts a new one.
+    #[error("the browser's debugging channel is closed; the browser has stopped")]
+    ChannelClosed,
+    /// A message for the debugging channel held a NUL byte, which ends a message on the pipe.
+    #[error("a message for the browser cannot hold a NUL byte")]
+    BadMessage,
+}

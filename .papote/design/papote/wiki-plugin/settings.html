@@ -1,0 +1,148 @@
+<div class="app">
+  <!-- 13 · Settings › Plugins in Dev › Wiki: the form Papote draws from the manifest's settings, what the Wiki lends, its tools, its agent, its grant -->
+  <div class="specbar"><b>Wiki plugin (draft)</b>
+    <button type="button" class="chip" data-go="listing">1 · All pages</button>
+    <button type="button" class="chip" data-go="folder">2 · A folder</button>
+    <button type="button" class="chip" data-go="new-page">3 · New page</button>
+    <button type="button" class="chip" data-go="page">4 · A page</button>
+    <button type="button" class="chip" data-go="sources">5 · Sources</button>
+    <button type="button" class="chip" data-go="page-settings">6 · Rename, move</button>
+    <button type="button" class="chip" data-go="edit">7 · Edit</button>
+    <button type="button" class="chip" data-go="search">8 · Search</button>
+    <button type="button" class="chip" data-go="delete">9 · Delete</button>
+    <button type="button" class="chip" data-go="broken-link">10 · Broken links</button>
+    <button type="button" class="chip" data-go="empty">11 · Empty, failing</button>
+    <button type="button" class="chip" data-go="card">12 · Card</button>
+    <button type="button" class="chip on" aria-current="page">13 · Settings</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>13 · Settings</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <p>Try: <b>Advanced</b>, <b>Choose…</b> on the folder, a switch, the mockup's invalid file.</p>
+    <ul class="small">
+      <li>Papote draws this page from the manifest's <span class="mono">settings</span>; the Wiki lends nothing to it. Values in <span class="mono">.papote/settings/wiki.json</span>, overrides only. Address <span class="mono">/settings/plugins/wiki?ws=dev</span>.</li>
+      <li><b>Folder</b> (<span class="mono">folder</span>, <span class="mono">format: path</span>, <span class="mono">pathMode: folder</span>, default <span class="mono">.papote/wiki</span>): the pages; the index is beside it (<span class="mono">.papote/wiki.json</span>). <b>Choose…</b> opens the File selector. A folder outside the grant (<span class="mono">.papote</span>), such as <span class="mono">docs/wiki</span>, is refused at the first write until the person allows it on a permission card.</li>
+      <li><b>Advanced</b>: <b>Rewrite links when a page is renamed</b> (<span class="mono">rewriteLinks</span>, on), <b>Largest page</b> (200,000 characters), <b>Most sources on a page</b> (500), <b>Most search results</b> (50). A limit is checked on write, never on read.</li>
+      <li><b>Changed from the generic mockup</b>: no <i>Agent for “Ask about this page”</i>, no Confluence token, no backlinks status item, no <i>Wiki page</i> widget, no <i>Docs about this file</i> pane; the rewrite setting is about a page renamed, not a file moved; the tools are four.</li>
+      <li>Every contribution has Papote's switch. The <span class="mono">wiki.writer</span> agent is listed and cannot load yet (gap 5).</li>
+    </ul>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-restart aria-label="Papote: back to the first page"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+    <span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <span class="crumb"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost sm" data-go="listing">← Back to the Wiki</button>
+  </header>
+
+  <div class="shell no-lbar">
+    <div class="pagecol">
+      <main class="page">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button">This workspace</button>
+            <button type="button">Providers &amp; models</button>
+            <button type="button">Agents</button>
+            <button type="button">Keyboard shortcuts</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button" aria-current="true"><i class="ico ico-filetext" aria-hidden="true"></i> Wiki</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="row" style="gap:var(--space-3)">
+              <span class="ws-ico" style="inline-size:2.6rem;block-size:2.6rem;font-size:1.3rem;border-radius:0.8rem;background:var(--alt-bg);color:var(--alt-text)"><i class="ico ico-filetext" aria-hidden="true"></i></span>
+              <div>
+                <h1 style="font-size:var(--fs-lg)">Wiki</h1>
+                <p class="small muted">v0.1.0 · Papote · Writing · in 1 workspace · the workspace's wiki: Markdown pages filed in folders and linked by name, each written from sources you list</p>
+              </div>
+              <span class="spacer"></span><span class="badge plug">on in Dev</span>
+            </div>
+
+            <div class="savedin">
+              <i class="ico ico-file" aria-hidden="true"></i>
+              <span>Saved in <span class="mono">.papote/settings/wiki.json</span> · in Dev's folder · only what differs from the defaults: <b>none</b></span>
+              <span class="spacer"></span>
+              <button type="button" class="btn sm ghost" data-go="edit">Open the file</button>
+              <button type="button" class="chip" data-toggle="#set-invalid" aria-controls="set-invalid" title="Mockup only">mockup: the file made invalid</button>
+            </div>
+            <div class="strip" id="set-invalid" role="alert" hidden style="border:1px solid var(--bad-border);border-radius:var(--radius-sm);background:var(--bad-bg);color:var(--bad-text)">
+              <span><b><span class="mono">.papote/settings/wiki.json</span> is not valid JSON (line 3, column 1): its values are ignored.</b> The Wiki runs on the defaults until it is fixed.</span>
+            </div>
+
+            <section class="panel" aria-labelledby="p-wiki">
+              <h2 id="p-wiki">The wiki</h2>
+              <div class="set">
+                <div class="lbl"><b>Folder</b><span>Where the pages are kept. The index is beside it, with the folder's name and <span class="mono">.json</span>. Relative to Dev's folder.</span><br><span class="key">folder</span></div>
+                <div class="ctl">
+                  <div class="pathin"><input type="text" aria-label="Folder" value=".papote/wiki"><button type="button" class="btn sm">Choose…</button></div>
+                  <span class="xs muted">Index: <span class="mono">.papote/wiki.json</span> · 9 pages, 1 unlisted · default <span class="mono">.papote/wiki</span>.</span>
+                </div>
+              </div>
+              <button type="button" class="adv" data-toggle="#adv" aria-controls="adv"><span aria-hidden="true">▸</span> Advanced <span class="xs muted" style="font-weight:400">· 4 settings: rewriting links, three limits</span></button>
+              <div id="adv" hidden>
+                <div class="set">
+                  <div class="lbl"><b>Rewrite links when a page is renamed</b><span>Every <span class="mono">[[Old name]]</span> in every page becomes <span class="mono">[[New name]]</span> in the same write; code is left as written. Off: links to a renamed page break.</span><br><span class="key">rewriteLinks</span></div>
+                  <div class="ctl"><button type="button" class="sw" aria-pressed="true"><i></i> On</button></div>
+                </div>
+                <div class="set">
+                  <div class="lbl"><b>Largest page</b><span>Checked when a page is written; a page already larger still reads.</span><br><span class="key">maxPageChars</span></div>
+                  <div class="ctl"><div class="row"><input type="number" aria-label="Largest page, in characters" value="200000" style="inline-size:8rem"> characters <span class="xs muted">default 200,000</span></div></div>
+                </div>
+                <div class="set">
+                  <div class="lbl"><b>Most sources on a page</b><br><span class="key">maxSources</span></div>
+                  <div class="ctl"><div class="row"><input type="number" aria-label="Most sources on a page" value="500" style="inline-size:8rem"> <span class="xs muted">default 500</span></div></div>
+                </div>
+                <div class="set">
+                  <div class="lbl"><b>Most search results</b><span>In the Pages pane and in Ctrl K.</span><br><span class="key">searchMaxResults</span></div>
+                  <div class="ctl"><div class="row"><input type="number" aria-label="Most search results" value="50" style="inline-size:8rem"> <span class="xs muted">default 50</span></div></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="p-lends">
+              <div class="row"><h2 id="p-lends">What it lends Dev</h2><span class="spacer"></span><span class="badge core">switches drawn by Papote</span></div>
+              <div>
+                <div class="contrib"><i class="ico ico-filetext" aria-hidden="true"></i><span class="t"><b>Tab “Wiki”</b><span class="m">the listing and the pages</span></span><span class="slot">shell.tab</span><span class="sw"><i></i></span></div>
+                <div class="contrib"><i class="ico ico-folder" aria-hidden="true"></i><span class="t"><b>Pane “Pages”</b><span class="m">in its tab's rail: the tree and search</span></span><span class="slot">shell.pane · tab:wiki</span><span class="sw"><i></i></span></div>
+                <div class="contrib"><i class="ico ico-filetext" aria-hidden="true"></i><span class="t"><b>Pane “This page”</b><span class="m">in the right rail: the outline</span></span><span class="slot">shell.pane · right</span><span class="sw"><i></i></span></div>
+                <div class="contrib"><i class="ico ico-search" aria-hidden="true"></i><span class="t"><b>Search “Wiki”</b><span class="m">pages in Ctrl K</span></span><span class="slot">shell.search</span><span class="sw"><i></i></span></div>
+                <div class="contrib"><i class="ico ico-link" aria-hidden="true"></i><span class="t"><b>Links <span class="mono">wiki:</span></b><span class="m">a page, or a heading of it, from anywhere</span></span><span class="slot">shell.link</span><span class="sw"><i></i></span></div>
+                <div class="contrib"><i class="ico ico-plus" aria-hidden="true"></i><span class="t"><b>Command “New page”</b></span><span class="slot">shell.command</span><span class="sw"><i></i></span></div>
+                <div class="contrib"><i class="ico ico-bubble" aria-hidden="true"></i><span class="t"><b>Card “page”</b><span class="m">a page created or updated, in conversations</span></span><span class="slot">conversation.card</span><span class="sw"><i></i></span></div>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="p-tools">
+              <h2 id="p-tools">Agent tools and agent</h2>
+              <table class="spec">
+                <thead><tr><th>Tool</th><th>Does</th><th>Asks first</th></tr></thead>
+                <tbody>
+                  <tr><td class="mono">wiki.list</td><td>The pages (id, name, description, folder, sources, file) and the unlisted files.</td><td class="xs muted">never</td></tr>
+                  <tr><td class="mono">wiki.create</td><td>A page: name, description, Markdown; folder and sources optional.</td><td class="xs muted">never</td></tr>
+                  <tr><td class="mono">wiki.update</td><td>What it names changes, the rest is kept; a new name rewrites the links to it.</td><td class="xs muted">never</td></tr>
+                  <tr><td class="mono">wiki.delete</td><td>The entry and its file.</td><td class="xs"><span class="mono">hard-to-undo</span> <span class="prop-tag">gate not built</span></td></tr>
+                </tbody>
+              </table>
+              <div class="contrib" style="border:0"><span class="agent-face">W</span><span class="t"><b>Agent wiki.writer</b><span class="m">writes and updates pages from the code, verified against it · model tier Balanced</span></span><span class="badge warn">ships, not loaded yet</span></div>
+            </section>
+
+            <section class="panel" aria-labelledby="p-perm">
+              <div class="row"><h2 id="p-perm">What it may touch</h2><span class="spacer"></span><span class="xs muted">granted when the Wiki was added to Dev, 22 Nov</span></div>
+              <div class="perm"><span class="pk">files.write</span><span><span class="mono">${workspace}/.papote</span> · the index, the pages, the lock and their temporary files</span></div>
+              <div class="perm"><span class="pk">network</span><span class="muted">none: a URL source is a link, never fetched</span></div>
+              <div class="perm"><span class="pk">programs, secrets</span><span class="muted">none</span></div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="rside"></div>
+    <nav class="rail" aria-label="Right panes"><button type="button" class="pb pb-convo" data-go="card" aria-label="Conversations" title="Conversations"><i class="ico ico-bubble" aria-hidden="true"></i></button></nav>
+  </div>
+</div>

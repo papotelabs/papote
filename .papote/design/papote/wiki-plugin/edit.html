@@ -1,0 +1,117 @@
+<div class="app">
+  <!-- 7 · Edit: the page's Markdown file opened in Files' editor, as Text, by the file: link behind the pencil -->
+  <div class="specbar"><b>Wiki plugin (draft)</b>
+    <button type="button" class="chip" data-go="listing">1 · All pages</button>
+    <button type="button" class="chip" data-go="folder">2 · A folder</button>
+    <button type="button" class="chip" data-go="new-page">3 · New page</button>
+    <button type="button" class="chip" data-go="page">4 · A page</button>
+    <button type="button" class="chip" data-go="sources">5 · Sources</button>
+    <button type="button" class="chip" data-go="page-settings">6 · Rename, move</button>
+    <button type="button" class="chip on" aria-current="page">7 · Edit</button>
+    <button type="button" class="chip" data-go="search">8 · Search</button>
+    <button type="button" class="chip" data-go="delete">9 · Delete</button>
+    <button type="button" class="chip" data-go="broken-link">10 · Broken links</button>
+    <button type="button" class="chip" data-go="empty">11 · Empty, failing</button>
+    <button type="button" class="chip" data-go="card">12 · Card</button>
+    <button type="button" class="chip" data-go="settings">13 · Settings</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>7 · Edit</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <p>Try: <b>Save</b>, then the <b>Wiki</b> tab or Back.</p>
+    <ul class="small">
+      <li>The Wiki tab reads; <b>Files' editor writes</b>. <b>Edit</b> is a <span class="mono">file:.papote/wiki/runner/restarts.md</span> link, so the page opens in the Files tab as <b>Text</b>, Files' Markdown file view (Files mockup, page 1). The Wiki draws no editor of its own.</li>
+      <li>Without Files in the workspace, <b>Edit</b> is hidden; the agent's <span class="mono">wiki.update</span> still writes pages.</li>
+      <li>Back in the Wiki tab, the page is read again when the tab is shown, and on <b>Refresh</b>; there is no watcher yet (<span class="mono">papote:watch</span> is not built).</li>
+      <li>Files' <b>Rendered</b> shows the page as plain Markdown: <span class="mono">[[links]]</span> as text, diagrams as code, until <span class="mono">ui-markdown</span> draws them for every plugin (gaps 1 and 2).</li>
+      <li>Files' explorer and its rail are left out here: they are the Files mockup's.</li>
+    </ul>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-restart aria-label="Papote: back to the first page"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+    <span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" aria-current="page" title="Files plugin"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab" title="Git plugin"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+      <button type="button" class="htab" title="Runner plugin"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      <button type="button" class="htab" data-go="page" title="Wiki plugin · shell.tab wiki"><i class="ico ico-filetext" aria-hidden="true"></i>Wiki</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" data-go="settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell no-lbar">
+    <div class="content">
+      <div class="edtabs" role="tablist" aria-label="Open files">
+        <button type="button" class="edtab"><span class="fi rs">rs</span>restart.rs<span class="x">✕</span></button>
+        <button type="button" class="edtab" aria-current="true" title="restarts.md · not saved"><span class="fi">md</span>restarts.md<span class="mod" id="mod" title="Not saved"></span></button>
+      </div>
+      <div class="edcrumb">
+        <span class="fpath">.papote/wiki/runner/restarts.md</span>
+        <span class="xs" id="unsaved" style="color:#8a5d0c">1 line not saved</span>
+        <span class="xs" id="saved" style="color:var(--ok-text)" hidden>✓ Saved · the Wiki tab shows it when you go back</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn sm" id="save" data-hide="#mod, #save, #unsaved" data-show="#saved">Save <span class="kbd">Ctrl S</span></button>
+        <div class="seg" role="group" aria-label="Show restarts.md as"><button type="button" aria-pressed="true">Text</button><button type="button" aria-pressed="false">Rendered</button></div>
+      </div>
+      <div class="ed" aria-label="restarts.md">
+        <div class="l"><i>1</i><b></b><span><span class="k"># Restarts</span></span></div>
+        <div class="l"><i>2</i><b></b><span></span></div>
+        <div class="l"><i>3</i><b></b><span>A run restarts when you press **Restart** in the Runner tab, or when `runner.toml` changes and `restart_on_change` is on. The old process gets `restart_grace` to exit before it is killed; its default and where to set it are in <span class="lk">[[Configuration#restart_grace]]</span>.</span></div>
+        <div class="l"><i>4</i><b></b><span></span></div>
+        <div class="l"><i>5</i><b></b><span><span class="k">## States</span></span></div>
+        <div class="l"><i>6</i><b></b><span></span></div>
+        <div class="l mine cursor"><i>7</i><b></b><span>A restart moves the run from `Running` to `Stopping` and back. A second restart while it is `Stopping` is refused with `Busy`, and the button says so.</span></div>
+        <div class="l"><i>8</i><b></b><span></span></div>
+        <div class="l"><i>9</i><b></b><span><span class="c">```mermaid</span></span></div>
+        <div class="l"><i>10</i><b></b><span>stateDiagram-v2</span></div>
+        <div class="l"><i>11</i><b></b><span>    [*] --&gt; Running</span></div>
+        <div class="l"><i>12</i><b></b><span>    Running --&gt; Stopping: Restart</span></div>
+        <div class="l"><i>13</i><b></b><span>    Stopping --&gt; Running: old process exited</span></div>
+        <div class="l"><i>14</i><b></b><span>    Stopping --&gt; Failed: timeout</span></div>
+        <div class="l"><i>15</i><b></b><span>    note right of Stopping: Restart again: Busy</span></div>
+        <div class="l"><i>16</i><b></b><span><span class="c">```</span></span></div>
+        <div class="l"><i>17</i><b></b><span></span></div>
+        <div class="l"><i>18</i><b></b><span><span class="k">## The Restart button</span></span></div>
+        <div class="l"><i>19</i><b></b><span></span></div>
+        <div class="l"><i>20</i><b></b><span>The Runner tab shows it beside each run, with Stop. While the run is `Stopping` it is disabled and says why.</span></div>
+        <div class="l"><i>21</i><b></b><span></span></div>
+        <div class="l"><i>22</i><b></b><span><span class="c">```salt</span></span></div>
+        <div class="l"><i>23</i><b></b><span>{+</span></div>
+        <div class="l"><i>24</i><b></b><span>  { **dev** | "● Running" | . | [Restart] | [Stop] }</span></div>
+        <div class="l"><i>25</i><b></b><span>  { ^Logs^ | "Filter logs" }</span></div>
+        <div class="l"><i>26</i><b></b><span>  {+ [X] Restart when runner.toml changes | Grace period: "5 s" }</span></div>
+        <div class="l"><i>27</i><b></b><span>}</span></div>
+        <div class="l"><i>28</i><b></b><span><span class="c">```</span></span></div>
+        <div class="l"><i>29</i><b></b><span></span></div>
+        <div class="l"><i>30</i><b></b><span><span class="k">## Errors</span></span></div>
+        <div class="l"><i>31</i><b></b><span></span></div>
+        <div class="l"><i>32</i><b></b><span>| Error | When | Shown as |</span></div>
+        <div class="l"><i>33</i><b></b><span>|---|---|---|</span></div>
+        <div class="l"><i>34</i><b></b><span>| `Busy` | a restart while the run is stopping | the button disabled, its tooltip |</span></div>
+        <div class="l"><i>35</i><b></b><span>| `Timeout` | the old process outlived `restart_grace` | the run marked Failed, its last lines |</span></div>
+        <div class="l"><i>36</i><b></b><span>| `Unknown` | the run was removed meanwhile | a toast |</span></div>
+        <div class="l"><i>37</i><b></b><span></span></div>
+        <div class="l"><i>38</i><b></b><span><span class="k">## Where it is in the code</span></span></div>
+        <div class="l"><i>39</i><b></b><span></span></div>
+        <div class="l"><i>40</i><b></b><span><span class="lk">[[file:server/src/runner/restart.rs#7-22]]</span> holds `restart`; it reads the grace period through `config.restart_grace()`.</span></div>
+      </div>
+    </div>
+
+    <div class="rside"></div>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-convo" data-go="card" aria-label="Conversations" title="Conversations"><i class="ico ico-bubble" aria-hidden="true"></i></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb plug" title="Lent by Git"><i class="ico ico-branch" aria-hidden="true"></i> main</span>
+    <span class="sb end" title="Files: the cursor">Ln 7, Col 142</span>
+    <span class="sb" title="Files: the open file">Markdown · UTF-8 · LF</span>
+  </footer>
+</div>

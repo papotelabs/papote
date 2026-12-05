@@ -1,0 +1,113 @@
+<!-- Learning from conversations 1: "Learn from this conversation" in a conversation's ⋯ menu, then the confirmation
+     with the teacher's model (default Best) and the estimated cost. Wiki: interface/learning-from-conversations, section 1.
+     Cropped: the conversation panel alone, its ⋯ menu drawn open; the page's key beside it. -->
+<main class="solo" aria-label="Learn from this conversation">
+  <article class="wiki-doc solo-doc">
+    <div class="solo-top">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm ghost" data-go="learn-select">Several at once ›</button>
+    </div>
+    <div class="wiki-meta"><span><b>Decided 2026-11-20</b>, nothing built</span><span>·</span><span>where marked <span class="badge prop">proposed</span>, the shape is not decided</span></div>
+    <h1>Learning from conversations</h1>
+    <ol class="ln-flow" aria-label="Learning from conversations, step by step">
+      <li><button type="button" data-go="learn-menu" aria-current="page">From a conversation's ⋯ menu</button></li>
+      <li><button type="button" data-go="learn-select">From the list: several at once</button></li>
+      <li><button type="button" data-go="learn-run">The teacher's run</button></li>
+      <li><button type="button" data-go="learn-lessons">The lessons card</button></li>
+      <li><button type="button" data-go="learn-report">The teacher's report</button></li>
+      <li><button type="button" data-go="learn-proposal">A proposed conversation to review</button></li>
+    </ol>
+    <h2>From one conversation</h2>
+    <ul class="small">
+      <li><b>⋯ › Learn from this conversation</b> asks Papote's teacher, <span class="mono">papote.teacher</span>, to read what happened, find where the agent went wrong or you had to correct it, and propose small edits to <span class="mono">.papote/instructions.md</span>, the file every agent of the workspace reads at the start of its run.</li>
+      <li>Offered once the turn has ended (<i>Your turn</i> or <i>Done</i>), not while a turn runs or a card waits.</li>
+      <li>Before it runs, a small confirmation: what it reads (only what you picked), the model (<b>Best</b> by default, changeable) and the <b>estimated cost</b>.</li>
+      <li>Nothing is written to a file until you press <b>Apply</b> on its lessons card.</li>
+    </ul>
+    <p class="xs muted">While a turn runs, the entry is greyed with its reason <span class="badge prop">proposed: greyed rather than hidden</span></p>
+    <div class="dock-pop ln-mini" aria-label="The ⋯ menu while a turn runs">
+      <button type="button" class="pop-item" disabled><i class="ico ico-bulb" aria-hidden="true"></i> <span class="t">Learn from this conversation<span class="ln-sub">Once the turn has ended</span></span></button>
+    </div>
+    <div class="row wrap"><button type="button" class="btn primary" data-show="#ln-confirm">Open the confirmation</button><button type="button" class="btn ghost" data-go="learn-run">Skip to the teacher's run ›</button></div>
+  </article>
+
+  <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="btn sm primary">＋ New</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 2</span></li>
+          <li><button type="button" class="crow" data-show="#cv-fix" data-hide=".cv:not(#cv-fix)"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant<span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$1.42</span></span></button></li>
+          <li><button type="button" class="crow" data-go="learn-select"><span class="agent-face sm blue"><i class="ico ico-play" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Release checklist</span><span class="crow-when">Thu</span></span><span class="crow-meta">Assistant<span class="mdl"> · GPT-5</span></span></span><span class="crow-side"><span class="st st-ended">–<span class="st-l"> Ended</span></span><span class="cost">$0.41</span></span></button></li>
+        </ul>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <!-- The ⋯ menu, drawn open: the new entry between the view entries and End -->
+      <div class="dock-pop right ln-menu" id="cv-menu">
+        <button type="button" class="pop-item" data-show="#cv-list" data-hide=".cv:not(#cv-list), #cv-menu"><i class="ico ico-menu" aria-hidden="true"></i> <span class="t">Back to the list</span></button>
+        <button type="button" class="pop-item" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i> <span class="t">Its worktree's changes</span></button>
+        <button type="button" class="pop-item" data-hide="#cv-menu">⇔ <span class="t">Widen / narrow</span></button>
+        <span class="pop-sep"></span>
+        <button type="button" class="pop-item ln-learn" data-show="#ln-confirm" data-hide="#cv-menu"><i class="ico ico-bulb" aria-hidden="true"></i> <span class="t">Learn from this conversation</span></button>
+        <span class="pop-sep"></span>
+        <button type="button" class="pop-item danger" data-hide="#cv-menu">■ <span class="t">End conversation</span></button>
+      </div>
+
+      <section class="cv" id="cv-fix" aria-label="Fix runner restart race">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm">✦</span>
+          <div class="cv-id"><span class="convo-title">Fix runner restart race</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Opus 4.6 · high"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="caret">▾</span></button></div><span class="cv-meta">· <i class="ico ico-tools" aria-hidden="true"></i> Dev · worktree <span class="mono">fix/runner-restart</span> · $1.42</span></div></div>
+          <span class="st st-turn">↩<span class="st-l"> Your turn</span></span>
+          <button type="button" class="icon-btn" aria-label="More" aria-expanded="true" data-toggle="#cv-menu">⋯</button>
+        </div>
+        <div class="messages">
+          <div class="msg user">The server panics when I restart a run twice quickly. Fix it, with a test, and note it in the docs.</div>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Files · read server/src/runner/restart.rs</div>
+            <div class="step"><span class="ok">✓</span> Runner · <span class="mono">cargo test</span> · 4 min 12 s · 1 failed</div>
+            <p>The restart reads the old process's exit before it is done stopping. I added a 5 s grace and a test; the whole workspace's tests took 4 minutes.</p>
+          </div></div>
+          <div class="msg user">Only run the server's tests, <span class="mono">cargo test -p papote-core</span>. The full run builds the Tauri app for nothing.</div>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Runner · <span class="mono">cargo test -p papote-core --quiet</span> · 38 s · 2 passed</div>
+            <p>Both pass. Which docs should I update: the wiki page or <span class="mono">docs/runner.md</span>?</p>
+          </div></div>
+          <div class="msg user">The wiki, Runner › Restarts.</div>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Wiki · updated Runner › Restarts (+2 lines)</div>
+            <p>Done: the fix, its test and the wiki line are in <span class="mono">fix/runner-restart</span>.</p>
+          </div></div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the teacher…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+      </section>
+  </aside>
+
+  <!-- The confirmation: what the teacher reads, its model, the estimated cost -->
+  <div class="scrim" id="ln-confirm" hidden>
+    <div class="dialog" role="dialog" aria-labelledby="ln-confirm-t">
+      <div class="row"><h2 id="ln-confirm-t">Learn from “Fix runner restart race”?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#ln-confirm">✕</button></div>
+      <p class="small">The teacher reads this conversation only, and proposes edits to <span class="mono">.papote/instructions.md</span>. Nothing is written before you press Apply.</p>
+      <div class="ln-srcs" aria-label="What it reads">
+        <div class="ln-src"><span class="agent-face sm">✦</span><span class="nm">Fix runner restart race</span><span class="m">Dev · 63 messages · $1.42</span></div>
+      </div>
+      <div class="ln-run">
+        <span class="k">Teacher</span>
+        <div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-t" aria-haspopup="dialog" aria-controls="pame-t" title="The teacher's provider and model: Anthropic · Best tier, now Opus 4.6"><span class="agent-face xs"><i class="ico ico-bulb" aria-hidden="true"></i></span><span>papote.teacher</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Best · Opus 4.6</span><span class="caret">▾</span></button>
+          <div class="dock-pop pame-pop" id="pame-t" role="dialog" aria-label="The teacher's provider and model" hidden>
+            <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+            <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+              <button type="button" class="pop-item"><span class="t">Opus 4.6</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+              <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+              <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item" aria-current="true"><span class="t">Best</span><span class="k">tier</span><span class="ok">✓</span></button>
+            </div><span class="pp-why">Best by default. The same chip is in the teacher's conversation header.</span></div>
+          </div></div>
+        <span class="k">Estimated</span>
+        <div class="ln-cost"><b>≈ $0.31</b><span class="xs muted">about 52k tokens read · Opus 4.6</span><span class="badge prop">proposed: from what read_conversation would return</span></div>
+      </div>
+      <div class="row"><span class="xs muted">Opens as a new conversation tagged <span class="ln-tag learn">learning</span></span><span class="spacer"></span><button type="button" class="btn ghost" data-hide="#ln-confirm">Cancel</button><button type="button" class="btn primary" data-go="learn-run">Start learning</button></div>
+    </div>
+  </div>
+</main>

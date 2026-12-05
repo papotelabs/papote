@@ -1,0 +1,16 @@
+{
+  "id": "teller",
+  "name": "Teller",
+  "version": "0.0.1",
+  "api": 1,
+  "power": true,
+  "backend": { "kind": "native", "run": ["node", "main.mjs"] },
+  "permissions": { "programs": { "always": ["node"] } },
+  "contribute": {
+    "shell.tab": [{ "id": "tells", "title": "Tells", "view": "views/tab.js" }],
+    "shell.command": [{ "id": "go", "title": "Go", "handler": "go" }],
+    "shell.menu": [{ "id": "go-here", "place": "teller.list", "title": "Go here", "handler": "go" }],
+    "shell.search": [{ "id": "tells", "title": "Tells", "handler": "search" }],
+    "shell.link": [{ "scheme": "tell", "handler": "resolveLinks" }]
+  }
+}

@@ -1,0 +1,52 @@
+<div class="tb-stage">
+  <p class="cap"><b>New workspace</b>: the dialog Home's “New workspace” button opens. A <b>Name</b> (required) and an optional <b>Folder</b>, an existing folder on this computer as a full path, typed or chosen with <b>Browse…</b> (Papote's own folder picker). The address is made from the name. On success the new workspace opens.</p>
+  <div class="row wrap">
+    <button type="button" class="btn" data-back>← Back</button>
+    <button type="button" class="btn" data-go="folder-picker">Browse… opens the folder picker ›</button>
+    <button type="button" class="btn" data-go="workspace-menu">The workspace menu ›</button>
+  </div>
+  <div class="xd-row">
+    <div class="xd-fig">
+      <span class="xd-cap">Opened: empty</span>
+      <div class="dialog xd" role="dialog" aria-label="New workspace">
+        <div class="row"><h2>New workspace</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close">✕</button></div>
+        <form class="xd-form" novalidate>
+          <label class="lbl">Name<input class="field" type="text" name="name" autocomplete="off" required aria-label="Name" value=""></label>
+          <label class="lbl">Folder (optional)
+            <span class="xd-pathrow"><input class="field mono" type="text" name="folder" autocomplete="off" placeholder="C:\Users\you\project" aria-label="Folder (optional)" aria-describedby="wn-hint-1"><button type="button" class="btn" aria-haspopup="dialog" data-go="folder-picker" aria-label="Browse… Folder (optional)">Browse…</button></span>
+          </label>
+          <p class="xd-note" id="wn-hint-1">An existing folder on this computer, as a full path. Plugins that use the workspace folder need one; you can set it later in its settings.</p>
+          <div class="xd-actions"><button type="button" class="btn">Cancel</button><button type="submit" class="btn primary">Create</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="xd-fig">
+      <span class="xd-cap">Refused: a folder that does not exist</span>
+      <div class="dialog xd" role="dialog" aria-label="New workspace, refused">
+        <div class="row"><h2>New workspace</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close">✕</button></div>
+        <form class="xd-form" novalidate>
+          <label class="lbl">Name<input class="field" type="text" name="name" autocomplete="off" required aria-label="Name" value="Running log"></label>
+          <label class="lbl">Folder (optional)
+            <span class="xd-pathrow"><input class="field mono" type="text" name="folder" autocomplete="off" aria-label="Folder (optional)" aria-invalid="true" value="C:\Users\benar\running-log"><button type="button" class="btn" aria-haspopup="dialog" data-go="folder-picker">Browse…</button></span>
+          </label>
+          <p class="xd-note">An existing folder on this computer, as a full path. Plugins that use the workspace folder need one; you can set it later in its settings.</p>
+          <p class="xd-err" role="alert">There is nothing at this path.</p>
+          <div class="xd-actions"><button type="button" class="btn">Cancel</button><button type="submit" class="btn primary">Create</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="xd-fig">
+      <span class="xd-cap">Creating</span>
+      <div class="dialog xd" role="dialog" aria-label="New workspace, creating">
+        <div class="row"><h2>New workspace</h2></div>
+        <form class="xd-form" novalidate>
+          <label class="lbl">Name<input class="field" type="text" aria-label="Name" value="Running log" disabled></label>
+          <label class="lbl">Folder (optional)<span class="xd-pathrow"><input class="field mono" type="text" aria-label="Folder (optional)" value="C:\Users\benar\running" disabled><button type="button" class="btn" disabled>Browse…</button></span></label>
+          <div class="xd-actions"><button type="button" class="btn">Cancel</button><button type="submit" class="btn primary" disabled>Creating…</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>

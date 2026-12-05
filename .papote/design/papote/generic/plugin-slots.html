@@ -1,0 +1,175 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-go="app-shell-panes"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt" data-go="glue-inside"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt" data-go="app-shell-workspace"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" data-go="home"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Papote's own pages">
+      <button type="button" class="htab" data-go="overview"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7M5 10v10h14V10"/></svg></span>Overview</button>
+      <button type="button" class="htab"><span class="ti">✦</span>Customisation timeline</button>
+      <button type="button" class="htab" aria-current="page" data-go="plugin-slots"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></span>Plugin anatomy</button>
+      <button type="button" class="htab" data-go="backbone-vs-plugins"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg></span>Compare</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-show="#nopal" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-go="plugin-links"><i class="ico ico-book" aria-hidden="true"></i> The Wiki tab</button>
+      <button type="button" class="menu-item" data-go="backbone-vs-plugins">⇄ Compare workspaces</button>    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page">
+        <div class="page-head">
+          <h1>Plugin anatomy: the eight slots</h1>
+          <p>The <b>Wiki</b> plugin in Dev. Click a number to read its slot.</p>
+          <div class="legend3" style="margin-top:var(--space-2)"><span><i class="sw core"></i>Papote</span><span><i class="sw plug"></i>plugin</span><span><i class="sw glue"></i>customisation ✦</span></div>
+        </div>
+
+        <div class="anat-wrap">
+          <!-- ============ The annotated app shell ============ -->
+          <div class="stack">
+            <div class="anat" aria-label="The app shell, with the slots the Wiki fills">
+              <div class="a-head">
+                <span class="logo-mark" style="inline-size:1.2rem;block-size:1.2rem;font-size:0.65rem">p</span><b>Dev ▾</b>
+                <span class="a-tab">Files</span><span class="a-tab">Git</span><span class="a-tab">Runner</span><span class="a-tab on"><i class="ico ico-book" aria-hidden="true"></i> Wiki<a class="co c1" href="#slot-a" aria-label="1: main tab">1</a></span>
+                <span class="spacer"></span>
+                <span class="chip" style="padding:0 0.4rem"><i class="ico ico-search" aria-hidden="true"></i> Ctrl K<a class="co core c7" href="#slot-g" aria-label="7: commands">7</a></span><span><i class="ico ico-bell" aria-hidden="true"></i></span><span class="a-gear"><i class="ico ico-gear" aria-hidden="true"></i><a class="co core c6" href="#slot-f" aria-label="6: settings page">6</a></span>
+              </div>
+              <div class="a-lbar"><i class="on"></i><i></i></div>
+              <div class="a-lpane">
+                <b style="color:var(--alt-text)">Pages</b>
+                <span><i class="ico ico-book" aria-hidden="true"></i> Overview</span><span><i class="ico ico-book" aria-hidden="true"></i> Runner</span><span><i class="ico ico-book" aria-hidden="true"></i> Plugin slots</span><span><i class="ico ico-book" aria-hidden="true"></i> Release</span>
+                <a class="co c2l" href="#slot-b" aria-label="2: pane in a side bar">2</a>
+              </div>
+              <div class="a-main">
+                <b style="font-size:var(--fs-sm)">Runner</b>
+                <div class="sk" style="inline-size:90%"></div><div class="sk" style="inline-size:70%"></div>
+                <span>Code in <span class="a-link">[[file:restart.rs:16]]</span>, seen in <span class="a-link">[[run:dev #482]]<a class="co core c8" href="#slot-h" aria-label="8: links between plugins">8</a></span></span>
+                <div class="sk" style="inline-size:80%"></div>
+                <div class="a-card" style="border-color:var(--plug)"><i class="ico ico-play" aria-hidden="true"></i> Runner · live status (embed)<a class="co c5" href="#slot-e" aria-label="5: embeddable widget">5</a></div>
+                <div class="sk" style="inline-size:60%"></div>
+              </div>
+              <div class="a-dock">
+                <b><i class="ico ico-bubble" aria-hidden="true"></i> wiki.writer</b>
+                <div class="a-bubble me">Write the slots page</div>
+                <div class="a-bubble">✓ Page created</div>
+                <div class="a-card"><i class="ico ico-book" aria-hidden="true"></i> Page card<a class="co c4" href="#slot-d" aria-label="4: card in a conversation">4</a></div>
+              </div>
+              <div class="a-rail"><i style="background:var(--core)"></i><i></i><i></i><i class="plug"></i><a class="co c2r" href="#slot-b" aria-label="2: pane in the right toolbar">2</a></div>
+              <div class="a-status"><span><i class="ico ico-rust" aria-hidden="true"></i> Terminal</span><span><i class="ico ico-branch" aria-hidden="true"></i> main</span><span class="on"><i class="ico ico-play" aria-hidden="true"></i> dev :5173 · running<a class="co c3" href="#slot-c" aria-label="3: status item">3</a></span></div>
+            </div>
+            <p class="xs muted">Dashed teal: what plugins lend (the Wiki's tab, panes and card; Runner's status item and live embed). The rest is Papote's.</p>
+
+            <div class="card">
+              <div class="row"><h2>What the Wiki declares</h2><span class="spacer"></span><span class="badge plug">plugins/wiki/plugin.json</span></div>
+              <div class="code manifest">   {
+     <span class="s">"$schema"</span>: <span class="s">"https://papote.dev/schema/plugin/1.json"</span>,
+     <span class="s">"id"</span>: <span class="s">"wiki"</span>,  <span class="c">… name, description, category, backend</span>
+     <span class="s">"version"</span>: <span class="s">"1.0.0"</span>,
+     <span class="s">"api"</span>: 1,
+     <span class="s">"permissions"</span>: {
+       <span class="s">"files"</span>: { <span class="s">"read"</span>: [], <span class="s">"write"</span>: [<span class="s">"${workspace}/.papote"</span>] }
+     },
+<span class="c">6</span>    <span class="s">"settings"</span>: {  <span class="c">not a slot: Papote draws the form</span>
+       <span class="s">"folder"</span>: { <span class="s">"type"</span>: <span class="s">"string"</span>, <span class="s">"default"</span>: <span class="s">".papote/wiki"</span>, <span class="s">"title"</span>: <span class="s">"Folder"</span> }  <span class="c">… rewriteLinks, limits</span>
+     },
+     <span class="s">"contribute"</span>: {
+<span class="c">1</span>      <span class="s">"shell.tab"</span>: [{ <span class="s">"id"</span>: <span class="s">"wiki"</span>, <span class="s">"title"</span>: <span class="s">"Wiki"</span>, <span class="s">"view"</span>: <span class="s">"views/wiki-tab.js"</span> }],
+<span class="c">2</span>      <span class="s">"shell.pane"</span>: [
+         { <span class="s">"id"</span>: <span class="s">"pages"</span>, <span class="s">"bar"</span>: <span class="s">"tab:wiki"</span>, <span class="s">"view"</span>: <span class="s">"views/pages.js"</span> },
+         { <span class="s">"id"</span>: <span class="s">"this-page"</span>, <span class="s">"bar"</span>: <span class="s">"right"</span>, <span class="s">"view"</span>: <span class="s">"views/this-page.js"</span> }
+       ],
+<span class="c">4</span>      <span class="s">"conversation.card"</span>: [{ <span class="s">"kind"</span>: <span class="s">"wiki.page"</span>, <span class="s">"view"</span>: <span class="s">"cards/page-card.js"</span> }],
+<span class="c">7</span>      <span class="s">"shell.command"</span>: [{ <span class="s">"id"</span>: <span class="s">"wiki.new"</span>, <span class="s">"title"</span>: <span class="s">"New page"</span> }],<span class="c">8</span>      <span class="s">"shell.link"</span>: [{ <span class="s">"scheme"</span>: <span class="s">"wiki"</span>, <span class="s">"resolves"</span>: [<span class="s">"file"</span>, <span class="s">"run"</span>, <span class="s">"conversation"</span>, <span class="s">"mockup"</span>] }]
+     },
+     <span class="s">"tools"</span>: [<span class="s">"wiki.list"</span>, <span class="s">"wiki.create"</span>, <span class="s">"wiki.update"</span>, <span class="s">"wiki.delete"</span>],
+     <span class="s">"agents"</span>: [<span class="s">"agents/*.md"</span>],
+     <span class="s">"guide"</span>: <span class="s">"GUIDE.md"</span>  <span class="c">… note</span>
+   }</div>
+              <p class="xs muted">Grey numbers and <span class="mono">…</span> notes sit outside the JSON. A customisation declares the same keys.</p>
+            </div>
+          </div>
+
+          <!-- ============ The slots ============ -->
+          <div class="slots">
+            <div class="slot" id="slot-a"><span class="co-n">1</span><div class="nmain"><h3>Main tab</h3><p>A page in the work area, with a header tab.</p><div class="row"><button type="button" class="btn sm" data-go="plugin-links">See the Wiki tab</button><button type="button" class="btn sm ghost" data-go="slots-shell"><span class="mono">shell.tab</span> in place ›</button></div></div></div>
+            <div class="slot" id="slot-b"><span class="co-n">2</span><div class="nmain"><h3>Panes</h3><p>In a side toolbar: its own tab's, lent to another tab, or the right toolbar.</p><div class="row"><button type="button" class="btn sm" data-go="app-shell-panes">See panes</button><button type="button" class="btn sm ghost" data-go="slots-shell"><span class="mono">shell.pane</span> in place ›</button></div></div></div>
+            <div class="slot" id="slot-c"><span class="co-n">3</span><div class="nmain"><h3>Header or status item</h3><p>A small live item.</p><div class="row"><button type="button" class="btn sm" data-go="app-shell-panes">See the status bar</button><button type="button" class="btn sm ghost" data-go="slots-shell"><span class="mono">shell.status</span> in place ›</button></div></div></div>
+            <div class="slot" id="slot-d"><span class="co-n">4</span><div class="nmain"><h3>Cards in conversations</h3><p>A tool's result, as the plugin's card.</p><div class="row"><button type="button" class="btn sm" data-go="conversation-cards">See cards</button><button type="button" class="btn sm ghost" data-go="slots-conversation"><span class="mono">conversation.card</span> in place ›</button></div></div></div>
+            <div class="slot" id="slot-e"><span class="co-n">5</span><div class="nmain"><h3>Embeddable widgets</h3><p>Small views other views can place.</p><div class="row"><button type="button" class="btn sm" data-go="glue-inside">Widgets in a customisation</button><button type="button" class="btn sm ghost" data-go="slots-shell"><span class="mono">shell.widget</span> in place ›</button></div></div></div>
+            <div class="slot" id="slot-f"><span class="co-n core">6</span><div class="nmain"><h3>Settings page</h3><p>Not a slot: Papote draws the form from the plugin's <span class="mono">settings</span>, with an on/off toggle for each contribution.</p><div class="row"><button type="button" class="btn sm" data-go="plugin-settings">See settings</button><button type="button" class="btn sm ghost" data-go="slots-shell">In place ›</button></div></div></div>
+            <div class="slot" id="slot-g"><span class="co-n core">7</span><div class="nmain"><h3>Commands</h3><p>In the Ctrl K palette, prefixed by the plugin.</p><div class="row"><button type="button" class="btn sm" data-go="app-shell-panes">See the palette</button><button type="button" class="btn sm ghost" data-go="slots-shell"><span class="mono">shell.command</span> in place ›</button></div></div></div>
+            <div class="slot" id="slot-h"><span class="co-n core">8</span><div class="nmain"><h3>Links</h3><p><span class="mono">[[file:…]]</span>, <span class="mono">[[run:…]]</span>, <span class="mono">[[conversation:…]]</span>, <span class="mono">[[mockup:…]]</span>, <span class="mono">[[show:…]]</span>.</p><div class="row"><button type="button" class="btn sm" data-go="plugin-links">See links</button><button type="button" class="btn sm ghost" data-go="slots-shell"><span class="mono">shell.link</span> in place ›</button></div></div></div>
+            <div class="slot"><span class="co-n core">+</span><div class="nmain"><h3>Every slot, in place</h3><p>Each slot drawn where it lands in the shell, with its id, kind and a manifest snippet: the core's, the ones a plugin offers, and the proposals.</p><div class="row wrap"><button type="button" class="btn sm" data-go="slots-shell">1 · Shell</button><button type="button" class="btn sm" data-go="slots-conversation">2 · Conversation</button><button type="button" class="btn sm" data-go="slots-files">3 · Files offers</button><button type="button" class="btn sm" data-go="slots-proposals">4 · Proposals in the shell</button><button type="button" class="btn sm" data-go="slots-proposals-editor">5 · Proposals in the editor and conversation</button></div></div></div>
+          </div>
+        </div>
+
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li><button type="button" class="crow" data-go="plugin-links"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Document the plugin slots</span><span class="crow-when">20 min</span></span><span class="crow-meta">wiki.writer · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+          <li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant ·<i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+          <li><button type="button" class="crow" data-go="glue-inside"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Assistant · Campaign board</span><span class="crow-when">yesterday</span></span><span class="crow-meta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing</span></span></button></li>
+        </ul>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+    </aside>
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body"><div class="ritem"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>dev</b><span class="nmeta">Runner · :5173</span></div><span class="dot-run"></span></div></div></div>
+    </aside>
+    <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+      <div class="dock-head"><h2>Usage</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body"><div class="ucard"><div class="row"><span class="big">$7.44</span><span class="muted small">of $20</span></div><div class="ubar"><i style="inline-size:37%"></i></div></div></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane, .cv:not(#cv-list), .dock-pop" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-label="Usage"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:37%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$7.44 of $20</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:37%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb" data-from="Papote: providers"><span class="prov-dot p-ollama"></span> Ollama running · this computer</span>
+    <span class="sb plug hide-phone" data-from="Lent by Runner"><span class="dot-run" aria-hidden="true"></span> dev :5173 · running</span>
+    <button type="button" class="sb end hide-phone" data-from="Papote: customisations across workspaces">✦ 12 small steps across 3 workspaces</button>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></span>Anatomy</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane, .cv:not(#cv-list), .dock-pop"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+
+  <div class="scrim top" id="nopal" hidden>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <div class="palette-in"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Command" value="wiki"><button type="button" class="icon-btn" aria-label="Close" data-hide="#nopal">✕</button></div>
+      <div class="palette-list">
+        <button type="button" class="cmd sel" data-go="plugin-links"><span class="plug-ico"><i class="ico ico-book" aria-hidden="true"></i></span><span class="t"><b>Wiki:</b> Open the Wiki tab</span><span class="from">Wiki</span></button>
+        <button type="button" class="cmd" data-go="plugin-settings"><span class="plug-ico"><i class="ico ico-gear" aria-hidden="true"></i></span><span class="t"><b>Settings:</b> Plugins › Wiki</span><span class="from core">Papote</span></button>
+      </div>
+      <div class="palette-foot"><span>↑↓ choose · ↵ run</span></div>
+    </div>
+  </div>
+</div>

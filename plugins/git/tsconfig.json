@@ -1,0 +1,22 @@
+{
+  // Typechecks the views, the shared types and the tests (`pnpm typecheck`); nothing is emitted:
+  // esbuild bundles the views. The worker's lib, not Node's: the views run in a Web Worker. The
+  // backend is Rust (backend/).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023", "WebWorker"],
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": false
+  },
+  "include": ["views", "shared", "test"]
+}

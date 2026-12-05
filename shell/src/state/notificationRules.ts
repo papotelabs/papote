@@ -1,0 +1,86 @@
+// What one bell entry does when it arrives (row 190, mockup generic/notifications.html): a toast,
+// a sound, a desktop notification, or nothing beyond the bell. Pure: the moment (the time, whether
+// Papote is in front, which conversation is on screen) is given, so the rules are tested alone.
+//
+// - The bell always gets it (state/bell.ts); nothing here changes that.
+// - Already read, nothing. The conversation on screen: nothing, and it is marked read at once.
+// - A conversation seen (opened, or on screen when Papote's window shows again, or when the bell's
+//   list loads): every unread entry about it is marked read, the folded earlier ones too (seenToMark).
+// - The workspace's level: Bell only stops everything; Only when it needs me lets `needs-you` alone.
+// - Do not disturb stops toasts, sounds and desktop notifications; with "Let needs you through" a
+//   `needs-you` still shows its toast and plays its sound.
+// - A sound plays only while Papote is not in front, unless that switch is off; a desktop
+//   notification only while it is not in front.
+
+import type { NotificationParams } from "@bindings/NotificationParams";
+import { dndActive, type NotificationPrefs, type SoundName } from "./notificationPrefs";
+
+export interface Moment {
+  now: number;
+  /** Papote's window is visible and has the focus. */
+  front: boolean;
+  /** The conversation open in a visible window; null when none. */
+  onScreen: string | null;
+}
+
+export interface Reaction {
+  toast: boolean;
+  /** How long the toast stays, in ms; null: until closed. */
+  toastMs: number | null;
+  sound: SoundName | null;
+  desktop: boolean;
+  /** Marked read at once: it is about the conversation on screen. */
+  markRead: boolean;
+}
+
+const NOTHING: Reaction = { toast: false, toastMs: null, sound: null, desktop: false, markRead: false };
+
+/** How long a toast of `kind` stays under `prefs` (its `toastSeconds`); null: until closed. */
+export function toastMsOf(kind: NotificationParams["kind"], prefs: Pick<NotificationPrefs, "toastDuration" | "toastSeconds">): number | null {
+  const ms = prefs.toastSeconds * 1000;
+  switch (prefs.toastDuration) {
+    case "turn-6s":
+      return kind === "turn-finished" ? ms : null;
+    case "all-10s":
+      return ms;
+    case "stay":
+      return null;
+  }
+}
+
+export function reactionTo(n: NotificationParams, prefs: NotificationPrefs, m: Moment): Reaction {
+  if (n.read) return NOTHING;
+  if (n.conversation !== undefined && n.conversation === m.onScreen) return { ...NOTHING, markRead: true };
+  const mode = n.workspace === undefined ? "everything" : (prefs.workspaces[n.workspace] ?? "everything");
+  if (mode === "bell-only" || (mode === "needs-me" && n.kind !== "needs-you")) return NOTHING;
+  const k = prefs.kinds[n.kind];
+  const quiet = dndActive(prefs, m.now);
+  const through = quiet && n.kind === "needs-you" && prefs.needsYouThrough;
+  if (quiet && !through) return NOTHING;
+  const soundNow = k.sound && (!prefs.soundOnlyAway || !m.front);
+  return {
+    toast: k.toast,
+    toastMs: toastMsOf(n.kind, prefs),
+    sound: soundNow ? k.soundName : null,
+    desktop: !through && k.desktop && !m.front,
+    markRead: false,
+  };
+}
+
+/**
+ * The entries to mark read because their conversation is on screen in a visible window: the unread
+ * ones about it, less those already asked for while it stays there (a refused mark is not sent
+ * again and again). Only the entries the bell holds: older pages are the server's.
+ */
+export function seenToMark(entries: readonly NotificationParams[], onScreen: string | null, asked: ReadonlySet<string>): string[] {
+  if (onScreen === null) return [];
+  return entries.filter((e) => e.conversation === onScreen && !e.read && !asked.has(e.id)).map((e) => e.id);
+}
+
+/** A text cut to `max` characters on one line, with an ellipsis when cut. */
+export function cutText(text: string, max: number): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= max) return line;
+  const chars = Array.from(line);
+  return chars.length <= max ? line : `${chars.slice(0, max - 1).join("").trimEnd()}…`;
+}

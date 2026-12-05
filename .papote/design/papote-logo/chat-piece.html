@@ -1,0 +1,524 @@
+<svg class="defs" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="fo32" viewBox="0 0 32 32">
+      <circle cx="18" cy="14" r="10.5" fill="none" stroke="var(--acc)" stroke-width="7"/>
+      <path d="M6 19 L15 27 L2.5 31 Z" fill="var(--acc)" stroke="var(--acc)" stroke-width="1.2" stroke-linejoin="round"/>
+    </symbol>
+    <!-- the proposal's static marks: done (the triangle seated in the frame's corner) and error (tipped out of it) -->
+    <symbol id="p-done" viewBox="0 0 24 24">
+      <rect x="5" y="5" width="14" height="14" rx="1.5" fill="none" stroke="var(--mi)" stroke-width="2"/>
+      <polygon points="6,18 6,9.5 14.5,18" fill="var(--mi)"/>
+    </symbol>
+    <symbol id="p-err" viewBox="0 0 24 24">
+      <rect x="5" y="5" width="14" height="14" rx="1.5" fill="none" stroke="var(--mi)" stroke-width="2"/>
+      <polygon points="6,18 6,9.5 14.5,18" fill="var(--mi)" transform="translate(-1.5 3.5) rotate(-28 6 18)"/>
+    </symbol>
+    <!-- avatars: one piece on a tile, painted with the colouring's ink -->
+    <symbol id="pc-tri" viewBox="0 0 24 24"><polygon points="5.5,15 18.5,15 12,8.5" fill="var(--ki)"/></symbol>
+    <symbol id="pc-sq" viewBox="0 0 24 24"><polygon points="12,6.5 17.5,12 12,17.5 6.5,12" fill="var(--ki)"/></symbol>
+    <symbol id="pc-par" viewBox="0 0 24 24"><polygon points="5.5,15 11.5,9 18.5,9 12.5,15" fill="var(--ki)"/></symbol>
+    <!-- today's marks, for the comparison row: the seven pieces and the figures, as on the in-app page -->
+    <polygon id="tg-l" points="0,0 5.6569,0 0,5.6569"/>
+    <polygon id="tg-m" points="0,0 4,0 0,4"/>
+    <polygon id="tg-s" points="0,0 2.8284,0 0,2.8284"/>
+    <polygon id="tg-q" points="0,0 2.8284,0 2.8284,2.8284 0,2.8284"/>
+    <polygon id="tg-p" points="0,0 4,0 6,2 2,2"/>
+    <symbol id="f-cat" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(11.5 8.5) rotate(135)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(3.5 8.5) rotate(-45)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(11.5 12.5) rotate(180)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.5 2.5) rotate(135)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.5 2.5) rotate(-45)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(7.5 4.5) rotate(-45)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(1.5 10.5)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-duck" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(6.5 6.5) rotate(90)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(6.5 6.5)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(9.3284 3.6716) rotate(45)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(0.8431 6.5) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.3284 3.6716) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(6.5 0.8431)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(3.6716 6.5) rotate(-45)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-fish" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(8.5 3.5) rotate(45)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(8.5 11.5) rotate(-135)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(0.5 7.5) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(2.5 9.5) rotate(-135)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(2.5 9.5) rotate(135)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(8.5 3.5) rotate(-45)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(2.5 9.5)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-swan" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(7.5 12.5) rotate(-135)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(7.5 4.5) rotate(-45)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(7.5 8.5) rotate(180)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.5 6.5) rotate(135)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.5 6.5) rotate(45)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(1.5 2.5) rotate(-45)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(5.5 2.5) rotate(90)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-house" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(6.5 7.9142) rotate(180)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(6.5 7.9142) rotate(-90)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(3.6716 10.7426) rotate(-135)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(0.8431 10.7426) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.3284 10.7426) rotate(180)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(9.3284 7.9142)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(3.6716 10.7426) rotate(-45)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-fox" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(0.8431 6.5)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(6.5 12.1569) rotate(180)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(3.6716 6.5) rotate(-135)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(0.8431 3.6716) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(6.5 3.6716) rotate(180)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(6.5 9.3284)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(6.5 9.3284) rotate(-45)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+<!-- Proposal B for the in-chat icons: one tangram piece instead of seven. The tangram keeps the splash, the 40 px
+     "opening the conversation" moment and the empty states. Loading and writing are inline SVG (they move); done and
+     error are the symbols above. Avatars are .ci-av tiles holding one piece (triangle, square or parallelogram). -->
+
+<header class="top">
+  <button type="button" class="brand" data-go="overview"><svg width="28" height="28" viewBox="0 0 32 32"><use href="#fo32"/></svg>Papote logo</button>
+  <nav aria-label="Pages">
+    <button type="button" data-go="overview">Overview</button>
+    <button type="button" data-go="in-app">Identity · in the app</button>
+    <button type="button" data-go="chat-o">Chat icons · the bubble o</button>
+    <button type="button" aria-current="page">Chat icons · one piece</button>
+  </nav>
+</header>
+
+<main class="ci">
+  <h1>Chat icons · one piece</h1>
+  <p class="lead"><span class="ix-alt">Not chosen</span> The bubble “o” was chosen instead; this set is kept for comparison. Every small icon inside a conversation, made of one tangram triangle instead of seven pieces, in a thin square frame that stands for the whole set. One muted ink; tangerine only on what is alive (loading, writing). The full tangram stays where it has room: the splash, the 40 px “opening the conversation” moment and the empty states.</p>
+
+  <!-- ===================== the set ===================== -->
+  <h2>The set</h2>
+  <p class="lead">Enlarged, then at the sizes they are used at: 24 and 22 px for a header, 16 px on the agent’s name line, 14 px in a tool row’s slot. The last column is what loading and writing show when the system asks for reduced motion.</p>
+  <div class="ci-two">
+    <div class="ci-pan ci-l">
+      <span class="tag">Light · on cream</span>
+      <table class="ci-tab">
+        <thead><tr><th>Mark</th><th>64</th><th>24</th><th>22</th><th>16</th><th>14</th><th>still</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><b>Loading</b><span>Thinking, or a tool running. The triangle turns a quarter turn at a time in a faint frame: 600 ms moves, 300 ms holds.</span></td>
+            <td><svg class="ci-p ci-p-load" width="64" height="64" viewBox="0 0 24 24" role="img" aria-label="Loading, 64 px"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg></td>
+            <td><svg class="ci-p ci-p-load" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg></td>
+            <td><svg class="ci-p ci-p-load" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg></td>
+            <td><svg class="ci-p ci-p-load" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg></td>
+            <td><svg class="ci-p ci-p-load" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg></td>
+            <td><svg class="ci-p ci-p-load still" width="22" height="22" viewBox="0 0 24 24" role="img" aria-label="Loading, reduced motion"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg></td>
+          </tr>
+          <tr>
+            <td><b>Writing</b><span>The triangle steps out of the frame’s corner as a speech tail, tangerine, and nods while the words come.</span></td>
+            <td><svg class="ci-p ci-p-write" width="64" height="64" viewBox="0 0 24 24" role="img" aria-label="Writing, 64 px"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg></td>
+            <td><svg class="ci-p ci-p-write" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg></td>
+            <td><svg class="ci-p ci-p-write" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg></td>
+            <td><svg class="ci-p ci-p-write" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg></td>
+            <td><svg class="ci-p ci-p-write" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg></td>
+            <td><svg class="ci-p ci-p-write still" width="22" height="22" viewBox="0 0 24 24" role="img" aria-label="Writing, reduced motion"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg></td>
+          </tr>
+          <tr>
+            <td><b>Done</b><span>The triangle settles into the frame’s corner, in the muted ink. Static.</span></td>
+            <td><svg width="64" height="64" role="img" aria-label="Done, 64 px"><use href="#p-done" width="100%" height="100%"/></svg></td>
+            <td><svg width="24" height="24" aria-hidden="true"><use href="#p-done" width="100%" height="100%"/></svg></td>
+            <td><svg width="22" height="22" aria-hidden="true"><use href="#p-done" width="100%" height="100%"/></svg></td>
+            <td><svg width="16" height="16" aria-hidden="true"><use href="#p-done" width="100%" height="100%"/></svg></td>
+            <td><svg width="14" height="14" aria-hidden="true"><use href="#p-done" width="100%" height="100%"/></svg></td>
+            <td><span class="ci-in">same</span></td>
+          </tr>
+          <tr>
+            <td><b>Error</b><span>The triangle tipped out of its corner. No red: the words say what went wrong.</span></td>
+            <td><svg width="64" height="64" role="img" aria-label="Error, 64 px"><use href="#p-err" width="100%" height="100%"/></svg></td>
+            <td><svg width="24" height="24" aria-hidden="true"><use href="#p-err" width="100%" height="100%"/></svg></td>
+            <td><svg width="22" height="22" aria-hidden="true"><use href="#p-err" width="100%" height="100%"/></svg></td>
+            <td><svg width="16" height="16" aria-hidden="true"><use href="#p-err" width="100%" height="100%"/></svg></td>
+            <td><svg width="14" height="14" aria-hidden="true"><use href="#p-err" width="100%" height="100%"/></svg></td>
+            <td><span class="ci-in">same</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <p class="ci-sub">Agents · one piece on a round tile · 40, 24, 16</p>
+      <div class="ci-avs">
+        <figure><span class="trio"><span class="ci-av k-fig" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="ci-av k-fig" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="ci-av k-fig" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span></span><figcaption>Cook · fig · triangle</figcaption></figure>
+        <figure><span class="trio"><span class="ci-av k-lagoon" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span class="ci-av k-lagoon" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span class="ci-av k-lagoon" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span></span><figcaption>Shopper · lagoon · parallelogram</figcaption></figure>
+        <figure><span class="trio"><span class="ci-av k-sage" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="ci-av k-sage" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="ci-av k-sage" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span></span><figcaption>Coach · sage · square</figcaption></figure>
+        <figure><span class="trio"><span class="ci-av k-iris" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="ci-av k-iris" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="ci-av k-iris" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span></span><figcaption>Planner · iris · triangle</figcaption></figure>
+        <figure><span class="trio"><span class="ci-av k-honey" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="ci-av k-honey" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="ci-av k-honey" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span></span><figcaption>Librarian · honey · square</figcaption></figure>
+      </div>
+      <p class="ci-sub">Workspaces · one piece on a rounded square · 40, 24, 16</p>
+      <div class="ci-avs">
+        <figure><span class="trio"><span class="ci-av ws k-sage" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span class="ci-av ws k-sage" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span class="ci-av ws k-sage" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span></span><figcaption>Diet planner · sage</figcaption></figure>
+        <figure><span class="trio"><span class="ci-av ws k-honey" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="ci-av ws k-honey" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="ci-av ws k-honey" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span></span><figcaption>Flat move · honey</figcaption></figure>
+        <figure><span class="trio"><span class="ci-av ws k-iris" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="ci-av ws k-iris" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="ci-av ws k-iris" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span></span><figcaption>Book club · iris</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="ci-pan ci-d">
+      <span class="tag">Dark · on night</span>
+      <table class="ci-tab">
+        <thead><tr><th>Mark</th><th>64</th><th>24</th><th>22</th><th>16</th><th>14</th><th>still</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><b>Loading</b><span>Tangerine triangle, faint frame.</span></td>
+            <td><svg class="ci-p ci-p-load" width="64" height="64" viewBox="0 0 24 24" role="img" aria-label="Loading, 64 px, on night"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg></td>
+            <td><svg class="ci-p ci-p-load" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg></td>
+            <td><svg class="ci-p ci-p-load" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg></td>
+            <td><svg class="ci-p ci-p-load" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg></td>
+            <td><svg class="ci-p ci-p-load" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg></td>
+            <td><svg class="ci-p ci-p-load still" width="22" height="22" viewBox="0 0 24 24" role="img" aria-label="Loading, reduced motion, on night"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg></td>
+          </tr>
+          <tr>
+            <td><b>Writing</b><span>Lilac-cream frame, tangerine tail.</span></td>
+            <td><svg class="ci-p ci-p-write" width="64" height="64" viewBox="0 0 24 24" role="img" aria-label="Writing, 64 px, on night"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg></td>
+            <td><svg class="ci-p ci-p-write" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg></td>
+            <td><svg class="ci-p ci-p-write" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg></td>
+            <td><svg class="ci-p ci-p-write" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg></td>
+            <td><svg class="ci-p ci-p-write" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg></td>
+            <td><svg class="ci-p ci-p-write still" width="22" height="22" viewBox="0 0 24 24" role="img" aria-label="Writing, reduced motion, on night"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg></td>
+          </tr>
+          <tr>
+            <td><b>Done</b><span>Seated in the corner.</span></td>
+            <td><svg width="64" height="64" role="img" aria-label="Done, 64 px, on night"><use href="#p-done" width="100%" height="100%"/></svg></td>
+            <td><svg width="24" height="24" aria-hidden="true"><use href="#p-done" width="100%" height="100%"/></svg></td>
+            <td><svg width="22" height="22" aria-hidden="true"><use href="#p-done" width="100%" height="100%"/></svg></td>
+            <td><svg width="16" height="16" aria-hidden="true"><use href="#p-done" width="100%" height="100%"/></svg></td>
+            <td><svg width="14" height="14" aria-hidden="true"><use href="#p-done" width="100%" height="100%"/></svg></td>
+            <td><span class="ci-in">same</span></td>
+          </tr>
+          <tr>
+            <td><b>Error</b><span>Tipped out.</span></td>
+            <td><svg width="64" height="64" role="img" aria-label="Error, 64 px, on night"><use href="#p-err" width="100%" height="100%"/></svg></td>
+            <td><svg width="24" height="24" aria-hidden="true"><use href="#p-err" width="100%" height="100%"/></svg></td>
+            <td><svg width="22" height="22" aria-hidden="true"><use href="#p-err" width="100%" height="100%"/></svg></td>
+            <td><svg width="16" height="16" aria-hidden="true"><use href="#p-err" width="100%" height="100%"/></svg></td>
+            <td><svg width="14" height="14" aria-hidden="true"><use href="#p-err" width="100%" height="100%"/></svg></td>
+            <td><span class="ci-in">same</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <p class="ci-sub">Agents · 40, 24, 16</p>
+      <div class="ci-avs">
+        <figure><span class="trio"><span class="ci-av k-fig" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="ci-av k-fig" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="ci-av k-fig" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span></span><figcaption>Cook · fig · triangle</figcaption></figure>
+        <figure><span class="trio"><span class="ci-av k-lagoon" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span class="ci-av k-lagoon" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span class="ci-av k-lagoon" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span></span><figcaption>Shopper · lagoon · parallelogram</figcaption></figure>
+        <figure><span class="trio"><span class="ci-av k-sage" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="ci-av k-sage" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="ci-av k-sage" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span></span><figcaption>Coach · sage · square</figcaption></figure>
+        <figure><span class="trio"><span class="ci-av k-iris" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="ci-av k-iris" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="ci-av k-iris" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span></span><figcaption>Planner · iris · triangle</figcaption></figure>
+        <figure><span class="trio"><span class="ci-av k-honey" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="ci-av k-honey" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="ci-av k-honey" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span></span><figcaption>Librarian · honey · square</figcaption></figure>
+      </div>
+      <p class="ci-sub">Workspaces · 40, 24, 16</p>
+      <div class="ci-avs">
+        <figure><span class="trio"><span class="ci-av ws k-sage" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span class="ci-av ws k-sage" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span class="ci-av ws k-sage" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span></span><figcaption>Diet planner · sage</figcaption></figure>
+        <figure><span class="trio"><span class="ci-av ws k-honey" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="ci-av ws k-honey" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="ci-av ws k-honey" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span></span><figcaption>Flat move · honey</figcaption></figure>
+        <figure><span class="trio"><span class="ci-av ws k-iris" style="--s:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="ci-av ws k-iris" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="ci-av ws k-iris" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span></span><figcaption>Book club · iris</figcaption></figure>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== in situ ===================== -->
+  <h2>In the conversation dock, at real size</h2>
+  <p class="lead">The dock of the in-app page’s screen 5, three times side by side: Cook’s conversation (a finished turn, a failed one, the live turn), Shopper’s with a tool running, and the conversation list. The first row is today’s tangram; the two under it are this proposal, light and dark.</p>
+  <div class="ci-switch">
+    <span class="iw-seg"><span>Cook’s live turn</span><button type="button" data-st="t" data-show=".ci-s-t" data-hide=".ci-s-w, .ci-s-d">Thinking</button><button type="button" data-st="w" data-show=".ci-s-w" data-hide=".ci-s-t, .ci-s-d">Writing</button><button type="button" data-st="d" data-show=".ci-s-d" data-hide=".ci-s-t, .ci-s-w">Done</button></span>
+    <span>switches all three rows at once</span>
+  </div>
+
+  <!-- ---------- now: the tangram ---------- -->
+  <div class="ci-rowh"><span class="ix-alt">Now</span>The tangram at icon size <span class="ix-muted">· glide 22 px on the name line, 18 px in the tool row; marks 18 px; figures on tiles</span></div>
+  <div class="ci-docks">
+    <div class="ix-app ci-dock"><div class="iw-dock">
+      <div class="ix-tabs">
+        <button type="button" class="ix-tab on"><span class="av round c-fig sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span><span>Dinners</span></button>
+        <button type="button" class="ix-tab"><span class="av round c-lagoon sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-swan" width="13" height="13"/></svg></span><span>Saturday shop</span></button>
+        <button type="button" class="iw-tabplus" aria-label="New conversation">+</button>
+      </div>
+      <section class="iw-cv">
+        <div class="iw-chead">
+          <span class="av round c-fig g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" role="img" aria-label="Cook"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <span class="t">Plan next week’s dinners<small>Cook · Sonnet 4.6 · $0.11</small></span>
+          <span class="ix-st ci-s-t">Thinking</span><span class="ix-st ci-s-w" hidden>Writing</span>
+        </div>
+        <div class="ix-msgs">
+          <div class="ix-msg user">Which of my recipes take under 45 minutes?</div>
+          <div class="iw-agent"><div class="body">
+            <span class="ix-who"><svg class="tg tg-done still" width="18" height="18" viewBox="0 0 10 10" role="img" aria-label="Done"><g><polygon class="pp" points="5,5 1,1 9,1"/></g><g><polygon class="pp" points="5,5 9,1 9,9"/></g><g><polygon points="3,7 7,7 9,9 5,9"/></g><g><polygon points="5,5 7,7 3,7"/></g><g><polygon points="1,9 1,5 5,9"/></g><g><polygon points="1,5 3,3 5,5 3,7"/></g><g><polygon points="3,3 1,5 1,1"/></g></svg>Cook · Done · 12 s</span>
+            <div>Eleven of your 23. The quickest: noodle stir-fry (15 min), pizza night (25) and the salmon tray-bake (30).</div>
+          </div></div>
+          <div class="ix-msg user">Swap Wednesday for the chickpea curry.</div>
+          <div class="iw-agent"><div class="body">
+            <span class="ix-who"><svg class="tg tg-knock still" width="18" height="18" viewBox="0 0 10 10" role="img" aria-label="Error"><g><polygon class="pp" points="5,5 1,1 9,1"/></g><g><polygon class="pp" points="5,5 9,1 9,9"/></g><g><polygon points="3,7 7,7 9,9 5,9"/></g><g><polygon points="5,5 7,7 3,7"/></g><g><polygon points="1,9 1,5 5,9"/></g><g><polygon points="1,5 3,3 5,5 3,7"/></g><g class="k"><polygon points="3,3 1,5 1,1"/></g></svg>Cook · Stopped · 6 s</span>
+            <div class="ix-err">The Week table is being edited in another tab, so I couldn’t save.<button type="button" class="ix-btn">Retry</button></div>
+          </div></div>
+          <div class="ix-msg user">Closed it, try again.</div>
+          <div class="iw-agent" style="align-self:stretch; max-width:none"><div class="body" style="flex:1">
+            <span class="ix-who ci-s-t">
+              <svg class="tg-loader" width="22" height="22" viewBox="0 0 13 13" style="--tgw: 0px; margin:-2px" role="img" aria-label="Thinking">
+                <g stroke="var(--gap)" stroke-linejoin="round">
+                  <use href="#tg-l" class="tg-l1" transform="translate(6.5 6.5) rotate(-135)" fill="var(--ink)"/>
+                  <use href="#tg-l" class="tg-l2" transform="translate(6.5 6.5) rotate(-45)" fill="var(--ink)"/>
+                  <use href="#tg-m" class="tg-m" transform="translate(2.5 10.5) rotate(-90)" fill="var(--acc)"/>
+                  <use href="#tg-s" class="tg-s1" transform="translate(4.5 4.5) rotate(135)" fill="var(--acc)"/>
+                  <use href="#tg-s" class="tg-s2" transform="translate(6.5 6.5) rotate(45)" fill="var(--acc)"/>
+                  <use href="#tg-q" class="tg-q" transform="translate(2.5 6.5) rotate(-45)" fill="var(--acc)"/>
+                  <use href="#tg-p" class="tg-p" transform="translate(4.5 8.5)" fill="var(--acc)"/>
+                </g>
+              </svg>
+              Cook is thinking · 3 s
+            </span>
+            <span class="ix-who ci-s-w" hidden><svg class="tg tg-tail" width="18" height="18" viewBox="0 0 10 10" role="img" aria-label="Writing"><g><polygon class="pp" points="5,5 1,1 9,1"/></g><g><polygon class="pp" points="5,5 9,1 9,9"/></g><g><polygon points="3,7 7,7 9,9 5,9"/></g><g><polygon points="5,5 7,7 3,7"/></g><g class="t"><polygon points="1,9 1,5 5,9"/></g><g><polygon points="1,5 3,3 5,5 3,7"/></g><g><polygon points="3,3 1,5 1,1"/></g></svg>Cook</span>
+            <div class="ci-s-w" hidden>Saved. Wednesday is now the chickpea and spinach curry (35 min, 620 kcal), and the shopping list gains 2 tins of chickpeas<span class="ix-caret" aria-hidden="true"></span></div>
+            <span class="ix-who ci-s-d" hidden><svg class="tg tg-done still" width="18" height="18" viewBox="0 0 10 10" role="img" aria-label="Done"><g><polygon class="pp" points="5,5 1,1 9,1"/></g><g><polygon class="pp" points="5,5 9,1 9,9"/></g><g><polygon points="3,7 7,7 9,9 5,9"/></g><g><polygon points="5,5 7,7 3,7"/></g><g><polygon points="1,9 1,5 5,9"/></g><g><polygon points="1,5 3,3 5,5 3,7"/></g><g><polygon points="3,3 1,5 1,1"/></g></svg>Cook · Done · 9 s</span>
+            <div class="ci-s-d" hidden>Saved. Wednesday is now the chickpea and spinach curry (35 min, 620 kcal), and the shopping list gains 2 tins of chickpeas and 400 g of spinach.</div>
+          </div></div>
+        </div>
+        <div class="ix-composer">Reply to Cook…<button type="button" class="ix-btn">Stop</button></div>
+      </section>
+    </div></div>
+
+    <div class="ix-app ci-dock"><div class="iw-dock">
+      <div class="ix-tabs">
+        <button type="button" class="ix-tab"><span class="av round c-fig sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span><span>Dinners</span></button>
+        <button type="button" class="ix-tab on"><span class="av round c-lagoon sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-swan" width="13" height="13"/></svg></span><span>Saturday shop</span></button>
+        <button type="button" class="iw-tabplus" aria-label="New conversation">+</button>
+      </div>
+      <section class="iw-cv">
+        <div class="iw-chead">
+          <span class="av round c-lagoon g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" role="img" aria-label="Shopper"><use href="#f-swan" width="13" height="13"/></svg></span>
+          <span class="t">Saturday shop<small>Shopper · Haiku 4.5 · $0.02</small></span>
+          <span class="ix-st">Working</span>
+        </div>
+        <div class="ix-msgs">
+          <div class="ix-msg user">Build Saturday’s list from the week and tell me which shop is cheaper.</div>
+          <div class="iw-agent" style="align-self:stretch; max-width:none"><div class="body" style="flex:1">
+            <span class="ix-who">Shopper</span>
+            <div>I’ll pull the week’s ingredients, then price them at both shops.</div>
+            <span class="iw-tool"><span class="ok">✓</span>Read <code>Week · 5 dinners</code><span class="el">14 items</span></span>
+            <span class="iw-tool live">
+              <svg class="tg-loader" width="18" height="18" viewBox="0 0 13 13" style="--tgw: 0px; margin:-2px" role="img" aria-label="Running">
+                <g stroke="var(--gap)" stroke-linejoin="round">
+                  <use href="#tg-l" class="tg-l1" transform="translate(6.5 6.5) rotate(-135)" fill="var(--ink)"/>
+                  <use href="#tg-l" class="tg-l2" transform="translate(6.5 6.5) rotate(-45)" fill="var(--ink)"/>
+                  <use href="#tg-m" class="tg-m" transform="translate(2.5 10.5) rotate(-90)" fill="var(--acc)"/>
+                  <use href="#tg-s" class="tg-s1" transform="translate(4.5 4.5) rotate(135)" fill="var(--acc)"/>
+                  <use href="#tg-s" class="tg-s2" transform="translate(6.5 6.5) rotate(45)" fill="var(--acc)"/>
+                  <use href="#tg-q" class="tg-q" transform="translate(2.5 6.5) rotate(-45)" fill="var(--acc)"/>
+                  <use href="#tg-p" class="tg-p" transform="translate(4.5 8.5)" fill="var(--acc)"/>
+                </g>
+              </svg>
+              Pricing at <code>Carrefour, Lidl</code><span class="el">3 s</span>
+            </span>
+          </div></div>
+        </div>
+        <div class="ix-composer">Reply to Shopper…<button type="button" class="ix-btn">Stop</button></div>
+      </section>
+    </div></div>
+
+    <div class="ix-app ci-dock"><div class="iw-dock">
+      <div class="iw-dhead">Conversations<span class="sp"></span><button type="button" class="ix-btn" style="padding:2px 10px; font-size:12px">+ New</button></div>
+      <div class="ci-wsline"><span class="av c-sage sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>Diet planner<span class="n">4</span></div>
+      <div class="ix-list">
+        <button type="button" class="ix-row on"><span class="av round c-fig g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span><span class="tx"><b>Plan next week’s dinners</b><span>Cook · thinking</span></span><span class="iw-dot work"></span></button>
+        <button type="button" class="ix-row"><span class="av round c-lagoon g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-swan" width="13" height="13"/></svg></span><span class="tx"><b>Saturday shop</b><span>Shopper · pricing at 2 shops</span></span><span class="iw-dot work"></span></button>
+        <button type="button" class="ix-row"><span class="av round c-honey g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-fish" width="13" height="13"/></svg></span><span class="tx"><b>Import recipes from photos</b><span>Librarian · stopped: photo too large</span></span><span class="iw-dot bad"></span></button>
+        <button type="button" class="ix-row"><span class="av round c-fig g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span><span class="tx"><b>Batch-cook on Sunday</b><span>Cook · yesterday</span></span><span class="iw-dot ok"></span></button>
+      </div>
+      <div class="ci-wsline"><span class="av c-honey sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-house" width="13" height="13"/></svg></span>Flat move<span class="n">2</span></div>
+      <div class="ix-list">
+        <button type="button" class="ix-row"><span class="av round c-iris g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-fox" width="13" height="13"/></svg></span><span class="tx"><b>Compare three movers’ quotes</b><span>Planner · 2 days ago</span></span><span class="iw-dot ok"></span></button>
+        <button type="button" class="ix-row"><span class="av round c-iris g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-fox" width="13" height="13"/></svg></span><span class="tx"><b>Change of address checklist</b><span>Planner · last week</span></span><span class="iw-dot ok"></span></button>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- ---------- proposed, light and dark ---------- -->
+  <div class="ci-rowh"><span class="ix-rec">Proposed</span>One piece · light <span class="ix-muted">· loading 16 px on the name line, 14 px in the tool row; marks 16 px; one piece per avatar</span></div>
+  <div class="ci-docks">
+    <div class="ix-app ci-dock"><div class="iw-dock">
+      <div class="ix-tabs">
+        <button type="button" class="ix-tab on"><span class="ci-av k-fig" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span>Dinners</span></button>
+        <button type="button" class="ix-tab"><span class="ci-av k-lagoon" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span>Saturday shop</span></button>
+        <button type="button" class="iw-tabplus" aria-label="New conversation">+</button>
+      </div>
+      <section class="iw-cv">
+        <div class="iw-chead">
+          <span class="ci-av k-fig" style="--s:24px"><svg viewBox="0 0 24 24" role="img" aria-label="Cook"><use href="#pc-tri"/></svg></span>
+          <span class="t">Plan next week’s dinners<small>Cook · Sonnet 4.6 · $0.11</small></span>
+          <span class="ix-st ci-s-t">Thinking</span><span class="ix-st ci-s-w" hidden>Writing</span>
+        </div>
+        <div class="ix-msgs">
+          <div class="ix-msg user">Which of my recipes take under 45 minutes?</div>
+          <div class="iw-agent"><div class="body">
+            <span class="ix-who"><svg width="16" height="16" role="img" aria-label="Done"><use href="#p-done" width="100%" height="100%"/></svg>Cook · Done · 12 s</span>
+            <div>Eleven of your 23. The quickest: noodle stir-fry (15 min), pizza night (25) and the salmon tray-bake (30).</div>
+          </div></div>
+          <div class="ix-msg user">Swap Wednesday for the chickpea curry.</div>
+          <div class="iw-agent"><div class="body">
+            <span class="ix-who"><svg width="16" height="16" role="img" aria-label="Error"><use href="#p-err" width="100%" height="100%"/></svg>Cook · Stopped · 6 s</span>
+            <div class="ix-err">The Week table is being edited in another tab, so I couldn’t save.<button type="button" class="ix-btn">Retry</button></div>
+          </div></div>
+          <div class="ix-msg user">Closed it, try again.</div>
+          <div class="iw-agent" style="align-self:stretch; max-width:none"><div class="body" style="flex:1">
+            <span class="ix-who ci-s-t"><svg class="ci-p ci-p-load" width="16" height="16" viewBox="0 0 24 24" role="img" aria-label="Thinking"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg>Cook is thinking · 3 s</span>
+            <span class="ix-who ci-s-w" hidden><svg class="ci-p ci-p-write" width="16" height="16" viewBox="0 0 24 24" role="img" aria-label="Writing"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg>Cook</span>
+            <div class="ci-s-w" hidden>Saved. Wednesday is now the chickpea and spinach curry (35 min, 620 kcal), and the shopping list gains 2 tins of chickpeas<span class="ix-caret" aria-hidden="true"></span></div>
+            <span class="ix-who ci-s-d" hidden><svg width="16" height="16" role="img" aria-label="Done"><use href="#p-done" width="100%" height="100%"/></svg>Cook · Done · 9 s</span>
+            <div class="ci-s-d" hidden>Saved. Wednesday is now the chickpea and spinach curry (35 min, 620 kcal), and the shopping list gains 2 tins of chickpeas and 400 g of spinach.</div>
+          </div></div>
+        </div>
+        <div class="ix-composer">Reply to Cook…<button type="button" class="ix-btn">Stop</button></div>
+      </section>
+    </div></div>
+
+    <div class="ix-app ci-dock"><div class="iw-dock">
+      <div class="ix-tabs">
+        <button type="button" class="ix-tab"><span class="ci-av k-fig" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span>Dinners</span></button>
+        <button type="button" class="ix-tab on"><span class="ci-av k-lagoon" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span>Saturday shop</span></button>
+        <button type="button" class="iw-tabplus" aria-label="New conversation">+</button>
+      </div>
+      <section class="iw-cv">
+        <div class="iw-chead">
+          <span class="ci-av k-lagoon" style="--s:24px"><svg viewBox="0 0 24 24" role="img" aria-label="Shopper"><use href="#pc-par"/></svg></span>
+          <span class="t">Saturday shop<small>Shopper · Haiku 4.5 · $0.02</small></span>
+          <span class="ix-st">Working</span>
+        </div>
+        <div class="ix-msgs">
+          <div class="ix-msg user">Build Saturday’s list from the week and tell me which shop is cheaper.</div>
+          <div class="iw-agent" style="align-self:stretch; max-width:none"><div class="body" style="flex:1">
+            <span class="ix-who">Shopper</span>
+            <div>I’ll pull the week’s ingredients, then price them at both shops.</div>
+            <span class="iw-tool"><span class="ok">✓</span>Read <code>Week · 5 dinners</code><span class="el">14 items</span></span>
+            <span class="iw-tool live"><svg class="ci-p ci-p-load" width="14" height="14" viewBox="0 0 24 24" role="img" aria-label="Running"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg>Pricing at <code>Carrefour, Lidl</code><span class="el">3 s</span></span>
+          </div></div>
+        </div>
+        <div class="ix-composer">Reply to Shopper…<button type="button" class="ix-btn">Stop</button></div>
+      </section>
+    </div></div>
+
+    <div class="ix-app ci-dock"><div class="iw-dock">
+      <div class="iw-dhead">Conversations<span class="sp"></span><button type="button" class="ix-btn" style="padding:2px 10px; font-size:12px">+ New</button></div>
+      <div class="ci-wsline"><span class="ci-av ws k-sage" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span>Diet planner<span class="n">4</span></div>
+      <div class="ix-list">
+        <button type="button" class="ix-row on"><span class="ci-av k-fig" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="tx"><b>Plan next week’s dinners</b><span>Cook · thinking</span></span><span class="iw-dot work"></span></button>
+        <button type="button" class="ix-row"><span class="ci-av k-lagoon" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span class="tx"><b>Saturday shop</b><span>Shopper · pricing at 2 shops</span></span><span class="iw-dot work"></span></button>
+        <button type="button" class="ix-row"><span class="ci-av k-honey" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="tx"><b>Import recipes from photos</b><span>Librarian · stopped: photo too large</span></span><span class="iw-dot bad"></span></button>
+        <button type="button" class="ix-row"><span class="ci-av k-fig" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="tx"><b>Batch-cook on Sunday</b><span>Cook · yesterday</span></span><span class="iw-dot ok"></span></button>
+      </div>
+      <div class="ci-wsline"><span class="ci-av ws k-honey" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span>Flat move<span class="n">2</span></div>
+      <div class="ix-list">
+        <button type="button" class="ix-row"><span class="ci-av k-iris" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="tx"><b>Compare three movers’ quotes</b><span>Planner · 2 days ago</span></span><span class="iw-dot ok"></span></button>
+        <button type="button" class="ix-row"><span class="ci-av k-iris" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="tx"><b>Change of address checklist</b><span>Planner · last week</span></span><span class="iw-dot ok"></span></button>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="ci-rowh"><span class="ix-rec">Proposed</span>One piece · dark</div>
+  <div class="ci-docks">
+    <div class="ix-app dk ci-dock"><div class="iw-dock">
+      <div class="ix-tabs">
+        <button type="button" class="ix-tab on"><span class="ci-av k-fig" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span>Dinners</span></button>
+        <button type="button" class="ix-tab"><span class="ci-av k-lagoon" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span>Saturday shop</span></button>
+        <button type="button" class="iw-tabplus" aria-label="New conversation">+</button>
+      </div>
+      <section class="iw-cv">
+        <div class="iw-chead">
+          <span class="ci-av k-fig" style="--s:24px"><svg viewBox="0 0 24 24" role="img" aria-label="Cook"><use href="#pc-tri"/></svg></span>
+          <span class="t">Plan next week’s dinners<small>Cook · Sonnet 4.6 · $0.11</small></span>
+          <span class="ix-st ci-s-t">Thinking</span><span class="ix-st ci-s-w" hidden>Writing</span>
+        </div>
+        <div class="ix-msgs">
+          <div class="ix-msg user">Which of my recipes take under 45 minutes?</div>
+          <div class="iw-agent"><div class="body">
+            <span class="ix-who"><svg width="16" height="16" role="img" aria-label="Done"><use href="#p-done" width="100%" height="100%"/></svg>Cook · Done · 12 s</span>
+            <div>Eleven of your 23. The quickest: noodle stir-fry (15 min), pizza night (25) and the salmon tray-bake (30).</div>
+          </div></div>
+          <div class="ix-msg user">Swap Wednesday for the chickpea curry.</div>
+          <div class="iw-agent"><div class="body">
+            <span class="ix-who"><svg width="16" height="16" role="img" aria-label="Error"><use href="#p-err" width="100%" height="100%"/></svg>Cook · Stopped · 6 s</span>
+            <div class="ix-err">The Week table is being edited in another tab, so I couldn’t save.<button type="button" class="ix-btn">Retry</button></div>
+          </div></div>
+          <div class="ix-msg user">Closed it, try again.</div>
+          <div class="iw-agent" style="align-self:stretch; max-width:none"><div class="body" style="flex:1">
+            <span class="ix-who ci-s-t"><svg class="ci-p ci-p-load" width="16" height="16" viewBox="0 0 24 24" role="img" aria-label="Thinking"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg>Cook is thinking · 3 s</span>
+            <span class="ix-who ci-s-w" hidden><svg class="ci-p ci-p-write" width="16" height="16" viewBox="0 0 24 24" role="img" aria-label="Writing"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="5,19 5,10.5 13.5,19"/></svg>Cook</span>
+            <div class="ci-s-w" hidden>Saved. Wednesday is now the chickpea and spinach curry (35 min, 620 kcal), and the shopping list gains 2 tins of chickpeas<span class="ix-caret" aria-hidden="true"></span></div>
+            <span class="ix-who ci-s-d" hidden><svg width="16" height="16" role="img" aria-label="Done"><use href="#p-done" width="100%" height="100%"/></svg>Cook · Done · 9 s</span>
+            <div class="ci-s-d" hidden>Saved. Wednesday is now the chickpea and spinach curry (35 min, 620 kcal), and the shopping list gains 2 tins of chickpeas and 400 g of spinach.</div>
+          </div></div>
+        </div>
+        <div class="ix-composer">Reply to Cook…<button type="button" class="ix-btn">Stop</button></div>
+      </section>
+    </div></div>
+
+    <div class="ix-app dk ci-dock"><div class="iw-dock">
+      <div class="ix-tabs">
+        <button type="button" class="ix-tab"><span class="ci-av k-fig" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span>Dinners</span></button>
+        <button type="button" class="ix-tab on"><span class="ci-av k-lagoon" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span>Saturday shop</span></button>
+        <button type="button" class="iw-tabplus" aria-label="New conversation">+</button>
+      </div>
+      <section class="iw-cv">
+        <div class="iw-chead">
+          <span class="ci-av k-lagoon" style="--s:24px"><svg viewBox="0 0 24 24" role="img" aria-label="Shopper"><use href="#pc-par"/></svg></span>
+          <span class="t">Saturday shop<small>Shopper · Haiku 4.5 · $0.02</small></span>
+          <span class="ix-st">Working</span>
+        </div>
+        <div class="ix-msgs">
+          <div class="ix-msg user">Build Saturday’s list from the week and tell me which shop is cheaper.</div>
+          <div class="iw-agent" style="align-self:stretch; max-width:none"><div class="body" style="flex:1">
+            <span class="ix-who">Shopper</span>
+            <div>I’ll pull the week’s ingredients, then price them at both shops.</div>
+            <span class="iw-tool"><span class="ok">✓</span>Read <code>Week · 5 dinners</code><span class="el">14 items</span></span>
+            <span class="iw-tool live"><svg class="ci-p ci-p-load" width="14" height="14" viewBox="0 0 24 24" role="img" aria-label="Running"><rect class="frm" x="5" y="5" width="14" height="14" rx="1.5"/><polygon class="pc" points="12,12 6,6 18,6"/></svg>Pricing at <code>Carrefour, Lidl</code><span class="el">3 s</span></span>
+          </div></div>
+        </div>
+        <div class="ix-composer">Reply to Shopper…<button type="button" class="ix-btn">Stop</button></div>
+      </section>
+    </div></div>
+
+    <div class="ix-app dk ci-dock"><div class="iw-dock">
+      <div class="iw-dhead">Conversations<span class="sp"></span><button type="button" class="ix-btn" style="padding:2px 10px; font-size:12px">+ New</button></div>
+      <div class="ci-wsline"><span class="ci-av ws k-sage" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span>Diet planner<span class="n">4</span></div>
+      <div class="ix-list">
+        <button type="button" class="ix-row on"><span class="ci-av k-fig" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="tx"><b>Plan next week’s dinners</b><span>Cook · thinking</span></span><span class="iw-dot work"></span></button>
+        <button type="button" class="ix-row"><span class="ci-av k-lagoon" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-par"/></svg></span><span class="tx"><b>Saturday shop</b><span>Shopper · pricing at 2 shops</span></span><span class="iw-dot work"></span></button>
+        <button type="button" class="ix-row"><span class="ci-av k-honey" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-sq"/></svg></span><span class="tx"><b>Import recipes from photos</b><span>Librarian · stopped: photo too large</span></span><span class="iw-dot bad"></span></button>
+        <button type="button" class="ix-row"><span class="ci-av k-fig" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="tx"><b>Batch-cook on Sunday</b><span>Cook · yesterday</span></span><span class="iw-dot ok"></span></button>
+      </div>
+      <div class="ci-wsline"><span class="ci-av ws k-honey" style="--s:16px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span>Flat move<span class="n">2</span></div>
+      <div class="ix-list">
+        <button type="button" class="ix-row"><span class="ci-av k-iris" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="tx"><b>Compare three movers’ quotes</b><span>Planner · 2 days ago</span></span><span class="iw-dot ok"></span></button>
+        <button type="button" class="ix-row"><span class="ci-av k-iris" style="--s:24px"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pc-tri"/></svg></span><span class="tx"><b>Change of address checklist</b><span>Planner · last week</span></span><span class="iw-dot ok"></span></button>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="iw-notes" style="margin-top:18px">
+    <ul>
+      <li><b>One piece, one ink.</b> Each mark is the tangram’s large triangle in a thin square frame (the frame stands for the set it came from); muted plum, with tangerine only on the triangle while it is alive (loading, writing).</li>
+      <li><b>Motion.</b> Loading is a quarter turn every 900 ms (600 ms in the logo’s easing, 300 ms held): steady enough to read as “busy” at 14 px, slow enough not to flicker. Writing nods the tail out of the corner.</li>
+      <li><b>Reduced motion.</b> Loading stands still as a tangerine triangle at the top of a faint frame: never in the corner and never in ink, so it cannot read as done.</li>
+      <li><b>Avatars.</b> One piece per agent (triangle, square or parallelogram) on a round tile, one per workspace on a rounded square: 3 shapes × 5 muted colourings, 15 faces picked from the name. Two agents can share a face; the name is always next to it.</li>
+      <li><b>Unchanged.</b> The tab and list dots stay as on the in-app page; the tangram keeps the splash, the 40 px “opening the conversation” moment and the empty states.</li>
+    </ul>
+  </div>
+
+  <p style="margin-top:18px"><button type="button" class="ix-btn" data-go="chat-o">← Compare with “the bubble o”</button></p>
+</main>

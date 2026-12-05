@@ -1,0 +1,778 @@
+<style>
+  /* Seven-digit line numbers in the huge log need a wider gutter */
+  #h-tail .l, #h-mid .l { grid-template-columns: 1.6rem 5.2rem 4px minmax(0, 1fr); }
+</style>
+<div class="app">
+  <!-- 7 · Edge states: an empty workspace, a 1.8 GB log, a binary database (and an image, a Latin-1 file), a file changed on disk
+       while open with unsaved edits, and the workspace folder gone (Papote's state). One state at a time; the second dark bar
+       switches between them (mockup only). -->
+  <div class="specbar"><b>Files plugin</b>
+    <button type="button" class="chip" data-go="overview">Overview</button>
+    <button type="button" class="chip" data-go="files-tab">1 · Files tab</button>
+    <button type="button" class="chip" data-go="search">2 · Quick open, search</button>
+    <button type="button" class="chip" data-go="editor-extensions">3 · Editor extensions</button>
+    <button type="button" class="chip" data-go="open-with">4 · Open with…</button>
+    <button type="button" class="chip" data-go="agent-files">5 · The agent on files</button>
+    <button type="button" class="chip" data-go="settings">6 · Settings</button>
+    <button type="button" class="chip on" aria-current="page">7 · Edge states</button>
+    <button type="button" class="chip" data-go="keyboard-shortcuts">8 · Keyboard shortcuts</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes for the spec ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>7 · Edge states</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <p>Try: the five states in the second dark bar; in <b>Huge file</b>, <b>Last lines</b>, <b>Find in this file</b> and its ↓, and the agent's cards; in <b>Binary</b>, <b>Show the bytes</b> and the tree's <b>menu-1998.txt</b>; in <b>Changed on disk</b>, <b>Undo the merge</b>, <b>Compare</b>, <b>Keep mine</b>, <b>Take theirs</b>, the toast's <b>Compare</b>, the agent's refused edit and second read, and <b>When Files knows the conversation</b>; in <b>Folder gone</b>, the <b>Git</b> tab.</p>
+    <ul class="small">
+      <li>Spec: <span class="wl">Files plugin: Edge states</span> and <span class="wl">Changes on disk</span>. A number in a dashed box is a setting's default (<span class="wl">Design principles: Limits are settings</span>).</li>
+      <li><b>Huge file</b> (decision 1): over the editor's <span class="lim">10 MB</span> it opens read-only, a part at a time. A whole-file <span class="mono">files.read</span> over <span class="lim">256 KB</span> is refused with size, line count and a hint; the outline of a log is its line count, size and first and last ~5 lines (decision 14). Its find bar (decision 17) searches the whole file on disk, not the loaded part: matches stream in (“n of m so far”), the scrollbar marks those found, next loads the part that holds the match; replace is off. The agent's <span class="mono">files.search</span> on this one file is the way past the read limit.</li>
+      <li><b>Binary</b> (decisions 5, 6): a NUL in the first <span class="lim">8 KB</span>. Never bytes to the model: an image as an image block when the model takes images and it is under the read limit, else <span class="mono">binary: true</span>, type, size. Invalid UTF-8 without NUL is text, with a guessed encoding in the status bar.</li>
+      <li><b>Changed on disk</b> (decisions 2–4): Files watches the folder and checks before every save. What doesn't overlap is merged, with a notice and Undo; only a clash asks. The core does not warn before runs.</li>
+      <li><b>A command's write</b> (decisions 4 as amended, 27, 31): <b>cards are for the person only</b>; nothing tells the agent but its tools. Files cannot tell which conversation's command wrote the file, so you see it <b>in the editor</b> (the merge notice, the clash bar) and in a <b>toast</b> with one action, <b>Compare</b>; a conversation card only when Files knows the conversation <span class="prop-tag">proposed</span>. <b>The agent learns at its next Files tool call on that file:</b> <span class="mono">files.read</span> / <span class="mono">files.search</span> answer “changed on disk since your read at step n” (wording <span class="prop-tag">proposed</span>) with the new <span class="mono">version</span>; an edit by <span class="mono">lines</span> or a <span class="mono">files.write</span> with the old version is refused by decision 16's check, with no “by …” since a command wrote it.</li>
+      <li><b>Folder gone</b> (decision 7): <b>Papote's</b> state, not Files'. The core notices, checks again, offers <i>Locate it…</i> and <i>Create it again</i>, and shows it over every plugin's tab; Files' tools fail with <span class="mono">workspace folder missing</span>; open buffers are kept, read-only (<span class="wl">App shell and workspace: the workspace folder gone</span>).</li>
+      <li>The cut of a huge result to head and tail is the core's cap, not Files' (<span class="wl">Token savings §3</span>).</li>
+    </ul>
+    <p class="xs muted"><b>Still proposed:</b> the index of line offsets, the hex view, dropping files into an empty workspace, local history, the tree's ⚠ on a file changed on disk, the toast and when Files knows the conversation, the “changed on disk since your read” wording, the shape of the outline of a log (<span class="mono">head</span> / <span class="mono">tail</span>), the strip Papote draws (its look and place), <i>Create it again</i> making an empty folder, the re-check interval's default.</p>
+  </aside>
+
+  <!-- ========================= State A · An empty workspace ========================= -->
+  <div class="state" id="st-empty">
+    <div class="specbar statebar"><span class="lead">State:</span>
+      <button type="button" class="chip on" aria-current="true">A · Empty workspace</button>
+      <button type="button" class="chip" data-show="#st-huge" data-hide="#st-empty, #st-bin, #st-disk, #st-gone">B · Huge file</button>
+      <button type="button" class="chip" data-show="#st-bin" data-hide="#st-empty, #st-huge, #st-disk, #st-gone">C · Binary file</button>
+      <button type="button" class="chip" data-show="#st-disk" data-hide="#st-empty, #st-huge, #st-bin, #st-gone">D · Changed on disk</button>
+      <button type="button" class="chip" data-show="#st-gone" data-hide="#st-empty, #st-huge, #st-bin, #st-disk">E · Folder gone (Papote's)</button>
+    </div>
+    <header class="topbar">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+      <span class="crumb"><span class="ws-ico"><i class="ico ico-book" aria-hidden="true"></i></span>Blog</span>
+      <div class="htabs-strip">
+      <nav class="htabs" aria-label="Main tabs">
+        <button type="button" class="htab" aria-current="page"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+        <button type="button" class="htab"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+        <button type="button" class="htab"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      </nav>
+      <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      </div>
+      <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+      <button type="button" class="icon-btn" data-go="settings" aria-label="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    </header>
+
+    <div class="shell">
+      <nav class="lbar" aria-label="Panes lent to the Files tab"></nav>
+      <section class="lpane" aria-label="Explorer">
+        <div class="vtabs" role="tablist" aria-label="Files' left side">
+          <button type="button" class="vtab" role="tab" aria-selected="true">Explorer</button>
+          <button type="button" class="vtab" role="tab" aria-selected="false" data-go="search">Search</button>
+        </div>
+        <div class="ltools">
+          <button type="button" class="icon-btn" aria-label="New file" title="New file">＋</button>
+          <button type="button" class="icon-btn" aria-label="New folder" title="New folder"><i class="ico ico-folder" aria-hidden="true"></i></button>
+        </div>
+        <!-- The folder exists and is empty (a folder that is gone is state E, Papote's) -->
+        <div class="lpane-body" id="e-ok">
+          <div class="empty" style="padding:var(--space-4) var(--space-2)">
+            <span class="big"><i class="ico ico-folder" aria-hidden="true"></i></span>
+            <h2 style="font-size:var(--fs-md)">Nothing here yet</h2>
+            <p class="xs muted"><span class="mono">C:\Users\seb\blog</span> is empty.</p>
+            <div class="row wrap" style="justify-content:center"><button type="button" class="btn sm primary">＋ New file</button><button type="button" class="btn sm">New folder</button></div>
+            <p class="xs muted">Or drop files here to copy them in <span class="prop-tag">proposed</span>, or ask the Assistant to start the project.</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="content">
+        <div class="empty">
+          <span class="big"><i class="ico ico-file" aria-hidden="true"></i></span>
+          <h2>No file open</h2>
+          <div class="stack small muted" style="gap:var(--space-1);align-items:center">
+            <span>Quick open <span class="kbd">Ctrl P</span></span>
+            <span>New file <span class="kbd">Ctrl N</span></span>
+            <span>Search in files <span class="kbd">Ctrl ⇧ F</span></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Open in this state: the agent's files.search on an empty folder and its files.write of new files are the point -->
+      <aside class="dock" id="convo-empty" aria-label="Conversation: Start the blog">
+        <div class="convo-head"><span class="agent-face sm">✦</span><div class="cv-id"><span class="convo-title">Start the blog</span><div class="cv-sub">Assistant · Sonnet 4.6 · $0.04</div></div><span class="st st-work">◐ Working</span></div>
+        <div class="messages">
+          <div class="msg user">Set up an Astro blog in here, with one example post.</div>
+          <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+            <div class="tcard">
+              <button type="button" class="tcard-head" data-toggle="#e-c1" aria-controls="e-c1"><span class="ok">✓</span><span class="tn">files.search</span><span class="ta">query "**/*" · names: true</span><span class="tsize">0 files · ~12 tok</span></button>
+              <div class="tcard-body" id="e-c1" hidden><p class="xs muted">The folder is empty: <span class="mono">0 files</span>, nothing excluded. An empty answer says so, rather than answering an empty list.</p></div>
+            </div>
+            <p>The folder is empty, so I'll create the project from scratch: 7 files.</p>
+            <div class="tcard">
+              <button type="button" class="tcard-head" data-toggle="#e-c2" aria-controls="e-c2"><span class="ok">✓</span><span class="tn">files.write</span><span class="ta">package.json</span><span class="tsize">new · 18 lines</span></button>
+              <div class="tcard-body" id="e-c2" hidden><p class="xs muted">A new file; its folder is created with it if needed. Nothing to confirm: writing a new file inside the workspace is within Files' grant.</p></div>
+            </div>
+            <div class="tcard">
+              <div class="tcard-head"><span class="st st-work" style="padding:0 0.4rem">◐</span><span class="tn">files.write</span><span class="ta">astro.config.mjs</span><span class="tsize">new</span></div>
+            </div>
+            <p class="sysline">The tree fills as each file is written.</p>
+          </div></div>
+        </div>
+        <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply…"></textarea><div class="composer-tools"><span class="spacer"></span><button type="button" class="btn sm">Stop</button></div></div></div>
+      </aside>
+      <nav class="rail" aria-label="Right panes"><button type="button" class="pb pb-convo" id="rail-convo-empty" data-toggle="#convo-empty" aria-controls="convo-empty" aria-label="Conversations" title="Conversations · open or close"><i class="ico ico-bubble" aria-hidden="true"></i></button></nav>
+    </div>
+    <footer class="statusbar" aria-label="Status bar">
+      <span class="sb plug"><i class="ico ico-branch" aria-hidden="true"></i> no repository</span>
+      <span class="sb end">0 files</span>
+    </footer>
+  </div>
+
+  <!-- ========================= State B · A huge file ========================= -->
+  <div class="state" id="st-huge" hidden>
+    <div class="specbar statebar"><span class="lead">State:</span>
+      <button type="button" class="chip" data-show="#st-empty" data-hide="#st-huge, #st-bin, #st-disk, #st-gone">A · Empty workspace</button>
+      <button type="button" class="chip on" aria-current="true">B · Huge file</button>
+      <button type="button" class="chip" data-show="#st-bin" data-hide="#st-empty, #st-huge, #st-disk, #st-gone">C · Binary file</button>
+      <button type="button" class="chip" data-show="#st-disk" data-hide="#st-empty, #st-huge, #st-bin, #st-gone">D · Changed on disk</button>
+      <button type="button" class="chip" data-show="#st-gone" data-hide="#st-empty, #st-huge, #st-bin, #st-disk">E · Folder gone (Papote's)</button>
+    </div>
+    <header class="topbar">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+      <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+      <div class="htabs-strip">
+      <nav class="htabs" aria-label="Main tabs">
+        <button type="button" class="htab" aria-current="page" data-go="files-tab"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+        <button type="button" class="htab"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+        <button type="button" class="htab"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      </nav>
+      <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      </div>
+      <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+      <button type="button" class="icon-btn" data-go="settings" aria-label="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    </header>
+
+    <div class="shell">
+      <nav class="lbar" aria-label="Panes lent to the Files tab"></nav>
+      <section class="lpane" aria-label="Explorer">
+        <div class="vtabs" role="tablist" aria-label="Files' left side">
+          <button type="button" class="vtab" role="tab" aria-selected="true">Explorer</button>
+          <button type="button" class="vtab" role="tab" aria-selected="false" data-go="search">Search</button>
+        </div>
+        <div class="ltools">
+          <button type="button" class="icon-btn" aria-label="New file" title="New file">＋</button>
+          <button type="button" class="icon-btn" aria-label="New folder" title="New folder"><i class="ico ico-folder" aria-hidden="true"></i></button>
+        </div>
+        <div class="lpane-body">
+          <button type="button" class="tree-item"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">logs</span></button>
+          <button type="button" class="tree-item ind1"><span class="tw"></span><span class="fi">log</span><span class="nm">server-2026-11-13.log</span><span class="gs" style="color:var(--muted);font-weight:400">96 MB</span></button>
+          <button type="button" class="tree-item ind1 cur"><span class="tw"></span><span class="fi">log</span><span class="nm">server-2026-11-14.log</span><span class="gs" style="color:var(--bad-text)">1.8 GB</span></button>
+          <button type="button" class="tree-item ind1"><span class="tw"></span><span class="fi">log</span><span class="nm">server-2026-11-15.log</span><span class="gs" style="color:var(--muted);font-weight:400">4 MB</span></button>
+          <button type="button" class="tree-item"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">server</span></button>
+          <button type="button" class="tree-item"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">shell</span></button>
+          <button type="button" class="tree-item"><span class="tw"></span><span class="fi toml">tml</span><span class="nm">Cargo.toml</span></button>
+          <p class="xs muted" style="padding:var(--space-2) 0">Sizes show on files over <button type="button" class="lim" data-go="settings" title="A setting of Files, default 1 MB">1 MB</button> <span class="prop-tag">proposed</span></p>
+        </div>
+      </section>
+
+      <div class="content">
+        <div class="edtabs" role="tablist" aria-label="Open files">
+          <button type="button" class="edtab" aria-current="true"><span class="fi">log</span>server-2026-11-14.log <i class="ico ico-lock" aria-hidden="true" title="Read-only"></i><span class="x">✕</span></button>
+          <button type="button" class="edtab" data-go="files-tab"><span class="fi rs">rs</span>restart.rs<span class="x">✕</span></button>
+        </div>
+        <div class="edcrumb"><button type="button" class="cb">logs</button>›<button type="button" class="cb last">server-2026-11-14.log</button><span class="spacer"></span>
+          <span class="ro"><i class="ico ico-lock" aria-hidden="true"></i> read-only</span><span class="xs muted">1.8 GB · 9,412,880 lines</span>
+        </div>
+        <div class="strip warn">
+          <span><b>Too large to edit.</b> 1.8 GB is over the <button type="button" class="lim" data-go="settings" title="maxOpenMB, a setting of Files, default 10 MB">10 MB</button> the editor opens, so Files shows it read-only, a part at a time.</span>
+          <span class="spacer"></span>
+          <button type="button" class="btn sm" data-show="#h-head" data-hide="#h-tail, #h-mid">First lines</button>
+          <button type="button" class="btn sm" data-show="#h-tail" data-hide="#h-head, #h-mid">Last lines</button>
+          <button type="button" class="btn sm" data-show="#h-find" aria-controls="h-find" title="Ctrl F: searches the whole file on disk">Find in this file <span class="kbd">Ctrl F</span></button>
+          <button type="button" class="btn sm ghost" data-go="settings">Change the limit</button>
+        </div>
+        <div class="edwrap">
+        <!-- The find bar on a huge, read-only file (decision 17): it scans the whole file on disk, results stream in, next jumps to the part
+             holding the match and loads it; replace is off -->
+        <div class="findbar" id="h-find" role="search" aria-label="Find in server-2026-11-14.log" hidden>
+          <div class="fb-row">
+            <button type="button" class="icon-btn fb-chev" data-toggle="#h-find-rep" aria-controls="h-find-rep" aria-label="Hide replace" title="Replace (off: read-only)">⌄</button>
+            <div class="in cur-field"><input aria-label="Find" value="still alive">
+              <button type="button" class="tg" title="Match case" aria-pressed="false">Aa</button>
+              <button type="button" class="tg" title="Whole word" aria-pressed="false">ab</button>
+              <button type="button" class="tg" title="Regular expression" aria-pressed="false">.*</button>
+            </div>
+            <span class="fb-count live" id="h-n1" aria-live="polite" title="The scan is still running">1 of 3 so far</span>
+            <span class="fb-count live" id="h-n2" aria-live="polite" title="The scan is still running" hidden>2 of 3 so far</span>
+            <button type="button" class="icon-btn" data-show="#h-head, #h-n1" data-hide="#h-mid, #h-tail, #h-n2" aria-label="Previous match (Shift Enter)" title="Previous match · ⇧ Enter">↑</button>
+            <button type="button" class="icon-btn" data-show="#h-mid, #h-n2" data-hide="#h-head, #h-tail, #h-n1" aria-label="Next match (Enter): jumps to the part that holds it" title="Next match · Enter · loads the part that holds it">↓</button>
+            <button type="button" class="icon-btn" data-hide="#h-find" aria-label="Close (Esc)" title="Close · Esc · stops the scan">✕</button>
+          </div>
+          <div class="fb-progress" title="1.15 GB of 1.8 GB scanned"><i style="inline-size:64%"></i></div>
+          <p class="fb-note">Searching 1.8 GB on disk… 1.15 GB scanned, 3 matches so far · a new search cancels this one</p>
+          <div id="h-find-rep" style="display:contents">
+            <div class="fb-row" style="padding-inline-start:1.35rem">
+              <div class="in"><input aria-label="Replace with" placeholder="Replace" disabled></div>
+              <button type="button" class="btn sm" disabled>Replace</button>
+              <button type="button" class="btn sm" disabled>Replace all</button>
+            </div>
+            <p class="fb-note"><span class="ro"><i class="ico ico-lock" aria-hidden="true"></i> read-only</span> Over the <button type="button" class="lim" data-go="settings" title="maxOpenMB, a setting of Files, default 10 MB">10 MB</button> the editor opens: nothing to replace in.</p>
+          </div>
+        </div>
+        <!-- Scrollbar track of the whole file: marks for the matches found so far (lines 9, 2,118,406, 5,930,221 of 9.4 M); the left edge shows how far the scan went -->
+        <div class="fscroll" aria-hidden="true"><span class="scanned" style="block-size:64%"></span><span class="thumb" style="inset-block-start:0;block-size:2%"></span><span class="mk cur" style="inset-block-start:0"></span><span class="mk" style="inset-block-start:22.5%"></span><span class="mk" style="inset-block-start:63%"></span></div>
+        <div class="ed" id="h-head" aria-label="server-2026-11-14.log, first lines">
+          <div class="l"><em></em><i>1</i><b></b><span><span class="c">2026-11-14T00:00:00.004Z</span> <span class="ty">INFO</span>  papote_server: listening on 127.0.0.1:7420</span></div>
+          <div class="l"><em></em><i>2</i><b></b><span><span class="c">2026-11-14T00:00:00.019Z</span> <span class="ty">INFO</span>  runner: restored 3 runs from the database</span></div>
+          <div class="l"><em></em><i>3</i><b></b><span><span class="c">2026-11-14T00:00:01.240Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_41 state=Running</span></div>
+          <div class="l"><em></em><i>4</i><b></b><span><span class="c">2026-11-14T00:00:01.240Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_42 state=Running</span></div>
+          <div class="l"><em></em><i>5</i><b></b><span><span class="c">2026-11-14T00:00:01.241Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_43 state=Stopping</span></div>
+          <div class="l"><em></em><i>6</i><b></b><span><span class="c">2026-11-14T00:00:02.240Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_41 state=Running</span></div>
+          <div class="l"><em></em><i>7</i><b></b><span><span class="c">2026-11-14T00:00:02.240Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_42 state=Running</span></div>
+          <div class="l"><em></em><i>8</i><b></b><span><span class="c">2026-11-14T00:00:02.241Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_43 state=Stopping</span></div>
+          <div class="l"><em></em><i>9</i><b></b><span><span class="c">2026-11-14T00:00:02.802Z</span> <span class="n">WARN</span>  runner::restart: run=r_43 <span class="fm cur">still alive</span> after 5s grace</span></div>
+          <div class="l"><em></em><i>10</i><b></b><span><span class="c">2026-11-14T00:00:03.240Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_41 state=Running</span></div>
+          <div class="l more"><em></em><i></i><b></b><span>Lines 11–2,000 load as you scroll · 9,410,880 more lines after them: <button type="button" class="tool-link" data-show="#h-tail" data-hide="#h-head, #h-mid">jump to the end</button> or <button type="button" class="tool-link" data-show="#h-find">search in it</button></span></div>
+        </div>
+        <!-- The part around the second match, loaded when "next" jumped to it -->
+        <div class="ed" id="h-mid" aria-label="server-2026-11-14.log, around line 2,118,406" hidden>
+          <div class="l more"><em></em><i></i><b></b><span>Jumped to match 2 · lines 2,117,406–2,119,405 loaded · <button type="button" class="tool-link" data-show="#h-head, #h-n1" data-hide="#h-mid, #h-n2">jump to the start</button></span></div>
+          <div class="l"><em></em><i>2,118,403</i><b></b><span><span class="c">2026-11-14T05:52:18.240Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_44 state=Running</span></div>
+          <div class="l"><em></em><i>2,118,404</i><b></b><span><span class="c">2026-11-14T05:52:18.241Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_45 state=Stopping</span></div>
+          <div class="l"><em></em><i>2,118,405</i><b></b><span><span class="c">2026-11-14T05:52:18.611Z</span> <span class="ty">INFO</span>  runner::restart: restarting run=r_45</span></div>
+          <div class="l cursor"><em></em><i>2,118,406</i><b></b><span><span class="c">2026-11-14T05:52:23.612Z</span> <span class="n">WARN</span>  runner::restart: run=r_45 <span class="fm cur">still alive</span> after 5s grace</span></div>
+          <div class="l"><em></em><i>2,118,407</i><b></b><span><span class="c">2026-11-14T05:52:23.613Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_44 state=Running</span></div>
+          <div class="l"><em></em><i>2,118,408</i><b></b><span><span class="c">2026-11-14T05:52:24.240Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_45 state=Stopping</span></div>
+          <div class="l"><em></em><i>2,118,409</i><b></b><span><span class="c">2026-11-14T05:52:24.241Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_44 state=Running</span></div>
+          <div class="l more"><em></em><i></i><b></b><span>Lines before and after load as you scroll</span></div>
+        </div>
+        <div class="ed" id="h-tail" aria-label="server-2026-11-14.log, last lines" hidden>
+          <div class="l more"><em></em><i></i><b></b><span>9,412,870 lines before these · <button type="button" class="tool-link" data-show="#h-head" data-hide="#h-tail, #h-mid">jump to the start</button></span></div>
+          <div class="l"><em></em><i>9,412,871</i><b></b><span><span class="c">2026-11-14T23:41:07.660Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_43 state=Stopping</span></div>
+          <div class="l"><em></em><i>9,412,872</i><b></b><span><span class="c">2026-11-14T23:41:07.660Z</span> <span class="ty">DEBUG</span> runner::supervise: tick run=r_57 state=Stopping</span></div>
+          <div class="l"><em></em><i>9,412,873</i><b></b><span><span class="c">2026-11-14T23:41:07.902Z</span> <span class="n">WARN</span>  runner::restart: run=r_57 still alive after 5s grace</span></div>
+          <div class="l ring"><em></em><i>9,412,874</i><b></b><span><span class="c">2026-11-14T23:41:07.903Z</span> <span class="squig">ERROR</span> papote_server: thread 'tokio-runtime-worker' panicked at server/src/runner/restart.rs:17:52:</span></div>
+          <div class="l ring"><em></em><i>9,412,875</i><b></b><span>    called `Result::unwrap()` on an `Err` value: Os { code: 24, kind: Uncategorized, message: "Too many open files" }</span></div>
+          <div class="l"><em></em><i>9,412,876</i><b></b><span>note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</span></div>
+          <div class="l"><em></em><i>9,412,877</i><b></b><span><span class="c">2026-11-14T23:41:07.904Z</span> <span class="ty">INFO</span>  papote_server: shutting down</span></div>
+          <div class="l"><em></em><i>9,412,878</i><b></b><span><span class="c">2026-11-14T23:41:07.911Z</span> <span class="ty">INFO</span>  runner: stopped 57 runs</span></div>
+          <div class="l"><em></em><i>9,412,879</i><b></b><span><span class="c">2026-11-14T23:41:07.913Z</span> <span class="ty">INFO</span>  papote_server: bye</span></div>
+          <div class="l"><em></em><i>9,412,880</i><b></b><span></span></div>
+        </div>
+        </div>
+      </div>
+
+      <!-- Open in this state: the refused whole-file read, the outline of a log, the search in one file and the cut result are the point -->
+      <aside class="dock" id="convo-huge" aria-label="Conversation: Why did the server stop">
+        <div class="convo-head"><span class="agent-face sm">✦</span><div class="cv-id"><span class="convo-title">Why did the server stop on Saturday?</span><div class="cv-sub">Assistant · Opus 4.6 · main · $0.09</div></div><span class="st st-turn">↩ Your turn</span></div>
+        <div class="messages">
+          <div class="msg user">The server stopped late on Saturday. The log is in logs/. What happened?</div>
+          <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+            <div class="tcard" style="border-color:var(--bad-border)">
+              <button type="button" class="tcard-head" data-toggle="#h-c1" aria-controls="h-c1" style="background:var(--bad-bg)"><span style="color:var(--bad-text);font-weight:700">✕</span><span class="tn">files.read</span><span class="ta">path logs/server-2026-11-14.log</span><span class="tsize">isError · refused · ~40 tok</span></button>
+              <div class="tcard-body" id="h-c1">
+                <p class="xs">1.8 GB is over Files' read limit for the agent, <button type="button" class="lim" data-go="settings" title="maxReadKB, a setting of Files, default 256 KB">256 KB</button>: a whole-file read is refused, with the size, the line count and a hint to read a range or search.</p>
+                <pre class="raw"><span class="c">// what the model got back (isError)</span>
+{ <span class="s">"path"</span>: <span class="s">"logs/server-2026-11-14.log"</span>, <span class="s">"size"</span>: <span class="s">"1.8 GB"</span>, <span class="s">"lines"</span>: 9412880,
+  <span class="s">"tooLarge"</span>: <span class="s">"over maxReadKB 256"</span>,
+  <span class="s">"hint"</span>: <span class="s">"read a line range, or files.search in it"</span> }</pre>
+              </div>
+            </div>
+            <div class="tcard">
+              <button type="button" class="tcard-head" data-toggle="#h-c0" aria-controls="h-c0"><span class="ok">✓</span><span class="tn">files.read</span><span class="ta">path logs/server-2026-11-14.log · outline: true</span><span class="tsize">no symbols · ends · ~260 tok</span></button>
+              <div class="tcard-body" id="h-c0" hidden>
+                <p class="xs">A log has no symbols, so its outline is its line count, size, and the first and last <button type="button" class="lim" data-go="settings" title="A setting of Files, default 5 lines">5</button> lines (decision 14).</p>
+                <pre class="raw">{ <span class="s">"path"</span>: <span class="s">"logs/server-2026-11-14.log"</span>, <span class="s">"lines"</span>: 9412880, <span class="s">"size"</span>: <span class="s">"1.8 GB"</span>,
+  <span class="s">"head"</span>: [ <span class="s">"1: 2026-11-14T00:00:00.004Z INFO  papote_server: listening on 127.0.0.1:7420"</span>, … 4 more ],
+  <span class="s">"tail"</span>: [ … , <span class="s">"9412879: 2026-11-14T23:41:07.913Z INFO  papote_server: bye"</span> ] }</pre>
+                <p class="xs muted">The field names <span class="mono">head</span> / <span class="mono">tail</span> are this mockup's <span class="prop-tag">proposed</span></p>
+              </div>
+            </div>
+            <div class="tcard">
+              <button type="button" class="tcard-head" data-toggle="#h-c2" aria-controls="h-c2"><span class="ok">✓</span><span class="tn">files.search</span><span class="ta">query "panicked" · path logs/server-2026-11-14.log</span><span class="tsize">1 line · ~35 tok</span></button>
+              <div class="tcard-body" id="h-c2" hidden>
+                <div class="smatch" style="padding-inline-start:0"><span class="ln">9,412,874</span><span>ERROR papote_server: thread 'tokio-runtime-worker' <mark>panicked</mark> at server/src/runner/restart.rs:17:52:</span></div>
+              </div>
+            </div>
+            <div class="tcard">
+              <button type="button" class="tcard-head" data-toggle="#h-c3" aria-controls="h-c3"><span class="ok">✓</span><span class="tn">files.read</span><span class="ta">path logs/server-2026-11-14.log · from 9412840 · to 9412880</span><span class="tsize">41 lines · ~1,100 tok</span></button>
+              <div class="tcard-body" id="h-c3" hidden><p class="xs muted">A range of a huge file is fine: Files reads from an index of line offsets, not the whole file <span class="prop-tag">proposed</span>.</p></div>
+              <div class="tcard-foot"><button type="button" class="btn sm ghost" data-show="#h-tail" data-hide="#h-head, #h-mid">Open at these lines</button></div>
+            </div>
+            <div class="tcard">
+              <button type="button" class="tcard-head" data-toggle="#h-c4" aria-controls="h-c4"><span class="ok">✓</span><span class="tn">files.search</span><span class="ta">query "Too many open files" · path logs/** · lines: true</span><span class="tsize">cut · 18,412 lines → 80 · out_9</span></button>
+              <div class="tcard-body" id="h-c4">
+                <pre class="raw"><span class="k">[cut: 18,412 matching lines, 2.1 MB · kept the first 60 and the last 20 · full result: out_9]</span>
+logs/server-2026-11-14.log:8,880,102  WARN accept: Too many open files
+…</pre>
+                <p class="xs muted">Papote's size cap on any tool result, not Files': head and tail kept, an output id for <span class="mono">papote.read_output</span> (<span class="wl">Token savings §3</span>). The cap is a setting of Papote's; its default and where it is edited are still open.</p>
+              </div>
+            </div>
+            <p>It ran out of file handles: from 20:12, <span class="mono">accept</span> warns <i>Too many open files</i> 18,412 times, and at 23:41 a restart <span class="mono">unwrap()</span>s that error and panics at <button type="button" class="plink" data-show="#h-tail" data-hide="#h-head, #h-mid" title="file:logs/server-2026-11-14.log#9412874-9412875"><span class="k2">file</span>server-2026-11-14.log:9,412,874</button>. Each restart leaks the old child's pipes in <button type="button" class="plink" data-go="agent-files"><span class="k2">file</span>restart.rs:17</button>. Shall I fix it?</p>
+          </div></div>
+        </div>
+        <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply…"></textarea><div class="composer-tools"><span class="spacer"></span><button type="button" class="btn sm primary">Send</button></div></div></div>
+      </aside>
+      <nav class="rail" aria-label="Right panes"><button type="button" class="pb pb-convo" id="rail-convo-huge" data-toggle="#convo-huge" aria-controls="convo-huge" aria-label="Conversations" title="Conversations · open or close"><i class="ico ico-bubble" aria-hidden="true"></i></button></nav>
+    </div>
+    <footer class="statusbar" aria-label="Status bar">
+      <span class="sb plug"><i class="ico ico-branch" aria-hidden="true"></i> main</span>
+      <span class="sb end">Read-only · lines 1–2,000 of 9.4 M</span>
+      <span class="sb">Plain text · UTF-8 · LF</span>
+    </footer>
+  </div>
+
+  <!-- ========================= State C · A binary file ========================= -->
+  <div class="state" id="st-bin" hidden>
+    <div class="specbar statebar"><span class="lead">State:</span>
+      <button type="button" class="chip" data-show="#st-empty" data-hide="#st-huge, #st-bin, #st-disk, #st-gone">A · Empty workspace</button>
+      <button type="button" class="chip" data-show="#st-huge" data-hide="#st-empty, #st-bin, #st-disk, #st-gone">B · Huge file</button>
+      <button type="button" class="chip on" aria-current="true">C · Binary file</button>
+      <button type="button" class="chip" data-show="#st-disk" data-hide="#st-empty, #st-huge, #st-bin, #st-gone">D · Changed on disk</button>
+      <button type="button" class="chip" data-show="#st-gone" data-hide="#st-empty, #st-huge, #st-bin, #st-disk">E · Folder gone (Papote's)</button>
+    </div>
+    <header class="topbar">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+      <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+      <div class="htabs-strip">
+      <nav class="htabs" aria-label="Main tabs">
+        <button type="button" class="htab" aria-current="page" data-go="files-tab"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+        <button type="button" class="htab"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+        <button type="button" class="htab"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      </nav>
+      <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      </div>
+      <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+      <button type="button" class="icon-btn" data-go="settings" aria-label="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    </header>
+
+    <div class="shell">
+      <nav class="lbar" aria-label="Panes lent to the Files tab"></nav>
+      <section class="lpane" aria-label="Explorer">
+        <div class="vtabs" role="tablist" aria-label="Files' left side">
+          <button type="button" class="vtab" role="tab" aria-selected="true">Explorer</button>
+          <button type="button" class="vtab" role="tab" aria-selected="false" data-go="search">Search</button>
+        </div>
+        <div class="ltools">
+          <button type="button" class="icon-btn" aria-label="New file" title="New file">＋</button>
+          <button type="button" class="icon-btn" aria-label="New folder" title="New folder"><i class="ico ico-folder" aria-hidden="true"></i></button>
+        </div>
+        <div class="lpane-body">
+          <button type="button" class="tree-item"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">data</span></button>
+          <button type="button" class="tree-item ind1 cur" data-show="#b-card, #sb-bin, #tab-db" data-hide="#b-hex, #b-enc, #sb-enc, #tab-txt"><span class="tw"></span><span class="fi bin">db</span><span class="nm">dev.sqlite3</span><span class="gs" style="color:var(--muted);font-weight:400">48.2 MB</span></button>
+          <button type="button" class="tree-item ind1"><span class="tw"></span><span class="fi bin">wal</span><span class="nm">dev.sqlite3-wal</span><span class="gs" style="color:var(--muted);font-weight:400">3.9 MB</span></button>
+          <button type="button" class="tree-item ind1" data-show="#b-enc, #sb-enc, #tab-txt" data-hide="#b-card, #b-hex, #sb-bin, #tab-db"><span class="tw"></span><span class="fi">txt</span><span class="nm">menu-1998.txt</span><span class="gs" style="color:var(--muted);font-weight:400" title="Not UTF-8, no NUL byte: text, with a guessed encoding">1252</span></button>
+          <button type="button" class="tree-item ind1"><span class="tw"></span><span class="fi md">md</span><span class="nm">README.md</span></button>
+          <button type="button" class="tree-item"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">shell/public</span></button>
+          <button type="button" class="tree-item ind1"><span class="tw"></span><span class="fi img">png</span><span class="nm">logo.png</span></button>
+          <button type="button" class="tree-item ind1"><span class="tw"></span><span class="fi bin">wf2</span><span class="nm">Inter.woff2</span></button>
+          <button type="button" class="tree-item"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">server</span></button>
+          <p class="xs muted" style="padding:var(--space-2) 0">Binary: a NUL byte in the first <button type="button" class="lim" data-go="settings" title="A setting of Files, default 8 KB">8 KB</button>, as Git does. The type shown is read from the file, not from its extension alone <span class="prop-tag">proposed</span></p>
+        </div>
+      </section>
+
+      <div class="content">
+        <div class="edtabs" role="tablist" aria-label="Open files">
+          <button type="button" class="edtab" aria-current="true" id="tab-db"><span class="fi bin">db</span>dev.sqlite3<span class="x">✕</span></button>
+          <button type="button" class="edtab" aria-current="true" id="tab-txt" hidden><span class="fi">txt</span>menu-1998.txt<span class="x">✕</span></button>
+          <button type="button" class="edtab" data-go="files-tab"><span class="fi rs">rs</span>restart.rs<span class="x">✕</span></button>
+        </div>
+        <div class="empty" id="b-card">
+          <span class="big" style="font:700 1.1rem var(--font-mono)">01</span>
+          <h2>dev.sqlite3 is not text</h2>
+          <p class="small muted">Files found a NUL byte in its first <button type="button" class="lim" data-go="settings" title="A setting of Files, default 8 KB">8 KB</button>, so it doesn't open it in the text editor: it would show noise, and saving it could break the database. No viewer for SQLite is installed in Dev. <span class="xs">SQLite 3 database · 48.2 MB</span></p>
+          <div class="row wrap" style="justify-content:center">
+            <button type="button" class="btn primary">Find a viewer for SQLite</button>
+            <button type="button" class="btn" data-show="#b-hex" data-hide="#b-card">Show the bytes <span class="prop-tag">proposed</span></button>
+            <button type="button" class="btn ghost">Copy path</button>
+          </div>
+          <p class="xs muted">Same empty state as an unknown type on <button type="button" class="tool-link" data-go="open-with">Open with…</button>, with no <i>Open as text</i>.</p>
+        </div>
+        <div id="b-hex" style="display:contents" hidden>
+          <div class="strip info"><span class="ro"><i class="ico ico-lock" aria-hidden="true"></i> read-only</span> The bytes of dev.sqlite3, 16 to a line. Files never saves a binary file. <span class="prop-tag">proposed</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#b-card" data-hide="#b-hex">Back</button></div>
+          <div class="hex" aria-label="dev.sqlite3 in hexadecimal"><span class="of">00000000</span>  53 51 4c 69 74 65 20 66  6f 72 6d 61 74 20 33 00  <span class="as">SQLite format 3.</span>
+<span class="of">00000010</span>  10 00 02 02 00 40 20 20  00 00 2f 41 00 00 30 3c  <span class="as">.....@  ../A..0&lt;</span>
+<span class="of">00000020</span>  00 00 00 00 00 00 00 00  00 00 00 2a 00 00 00 04  <span class="as">...........*....</span>
+<span class="of">00000030</span>  00 00 00 00 00 00 00 00  00 00 00 01 00 00 00 00  <span class="as">................</span>
+<span class="of">00000040</span>  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  <span class="as">................</span>
+<span class="of">00000050</span>  00 00 00 00 00 00 00 00  00 00 00 00 00 00 2f 41  <span class="as">............../A</span>
+<span class="of">00000060</span>  00 2e 6e ba 0d 00 00 00  09 0e 4d 00 0f a1 0f 3f  <span class="as">..n.......M....?</span>
+<span class="of">00000070</span>  0e 9c 0e 4d 0f 0c 0e e3  0e c6 0e 6b 0e 4d 00 00  <span class="as">...M.......k.M..</span>
+<span class="of">00000080</span>  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  <span class="as">................</span>
+<span class="as">…  3,012,606 more lines; the first 64 KB are shown (a setting)</span></div>
+        </div>
+        <!-- menu-1998.txt: invalid UTF-8, no NUL byte: text, opened with a guessed encoding -->
+        <div id="b-enc" style="display:contents" hidden>
+          <div class="strip info"><span>Not valid UTF-8 and no NUL byte, so it is text: Files guessed <b>Windows-1252</b>. Change it in the status bar; saving keeps that encoding.</span></div>
+          <div class="ed" aria-label="menu-1998.txt">
+            <div class="l"><em></em><i>1</i><b></b><span>Menu du 12 décembre 1998</span></div>
+            <div class="l"><em></em><i>2</i><b></b><span></span></div>
+            <div class="l"><em></em><i>3</i><b></b><span>Entrée : velouté de châtaignes, crème fraîche</span></div>
+            <div class="l"><em></em><i>4</i><b></b><span>Plat : magret de canard, pommes sautées</span></div>
+            <div class="l"><em></em><i>5</i><b></b><span>Dessert : crème brûlée — 45 F</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Open in this state: what the model gets for a binary file (no bytes) and for an image (an image block) is the point -->
+      <aside class="dock" id="convo-bin" aria-label="Conversation: Runs in the dev database">
+        <div class="convo-head"><span class="agent-face sm">✦</span><div class="cv-id"><span class="convo-title">How many runs are stored?</span><div class="cv-sub">Assistant · Sonnet 4.6 · main · $0.02</div></div><span class="st st-turn">↩ Your turn</span></div>
+        <div class="messages">
+          <div class="msg user">How many runs does the dev database hold, and how many failed?</div>
+          <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+            <div class="tcard">
+              <button type="button" class="tcard-head" data-toggle="#b-c1" aria-controls="b-c1"><span class="ok">✓</span><span class="tn">files.search</span><span class="ta">"runs" in data/**</span><span class="tsize">1 file · 2 · skipped 2 binary</span></button>
+              <div class="tcard-body" id="b-c1">
+                <div class="counts"><div class="c-row"><span>data/README.md</span><span class="bar-n"><i style="inline-size:30%"></i></span><span class="n">2</span></div></div>
+                <p class="xs muted">Skipped <span class="mono">dev.sqlite3</span> and <span class="mono">dev.sqlite3-wal</span>: binary. Search looks in text files only and says what it skipped: <span class="mono">"skipped": { "binary": [ … ] }</span>.</p>
+              </div>
+            </div>
+            <div class="tcard" style="border-color:var(--pending-border)">
+              <button type="button" class="tcard-head" data-toggle="#b-c2" aria-controls="b-c2" style="background:var(--pending-bg)"><span style="color:var(--pending-text);font-weight:700">!</span><span class="tn">files.read</span><span class="ta">path data/dev.sqlite3</span><span class="tsize">binary · no bytes · ~30 tok</span></button>
+              <div class="tcard-body" id="b-c2">
+                <pre class="raw"><span class="c">// what the model got back: no bytes</span>
+{ <span class="s">"path"</span>: <span class="s">"data/dev.sqlite3"</span>, <span class="s">"binary"</span>: true,
+  <span class="s">"type"</span>: <span class="s">"SQLite 3 database"</span>, <span class="s">"size"</span>: <span class="s">"48.2 MB"</span> }</pre>
+                <p class="xs muted">Files never sends a binary file's bytes to the model, not even in base64. Only PNG, JPEG, GIF and WebP go, as an image block, when the model accepts images and the file is under the read limit.</p>
+              </div>
+            </div>
+            <p>I can't read a SQLite database through the file tools, and Dev has no plugin that can query one. Two ways forward:</p>
+            <div class="row wrap"><button type="button" class="chip">Run <span class="mono">sqlite3</span> with the Runner</button><button type="button" class="chip">Find a SQLite plugin</button></div>
+          </div></div>
+          <div class="msg user">Is the logo in shell/public the new one, the round one?</div>
+          <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+            <div class="tcard">
+              <button type="button" class="tcard-head" data-toggle="#b-c3" aria-controls="b-c3"><span class="ok">✓</span><span class="tn">files.read</span><span class="ta">path shell/public/logo.png</span><span class="tsize">image block · PNG · 14 KB</span></button>
+              <div class="tcard-body" id="b-c3">
+                <div class="row">
+                  <svg width="48" height="48" viewBox="0 0 64 64" role="img" aria-label="logo.png as the model saw it"><defs><linearGradient id="lg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6c5ce7"/><stop offset="1" stop-color="#e0572e"/></linearGradient></defs><rect x="4" y="4" width="56" height="56" rx="16" fill="url(#lg2)"/><text x="32" y="43" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="30" fill="#fff">p</text></svg>
+                  <p class="xs muted">Sent as an image block: Sonnet 4.6 accepts images, and 14 KB is under the <button type="button" class="lim" data-go="settings" title="maxReadKB, a setting of Files, default 256 KB">256 KB</button> read limit. A model without images, or a larger file, gets <span class="mono">binary: true</span>, type and size.</p>
+                </div>
+              </div>
+            </div>
+            <p>No: it's the rounded square with the gradient, not a round one.</p>
+          </div></div>
+        </div>
+        <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply…"></textarea><div class="composer-tools"><span class="spacer"></span><button type="button" class="btn sm primary">Send</button></div></div></div>
+      </aside>
+      <nav class="rail" aria-label="Right panes"><button type="button" class="pb pb-convo" id="rail-convo-bin" data-toggle="#convo-bin" aria-controls="convo-bin" aria-label="Conversations" title="Conversations · open or close"><i class="ico ico-bubble" aria-hidden="true"></i></button></nav>
+    </div>
+    <footer class="statusbar" aria-label="Status bar">
+      <span class="sb plug"><i class="ico ico-branch" aria-hidden="true"></i> main</span>
+      <span class="sb end" id="sb-bin">Binary · SQLite 3 database · 48.2 MB</span>
+      <span id="sb-enc" style="display:contents" hidden>
+        <span class="sb end">Ln 5, Col 31</span><span class="sb">Plain text</span>
+        <button type="button" class="sb warn" title="Files: the encoding, guessed because the file is not valid UTF-8; click to change">Windows-1252 · guessed ▾</button>
+        <span class="sb">CRLF</span>
+      </span>
+    </footer>
+  </div>
+
+  <!-- ========================= State D · Changed on disk while open with unsaved edits ========================= -->
+  <div class="state" id="st-disk" hidden>
+    <div class="specbar statebar"><span class="lead">State:</span>
+      <button type="button" class="chip" data-show="#st-empty" data-hide="#st-huge, #st-bin, #st-disk, #st-gone">A · Empty workspace</button>
+      <button type="button" class="chip" data-show="#st-huge" data-hide="#st-empty, #st-bin, #st-disk, #st-gone">B · Huge file</button>
+      <button type="button" class="chip" data-show="#st-bin" data-hide="#st-empty, #st-huge, #st-disk, #st-gone">C · Binary file</button>
+      <button type="button" class="chip on" aria-current="true">D · Changed on disk</button>
+      <button type="button" class="chip" data-show="#st-gone" data-hide="#st-empty, #st-huge, #st-bin, #st-disk">E · Folder gone (Papote's)</button>
+    </div>
+    <header class="topbar">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+      <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+      <div class="htabs-strip">
+      <nav class="htabs" aria-label="Main tabs">
+        <button type="button" class="htab" aria-current="page" data-go="files-tab"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+        <button type="button" class="htab"><i class="ico ico-branch" aria-hidden="true"></i>Git <span class="hb">4</span></button>
+        <button type="button" class="htab"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      </nav>
+      <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      </div>
+      <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+      <button type="button" class="icon-btn" data-go="settings" aria-label="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    </header>
+
+    <div class="shell">
+      <nav class="lbar" aria-label="Panes lent to the Files tab"></nav>
+      <section class="lpane" aria-label="Explorer">
+        <div class="vtabs" role="tablist" aria-label="Files' left side">
+          <button type="button" class="vtab" role="tab" aria-selected="true">Explorer</button>
+          <button type="button" class="vtab" role="tab" aria-selected="false" data-go="search">Search</button>
+        </div>
+        <div class="ltools">
+          <button type="button" class="icon-btn" aria-label="New file" title="New file">＋</button>
+          <button type="button" class="icon-btn" aria-label="New folder" title="New folder"><i class="ico ico-folder" aria-hidden="true"></i></button>
+        </div>
+        <div class="lpane-body">
+          <button type="button" class="tree-item"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">shell/src/runs</span></button>
+          <button type="button" class="tree-item ind1"><span class="tw"></span><span class="fi ts">tsx</span><span class="nm">RestartButton.tsx</span><span class="gs m">M</span></button>
+          <button type="button" class="tree-item ind1 cur"><span class="tw"></span><span class="fi ts">tsx</span><span class="nm">RunPanel.tsx</span><span class="gs e" title="Changed on disk while you edit it">⚠ M●</span></button>
+          <button type="button" class="tree-item ind1"><span class="tw"></span><span class="fi ts">ts</span><span class="nm">runs.ts</span><span class="gs m">M</span></button>
+          <button type="button" class="tree-item ind1"><span class="tw"></span><span class="fi ts">ts</span><span class="nm">format.ts</span><span class="gs m">M</span></button>
+          <button type="button" class="tree-item"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">server</span></button>
+          <p class="xs muted" style="padding:var(--space-2) 0">⚠ changed on disk while open with unsaved edits, with a clash <span class="prop-tag">proposed</span>. Files watches the folder (excluded globs skipped) and checks again before every save.</p>
+        </div>
+      </section>
+
+      <div class="content">
+        <div class="edtabs" role="tablist" aria-label="Open files">
+          <button type="button" class="edtab" aria-current="true" title="RunPanel.tsx · not saved · changed on disk"><span class="fi ts">tsx</span>RunPanel.tsx <span style="color:var(--bad-text);font-weight:700">⚠</span><span class="mod" title="Not saved"></span></button>
+          <button type="button" class="edtab"><span class="fi ts">ts</span>runs.ts<span class="x">✕</span></button>
+        </div>
+        <div class="edcrumb"><button type="button" class="cb">shell</button>›<button type="button" class="cb">src</button>›<button type="button" class="cb">runs</button>›<button type="button" class="cb last">RunPanel.tsx</button><span class="xs" style="color:#8a5d0c">2 lines not saved</span><span class="spacer"></span></div>
+
+        <!-- What doesn't overlap is merged without asking, with a notice and Undo -->
+        <div class="strip info" id="d-merged"><span><b>Merged from disk:</b> 2 changes (lines 3 and 41) don't touch your unsaved lines, so they are now in your buffer.</span><span class="spacer"></span><button type="button" class="btn sm" data-hide="#d-merged" data-show="#d-unmerged">Undo the merge</button></div>
+        <div class="strip" id="d-unmerged" hidden>Merge undone: lines 3 and 41 are as you had them; saving will write them over the disk's. <span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#d-merged" data-hide="#d-unmerged">Redo</button></div>
+        <!-- Only a clash asks -->
+        <!-- The editor notice is how the person learns (decision 27): Files cannot tell which conversation's command wrote the file -->
+        <div class="strip bad" id="d-ask">
+          <span><b>RunPanel.tsx changed on disk</b> at 11:42 while you were editing it, by a command or another program (Files can't tell which). One of its changes and your 2 unsaved lines both touch <b>line 31</b>.</span>
+          <span class="spacer"></span>
+          <button type="button" class="btn sm primary" data-show="#d-cmp" data-hide="#d-ed">Compare</button>
+          <button type="button" class="btn sm" data-show="#d-kept" data-hide="#d-ask, #d-cmp" >Keep mine</button>
+          <button type="button" class="btn sm" data-show="#d-taken" data-hide="#d-ask, #d-cmp">Take theirs</button>
+        </div>
+        <div class="strip ok" id="d-kept" hidden>Kept yours on line 31. Ctrl S writes it over the disk; Files keeps the disk version in its local history <span class="prop-tag">proposed</span> for <button type="button" class="lim" data-go="settings" title="A setting of Files, default 1 h">1 h</button>. <span class="spacer"></span><button type="button" class="btn sm" data-show="#d-ask" data-hide="#d-kept">Undo</button></div>
+        <div class="strip ok" id="d-taken" hidden>Took the disk version of line 31: your 2 unsaved lines are dropped, kept in local history <span class="prop-tag">proposed</span> for <button type="button" class="lim" data-go="settings" title="A setting of Files, default 1 h">1 h</button>. <span class="spacer"></span><button type="button" class="btn sm" data-show="#d-ask" data-hide="#d-taken">Undo</button></div>
+
+        <!-- The editor, your version, unsaved lines marked -->
+        <div class="ed" id="d-ed" aria-label="RunPanel.tsx, your unsaved version">
+          <div class="l"><em></em><i>24</i><b></b><span><span class="k">export function</span> <span class="fn">RunPanel</span>(props: { run: <span class="ty">Run</span> }) {</span></div>
+          <div class="l"><em></em><i>25</i><b></b><span>  <span class="k">const</span> [open, setOpen] = <span class="fn">createSignal</span>(<span class="k">true</span>);</span></div>
+          <div class="l"><em></em><i>26</i><b></b><span>  <span class="k">return</span> (</span></div>
+          <div class="l"><em></em><i>27</i><b></b><span>    &lt;<span class="ty">section</span> class={styles.panel} aria-label={props.run.name}&gt;</span></div>
+          <div class="l"><em></em><i>28</i><b></b><span>      &lt;<span class="ty">header</span> class={styles.head}&gt;</span></div>
+          <div class="l"><em></em><i>29</i><b></b><span>        &lt;<span class="ty">h3</span>&gt;{props.run.name}&lt;/<span class="ty">h3</span>&gt;</span></div>
+          <div class="l"><em></em><i>30</i><b></b><span>        &lt;<span class="ty">StatusBadge</span> state={props.run.state} /&gt;</span></div>
+          <div class="l mine ring"><em></em><i>31</i><b></b><span>        &lt;<span class="ty">button</span> type=<span class="s">"button"</span> aria-expanded={<span class="fn">open</span>()} onClick={() =&gt; <span class="fn">setOpen</span>(o =&gt; !o)}&gt;</span></div>
+          <div class="l mine"><em></em><i>32</i><b></b><span>          {<span class="fn">open</span>() ? <span class="s">"Hide output"</span> : <span class="s">"Show output"</span>}&lt;/<span class="ty">button</span>&gt;</span></div>
+          <div class="l"><em></em><i>33</i><b></b><span>      &lt;/<span class="ty">header</span>&gt;</span></div>
+          <div class="l"><em></em><i>34</i><b></b><span>      &lt;<span class="ty">Show</span> when={<span class="fn">open</span>()}&gt;&lt;<span class="ty">RunOutput</span> run={props.run} /&gt;&lt;/<span class="ty">Show</span>&gt;</span></div>
+          <div class="l"><em></em><i>35</i><b></b><span>    &lt;/<span class="ty">section</span>&gt;</span></div>
+        </div>
+
+        <!-- Compare: yours (unsaved) against the disk -->
+        <div class="cmp" id="d-cmp" aria-label="Compare your version with the disk" hidden>
+          <div class="cmp-col"><div class="cmp-head"><b>Yours</b> · unsaved · 2 lines <span class="spacer"></span><span class="badge warn">editor</span></div></div>
+          <div class="cmp-col"><div class="cmp-head"><b>On disk</b> · 11:42 · 6 lines <span class="spacer"></span><span class="badge">eslint --fix</span><button type="button" class="btn sm ghost" data-show="#d-ed" data-hide="#d-cmp">Close</button></div></div>
+
+          <div class="cmp-hunk">Line 3 · only on disk: merged into yours, nothing to choose</div>
+          <div class="cmp-col">
+            <div class="dl"><i>3</i><b></b><span>import { createSignal, Show } from "solid-js";</span></div>
+            <div class="dl gap"><i></i><b></b><span></span></div>
+          </div>
+          <div class="cmp-col">
+            <div class="dl del"><i>3</i><b>−</b><span>import { createSignal, Show } from "solid-js";</span></div>
+            <div class="dl add"><i>3</i><b>+</b><span>import { Show, createSignal } from "solid-js";</span></div>
+          </div>
+
+          <div class="cmp-hunk conf">Line 31 · both changed it: choose <span class="spacer"></span><button type="button" class="btn sm">Use mine</button><button type="button" class="btn sm">Use theirs</button><button type="button" class="btn sm ghost">Edit by hand</button></div>
+          <div class="cmp-col">
+            <div class="dl"><i>30</i><b></b><span>        &lt;StatusBadge state={props.run.state} /&gt;</span></div>
+            <div class="dl mine"><i>31</i><b>+</b><span>        &lt;button type="button" aria-expanded={open()} onClick={() =&gt; setOpen(o =&gt; !o)}&gt;</span></div>
+            <div class="dl mine"><i>32</i><b>+</b><span>          {open() ? "Hide output" : "Show output"}&lt;/button&gt;</span></div>
+            <div class="dl"><i>33</i><b></b><span>      &lt;/header&gt;</span></div>
+          </div>
+          <div class="cmp-col">
+            <div class="dl"><i>30</i><b></b><span>        &lt;StatusBadge state={props.run.state} /&gt;</span></div>
+            <div class="dl del"><i>31</i><b>−</b><span>        &lt;button onClick={() =&gt; restart(props.run.id)}&gt;Restart&lt;/button&gt;</span></div>
+            <div class="dl add"><i>31</i><b>+</b><span>        &lt;button <span class="w-add">type="button"</span> onClick={() =&gt; restart(props.run.id)}&gt;</span></div>
+            <div class="dl add"><i>32</i><b>+</b><span>          Restart&lt;/button&gt;</span></div>
+            <div class="dl"><i>33</i><b></b><span>      &lt;/header&gt;</span></div>
+          </div>
+
+          <div class="cmp-hunk">Line 41 · only on disk: merged</div>
+          <div class="cmp-col"><div class="dl"><i>41</i><b></b><span>  const label = props.run.name + " (" + props.run.state + ")";</span></div></div>
+          <div class="cmp-col">
+            <div class="dl del"><i>41</i><b>−</b><span>  const label = props.run.name + " (" + props.run.state + ")";</span></div>
+            <div class="dl add"><i>41</i><b>+</b><span>  const label = `${props.run.name} (${props.run.state})`;</span></div>
+          </div>
+
+          <div class="cmp-hunk" style="background:var(--bg);color:var(--text)"><span class="xs muted">You replaced the Restart button with a toggle; eslint added <span class="mono">type="button"</span> to the Restart button. <i>Use mine</i> drops eslint's fix on that line only.</span><span class="spacer"></span><button type="button" class="btn sm" data-show="#d-ed" data-hide="#d-cmp">Cancel</button><button type="button" class="btn sm primary" data-show="#d-ed, #d-kept" data-hide="#d-cmp, #d-ask">Apply and keep editing</button></div>
+        </div>
+
+        <!-- Files' view raises a shell toast with one action (decision 31), since no conversation card can be raised:
+             Files does not know which conversation's command wrote the file -->
+        <div class="toast" id="d-toast" role="status" aria-live="polite">
+          <span class="from">Files</span>
+          <span><b>RunPanel.tsx changed on disk</b> while you edit it: 2 changes merged, 1 clash on line 31.</span>
+          <button type="button" class="btn sm" data-show="#d-cmp" data-hide="#d-ed, #d-toast">Compare</button>
+          <button type="button" class="icon-btn" data-hide="#d-toast" aria-label="Dismiss">✕</button>
+        </div>
+      </div>
+
+      <!-- Open in this state: how the agent learns, at its next Files tool call on the file (decisions 4 as amended, 16, 27).
+           No Files card tells it: cards are for the person only -->
+      <aside class="dock" id="convo-disk" aria-label="Conversation: Make the run panel collapsible">
+        <div class="convo-head"><span class="agent-face sm">✦</span><div class="cv-id"><span class="convo-title">Make the run panel collapsible</span><div class="cv-sub">Assistant · Sonnet 4.6 · main · $0.11</div></div><span class="st st-turn">↩ Your turn</span></div>
+        <div class="messages">
+          <div class="msg user">Fix the lint errors in shell/src/runs before I commit.</div>
+          <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+            <div class="tcard">
+              <button type="button" class="tcard-head" data-toggle="#d-c0" aria-controls="d-c0"><span class="ok">✓</span><span class="tn">files.read</span><span class="ta">path shell/src/runs/RunPanel.tsx</span><span class="tsize">step 2 · 58 lines · version 9c1e04b7d2a3</span></button>
+              <div class="tcard-body" id="d-c0" hidden><p class="xs muted">Read from disk, as always: the agent does not see your unsaved lines (decision 4's rule).</p></div>
+            </div>
+            <div class="tcard">
+              <button type="button" class="tcard-head" data-toggle="#d-c1" aria-controls="d-c1"><span class="ok">✓</span><span class="tn">papote.run_trimmed</span><span class="ta">["pnpm", "eslint", "--fix", "shell/src/runs"]</span><span class="tsize">step 3 · exit 1 · 4 files fixed, 1 error left</span></button>
+              <div class="tcard-body" id="d-c1" hidden>
+                <pre class="raw">shell/src/runs/RestartButton.tsx  fixed 2
+shell/src/runs/RunPanel.tsx       fixed 3
+shell/src/runs/runs.ts            fixed 1
+shell/src/runs/format.ts          fixed 1
+shell/src/runs/RunPanel.tsx:5:10  error  'formatDuration' is defined but never used</pre>
+                <p class="xs muted">eslint wrote the files itself, not through <span class="mono">files.edit</span>: the rule “never over unsaved lines” could not stop it. Nothing tells the agent here: its run's output is all it sees.</p>
+              </div>
+            </div>
+            <div class="tcard" style="border-color:var(--bad-border)">
+              <button type="button" class="tcard-head" data-toggle="#d-c2" aria-controls="d-c2" style="background:var(--bad-bg)"><span style="color:var(--bad-text);font-weight:700">✕</span><span class="tn">files.edit</span><span class="ta">RunPanel.tsx · lines "5-5" · version 9c1e04b7d2a3</span><span class="tsize">step 4 · isError · nothing written</span></button>
+              <div class="tcard-body" id="d-c2">
+                <pre class="raw"><span class="c">// what the model got back (isError)</span>
+changed since your read at step 2; nothing was changed: read it again</pre>
+                <p class="xs muted">Decision 16's version check: the content's hash is not the one it read. No “by &lt;conversation&gt;”: a command wrote the file, and Files only knows the author of its own tools' writes.</p>
+              </div>
+            </div>
+            <div class="tcard" style="border-color:var(--pending-border)">
+              <button type="button" class="tcard-head" data-toggle="#d-c3" aria-controls="d-c3" style="background:var(--pending-bg)"><span style="color:var(--pending-text);font-weight:700">!</span><span class="tn">files.read</span><span class="ta">path shell/src/runs/RunPanel.tsx · from 1 · to 12</span><span class="tsize">step 5 · changed on disk · version e07a5f31c88b</span></button>
+              <div class="tcard-body" id="d-c3">
+                <pre class="raw"><span class="c">// the first line of what the model got back</span>
+<span class="k">changed on disk since your read at step 2</span> · version e07a5f31c88b
+ 1  import { For, Show, createSignal } from "solid-js";
+ …
+ 5  import { formatDuration } from "./format";</pre>
+                <p class="xs muted">The agent learns at its <b>next Files tool call on that file</b>, from the answer itself. Wording <span class="prop-tag">proposed</span>.</p>
+              </div>
+            </div>
+            <p>eslint fixed 4 files and left one error: an unused import at <button type="button" class="plink" data-show="#d-ed" data-hide="#d-cmp"><span class="k2">file</span>RunPanel.tsx:5</button>. My first edit was refused because the file had changed since I read it; I've read it again. You also have the file open with unsaved lines I can't see, so my edit will come to you as a proposal to accept. Shall I go ahead?</p>
+            <p class="sysline">No card from Files in this conversation: it can't tell which conversation's command wrote the file. You got the notice in the editor and a toast.</p>
+            <button type="button" class="chip" data-toggle="#d-card" aria-controls="d-card" style="align-self:flex-start">When Files knows the conversation <span class="prop-tag">proposed</span></button>
+            <!-- Only when Files knows the conversation: a card for the person, not put in the model's context (decision 27) -->
+            <div class="req" id="d-card" hidden>
+              <div class="req-title"><span class="from">Files</span> A command changed a file you have open with unsaved edits <span class="foryou">for you only · not in the model's context</span></div>
+              <p class="xs">eslint wrote <span class="mono">RunPanel.tsx</span> on disk. Nothing is lost: your buffer stays. Lines 3 and 41 were merged; line 31 clashes and your editor asks which to keep.</p>
+              <p class="xs muted">The agent is not told by this card; it learns at its next Files tool call on the file. Papote does not warn before a run.</p>
+              <div class="actions"><button type="button" class="btn sm primary" data-show="#d-cmp" data-hide="#d-ed">Compare in the editor</button></div>
+            </div>
+          </div></div>
+        </div>
+        <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply…"></textarea><div class="composer-tools"><span class="spacer"></span><button type="button" class="btn sm primary">Send</button></div></div></div>
+      </aside>
+      <nav class="rail" aria-label="Right panes"><button type="button" class="pb pb-convo" id="rail-convo-disk" data-toggle="#convo-disk" aria-controls="convo-disk" aria-label="Conversations: 1 needs you" title="Conversations · open or close"><i class="ico ico-bubble" aria-hidden="true"></i><span class="rbadge need">!</span></button></nav>
+    </div>
+    <footer class="statusbar" aria-label="Status bar">
+      <span class="sb plug"><i class="ico ico-branch" aria-hidden="true"></i> main · 4 changed</span>
+      <span class="sb bad">⚠ 1 file changed on disk</span>
+      <span class="sb warn">● 1 unsaved</span>
+      <span class="sb end">Ln 31, Col 9</span>
+      <span class="sb">TypeScript JSX · UTF-8 · LF</span>
+    </footer>
+  </div>
+
+  <!-- ========================= State E · The workspace folder gone: Papote's state, over every plugin's tab ========================= -->
+  <div class="state" id="st-gone" hidden>
+    <div class="specbar statebar"><span class="lead">State:</span>
+      <button type="button" class="chip" data-show="#st-empty" data-hide="#st-huge, #st-bin, #st-disk, #st-gone">A · Empty workspace</button>
+      <button type="button" class="chip" data-show="#st-huge" data-hide="#st-empty, #st-bin, #st-disk, #st-gone">B · Huge file</button>
+      <button type="button" class="chip" data-show="#st-bin" data-hide="#st-empty, #st-huge, #st-disk, #st-gone">C · Binary file</button>
+      <button type="button" class="chip" data-show="#st-disk" data-hide="#st-empty, #st-huge, #st-bin, #st-gone">D · Changed on disk</button>
+      <button type="button" class="chip on" aria-current="true">E · Folder gone (Papote's)</button>
+    </div>
+    <header class="topbar">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+      <span class="crumb"><span class="ws-ico" style="background:var(--bad-bg);color:var(--bad-text)"><i class="ico ico-book" aria-hidden="true"></i></span>Blog <span class="badge bad">folder missing</span></span>
+      <div class="htabs-strip">
+      <nav class="htabs" aria-label="Main tabs">
+        <button type="button" class="htab" aria-current="page" data-show="#g-files, #g-files-tree" data-hide="#g-git, #g-git-pane"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+        <button type="button" class="htab" data-show="#g-git, #g-git-pane" data-hide="#g-files, #g-files-tree"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+        <button type="button" class="htab" data-show="#g-git, #g-git-pane" data-hide="#g-files, #g-files-tree"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      </nav>
+      <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      </div>
+      <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+      <button type="button" class="icon-btn" data-go="settings" aria-label="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    </header>
+
+    <!-- Drawn by Papote's shell under the header, whatever plugin fills the tab: a plugin that cannot start has no view to draw it -->
+    <div class="strip core" role="status" id="gone-strip">
+      <span class="from core">Papote</span>
+      <span><b>The folder of Blog is gone.</b> <span class="mono">C:\Users\seb\blog</span> was moved or renamed, or its drive is not plugged in. Papote checks again every <button type="button" class="lim" title="A setting of the workspace (This workspace), default 10 s: proposed">10 s</button> and when it comes to the front.</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm primary">Locate it…</button>
+      <button type="button" class="btn sm" title="Makes an empty folder at the old path; nothing is restored (proposed)">Create it again</button>
+    </div>
+
+    <div class="shell">
+      <nav class="lbar" aria-label="Panes lent to the tab"></nav>
+
+      <!-- The Files tab while the folder is gone: the tree has nothing to show, open buffers kept read-only -->
+      <section class="lpane" aria-label="Left pane">
+        <div id="g-files-tree" style="display:contents">
+          <div class="vtabs" role="tablist" aria-label="Files' left side">
+            <button type="button" class="vtab" role="tab" aria-selected="true">Explorer</button>
+            <button type="button" class="vtab" role="tab" aria-selected="false">Search</button>
+          </div>
+          <div class="lpane-body">
+            <p class="xs muted" style="padding:var(--space-3) 0">No folder to list. The tree comes back when the folder does; nothing to do here: the strip above is the way out.</p>
+          </div>
+        </div>
+        <div id="g-git-pane" style="display:contents" hidden>
+          <div class="lpane-head"><h2>Changes</h2></div>
+          <div class="lpane-body"><p class="xs muted" style="padding:var(--space-3) 0.4rem">Git is not running.</p></div>
+        </div>
+      </section>
+
+      <div class="content">
+        <div id="g-files" style="display:contents">
+          <div class="edtabs" role="tablist" aria-label="Open files">
+            <button type="button" class="edtab" aria-current="true" title="Kept, read-only, until the folder is back"><span class="fi md">md</span>first-post.md <i class="ico ico-lock" aria-hidden="true"></i><span class="mod" title="Not saved"></span></button>
+            <button type="button" class="edtab"><span class="fi">mjs</span>astro.config.mjs <i class="ico ico-lock" aria-hidden="true"></i><span class="x">✕</span></button>
+          </div>
+          <div class="edcrumb"><button type="button" class="cb">src</button>›<button type="button" class="cb">content</button>›<button type="button" class="cb last">first-post.md</button><span class="xs" style="color:#8a5d0c">3 lines not saved, kept</span><span class="spacer"></span>
+            <span class="ro"><i class="ico ico-lock" aria-hidden="true"></i> read-only until the folder is back</span>
+            <!-- A Markdown file: the Text | Rendered switch at the head row's end; shown as Text here, where the kept unsaved lines are -->
+            <div class="seg" role="group" aria-label="Show first-post.md as"><button type="button" aria-pressed="true">Text</button><button type="button" aria-pressed="false" title="Rendered shows the last saved text, with a warning while edits are unsaved">Rendered</button></div>
+          </div>
+          <div class="ed" aria-label="first-post.md, read-only">
+            <div class="l"><em></em><i>1</i><b></b><span>---</span></div>
+            <div class="l"><em></em><i>2</i><b></b><span>title: "Hello, blog"</span></div>
+            <div class="l"><em></em><i>3</i><b></b><span>date: 2026-11-15</span></div>
+            <div class="l"><em></em><i>4</i><b></b><span>---</span></div>
+            <div class="l"><em></em><i>5</i><b></b><span></span></div>
+            <div class="l mine"><em></em><i>6</i><b></b><span>This is the first post. I set the blog up with the Assistant in about</span></div>
+            <div class="l mine"><em></em><i>7</i><b></b><span>ten minutes, from an empty folder to a page that builds.</span></div>
+            <div class="l mine"><em></em><i>8</i><b></b><span></span></div>
+          </div>
+        </div>
+        <!-- Any other plugin's tab (Git, Runner): the same strip above; the plugin itself does not start -->
+        <div id="g-git" style="display:contents" hidden>
+          <div class="empty">
+            <span class="big" style="background:var(--bad-bg);color:var(--bad-text)"><i class="ico ico-branch" aria-hidden="true"></i></span>
+            <h2>Waiting for the folder</h2>
+            <p class="small muted">Git's grant names the workspace's folder, so it does not start while the folder is gone. It starts again at its next call once the folder is back or located <span class="prop-tag">proposed</span>.</p>
+            <p class="xs muted">This empty state and the strip are Papote's: every plugin's tab shows them, not only Files'.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Open in this state: a Files tool failing with "workspace folder missing", answered by Papote, is part of decision 7 -->
+      <aside class="dock" id="convo-gone" aria-label="Conversation: Second post">
+        <div class="convo-head"><span class="agent-face sm">✦</span><div class="cv-id"><span class="convo-title">Draft the second post</span><div class="cv-sub">Assistant · Sonnet 4.6 · $0.03</div></div><span class="st st-turn">↩ Your turn</span></div>
+        <div class="messages">
+          <div class="msg user">Draft a second post, in the same tone as the first.</div>
+          <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+            <div class="tcard" style="border-color:var(--bad-border)">
+              <button type="button" class="tcard-head" data-toggle="#g-c1" aria-controls="g-c1" style="background:var(--bad-bg)"><span style="color:var(--bad-text);font-weight:700">✕</span><span class="tn">files.read</span><span class="ta">path src/content/first-post.md</span><span class="tsize">isError · workspace folder missing</span></button>
+              <div class="tcard-body" id="g-c1">
+                <pre class="raw"><span class="c">// what the model got back, answered by Papote: Files is not running</span>
+workspace folder missing: C:\Users\seb\blog is gone; nothing was read or changed</pre>
+              </div>
+            </div>
+            <p>I can't reach the blog's files: its folder is gone. Use <b>Locate it…</b> in the red strip if it moved, and I'll carry on.</p>
+          </div></div>
+        </div>
+        <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply…"></textarea><div class="composer-tools"><span class="spacer"></span><button type="button" class="btn sm primary">Send</button></div></div></div>
+      </aside>
+      <nav class="rail" aria-label="Right panes"><button type="button" class="pb pb-convo" id="rail-convo-gone" data-toggle="#convo-gone" aria-controls="convo-gone" aria-label="Conversations" title="Conversations · open or close"><i class="ico ico-bubble" aria-hidden="true"></i></button></nav>
+    </div>
+    <footer class="statusbar" aria-label="Status bar">
+      <span class="sb bad" title="Papote: the workspace's folder">⚠ folder missing</span>
+      <span class="sb end">Read-only</span>
+      <span class="sb">Markdown · UTF-8 · LF</span>
+    </footer>
+  </div>
+</div>

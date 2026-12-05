@@ -1,0 +1,85 @@
+// The bridge for `ui-tabs` (drawn by ui/lib/Tabs.tsx): the strip sends the events, each with the
+// tab's `key`: `select` (shown at once: the shell moves `current`), `close`, `reorder { key, to }`,
+// `activate` (a double-click) and `contextmenu`, unless the tab names a `shell.menu` place, which
+// the shell opens itself (right-click, the Menu key, its ⋯). A tab with `editing` draws its label
+// in a field: `rename { key, value }` or `renamecancel { key }` when it ends, `editing` turned off
+// at once (the view sets it back, and sets the new `label`). A tab's `mark` is drawn after its label.
+
+import { maxLengthOf, tabMarkOf, textOf } from "../../plugins/components";
+import type { ElementNode } from "../../plugins/tree";
+import { Tabs as LibTabs, type TabItem, type TabMenuRequest } from "../lib/Tabs";
+import { focusedTabOf } from "./focusedTab";
+import { bind, flag, openNodeMenu, scopeOf, viewPoint, type Ctx, type Part } from "./remoteCtx";
+
+/** The strip's tabs as drawn, in order. */
+function tabsOf(ctx: Ctx, strip: ElementNode): ElementNode[] {
+  const out: ElementNode[] = [];
+  for (const id of strip.children) {
+    const n = ctx.rt.tree.nodes[id];
+    if (n?.kind === "element" && n.tag === "ui-tab") out.push(n);
+  }
+  return out;
+}
+
+/** A tab as the library reads it: getters over the node, so a prop change redraws in place. */
+function itemOf(tab: ElementNode): TabItem {
+  return {
+    get key() { return textOf(tab.props.key); },
+    get label() { return textOf(tab.props.label); },
+    get icon() { return textOf(tab.props.icon) || undefined; },
+    get dot() { return flag(tab.props.dot); },
+    get lock() { return flag(tab.props.lock); },
+    get preview() { return flag(tab.props.preview); },
+    get closable() { return flag(tab.props.closable); },
+    get current() { return flag(tab.props.current); },
+    get menu() { return textOf(tab.props.menu) !== ""; },
+    get editing() { return flag(tab.props.editing); },
+    get maxLength() { return maxLengthOf(tab.props.maxLength); },
+    get mark() { return tabMarkOf(tab.props.mark); },
+  };
+}
+
+export const Tabs: Part = (props) => {
+  const items = new WeakMap<ElementNode, TabItem>();
+  const nodes = () => tabsOf(props.ctx, props.node);
+  const tabs = () => nodes().map((n) => {
+    let item = items.get(n);
+    if (!item) {
+      item = itemOf(n);
+      items.set(n, item);
+    }
+    return item;
+  });
+  const nodeOf = (key: string) => nodes().find((n) => textOf(n.props.key) === key);
+  const send = (name: string, payload: unknown) => { props.ctx.rt.event(props.node.id, name, payload); };
+  const menu = (r: TabMenuRequest) => {
+    const tab = nodeOf(r.key);
+    if (tab && openNodeMenu(props.ctx, tab.props, { x: r.x, y: r.y }, r.from)) return;
+    send("contextmenu", { key: r.key, ...viewPoint(props.ctx, r.x, r.y), via: r.via });
+  };
+  return (
+    <LibTabs
+      ref={(el) => { bind(el, props.node.id, props.ctx, (target) => focusedTabOf(el, target)); }}
+      label={textOf(props.node.props.label) || "Tabs"}
+      tabs={tabs()}
+      reorderable={flag(props.node.props.reorderable)}
+      focusRoot={() => props.ctx.root()}
+      data-node={props.node.id}
+      data-key-scope={scopeOf(props.ctx, props.node.props.scope)}
+      onSelect={(key) => {
+        for (const t of nodes()) props.ctx.rt.tree.local(t.id, "current", textOf(t.props.key) === key);
+        send("select", { key });
+      }}
+      onClose={(key) => { send("close", { key }); }}
+      onReorder={(key, to) => { send("reorder", { key, to }); }}
+      onContextMenu={menu}
+      onActivate={(key) => { send("activate", { key }); }}
+      onRename={(key, end) => {
+        const tab = nodeOf(key);
+        if (tab) props.ctx.rt.tree.local(tab.id, "editing", false);
+        if (end.kind === "commit") send("rename", { key, value: end.value });
+        else send("renamecancel", { key });
+      }}
+    />
+  );
+};

@@ -1,0 +1,276 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <!-- Dev (MVP) · 3. The Runner tab: run configurations, the live log of the selected run, and the app's preview in a
+       sandboxed iframe with its URL (the embed permission, granted when Runner was added). -->
+  <header class="topbar">
+    <button type="button" class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-hide="#ws-pop"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <span class="br-wrap"><button type="button" class="br-chip" data-go="dev-branch" aria-haspopup="dialog" aria-label="Branch main, 3 ahead and 1 behind origin/main. Switch branch" title="main · tracks origin/main · 3 ahead, 1 behind · lent by Git"><i class="ico ico-branch" aria-hidden="true"></i><span class="br-name">main</span><span class="br-ab"><span>↑3</span><span>↓1</span></span><span class="br-caret" aria-hidden="true">▾</span></button></span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="dev-editor" title="Files plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+      <button type="button" class="htab" data-go="dev-changes" title="Git plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git <span class="hb">3</span></button>
+      <button type="button" class="htab" aria-current="page" title="Runner plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+      <button type="button" class="htab" data-go="dev-mockups" title="Mockups plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 9-9 9-9-9z"/></svg></span>Mockups</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="hitem" data-show="#run-dev" data-hide=".runview:not(#run-dev)" title="Header item lent by Runner"><span class="dot-run"></span>dev · :5173</button>
+    <button type="button" class="icon-btn cmdk" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <div class="bell-wrap">
+      <button type="button" class="icon-btn bell" data-toggle="#notif-pop" aria-haspopup="dialog" aria-controls="notif-pop" aria-label="Notifications: 1 unread"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge run">1</span><span class="tbtip"><b>Notifications</b>1 unread</span></button>
+      <section class="popover notif-pop" id="notif-pop" role="dialog" aria-label="Notifications" hidden>
+        <div class="np-head"><h3>Notifications</h3><span class="badge accent np-new">1 new</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#f-read">Mark all read</button><button type="button" class="icon-btn" aria-label="Close notifications" data-hide="#notif-pop">✕</button></div>
+        <div class="pane-body">
+          <div class="pgroup">Today</div>
+          <div class="nitem unread"><span class="agent-face sm red">✕</span><div class="nmain"><p><b>Runner</b>: <span class="mono">build</span> failed, exit code 1.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Runner plugin · 09:50</span><div class="row"><button type="button" class="btn sm" data-show="#run-build" data-hide=".runview:not(#run-build), #notif-pop">See the run</button></div></div></div>
+        </div>
+      </section>
+    </div>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-show="#palette" data-hide="#topmenu"><i class="ico ico-search" aria-hidden="true"></i> Search or run a command</button>
+      <button type="button" class="menu-item" data-show="#run-dev" data-hide=".runview:not(#run-dev), #topmenu"><span class="dot-run"></span> dev · running<span class="meta">Runner</span></button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <div class="ws">
+        <nav class="lbar" aria-label="Panes of the Runner tab">
+          <button type="button" class="lb" data-lp="cfg" data-toggle="#lp-cfg" aria-label="Run configurations"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg><span class="rbadge run">2</span><span class="rtip"><b>Run configurations</b>Runner plugin · 2 running</span></button>
+          <button type="button" class="lb" data-lp="debug" data-go="dev-debugger" aria-label="Run and debug"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="5.5"/><path d="M12 7.5V4M8.5 9 6 6.5M15.5 9 18 6.5M6.5 13H3M21 13h-3.5M7.5 17.5 5 20M16.5 17.5 19 20"/></svg><span class="rtip"><b>Run and debug</b>Runner plugin</span></button>
+          <button type="button" class="lb" data-lp="tests" data-go="dev-tests" aria-label="Tests"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></svg><span class="rtip"><b>Tests</b>Runner plugin · configuration test</span></button>
+        </nav>
+
+        <section class="lpane" id="lp-cfg" aria-label="Run configurations">
+          <div class="lpane-head"><h2>Run configurations</h2><span class="spacer"></span><span class="from">Runner</span></div>
+          <div class="lpane-body" style="gap:2px">
+            <div class="lgroup">Runs in</div>
+            <div class="chips" style="padding:0 0.3rem var(--space-2)"><button type="button" class="chip on"><i class="ico ico-folder" aria-hidden="true"></i> main</button><button type="button" class="chip" data-go="dev-changes"><i class="ico ico-branch" aria-hidden="true"></i> fix/runner-restart</button></div>
+            <div class="lgroup">This repository <span class="badge">4</span></div>
+            <button type="button" class="runcfg" data-run="dev" data-show="#run-dev" data-hide=".runview:not(#run-dev)"><span class="dot-run"></span><span class="nmain"><b>dev</b><span class="nmeta mono">pnpm dev · :5173</span></span><span class="xs muted">12 min</span></button>
+            <button type="button" class="runcfg" data-run="server" data-show="#run-server" data-hide=".runview:not(#run-server)"><span class="dot-run"></span><span class="nmain"><b>server</b><span class="nmeta mono">cargo run -p server · :8080</span></span><span class="xs muted">restarting</span></button>
+            <button type="button" class="runcfg" data-run="test" data-show="#run-test" data-hide=".runview:not(#run-test)"><span class="dot-stop"></span><span class="nmain"><b>test</b><span class="nmeta mono">cargo test</span></span><span class="xs up">✓ 10:31</span></button>
+            <button type="button" class="runcfg" data-run="build" data-show="#run-build" data-hide=".runview:not(#run-build)"><span class="dot-fail"></span><span class="nmain"><b>build</b><span class="nmeta mono">pnpm build</span></span><span class="xs down">✕ 09:50</span></button>
+            <div class="row wrap" style="margin-top:var(--space-3);padding:0 0.3rem"><button type="button" class="btn sm" data-go="dev-runner-setup">＋ New configuration</button><button type="button" class="btn sm ghost" data-go="dev-runner-setup">✦ Ask runner.engineer</button></div>
+            <p class="xs muted" style="padding:var(--space-3) 0.3rem 0">Saved in <span class="mono">.papote/runner.json</span>. Runs node, pnpm and cargo, as granted when Runner was added.</p>
+          </div>
+        </section>
+
+        <div class="content">
+          <!-- dev: running, with its preview -->
+          <div class="runview" id="run-dev" style="display:contents">
+            <div class="runhead">
+              <span class="dot-run"></span><h2>dev</h2><span class="mono muted">pnpm dev</span><span class="badge"><i class="ico ico-folder" aria-hidden="true"></i> main</span><span class="xs muted">running · 12 min · pid 18244</span>
+              <span class="spacer"></span>
+              <button type="button" class="btn sm">↻ Restart</button><button type="button" class="btn sm">■ Stop</button>
+              <button type="button" class="btn sm ghost" data-toggle="#pv" title="Show or hide the preview"><i class="ico ico-frame" aria-hidden="true"></i> Preview</button>
+              <span class="badge plug">Runner</span>
+            </div>
+            <div class="runsplit">
+              <div class="runlog">
+                <div class="log" aria-label="Log of dev"><span class="t">10:30:02</span> <span class="p">$ pnpm dev</span>
+<span class="t">10:30:03</span>   <span class="ok">VITE v6.0.3</span>  ready in 412 ms
+<span class="t">10:30:03</span>   ➜  Local:   <span class="i">http://localhost:5173/</span>
+<span class="t">10:30:03</span>   ➜  Network: use --host to expose
+<span class="t">10:38:40</span> <span class="i">[vite]</span> hmr update /src/runs/RunPanel.tsx
+<span class="t">10:41:17</span> <span class="i">[vite]</span> hmr update /src/runs/RunPanel.tsx, /src/runs/RunRow.tsx
+<span class="t">10:42:05</span> <span class="w">[vite] GET /api/runs 502 (proxy: server restarting)</span>
+<span class="mark"><span class="t">10:42:06</span> <span class="e">[vite] http proxy error: /api/runs</span>
+<span class="t">        </span> <span class="e">Error: connect ECONNREFUSED 127.0.0.1:8080</span></span>
+<span class="t">10:42:12</span> <span class="i">[vite]</span> page reload src/api/runs.ts
+<span class="t">10:42:12</span> <span class="ok">GET /api/runs 200</span> 14 ms</div>
+                <div class="finishbar"><span class="badge bad">1 error</span><span class="xs">10:42:06 · proxy to :8080 refused while <b>server</b> restarted</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#cv-main, #m-ask, #m-ans" data-hide=".cv:not(#cv-main), #f-collapsed, .xpane">✦ Ask about it</button></div>
+              </div>
+              <!-- The preview: a sandboxed iframe Runner lends, on localhost:5173 -->
+              <section class="pv" id="pv" aria-label="Preview of dev">
+                <div class="pv-bar">
+                  <button type="button" class="icon-btn" aria-label="Back">‹</button>
+                  <button type="button" class="icon-btn" aria-label="Forward">›</button>
+                  <button type="button" class="icon-btn" aria-label="Reload">↻</button>
+                  <label class="pv-url"><i class="ico ico-frame" aria-hidden="true"></i><input aria-label="Preview URL" value="http://localhost:5173/runs"></label>
+                  <button type="button" class="btn sm ghost" title="Opens it in your browser, outside Papote">Open in browser ↗</button>
+                  <button type="button" class="icon-btn" aria-label="Close the preview" data-hide="#pv">✕</button>
+                </div>
+                <p class="pv-src">Sandboxed iframe · lent by Runner · <i class="ico ico-lock" aria-hidden="true"></i> embed: localhost:5173 only · it cannot reach Papote</p>
+                <div class="pv-frame">
+                  <div class="ext">
+                    <div class="ext-top">papote web <span>dev build · localhost:5173</span></div>
+                    <div class="ext-body">
+                      <h3>Runs</h3>
+                      <div class="ext-row"><span class="d"></span><span><b>dev</b> · pnpm dev</span><span>12 min</span><button type="button">Restart</button></div>
+                      <div class="ext-row"><span class="d bad"></span><span><b>server</b> · cargo run</span><span>restarting…</span><button type="button" disabled>Restart</button></div>
+                      <div class="ext-row"><span class="d off"></span><span><b>test</b> · cargo test</span><span>exited 0</span><button type="button">Run</button></div>
+                      <div class="ext-toast">Couldn't reach /api/runs (502). Retrying in 5 s…</div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <!-- server: running, restarted -->
+          <div class="runview" id="run-server" hidden style="display:contents">
+            <div class="runhead"><span class="dot-run"></span><h2>server</h2><span class="mono muted">cargo run -p server</span><span class="badge"><i class="ico ico-folder" aria-hidden="true"></i> main</span><span class="xs muted">restarted 10:42 · pid 18990</span><span class="spacer"></span><button type="button" class="btn sm">↻ Restart</button><button type="button" class="btn sm">■ Stop</button><button type="button" class="btn sm" data-go="dev-debugger">⚙ Debug</button><span class="badge plug">Runner</span></div>
+            <div class="runsplit"><div class="runlog"><div class="log" aria-label="Log of server"><span class="t">10:42:05</span> <span class="w">restart requested · waiting for pid 18011 (grace 5 s)</span>
+<span class="t">10:42:07</span> old process exited, status 0
+<span class="t">10:42:07</span> <span class="p">$ cargo run -p server</span>
+<span class="t">10:42:11</span>     Finished dev [unoptimized + debuginfo] target(s) in 3.88s
+<span class="t">10:42:11</span>      Running `target\debug\server.exe`
+<span class="t">10:42:12</span> <span class="ok">INFO server: listening on 127.0.0.1:8080</span></div></div></div>
+          </div>
+
+          <!-- test: finished -->
+          <div class="runview" id="run-test" hidden style="display:contents">
+            <div class="runhead"><span class="dot-stop"></span><h2>test</h2><span class="mono muted">cargo test</span><span class="badge ok">✓ 48 passed</span><span class="xs muted">10:31 · 21 s</span><span class="spacer"></span><button type="button" class="btn sm" data-go="dev-tests">Open in Tests</button><button type="button" class="btn sm primary">▶ Run</button><span class="badge plug">Runner</span></div>
+            <div class="runstats"><div><span class="xs muted">Passed</span><b>48</b></div><div><span class="xs muted">Failed</span><b>0</b></div><div><span class="xs muted">Ignored</span><b>2</b></div><div><span class="xs muted">Time</span><b>21.4 s</b></div></div>
+            <div class="runsplit"><div class="runlog"><div class="log" aria-label="Log of test"><span class="t">10:31:02</span> <span class="p">$ cargo test</span>
+<span class="t">10:31:19</span> running 48 tests
+<span class="t">10:31:22</span> test runner::restart::restart_waits_for_old_process ... <span class="ok">ok</span>
+<span class="t">10:31:22</span> test runner::restart::restart_times_out_after_grace ... <span class="ok">ok</span>
+<span class="t">10:31:23</span> <span class="ok">test result: ok. 48 passed; 0 failed; 2 ignored</span></div></div></div>
+          </div>
+
+          <!-- build: failed -->
+          <div class="runview" id="run-build" hidden style="display:contents">
+            <div class="runhead"><span class="dot-fail"></span><h2>build</h2><span class="mono muted">pnpm build</span><span class="badge bad">exit 1</span><span class="xs muted">09:50 · 8 s</span><span class="spacer"></span><button type="button" class="btn sm primary">▶ Run again</button><span class="badge plug">Runner</span></div>
+            <div class="runsplit"><div class="runlog"><div class="log" aria-label="Log of build"><span class="t">09:50:01</span> <span class="p">$ pnpm build</span>
+<span class="t">09:50:02</span> &gt; tsc -b &amp;&amp; vite build
+<span class="mark"><span class="t">09:50:08</span> <span class="e">src/runs/RunPanel.tsx(88,21): error TS2339: Property 'exitCode'</span>
+<span class="t">        </span> <span class="e">does not exist on type 'RunView'.</span></span>
+<span class="t">09:50:08</span> <span class="e"> ELIFECYCLE  Command failed with exit code 1.</span></div>
+              <div class="finishbar"><span class="badge bad">1 error</span><span class="xs mono">RunPanel.tsx:88</span><span class="spacer"></span><button type="button" class="btn sm ghost">Open the file</button><button type="button" class="btn sm ghost" data-show="#cv-main" data-hide=".cv:not(#cv-main), #f-collapsed, .xpane">✦ Fix it in a worktree</button></div></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations" title="Drag to resize · click to widen or narrow"></button>
+
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="btn sm primary" data-show="#cv-main" data-hide=".cv:not(#cv-main)">＋ New</button><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 3</span></li>
+          <li><button type="button" class="crow" data-show="#cv-main" data-hide=".cv:not(#cv-main)"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Assistant · Dev</span><span class="crow-when">now</span></span><span class="crow-meta"><span class="wf main">main</span><span class="mdl"> · Sonnet 4.6</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.05</span></span></button></li>
+          <li><button type="button" class="crow" data-go="dev-changes"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">10 min</span></span><span class="crow-meta"><span class="wf"><i class="ico ico-branch" aria-hidden="true"></i>fix/runner-restart</span><span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.97</span></span></button></li>
+        </ul>
+        <div class="clist-foot"><span class="xs muted">3 open</span><span class="spacer"></span><button type="button" class="btn sm ghost">Open full view ⤢</button></div>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <section class="cv" id="cv-main" aria-label="Assistant · Dev">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm">✦</span>
+          <div class="cv-id"><span class="convo-title">Assistant · Dev</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-main" aria-haspopup="dialog" aria-controls="pame-main" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Sonnet 4.6 · medium"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Sonnet 4.6</span><span class="ag-pk-k">·</span><span>medium</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-main" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-layout" aria-hidden="true"></i></span>mockups.designer</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item"><span class="t">Opus 4.6</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Sonnet 4.6</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" aria-pressed="false">low</button><button type="button" class="on" aria-pressed="true">medium</button><button type="button" aria-pressed="false">high</button></div></div>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" data-hide="#pame-main" title="Settings › Agents is drawn in the Papote mockup"><span class="t">Defaults in Settings › Agents</span><span class="k">→</span></button>
+            </div></div><span class="cv-meta">· <span class="wf main">main</span> · $0.05</span></div></div>
+          <span class="st st-turn">↩<span class="st-l"> Your turn</span></span>
+        </div>
+        <div class="messages">
+          <div class="msg user">Start the server and the web app, and show me the runs page.</div>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Runner · added 4 configurations from package.json and Cargo.toml</div>
+            <div class="step"><span class="ok">✓</span> Runner · started server, dev</div>
+            <div class="xcard">
+              <div class="xcard-head"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><b>dev</b><span class="dot-run"></span><span class="xs muted">:5173</span><span class="spacer"></span><span class="badge plug">run card · Runner</span></div>
+              <div class="xcard-body"><div class="log">VITE v6.0.3  ready in 412 ms
+➜  Local:   http://localhost:5173/</div></div>
+              <div class="xcard-foot"><button type="button" class="btn sm" data-show="#pv, #run-dev" data-hide=".runview:not(#run-dev)">Open the preview</button><button type="button" class="btn sm ghost" data-show="#run-server" data-hide=".runview:not(#run-server)">server's log</button></div>
+            </div>
+            <p>Both are up. The preview is open on <button type="button" class="plink" data-show="#pv"><span class="k2">run</span>localhost:5173/runs</button>.</p>
+          </div></div>
+          <div class="msg user" id="m-ask" hidden>Why did /api/runs fail at 10:42?</div>
+          <div class="msg agent" id="m-ans" hidden><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Runner · read the logs of dev and server, 10:42</div>
+            <p><b>server</b> was restarting: Vite's proxy got refused for 6 s, then the page reloaded and the call passed. Nothing to fix, unless you want the page to wait instead of showing the 502.</p>
+          </div></div>
+        </div>
+        <div class="composer ag-foot"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Ask about a run, or for a new configuration…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Insert a link">[[</button><span class="spacer"></span><button type="button" class="btn sm primary" data-show="#m-ask, #m-ans">Send</button></div></div>
+        </div>
+      </section>
+    </aside>
+
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="st st-work">◐ 2 running</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <p class="pane-src">Agents (Papote) · runs (Runner)</p>
+      <div class="pane-body">
+        <div class="ritem"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>dev</b><span class="nmeta">Runner · <span class="mono">pnpm dev</span> · :5173 · 12 min</span></div><span class="dot-run"></span></div><div class="row"><button type="button" class="btn sm" data-show="#run-dev" data-hide=".runview:not(#run-dev)">Logs</button></div></div>
+        <div class="ritem"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>server</b><span class="nmeta">Runner · <span class="mono">cargo run</span> · :8080 · restarted 10:42</span></div><span class="dot-run"></span></div><div class="row"><button type="button" class="btn sm" data-show="#run-server" data-hide=".runview:not(#run-server)">Logs</button></div></div>
+        <div class="pgroup">Network, through Papote's proxy</div>
+        <div class="srow"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>registry.npmjs.org</b><span class="nmeta">Runner · 214 requests · 38 MB</span></div><span class="when">09:41</span></div>
+      </div>
+    </aside>
+    <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+      <div class="dock-head"><h2>Usage</h2><span class="badge">November</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body">
+        <div class="ucard"><div class="row"><span class="big">$1.90</span><span class="muted small">of $20</span></div><div class="ubar"><i style="inline-size:10%"></i></div></div>
+        <div class="urow"><span><i class="ico ico-tools" aria-hidden="true"></i> Dev</span><span class="ubar"><i style="inline-size:67%"></i></span><b>$1.28</b></div>
+        <div class="urow"><span><i class="ico ico-salad" aria-hidden="true"></i> Diet plan</span><span class="ubar"><i style="inline-size:33%"></i></span><b>$0.62</b></div>
+      </div>
+    </aside>
+
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-main" data-hide="#f-collapsed, .xpane, .cv:not(#cv-main), .dock-pop" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">2 your turn</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rbadge run">2</span><span class="rtip"><b>Activity</b><span class="rtip-d">2 running</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rbadge run">2</span><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-label="Usage"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:10%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$1.90 of $20</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:10%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb plug" data-go="dev-changes" data-from="Lent by Git"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>main</button>
+    <button type="button" class="sb plug" data-show="#run-dev" data-hide=".runview:not(#run-dev)" data-from="Lent by Runner"><span class="dot-run"></span> dev</button>
+    <button type="button" class="sb plug" data-show="#run-server" data-hide=".runview:not(#run-server)" data-from="Lent by Runner"><span class="dot-run"></span> server</button>
+    <button type="button" class="sb plug bad hide-phone" data-show="#run-build" data-hide=".runview:not(#run-build)" data-from="Lent by Runner"><span class="dot-fail"></span> build</button>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane, .cv:not(#cv-list), .dock-pop"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+
+  <div class="scrim top" id="palette" hidden>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <div class="palette-in"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Command" value="run"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+      <div class="palette-list">
+        <button type="button" class="cmd sel" data-show="#run-test" data-hide=".runview:not(#run-test), #palette"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><span class="t"><b>Runner:</b> Run test</span><span class="kbd">Ctrl ⇧ T</span></button>
+        <button type="button" class="cmd" data-show="#run-dev" data-hide=".runview:not(#run-dev), #palette"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><span class="t"><b>Runner:</b> Restart dev</span><span class="kbd">Ctrl ⇧ R</span></button>
+        <button type="button" class="cmd" data-show="#pv" data-hide="#palette"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><span class="t"><b>Runner:</b> Show the preview</span><span class="from">Runner</span></button>
+      </div>
+      <div class="palette-foot"><span>↑↓ choose · ↵ run</span><span>Commands come from Papote and each plugin</span></div>
+    </div>
+  </div>
+</div>

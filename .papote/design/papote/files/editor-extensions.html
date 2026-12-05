@@ -1,0 +1,229 @@
+<div class="app">
+  <!-- 3 · The editor's extension points, filled by other plugins: gutter, lens, diagnostics, hover, definition (Rust),
+       the formatter (one), the save chain (ESLint → Prettier → EditorConfig) and a Prettier / Biome conflict -->
+  <div class="specbar"><b>Files plugin</b>
+    <button type="button" class="chip" data-go="overview">Overview</button>
+    <button type="button" class="chip" data-go="files-tab">1 · Files tab</button>
+    <button type="button" class="chip" data-go="search">2 · Quick open, search</button>
+    <button type="button" class="chip on" aria-current="page">3 · Editor extensions</button>
+    <button type="button" class="chip" data-go="open-with">4 · Open with…</button>
+    <button type="button" class="chip" data-go="agent-files">5 · The agent on files</button>
+    <button type="button" class="chip" data-go="settings">6 · Settings</button>
+    <button type="button" class="chip" data-go="edge-states">7 · Edge states</button>
+    <button type="button" class="chip" data-go="keyboard-shortcuts">8 · Keyboard shortcuts</button>
+    <button type="button" class="chip" data-toggle=".slotlbl" style="margin-inline-start:auto">Label the slots</button>
+    <button type="button" class="chip" data-toggle="#notes" aria-controls="notes">Notes for the spec ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>3 · The editor's extension points</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <p>Try: <b>Label the slots</b>; the underlined <span class="mono">restart_grace_secs</span> (hover, quick fix, go to definition); the <b>RunPanel.tsx</b> tab; <b>{ } Prettier ⚠</b> in the status bar; <b>Reorder…</b>; the card in the conversation (closed: the rail's <b>conversation</b> button, or <b>The card in the conversation</b> on RunPanel.tsx, opens it).</p>
+    <ul class="small">
+      <li>Spec: <span class="wl">Files plugin: Slots Files offers</span>.</li>
+      <li><b>Decided</b> (<span class="wl">Plugin manifest §5</span>): <span class="mono">files.editor.gutter</span> (many, view), <span class="mono">files.editor.formatter</span> (one, data), <span class="mono">files.save.transform</span> (chain, data). Conflicts found at add or update, a card asks, the choice is kept per workspace in Files' settings (<span class="wl">Plugin runtime: several plugins fill one slot</span>).</li>
+      <li><b>Proposed by the wiki</b> (<span class="wl">Slot gaps #18</span>): <span class="mono">files.editor.lens</span>, <span class="mono">.diagnostics</span>, <span class="mono">.hover</span>, <span class="mono">.completion</span>, <span class="mono">.definition</span>, mostly data, drawn by Files' editor. Counted as part of Files; proposed until the data handlers' methods are specified. That is the editor extension of the Rust and TypeScript plugins.</li>
+      <li>Dragging an item of the save chain past a declared order is refused, with why.</li>
+      <li><b>Still open:</b> quick fixes (code actions) and inlay hints have no slot, even proposed.</li>
+      <li>Two underlines on one word (a <i>many</i> slot) are merged: both messages in one hover, ordered by priority (<span class="wl">Plugin runtime</span>).</li>
+    </ul>
+    <p class="xs muted"><b>Still proposed:</b> the save-chain strip after a save, the status item opening the formatter choice, the Reorder popover.</p>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs">
+      <button type="button" class="htab" aria-current="page" data-go="files-tab"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+      <button type="button" class="htab"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      <button type="button" class="htab"><i class="ico ico-book" aria-hidden="true"></i>Wiki</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" data-go="settings" aria-label="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <nav class="lbar" aria-label="Panes lent to the Files tab">
+      <button type="button" class="lb lent" aria-label="Problems, lent by Rust and TypeScript" title="Problems · lent by Rust, TypeScript"><span style="font-weight:800;font-size:0.9rem">!</span><span class="rbadge need">2</span></button>
+    </nav>
+
+    <section class="lpane" aria-label="Explorer">
+      <div class="vtabs" role="tablist" aria-label="Files' left side">
+        <button type="button" class="vtab" role="tab" aria-selected="true">Explorer</button>
+        <button type="button" class="vtab" role="tab" aria-selected="false" data-go="search">Search</button>
+      </div>
+      <div class="ltools">
+        <button type="button" class="icon-btn" title="New file" aria-label="New file">＋</button>
+        <button type="button" class="icon-btn" title="New folder" aria-label="New folder"><i class="ico ico-folder" aria-hidden="true"></i></button>
+      </div>
+      <div class="lpane-body">
+        <button type="button" class="tree-item"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">server/src/runner</span></button>
+        <button type="button" class="tree-item ind1 cur" data-show="#v-rs, .sb-rs" data-hide="#v-ts, .sb-ts, #fmt-pop, #order-pop"><span class="tw"></span><span class="fi rs">rs</span><span class="nm">restart.rs</span><span class="gs e">1</span></button>
+        <button type="button" class="tree-item ind1"><span class="tw"></span><span class="fi rs">rs</span><span class="nm">config.rs</span></button>
+        <button type="button" class="tree-item"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">shell/src/runs</span></button>
+        <button type="button" class="tree-item ind1" data-show="#v-ts, .sb-ts" data-hide="#v-rs, .sb-rs"><span class="tw"></span><span class="fi ts">tsx</span><span class="nm">RunPanel.tsx</span><span class="gs e">1</span></button>
+        <button type="button" class="tree-item ind1"><span class="tw"></span><span class="fi ts">tsx</span><span class="nm">RunHeader.tsx</span></button>
+        <button type="button" class="tree-item"><span class="tw"></span><span class="fi json">{}</span><span class="nm">biome.json</span><span class="gs u">U</span></button>
+        <button type="button" class="tree-item"><span class="tw"></span><span class="fi">rc</span><span class="nm">.prettierrc</span></button>
+        <button type="button" class="tree-item"><span class="tw"></span><span class="fi">ec</span><span class="nm">.editorconfig</span></button>
+        <div class="lgroup" style="margin-block-start:var(--space-3)">Who fills Files' slots in Dev</div>
+        <p class="xs muted" style="line-height:1.6">
+          <b style="color:var(--text)">gutter</b> Runner, Wiki, Mockups<br>
+          <b style="color:var(--text)">formatter</b> Rust (rustfmt) · Prettier <span class="badge warn">Biome too</span><br>
+          <b style="color:var(--text)">save chain</b> ESLint → Prettier → EditorConfig<br>
+          <b style="color:var(--custom-text)">lens, diagnostics, hover, definition</b> Rust, TypeScript, Clippy, Git, Wiki <span class="prop-tag">proposed slots</span><br>
+          <button type="button" class="tool-link" data-go="settings">Files' settings</button>
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================== restart.rs (Rust) ===================== -->
+    <div class="content" id="v-rs">
+      <div class="edtabs" role="tablist" aria-label="Open files">
+        <button type="button" class="edtab" aria-current="true"><span class="fi rs">rs</span>restart.rs<span class="x">✕</span></button>
+        <button type="button" class="edtab" data-show="#v-ts, .sb-ts" data-hide="#v-rs, .sb-rs"><span class="fi ts">tsx</span>RunPanel.tsx<span class="x">✕</span></button>
+      </div>
+      <div class="edcrumb"><button type="button" class="cb">server</button>›<button type="button" class="cb">src</button>›<button type="button" class="cb">runner</button>›<button type="button" class="cb last">restart.rs</button>›<span class="mono" style="font-size:inherit">fn restart</span></div>
+      <div class="strip"><span class="slotlbl" hidden>files.save.transform · chain</span>Saved 11:52 · on save for <b>.rs</b>:
+        <span class="lk" title="files.editor.formatter for Rust: Rust plugin"><i>1</i> rustfmt · Rust</span>→
+        <span class="lk"><i>2</i> EditorConfig · final newline</span>
+        <span class="xs muted">· 38 ms</span><span class="prop-tag">proposed strip</span>
+      </div>
+      <div class="ed" aria-label="restart.rs">
+        <div class="l"><em></em><i>4</i><b></b><span><span class="k">use crate</span>::runner::{config::<span class="ty">RunnerConfig</span>, <span class="ty">Run</span>, <span class="ty">RunError</span>, <span class="ty">RunId</span>, <span class="ty">RunState</span>, <span class="ty">Runs</span>};</span></div>
+        <div class="l"><em></em><i>5</i><b></b><span></span></div>
+        <div class="l"><em><button type="button" class="gut wiki" title="Wiki: 2 pages link here (Runner › Restarts, Runner › Grace)" aria-label="Wiki: 2 pages link here"><i class="ico ico-book" aria-hidden="true"></i></button></em><i>6</i><b></b><span><span class="c">/// Restarts a run once its old process has exited.</span> <span class="slotlbl" hidden>files.editor.gutter · many · view</span></span></div>
+        <div class="codelens"><span class="slotlbl prop" hidden>files.editor.lens · proposed</span><button type="button" title="Lent by Runner">▶ Run 2 tests <span class="who">Runner</span></button><button type="button" title="Lent by Runner">⚙ Debug</button><button type="button" title="Lent by Git">seb, 3 weeks ago · 4 commits since <span class="who">Git</span></button><button type="button" title="Lent by Wiki">2 wiki pages <span class="who">Wiki</span></button></div>
+        <div class="l"><em><button type="button" class="gut run" title="Runner: run the tests of restart" aria-label="Runner: run the tests of restart"><i class="ico ico-play" aria-hidden="true"></i></button><button type="button" class="gut mock" title="Mockups: drawn in Runs panel › Restarting" aria-label="Mockups: drawn in a mockup"><i class="ico ico-layout" aria-hidden="true"></i></button></em><i>7</i><b></b><span><span class="k">pub async fn</span> <span class="fn">restart</span>(runs: &amp;<span class="ty">Mutex</span>&lt;<span class="ty">Runs</span>&gt;, id: <span class="ty">RunId</span>, config: &amp;<span class="ty">RunnerConfig</span>) -&gt; <span class="ty">Result</span>&lt;<span class="ty">Run</span>, <span class="ty">RunError</span>&gt; {</span></div>
+        <div class="l"><em></em><i>8</i><b></b><span>    <span class="k">let mut</span> runs = runs.<span class="fn">lock</span>().<span class="k">await</span>;</span></div>
+        <div class="l"><em></em><i>9</i><b></b><span>    <span class="k">let</span> run<span class="inlay">: &amp;mut Run</span> = runs.<span class="fn">get_mut</span>(&amp;id).<span class="fn">ok_or</span>(<span class="ty">RunError</span>::Unknown(id))?; <span class="slotlbl none" hidden>inlay hint · no slot</span></span></div>
+        <div class="l"><em></em><i>10</i><b></b><span>    <span class="k">if</span> run.state == <span class="ty">RunState</span>::Stopping {</span></div>
+        <div class="l"><em></em><i>11</i><b></b><span>        <span class="k">return</span> <span class="ty">Err</span>(<span class="ty">RunError</span>::Busy(id));</span></div>
+        <div class="l"><em></em><i>12</i><b></b><span>    }</span></div>
+        <div class="l"><em></em><i>13</i><b></b><span>    run.state = <span class="ty">RunState</span>::Stopping;</span></div>
+        <div class="l"><em></em><i>14</i><b></b><span>    run.child.<span class="fn">start_kill</span>()?;</span></div>
+        <div class="l" id="l15-err"><em><span class="gut err" title="1 error">✕</span></em><i>15</i><b></b><span>    <span class="k">let</span> grace = config.<button type="button" class="tok fn squig" data-toggle="#hc" aria-controls="hc" aria-label="restart_grace_secs: 1 error. Show the hover">restart_grace_secs</button>(); <span class="slotlbl prop" hidden>files.editor.diagnostics · proposed</span></span><span class="diag">✕ E0599 no method <span class="mono" style="font-size:inherit">restart_grace_secs</span></span>
+          <div class="hovercard" id="hc" role="dialog" aria-label="Hover: restart_grace_secs">
+            <div class="hc-sec hc-diag"><div class="row"><b style="color:var(--bad-text)">error[E0599]</b><span class="spacer"></span><span class="from" style="color:var(--bad-text)">rust-analyzer · Rust</span></div><span>no method named <code>restart_grace_secs</code> found for <code>&amp;RunnerConfig</code>. Help: a method <code>restart_grace</code> has a similar name.</span></div>
+            <div class="hc-sec"><div class="row"><b style="color:var(--pending-text)">clippy::unwrap_used</b><span class="spacer"></span><span class="from">Clippy</span></div><span>Merged here because both mark this word: diagnostics are a <i>many</i> slot.</span></div>
+            <div class="hc-sec"><div class="row"><span class="slotlbl prop" hidden>files.editor.hover · proposed</span><span class="spacer"></span><span class="from">Rust</span></div><div class="hc-sig"><span class="k">impl</span> <span class="ty">RunnerConfig</span>
+<span class="k">pub fn</span> <span class="fn">restart_grace</span>(&amp;<span class="k">self</span>) -&gt; <span class="ty">Duration</span></div><span class="muted">How long a stopping process gets before a restart gives up. 5 s by default.</span></div>
+            <div class="hc-actions">
+              <button type="button" class="btn sm primary" data-hide="#l15-err, #hc, .sb-err" data-show="#l15-ok, .sb-ok">Quick fix: use restart_grace</button>
+              <button type="button" class="btn sm" data-show="#peek" data-hide="#hc">Go to definition <span class="kbd">F12</span></button>
+              <button type="button" class="btn sm ghost" data-hide="#hc" aria-label="Close the hover">✕</button>
+            </div>
+            <div class="hc-who xs">Quick fixes: code actions, no slot yet <span class="prop-tag">proposed</span> · data from Rust, drawn by Files</div>
+          </div>
+        </div>
+        <div class="l mod" id="l15-ok" hidden><em></em><i>15</i><b></b><span>    <span class="k">let</span> grace = config.<span class="fn">restart_grace</span>();</span></div>
+        <div class="peek" id="peek" hidden>
+          <div class="peek-head"><b>config.rs</b><span class="muted">server/src/runner · line 42</span><span class="slotlbl prop" hidden>files.editor.definition · proposed</span><span class="spacer"></span><button type="button" class="btn sm ghost">Open ↗</button><button type="button" class="icon-btn" aria-label="Close the peek" data-hide="#peek">✕</button></div>
+          <div class="l"><em></em><i>41</i><b></b><span>    <span class="c">/// How long a stopping process gets before a restart gives up.</span></span></div>
+          <div class="l hl"><em></em><i>42</i><b></b><span>    <span class="k">pub fn</span> <span class="fn">restart_grace</span>(&amp;<span class="k">self</span>) -&gt; <span class="ty">Duration</span> {</span></div>
+          <div class="l"><em></em><i>43</i><b></b><span>        <span class="ty">Duration</span>::<span class="fn">from_secs</span>(<span class="k">self</span>.restart_grace_secs.<span class="fn">unwrap_or</span>(<span class="n">5</span>))</span></div>
+          <div class="l"><em></em><i>44</i><b></b><span>    }</span></div>
+        </div>
+        <div class="l"><em></em><i>16</i><b></b><span>    <span class="k">let</span> status = tokio::time::<span class="fn">timeout</span>(grace, run.child.<span class="fn">wait</span>())</span></div>
+        <div class="l"><em></em><i>17</i><b></b><span>        .<span class="k">await</span>.<span class="fn">map_err</span>(|_| <span class="ty">RunError</span>::Timeout(id))??;</span></div>
+        <div class="l"><em></em><i>18</i><b></b><span>    tracing::<span class="fn">info!</span>(%id, ?status, <span class="s">"old process exited"</span>);</span></div>
+        <div class="l"><em></em><i>19</i><b></b><span>    <span class="k">let</span> next = run.<span class="fn">spawn_again</span>()?;</span></div>
+        <div class="l"><em></em><i>20</i><b></b><span>    run.state = <span class="ty">RunState</span>::Running;</span></div>
+        <div class="l"><em></em><i>21</i><b></b><span>    <span class="ty">Ok</span>(next)</span></div>
+        <div class="l"><em></em><i>22</i><b></b><span>}</span></div>
+      </div>
+    </div>
+
+    <!-- ===================== RunPanel.tsx (TypeScript), Biome just added ===================== -->
+    <div class="content" id="v-ts" hidden>
+      <div class="edtabs" role="tablist" aria-label="Open files">
+        <button type="button" class="edtab" data-show="#v-rs, .sb-rs" data-hide="#v-ts, .sb-ts, #fmt-pop, #order-pop"><span class="fi rs">rs</span>restart.rs<span class="x">✕</span></button>
+        <button type="button" class="edtab" aria-current="true"><span class="fi ts">tsx</span>RunPanel.tsx<span class="x">✕</span></button>
+      </div>
+      <div class="edcrumb"><button type="button" class="cb">shell</button>›<button type="button" class="cb">src</button>›<button type="button" class="cb">runs</button>›<button type="button" class="cb last">RunPanel.tsx</button></div>
+      <div class="strip warn" id="chain-conflict"><span class="slotlbl" hidden>files.save.transform · chain</span>⚠ Biome also claims the formatter and the save chain for <b>.tsx</b>. Saving uses the last choice until you pick.
+        <span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#convo">The card in the conversation</button><button type="button" class="btn sm" data-show="#fmt-pop">Pick one</button></div>
+      <div class="strip" style="position:relative">On save for <b>.tsx</b>:
+        <span class="lk"><i>1</i> ESLint · fix</span>→
+        <span class="lk" id="lk-prettier"><i>2</i> Prettier · format</span><span class="lk off" id="lk-biome-off">Biome · off for this slot</span>
+        <span class="lk" id="lk-biome" hidden><i>2</i> Biome · format</span><span class="lk off" id="lk-prettier-off" hidden>Prettier · off</span>→
+        <span class="lk"><i>3</i> EditorConfig · final newline</span>
+        <span class="spacer"></span><button type="button" class="btn sm ghost" data-toggle="#order-pop" aria-controls="order-pop">Reorder…</button>
+        <div class="menu" id="order-pop" role="dialog" aria-label="Order of the save chain" hidden style="inset-block-start:2rem;inset-inline-end:0.5rem;inline-size:22rem;padding:var(--space-3);gap:var(--space-2)">
+          <b class="small">Save chain for .tsx <span class="prop-tag">proposed</span></b>
+          <div class="order">
+            <div class="oi"><span class="grip">⠿</span><b>ESLint</b> fix<span class="spacer"></span><span class="xs muted">priority 60</span></div>
+            <div class="oi"><span class="grip">⠿</span><b>Prettier</b> format<span class="spacer"></span><span class="xs muted">after: eslint</span></div>
+            <div class="oi"><span class="grip">⠿</span><b>EditorConfig</b><span class="spacer"></span><span class="xs muted">priority 0</span></div>
+          </div>
+          <p class="xs muted">Order from each contribution's <span class="mono">before</span> / <span class="mono">after</span>, then yours. Moving Prettier above ESLint breaks its <span class="mono">after: eslint</span>: Files refuses and says why, an unsatisfiable order being a conflict.</p>
+          <div class="row"><span class="spacer"></span><button type="button" class="btn sm" data-hide="#order-pop">Done</button></div>
+        </div>
+      </div>
+      <div class="ed" aria-label="RunPanel.tsx">
+        <div class="l"><em></em><i>1</i><b></b><span><span class="k">import</span> { useState } <span class="k">from</span> <span class="s">'react'</span>;</span></div>
+        <div class="l"><em></em><i>2</i><b></b><span><span class="k">import type</span> { <span class="ty">RunView</span> } <span class="k">from</span> <span class="s">'../api/runs'</span>;</span></div>
+        <div class="l"><em></em><i>3</i><b></b><span></span></div>
+        <div class="l"><em><button type="button" class="gut run" title="Runner: run RunPanel.test.tsx" aria-label="Runner: run the tests"><i class="ico ico-play" aria-hidden="true"></i></button></em><i>4</i><b></b><span><span class="k">export function</span> <span class="fn">RunPanel</span>({ run }: { run: <span class="ty">RunView</span> }) {</span></div>
+        <div class="l"><em></em><i>5</i><b></b><span>  <span class="k">const</span> [busy, setBusy] = <span class="fn">useState</span>(<span class="k">false</span>);</span></div>
+        <div class="l"><em></em><i>6</i><b></b><span>  <span class="k">async function</span> <span class="fn">restart</span>() {</span></div>
+        <div class="l"><em></em><i>7</i><b></b><span>    <span class="fn">setBusy</span>(<span class="k">true</span>);</span></div>
+        <div class="l"><em><span class="gut err" style="color:var(--pending-text)">!</span></em><i>8</i><b></b><span>    <span class="k">await</span> api.<span class="fn">restart</span>(run.id, { waitForExit: <span class="squig warn">true</span> })</span><span class="diag warn">⚠ Missing semicolon · ESLint</span></div>
+        <div class="l"><em></em><i>9</i><b></b><span>    <span class="fn">setBusy</span>(<span class="k">false</span>);</span></div>
+        <div class="l"><em></em><i>10</i><b></b><span>  }</span></div>
+        <div class="l"><em></em><i>11</i><b></b><span>  <span class="k">return</span> &lt;<span class="ty">button</span> onClick={restart} disabled={busy}&gt;Restart&lt;/<span class="ty">button</span>&gt;;</span></div>
+        <div class="l"><em></em><i>12</i><b></b><span>}</span></div>
+      </div>
+    </div>
+
+    <!-- Closed by default: the rail's conversation button (#rail-convo) opens it; so do the conflict strip and the formatter popover -->
+    <aside class="dock" id="convo" aria-label="Conversations" hidden>
+      <div class="convo-head"><span class="agent-face sm">✦</span><div class="cv-id"><span class="convo-title">Add Biome</span><div class="cv-sub">Assistant · Sonnet 4.6 · Dev · $0.04</div></div><span class="st st-need" id="st-need">⏸ Needs you</span></div>
+      <div class="messages">
+        <div class="msg user">Add Biome to Dev, people say it's faster than Prettier.</div>
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <div class="req done"><div class="req-title">✓ Biome added to Dev</div><p class="xs" style="color:var(--ok-text)">Its lint results show in Problems.</p></div>
+          <!-- Core card: two claims on a "one" slot, found when Biome was added -->
+          <div class="req" id="fmt-card" aria-label="Pick a formatter">
+            <div class="req-title"><span class="slotlbl" hidden>files.editor.formatter · one</span>Two plugins format TypeScript</div>
+            <p class="xs">Files lets <b>one</b> plugin format a language. Pick the one Dev uses; the other stays installed, off for this slot only. Prettier also declares <span class="mono">conflicts: ["biome"]</span> on save, so your pick runs on save too.</p>
+            <label class="choice"><input type="radio" name="fmt" checked><span class="nmain"><b>Prettier 3.3</b><span class="nmeta">formats today · runs on save after ESLint</span></span></label>
+            <label class="choice"><input type="radio" name="fmt"><span class="nmain"><b>Biome 2.1</b><span class="nmeta">just added · formats and lints, ~20× faster</span></span></label>
+            <div class="actions"><button type="button" class="btn sm primary" data-hide="#fmt-card, #chain-conflict, #st-need, .sb-fmt-warn, #fmt-pop" data-show="#fmt-done, .sb-fmt-p">Use Prettier</button><button type="button" class="btn sm" data-hide="#fmt-card, #chain-conflict, #st-need, .sb-fmt-warn, #fmt-pop, #lk-prettier, #lk-biome-off" data-show="#fmt-done-b, .sb-fmt-b, #lk-biome, #lk-prettier-off">Use Biome</button></div>
+            <p class="xs muted">Kept for Dev in Files' settings; nothing is removed.</p>
+          </div>
+          <div class="req done" id="fmt-done" hidden><div class="req-title">✓ Prettier formats TypeScript in Dev</div><p class="xs">Biome keeps linting. <button type="button" class="tool-link" data-go="settings">Change in Files' settings</button></p></div>
+          <div class="req done" id="fmt-done-b" hidden><div class="req-title">✓ Biome formats TypeScript in Dev</div><p class="xs">Prettier stays installed, off for the formatter and the save chain. <button type="button" class="tool-link" data-go="settings">Change in Files' settings</button></p></div>
+        </div></div>
+      </div>
+      <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply…"></textarea><div class="composer-tools"><span class="spacer"></span><button type="button" class="btn sm primary">Send</button></div></div></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes"><button type="button" class="pb pb-convo" id="rail-convo" data-toggle="#convo" aria-controls="convo" aria-label="Conversations: 1 needs you" title="Conversations · open or close"><i class="ico ico-bubble" aria-hidden="true"></i><span class="rbadge need">1</span></button></nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb plug"><i class="ico ico-branch" aria-hidden="true"></i> main</span>
+    <span class="sb-rs" style="display:contents">
+      <button type="button" class="sb plug bad sb-err" data-show="#hc" title="Lent by Rust: rust-analyzer">✕ 1 error</button>
+      <span class="sb plug sb-ok" hidden>rust-analyzer ✓</span>
+      <span class="sb end">Ln 15, Col 31</span><span class="sb">Rust · UTF-8 · LF</span>
+      <button type="button" class="sb plug" title="Files: formatter for Rust">{ } rustfmt</button>
+    </span>
+    <span class="sb-ts" hidden style="display:contents">
+      <span class="sb plug" title="Lent by ESLint">⚠ 1 warning</span>
+      <span class="sb end">Ln 8, Col 52</span><span class="sb">TypeScript JSX</span>
+      <button type="button" class="sb warn sb-fmt-warn" data-toggle="#fmt-pop" aria-controls="fmt-pop" title="Files: formatter for TypeScript">{ } Prettier ⚠ pick one</button>
+      <button type="button" class="sb plug sb-fmt-p" hidden data-toggle="#fmt-pop">{ } Prettier</button>
+      <button type="button" class="sb plug sb-fmt-b" hidden data-toggle="#fmt-pop">{ } Biome</button>
+    </span>
+    <div class="sbpop" id="fmt-pop" role="dialog" aria-label="Formatter for TypeScript" hidden>
+      <h4>Formatter for TypeScript in Dev <span class="slotlbl" hidden>files.editor.formatter · one</span></h4>
+      <button type="button" class="opt" aria-current="true" data-hide="#fmt-card, #chain-conflict, #st-need, .sb-fmt-warn, #fmt-pop" data-show="#fmt-done, .sb-fmt-p"><span class="fi">P</span><span class="nmain"><b>Prettier 3.3</b><span class="nmeta">current · also on save, after ESLint</span></span></button>
+      <button type="button" class="opt" data-hide="#fmt-card, #chain-conflict, #st-need, .sb-fmt-warn, #fmt-pop, #lk-prettier, #lk-biome-off" data-show="#fmt-done-b, .sb-fmt-b, #lk-biome, #lk-prettier-off"><span class="fi">B</span><span class="nmain"><b>Biome 2.1</b><span class="nmeta">added 2 min ago</span></span></button>
+      <button type="button" class="opt" data-hide="#fmt-pop"><span class="fi">∅</span><span class="nmain"><b>None</b><span class="nmeta">don't format TypeScript</span></span></button>
+      <p class="xs muted" style="padding:0.3rem 0.4rem">The same choice as <button type="button" class="tool-link" data-show="#convo" data-hide="#fmt-pop">the card in the conversation</button> <span class="prop-tag">proposed</span></p>
+    </div>
+  </footer>
+</div>

@@ -1,0 +1,93 @@
+//! A turn's state while the loop runs it ([`super::drive`]), and what a nested run, a handoff
+//! and an outside agent's session take from it.
+
+use super::signal::RunSignals;
+use crate::choice::Choice;
+use crate::conversation::{Conversation, Turn};
+use crate::message::Message;
+use crate::provider::Provider;
+use std::sync::Arc;
+
+/// A turn's state while the loop runs it.
+pub(in crate::engine) struct Run {
+    pub turn: Turn,
+    /// The conversation as saved, with any PAME change made while the loop runs.
+    pub conv: Conversation,
+    pub history: Vec<Message>,
+    /// The PAME this drive runs on, taken when it started: a change applies from the next.
+    pub choice: Choice,
+    /// The provider of [`Run::choice`], resolved once when the drive starts: a Detect that
+    /// replaces the engine's set never changes a turn already running. `None`: not offered.
+    pub provider: Option<Arc<dyn Provider>>,
+    /// The agent of [`Run::choice`], read when the drive starts: its instructions and tools.
+    pub agent: super::agents::RunAgent,
+    /// Stop, interrupt and PAME changes, shared with the engine (set by [`super::drive`]).
+    pub(in crate::engine) signals: Arc<RunSignals>,
+}
+
+impl Run {
+    /// Puts the latest PAME change into `conv` before it is saved, so the loop never writes
+    /// back the old one. A nested run's `conv` carries it too: the caller takes its `conv` back.
+    pub fn sync_choice(&mut self) {
+        if let Some(next) = self.signals.latest_choice() {
+            self.conv.set_choice(next);
+        }
+    }
+
+    /// Whether the loop was told to let go because the server is stopping.
+    pub fn interrupted_by_shutdown(&self) -> bool {
+        self.signals.interrupt.is_raised()
+    }
+
+    /// A nested run inside this one's call: its own turn, history, PAME and agent, the same
+    /// conversation (a copy, taken back when it ends) and the same signals (Stop stops both).
+    pub(in crate::engine) fn nested(
+        &self,
+        turn: Turn,
+        history: Vec<Message>,
+        choice: Choice,
+        provider: Option<Arc<dyn Provider>>,
+        agent: super::agents::RunAgent,
+    ) -> Run {
+        Run {
+            turn,
+            conv: self.conv.clone(),
+            history,
+            choice,
+            provider,
+            agent,
+            signals: self.signals.clone(),
+        }
+    }
+
+    /// A handoff over a PAME change the person made during the turn: `apply` puts it on that
+    /// change, so the loop's next save does not bring the old agent back. None made: nothing.
+    pub(in crate::engine) fn hand_over_latest<E>(
+        &self,
+        apply: impl FnOnce(&Choice) -> Result<Choice, E>,
+    ) {
+        if self.signals.latest_choice().is_some() {
+            let _ = self
+                .signals
+                .change_choice(|latest| apply(latest.unwrap_or(&self.choice)));
+        }
+    }
+
+    /// The run's session at an outside agent: a nested run's own, else the conversation's.
+    pub(in crate::engine) fn session(&self) -> Option<&crate::outside::OutsideSession> {
+        match &self.turn.parent {
+            Some(p) => p.outside_session.as_deref(),
+            None => self.conv.outside_session.as_deref(),
+        }
+    }
+
+    /// [`Run::session`], to change; saved with the turn and the conversation.
+    pub(in crate::engine) fn session_mut(
+        &mut self,
+    ) -> &mut Option<Box<crate::outside::OutsideSession>> {
+        match &mut self.turn.parent {
+            Some(p) => &mut p.outside_session,
+            None => &mut self.conv.outside_session,
+        }
+    }
+}

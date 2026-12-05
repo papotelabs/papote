@@ -1,0 +1,2973 @@
+{
+  "docs": [
+    {
+      "id": "24162050-8d90-4788-80d0-f7c8e24925a8",
+      "name": "Design principles",
+      "description": "The aim of Papote and the UI practices to keep when drawing or building its screens.",
+      "dir": "",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "README.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/mockup.json"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/styles.css"
+        }
+      ],
+      "page": "wiki/design-principles.md"
+    },
+    {
+      "id": "9031ddbe-22cd-444e-b196-f24043b81163",
+      "name": "Overview",
+      "description": "What Papote is in one page: the vocabulary, the three example workspaces, and what the backbone provides versus what plugins and customisations bring.",
+      "dir": "",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "README.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/overview.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/home.html"
+        }
+      ],
+      "page": "wiki/overview.md"
+    },
+    {
+      "id": "16a2c577-7fb5-476b-af32-952646c3e9a4",
+      "name": "Plugin anatomy",
+      "description": "What a plugin looks like to the person: the slots it fills, its settings page, the Marketplace and a plugin's store page.",
+      "dir": "Plugin system",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/plugin-slots.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/plugin-catalogue.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/plugin-settings.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/plugin-links.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/glue-inside.html"
+        }
+      ],
+      "page": "wiki/plugin-system/plugin-anatomy.md"
+    },
+    {
+      "id": "df1afa46-1f7e-4761-9404-6da48a2f901f",
+      "name": "App shell and workspace",
+      "description": "The window Papote draws around every workspace: header, Back and Forward, tabs, panes, the Activity pane, responsive layout and notifications. Also Home, the workspace menu and New workspace, and the conversations panel outside a workspace.",
+      "dir": "Interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/ui-map.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/home.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/app-shell-workspace.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/app-shell-panes.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/diet-plan/workspace-start.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/app-shell-tabs.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/app-shell-tab-menu.html"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/HeaderTabs.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/AllTabs.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/tabOrder.ts"
+        }
+      ],
+      "page": "wiki/interface/app-shell-and-workspace.md"
+    },
+    {
+      "id": "2640c5c6-a8b1-4386-8ebb-26c8e38c0889",
+      "name": "Conversations and agents",
+      "description": "How conversations are listed, their states, deletion with undo and rename; how an image is pasted into the composer, stored, shown and sent to each provider; and how agents call each other and propose changes.",
+      "dir": "Interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/Composer.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/MessageView.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/drafts.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/message.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/outside.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-provider-anthropic/src/presentation.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-provider-claude-code/src/segment.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/schema.rs"
+        },
+        {
+          "kind": "url",
+          "url": "https://platform.claude.com/docs/en/build-with-claude/vision",
+          "title": "Anthropic: Vision (image types and limits)"
+        }
+      ],
+      "page": "wiki/interface/conversations-and-agents.md"
+    },
+    {
+      "id": "cf22d71d-f03b-4d36-8204-7ce0a2da368e",
+      "name": "Providers",
+      "description": "The model providers Papote runs on (Anthropic, Claude Code, the demo), how the default is chosen, and the Settings › Providers & models page with Detect and tiers. Also the per-turn cap, the rate-limit and context-full cards.",
+      "dir": "Backend",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/providers.html"
+        },
+        {
+          "kind": "file",
+          "path": "README.md"
+        }
+      ],
+      "page": "wiki/backend/providers.md"
+    },
+    {
+      "id": "a5d18ced-6eb8-4e30-a382-18acc67488de",
+      "name": "Customisation",
+      "description": "How a workspace is changed while it is used: asked for in a conversation, made of plugins. The core has no customisation feature of its own yet.",
+      "dir": "Interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/diet-plan/customise-step.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/diet-plan/customise-preview.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/diet-plan/customise-history.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/glue-inside.html"
+        }
+      ],
+      "page": "wiki/interface/customisation.md"
+    },
+    {
+      "id": "53598fe8-2dda-4ed0-867b-3f881252a983",
+      "name": "Backend design",
+      "description": "What the Rust backend does for the UI: its stores, the WebSocket and JSON-RPC contract (topics, methods, notifications, errors), local API security, how the sidecar starts, the dev loop, the crates and their dependencies, and how a turn, a plugin call and an agent run flow.",
+      "dir": "Backend",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "README.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/mockup.json"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/overview.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-anatomy.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/app-shell-and-workspace.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/conversations-and-agents.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/providers.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/customisation.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/plugin_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/plugin_rpc.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/error_data.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/not_found.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/refusal.rs"
+        }
+      ],
+      "page": "wiki/backend/backend-design.md"
+    },
+    {
+      "id": "ade47528-c265-44a6-9f9c-3a79a6065ae8",
+      "name": "Agent–user interaction",
+      "description": "How an agent reaches and works with the person: the principles, a table for choosing the channel, handing work to another agent, and what needs the person's approval.",
+      "dir": "Interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "README.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/conversation-cards.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/plugin-links.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/diet-plan/customise-preview.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/home.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/conversations-and-agents.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/app-shell-and-workspace.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/customisation.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/design-principles.md"
+        }
+      ],
+      "page": "wiki/interface/agent-user-interaction.md"
+    },
+    {
+      "id": "bc73a4de-dc33-4602-9413-ec63c53297ed",
+      "name": "URL format",
+      "description": "Addresses (URL routes) of Papote's UI: workspace slugs and ids, the conversation as the query `c`, plugin tabs and their part of the address, settings, how links resolve, status item links and navigation history.",
+      "dir": "Interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "README.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/ui-map.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/home.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/app-shell-workspace.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/app-shell-panes.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/diet-plan/workspace-start.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/conversations-list.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/conversation-cards.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/plugin-catalogue.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/plugin-settings.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/plugin-slots.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/plugin-links.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/providers.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/diet-plan/customise-step.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/diet-plan/customise-preview.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/diet-plan/customise-history.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/glue-inside.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/overview.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/app-shell-and-workspace.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-anatomy.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/conversations-and-agents.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/providers.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/customisation.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/backend-design.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/design-principles.md"
+        }
+      ],
+      "page": "wiki/interface/url-format.md"
+    },
+    {
+      "id": "dbdb2543-f4c4-4c87-8754-fb9c60509e79",
+      "name": "Updates and distribution",
+      "description": "How Papote is distributed and updated: a TUF repository of static files published with papote-publish, Papote's own updates through Tauri's updater, plugin sources, installs and updates, and the hosted server's image, stop and database snapshot. Says which parts sit behind the Experimental flags (remote Marketplace, updates), off by default.",
+      "dir": "Backend",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/experimental.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/experimental.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/experimental_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/source_gate.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/experimental_flag.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/experimental.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/Experimental.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-artifacts/src/record.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-artifacts/src/ops_plugin.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-artifacts/src/client/index.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/remote_read.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/remote.rs"
+        }
+      ],
+      "page": "wiki/backend/updates-and-distribution.md"
+    },
+    {
+      "id": "3e00bbed-2ec2-4286-bf9e-0e233cbf9401",
+      "name": "Frontend performance principles",
+      "description": "Rules that keep the web frontend fast while a conversation streams and plugins fill the app shell, and what they need from the rest of Papote.",
+      "dir": "Interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "README.md"
+        },
+        {
+          "kind": "text",
+          "text": "Request: UI front perf principles, like streaming and displaying components as we go, a unified component lib shared by all, a store that can selectively refresh parts of the ui ..."
+        }
+      ],
+      "page": "wiki/interface/frontend-performance-principles.md"
+    },
+    {
+      "id": "06d3cebd-e458-4f38-926f-700f88c70fbf",
+      "name": "Open questions",
+      "description": "Questions about Papote that nobody has settled yet, grouped by topic and each linking the page it concerns. Planned work is on the Roadmap, not here.",
+      "dir": "Project",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/overview.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/app-shell-and-workspace.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/conversations-and-agents.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/providers.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/customisation.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/backend-design.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/agent-user-interaction.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/url-format.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/updates-and-distribution.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/frontend-performance-principles.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-anatomy.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/design-principles.md"
+        }
+      ],
+      "page": "wiki/project/open-questions.md"
+    },
+    {
+      "id": "b1858409-3aba-4086-aeb7-26ef937937e4",
+      "name": "Secrets",
+      "description": "How Papote keeps provider keys, connector credentials and plugin secrets: one encrypted file with its key in the OS vault or under a master password, plugins declaring the secrets they use, the runner resolving references, and the shell's Settings › Secrets, unlock prompt and secret card.",
+      "dir": "Security",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/providers.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/backend-design.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/agent-user-interaction.md"
+        }
+      ],
+      "page": "wiki/security/secrets.md"
+    },
+    {
+      "id": "42d584f9-056b-404c-b6ad-20fe479087fe",
+      "name": "Deployment",
+      "description": "Where Papote runs: the stack, the standalone desktop app, the server image and how it is hardened, one server per data folder, and how Papote is developed.",
+      "dir": "Backend",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Person, 2026-11-09: I want to have back / front separation, a desktop that groups the 2 in one standalone version, and the possibility to host on a distant host the backend and connect to it via the same desktop app, a web browser, or a phone app. The aim is to have the distant host in an isolated docker so every user have its own isolated 'work box'."
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/backend-design.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/updates-and-distribution.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/url-format.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/secrets.md"
+        }
+      ],
+      "page": "wiki/backend/deployment.md"
+    },
+    {
+      "id": "3a102a06-86a5-48ae-8a49-0e54cfb063a7",
+      "name": "Plugin runtime",
+      "description": "How a plugin's code runs: the host and runner processes, the JSON-RPC protocol, timeouts, the idle stop, dev copies, timers, Reload, plugins added per workspace, views in workers and slots shared by several plugins (`slot.call`, `slot.list`). The isolation layers and the sandbox have their own pages.",
+      "dir": "Plugin system",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/frontend-performance-principles.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/deployment.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/added.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/refusal.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/gateway.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/added.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/PluginChangeDialog.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/WorkspaceView.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/start.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/compile.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/schema.rs"
+        }
+      ],
+      "page": "wiki/plugin-system/plugin-runtime.md"
+    },
+    {
+      "id": "5efc2093-923b-4715-9712-eed7b54ce84d",
+      "name": "Agent protocol",
+      "description": "How agents run and talk to Papote, so a plugin's agent and the Assistant behave alike: Papote's own loop with Claude Code as an outside agent, tools in MCP, the core's tools, call_agent, restarts, manual compaction, agents as Markdown files with their model order and Settings › Agents, and instructions built in layers.",
+      "dir": "Backend",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/backend-design.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/agent-user-interaction.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/conversations-and-agents.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/providers.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        }
+      ],
+      "page": "wiki/backend/agent-protocol.md"
+    },
+    {
+      "id": "90efd5d9-1008-4cbb-b8ce-7ce584351b52",
+      "name": "MVP scope",
+      "description": "What the first release of Papote is (a local Windows desktop app for the Dev use case, with its 13 bundled plugins), what is left before it, and an index of the design pages.",
+      "dir": "Project",
+      "sources": [],
+      "page": "wiki/project/mvp-scope.md"
+    },
+    {
+      "id": "85eb3d54-b45c-49b5-8de8-7562eb3678bc",
+      "name": "Plugin manifest",
+      "description": "The syntax of plugin.json as the manifest reader accepts it: identity and compatibility, backend, the slots a plugin fills and offers, permissions, settings and stored values, the mark and the store page keys.",
+      "dir": "Plugin system",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/plugin-slots.html"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/mark.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/manifest.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/brand/Avatar.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/brand/pluginLook.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/brand/PluginMark.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/PluginLogo.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/rust/plugin.json"
+        }
+      ],
+      "page": "wiki/plugin-system/plugin-manifest.md"
+    },
+    {
+      "id": "1179774a-4357-417f-9cc2-16ee0511b125",
+      "name": "Core tools and cards",
+      "description": "Reference for the tools the core serves to every agent over MCP (parameters, results, errors), the command tool `papote.run_trimmed` with its grant, approval mode and limits, the card record and each card kind with its data, buttons and outcome.",
+      "dir": "Backend",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/agent-protocol.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/agent-user-interaction.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/providers.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/secrets.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-scope.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/propose.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/propose.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/AddPluginCard.tsx"
+        }
+      ],
+      "page": "wiki/backend/core-tools-and-cards.md"
+    },
+    {
+      "id": "89dec4a4-1330-43cb-8b7a-21137e272678",
+      "name": "Token savings",
+      "description": "How the core spends fewer tokens for every provider: compaction of command output with the bundled rtk, the trimmed-run tools (run_trimmed, trim_log, read_output), saved full output, size caps and the safety rules for them. Also the other measures that keep context small.",
+      "dir": "Backend",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/agent-protocol.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/backend-design.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/core-tools-and-cards.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-scope.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/open-questions.md"
+        }
+      ],
+      "page": "wiki/backend/token-savings.md"
+    },
+    {
+      "id": "1796a0ae-99cb-41e6-88a6-3ee390de9e6e",
+      "name": "Remote rendering",
+      "description": "The contract between a view's Web Worker and the app shell: message kinds, mutations, text fields, virtual lists, the component set and its rules, hosting a lent view, `ui-markdown`, styling, limits and the watchdog.",
+      "dir": "Plugin system",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/frontend-performance-principles.md"
+        },
+        {
+          "kind": "url",
+          "url": "https://github.com/Shopify/remote-dom",
+          "title": "Shopify Remote DOM"
+        },
+        {
+          "kind": "url",
+          "url": "https://github.com/Shopify/remote-dom/blob/main/packages/core/source/constants.ts",
+          "title": "Remote DOM: constants.ts"
+        },
+        {
+          "kind": "url",
+          "url": "https://github.com/Shopify/remote-dom/blob/main/packages/core/source/types.ts",
+          "title": "Remote DOM: types.ts"
+        }
+      ],
+      "page": "wiki/plugin-system/remote-rendering.md"
+    },
+    {
+      "id": "c3253504-d087-46e8-9e2d-ebb9ead54777",
+      "name": "Core slot handlers",
+      "description": "The calls the core makes on the handlers of its slots: `shell.link` (batched resolving, checks, cache, `file:` links), `shell.search` (palette results), commands and menu items with their `route` answers, `slot.call`, and `conversation.workingFolder` (`create`, `resolve`, the failure card, the `_meta` path). For plugin authors who own a link scheme, supply palette results or give conversations their own folder.",
+      "dir": "Plugin system",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/url-format.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/conversations-and-agents.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/core-tools-and-cards.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        }
+      ],
+      "page": "wiki/plugin-system/core-slot-handlers.md"
+    },
+    {
+      "id": "ed3a1312-63f2-496e-9abd-315173b433a3",
+      "name": "Threat model",
+      "description": "What Papote protects, who may be hostile, and the mitigation for each threat, with the page that specifies it. Also the accepted risks and the rules the code enforces around plugin grants, the compiled-code cache and updates.",
+      "dir": "Security",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/backend-design.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/secrets.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/core-tools-and-cards.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/deployment.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/token-savings.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-scope.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/plugin-sandbox.md"
+        }
+      ],
+      "page": "wiki/security/threat-model.md"
+    },
+    {
+      "id": "899906ea-147c-4aca-ba2f-6afdd874669b",
+      "name": "Plugin SDK",
+      "description": "`@papote/plugin`, the TypeScript library for a plugin's views and the shared contract, and `papote-plugin-sdk`, the Rust crate every backend component is built on. Covers the view API, the log widget helpers, the shared build tools and the demo plugin as a worked example.",
+      "dir": "Plugin system",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/package.json"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/README.md"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/index.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/protocol.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/components.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/demo/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/demo/backend/src/lib.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/demo/package.json"
+        }
+      ],
+      "page": "wiki/plugin-system/plugin-sdk.md"
+    },
+    {
+      "id": "98ce9992-80c5-4b8c-9f1a-58e08cd01e2b",
+      "name": "Backend class diagram",
+      "description": "Class and dependency diagrams of the Rust crates in crates/: the ports of papote-core, the adapters that implement them, and the main types of each crate. One line and one diagram per crate, with a table of what implements each port.",
+      "dir": "Backend",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "Cargo.toml"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/store.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/provider.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/gateway.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/host.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/client.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-process/src/lib.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-provider-anthropic/src/lib.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/lib.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/lib.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/hub.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/supervisor.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-guards/tests/guards.rs"
+        }
+      ],
+      "page": "wiki/backend/backend-class-diagram.md"
+    },
+    {
+      "id": "c16ef2e7-b335-4fd6-b880-bc26b9889848",
+      "name": "Glossary",
+      "description": "The words this wiki uses, as they mean in Papote, each with a short definition and a link to the page that describes it. Includes a list of acronyms and abbreviations.",
+      "dir": "",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/overview.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-scope.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/backend-design.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/agent-protocol.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/core-tools-and-cards.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/updates-and-distribution.md"
+        }
+      ],
+      "page": "wiki/glossary.md"
+    },
+    {
+      "id": "2e1e55f9-7b59-4db0-bdf0-bd664c25149c",
+      "name": "Plugin sandbox",
+      "description": "How a plugin's backend is isolated: a WebAssembly component in a per-plugin runner that gives it only the granted files, hosts, programs and secrets. Covers file roots and pre-opens, host interfaces, limits, programs and their proxy, the grant that pins the backend, and power plugins.",
+      "dir": "Security",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/client.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-process/src/spec.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/sandbox.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/src/main.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/sandbox.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/added.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/unusable.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/permissions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/src/preopen.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/start.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/compile.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/workspace_folder.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/schema.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/unusable.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/WorkspaceFolder.tsx"
+        }
+      ],
+      "page": "wiki/security/plugin-sandbox.md"
+    },
+    {
+      "id": "6ca9d4c7-ceb3-48a0-b85d-dcc78d4854f5",
+      "name": "Plugin isolation",
+      "description": "Every layer that keeps a plugin inside what the person granted, on one page: the backend runner, native backends, views, programs, network, secrets, host capabilities, plugin-to-plugin, the grant and what the person is shown, and the accepted risks. Each row links to its detail.",
+      "dir": "Security",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/plugin-sandbox.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/threat-model.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/secrets.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/core-tools-and-cards.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/open-questions.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-scope.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/sandbox.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/added.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/unusable.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/src/preopen.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/src/state.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/start.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/plugins.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/tauri.conf.json"
+        }
+      ],
+      "page": "wiki/security/plugin-isolation.md"
+    },
+    {
+      "id": "d7c22854-8c16-48bf-931f-a59b32d093c2",
+      "name": "Plugin writer agent",
+      "description": "What exists around a plugin-writing agent: the agent files plugins lend, `papote.call_agent`, the add card, and what a plugin author must know (manifest rules, permissions, component limits, views and cards). Papote ships no such agent yet.",
+      "dir": "Plugin system",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/agent-protocol.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-sdk.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/plugin-sandbox.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/plugin-isolation.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/core-tools-and-cards.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agent_default.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/choose.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/catalog.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/assets.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/main.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/options.rs"
+        }
+      ],
+      "page": "wiki/plugin-system/plugin-writer-agent.md"
+    },
+    {
+      "id": "65975ab7-dba3-4853-9b9a-41a7d7c651c8",
+      "name": "Files plugin",
+      "description": "The Files tab of the Dev starter: the Explorer, editor tabs, quick open and search, changes on disk, huge files, and the five agent tools (`files.read`, `files.search`, `files.edit`, `files.write`, `files.delete`) with their version rule. Also the slots Files offers to other plugins, its settings and permissions.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/files/overview.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/files/files-tab.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/files/search.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/files/editor-extensions.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/files/open-with.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/files/agent-files.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/files/settings.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/files/edge-states.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/token-savings.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/slot-gaps.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/agent-protocol.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/url-format.md"
+        }
+      ],
+      "page": "wiki/plugins/files-plugin.md"
+    },
+    {
+      "id": "16cdb264-79dc-434d-aedc-3735653f7431",
+      "name": "Code editor widget",
+      "description": "The `ui-code-editor` widget: a CodeMirror 6 editor drawn by the shell, with its props, events, commands, document store, save and rebase rules, window mode for huge files, find bar and extension points. For authors of the Files plugin and of plugins that fill the editor's slots.",
+      "dir": "Widgets",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/files-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/components.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/protocol.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/mcp.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/src/main.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/package.json"
+        }
+      ],
+      "page": "wiki/widgets/code-editor-widget.md"
+    },
+    {
+      "id": "15547c9e-9653-41b5-bf9e-2e778e47692e",
+      "name": "UI component guidelines",
+      "description": "Rules for every component of the SolidJS shell and every plugin view: text and i18n, slots, container-based width, the shared component library, Tailwind styling and right-click menus. Ends with a checklist to run before a component is done.",
+      "dir": "Interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/slots.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/runtime.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/RemoteView.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/styles/base.css"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/core-slot-handlers.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/slot-gaps.md"
+        }
+      ],
+      "page": "wiki/interface/ui-component-guidelines.md"
+    },
+    {
+      "id": "f1b3886a-4416-4a3d-90db-b819c3b09737",
+      "name": "Boot screen",
+      "description": "What the person sees while Papote starts: the start-up steps the server reports, the slow and failed states, the failure kinds and their reasons, Retry and the log file, and how `pnpm dev` differs.",
+      "dir": "Interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/boot.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/boot_out.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/main.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/boot_read.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/boot_status.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/boot_commands.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/sidecar.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/policy.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/log_file.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/main.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/scripts/papote-dev.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/scripts/dev-boot.mjs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/index.html"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/boot/BootPanel.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/boot.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/bootController.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/boot.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/styles/boot.css"
+        }
+      ],
+      "page": "wiki/interface/boot-screen.md"
+    },
+    {
+      "id": "b4f2b271-a18e-443b-a6c7-814306aaa5ff",
+      "name": "File selector",
+      "description": "The shared file and folder picker: a path field with Browse…, a server-side dialog, the `ui-path-field` and `ui-file-dialog` components, the read-only `fs.list` and `fs.stat` methods, how a plugin's picker is limited to its granted folders, and its use on plugin settings (`glob` and `path` formats).",
+      "dir": "Plugin system",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/components.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/WorkspaceFolder.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/workspace_folder.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/sandbox.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/sandbox_roots.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/root_paths.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/remoteCtx.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/plugins.ts"
+        }
+      ],
+      "page": "wiki/plugin-system/file-selector.md"
+    },
+    {
+      "id": "176a925b-2a9b-4243-838d-4117f3707f91",
+      "name": "Claude Code provider",
+      "description": "Claude Code (the `claude` command) as a Papote provider on the person's Claude subscription: one `claude -p` process per segment, Papote's tools over a loopback MCP endpoint, the stream-json mapping, session, cost, errors, limits and what it cannot honour.",
+      "dir": "Backend",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/options.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/main.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/config.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/main.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/demo.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/provider.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/providers.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/drive.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/recover.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-process/src/spec.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-process/src/child.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentChip.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/StatusBar.tsx"
+        },
+        {
+          "kind": "url",
+          "url": "https://code.claude.com/docs/en/headless",
+          "title": "Run Claude Code programmatically (headless)"
+        },
+        {
+          "kind": "url",
+          "url": "https://code.claude.com/docs/en/env-vars",
+          "title": "Claude Code environment variables"
+        },
+        {
+          "kind": "text",
+          "text": "Decision of the person, 2026-11-18: bring Claude Code as a provider into the MVP, so Papote chats on their Claude subscription. Order: spec first, the person reviews it, then rust-engineer builds it."
+        }
+      ],
+      "page": "wiki/backend/claude-code-provider.md"
+    },
+    {
+      "id": "e22b6fbd-4d0f-4fee-bd1a-1e3365b9582b",
+      "name": "Screenshot plugin",
+      "description": "The plugin that selects an area of the window or the screen, lets the person draw on it and copies a PNG to the clipboard. It has no backend: a shell-side `ui-capture` widget, Tauri capture and global-key commands, and `permissions.host` do the work.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Decision of 2026-11-19: Screenshot is a Papote plugin (behaviour, plugin.json and a React UI)."
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/capabilities/default.json"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/Cargo.toml"
+        }
+      ],
+      "page": "wiki/plugins/screenshot-plugin.md"
+    },
+    {
+      "id": "be39d952-3cd8-4664-a9d2-36f47ffee87b",
+      "name": "Dashboard plugin",
+      "description": "The Dashboard plugin gives a workspace pages of panels on a grid: notes, todo lists and small views that other plugins lend through the `dashboard.panel` slot. It covers the slot contract, the storage file, layout, panel states and the 13 tools of the Assistant.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-anatomy.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/screenshot-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/files-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/slot-gaps.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/url-format.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/app-shell-and-workspace.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/agent-protocol.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/deployment.md"
+        },
+        {
+          "kind": "text",
+          "text": "Design notes for the dashboard: panels in a grid (placing, resizing, saved dashboards), panels offered by plugins, and tabs and overview panels as filters over lists."
+        }
+      ],
+      "page": "wiki/plugins/dashboard-plugin.md"
+    },
+    {
+      "id": "75146bfa-f2ab-4180-bb48-985e7fcd99e8",
+      "name": "Learning from conversations",
+      "description": "How a person asks the teacher agent to learn from past conversations: the entry points, the teacher's tools, the lessons card, what it may edit (`.papote/instructions.md` and the workspace's agent files), how lessons reach each provider, and the safety rules.",
+      "dir": "Interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/agent-protocol.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/claude-code-provider.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-scope.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/conversations-and-agents.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-writer-agent.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/home.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/drive.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/outside.rs"
+        },
+        {
+          "kind": "text",
+          "text": "Papote's own design: a teacher agent (`papote.teacher`) reads past conversations and proposes edits to the instructions, with a \"Learn from it\" action."
+        }
+      ],
+      "page": "wiki/interface/learning-from-conversations.md"
+    },
+    {
+      "id": "1a19b911-3664-461c-a9c5-4b6af091e9c8",
+      "name": "Claude plugin",
+      "description": "The Claude plugin shows whether Claude Code is installed and signed in, how much of the plan's quota is used, and whether Claude's services are up, on a tab and as a Dashboard panel. It reads the quota and the CLI line from the core's `claude.status` request and the service state from status.claude.com.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/outside.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/requests.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-provider-claude-code/src/detect.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/provider_list/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/provider_admin.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/large.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/dashboard/plugin.json"
+        }
+      ],
+      "page": "wiki/plugins/claude-plugin.md"
+    },
+    {
+      "id": "af9e6584-0353-4845-8610-34db7bd70c03",
+      "name": "Architecture by example: Dashboard and Claude plugins",
+      "description": "Follows one feature end to end, the Dashboard page with the Claude plugin's Status panel on it, through the shell, server, plugin host and wasm runners. Four sequence diagrams show start-up, the lent panel, the Claude reads and the Assistant's tools.",
+      "dir": "Plugin system",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "plugins/dashboard/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/dashboard/backend/src/plugin.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/dashboard/backend/src/lib.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/dashboard/views/dashboard.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/dashboard/views/frame.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/claude/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/claude/backend/src/plugin.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/claude/backend/src/lib.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/requests.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/slot_lists.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/start.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/plugin_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/claude_status.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/hub.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/runtime.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/plugins.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/RemoteHostedSlot.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/PluginTabPage.tsx"
+        }
+      ],
+      "page": "wiki/plugin-system/architecture-by-example-dashboard-and-claude-plugins.md"
+    },
+    {
+      "id": "8a51a5f8-9049-495a-9a06-88c2d2a52b6b",
+      "name": "Wiki plugin",
+      "description": "The Wiki plugin keeps a workspace's documentation as Markdown pages filed in folders, linked by name and written from listed sources. It lends a Wiki tab, a Pages pane, `wiki:` links, Ctrl K search, four agent tools and the `wiki.writer` agent.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Behaviour: plugin.json, prompt.md, agents/wiki-writer.md, README.md, src/{tools,store,doc,search,lock,handler}.rs, fixtures/tools.json, ui/src/*. Papote side: plugin-manifest.md, plugin-sdk.md, plugin-anatomy.md, core-slot-handlers.md, files-plugin.md, dashboard-plugin.md, remote-rendering.md (ui-markdown)."
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-sdk.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/core-slot-handlers.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/files-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/dashboard-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-scope.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/plugin-links.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/plugin-settings.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/slots-shell.html"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/components.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/wiki/backend/src/store.rs"
+        }
+      ],
+      "page": "wiki/plugins/wiki-plugin.md"
+    },
+    {
+      "id": "8811d9d5-7867-4001-8694-bac51035d8ad",
+      "name": "Git plugin",
+      "description": "The Git plugin: the agent's read-only git tools, the Git tab with its Changes pane and diff view, the branch switcher in the top bar, and blame marks in Files' editor. It runs git as a program from a wasm component; this page gives its contributions, tool results, settings, permissions and limits.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/files-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/core-slot-handlers.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/plugin-sandbox.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/conversations-and-agents.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-scope.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/open-questions.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/secrets.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/dev/dev-changes.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/dev/dev-conflicts.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/dev/dev-terminal-blame.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/dev/dev-start.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/dev/dev-editor.html"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/README.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/GUIDE.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/shared/types.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/lib.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/handlers.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/gutter.rs"
+        },
+        {
+          "kind": "text",
+          "text": "Model: the Git plugin's README, plugin.json, source (src/*.rs) and git-engineer agent."
+        }
+      ],
+      "page": "wiki/plugins/git-plugin.md"
+    },
+    {
+      "id": "1b8c9a54-b4bf-4b9c-a813-6d557a731d41",
+      "name": "Log widget",
+      "description": "`ui-log`, the shell's log widget: a read-only, scrolling view of growing lines with ANSI colours, following, find, filter, links, wrap and a cap. Describes its props, the `append` and `feed` ways in, commands, events and limits.",
+      "dir": "Widgets",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/widgets/code-editor-widget.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/ui-component-guidelines.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/plugin-sandbox.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-scope.md"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/components.ts"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/dev/dev-runner.html"
+        }
+      ],
+      "page": "wiki/widgets/log-widget.md"
+    },
+    {
+      "id": "e47fecb9-8124-46cf-9a4f-5418dd1bf87e",
+      "name": "Diff widget",
+      "description": "`ui-diff`: two sides compared on `@codemirror/merge`, side by side or inline, read-only or resolving into a live buffer; its props, the bar, resolve mode, events and commands.",
+      "dir": "Widgets",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/diff.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/editor/DiffView.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/editor/diffEditors.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/editor/diffSides.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/editor/diffLook.ts"
+        }
+      ],
+      "page": "wiki/widgets/diff-widget.md"
+    },
+    {
+      "id": "3b336354-b014-4c30-9d9a-fc44a48b5be7",
+      "name": "Grid widget",
+      "description": "`ui-grid`: a column grid the shell draws, and with `editable` the shell's own move and resize gestures by pointer, touch and keyboard, sending the view one event at the drop.",
+      "dir": "Widgets",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/display.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/components.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/RemoteGrid.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/gridGeometry.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/gridEdit.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/gridFocus.ts"
+        }
+      ],
+      "page": "wiki/widgets/grid-widget.md"
+    },
+    {
+      "id": "4d554fe9-1244-469c-8f9a-d32f61b59e92",
+      "name": "Widgets",
+      "description": "What a widget is (a component the app shell draws for a plugin's view), the rich widgets and the plain component groups, with the page for each.",
+      "dir": "Widgets",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/components.ts"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-scope.md"
+        }
+      ],
+      "page": "wiki/widgets/widgets.md"
+    },
+    {
+      "id": "2375e556-9415-4912-8cb6-0c8bcd5a9e91",
+      "name": "TODO summary",
+      "description": "The project's single to-do list for the first release: only what is still to do (most urgent first, then the open items with file and line). Nothing done, nothing decided not to fix, nothing on the Roadmap.",
+      "dir": "Project",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "plugins"
+        }
+      ],
+      "page": "wiki/project/todo-summary.md"
+    },
+    {
+      "id": "35ad3bfd-c02d-4a87-9a3c-fadf832e5da2",
+      "name": "Browser plugin",
+      "description": "The Browser plugin: a Browser tab for the person and a headless page of their own for each agent, with twelve tools, origin rules, a streamed view of the page and `browser:` links. It describes the engine, the `browser.*` request family, the screencast protocol and the threat model.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/screenshot-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/plugin-sandbox.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/threat-model.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/deployment.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/tauri.conf.json"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/main.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/message.rs"
+        },
+        {
+          "kind": "file",
+          "path": "Cargo.toml"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/browser-tab.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/browser-agent-page.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/browser-link.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/browser-widget.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/generic/browser-blocked.html"
+        },
+        {
+          "kind": "text",
+          "text": "The person's request (2026-11-27): a web browser plugin with MCP so agents can navigate, and a headless version so an agent can interact with it without disturbing the user. Agents use it to test what was just created (an HTML page, a Papote plugin). The user can use it directly, and agents can link to a web page in it. It can lend a widget to other plugins (for example a SonarQube UI). Mockups by mockup-designer in .papote/design/papote/, pages named browser-*.html (browser-tab and others)."
+        },
+        {
+          "kind": "text",
+          "text": "Behaviour: headless Chrome/Edge/Chromium, tools open, screenshot, logs, read, click, type, wait_for, audit, wheel, resize, press; localhost only unless allowedHosts; idle close after 10 minutes; one page per conversation."
+        },
+        {
+          "kind": "file",
+          "path": "plugins/browser/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/browser/backend/src/tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/browser/backend/src/plugin.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/browser/e2e/tests/tools.rs"
+        }
+      ],
+      "page": "wiki/plugins/browser-plugin.md"
+    },
+    {
+      "id": "b35fbeed-a899-4aad-ba1a-2b0e5972faa0",
+      "name": "Prepared conversations",
+      "description": "How a new conversation is started from a place in the app with a preset setup and a prompt filled from what was clicked: the `prepared` field of a `shell.menu` entry, placeholders and limits, the wand button, the person's per-workspace presets and Settings page, and the flow from click to a prefilled, unsent conversation.",
+      "dir": "Interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/rpc.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/choice.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/choose.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/plugin_rpc.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/keymap.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/client.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/drafts.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/shellMenu.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/RemoteList.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/editor/EditorSurface.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/categories.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/Icon.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/wiki/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/ui-component-guidelines.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        }
+      ],
+      "page": "wiki/interface/prepared-conversations.md"
+    },
+    {
+      "id": "0a8a7741-45f6-45c2-8f7a-93099e1b72b9",
+      "name": "Security plugin",
+      "description": "The Security plugin: built-in leak checks, seven opt-in scanners run as background jobs, findings kept per repository, a Security tab, the agent's tools and the investigator agent. Describes the jobs, the history read, the allowlists, settings, permissions and storage.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Person, 2026-11-29: build the Security plugin for Papote: leaked-secret findings and scanners (plugin.json, README, prompt, security-investigator agent, tools and scanner code). First step: spec, then scaffold."
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/git-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/core-tools-and-cards.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-sdk/src/server.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/security/plugin.json"
+        }
+      ],
+      "page": "wiki/plugins/security-plugin.md"
+    },
+    {
+      "id": "85d71557-819d-4de8-8d46-be94f236b286",
+      "name": "Diagrams plugin",
+      "description": "The plugin that draws fenced `mermaid` and `salt` blocks in every Markdown document, with zoom, pan and maximise. Describes the core pieces it rests on: the `shell.fence` slot, sandboxed render frames served under the `papote-frame` scheme, the frame host, and the `ui-svg` widget.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Person, 2026-11-29: create a mermaid plugin; when added it renders mermaid charts in md files, and allows to zoom in, pan, and maximise charts. Salt too, same plugin. Mermaid does not draw in the Wiki today: 'This diagram could not be drawn: Cannot assign to read only property 'valueOf' of object '#<M>''. Worry: we should not have to add things to the core for every new plugin. Choices: the plugin draws in a render frame (C); a ui-svg widget, yes; spec first, then build."
+        },
+        {
+          "kind": "file",
+          "path": "plugins/diagrams/frame/draw.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/diagrams/MarkdownDiagram.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/Markdown.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/MarkdownTree.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/diagram.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/diagrams/frame/salt.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/tauri.conf.json"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/contribute.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/wiki/views/pageView.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/views/filePane.ts"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/plugin-isolation.md"
+        }
+      ],
+      "page": "wiki/plugins/diagrams-plugin.md"
+    },
+    {
+      "id": "e982f181-30a5-4ceb-8acb-acc67d074e1e",
+      "name": "Docker plugin",
+      "description": "The Docker plugin: the Docker tab (files, containers, compose up, logs, a connections graph and scan), its settings and permissions, the backend's handlers and jobs, Debug with agent, and the docker engineer agent.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "The Docker plugin's views, settings, permissions and the docker engineer agent, as the plugin implements them."
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/security-plugin.md"
+        }
+      ],
+      "page": "wiki/plugins/docker-plugin.md"
+    },
+    {
+      "id": "456caf09-330f-4628-933c-6a13f2be77bb",
+      "name": "Graph widget",
+      "description": "`ui-graph`: boxes and arrows a view gives as data and the shell lays out in layers and draws, with zoom, pan and maximise; used by the Docker plugin's Connections view.",
+      "dir": "Widgets",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/graph.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/diagrams/graphLayout.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/RemoteGraph.tsx"
+        }
+      ],
+      "page": "wiki/widgets/graph-widget.md"
+    },
+    {
+      "id": "1a042840-bd42-4f62-9aac-db2dd3a0909e",
+      "name": "Mockups plugin",
+      "description": "The Mockups plugin: proposed screens kept as files in .papote/mockups (Papote UI components, Salt wireframes or HTML), its tab, pane and card, the mockup fences drawn by a render frame in every Markdown document, the mockup: links, the agent's tools and the designer agent, and how the HTML picture is made safe.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "plugins/mockups/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/mockups/GUIDE.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/mockups/shared/format.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/mockups/frame/draw.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/mockups/frame/picture.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/mockups/frame/css.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/mockups/frame/uiHtml.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/mockups/views/mockupsTab.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/mockups/views/live.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/mockups/backend/src/store.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/mockups/backend/src/tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/mockups/agents/designer.md"
+        },
+        {
+          "kind": "text",
+          "text": "Asked 2026-11-30: create a mockup plugin that gives agents a way to write UI propositions. A UI similar to the Files / Wiki plugin, but opening a mockup opens it as a view. Also an agent, MCP tools, and a widget so mocks can be displayed outside the plugin, such as in the wiki. Chosen: three formats the user or agent picks (Papote UI components, wireframe, HTML); the widget is a mockup fence; one file per mockup."
+        }
+      ],
+      "page": "wiki/plugins/mockups-plugin.md"
+    },
+    {
+      "id": "12f4a241-d15a-479d-92a5-4a3f177d5275",
+      "name": "Rust plugin",
+      "description": "The Rust plugin: rust-analyzer as its language server, spoken to over LSP from a wasm component; the agent's navigation tools and cargo build and test; four agents (writer, reviewer, tester, debugger); the Files editor slots it fills; and the tool homes rustup needs.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Person, 2026-11-30: start working on a rust plugin, with mcp and agents (writer, reviewer, ...) and a language server. It also provides syntaxic coloration in the file plugin and navigation tools, like going to the definition, find usage ... Choices: first step spec + scaffold + first slice; server: typed path + settings and download fallback (also make sure only one instance runs even if plugin is in multiple workspaces so it is not too memory heavy); colouring: yes, a new Files slot; agents: writer, reviewer, tester, debugger."
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/editorExtensions.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/editor/languages.ts"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/security/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/plugin.json"
+        }
+      ],
+      "page": "wiki/plugins/rust-plugin.md"
+    },
+    {
+      "id": "a92077e9-4588-4ab5-9fa5-fdf9532f9660",
+      "name": "TypeScript plugin",
+      "description": "The TypeScript plugin, built on the Rust plugin's design: typescript-language-server for TypeScript and JavaScript, the agent's navigation tools, four agents and the Files editor slots it fills. Says only where it differs from the Rust plugin.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Person, 2026-11-30: do a ts plugin with the same model as the Rust plugin. Choice: same template, \"same as rust plugin, but for ts/js\"."
+        },
+        {
+          "kind": "file",
+          "path": "plugins/typescript/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/typescript/GUIDE.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/typescript/backend/src/server.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/typescript/backend/src/tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/typescript/backend/src/lib.rs"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/rust-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/backend/src/extend.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/sandbox.rs"
+        }
+      ],
+      "page": "wiki/plugins/typescript-plugin.md"
+    },
+    {
+      "id": "32753e1e-eb91-45ee-a50b-c300be66de0e",
+      "name": "Roadmap",
+      "description": "What comes after Papote's first release, in rough order: power plugins and safe mode, the Runner, plugin updates and the catalogue, agents and providers, customisation, plugins and slots, Linux and macOS, the sandbox's second line, remote and phone, then smaller items grouped by area.",
+      "dir": "Project",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-scope.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-build-log.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/open-questions.md"
+        },
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-01: redo the slice; everything not necessary for a first release moves to a roadmap page; keep unfinished features, security, performance and housekeeping in the release. Plugins in the release: Files, Git, Wiki, Claude; Diagrams, Mockups, Screenshot, Dashboard, Browser, Security; Rust, TypeScript, Docker. Runner: top of the roadmap."
+        },
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-01 (later): move power plugins to the top of the roadmap, above the Runner."
+        }
+      ],
+      "page": "wiki/project/roadmap.md"
+    },
+    {
+      "id": "dc0b51c7-a123-4665-9645-f4a95700fb9c",
+      "name": "TODO before going public",
+      "description": "What must be done before Papote's repository (github.com/papotelabs/papote) and its first release are made public: licence, secrets and history, what the repository holds, community files, CI, signed builds, privacy and user docs.",
+      "dir": "Project",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-01: add items needed to be done before going public; put them in a 'todo before going public' page."
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/mvp-scope.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/open-questions.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/security-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": "README.md"
+        }
+      ],
+      "page": "wiki/project/todo-before-going-public.md"
+    },
+    {
+      "id": "7c3e5a52-9b1d-4f0e-8a6c-2d4b91e7f3a8",
+      "name": "TODO before beta testing",
+      "description": "What must be done before a few selected testers install Papote while the repository stays private: updater and TUF keys, signing, an unlisted static release repository, a weekly refresh, access and privacy checks, and instructions for the testers.",
+      "dir": "Project",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-03: a todo list 'before beta testing'."
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/updates-and-distribution.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/tauri.conf.json"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release-test/README.md"
+        }
+      ],
+      "page": "wiki/project/todo-before-beta-testing.md"
+    },
+    {
+      "id": "82fa28c9-a7be-472c-a417-064c427a566f",
+      "name": "Terminal plugin",
+      "description": "The Terminal plugin (design, not built): several shell sessions of different kinds in a Terminal tab, the shells found on the machine, the PTY as a core host capability, MCP tools that let agents open, type into and read sessions, the person's control over them, Dashboard and Files integration, the `terminal.operator` agent, the build order and the open questions.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-04: \"create a terminal plugin, it allows the user to chose between all terms installed on the user machine, allow several tabs of different kinds running at one time. it offers widgets, agents, and mcp (write in it, read from it, create new tab ...)\""
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-process/src/spec.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-guards/tests/guards.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/host.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/view_ref.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/manifest.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/requests_browser.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/components.ts"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/plugin-sandbox.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/backend-design.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/token-savings.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/browser-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/dashboard-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/docker-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/git-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/files-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/widgets/log-widget.md"
+        }
+      ],
+      "page": "wiki/plugins/terminal-plugin.md"
+    },
+    {
+      "id": "637f4ecc-d8b5-439f-a6ca-16c46516019c",
+      "name": "Terminal widget",
+      "description": "The `ui-terminal` widget (design, not built): an interactive xterm.js terminal drawn by the shell for a core-owned session, with its props, the `pty.*` wire, replay and flow control, input and reserved keys, events, commands, find, links, look and performance targets. For authors of the shell widget and of the Terminal plugin.",
+      "dir": "Widgets",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/components.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/log.ts"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/widgets/log-widget.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/widgets/widgets.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/terminal-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/browser-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/screencast_methods.rs"
+        }
+      ],
+      "page": "wiki/widgets/terminal-widget.md"
+    },
+    {
+      "id": "1760db0e-0193-4ded-8927-4f5790d7f5d2",
+      "name": "Monitor plugin",
+      "description": "The Monitor plugin (design, not built): a read-only power plugin that watches papote-server and the processes it started for processes, memory and disk, with a tab, a Dashboard panel, a status item, alerts and two agent tools. It depends on the undecided question of native backends, and lists where the mockup differs from the code.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".aide/mockups/monitor-plugin/mockup.json"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/dashboard-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/terminal-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/plugin-sandbox.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/manifest.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/start.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/plugin_notice.rs"
+        }
+      ],
+      "page": "wiki/plugins/monitor-plugin.md"
+    },
+    {
+      "id": "7cf926a9-774c-4b2f-a3af-c2f008dc22e1",
+      "name": "Review 2026-12-05: performance, quality and open decisions",
+      "description": "What the performance-and-security code review of 2026-12-05 left open once its security findings were fixed: performance, code quality, spec contradictions and decisions for the person, and the small gaps the fixes left, each as file:line, defect and fix.",
+      "dir": "Project",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "From the review todo source of 2026-12-05 (a full performance-and-security code review of Papote by twelve reviewers, one per area; every item verified in the code at the lines given), plus two items on Windows batch files: the terminal custom-profile decision and the check of papote-process's hand-built command line."
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-process/src/windows/block.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-process/src/child.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-terminal/src/profiles/program.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/src/programs_spawn_tests.rs"
+        }
+      ],
+      "page": "wiki/project/review-2026-12-05-performance-quality-and-open-decisions.md"
+    }
+  ]
+}

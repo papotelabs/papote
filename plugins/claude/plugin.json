@@ -1,0 +1,71 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "claude",
+  "name": "Claude",
+  "description": "Claude Code on this computer: the plan quota, the status of Claude's services and the CLI, on a page and as a Dashboard panel.",
+  "category": "Tools",
+  "icon": "sparkles",
+  "mark": {
+    "colouring": "papote",
+    "pieces": [
+      { "tone": "ink", "points": [[8, 0], [11, 8], [5, 8]] },
+      { "tone": "ink", "points": [[8, 16], [11, 8], [5, 8]] },
+      { "tone": "accent", "points": [[0, 8], [4, 5], [4, 11]] },
+      { "tone": "accent", "points": [[16, 8], [12, 5], [12, 11]] }
+    ]
+  },
+  "version": "0.1.1",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": [
+    "claude",
+    "quota",
+    "status",
+    "usage"
+  ],
+  "about": "The Claude plugin shows what your Claude subscription and Claude Code are doing on this computer, for when a turn on Claude Code was slow or refused.\n\n- **Claude Code**: whether Papote's Claude Code provider found `claude`, its version and path, whether it is signed in and to which plan. **Look again** detects it again.\n- **Plan quota**: the five-hour and seven-day windows, how much of each is used and when it resets, as of the last Claude Code turn. Papote asks Anthropic nothing for it: each turn brings it back.\n- **Service status**: every one of Claude's services from status.claude.com, and the open incidents.\n\nWith the Dashboard plugin, a **Status** panel shows the same in small: the services that are not operational and both quota windows.\n\nIt reads status.claude.com, and nothing else on the network. It reads no file and runs no program. To sign in to Claude Code, run `claude auth login` in a terminal, then press Detect in Settings › Providers & models.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/claude.wasm"
+  },
+  "permissions": {
+    "network": [
+      "https://status.claude.com"
+    ]
+  },
+  "settings": {
+    "statusRefreshMinutes": {
+      "type": "integer",
+      "title": "Refresh (minutes)",
+      "description": "How often the tab and the panel read Claude's status and the plan quota again.",
+      "minimum": 1,
+      "maximum": 60,
+      "default": 5
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "claude",
+        "title": "Claude",
+        "icon": "bot",
+        "view": "dist/views/claude.js"
+      }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "status",
+        "title": "Status",
+        "icon": "bot",
+        "description": "Claude's service status and how much of the plan is used.",
+        "view": "dist/views/panel.js",
+        "width": 2,
+        "height": "fit"
+      }
+    ]
+  }
+}

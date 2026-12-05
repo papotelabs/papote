@@ -1,0 +1,164 @@
+<div class="app">
+  <!-- 3 · New page, in the runner folder: name, folder (the one shown, folders in use offered), description -->
+  <div class="specbar"><b>Wiki plugin (draft)</b>
+    <button type="button" class="chip" data-go="listing">1 · All pages</button>
+    <button type="button" class="chip" data-go="folder">2 · A folder</button>
+    <button type="button" class="chip on" aria-current="page">3 · New page</button>
+    <button type="button" class="chip" data-go="page">4 · A page</button>
+    <button type="button" class="chip" data-go="sources">5 · Sources</button>
+    <button type="button" class="chip" data-go="page-settings">6 · Rename, move</button>
+    <button type="button" class="chip" data-go="edit">7 · Edit</button>
+    <button type="button" class="chip" data-go="search">8 · Search</button>
+    <button type="button" class="chip" data-go="delete">9 · Delete</button>
+    <button type="button" class="chip" data-go="broken-link">10 · Broken links</button>
+    <button type="button" class="chip" data-go="empty">11 · Empty, failing</button>
+    <button type="button" class="chip" data-go="card">12 · Card</button>
+    <button type="button" class="chip" data-go="settings">13 · Settings</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>3 · New page</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <p>Try: <b>Add page</b> (the card appears, not written), <b>Cancel</b>, and the switch for the refusal.</p>
+    <ul class="small">
+      <li>The new-page form, at the top of the listing: <b>Name</b> (required, 200), <b>Folder</b> (500; starts in the folder shown; the folders in use are offered as you type; <i>Top level; or a folder like backend/api</i>), <b>Description</b> (3 rows, 10,000). <b>Add page</b>, <b>Cancel</b>; Escape cancels from any field.</li>
+      <li>The text of the page is not written here: the new page is empty (<i>not written</i>), and <b>Edit</b> opens its file in Files (page 7). Its file is <span class="mono">.papote/wiki/runner/restart-grace-period.md</span>.</li>
+      <li>A new folder needs nothing more: type <span class="mono">runner/limits</span> and the folder exists while a page is in it.</li>
+      <li>Refused by the server, the form stays open with the reason. <i>A page named “X” already exists.</i> Duplicate names are refused by the store, here and in the page settings (spec, decided).</li>
+      <li>The <span class="mono">new</span> command (Ctrl K <i>Wiki: New page</i>) routes here with <span class="mono">?new=1</span>.</li>
+    </ul>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-restart aria-label="Papote: back to the first page"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+    <span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="edit" title="Files plugin"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab" title="Git plugin"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+      <button type="button" class="htab" title="Runner plugin"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      <button type="button" class="htab" aria-current="page" data-go="listing" title="Wiki plugin · shell.tab wiki"><i class="ico ico-filetext" aria-hidden="true"></i>Wiki</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" data-go="settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <nav class="lbar" aria-label="Panes of the Wiki tab">
+      <button type="button" class="lb lb-pages" data-toggle="#pages" aria-controls="pages" aria-label="Pages" title="Pages · Wiki · bar tab:wiki"><i class="ico ico-folder" aria-hidden="true"></i></button>
+    </nav>
+
+    <!-- Closed here: the form is what the page is about; the rail's button opens the tree -->
+    <section class="lpane" id="pages" aria-label="Pages" hidden>
+      <div class="lpane-head"><h2>Pages</h2><span class="spacer"></span>
+        <button type="button" class="icon-btn" aria-label="New page" title="New page"><i class="ico ico-plus" aria-hidden="true"></i></button>
+        <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh"><i class="ico ico-refresh" aria-hidden="true"></i></button>
+      </div>
+      <div class="lpane-body">
+        <div class="filter"><i class="ico ico-search" aria-hidden="true" style="color:var(--muted)"></i><input aria-label="Search the wiki" placeholder="Search the wiki"></div>
+        <button type="button" class="tree-item" data-go="listing"><span class="tw"></span><span class="nm">All pages</span><span class="n">9</span></button>
+        <button type="button" class="tree-item" data-go="folder"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">plugins</span></button>
+        <button type="button" class="tree-item cur"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">runner</span></button>
+        <button type="button" class="tree-item ind2"><span class="nm">Configuration</span></button>
+        <button type="button" class="tree-item ind2" data-go="page"><span class="nm">Restarts</span></button>
+        <button type="button" class="tree-item ind2" id="tree-new" hidden><span class="nm">Restart grace period</span></button>
+        <button type="button" class="tree-item ind1"><span class="nm">Design principles</span></button>
+        <button type="button" class="tree-item ind1" data-go="broken-link"><span class="nm">Getting started</span></button>
+        <button type="button" class="tree-item ind1"><span class="nm">Release checklist</span></button>
+      </div>
+      <div class="lpane-foot">9 pages · 1 unlisted</div>
+    </section>
+
+    <div class="content">
+      <div class="wk-scroll">
+        <section class="wk-list" aria-labelledby="wk-h">
+          <div class="wk-head">
+            <h1 id="wk-h">runner</h1>
+            <div class="acts">
+              <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh: reads the wiki again, for changes made outside this tab"><i class="ico ico-refresh" aria-hidden="true"></i></button>
+              <button type="button" class="btn sm primary" disabled title="The form is open"><i class="ico ico-plus" aria-hidden="true"></i>New page</button>
+              <button type="button" class="btn sm" title="Prepares a conversation asking wiki.writer to update the wiki"><i class="ico ico-wand" aria-hidden="true"></i>Update from the code <span class="prop-tag">later · gap 4</span></button>
+            </div>
+          </div>
+          <nav class="wk-crumbs" aria-label="Folder"><button type="button" data-go="listing">All pages</button> › <span aria-current="page">runner</span></nav>
+
+          <form class="form" id="newform" aria-labelledby="nf-h">
+            <h2 id="nf-h">New page</h2>
+            <div class="fld"><label for="nf-n">Name</label><input class="inp" id="nf-n" value="Restart grace period" maxlength="200" required autocomplete="off"></div>
+            <div class="fld"><label for="nf-d">Folder</label>
+              <input class="inp focus" id="nf-d" value="runner" maxlength="500" placeholder="Top level; or a folder like backend/api" autocomplete="off">
+              <div class="suggest" role="listbox" aria-label="Folders in use">
+                <button type="button" role="option">plugins</button>
+                <button type="button" role="option">plugins/specs</button>
+                <button type="button" role="option" class="sel" aria-selected="true">runner</button>
+              </div>
+            </div>
+            <div class="fld"><label for="nf-x">Description</label><textarea class="inp" id="nf-x" rows="3" maxlength="10000">How long a run's old process may take to exit on a restart before it is killed, where the value comes from, and what happens when it passes.</textarea></div>
+            <p class="wk-error" id="nf-err" role="alert" hidden>A page named “Restarts” already exists.</p>
+            <div class="acts-row">
+              <button type="button" class="btn primary" data-hide="#newform" data-show="#li-new, #tree-new">Add page</button>
+              <button type="button" class="btn" data-hide="#newform">Cancel</button>
+              <span class="spacer"></span>
+              <span class="xs muted">Esc cancels · the text is written in Files, with Edit</span>
+            </div>
+          </form>
+          <div class="mk-switch" role="group" aria-label="State drawn (mockup only)"><b>Mockup:</b>
+            <button type="button" class="chip" data-show="#nf-err">The server refuses the name</button>
+            <button type="button" class="chip" data-hide="#nf-err">Accepted</button>
+          </div>
+
+          <ul class="tiles" aria-label="Folders and pages in runner">
+            <li><article class="tile" aria-labelledby="t-cf">
+              <div class="tile-h">
+                <button type="button" class="nm" id="t-cf">Configuration</button>
+                <div class="acts">
+                  <button type="button" class="icon-btn" data-go="edit" aria-label="Edit Configuration" title="Edit: opens the page's Markdown file in Files' editor"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn" data-go="page-settings" aria-label="Settings of Configuration" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn danger" data-go="delete" aria-label="Delete Configuration" title="Delete"><i class="ico ico-trash" aria-hidden="true"></i></button>
+                </div>
+              </div>
+              <p class="desc">Every key of runner.toml, its default and when a change applies, from the Runner's config loader.</p>
+              <p class="meta">2 sources · written</p>
+            </article></li>
+            <li><article class="tile" aria-labelledby="t-rs">
+              <div class="tile-h">
+                <button type="button" class="nm" id="t-rs" data-go="page">Restarts</button>
+                <div class="acts">
+                  <button type="button" class="icon-btn" data-go="edit" aria-label="Edit Restarts" title="Edit: opens the page's Markdown file in Files' editor"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn" data-go="page-settings" aria-label="Settings of Restarts" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn danger" data-go="delete" aria-label="Delete Restarts" title="Delete"><i class="ico ico-trash" aria-hidden="true"></i></button>
+                </div>
+              </div>
+              <p class="desc">How a run restarts: the states it goes through, the grace period, the Restart button and the errors it can show.</p>
+              <p class="meta">4 sources · written</p>
+            </article></li>
+            <li id="li-new" hidden><article class="tile" aria-labelledby="t-new" style="border-color:var(--accent)">
+              <div class="tile-h">
+                <button type="button" class="nm" id="t-new">Restart grace period</button>
+                <div class="acts">
+                  <button type="button" class="icon-btn" data-go="edit" aria-label="Edit Restart grace period" title="Edit: opens the page's Markdown file in Files' editor"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn" data-go="page-settings" aria-label="Settings of Restart grace period" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn danger" data-go="delete" aria-label="Delete Restart grace period" title="Delete"><i class="ico ico-trash" aria-hidden="true"></i></button>
+                </div>
+              </div>
+              <p class="desc">How long a run's old process may take to exit on a restart before it is killed, where the value comes from, and what happens when it passes.</p>
+              <p class="meta">0 sources · <span class="nw">not written</span> · <button type="button" class="tool-link" data-go="edit">Write it in Files</button></p>
+            </article></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+
+    <div class="rside"></div>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-convo" data-go="card" aria-label="Conversations" title="Conversations"><i class="ico ico-bubble" aria-hidden="true"></i></button>
+      <button type="button" class="pb pb-page lent" data-go="page" aria-label="This page, lent by Wiki" title="This page · lent by Wiki"><i class="ico ico-filetext" aria-hidden="true"></i></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb plug" title="Lent by Git"><i class="ico ico-branch" aria-hidden="true"></i> main</span>
+  </footer>
+</div>

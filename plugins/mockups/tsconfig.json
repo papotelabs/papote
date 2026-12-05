@@ -1,0 +1,22 @@
+{
+  // Typechecks the views, the render frame, the shared modules and the tests (`pnpm typecheck`);
+  // nothing is emitted: esbuild bundles them. The backend is Rust (backend/). The frame borrows the
+  // Diagrams plugin's Salt parser and drawing (../diagrams/frame), checked here too.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true
+  },
+  "include": ["views", "frame", "shared", "test"]
+}

@@ -1,0 +1,402 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<!-- Do not disturb is on: the moon on the bell, the status bar's item, the Settings card's "on" state, no toasts -->
+<span class="f f-dnd" id="f-dnd" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-go="app-shell-panes"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt" data-go="glue-inside"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt" data-go="app-shell-workspace"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" data-go="overview"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <span class="crumb tb-long"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost tb-more" data-back>← <span class="tb-label">Back</span></button>
+
+    <!-- The bell: the badge counts unread entries, red while one of them needs you (proposed); a moon while Do not disturb is on -->
+    <div class="bell-wrap">
+      <button type="button" class="icon-btn bell" data-toggle="#notif-pop" aria-haspopup="dialog" aria-controls="notif-pop" aria-label="Notifications: 4 unread, 1 needs you"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge need">4</span><span class="bell-moon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span><span class="tbtip"><b>Notifications</b>4 unread · 1 needs you</span></button>
+
+      <section class="popover notif-pop" id="notif-pop" role="dialog" aria-label="Notifications" hidden>
+        <div class="np-head"><h3>Notifications</h3><span class="badge accent np-new">4 new</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#f-read">Mark all read</button><button type="button" class="icon-btn" aria-label="Close notifications" data-hide="#notif-pop">✕</button></div>
+
+        <div class="pane-body" id="np-list">
+          <div class="chips"><button type="button" class="chip on">All · 13</button><button type="button" class="chip">Unread · 4</button><button type="button" class="chip">Needs you · 1</button>
+            <select class="nt-sel nt-wsf" aria-label="Workspace"><option>All workspaces</option><option>Dev</option><option>Marketing</option><option>Diet plan</option></select></div>
+
+          <div class="pgroup">Today</div>
+          <!-- Needs you: a conversation waits on a question -->
+          <div class="nitem unread" role="button" tabindex="0" data-go="app-shell-workspace"><span class="agent-face sm red">⏸</span><div class="nmain"><p><b>Plan next week's meals</b> needs you: where do you pick up your groceries?</p><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · Shopping helper · 2 min ago</span><div class="row"><button type="button" class="btn sm primary" data-go="app-shell-workspace">Answer</button></div></div></div>
+          <!-- notify, with a button running a command; two more from the same conversation folded under it -->
+          <div class="nitem unread" role="button" tabindex="0" data-hide="#notif-pop"><span class="agent-face sm"><i class="ico ico-bell" aria-hidden="true"></i></span><div class="nmain"><p><b>dev is still on the old build.</b> Restart the dev run to pick up the fix.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Fix runner restart race · 5 min ago</span><div class="row"><button type="button" class="btn sm" data-hide="#notif-pop" title="Runs runner.restart">↻ Restart the run</button><span class="xs muted">runs <span class="mono">runner.restart</span></span></div><button type="button" class="nt-fold" data-toggle="#np-more">+ 2 earlier from this conversation</button></div></div>
+          <div class="nt-earlier" id="np-more" hidden>
+            <div class="nitem" role="button" tabindex="0" data-go="conversation-cards"><span class="agent-face sm blue">↩</span><div class="nmain"><p><b>Your turn</b>: PR #214 is open, CI is running.</p><span class="nmeta">Dev · Fix runner restart race · 40 min ago</span></div></div>
+            <div class="nitem" role="button" tabindex="0" data-go="conversation-cards"><span class="agent-face sm red">⏸</span><div class="nmain"><p><b>Fix runner restart race</b> needed you: push to origin?</p><span class="nmeta">Dev · Fix runner restart race · 52 min ago</span><span class="nt-done" data-settled="answered">✓ Answered: Confirmed</span></div></div>
+          </div>
+          <!-- A turn finished: your turn -->
+          <div class="nitem unread" role="button" tabindex="0" data-hide="#notif-pop"><span class="agent-face sm blue">↩</span><div class="nmain"><p><b>November newsletter</b>: your turn. The draft is ready for you to read.</p><span class="nmeta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing · Assistant · 12 min ago</span></div></div>
+          <!-- A plugin notice outside a turn -->
+          <div class="nitem unread"><span class="agent-face sm alt"><i class="ico ico-puzzle" aria-hidden="true"></i></span><div class="nmain"><p><b>Git</b>: a push to origin was refused. <span class="mono">git.push</span> asks each time, and no conversation was there to ask.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Git plugin · 25 min ago</span><div class="row"><button type="button" class="btn sm" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs), #notif-pop">See Activity</button></div></div></div>
+          <!-- An update applied on its own by the policy: one entry per plugin, with Undo -->
+          <div class="nitem"><span class="agent-face sm alt"><i class="ico ico-puzzle" aria-hidden="true"></i></span><div class="nmain"><p><b>Files updated to 1.2.1 (patch)</b></p><span class="nmeta"><i class="ico ico-package" aria-hidden="true"></i> Plugin updates · 1 h ago</span><div class="row"><button type="button" class="btn sm" title="Puts back the version it replaced">Undo</button></div></div></div>
+          <div class="nitem" role="button" tabindex="0" data-go="plugin-links"><span class="agent-face sm blue">↩</span><div class="nmain"><p><b>Document the plugin slots</b>: done. 3 wiki pages updated.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · wiki.writer · 1 h ago</span></div></div>
+          <!-- Needs you, settled: read, a status line under the meta, Answer became Open conversation. Answered in the ok colour; Declined and Expired muted -->
+          <div class="nitem" id="np-settled-answered" data-settled="answered" role="button" tabindex="0" data-hide="#notif-pop"><span class="agent-face sm red">⏸</span><div class="nmain"><p><b>November newsletter</b> needed you: teal or coral for the header?</p><span class="nmeta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing · Assistant · 11:15</span><span class="nt-done" data-settled="answered">✓ Answered: Teal</span></div></div>
+          <div class="nitem" role="button" tabindex="0" data-go="app-shell-workspace"><span class="agent-face sm red">⏸</span><div class="nmain"><p><b>Saturday list</b> needed you: replace the oat milk, out of stock?</p><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · Shopping helper · 09:40</span><span class="nt-done" data-settled="answered">✓ Answered: Yes, soy milk</span></div></div>
+          <div class="nitem" id="np-settled-declined" data-settled="declined" role="button" tabindex="0" data-hide="#notif-pop"><span class="agent-face sm red">⏸</span><div class="nmain"><p><b>Clean up old branches</b> needed you: delete the 14 merged branches?</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Assistant · 08:30</span><span class="nt-done nt-done-off" data-settled="declined">Declined: keep them until the release</span></div></div>
+          <div class="pgroup">Yesterday</div>
+          <div class="nitem" id="np-settled-expired" data-settled="expired" role="button" tabindex="0" data-hide="#notif-pop"><span class="agent-face sm red">⏸</span><div class="nmain"><p><b>Fix flaky login test</b> needed you: run the full suite, about 12 minutes?</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Assistant · 19:05</span><span class="nt-done nt-done-off" data-settled="expired">Expired: the turn was stopped</span></div></div>
+          <div class="nitem" id="np-settled-declined-bare" data-settled="declined" role="button" tabindex="0" data-go="app-shell-workspace"><span class="agent-face sm red">⏸</span><div class="nmain"><p><b>Weekly macros</b> needed you: add the Nutrition plugin to Diet plan?</p><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · Shopping helper · 18:40</span><span class="nt-done nt-done-off" data-settled="declined">Declined</span></div></div>
+          <div class="nitem" role="button" tabindex="0" data-hide="#notif-pop"><span class="agent-face sm"><i class="ico ico-bell" aria-hidden="true"></i></span><div class="nmain"><p><b>weekly-report ✦</b>: week 46 is ready. Sessions +9%.</p><span class="nmeta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing · weekly-report ✦ · 18:02</span></div></div>
+          <div class="nitem"><span class="agent-face sm alt"><i class="ico ico-puzzle" aria-hidden="true"></i></span><div class="nmain"><p><b>Runner</b>: <span class="mono">server</span> exited with code 101 after a restart.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Runner plugin · 16:47</span><div class="row"><button type="button" class="btn sm" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs), #notif-pop">See Activity</button></div></div></div>
+        </div>
+
+        <!-- The empty state: nothing in the list (or nothing that matches the filter) -->
+        <div class="pane-body" id="np-empty" hidden>
+          <div class="np-empty">
+            <span class="np-empty-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+            <b>You're all caught up</b>
+            <p>Agents' messages, conversations that need you, finished turns and plugin notices land here, from every workspace.</p>
+            <span class="xs">Kept 30 days, the newest 500.</span>
+          </div>
+        </div>
+
+        <div class="clist-foot"><span class="xs muted">Every workspace</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#s-set" data-hide="#s-spec, #notif-pop">Notification settings</button></div>
+      </section>
+    </div>
+
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings: you are here" aria-current="page"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-back>← Back</button>
+      <button type="button" class="menu-item" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+      <button type="button" class="menu-item" data-go="plugin-catalogue"><i class="ico ico-puzzle" aria-hidden="true"></i> Plugins of Dev</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" data-go="settings-general"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" aria-current="true"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button" data-go="plugin-settings"><i class="ico ico-book" aria-hidden="true"></i> Wiki</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="page-head ag-head">
+              <div class="row wrap">
+                <h1>Notifications</h1>
+                <span class="badge non" title="Applies to this Papote, every workspace">every workspace</span>
+                <span class="badge prop" title="Row 190, D4: drawn first, built after approval">proposed category</span>
+              </div>
+              <p>What reaches you when an agent writes, a conversation needs you, a turn finishes or a plugin has news. Everything also goes to the bell.</p>
+            </div>
+
+            <!-- Mockup only: what is drawn -->
+            <div class="gu-mock" role="group" aria-label="Mockup state">
+              <span class="gu-mock-l">Mockup</span>
+              <button type="button" class="chip" data-st="set" data-show="#s-set" data-hide="#s-spec">Settings</button>
+              <button type="button" class="chip" data-st="spec" data-show="#s-spec" data-hide="#s-set">Toasts, badge, status bar</button>
+              <span class="gu-mock-sep" aria-hidden="true"></span>
+              <button type="button" class="chip" data-st="bell" data-show="#notif-pop, #np-list" data-hide="#np-empty">The bell open</button>
+              <button type="button" class="chip" data-st="empty" data-show="#notif-pop, #np-empty" data-hide="#np-list">The bell empty</button>
+              <button type="button" class="chip" data-st="stack" data-toggle="#nt-stack">A stack of toasts</button>
+              <button type="button" class="chip" data-st="dnd" data-toggle="#f-dnd"><svg class="nt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg> Do not disturb on</button>
+            </div>
+
+            <!-- ============ Tab 1: the settings ============ -->
+            <div class="stack" id="s-set" style="gap:var(--space-4)">
+              <p class="xs muted">Drawn at the proposed defaults. <span class="nt-tag prop">default</span> marks the less obvious ones.</p>
+
+              <!-- Do not disturb -->
+              <section class="card nt-card" aria-labelledby="dnd-h">
+                <div class="row"><h2 id="dnd-h">Do not disturb</h2><span class="spacer"></span></div>
+                <div class="nt-dnd-state nt-dnd-off">
+                  <span class="muted">Off</span><span class="nt-tag prop">default</span><span class="spacer"></span>
+                  <button type="button" class="btn sm" data-show="#f-dnd">For 1 hour</button>
+                  <button type="button" class="btn sm" data-show="#f-dnd">Until 8:00 tomorrow</button>
+                  <span class="nt-until"><span class="xs muted">Until</span><input type="time" value="17:00" aria-label="Until this time"><button type="button" class="btn sm" data-show="#f-dnd">Turn on</button></span>
+                </div>
+                <div class="nt-dnd-state nt-dnd-on">
+                  <svg class="nt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+                  <b>On until 14:20</b><span class="spacer"></span>
+                  <button type="button" class="btn sm" data-hide="#f-dnd">Turn off</button>
+                </div>
+                <p class="nt-sub">Silences toasts, sounds and desktop notifications. The bell still fills and its badge still counts. It turns itself off at the time you chose.</p>
+              </section>
+
+              <!-- Per kind -->
+              <section class="card nt-card" aria-labelledby="kinds-h">
+                <div><h2 id="kinds-h">What reaches you</h2><p class="nt-sub">Per kind of event. Desktop notifications show only while Papote is not in front.</p></div>
+                <div class="nk" role="group" aria-labelledby="kinds-h">
+                  <div class="nk-head" aria-hidden="true"><span>Event</span><span>Toast</span><span>Sound</span><span>Desktop</span></div>
+
+                  <div class="nk-row">
+                    <div class="nk-kind"><span class="agent-face sm red">⏸</span><div class="nmain"><b>A conversation needs you</b><span class="nmeta">It waits on a question, a confirmation or a plugin to add. Button: Answer.</span></div></div>
+                    <label class="nk-cell"><span class="nk-l">Toast</span><input type="checkbox" class="nt-sw" checked aria-label="Toast when a conversation needs you"></label>
+                    <div class="nk-cell nk-sound"><span class="nk-l">Sound</span><input type="checkbox" class="nt-sw" checked aria-label="Sound when a conversation needs you"><select class="nt-sel" aria-label="Sound when a conversation needs you"><option>Chime</option><option selected>Knock</option><option>Pop</option><option>Tick</option><option>Bell</option><option>Marimba</option></select><button type="button" class="icon-btn nt-play" aria-label="Play Knock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>
+                    <label class="nk-cell"><span class="nk-l">Desktop</span><input type="checkbox" class="nt-sw" checked aria-label="Desktop notification when a conversation needs you"></label>
+                  </div>
+
+                  <div class="nk-row">
+                    <div class="nk-kind"><span class="agent-face sm"><i class="ico ico-bell" aria-hidden="true"></i></span><div class="nmain"><b>A message from an agent</b><span class="nmeta">An agent's <span class="mono">notify</span>: a title, a text, maybe a button.</span></div></div>
+                    <label class="nk-cell"><span class="nk-l">Toast</span><input type="checkbox" class="nt-sw" checked aria-label="Toast for a message from an agent"></label>
+                    <div class="nk-cell nk-sound"><span class="nk-l">Sound</span><input type="checkbox" class="nt-sw" checked aria-label="Sound for a message from an agent"><select class="nt-sel" aria-label="Sound for a message from an agent"><option selected>Chime</option><option>Knock</option><option>Pop</option><option>Tick</option><option>Bell</option><option>Marimba</option></select><button type="button" class="icon-btn nt-play" aria-label="Play Chime"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>
+                    <label class="nk-cell"><span class="nk-l">Desktop</span><input type="checkbox" class="nt-sw" checked aria-label="Desktop notification for a message from an agent"></label>
+                  </div>
+
+                  <div class="nk-row">
+                    <div class="nk-kind"><span class="agent-face sm blue">↩</span><div class="nmain"><b>A turn finished</b><span class="nmeta">Your turn: the agent replied and stopped. Button: Open conversation.</span></div></div>
+                    <label class="nk-cell"><span class="nk-l">Toast</span><input type="checkbox" class="nt-sw" checked aria-label="Toast when a turn finishes"></label>
+                    <div class="nk-cell nk-sound"><span class="nk-l">Sound</span><input type="checkbox" class="nt-sw" checked aria-label="Sound when a turn finishes"><select class="nt-sel" aria-label="Sound when a turn finishes"><option>Chime</option><option>Knock</option><option selected>Pop</option><option>Tick</option><option>Bell</option><option>Marimba</option></select><button type="button" class="icon-btn nt-play" aria-label="Play Pop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>
+                    <label class="nk-cell"><span class="nk-l">Desktop</span><input type="checkbox" class="nt-sw" checked aria-label="Desktop notification when a turn finishes"></label>
+                  </div>
+
+                  <div class="nk-row">
+                    <div class="nk-kind"><span class="agent-face sm alt"><i class="ico ico-puzzle" aria-hidden="true"></i></span><div class="nmain"><b>A plugin's notice</b><span class="nmeta">E.g. a permission refused outside a turn, a run that exited. Button: See Activity. <span class="nt-tag prop">sound and desktop off by default</span></span></div></div>
+                    <label class="nk-cell"><span class="nk-l">Toast</span><input type="checkbox" class="nt-sw" checked aria-label="Toast for a plugin's notice"></label>
+                    <div class="nk-cell nk-sound"><span class="nk-l">Sound</span><input type="checkbox" class="nt-sw" aria-label="Sound for a plugin's notice"><select class="nt-sel" aria-label="Sound for a plugin's notice"><option>Chime</option><option>Knock</option><option>Pop</option><option selected>Tick</option><option>Bell</option><option>Marimba</option></select><button type="button" class="icon-btn nt-play" aria-label="Play Tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>
+                    <label class="nk-cell"><span class="nk-l">Desktop</span><input type="checkbox" class="nt-sw" aria-label="Desktop notification for a plugin's notice"></label>
+                  </div>
+                </div>
+                <!-- Desktop permission: shown while any kind's Desktop is on. Drawn at "not asked yet"; the other states only change the words:
+                     "Desktop notifications are allowed." / "Desktop notifications are blocked. Allow them for Papote in your browser's or system's settings." /
+                     "This browser cannot show desktop notifications." / "This Papote app cannot show desktop notifications yet: it needs an update that adds them." -->
+                <div class="nt-perm" id="nt-desk-perm" data-desktop-permission="default" role="status"><span>Papote needs your permission to show desktop notifications.</span><button type="button" class="btn sm primary" data-action="allow-desktop">Allow desktop notifications</button></div>
+                <div class="nk-foot"><i class="ico ico-bell" aria-hidden="true"></i><span>Each one is also a bell entry, always: the bell is the record. Nothing is raised for the conversation you have open on screen; its entry is marked read at once. <span class="nt-tag prop">proposed</span></span></div>
+              </section>
+
+              <!-- Sounds -->
+              <section class="card nt-card" aria-labelledby="snd-h">
+                <h2 id="snd-h">Sounds</h2>
+                <div class="nt-line">
+                  <span>Volume</span>
+                  <span class="nt-vol"><svg class="nt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/></svg><input type="range" min="0" max="100" value="70" aria-label="Volume"><svg class="nt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><output>70%</output></span>
+                  <span class="nt-tag prop">default 70%</span>
+                </div>
+                <div class="nt-line">
+                  <label><input type="checkbox" class="nt-sw" checked><span><b>Only when Papote is not in front</b><br><span class="xs muted">In front, the toast is enough. Off: sounds play always.</span></span></label>
+                  <span class="nt-tag prop">default on</span>
+                </div>
+                <p class="nt-sub">Six short built-in sounds, under a second each: Chime, Knock, Pop, Tick, Bell, Marimba. ▶ plays one at the volume above. Two sounds within 2 seconds play once.</p>
+              </section>
+
+              <!-- Per workspace -->
+              <section class="card nt-card" aria-labelledby="ws-h">
+                <div><h2 id="ws-h">Workspaces</h2><p class="nt-sub">Quieten one workspace without touching the others. Its entries still go to the bell.</p></div>
+                <ul class="nt-wsl">
+                  <li><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><b>Dev</b><select class="nt-sel" aria-label="Notifications from Dev"><option selected>Everything (default)</option><option>Only when it needs me</option><option>Bell only</option></select></li>
+                  <li><span class="ws-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><b>Marketing</b><select class="nt-sel" aria-label="Notifications from Marketing"><option>Everything (default)</option><option>Only when it needs me</option><option selected>Bell only</option></select></li>
+                  <li><span class="ws-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><b>Diet plan</b><select class="nt-sel" aria-label="Notifications from Diet plan"><option selected>Everything (default)</option><option>Only when it needs me</option><option>Bell only</option></select></li>
+                </ul>
+                <p class="nt-sub">Marketing is drawn on Bell only, to show the choice; the default is Everything.</p>
+              </section>
+
+              <details class="adv">
+                <summary><h2>Advanced</h2><span class="adv-hint">· how long toasts stay, a nightly schedule, Needs you through Do not disturb, text in desktop notifications</span></summary>
+                <div class="adv-body">
+                  <section class="adv-sec" aria-labelledby="dur-h">
+                    <h3 id="dur-h">How long a toast stays</h3>
+                    <div class="gu-radio" role="radiogroup" aria-labelledby="dur-h">
+                      <label><input type="radio" name="dur" checked><span><b>A finished turn hides after 6 seconds; the others stay until closed</b> <span class="badge non">default</span><br><span class="xs muted">The 6 seconds count only while Papote is in front, and pause under the pointer.</span></span></label>
+                      <label><input type="radio" name="dur"><span><b>Every toast hides after 10 seconds</b><br><span class="xs muted">Needs you included; the bell keeps them.</span></span></label>
+                      <label><input type="radio" name="dur"><span><b>Every toast stays until closed</b></span></label>
+                    </div>
+                    <p class="xs muted">At most three toasts at a time; a fourth pushes the oldest out, to the bell.</p>
+                  </section>
+                  <section class="adv-sec" aria-labelledby="sch-h">
+                    <h3 id="sch-h">Do not disturb by itself</h3>
+                    <label class="nt-check"><input type="checkbox"><span><b>Every night, from 22:00 to 8:00</b> <span class="badge non">default off</span></span></label>
+                    <label class="nt-check"><input type="checkbox"><span><b>Let "needs you" through</b> <span class="badge non">default off</span><br><span class="xs muted">A conversation that waits on you still shows its toast and plays its sound.</span></span></label>
+                  </section>
+                  <section class="adv-sec" aria-labelledby="os-h">
+                    <h3 id="os-h">Desktop notifications</h3>
+                    <label class="nt-check"><input type="checkbox" checked><span><b>Show the text</b> <span class="badge non">default</span><br><span class="xs muted">Off: only "Dev: a conversation needs you", for a shared screen.</span></span></label>
+                    <p class="xs muted">The system's own settings can still block them; Papote asks for the permission when you allow them above.</p>
+                  </section>
+                  <div class="gu-note"><i class="ico ico-lock" aria-hidden="true"></i><span>The bell keeps the newest 500 notifications, 30 days, in every window and after a restart.</span></div>
+                </div>
+              </details>
+            </div>
+
+            <!-- ============ Tab 2: specimens ============ -->
+            <div class="stack" id="s-spec" style="gap:var(--space-5)" hidden>
+              <section class="stack" aria-labelledby="tk-h">
+                <h2 class="nt-sec-h" id="tk-h">The four toasts</h2>
+                <div class="nt-specs">
+                  <div class="nt-spec">
+                    <div class="nt-toast k-need" role="status">
+                      <span class="agent-face sm red">⏸</span>
+                      <div class="nmain"><b>Plan next week's meals needs you</b><span class="nt-body">Where do you pick up your groceries?</span><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · Shopping helper</span><div class="nt-acts"><button type="button" class="btn sm primary">Answer</button></div></div>
+                      <button type="button" class="icon-btn" aria-label="Close">✕</button>
+                    </div>
+                    <dl class="nt-facts"><dt>Stays</dt><dd><b>until answered or closed</b>; it leaves by itself once answered anywhere</dd><dt>Sound</dt><dd>Knock</dd><dt>Edge</dt><dd>red, the "needs you" colour</dd></dl>
+                  </div>
+                  <div class="nt-spec">
+                    <div class="nt-toast" role="status">
+                      <span class="agent-face sm"><i class="ico ico-bell" aria-hidden="true"></i></span>
+                      <div class="nmain"><b>dev is still on the old build</b><span class="nt-body">Restart the dev run to pick up the fix.</span><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Fix runner restart race</span><div class="nt-acts"><button type="button" class="btn sm">↻ Restart the run</button></div></div>
+                      <button type="button" class="icon-btn" aria-label="Close">✕</button>
+                    </div>
+                    <dl class="nt-facts"><dt>Stays</dt><dd><b>until closed</b> (<span class="mono">notify</span> is for what you must not miss)</dd><dt>Sound</dt><dd>Chime</dd><dt>Button</dt><dd>runs <span class="mono">runner.restart</span> or opens the link, then the toast closes</dd></dl>
+                  </div>
+                  <div class="nt-spec">
+                    <div class="nt-toast k-turn" role="status">
+                      <span class="agent-face sm blue">↩</span>
+                      <div class="nmain"><b>November newsletter: your turn</b><span class="nt-body">The draft is ready for you to read.</span><span class="nmeta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing · Assistant</span><div class="nt-acts"><button type="button" class="btn sm">Open conversation</button></div></div>
+                      <button type="button" class="icon-btn" aria-label="Close">✕</button>
+                      <span class="nt-timer" aria-hidden="true"><i></i></span>
+                    </div>
+                    <dl class="nt-facts"><dt>Stays</dt><dd><b>6 seconds</b>, the bar draining; paused under the pointer or while Papote is not in front</dd><dt>Sound</dt><dd>Pop</dd><dt>Text</dt><dd>the reply's first line, cut at 140 characters</dd></dl>
+                  </div>
+                  <div class="nt-spec">
+                    <div class="nt-toast k-notice" role="status">
+                      <span class="agent-face sm alt"><i class="ico ico-puzzle" aria-hidden="true"></i></span>
+                      <div class="nmain"><b>Git: a push was refused</b><span class="nt-body"><span class="mono">git.push</span> asks each time, and no conversation was there to ask.</span><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Git plugin</span><div class="nt-acts"><button type="button" class="btn sm" data-go="activity-pane">See Activity</button></div></div>
+                      <button type="button" class="icon-btn" aria-label="Close">✕</button>
+                    </div>
+                    <dl class="nt-facts"><dt>Stays</dt><dd><b>until closed</b></dd><dt>Sound</dt><dd>none by default (Tick if turned on)</dd><dt>Edge</dt><dd>teal, a plugin's colour</dd></dl>
+                  </div>
+                </div>
+              </section>
+
+              <section class="stack" aria-labelledby="pl-h">
+                <h2 class="nt-sec-h" id="pl-h">Where they sit</h2>
+                <div class="nt-frames">
+                  <div>
+                    <div class="nt-frame desk" aria-hidden="true"><div class="fr-top"><span class="fr-bell"></span></div><div class="fr-body"><div class="fr-toasts"><i></i><i></i><i class="need"></i></div></div><div class="fr-sb"></div></div>
+                    <p class="nt-frame-cap"><b>Desktop:</b> bottom right, above the status bar, 23rem wide; the newest at the bottom, at most three. They slide in from the right and fade out. <b>While the bell is open they step aside</b>: the stack would cover the dropdown.</p>
+                  </div>
+                  <div>
+                    <div class="nt-frame phone" aria-hidden="true"><div class="fr-top"><span class="fr-bell"></span></div><div class="fr-body"><div class="fr-toasts"><i class="fold"></i><i class="fold"></i><i class="need"></i></div></div><div class="fr-sb"></div><div class="fr-tab"></div></div>
+                    <p class="nt-frame-cap" style="max-inline-size:12rem"><b>Phone:</b> full width, above the status bar and the bottom bar; the older two fold to their title line. Swipe one sideways to close it.</p>
+                  </div>
+                </div>
+              </section>
+
+              <section class="stack" aria-labelledby="bd-h">
+                <h2 class="nt-sec-h" id="bd-h">The bell's badge</h2>
+                <div class="nt-bells">
+                  <figure><span class="icon-btn bell" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span><figcaption>Nothing unread: no badge</figcaption></figure>
+                  <figure><span class="icon-btn bell" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge run">3</span></span><figcaption>3 unread, in the accent</figcaption></figure>
+                  <figure><span class="icon-btn bell" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge need">4</span></span><figcaption>One of them needs you: red <span class="nt-tag prop">proposed</span></figcaption></figure>
+                  <figure><span class="icon-btn bell" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge run">99+</span></span><figcaption>Over 99</figcaption></figure>
+                  <figure><span class="icon-btn bell" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge need">4</span><span class="bell-moon on"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span></span><figcaption>Do not disturb: a moon; the badge still counts</figcaption></figure>
+                </div>
+              </section>
+
+              <section class="stack" aria-labelledby="sbs-h">
+                <h2 class="nt-sec-h" id="sbs-h">The status bar</h2>
+                <div class="nt-sbspec">
+                  <div class="statusbar" aria-label="Status bar, Do not disturb off">
+                    <span class="sb"><span class="prov-dot p-anthropic"></span> Sonnet 4.5</span>
+                    <span class="sb"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg>$4.18 of $10</span>
+                    <span class="sb end muted">nothing at the end while Do not disturb is off</span>
+                  </div>
+                </div>
+                <div class="nt-sbspec">
+                  <div class="statusbar" aria-label="Status bar, Do not disturb on">
+                    <span class="sb"><span class="prov-dot p-anthropic"></span> Sonnet 4.5</span>
+                    <span class="sb"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg>$4.18 of $10</span>
+                    <button type="button" class="sb end sb-dnd on" data-show="#s-set" data-hide="#s-spec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>Do not disturb until 14:20</button>
+                  </div>
+                </div>
+                <p class="xs muted">Clicking it opens Do not disturb in Settings › Notifications. On the phone it shows as the moon alone.</p>
+              </section>
+
+              <section class="stack" aria-labelledby="os2-h">
+                <h2 class="nt-sec-h" id="os2-h">A desktop notification (Windows)</h2>
+                <div class="nt-os" role="img" aria-label="A Windows notification from Papote">
+                  <span class="nt-os-top"><span class="logo-mark" aria-hidden="true">p</span>Papote · Diet plan</span>
+                  <b>Plan next week's meals needs you</b>
+                  <span>Where do you pick up your groceries?</span>
+                  <span class="nt-os-btn">Answer</span>
+                </div>
+                <p class="xs muted">Only while Papote is not in front. Clicking it brings Papote forward on the conversation; its button does what the toast's does.</p>
+              </section>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+          <li><button type="button" class="crow" data-go="plugin-links"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Document the plugin slots</span><span class="crow-when">1 h</span></span><span class="crow-meta">wiki.writer · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+        </ul>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+    </aside>
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body"><div class="ritem need"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-puzzle" aria-hidden="true"></i></span><div class="nmain"><b>git.push refused</b><span class="nmeta">Git · outside a turn · 13:00 · asks each time</span></div></div></div></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-label="Activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb hide-phone" data-from="Papote: this workspace's default model"><span class="prov-dot p-anthropic"></span> Sonnet 4.5</span>
+    <span class="sb" data-from="Papote: usage"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg>$4.18 of $10</span>
+    <button type="button" class="sb end sb-dnd" data-show="#s-set" data-hide="#s-spec" data-from="Papote: notifications" aria-label="Do not disturb until 14:20: open its settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><span class="hide-phone">Do not disturb until 14:20</span></button>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>Settings</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+
+  <!-- A stack of toasts, live: the oldest leaving as a fourth arrives; the newest at the bottom. Hidden while Do not disturb is on, and while the bell is open. -->
+  <div class="nt-stack" id="nt-stack" aria-live="polite" hidden>
+    <div class="nt-toast k-notice nt-leaving" aria-hidden="true">
+      <span class="agent-face sm alt"><i class="ico ico-puzzle" aria-hidden="true"></i></span>
+      <div class="nmain"><b>Git: a push was refused</b><span class="nmeta">leaving: a fourth came in; still in the bell</span></div>
+    </div>
+    <div class="nt-toast k-turn" role="status">
+      <span class="agent-face sm blue">↩</span>
+      <div class="nmain"><b>November newsletter: your turn</b><span class="nt-body">The draft is ready for you to read.</span><span class="nmeta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing · Assistant · <span class="nt-tag">hides in 3 s</span></span><div class="nt-acts"><button type="button" class="btn sm" data-hide="#nt-stack">Open conversation</button></div></div>
+      <button type="button" class="icon-btn" aria-label="Close" data-hide="#nt-stack">✕</button>
+      <span class="nt-timer" aria-hidden="true"><i></i></span>
+    </div>
+    <div class="nt-toast" role="status">
+      <span class="agent-face sm"><i class="ico ico-bell" aria-hidden="true"></i></span>
+      <div class="nmain"><b>dev is still on the old build</b><span class="nt-body">Restart the dev run to pick up the fix.</span><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Fix runner restart race · <span class="nt-tag">stays</span></span><div class="nt-acts"><button type="button" class="btn sm" data-hide="#nt-stack">↻ Restart the run</button></div></div>
+      <button type="button" class="icon-btn" aria-label="Close" data-hide="#nt-stack">✕</button>
+    </div>
+    <div class="nt-toast k-need" role="status">
+      <span class="agent-face sm red">⏸</span>
+      <div class="nmain"><b>Plan next week's meals needs you</b><span class="nt-body">Where do you pick up your groceries?</span><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · Shopping helper · <span class="nt-tag">stays</span></span><div class="nt-acts"><button type="button" class="btn sm primary" data-go="app-shell-workspace">Answer</button></div></div>
+      <button type="button" class="icon-btn" aria-label="Close" data-hide="#nt-stack">✕</button>
+    </div>
+  </div>
+</div>

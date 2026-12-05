@@ -1,0 +1,210 @@
+// `ui-menu` (of `MenuItem`s and `MenuDivider`s) and `ui-popover`: drawn in a layer above the page
+// (a portal on the page, or in the open modal dialog the anchor is in), opaque, placed by their
+// anchor or at a point. The caller owns `open`; Escape, a press outside, Tab out of a menu and a
+// chosen item call `onClose` with the reason. Their way out is overlay.ts's.
+
+import { Show, createContext, createEffect, createSignal, onCleanup, splitProps, useContext, type JSX } from "solid-js";
+import { Portal } from "solid-js/web";
+import type { ClosePayload, Placement } from "@papote/plugin";
+import type { Box } from "../../plugins/placement";
+import { Icon } from "./Icon";
+import { DISABLED, FOCUS_INSET, OVERLAY, PANEL, TOUCH } from "./look";
+import { classes, cx, type Native } from "./native";
+import { popoverWidthLook, popoverWidthStyle } from "./popoverLook";
+
+/** A menu panel's look; the shell's `shell.menu` (ui/plugins/ShellMenu.tsx) draws its panel with it too. */
+export const MENU = cx(
+  OVERLAY,
+  "ui-menu flex flex-col gap-px inline-max min-inline-[12rem] max-inline-[min(22rem,calc(100vw-16px))] max-block-[calc(100vh-16px)] overflow-y-auto p-1 border-border-strong",
+  PANEL,
+);
+const MENU_ITEM = cx(
+  "ui-menu-item flex items-center gap-2 inline-full rounded-sm border border-transparent bg-transparent px-2 py-[0.35rem] text-start text-sm",
+  "hover:bg-surface-2 focus-visible:bg-accent-soft [&_.ui-icon]:inline-[0.95rem] [&_.ui-icon]:block-[0.95rem]",
+  FOCUS_INSET,
+  DISABLED,
+  TOUCH,
+);
+/** What an item adds to its label (why it is disabled, how many it fits): a quieter second line. */
+const MENU_DETAIL = "ui-menu-detail block truncate text-xs text-muted";
+/** Keys and the submenu mark, at the end of the row. */
+const MENU_KEYS = "ms-auto font-mono text-[0.62rem] font-semibold text-muted";
+const POPOVER = cx(
+  OVERLAY,
+  // Its width is popoverLook.ts's.
+  "ui-popover max-block-[calc(100vh-16px)] overflow-auto p-3 border-border",
+  PANEL,
+);
+import { MENU_ITEMS, boxOf, focusFirst, layerFor, menuKeys, useOverlay, usePosition } from "./overlay";
+
+export type CloseReason = ClosePayload["reason"];
+
+/** Tells assistive software the anchor opens `kind`, and whether it is open, while both stand. */
+function useAnchorState(anchor: () => HTMLElement | undefined, open: () => boolean, kind: "menu" | "dialog"): void {
+  createEffect(() => {
+    const a = anchor();
+    if (!a) return;
+    a.setAttribute("aria-haspopup", kind);
+    a.setAttribute("aria-expanded", String(open()));
+    onCleanup(() => {
+      a.removeAttribute("aria-haspopup");
+      a.removeAttribute("aria-expanded");
+    });
+  });
+}
+
+interface OverlayPlace {
+  open: boolean;
+  /** The element it opens from: placed by it, and a press on it is not outside. */
+  anchor?: HTMLElement;
+  /** Placed by it when there is no anchor (and no point): the view or the panel it belongs to. */
+  near?: HTMLElement;
+  label: string;
+  onClose: (reason: CloseReason) => void;
+  children?: JSX.Element;
+}
+
+const MenuChosen = createContext<() => void>(() => undefined);
+
+export interface MenuProps extends OverlayPlace, Native<HTMLDivElement> {
+  /** A point of the window to open at (a right-click), instead of below the anchor. */
+  at?: { x: number; y: number } | null;
+}
+
+export function Menu(props: MenuProps) {
+  const [own, rest] = splitProps(props, ["open", "anchor", "near", "label", "onClose", "children", "at", "class"]);
+  const [panel, setPanel] = createSignal<HTMLElement>();
+  const open = () => own.open;
+  const anchor = () => own.anchor;
+  useAnchorState(anchor, open, "menu");
+  const box = (): Box | null => {
+    const p = own.at;
+    if (p) return { left: p.x, top: p.y, width: 0, height: 0 };
+    return boxOf(own.anchor) ?? boxOf(own.near);
+  };
+  useOverlay({ open, panel, anchor, close: (r) => { own.onClose(r); }, focusIn: (p) => { (p.querySelector<HTMLElement>(MENU_ITEMS) ?? p).focus(); } });
+  const pos = usePosition(open, panel, box, () => "bottom-start", 2);
+  /** An item was chosen: the menu closes. */
+  const chosen = () => { own.onClose("select"); };
+  return (
+    <Show when={own.open}>
+      <Portal mount={layerFor(own.anchor ?? own.near)}>
+        <div
+          {...rest}
+          ref={setPanel}
+          class={classes(MENU, own.class)}
+          role="menu"
+          aria-label={own.label}
+          tabindex="-1"
+          data-overlay="menu"
+          style={{ left: `${pos()?.left ?? 0}px`, top: `${pos()?.top ?? 0}px`, opacity: pos() ? 1 : 0 }}
+          onKeyDown={(e) => { menuKeys(e, () => { own.onClose("outside"); }); }}
+        >
+          <MenuChosen.Provider value={chosen}>{own.children}</MenuChosen.Provider>
+        </div>
+      </Portal>
+    </Show>
+  );
+}
+
+export interface MenuItemProps extends Native<HTMLButtonElement> {
+  label: string;
+  /** A Lucide name. */
+  icon?: string;
+  /** Shown only (`Ctrl ↵`). */
+  keys?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  /** A check item when set. */
+  checked?: boolean;
+  /** A second line under the label. */
+  detail?: string;
+  /**
+   * Opens a submenu beside it (the shell's `shell.menu`, not in the plugin contract): marked `›`,
+   * `aria-haspopup`, opened by → as well, and choosing it does not close its menu.
+   */
+  submenu?: { open: boolean };
+  /** `el`: the item, to anchor a submenu on. */
+  onSelect?: (el: HTMLButtonElement) => void;
+}
+
+export function MenuItem(props: MenuItemProps) {
+  const [own, rest] = splitProps(props, ["label", "icon", "keys", "danger", "disabled", "checked", "detail", "submenu", "onSelect", "class", "onKeyDown"]);
+  const chosen = useContext(MenuChosen);
+  const check = () => typeof own.checked === "boolean";
+  return (
+    <button
+      {...rest}
+      type="button"
+      class={classes(cx(MENU_ITEM, own.danger === true && "text-bad-text"), own.class)}
+      data-danger={own.danger === true ? "" : undefined}
+      role={check() ? "menuitemcheckbox" : "menuitem"}
+      aria-checked={check() ? own.checked === true : undefined}
+      tabindex="-1"
+      aria-haspopup={own.submenu ? "menu" : undefined}
+      aria-expanded={own.submenu ? own.submenu.open : undefined}
+      disabled={own.disabled ?? false}
+      onClick={(e) => {
+        own.onSelect?.(e.currentTarget);
+        if (!own.submenu) chosen();
+      }}
+      onKeyDown={(e) => {
+        if (typeof own.onKeyDown === "function") own.onKeyDown(e);
+        if (e.defaultPrevented || !own.submenu || e.key !== "ArrowRight") return;
+        e.preventDefault();
+        own.onSelect?.(e.currentTarget);
+      }}
+    >
+      <Show when={check()}>
+        <span class="ui-menu-check inline-[0.9rem] flex-none text-center text-accent-text" aria-hidden="true">{own.checked === true ? "✓" : ""}</span>
+      </Show>
+      <Icon name={own.icon ?? null} />
+      <span class="flex-1 min-inline-0">
+        <span class="block truncate">{own.label}</span>
+        <Show when={own.detail}>{(d) => <span class={MENU_DETAIL}>{d()}</span>}</Show>
+      </span>
+      <Show when={own.keys}>{(k) => <span class={MENU_KEYS}>{k()}</span>}</Show>
+      <Show when={own.submenu}><span class={MENU_KEYS} aria-hidden="true">›</span></Show>
+    </button>
+  );
+}
+
+export function MenuDivider() {
+  return <hr class="ui-menu-sep mx-0 my-1 block-px flex-none border-0 bg-border" />;
+}
+
+export interface PopoverProps extends OverlayPlace, Native<HTMLDivElement> {
+  placement?: Placement;
+  /** Its width in rem, steady as its content changes (never wider than the window); none: its content's. */
+  width?: number;
+  /** `fill`: the window's width less its margins at compact size. */
+  compactWidth?: "fill";
+}
+
+export function Popover(props: PopoverProps) {
+  const [own, rest] = splitProps(props, ["open", "anchor", "near", "label", "onClose", "children", "placement", "width", "compactWidth", "class"]);
+  const [panel, setPanel] = createSignal<HTMLElement>();
+  const open = () => own.open;
+  const anchor = () => own.anchor;
+  useAnchorState(anchor, open, "dialog");
+  useOverlay({ open, panel, anchor, close: (r) => { own.onClose(r); }, focusIn: focusFirst });
+  const pos = usePosition(open, panel, () => boxOf(own.anchor) ?? boxOf(own.near), () => own.placement ?? "bottom-start");
+  return (
+    <Show when={own.open}>
+      <Portal mount={layerFor(own.anchor ?? own.near)}>
+        <div
+          {...rest}
+          ref={setPanel}
+          class={classes(cx(POPOVER, popoverWidthLook(own.width, own.compactWidth)), own.class)}
+          role="dialog"
+          aria-label={own.label}
+          tabindex="-1"
+          data-overlay="popover"
+          style={{ ...popoverWidthStyle(own.width), left: `${pos()?.left ?? 0}px`, top: `${pos()?.top ?? 0}px`, opacity: pos() ? 1 : 0 }}
+        >
+          {own.children}
+        </div>
+      </Portal>
+    </Show>
+  );
+}

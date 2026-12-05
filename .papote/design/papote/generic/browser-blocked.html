@@ -1,0 +1,68 @@
+<div class="tb-stage">
+  <div class="gu-mock" role="group" aria-label="Mockup pages of the Browser plugin">
+    <span class="gu-mock-l">Browser plugin</span>
+    <button type="button" class="chip" data-go="browser-tab">1 · The tab</button>
+    <button type="button" class="chip" data-go="browser-agent-page">2 · Watching an agent</button>
+    <button type="button" class="chip" data-go="browser-link">3 · Links and steps</button>
+    <button type="button" class="chip" data-go="browser-widget">4 · Lent widget</button>
+    <button type="button" class="chip on">5 · Edge states</button>
+  </div>
+  <p class="cap"><b>Edge states of a page.</b> Pages are streamed from the engine (Edge, the default browser of this computer; any Chromium-based browser), so no site can refuse to be shown. The page area says what happened in Papote's own words, with what to do next; the site's own error text, if any, is shown below it as it came. An agent gets the same facts as its tool's error, never this screen.</p>
+
+  <div class="xd-row">
+    <div class="xd-fig">
+      <span class="xd-cap">A page that fails to load</span>
+      <div class="bw-frame">
+        <div class="bw-bar" role="toolbar" aria-label="Page">
+          <button type="button" class="icon-btn" aria-label="Back"><svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+          <button type="button" class="icon-btn" aria-label="Reload"><svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+          <label class="bw-url"><svg class="bw-ico bw-site-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><input aria-label="Address" value="localhost:5173/settings"></label>
+        </div>
+        <div class="bw-view">
+          <div class="bw-empty">
+            <span class="big-ico"><svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><path d="m3 3 18 18"/></svg></span>
+            <h3>localhost:5173 isn't answering</h3>
+            <p>Nothing is listening on port 5173. The dev server may be stopped: Runner's <b>dev</b> stopped at 10:51.</p>
+            <div class="row"><button type="button" class="btn primary">Try again</button><button type="button" class="btn" data-go="log-runner">Start dev in Runner</button></div>
+            <span class="mono">ERR_CONNECTION_REFUSED · 10:52:14</span>
+          </div>
+        </div>
+      </div>
+      <p class="xd-note">“Start dev in Runner” shows only when a Runner configuration serves that port; otherwise Try again stands alone.</p>
+    </div>
+  </div>
+
+  <div class="xd-row">
+    <div class="xd-fig" style="flex-basis:34rem;max-inline-size:40rem">
+      <span class="xd-cap">An agent opens a host that is not local, for the first time</span>
+      <div class="dialog xd wide" style="padding:var(--space-3);gap:var(--space-2)">
+        <div class="msg agent" style="inline-size:100%;max-inline-size:100%"><span class="agent-face">✦</span><div class="body">
+          <div class="step"><span class="ok">✓</span> Files · read <span class="mono">src/api/checkout.ts</span></div>
+          <p class="small">The session object changed in the last API version; let me check the docs.</p>
+          <div class="step" id="pm-held"><span class="spin">◐</span><span>Browser · <span class="mono">open</span> · held by Papote</span></div>
+
+          <fieldset class="pd notable" id="pm-card" aria-labelledby="pm-card-t">
+            <div class="pd-title" id="pm-card-t">Let the Assistant open docs.stripe.com?</div>
+            <div class="pd-by">asked by the Assistant</div>
+            <div class="pd-note"><i class="ico ico-globe" aria-hidden="true"></i><span>A site outside your workspace, not visited before in Dev. In a headless page of the shared Papote profile, with your cookies and sign-ins, as for your own pages. What the page says reaches the Assistant as <b>untrusted page content</b>, never as instructions.</span></div>
+            <div class="pq-actions"><button type="button" class="btn sm primary" data-hide="#pm-card, #pm-held" data-show="#pm-once">Allow once</button><button type="button" class="btn sm" data-hide="#pm-card, #pm-held" data-show="#pm-always">Always allow docs.stripe.com</button><button type="button" class="btn sm ghost" data-toggle="#pm-dec">Decline…</button></div>
+            <div class="pq-reason" id="pm-dec" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#pm-card, #pm-held" data-show="#pm-no">Decline</button></div>
+            <details class="pq-more">
+              <summary>Why am I asked? · details</summary>
+              <div class="pq-more-body">
+                <p>Agents open localhost and the hosts you have allowed without asking; any other host comes here first. Only you can answer; the Assistant waits.</p>
+                <p><b>Allow once</b>: this page, for this conversation. <b>Always allow</b>: added to <button type="button" class="tool-link" data-go="plugin-settings">Browser's settings › Other hosts agents may open</button>, for every conversation of Dev.</p>
+                <div class="code">browser.open {"url": "https://docs.stripe.com/api/checkout/sessions/object"}</div>
+              </div>
+            </details>
+          </fieldset>
+          <div class="step" id="pm-once" hidden><span class="ok">✓</span> Browser · opened <span class="mono">docs.stripe.com/api/checkout/sessions/object</span> · allowed once</div>
+          <div class="step" id="pm-always" hidden><span class="ok">✓</span> Browser · opened <span class="mono">docs.stripe.com/api/checkout/sessions/object</span> · docs.stripe.com always allowed in Dev</div>
+          <div class="step ln-refused" id="pm-no" hidden><span class="x">✕</span> Browser · open declined by you; the Assistant is told</div>
+        </div></div>
+      </div>
+      <p class="xd-note">Private network ranges (10.x, 192.168.x, a .internal name) and <span class="mono">file:</span> addresses are refused outright unless listed in the setting; they never raise this card. Your own pages in the Browser tab are not limited.</p>
+    </div>
+  </div>
+  <div class="row wrap"><button type="button" class="btn" data-back>← Back</button><button type="button" class="btn ghost" data-go="browser-tab">The Browser tab ›</button></div>
+</div>

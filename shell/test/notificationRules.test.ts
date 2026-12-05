@@ -1,0 +1,95 @@
+// What a bell entry does when it arrives: toast, sound, desktop notification, or nothing.
+
+import type { NotificationParams } from "@bindings/NotificationParams";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_PREFS, parsePrefs, type NotificationPrefs } from "../src/state/notificationPrefs";
+import { cutText, reactionTo, type Moment, seenToMark } from "../src/state/notificationRules";
+
+const NOW = new Date(2026, 10, 20, 14, 0).getTime();
+const away: Moment = { now: NOW, front: false, onScreen: null };
+const front: Moment = { now: NOW, front: true, onScreen: null };
+
+function n(more: Partial<NotificationParams> = {}): NotificationParams {
+  return { id: "n_1", kind: "needs-you", title: "Plan", at: NOW, read: false, workspace: "dev", conversation: "c_1", ...more };
+}
+
+function prefs(change: (p: NotificationPrefs) => void = () => undefined): NotificationPrefs {
+  const p = parsePrefs(undefined);
+  change(p);
+  return p;
+}
+
+describe("reactionTo", () => {
+  it("away from Papote: toast, sound and desktop, by the defaults", () => {
+    // By default every toast hides after `toastSeconds` (8 s).
+    expect(reactionTo(n(), DEFAULT_PREFS, away)).toEqual({ toast: true, toastMs: 8000, sound: "knock", desktop: true, markRead: false });
+    expect(reactionTo(n({ kind: "turn-finished" }), DEFAULT_PREFS, away)).toMatchObject({ toastMs: 8000, sound: "pop" });
+    expect(reactionTo(n({ kind: "notice" }), DEFAULT_PREFS, away)).toEqual({ toast: true, toastMs: 8000, sound: null, desktop: false, markRead: false });
+  });
+
+  it("in front: the toast alone, unless sounds play always", () => {
+    expect(reactionTo(n(), DEFAULT_PREFS, front)).toMatchObject({ toast: true, sound: null, desktop: false });
+    expect(reactionTo(n(), prefs((p) => { p.soundOnlyAway = false; }), front).sound).toBe("knock");
+  });
+
+  it("nothing for an entry already read; only marked read for the conversation on screen", () => {
+    expect(reactionTo(n({ read: true }), DEFAULT_PREFS, away)).toMatchObject({ toast: false, sound: null, desktop: false, markRead: false });
+    expect(reactionTo(n(), DEFAULT_PREFS, { ...front, onScreen: "c_1" })).toEqual({ toast: false, toastMs: null, sound: null, desktop: false, markRead: true });
+  });
+
+  it("follows each workspace's level", () => {
+    const bellOnly = prefs((p) => { p.workspaces.dev = "bell-only"; });
+    expect(reactionTo(n(), bellOnly, away).toast).toBe(false);
+    const needs = prefs((p) => { p.workspaces.dev = "needs-me"; });
+    expect(reactionTo(n(), needs, away).toast).toBe(true);
+    expect(reactionTo(n({ kind: "notify" }), needs, away).toast).toBe(false);
+    // Outside any workspace: everything.
+    const outside = n();
+    delete outside.workspace;
+    expect(reactionTo(outside, bellOnly, away).toast).toBe(true);
+  });
+
+  it("Do not disturb silences everything; needs you through keeps its toast and sound", () => {
+    const quiet = prefs((p) => { p.dndUntil = NOW + 1000; });
+    expect(reactionTo(n(), quiet, away)).toMatchObject({ toast: false, sound: null, desktop: false });
+    const through = prefs((p) => { p.dndUntil = NOW + 1000; p.needsYouThrough = true; });
+    expect(reactionTo(n(), through, away)).toMatchObject({ toast: true, sound: "knock", desktop: false });
+    expect(reactionTo(n({ kind: "notify" }), through, away).toast).toBe(false);
+    // Expired: as if off.
+    expect(reactionTo(n(), prefs((p) => { p.dndUntil = NOW - 1; }), away).toast).toBe(true);
+  });
+
+  it("follows the per-kind switches and the toast duration", () => {
+    const p = prefs((x) => { x.kinds["needs-you"] = { toast: false, sound: false, soundName: "bell", desktop: false }; x.toastDuration = "all-10s"; x.toastSeconds = 15; });
+    expect(reactionTo(n(), p, away)).toMatchObject({ toast: false, sound: null, desktop: false });
+    expect(reactionTo(n({ kind: "notify" }), p, away).toastMs).toBe(15000);
+    const turnOnly = prefs((x) => { x.toastDuration = "turn-6s"; x.toastSeconds = 4; });
+    expect(reactionTo(n({ kind: "turn-finished" }), turnOnly, away).toastMs).toBe(4000);
+    expect(reactionTo(n({ kind: "notify" }), turnOnly, away).toastMs).toBeNull();
+    expect(reactionTo(n({ kind: "turn-finished" }), prefs((x) => { x.toastDuration = "stay"; }), away).toastMs).toBeNull();
+  });
+});
+
+describe("cutText", () => {
+  it("keeps one line and cuts with an ellipsis", () => {
+    expect(cutText("a\n b  c", 10)).toBe("a b c");
+    expect(cutText("x".repeat(150), 140)).toHaveLength(140);
+    expect(cutText("x".repeat(150), 140).endsWith("…")).toBe(true);
+  });
+});
+
+describe("seenToMark", () => {
+  const e = (id: string, over: Partial<NotificationParams> = {}): NotificationParams => ({ id, kind: "turn-finished", title: "t", at: 0, read: false, conversation: "c_1", ...over });
+  const entries = [e("n_3"), e("n_2", { read: true }), e("n_1"), e("n_0", { conversation: "c_2" }), e("n_9", { conversation: undefined })];
+
+  it("marks every unread entry about the conversation on screen, the folded earlier ones too", () => {
+    expect(seenToMark(entries, "c_1", new Set())).toEqual(["n_3", "n_1"]);
+    expect(seenToMark(entries, "c_2", new Set())).toEqual(["n_0"]);
+  });
+  it("marks nothing with no conversation on screen (or the window hidden)", () => {
+    expect(seenToMark(entries, null, new Set())).toEqual([]);
+  });
+  it("does not ask again for what it asked while the conversation stays on screen", () => {
+    expect(seenToMark(entries, "c_1", new Set(["n_3"]))).toEqual(["n_1"]);
+  });
+});

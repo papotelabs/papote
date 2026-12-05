@@ -1,0 +1,38 @@
+# Local SonarQube Community Build for Papote, on 9001 (9000 is often taken by another SonarQube).
+# Start: docker compose -p papote-sonar --env-file .sonar/db.env -f docker/compose.sonar.yml up -d
+# SONAR_DB_PASSWORD comes from the untracked .sonar/db.env; there is no default.
+name: papote-sonar
+services:
+  sonarqube:
+    image: sonarqube:25.10.0.114319-community
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://db:5432/sonarqube
+      SONAR_JDBC_USERNAME: sonarqube
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD:?set SONAR_DB_PASSWORD in .sonar/db.env}
+    ports:
+      - "${SONAR_HOST_PORT:-9001}:9000"
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: sonarqube
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD:?set SONAR_DB_PASSWORD in .sonar/db.env}
+      POSTGRES_DB: sonarqube
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sonarqube -d sonarqube"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+volumes:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
+  postgres_data:

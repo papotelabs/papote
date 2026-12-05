@@ -1,0 +1,9 @@
+# The plugin backends (plugins/*/backend, and plugins/browser/e2e) are workspaces of their own.
+# Cargo reads this file, then the root .cargo/config.toml, when it runs from a plugin's folder
+# (as `pnpm build` and `pnpm test` do), so they all build into one folder outside the
+# repository, `<repo>/../papote-target/plugins` (relative to this file's folder's parent,
+# plugins/): the crates they share (papote-plugin-sdk, wit-bindgen, serde) compile once, and the
+# tree scanners walk holds no build output. Run from the repository's root instead, cargo uses
+# the root's `../papote-target`, which works as well.
+[build]
+target-dir = "../../papote-target/plugins"

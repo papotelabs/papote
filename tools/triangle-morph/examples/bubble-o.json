@@ -1,0 +1,20 @@
+{
+  "description": "Proposition 1 mark, the bubble \"o\", in as few triangles as reads: the ring as 12 four-sided sectors (2 triangles each; shapes cannot have holes) and the curved tail as one whole piece without inner gaps, listed first so it is drawn behind the ring. From the mockup symbol #om.",
+  "stroke": "cream",
+  "strokeWidth": 1,
+  "polygons": [
+    { "fill": "#FF7E55", "whole": true, "stroke": "none", "points": "19,33 15.15,36.5 15.18,42.07 14.66,47.43 13.6,52.6 13.9,54.35 15.6,54.4 19.21,51.72 22.84,49.53 26.5,47.85 30,42" },
+    { "fill": "tangerine", "points": "52.00,30.00 49.45,39.50 39.93,34.00 41.00,30.00" },
+    { "fill": "#FF7E55", "points": "49.45,39.50 42.50,46.45 37.00,36.93 39.93,34.00" },
+    { "fill": "#FF8A5C", "points": "42.50,46.45 33.00,49.00 33.00,38.00 37.00,36.93" },
+    { "fill": "#FF6A3A", "points": "33.00,49.00 23.50,46.45 29.00,36.93 33.00,38.00" },
+    { "fill": "tangerine", "points": "23.50,46.45 16.55,39.50 26.07,34.00 29.00,36.93" },
+    { "fill": "#FF7E55", "points": "16.55,39.50 14.00,30.00 25.00,30.00 26.07,34.00" },
+    { "fill": "#FF8A5C", "points": "14.00,30.00 16.55,20.50 26.07,26.00 25.00,30.00" },
+    { "fill": "#FF6A3A", "points": "16.55,20.50 23.50,13.55 29.00,23.07 26.07,26.00" },
+    { "fill": "tangerine", "points": "23.50,13.55 33.00,11.00 33.00,22.00 29.00,23.07" },
+    { "fill": "#FF7E55", "points": "33.00,11.00 42.50,13.55 37.00,23.07 33.00,22.00" },
+    { "fill": "#FF8A5C", "points": "42.50,13.55 49.45,20.50 39.93,26.00 37.00,23.07" },
+    { "fill": "#FF6A3A", "points": "49.45,20.50 52.00,30.00 41.00,30.00 39.93,26.00" }
+  ]
+}

@@ -1,0 +1,197 @@
+//! The handlers the Git tab's views call (wiki: Git plugin › The tab and the panes):
+//! `changes` and `badge` for the Changes pane, `file` for the diff view, `side.open` and
+//! `side.read` for `ui-diff`, which reads each side itself, and `gutter`, the blame markers of
+//! Files' editor (`gutter.rs`), all read-only; and the branch switcher's (slice G1b, [`WRITES`]):
+//! `branches` (`branches.rs`), the writes `branch.switch`, `branch.create`, `branch.track`
+//! (`switch.rs`) and `fetch` (`fetch.rs`). A handler has 15 s in all (wiki:
+//! Plugin runtime), so the git commands of one call share [`HANDLER_MS`]: each gets what is left,
+//! at most `timeoutReadS`. A repository Git cannot read is an answer, not an error, for
+//! `changes` (the pane draws the edge state) and `badge` (no badge).
+
+use serde_json::{Value, json};
+
+use papote_plugin_sdk::Args;
+
+use crate::branches;
+use crate::changes;
+use crate::fetch;
+use crate::git::{Git, Refusal, Repo, WORKSPACE, deadline_in, open_repo};
+use crate::gutter;
+use crate::limits::{Limits, Whitespace};
+use crate::paths::repo_path;
+use crate::sides::{self, FileArgs, Ref, Side, SideText};
+use crate::switch;
+
+/// The time the git commands of one handler call share, leaving the rest of the 15 s.
+pub const HANDLER_MS: u64 = 12_000;
+/// The handlers, by name.
+pub const NAMES: [&str; 11] =
+    ["changes", "badge", "file", "side.open", "side.read", gutter::NAME, "branches", "branch.switch", "branch.create", "branch.track", "fetch"];
+/// The handlers that write: each answers `{ ok, … }`, and on success the branch list as `list`.
+pub const WRITES: [&str; 4] = ["branch.switch", "branch.create", "branch.track", "fetch"];
+
+/// A side read last, kept for `side.read`'s parts.
+pub struct Cached {
+    key: String,
+    side: SideText,
+}
+
+/// What the handlers keep between calls.
+#[derive(Default)]
+pub struct State {
+    /// The fingerprint of the last `changes`: a new one is told to the views.
+    pub fingerprint: Option<String>,
+    /// The last sides read, at most two (a diff's pair).
+    pub sides: Vec<Cached>,
+}
+
+fn string<'a>(params: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
+    match &params[key] {
+        Value::Null => Ok(None),
+        Value::String(s) => Ok(Some(s)),
+        _ => Err(format!("{key} must be a string")),
+    }
+}
+
+fn path_arg(params: &Value, key: &str) -> Result<Option<String>, String> {
+    string(params, key)?.map(repo_path).transpose()
+}
+
+fn line(params: &Value, key: &str) -> Result<usize, String> {
+    params[key].as_u64().filter(|n| *n >= 1).and_then(|n| usize::try_from(n).ok()).ok_or_else(|| format!("{key} must be a line number from 1"))
+}
+
+fn whitespace(params: &Value, default: Whitespace) -> Result<Whitespace, String> {
+    match string(params, "whitespace")? {
+        None => Ok(default),
+        Some(text) => Whitespace::parse(text).ok_or_else(|| format!("whitespace must be all, ignore-change, ignore-all or ignore-cr-at-eol, not {text}")),
+    }
+}
+
+/// The answer of a handler whose repository Git cannot read.
+pub fn refused(method: &str, refusal: Refusal) -> Result<Value, String> {
+    match method {
+        "changes" => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
+        "badge" => Ok(json!({ "text": "" })),
+        gutter::NAME => Ok(json!({ "items": [] })),
+        "branches" => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
+        _ if WRITES.contains(&method) => Ok(switch::refusal(refusal.kind.name(), refusal.message)),
+        _ => Err(refusal.message),
+    }
+}
+
+/// Runs handler `method` (one of [`NAMES`]) in the workspace folder, whose host path is `workspace`.
+pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, method: &str, params: &Value) -> Result<Value, String> {
+    let repo = match open_repo(git, workspace, workspace) {
+        Ok(repo) => repo,
+        Err(refusal) => return refused(method, refusal),
+    };
+    match method {
+        "changes" => {
+            let filter = string(params, "filter")?.unwrap_or_default();
+            match changes::changes(git, &repo, limits, filter) {
+                Ok(answer) => Ok(answer),
+                Err(message) => refused(method, git.refusal(message)),
+            }
+        }
+        gutter::NAME => gutter::gutter(git, &repo, limits, params),
+        "badge" => changes::badge(git).or_else(|_| Ok(json!({ "text": "" }))),
+        "file" => {
+            let path = path_arg(params, "path")?.ok_or("path is required")?;
+            let side = string(params, "side")?.and_then(Side::parse).ok_or("side must be staged, unstaged, untracked or conflict")?;
+            let args = FileArgs { path, from: path_arg(params, "from")?, side, whitespace: whitespace(params, limits.whitespace)? };
+            sides::file(git, &repo, limits, &args)
+        }
+        "side.open" | "side.read" => {
+            let path = path_arg(params, "path")?.ok_or("path is required")?;
+            let side = string(params, "ref")?.and_then(Ref::parse).ok_or("ref must be head, index, worktree or empty")?;
+            let strip_cr = params["stripCr"].as_bool().unwrap_or(false);
+            let key = format!("{}:{strip_cr}:{path}", side.name());
+            if method == "side.open" {
+                let text = sides::read_side(git, side, &path, strip_cr)?;
+                let answer = sides::open_answer(&text);
+                keep(state, key, text);
+                return Ok(answer);
+            }
+            let version = string(params, "version")?.ok_or("version is required")?;
+            let (from, to) = (line(params, "from")?, line(params, "to")?);
+            if let Some(cached) = state.sides.iter().find(|c| c.key == key && c.side.version == version) {
+                return Ok(sides::read_answer(&cached.side, from, to));
+            }
+            let text = sides::read_side(git, side, &path, strip_cr)?;
+            if text.version != version {
+                return Err(format!("changed: {path} changed since it was opened"));
+            }
+            let answer = sides::read_answer(&text, from, to);
+            keep(state, key, text);
+            Ok(answer)
+        }
+        "branches" => match branches::list(git, &repo, workspace, limits) {
+            Ok(answer) => Ok(answer),
+            Err(message) => refused(method, git.refusal(message)),
+        },
+        _ if WRITES.contains(&method) => Ok(write(git, &repo, workspace, limits, method, params)?),
+        _ => Err(format!("no handler {method}")),
+    }
+}
+
+/// Runs a write of the branch switcher; on success adds the branch list as it is now.
+fn write(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, method: &str, params: &Value) -> Result<Value, String> {
+    let args = Args::new(params);
+    let answer = match method {
+        "branch.switch" => {
+            args.only(&["branch"])?;
+            switch::switch(git, repo, workspace, args.string("branch")?)
+        }
+        "branch.create" => {
+            args.only(&["name"])?;
+            switch::create(git, repo, args.string("name")?)
+        }
+        "branch.track" => {
+            args.only(&["ref", "name"])?;
+            switch::track(git, repo, args.string("ref")?, args.opt_string("name")?)
+        }
+        _ => {
+            args.only(&["remote"])?;
+            fetch::fetch(git, args.opt_string("remote")?)
+        }
+    };
+    let mut answer = answer.unwrap_or_else(|refusal| refusal);
+    if answer["ok"] == json!(true) {
+        // HEAD may have moved: open_repo's unborn flag is read again.
+        answer["list"] = match open_repo(git, workspace, workspace).map_err(String::from).and_then(|repo| branches::list(git, &repo, workspace, limits)) {
+            Ok(list) => list,
+            Err(message) => json!({ "state": git.refusal(message.clone()).kind.name(), "message": message }),
+        };
+    }
+    Ok(answer)
+}
+
+fn keep(state: &mut State, key: String, side: SideText) {
+    state.sides.retain(|c| c.key != key);
+    state.sides.push(Cached { key, side });
+    if state.sides.len() > 2 {
+        state.sides.remove(0);
+    }
+}
+
+/// The `view.event` data that tells the views what the pane shows changed, when it did.
+pub fn notice(state: &mut State, answer: &Value) -> Option<Value> {
+    let fingerprint = answer["fingerprint"].as_str()?;
+    if state.fingerprint.as_deref() == Some(fingerprint) {
+        return None;
+    }
+    state.fingerprint = Some(fingerprint.to_owned());
+    Some(json!({ "fingerprint": fingerprint }))
+}
+
+/// A git for a handler call: in the workspace folder, bounded by the call's time.
+pub fn git_for<'a>(host: &'a mut dyn crate::host::Host, workspace: &str, timeout_ms: u32, deadline: std::time::Instant) -> Git<'a> {
+    Git::new(host, WORKSPACE, vec![workspace.to_owned()], timeout_ms).until(Some(deadline))
+}
+
+/// The end of a handler call's time, from now: shorter for `gutter`, which runs inside Files'
+/// `slot.call`.
+pub fn deadline(method: &str) -> std::time::Instant {
+    deadline_in(if method == gutter::NAME { gutter::GUTTER_MS } else { HANDLER_MS })
+}

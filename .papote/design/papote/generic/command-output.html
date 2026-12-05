@@ -1,0 +1,72 @@
+<div class="tb-stage">
+  <p class="cap"><b>A command's full output</b>: the core saves the whole output of a command before anything is cut (<span class="mono">out_3</span>), and the conversation's step opens it in this dialog, one page at a time (at most 5,000 lines a page). Right-click in it: Copy command, Copy output, Hide output.</p>
+  <div class="row wrap">
+    <button type="button" class="btn" data-back>← Back</button>
+    <button type="button" class="btn" data-go="conversation-cards">The conversation it opens from ›</button>
+  </div>
+
+  <div class="xd-fig">
+    <span class="xd-cap">The step in the conversation</span>
+    <div class="step"><span class="ok">✓</span> Command · <span class="mono">cargo test -p server restart</span> <span class="badge ok">exit 0</span> <span class="badge">compacted</span> <button type="button" class="tool-link" data-show="#co-open">Full output</button></div>
+  </div>
+
+  <div class="xd-row">
+    <div class="xd-fig" id="co-open">
+      <span class="xd-cap">Command output</span>
+      <div class="dialog xd wide" role="dialog" aria-label="Command output" data-context="#co-menu">
+        <div class="row"><h2>Command output</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#co-open">✕</button></div>
+        <p class="xd-out-head"><span class="cmd-line">cargo test -p server restart</span><span class="badge ok">exit 0</span><span>lines 1–14 of 14</span><span class="mono">out_3</span></p>
+        <pre class="xd-out-text" tabindex="0" aria-label="Output, lines 1–14 of 14">   Compiling server v0.4.1 (C:\projects\papote\crates\papote-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.18s
+     Running unittests src/lib.rs (target\debug\deps\server-9c1f2e04a7b1.exe)
+
+running 2 tests
+test runner::restart::tests::second_restart_waits_for_exit ... ok
+test runner::restart::tests::restart_while_stopping_is_refused ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 41 filtered out; finished in 3.02s
+
+     Running tests/restart.rs (target\debug\deps\restart-1e6a50d3c2f8.exe)
+
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored</pre>
+        <div class="xd-out-foot"><button type="button" class="btn sm" disabled>← Previous 5,000 lines</button><button type="button" class="btn sm" disabled>Next lines →</button></div>
+      </div>
+    </div>
+    <div class="ctx-menu" id="co-menu" role="menu" aria-label="Command" hidden>
+      <button type="button" class="pop-item" role="menuitem"><span class="t">Copy command</span></button>
+      <button type="button" class="pop-item" role="menuitem"><span class="t">Copy output</span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" role="menuitem" data-hide="#co-open"><span class="t">Hide output</span></button>
+    </div>
+  </div>
+
+  <div class="xd-row">
+    <div class="xd-fig">
+      <span class="xd-cap">A long output, second page, a failing command</span>
+      <div class="dialog xd wide" role="dialog" aria-label="Command output, page 2">
+        <div class="row"><h2>Command output</h2></div>
+        <p class="xd-out-head"><span class="cmd-line">pnpm test</span><span class="badge bad">exit 1</span><span>lines 5,001–7,240 of 7,240</span><span class="mono">out_7</span></p>
+        <pre class="xd-out-text" tabindex="0" aria-label="Output, lines 5,001–7,240 of 7,240"> FAIL  tests/standup.spec.ts &gt; summary &gt; lists yesterday's commits
+AssertionError: expected 3 to equal 4
+ ❯ tests/standup.spec.ts:42:30
+
+ Test Files  1 failed | 11 passed (12)
+      Tests  2 failed | 46 passed (48)
+   Duration  38.9s</pre>
+        <div class="xd-out-foot"><button type="button" class="btn sm">← Previous 5,000 lines</button><button type="button" class="btn sm" disabled>Next lines →</button></div>
+      </div>
+    </div>
+    <div class="xd-fig">
+      <span class="xd-cap">Loading, an empty output, and no longer kept</span>
+      <div class="dialog xd" role="dialog" aria-label="Command output, loading">
+        <div class="row"><h2>Command output</h2></div>
+        <p class="xd-out-head"><span class="cmd-line">cargo build</span><span class="mono">out_9</span></p>
+        <p class="xd-note" role="status">Loading the output…</p>
+        <p class="xd-note">The command printed nothing.</p>
+        <p class="xd-err" role="alert">The output could not be read: This output is no longer kept.</p>
+        <div class="xd-out-foot"><button type="button" class="btn sm" disabled>← Previous 5,000 lines</button><button type="button" class="btn sm" disabled>Next lines →</button><button type="button" class="btn sm">Try again</button></div>
+      </div>
+    </div>
+  </div>
+</div>

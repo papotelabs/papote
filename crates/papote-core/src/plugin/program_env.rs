@@ -1,0 +1,210 @@
+//! The environment of a program a sandboxed plugin runs (wiki: Plugin sandbox › The clean
+//! environment) and the proxy variables a native plugin is started with too; the known list of
+//! large permissions is [`super::large`]. Pure: the runner makes the folders, resolves secrets
+//! and starts the program.
+//!
+//! The environment is **built, never inherited**:
+//!
+//! | Variable | Value |
+//! |---|---|
+//! | `PATH` | Only the folders of the granted programs. |
+//! | `HOME`, `USERPROFILE` | A folder under `${data}`, per run, removed after (a plugin's program). The core's command tool sets none here and passes the person's own instead ([`crate::command::runner::host_homes`]). |
+//! | `TEMP`, `TMP`, `TMPDIR` | A folder under `${data}`, per run, removed after. |
+//! | `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` | The core proxy, with the plugin's credential. |
+//! | `SystemRoot` (Windows only) | The OS folder: without it Windows' own network and crypto libraries fail to load in the program. |
+//! | The plugin's `env` | Any name off the denylist ([`check_name`]); its value read by [`classify`]: a `secret:` reference resolved by the runner, a folder that must lie in a read-write root, or a literal passed as is. |
+//! | Anything else | Absent. |
+//!
+//! Lowercase twins of the proxy variables are set too outside Windows (curl reads only
+//! `http_proxy` in lowercase); Windows' variables ignore case.
+
+use super::permissions::HostOs;
+use super::sandbox::ProxyAccess;
+use super::secrets::REFERENCE_PREFIX;
+use std::path::PathBuf;
+
+/// Variables a plugin's `env` cannot set, compared without letter case: those the runner sets
+/// itself (a plugin replacing them would undo the clean environment: `PATH` to reach a program
+/// not granted, the home or temporary folder outside `${data}`), every proxy variable (a
+/// program told to use another proxy, or none for some hosts, would leave the core proxy's log),
+/// the variables by which Windows programs find the OS and its shell, and Papote's own.
+pub const DENIED: [&str; 22] = [
+    // Set by the runner.
+    "PATH",
+    "HOME",
+    "USERPROFILE",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "SystemRoot",
+    // The proxy variables.
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "FTP_PROXY",
+    "SOCKS_PROXY",
+    "SOCKS5_PROXY",
+    // Where a Windows program finds the OS, its programs and its shell.
+    "PATHEXT",
+    "windir",
+    "SystemDrive",
+    "ComSpec",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    // Papote's own (also covered by the prefix).
+    "PAPOTE_WORKSPACE",
+    "PAPOTE_PLUGIN",
+];
+
+/// Prefixes of denied variables, without letter case: the dynamic loader's (`LD_PRELOAD`,
+/// `LD_LIBRARY_PATH`, macOS' `DYLD_INSERT_LIBRARIES`), which load code into the program before
+/// it runs, and Papote's own.
+pub const DENIED_PREFIXES: [&str; 3] = ["LD_", "DYLD_", "PAPOTE_"];
+
+/// The user name in the proxy URLs; the proxy reads only the password, the credential.
+pub const PROXY_USER: &str = "papote";
+
+/// What the environment of one run is made of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProgramEnv {
+    /// The OS it is built for (the separator of `PATH`, `SystemRoot`).
+    pub os: HostOs,
+    /// The folders of the granted programs, in grant order.
+    pub program_dirs: Vec<PathBuf>,
+    /// The run's home folder, under `${data}`, set as `HOME` and `USERPROFILE`; `None` sets
+    /// neither (the core's command tool, which passes the person's own in `extra`).
+    pub home: Option<PathBuf>,
+    /// The run's temporary folder, under `${data}`.
+    pub temp: PathBuf,
+    /// The core proxy and the plugin's credential, when there is a proxy.
+    pub proxy: Option<ProxyAccess>,
+    /// Windows' `SystemRoot`, when known.
+    pub system_root: Option<PathBuf>,
+    /// The plugin's own variables (or the core command tool's home folders), already checked ([`check_name`], [`classify`]) and
+    /// resolved: folders, literals and secret values.
+    pub extra: Vec<(String, String)>,
+}
+
+/// The variables of the run, in a stable order; nothing else is passed.
+pub fn clean_environment(env: &ProgramEnv) -> Vec<(String, String)> {
+    let mut dirs: Vec<String> = Vec::new();
+    for dir in &env.program_dirs {
+        let text = dir.to_string_lossy().into_owned();
+        if !dirs.contains(&text) {
+            dirs.push(text);
+        }
+    }
+    let separator = match env.os {
+        HostOs::Windows => ";",
+        HostOs::Unix => ":",
+    };
+    let temp = env.temp.to_string_lossy().into_owned();
+    let mut out = vec![
+        ("PATH".to_owned(), dirs.join(separator)),
+        ("TEMP".to_owned(), temp.clone()),
+        ("TMP".to_owned(), temp.clone()),
+        ("TMPDIR".to_owned(), temp),
+    ];
+    if let Some(home) = &env.home {
+        let home = home.to_string_lossy().into_owned();
+        out.push(("HOME".to_owned(), home.clone()));
+        out.push(("USERPROFILE".to_owned(), home));
+    }
+    if env.os == HostOs::Windows
+        && let Some(root) = &env.system_root
+    {
+        out.push(("SystemRoot".to_owned(), root.to_string_lossy().into_owned()));
+    }
+    if let Some(proxy) = &env.proxy {
+        out.extend(proxy_variables(env.os, proxy));
+    }
+    for (name, value) in &env.extra {
+        out.retain(|(n, _)| !n.eq_ignore_ascii_case(name));
+        out.push((name.clone(), value.clone()));
+    }
+    out
+}
+
+/// `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY` pointing at the core proxy with `proxy`'s
+/// credential, and their lowercase twins outside Windows. For the programs of a wasm plugin
+/// and for a native plugin's own process alike; advisory for both (a program may connect
+/// directly, wiki: Threat model › Accepted risks for the MVP).
+pub fn proxy_variables(os: HostOs, proxy: &ProxyAccess) -> Vec<(String, String)> {
+    let (http, socks) = proxy_urls(proxy);
+    let mut vars = vec![
+        ("HTTPS_PROXY", http.clone()),
+        ("HTTP_PROXY", http.clone()),
+        ("ALL_PROXY", socks.clone()),
+    ];
+    if os == HostOs::Unix {
+        vars.extend([
+            ("https_proxy", http.clone()),
+            ("http_proxy", http),
+            ("all_proxy", socks),
+        ]);
+    }
+    vars.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
+}
+
+/// `http://papote:<credential>@<address>` for `HTTPS_PROXY` and `HTTP_PROXY`, and
+/// `socks5h://…` for `ALL_PROXY` (the `h`: the proxy resolves names, so it checks the name).
+pub fn proxy_urls(proxy: &ProxyAccess) -> (String, String) {
+    let auth = format!("{PROXY_USER}:{}@{}", proxy.credential, proxy.address);
+    (format!("http://{auth}"), format!("socks5h://{auth}"))
+}
+
+/// Refuses a variable name a plugin may not set: not `[A-Za-z_][A-Za-z0-9_]*`, or one of
+/// [`DENIED`] or starting with one of [`DENIED_PREFIXES`], without letter case.
+pub fn check_name(name: &str) -> Result<(), String> {
+    let mut chars = name.chars();
+    let shape = chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if !shape {
+        return Err(format!("{name:?} is not a variable name"));
+    }
+    let upper = name.to_ascii_uppercase();
+    if DENIED.iter().any(|d| d.eq_ignore_ascii_case(name))
+        || DENIED_PREFIXES.iter().any(|p| upper.starts_with(p))
+    {
+        return Err(format!(
+            "{name} is set by Papote or denied, and cannot be set"
+        ));
+    }
+    Ok(())
+}
+
+/// What the value of a plugin's variable is, by its text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnvValue<'a> {
+    /// `secret:<plugin>/<id>`: resolved by the runner, refused unless the plugin declared it.
+    Secret(&'a str),
+    /// An absolute path (`/…`, `\…`, `C:…`): a folder as the component names it, which must
+    /// lie in a read-write pre-open and is given to the program as the host folder. A host
+    /// path the component cannot see is refused this way.
+    Folder(&'a str),
+    /// Anything else (`1`, `debug`, `https://example.org`): passed as is.
+    Literal(&'a str),
+}
+
+/// Reads `value`; refuses a NUL, which no environment can hold.
+pub fn classify(value: &str) -> Result<EnvValue<'_>, String> {
+    if value.contains('\0') {
+        return Err("a value cannot hold a NUL character".into());
+    }
+    if value.starts_with(REFERENCE_PREFIX) {
+        return Ok(EnvValue::Secret(value));
+    }
+    let bytes = value.as_bytes();
+    let drive = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
+    if value.starts_with('/') || value.starts_with('\\') || drive {
+        return Ok(EnvValue::Folder(value));
+    }
+    Ok(EnvValue::Literal(value))
+}
+
+#[cfg(test)]
+#[path = "program_env_tests.rs"]
+mod tests;

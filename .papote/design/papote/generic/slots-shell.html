@@ -1,0 +1,257 @@
+<div class="um-page ps-page">
+  <section class="um-intro" style="max-inline-size:none">
+    <div class="ps-nav">
+      <button type="button" class="chip" data-go="plugin-slots">← Plugin anatomy</button>
+      <button type="button" class="chip on" aria-current="page">1 · Shell</button>
+      <button type="button" class="chip" data-go="slots-conversation">2 · Conversation</button>
+      <button type="button" class="chip" data-go="slots-files">3 · Slots Files offers</button>
+      <button type="button" class="chip" data-go="slots-proposals">4 · Proposals in the shell</button>
+      <button type="button" class="chip" data-go="slots-proposals-editor">5 · Proposals in the editor and conversation</button>
+    </div>
+    <h1>Slots in the shell</h1>
+    <p class="small muted" style="max-inline-size:52rem">Dev, on the Wiki tab, with the Wiki's “This page” pane open on the right. Every numbered place is a slot of the core (owner <span class="mono">shell</span>) that a plugin fills. Point at a row of the list to outline its place; the cards in conversations and the working folder are on <button type="button" class="tool-link" data-go="slots-conversation">page 2</button>.</p>
+    <div class="ps-keys">
+      <span><span class="mk">1</span> decided core slot</span>
+      <span><span class="mk off">1</span> offered by a plugin</span>
+      <span><span class="mk prop">1</span> proposal</span>
+      <span><span class="mk non">1</span> not a slot</span>
+      <span class="legend3" style="margin-inline-start:var(--space-3)"><span><i class="sw core"></i>Papote</span><span><i class="sw plug"></i>plugin</span><span><i class="sw glue"></i>customisation ✦</span></span>
+    </div>
+  </section>
+
+  <div class="ps-wrap">
+  <div class="um-frame">
+    <span class="f f-collapsed" id="f-collapsed" hidden></span>
+    <span class="f f-wide" id="f-wide" hidden></span>
+    <span class="f f-convo" id="f-convo" hidden></span>
+    <span class="f f-read" id="f-read" hidden></span>
+    <div class="app">
+      <header class="topbar">
+        <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+        <button type="button" class="crumb" data-go="ui-map" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+        <div class="htabs-strip">
+        <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+          <button type="button" class="htab" data-go="app-shell-panes" title="shell.tab of Files"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+          <button type="button" class="htab" title="shell.tab of Git"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git</button>
+          <button type="button" class="htab" title="shell.tab of Runner"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+          <button type="button" class="htab" aria-current="page" data-um="1" title="shell.tab of Wiki"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h6"/></svg></span>Wiki</button>
+          <span class="mk" title="1 · shell.tab">1</span>
+          <button type="button" class="htab" title="shell.tab of Mockups"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 9-9 9-9-9z"/></svg></span>Mockups</button>
+          <button type="button" class="htab" title="shell.tab of Security"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg></span>Security</button>
+        </nav>
+        <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        </div>
+        <span class="mk" title="7 · shell.command">7</span>
+        <button type="button" class="icon-btn cmdk" data-um="7" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+        <span class="mk non" title="9 · Settings: not a slot">9</span>
+        <button type="button" class="icon-btn tb-settings" data-um="9" aria-label="Settings: the Wiki's section" title="Settings › Plugins in Dev › Wiki" data-go="plugin-settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+      </header>
+
+      <div class="shell">
+        <div class="pagecol fixed">
+          <div class="ws">
+            <!-- shell.pane with bar "tab:wiki": the Wiki's own pane, then one Git lends the Wiki tab -->
+            <nav class="lbar" data-um="2" aria-label="Panes of the Wiki tab">
+              <span class="mk" title="2 · shell.pane, bar tab:wiki">2</span>
+              <button type="button" class="lb" data-lp="wiki" data-show="#lp-wiki" data-hide=".lpane:not(#lp-wiki)" aria-label="Pages"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h6"/></svg><span class="rtip"><b>Pages</b>Wiki · bar tab:wiki</span></button>
+              <span class="lb-sep"></span>
+              <button type="button" class="lb from-plug" data-lp="git" data-show="#lp-git" data-hide=".lpane:not(#lp-git)" aria-label="History of this page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg><span class="rtip"><b>History</b>lent by Git · bar tab:wiki</span></button>
+            </nav>
+
+            <section class="lpane" id="lp-wiki" data-um="2" aria-label="Pages">
+              <div class="lpane-head"><h2>Pages</h2><span class="spacer"></span><span class="from">Wiki</span></div>
+              <div class="lpane-body">
+                <button type="button" class="tree-item">▾ <i class="ico ico-book" aria-hidden="true"></i> Runner</button>
+                <button type="button" class="tree-item ind1 cur"><i class="ico ico-book" aria-hidden="true"></i> Restarts</button>
+                <button type="button" class="tree-item ind1"><i class="ico ico-book" aria-hidden="true"></i> Configuration</button>
+                <button type="button" class="tree-item">▾ <i class="ico ico-book" aria-hidden="true"></i> Plugins</button>
+                <button type="button" class="tree-item ind1"><i class="ico ico-book" aria-hidden="true"></i> Plugin manifest</button>
+                <button type="button" class="tree-item ind1"><i class="ico ico-book" aria-hidden="true"></i> Plugin runtime</button>
+                <button type="button" class="tree-item ind1"><i class="ico ico-book" aria-hidden="true"></i> Slot gaps</button>
+                <button type="button" class="tree-item"><i class="ico ico-book" aria-hidden="true"></i> Release checklist</button>
+              </div>
+            </section>
+            <section class="lpane" id="lp-git" data-um="2" aria-label="History of this page" hidden>
+              <div class="lpane-head"><h2>History</h2><span class="spacer"></span><span class="from">lent by Git</span></div>
+              <div class="lpane-body">
+                <p class="xs muted" style="padding:0 0.3rem">Commits that changed <span class="mono">runner/restarts.md</span>:</p>
+                <button type="button" class="tree-item"><i class="ico ico-branch" aria-hidden="true"></i> runner: wait for the old process <span class="xs muted">· 20 min</span></button>
+                <button type="button" class="tree-item"><i class="ico ico-branch" aria-hidden="true"></i> docs: runner states <span class="xs muted">· 3 days</span></button>
+                <button type="button" class="tree-item"><i class="ico ico-branch" aria-hidden="true"></i> wiki: first pages <span class="xs muted">· 2 weeks</span></button>
+              </div>
+            </section>
+
+            <!-- shell.tab: the Wiki's view, drawn by the shell from the Wiki's worker -->
+            <div class="content">
+              <div class="edcrumb">Wiki › Runner › <b style="color:var(--text)">Restarts</b><span class="spacer"></span><button type="button" class="btn sm ghost">Edit</button></div>
+              <article class="ps-doc">
+                <h1>Restarts</h1>
+                <p data-um="8">A restart waits up to <b>5 s</b> (<span class="mono">GRACE</span>) for the old process, then fails with <span class="mono">Timeout</span>. Code in <button type="button" class="plink" data-go="app-shell-panes"><span class="k2">file</span>restart.rs:16</button>, seen in <button type="button" class="plink" data-show="#pane-runs" data-hide=".xpane:not(#pane-runs)"><span class="k2">run</span>dev #482</button>, decided in <button type="button" class="plink" data-go="conversation-cards"><span class="k2">conversation</span>Fix runner restart race</button> <span class="mk" title="8 · shell.link">8</span></p>
+                <h2>Live status</h2>
+                <div class="ps-widget" data-um="6">
+                  <div class="row"><span class="mk" title="6 · shell.widget">6</span><span class="dot-run"></span><b>dev</b><span class="xs muted mono">pnpm dev · :5173 · 2 h 10 min</span><span class="spacer"></span><button type="button" class="btn sm">Restart</button><button type="button" class="btn sm ghost" data-show="#pane-runs" data-hide=".xpane:not(#pane-runs)">Logs</button></div>
+                  <span class="ps-src">Runner's widget <span class="mono">run</span>, placed by a customisation ✦'s view, not by a Wiki page, with <span class="mono">{ "run": "dev" }</span></span>
+                </div>
+                <h2>States</h2>
+                <p><span class="mono">Running</span> → <span class="mono">Stopping</span> → <span class="mono">Running</span>. A second restart while <span class="mono">Stopping</span> is refused with <span class="mono">Busy</span>, as <button type="button" class="plink" data-go="plugin-links"><span class="k2">wiki</span>Runner › Configuration</button> explains.</p>
+              </article>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+
+        <aside class="dock" aria-label="Conversations">
+          <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+            <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+            <ul class="clist" aria-label="Conversations">
+              <li><button type="button" class="crow" data-go="slots-conversation"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+              <li><button type="button" class="crow" data-go="plugin-links"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Document the plugin slots</span><span class="crow-when">20 min</span></span><span class="crow-meta">wiki.writer · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+            </ul>
+          </section>
+          <div class="dock-empty"><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list">Show the list</button></div>
+        </aside>
+
+        <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+          <div class="dock-head"><h2>Activity</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+          <div class="pane-body"><div class="ritem"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>dev #482</b><span class="nmeta">Runner · exit 101 · 11:51</span></div><span class="dot-fail"></span></div></div></div>
+        </aside>
+        <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+          <div class="dock-head"><h2>Usage</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+          <div class="pane-body"><div class="ucard"><div class="row"><span class="big">$7.44</span><span class="muted small">of $20</span></div><div class="ubar"><i style="inline-size:37%"></i></div></div></div>
+        </aside>
+
+        <!-- shell.pane with bar "right": the Wiki's "This page" -->
+        <aside class="dock xpane" id="pane-plug" data-um="3" aria-label="This page">
+          <div class="dock-head"><span class="mk" title="3 · shell.pane, bar right">3</span><h2><i class="ico ico-book" aria-hidden="true"></i> This page</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+          <p class="pane-src">Lent by the Wiki · <span class="mono">bar: "right"</span></p>
+          <div class="pane-body">
+            <div class="pgroup">Outline</div>
+            <button type="button" class="tree-item">Restarts</button>
+            <button type="button" class="tree-item ind1">Live status</button>
+            <button type="button" class="tree-item ind1">States</button>
+          </div>
+        </aside>
+
+        <nav class="rail" data-um="3" aria-label="Right panes">
+          <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+          <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+          <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Papote</span></span></button>
+          <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+          <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-label="Usage"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:37%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Papote</span></span></button>
+          <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:37%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+          <span class="rail-sep"></span>
+          <span class="mk" title="3 · shell.pane, bar right">3</span>
+          <button type="button" class="pb pb-open from-plug" data-pane="plug" data-show="#pane-plug" data-hide="#f-collapsed, .xpane:not(#pane-plug)" aria-label="This page"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h6"/></svg><span class="rtip"><b>This page</b><span class="rtip-d">lent by Wiki</span></span></button>
+          <button type="button" class="pb pb-close" data-pane="plug" data-show="#f-collapsed" aria-pressed="true" aria-label="This page (shown): collapse"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h6"/></svg><span class="rtip"><b>This page</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+        </nav>
+      </div>
+
+      <!-- shell.status: handlers (data the shell draws) on the left, a view on the right -->
+      <footer class="statusbar" aria-label="Status bar">
+        <span class="sb" data-from="Papote: terminals"><svg viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></svg>Terminal</span>
+        <span class="mk um-sb" title="4 · shell.status with a handler">4</span>
+        <span class="sb plug" data-um="4" data-from="Git · handler, side left"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>fix/runner-restart ↑2</span>
+        <span class="sb plug" data-um="4" data-from="Runner · handler, side left"><span class="dot-run"></span> dev</span>
+        <span class="sb plug end" data-um="5" data-from="Runner · view, side right"><svg viewBox="0 0 30 12" aria-hidden="true" style="inline-size:1.6rem;stroke:none;fill:currentColor"><rect x="0" y="6" width="5" height="6" rx="1"/><rect x="8" y="3" width="5" height="9" rx="1"/><rect x="16" y="8" width="5" height="4" rx="1"/><rect x="24" y="1" width="5" height="11" rx="1" opacity="0.5"/></svg>last 4 runs</span>
+        <span class="mk um-sb" title="5 · shell.status with a view">5</span>
+        <span class="sb plug bad" data-um="4" data-from="Security · handler, side right, tone bad"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>1</span>
+      </footer>
+
+      <nav class="tabbar" aria-label="Switch view">
+        <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/></svg></span>Wiki</button>
+        <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+      </nav>
+
+      <!-- shell.command: the Ctrl K palette lists every plugin's commands, with their default keys -->
+      <div class="scrim top" id="palette" hidden>
+        <div class="palette" role="dialog" aria-label="Command palette">
+          <div class="palette-in"><span class="mk" title="7 · shell.command">7</span><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Command" value="re"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+          <div class="palette-list">
+            <button type="button" class="cmd sel" data-hide="#palette"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><span class="t"><b>Runner:</b> Restart dev</span><span class="kbd">Ctrl ⇧ R</span><span class="from">Runner</span></button>
+            <button type="button" class="cmd" data-hide="#palette"><span class="plug-ico"><i class="ico ico-book" aria-hidden="true"></i></span><span class="t"><b>Wiki:</b> Rename page</span><span class="from">Wiki</span></button>
+            <button type="button" class="cmd" data-hide="#palette"><span class="plug-ico"><i class="ico ico-book" aria-hidden="true"></i></span><span class="t"><b>Wiki:</b> New page</span><span class="from">Wiki</span></button>
+            <button type="button" class="cmd" data-hide="#palette"><span class="plug-ico"><i class="ico ico-branch" aria-hidden="true"></i></span><span class="t"><b>Git:</b> Revert this file</span><span class="kbd">Ctrl ⇧ Z</span><span class="from">Git</span></button>
+            <button type="button" class="cmd" data-hide="#palette"><span class="plug-ico"><i class="ico ico-shield" aria-hidden="true"></i></span><span class="t"><b>Security:</b> Rescan</span><span class="from">Security</span></button>
+            <button type="button" class="cmd" data-go="plugin-settings"><span class="plug-ico"><i class="ico ico-gear" aria-hidden="true"></i></span><span class="t">Settings › Plugins › Runner</span><span class="from core">Papote</span></button>
+          </div>
+          <div class="palette-foot"><span>↑↓ choose · ↵ run</span><span>Each row is a <span class="mono">shell.command</span>; <span class="kbd">Ctrl ⇧ R</span> is its optional <span class="mono">keys</span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ The list ============ -->
+  <section class="ps-side" aria-label="The slots on this screen">
+    <h2>The slots here</h2>
+    <ol class="um-list">
+      <li class="um-row" data-n="1"><span class="mk">1</span><div>
+        <div class="ps-id"><b class="mono">shell.tab</b><span class="badge kind">many</span><span class="badge dec">decided</span></div>
+        <p>A main tab with its header tab. <span class="ps-fill">Here the Wiki's; Files, Git, Runner, Mockups and Security lend one each.</span></p>
+        <pre class="code ps-snip"><span class="s">"shell.tab"</span>: [{ <span class="s">"id"</span>: <span class="s">"wiki"</span>, <span class="s">"title"</span>: <span class="s">"Wiki"</span>,
+  <span class="s">"view"</span>: <span class="s">"views/wiki-tab.js"</span> }]</pre>
+      </div></li>
+      <li class="um-row" data-n="2"><span class="mk">2</span><div>
+        <div class="ps-id"><b class="mono">shell.pane</b><span class="badge kind">many</span><span class="mono xs">bar: tab:&lt;id&gt;</span><span class="badge dec">decided</span></div>
+        <p>A pane in a tab's left bar. <span class="ps-fill">The Wiki's own “Pages”, then “History” that Git lends the Wiki tab: inactive, with no error, while the Wiki is off.</span></p>
+        <pre class="code ps-snip"><span class="c">// Git's plugin.json</span>
+<span class="s">"shell.pane"</span>: [{ <span class="s">"id"</span>: <span class="s">"page-history"</span>,
+  <span class="s">"title"</span>: <span class="s">"History"</span>, <span class="s">"bar"</span>: <span class="s">"tab:wiki"</span>,
+  <span class="s">"view"</span>: <span class="s">"views/page-history.js"</span> }]</pre>
+        <div class="row"><button type="button" class="btn sm" data-show="#lp-git" data-hide=".lpane:not(#lp-git)">Open Git's History</button><button type="button" class="btn sm ghost" data-go="app-shell-panes">Panes lent to Files ›</button></div>
+      </div></li>
+      <li class="um-row" data-n="3"><span class="mk">3</span><div>
+        <div class="ps-id"><b class="mono">shell.pane</b><span class="badge kind">many</span><span class="mono xs">bar: right</span><span class="badge dec">decided</span></div>
+        <p>A pane in the right toolbar, after Papote's three. <span class="ps-fill">The Wiki's “This page”: the outline of the open page.</span></p>
+        <pre class="code ps-snip">{ <span class="s">"id"</span>: <span class="s">"this-page"</span>, <span class="s">"bar"</span>: <span class="s">"right"</span>,
+  <span class="s">"view"</span>: <span class="s">"views/this-page.js"</span> }</pre>
+      </div></li>
+      <li class="um-row" data-n="4"><span class="mk">4</span><div>
+        <div class="ps-id"><b class="mono">shell.status</b><span class="badge kind">many</span><span class="mono xs">handler</span><span class="badge dec">decided</span></div>
+        <p>The cheap default: the backend pushes data and the shell draws it, no worker. <span class="ps-fill">Git's branch and Runner's dev on the left; Security's finding count on the right, tone bad.</span></p>
+        <pre class="code ps-snip">{ <span class="s">"id"</span>: <span class="s">"branch"</span>, <span class="s">"handler"</span>: <span class="s">"branchStatus"</span>,
+  <span class="s">"side"</span>: <span class="s">"left"</span> }
+<span class="c">// pushed: { text: "fix/runner-restart ↑2",
+//   icon: "branch", tone: "normal",
+//   tooltip: "2 commits to push", link: … }</span></pre>
+      </div></li>
+      <li class="um-row" data-n="5"><span class="mk">5</span><div>
+        <div class="ps-id"><b class="mono">shell.status</b><span class="badge kind">many</span><span class="mono xs">view</span><span class="badge dec">decided</span></div>
+        <p>A custom drawing in a worker, for what that data cannot say. <span class="ps-fill">Runner's last four runs with their little bars, on the right.</span></p>
+        <pre class="code ps-snip">{ <span class="s">"id"</span>: <span class="s">"run-bars"</span>, <span class="s">"view"</span>: <span class="s">"views/run-bars.js"</span>,
+  <span class="s">"side"</span>: <span class="s">"right"</span> }</pre>
+      </div></li>
+      <li class="um-row" data-n="6"><span class="mk">6</span><div>
+        <div class="ps-id"><b class="mono">shell.widget</b><span class="badge kind">many</span><span class="badge dec">decided</span></div>
+        <p>A small view that another view, or a customisation ✦, places with <span class="mono">props</span>. <span class="ps-fill">Runner's live run, placed by a customisation's view for <span class="mono">dev</span> (a Wiki page cannot embed widgets).</span></p>
+        <pre class="code ps-snip"><span class="c">// Runner's plugin.json</span>
+<span class="s">"shell.widget"</span>: [{ <span class="s">"id"</span>: <span class="s">"run"</span>, <span class="s">"view"</span>: <span class="s">"widgets/run.js"</span>,
+  <span class="s">"props"</span>: { <span class="s">"run"</span>: <span class="s">"string"</span> } }]</pre>
+        <div class="row"><button type="button" class="btn sm ghost" data-go="glue-inside">Widgets in a customisation ›</button></div>
+      </div></li>
+      <li class="um-row" data-n="7"><span class="mk">7</span><div>
+        <div class="ps-id"><b class="mono">shell.command</b><span class="badge kind">many</span><span class="badge dec">decided</span></div>
+        <p>A row in the Ctrl K palette, with an optional default shortcut, running a <span class="mono">handler</span> or opening a <span class="mono">link</span>. <span class="ps-fill">Runner's “Restart dev”, Ctrl ⇧ R.</span></p>
+        <pre class="code ps-snip">{ <span class="s">"id"</span>: <span class="s">"runner.restart"</span>, <span class="s">"title"</span>: <span class="s">"Restart dev"</span>,
+  <span class="s">"keys"</span>: <span class="s">"Ctrl+Shift+R"</span>, <span class="s">"handler"</span>: <span class="s">"restart"</span> }</pre>
+        <div class="row"><button type="button" class="btn sm" data-show="#palette">Open the palette</button></div>
+      </div></li>
+      <li class="um-row" data-n="8"><span class="mk">8</span><div>
+        <div class="ps-id"><b class="mono">shell.link</b><span class="badge kind">one per scheme</span><span class="badge dec">decided</span></div>
+        <p>The owner of a scheme opens its links, wherever they are written. <span class="ps-fill"><span class="mono">file:</span> is Files', <span class="mono">run:</span> Runner's, <span class="mono">wiki:</span> the Wiki's; a second claim on a scheme is a conflict.</span></p>
+        <pre class="code ps-snip"><span class="c">// Runner's plugin.json</span>
+<span class="s">"shell.link"</span>: [{ <span class="s">"scheme"</span>: <span class="s">"run"</span>, <span class="s">"handler"</span>: <span class="s">"resolveRun"</span> }]</pre>
+        <div class="row"><button type="button" class="btn sm ghost" data-go="plugin-links">Links between plugins ›</button></div>
+      </div></li>
+      <li class="um-row" data-n="9"><span class="mk non">9</span><div>
+        <div class="ps-id"><b>Settings</b><span class="badge non">not a slot</span></div>
+        <p>The gear opens the Settings page, on the plugin's own section: on the Wiki tab, <b>Wiki</b> under “Plugins in Dev”. A plugin lends nothing to it: Papote draws that section from the plugin's <span class="mono">settings</span> (a subset of JSON Schema) and adds an on/off toggle for each contribution. <span class="ps-fill">Here the Wiki's folder, then a toggle for each of its tab, panes and card.</span></p>
+        <pre class="code ps-snip"><span class="s">"settings"</span>: { <span class="s">"folder"</span>: { <span class="s">"type"</span>: <span class="s">"string"</span>,
+  <span class="s">"default"</span>: <span class="s">".papote/wiki"</span>, <span class="s">"title"</span>: <span class="s">"Folder"</span> } }</pre>
+        <div class="row"><button type="button" class="btn sm" data-go="plugin-settings">Open the Wiki's settings ›</button></div>
+      </div></li>
+    </ol>
+    <p class="xs muted">Cards, the working folder, agent tools and agents: <button type="button" class="tool-link" data-go="slots-conversation">page 2</button>. The header item “dev · :5173” is not drawn here: choosing the header over the status bar is a <button type="button" class="tool-link" data-go="slots-proposals">proposal</button>.</p>
+  </section>
+  </div>
+</div>

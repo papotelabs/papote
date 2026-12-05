@@ -1,0 +1,13 @@
+# Security
+
+**This version runs the built-in checks, reads the history, and runs all seven scanners;** there is no Security tab yet, and git runs without the person's global configuration. Scanning built images (`trivyImage`) needs `trivy` installed (no Docker fallback) and never pulls an image. A long history is read in parts, about a minute per `scan`: while `notes` say it is being read, call `scan` again before saying the history is clean. `scan`'s `notes` and `scans` say so: pass that on instead of calling the repository clean. There is no Security tab yet. Each finding that HEAD holds carries `pushed` (whether HEAD is on a remote branch).
+
+The Security tab lists what in the workspace's repository could leak a secret or be attacked, in four sections: Secrets (credential files, tokens committed, staged, on disk or in the history, secrets in Docker and CI files, remote URLs with a password, and what Gitleaks and TruffleHog find), Dependencies (advisories in lockfiles, with a severity and a fixed version), Code (what Semgrep flags) and Infrastructure (what Trivy finds in Dockerfiles, Kubernetes, Terraform and Helm files, and in built images). `security.scan` gives the same findings, each with an `id`, a `kind` and, where there is one, a `severity`.
+
+The scanners (`gitleaks`, `trufflehog`, `dependencies`, `osv`, `trivyConfig`, `trivyImage`, `semgrep`) are each off until the person turns them on in the plugin's settings, and each runs in the background for minutes. `scan` only reads what the last scans found; its `scans` list says, per scanner, whether it is off, not run yet, running, done (and at which commit) or out of date. To run one that is on, pass its id in `start`, tell the person it is running, and read again later. `security.run_all` starts every scanner that is on; `security.stop` stops running ones (all, or those named), and a stopped run says nothing about the repository. Never start one that is off: ask the person to turn it on. A scanner that has not run says nothing about the repository.
+
+A finding that is not a real secret, or one that cannot leak, is marked safe with a reason: with `security.allow`, by its `id`, or for every finding under a file or folder (`fixtures/`), or, for a secret, by writing `papote:allow-secret` on its line. The marks are kept in `.papote/security-allow.json`, committed with the project; `security.revoke` takes one back. Mark a finding safe only after you have looked at it, and say what you checked.
+
+Never write a secret's value in a reply, a file, a tool argument or a commit.
+
+To look into findings, hand them to the `security.investigator` agent.

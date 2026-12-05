@@ -1,0 +1,17 @@
+{
+  "name": "Papote logo",
+  "description": "Papote's adopted identity, the seven-piece tangram square: its animated marks, its motion language, figures for empty states, avatars, and the whole in the app.",
+  "viewport": "desktop",
+  "start": "overview",
+  "pages": [
+    { "id": "overview", "title": "Overview: the tangram identity" },
+    { "id": "animated", "title": "Animated mark · triangles" },
+    { "id": "animated-o", "title": "Animated mark · tangram → bubble “o”" },
+    { "id": "motion", "title": "Identity 1 · the glide as motion language" },
+    { "id": "empty-states", "title": "Identity 2 · figures for empty states" },
+    { "id": "avatars", "title": "Identity 3 · a figure per workspace and agent" },
+    { "id": "in-app", "title": "Identity · in the full app" },
+    { "id": "chat-o", "title": "Chat icons · the bubble o" },
+    { "id": "chat-piece", "title": "Chat icons · one piece" }
+  ]
+}

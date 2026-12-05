@@ -1,0 +1,81 @@
+<!-- Learning from conversations 2: select several conversations in All conversations, then "Learn from them";
+     the same confirmation as from the ⋯ menu, listing what the teacher will read. Wiki: learning-from-conversations, section 1.
+     Cropped: the list alone (no top bar or panes), the page's key beside it. -->
+<main class="solo ln-list-page" aria-label="Learn from several conversations">
+  <article class="wiki-doc solo-doc">
+    <div class="solo-top">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm ghost" data-go="learn-menu">‹ From the ⋯ menu</button>
+    </div>
+    <h1>Several at once</h1>
+    <ol class="ln-flow" aria-label="Learning from conversations, step by step">
+      <li><button type="button" data-go="learn-menu">From a conversation's ⋯ menu</button></li>
+      <li><button type="button" data-go="learn-select" aria-current="page">From the list: several at once</button></li>
+      <li><button type="button" data-go="learn-run">The teacher's run</button></li>
+      <li><button type="button" data-go="learn-lessons">The lessons card</button></li>
+      <li><button type="button" data-go="learn-report">The teacher's report</button></li>
+      <li><button type="button" data-go="learn-proposal">A proposed conversation to review</button></li>
+    </ol>
+    <ul class="small">
+      <li>In <button type="button" class="tool-link" data-go="conversations-list">All conversations</button>, select one or several, then <b>Learn from them</b>.</li>
+      <li>They are read <b>together</b>, so a mistake that recurs across them is found once.</li>
+      <li>The teacher reads <b>only these</b>: the core holds the list of ids, and refuses any other.</li>
+    </ul>
+    <p class="xs muted">The <b>Select</b> button, the bar and which rows can't be ticked are <span class="badge prop">proposed</span>: a conversation whose turn runs, or a proposal not yet started, has nothing to learn from yet.</p>
+  </article>
+
+  <section class="ln-wide" aria-label="All conversations, selecting">
+    <div class="page-head row">
+      <div><h1 style="font-size:var(--fs-lg)">All conversations</h1><p class="muted small">Tick the conversations to learn from.</p></div>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm" aria-pressed="true">✓ Selecting</button>
+    </div>
+
+    <div class="ln-selbar" role="toolbar" aria-label="Selection">
+      <b>2 selected</b><span class="xs">· Dev · 101 messages · $1.83 spent</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm ghost">Clear</button>
+      <button type="button" class="btn sm primary" data-show="#ln-confirm"><i class="ico ico-bulb" aria-hidden="true"></i> Learn from them</button>
+    </div>
+
+    <div class="ctable" role="list">
+      <div class="cgroup"><i class="ico ico-tools" aria-hidden="true"></i> Dev · 5</div>
+      <label role="listitem" class="ctr ln-sel ended"><input type="checkbox" checked aria-label="Select Fix runner restart race"><span class="agent-face sm">✦</span><span><span class="t">Fix runner restart race</span><br><span class="m">PR #214 open · you corrected the test command</span></span><span class="m c-agent">Assistant · <span class="c-model">Opus 4.6</span></span><span class="st st-ended">– Ended</span><span class="num">$1.42</span><span class="num">today 11:02</span></label>
+      <label role="listitem" class="ctr ln-sel ended"><input type="checkbox" checked aria-label="Select Release checklist"><span class="agent-face sm blue"><i class="ico ico-play" aria-hidden="true"></i></span><span><span class="t">Release checklist</span><br><span class="m">Runner: build and tests green</span></span><span class="m c-agent">Assistant · <span class="c-model">GPT-5</span></span><span class="st st-ended">– Ended</span><span class="num">$0.41</span><span class="num">Thu</span></label>
+      <label role="listitem" class="ctr ln-sel ended"><input type="checkbox" aria-label="Select Stand-up summary"><span class="agent-face sm blue"><i class="ico ico-sun" aria-hidden="true"></i></span><span><span class="t">Stand-up summary ✦</span><br><span class="m">3 merged, 2 open, 1 failing test</span></span><span class="m c-agent">schedule · <span class="c-model">GPT-5 mini</span></span><span class="st st-ended">– Ended</span><span class="num">$0.02</span><span class="num">today 9:30</span></label>
+      <label role="listitem" class="ctr ln-sel" title="A turn is running: learn from it once it ends"><input type="checkbox" disabled aria-label="Select Commit and open the PR (a turn is running)"><span class="agent-face sm blue"><i class="ico ico-branch" aria-hidden="true"></i></span><span><span class="t">Commit and open the PR</span><br><span class="m">Pushing fix/runner-restart…</span></span><span class="m c-agent">git.engineer · <span class="c-model">Sonnet 4.6</span></span><span class="st st-work">◐ Working</span><span class="num">$0.06</span><span class="num">now</span></label>
+      <label role="listitem" class="ctr ln-sel" title="Not started: nothing to learn from"><input type="checkbox" disabled aria-label="Select Link GitHub to Dev (not started)"><span class="agent-face sm blue">✎</span><span><span class="t">Link GitHub to Dev</span><br><span class="m">Proposed by the Assistant, not started</span></span><span class="m c-agent">Assistant · <span class="c-model">GPT-5</span></span><span class="st st-review">✎ Awaiting review</span><span class="num">—</span><span class="num">1 h ago</span></label>
+
+      <div class="cgroup"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · 2</div>
+      <label role="listitem" class="ctr ln-sel"><input type="checkbox" aria-label="Select Assistant · Diet plan"><span class="agent-face sm green">✦</span><span><span class="t">Assistant · Diet plan</span><br><span class="m">Swapped Tuesday dinner · offers a calorie chart</span></span><span class="m c-agent">Assistant · <span class="c-model">Haiku 4.5</span></span><span class="st st-turn">↩ Your turn</span><span class="num">$0.21</span><span class="num">yesterday</span></label>
+      <label role="listitem" class="ctr ln-sel ended"><input type="checkbox" aria-label="Select Shopping list by aisle"><span class="agent-face sm green"><i class="ico ico-cart" aria-hidden="true"></i></span><span><span class="t">Shopping list by aisle</span><br><span class="m">✦ added 7 minutes after starting</span></span><span class="m c-agent">Assistant · <span class="c-model">Haiku 4.5</span></span><span class="st st-ended">– Ended</span><span class="num">$0.01</span><span class="num">Mon 2 · 19:12</span></label>
+    </div>
+  </section>
+
+  <div class="scrim" id="ln-confirm" hidden>
+    <div class="dialog" role="dialog" aria-labelledby="ln-confirm-t">
+      <div class="row"><h2 id="ln-confirm-t">Learn from 2 conversations?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#ln-confirm">✕</button></div>
+      <p class="small">The teacher reads these two only, together, and proposes edits to <span class="mono">.papote/instructions.md</span>. Nothing is written before you press Apply.</p>
+      <div class="ln-srcs" aria-label="What it reads">
+        <div class="ln-src"><span class="agent-face sm">✦</span><span class="nm">Fix runner restart race</span><span class="m">63 messages · $1.42</span></div>
+        <div class="ln-src"><span class="agent-face sm blue"><i class="ico ico-play" aria-hidden="true"></i></span><span class="nm">Release checklist</span><span class="m">38 messages · $0.41</span></div>
+      </div>
+      <div class="ln-run">
+        <span class="k">Teacher</span>
+        <div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-t" aria-haspopup="dialog" aria-controls="pame-t" title="The teacher's provider and model: Anthropic · Best tier, now Opus 4.6"><span class="agent-face xs"><i class="ico ico-bulb" aria-hidden="true"></i></span><span>papote.teacher</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Best · Opus 4.6</span><span class="caret">▾</span></button>
+          <div class="dock-pop pame-pop" id="pame-t" role="dialog" aria-label="The teacher's provider and model" hidden>
+            <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+            <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+              <button type="button" class="pop-item"><span class="t">Opus 4.6</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+              <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+              <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item" aria-current="true"><span class="t">Best</span><span class="k">tier</span><span class="ok">✓</span></button>
+            </div><span class="pp-why">Best by default. The same chip is in the teacher's conversation header.</span></div>
+          </div></div>
+        <span class="k">Estimated</span>
+        <div class="ln-cost"><b>≈ $0.47</b><span class="xs muted">about 81k tokens read · Opus 4.6</span><span class="badge prop">proposed: from what read_conversation would return</span></div>
+      </div>
+      <div class="row"><span class="xs muted">Opens as a new conversation tagged <span class="ln-tag learn">learning</span></span><span class="spacer"></span><button type="button" class="btn ghost" data-hide="#ln-confirm">Cancel</button><button type="button" class="btn primary" data-go="learn-run">Start learning</button></div>
+    </div>
+  </div>
+</main>

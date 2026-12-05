@@ -1,0 +1,214 @@
+// Keeping a document in step with the disk and with other writers (wiki: Code editor widget,
+// "Changes on disk: rebase" and "Inline proposals"; Files decisions 2, 3 and 13): the commands
+// `rebase`, `merge.undo`, `conflict.keepMine`, `conflict.takeTheirs`, `apply`, `proposal.show`
+// and `proposal.clear`, and Accept / Reject of a proposal. A save that finds the disk changed
+// comes here too: the disk's changes are merged as a `rebase` would, and the save runs again.
+
+import { isolateHistory } from "@codemirror/commands";
+import { Text } from "@codemirror/state";
+import type { EditorChangesResult, TextChange } from "@papote/plugin";
+import { isRecord } from "../api/patch";
+import type { EditorDocument } from "./document";
+import { changedLinesAfter, changeSetOf, diffChanges, planRebase, touchedLines, spansMeet } from "./merge";
+import { dropProposal, firstChange, freshProposal, proposalsOf, showProposal, staleProposal } from "./proposals";
+import { BadAnswer, errorOf, loadDocument, readWhole, saveDocument } from "./session";
+
+/** Per document: a rebase running, and whether another was asked meanwhile. */
+const running = new WeakMap<EditorDocument, { again: boolean }>();
+/** Documents whose rebase was asked during a save: it runs when the save ends. */
+const afterSave = new WeakSet<EditorDocument>();
+
+const textOf = (s: string) => Text.of(s.split("\n"));
+
+/** Saves, merging the disk's changes first when the save finds the disk changed (then saves once more). */
+export async function saveSynced(doc: EditorDocument): Promise<void> {
+  await saveDocument(doc, (theirs) => rebaseDocument(doc, { resave: true, theirs }));
+  if (afterSave.delete(doc)) await rebaseDocument(doc);
+}
+
+/**
+ * The command `rebase`: asks `<source>.changes { path, base }` and brings the disk in (see the
+ * contract's `rebase`). One at a time per document; one asked meanwhile runs after it, and one
+ * asked during a save runs after the save.
+ */
+export async function rebaseDocument(doc: EditorDocument, opts: { resave?: boolean; theirs?: string } = {}): Promise<void> {
+  const phase = doc.info.phase.kind;
+  if (phase === "loading") return; // It is reading the disk as it is now.
+  if (phase !== "ready" || doc.info.mode === "window") {
+    await loadDocument(doc);
+    return;
+  }
+  const busy = running.get(doc);
+  if (busy) {
+    busy.again = true;
+    return;
+  }
+  if (doc.isSaving) {
+    afterSave.add(doc);
+    return;
+  }
+  const run = { again: false };
+  running.set(doc, run);
+  try {
+    const merged = await rebaseOnce(doc, opts.theirs, run);
+    if (merged && opts.resave === true && doc.info.dirty) await saveDocument(doc);
+  } catch (error) {
+    doc.emit?.("error", errorOf(error));
+  } finally {
+    running.delete(doc);
+  }
+  if (run.again) await rebaseDocument(doc);
+}
+
+/** One rebase; answers whether the buffer took the disk's changes without a conflict. */
+async function rebaseOnce(doc: EditorDocument, theirs: string | undefined, run: { again: boolean }): Promise<boolean> {
+  const base = doc.base;
+  if (base === null) return false;
+  const answer = readChanges(await doc.call(`${doc.source}.changes`, { path: doc.path, base }));
+  if (doc.base !== base || doc.isSaving) {
+    run.again = true; // Moved meanwhile: ask again against the new base.
+    return false;
+  }
+  if (answer.version === base) {
+    // The backend sees no change: a save conflict against the same version is a real conflict.
+    if (theirs !== undefined && theirs !== base) doc.emit?.("conflict", { theirs });
+    return false;
+  }
+  if ("reload" in answer) {
+    if (doc.info.dirty) {
+      doc.emit?.("conflict", { theirs: answer.version });
+      return false;
+    }
+    const whole = await readWhole(doc);
+    doc.rebaseOnto(whole.version, textOf(whole.text), "theirs", false);
+    return true;
+  }
+  const disk = changeSetOf(answer.changes, doc.baseText.length);
+  if (!disk) throw new BadAnswer("changes did not fit the base text.");
+  if (!doc.info.dirty && doc.mine.empty) {
+    doc.diskChanged(answer.version, disk, disk, doc.mine.map(disk, true), false);
+    return true;
+  }
+  if (!doc.info.dirty) {
+    doc.rebaseOnto(answer.version, textOf(disk.apply(doc.baseText).toString()), "theirs", false);
+    return true;
+  }
+  const plan = planRebase(doc.baseText, doc.mine, disk);
+  if (plan.kind === "conflict") {
+    doc.emit?.("conflict", { theirs: answer.version });
+    return false;
+  }
+  const applied = doc.diskChanged(answer.version, disk, plan.onBuffer, plan.mine, true);
+  const after = doc.state?.doc ?? Text.empty;
+  const { count, lines } = changedLinesAfter(applied, after);
+  doc.emit?.("merged", { version: answer.version, changes: count, lines, rev: doc.rev });
+  return true;
+}
+
+/** `conflict.keepMine` / `conflict.takeTheirs`: the disk as it is now becomes the base. */
+export async function resolveConflict(doc: EditorDocument, choice: "mine" | "theirs"): Promise<void> {
+  if (doc.info.phase.kind !== "ready" || doc.info.mode === "window") return;
+  try {
+    const whole = await readWhole(doc);
+    doc.rebaseOnto(whole.version, textOf(whole.text), choice === "mine" ? "mine" : "theirs");
+    doc.emit?.("resolved", { choice, version: whole.version, rev: doc.rev });
+  } catch (error) {
+    doc.emit?.("error", errorOf(error));
+  }
+}
+
+/** `merge.undo`: takes the last merge out; nothing when there is none (or it was saved over). */
+export function undoMerge(doc: EditorDocument): void {
+  doc.undoMerge();
+}
+
+/** Why an edit from outside cannot go in: `read-only`, or `changed` (another base). */
+function refusal(doc: EditorDocument, base: string): { code: string; message: string } | null {
+  if (doc.info.readOnly || doc.info.mode === "window" || !doc.state) return { code: "read-only", message: "The document is read-only." };
+  if (doc.base !== base) return { code: "changed", message: `The edit was made against ${base}; the buffer's base is ${doc.base ?? "none"}.` };
+  return null;
+}
+
+/** `apply { base, changes, label }`: one undo step, mapped over the edits since `base`. */
+export function applyEdit(doc: EditorDocument, args: Record<string, unknown>): void {
+  const base = typeof args.base === "string" ? args.base : "";
+  const changes = changesArg(args.changes);
+  const refused = refusal(doc, base);
+  if (refused) {
+    doc.emit?.("error", refused);
+    return;
+  }
+  const set = changes ? changeSetOf(changes, doc.baseText.length) : null;
+  if (!set) {
+    doc.emit?.("error", { code: "bad-changes", message: "apply's changes do not fit the base text." });
+    return;
+  }
+  doc.apply({ changes: set.map(doc.mine), userEvent: "input.apply", annotations: [isolateHistory.of("full")] });
+}
+
+/** `proposal.show { id, base, changes, label }`: drawn live, or stale when it cannot be mapped. */
+export function showProposalOf(doc: EditorDocument, args: Record<string, unknown>): boolean {
+  const id = typeof args.id === "string" ? args.id : "";
+  const changes = changesArg(args.changes);
+  if (id === "" || !changes) return false;
+  const label = typeof args.label === "string" ? args.label : "";
+  const refused = refusal(doc, typeof args.base === "string" ? args.base : "");
+  const state = doc.state;
+  if (!state || refused?.code === "read-only") {
+    doc.emit?.("error", refused ?? { code: "read-only", message: "The document is read-only." });
+    return true;
+  }
+  const set = refused ? null : changeSetOf(changes, doc.baseText.length);
+  // What differs from the base now (a line typed on and put back as it was does not count).
+  const mine = set ? diffChanges(doc.baseText, state.doc) : null;
+  // Its lines edited since the base: it cannot be applied as the agent meant it.
+  const live = set && mine && !spansMeet(touchedLines(set, doc.baseText), touchedLines(mine, doc.baseText)) ? set.map(mine) : null;
+  const staleAt = () => (set && mine ? mine.mapPos(firstChange(set)) : (changes[0]?.from ?? 0));
+  const proposal = live ? freshProposal(id, label, live, state.doc) : staleProposal(id, label, staleAt(), state.doc);
+  doc.apply({ effects: showProposal.of(proposal) });
+  if (!live) doc.emit?.("proposal", { id, outcome: "stale" });
+  return true;
+}
+
+/** `proposal.clear { id }`: removed, no event. */
+export function clearProposal(doc: EditorDocument, args: Record<string, unknown>): boolean {
+  if (typeof args.id !== "string") return false;
+  doc.apply({ effects: dropProposal.of(args.id) });
+  return true;
+}
+
+/**
+ * The person settles a proposal: `accept` applies it (one undo step; the file stays unsaved),
+ * `reject` drops it, `dismiss` drops a stale one (its `stale` was sent already).
+ */
+export function settleProposal(doc: EditorDocument, id: string, action: "accept" | "reject" | "dismiss"): void {
+  const p = doc.state ? proposalsOf(doc.state).find((x) => x.id === id) : undefined;
+  if (!p) return;
+  if (action === "accept" && p.changes && !doc.info.readOnly) {
+    doc.apply({ changes: p.changes, effects: dropProposal.of(id), userEvent: "input.proposal", annotations: [isolateHistory.of("full")] });
+    doc.emit?.("proposal", { id, outcome: "accepted" });
+    return;
+  }
+  doc.apply({ effects: dropProposal.of(id) });
+  if (action !== "dismiss" && p.changes) doc.emit?.("proposal", { id, outcome: "rejected" });
+}
+
+function changesArg(value: unknown): TextChange[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: TextChange[] = [];
+  for (const c of value) {
+    if (!isRecord(c) || !isCount(c.from) || !isCount(c.to) || typeof c.insert !== "string") return null;
+    out.push({ from: c.from, to: c.to, insert: c.insert });
+  }
+  return out;
+}
+
+const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+function readChanges(value: unknown): EditorChangesResult {
+  if (!isRecord(value) || typeof value.version !== "string") throw new BadAnswer("changes answered no version.");
+  if (value.reload === true) return { version: value.version, reload: true };
+  const changes = changesArg(value.changes);
+  if (!changes) throw new BadAnswer("changes answered neither changes nor reload.");
+  return { version: value.version, changes };
+}

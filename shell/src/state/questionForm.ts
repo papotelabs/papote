@@ -1,0 +1,77 @@
+// The state of a question card's form while the person fills it, and the answer it sends.
+// Pure, so the rules (Other, notes, dismissing every question) are tested without a DOM.
+
+import type { CardAnswer } from "@bindings/CardAnswer";
+import type { QuestionAnswer } from "@bindings/QuestionAnswer";
+import type { QuestionData } from "@bindings/QuestionData";
+
+export interface QuestionDraft {
+  /** Labels chosen; one at most for a single-choice question. */
+  selected: string[];
+  /** "Other" is chosen. */
+  otherOn: boolean;
+  otherText: string;
+  notes: string;
+  dismissed: boolean;
+}
+
+export function emptyDrafts(data: QuestionData): QuestionDraft[] {
+  return data.questions.map(() => ({ selected: [], otherOn: false, otherText: "", notes: "", dismissed: false }));
+}
+
+/** Chooses an option: replaces the choice for a single-choice question, toggles for several. */
+export function choose(draft: QuestionDraft, label: string, multi: boolean): QuestionDraft {
+  if (!multi) return { ...draft, selected: [label], otherOn: false };
+  const on = draft.selected.includes(label);
+  return { ...draft, selected: on ? draft.selected.filter((l) => l !== label) : [...draft.selected, label] };
+}
+
+/** Turns "Other" on (single choice: instead of the options) or toggles it (several). */
+export function chooseOther(draft: QuestionDraft, multi: boolean, on = true): QuestionDraft {
+  if (!multi) return { ...draft, selected: on ? [] : draft.selected, otherOn: on };
+  return { ...draft, otherOn: on };
+}
+
+function answered(draft: QuestionDraft): boolean {
+  return draft.selected.length > 0 || (draft.otherOn && draft.otherText.trim() !== "");
+}
+
+/** Submit is possible when every question is answered or dismissed. */
+export function canSubmit(drafts: readonly QuestionDraft[]): boolean {
+  return drafts.length > 0 && drafts.every((d) => d.dismissed || answered(d));
+}
+
+/** The `card.answer` payload; every question dismissed declines the card on the backend. */
+export function toAnswer(drafts: readonly QuestionDraft[]): CardAnswer {
+  const answers: QuestionAnswer[] = drafts.map((d, index) => {
+    if (d.dismissed) return { index, selected: [], other: null, notes: null, dismissed: true };
+    const other = d.otherOn && d.otherText.trim() !== "" ? d.otherText.trim() : null;
+    const notes = d.notes.trim() !== "" ? d.notes.trim() : null;
+    return { index, selected: [...d.selected], other, notes, dismissed: false };
+  });
+  return { kind: "question", answers };
+}
+
+/** One question's answer on a settled card: its header (drawn bold) and what was chosen. */
+export interface AnswerPart {
+  header: string;
+  text: string;
+}
+
+/** The parts of "Colour Violet · note “…” · Tests dismissed", from a card's outcome. */
+export function answerParts(data: QuestionData, answers: readonly QuestionAnswer[]): AnswerPart[] {
+  return answers.map((a) => {
+    const header = data.questions[a.index]?.header ?? `Question ${a.index + 1}`;
+    if (a.dismissed) return { header, text: "dismissed" };
+    const chosen = [...a.selected, ...(a.other !== null ? [`“${a.other}”`] : [])].join(", ");
+    const note = a.notes !== null ? ` · note “${a.notes}”` : "";
+    return { header, text: `${chosen}${note}` };
+  });
+}
+
+/** The same as plain text, for a label or a screen reader. */
+export function describeAnswers(data: QuestionData, answers: readonly QuestionAnswer[]): string {
+  return answerParts(data, answers)
+    .map((p) => `${p.header}: ${p.text}`)
+    .join(" · ");
+}

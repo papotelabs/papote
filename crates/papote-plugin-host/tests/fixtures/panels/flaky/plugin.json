@@ -1,0 +1,12 @@
+{
+  "id": "flaky",
+  "name": "Flaky",
+  "version": "0.0.1",
+  "api": 1,
+  "power": true,
+  "backend": { "kind": "native", "run": ["node", "main.mjs"] },
+  "permissions": { "programs": { "always": ["node"] } },
+  "contribute": {
+    "board.panel": [{ "id": "status", "title": "Status", "view": "status.js" }]
+  }
+}

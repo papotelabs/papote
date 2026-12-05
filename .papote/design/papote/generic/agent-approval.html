@@ -1,0 +1,50 @@
+<div class="tb-stage">
+  <p class="cap"><b>The agent chip's Approval section</b>: in an open conversation's chip panel, below Effort. It sets when Papote asks before the command tool runs a program. It is not part of the agent, provider, model and effort choice, so the New-conversation form has none. A change applies from the next turn. The chip adds the mode to its label only when it is not the default.</p>
+  <div class="row wrap">
+    <button type="button" class="btn" data-back>← Back</button>
+    <button type="button" class="btn" data-go="conversation-cards">The chip in a conversation ›</button>
+    <button type="button" class="btn" data-go="core-cards">The confirmation card ›</button>
+  </div>
+
+  <div class="xd-row">
+    <div class="xd-fig" style="max-inline-size:20rem">
+      <span class="xd-cap">The panel</span>
+      <div class="dock-pop pame-pop xd-static" role="dialog" aria-label="Agent, provider, model and effort">
+        <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" aria-pressed="false">low</button><button type="button" aria-pressed="false">medium</button><button type="button" class="on" aria-pressed="true">high</button></div></div>
+        <div class="pp-sec">
+          <span class="pop-label" id="ap-label">Approval</span>
+          <div class="seg" role="group" aria-labelledby="ap-label">
+            <button type="button" aria-pressed="false" data-show="#ap-l1" data-hide="#ap-l2, #ap-l3">Every command</button>
+            <button type="button" class="on" aria-pressed="true" data-show="#ap-l2" data-hide="#ap-l1, #ap-l3">Shells only</button>
+            <button type="button" aria-pressed="false" data-show="#ap-l3" data-hide="#ap-l1, #ap-l2">Never</button>
+          </div>
+          <p class="pp-why" id="ap-l1" hidden>Papote asks before every command the Assistant runs. From the next turn.</p>
+          <p class="pp-why" id="ap-l2">Papote asks once a turn before a shell or an interpreter runs (they can run any code); other granted programs run without asking (the default). From the next turn.</p>
+          <p class="pp-why" id="ap-l3" hidden>Papote never asks: the Assistant runs any granted program without asking. From the next turn.</p>
+        </div>
+        <p class="pp-why">Changing this makes the next turn reread the conversation at full price.</p>
+        <span class="pop-sep"></span>
+        <button type="button" class="pop-item" data-go="settings-agents"><span class="t">Defaults in Settings › Agents</span><span class="k">→</span></button>
+      </div>
+      <p class="xd-note">Click a mode to read its line (the highlighted segment stays on the default here: the real one follows the choice).</p>
+    </div>
+
+    <div class="xd-fig" style="max-inline-size:26rem">
+      <span class="xd-cap">The chip: default, then asking every command</span>
+      <div class="stack" style="gap:var(--space-3)">
+        <button type="button" class="ag-pick pame" title="Agent, provider, model and effort"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="caret">▾</span></button>
+        <button type="button" class="ag-pick pame" title="Agent, provider, model and effort · asks every command"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="ag-pk-k">·</span><span>asks every command</span><span class="caret">▾</span></button>
+        <button type="button" class="ag-pick pame" title="Agent, provider, model and effort · never asks"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="ag-pk-k">·</span><span>never asks</span><span class="caret">▾</span></button>
+      </div>
+      <span class="xd-cap">A conversation outside any workspace</span>
+      <div class="dock-pop pame-pop xd-static" role="group" aria-label="Approval, outside a workspace">
+        <div class="pp-sec">
+          <span class="pop-label">Approval</span>
+          <div class="seg"><button type="button" aria-pressed="false">Every command</button><button type="button" class="on" aria-pressed="true">Shells only</button><button type="button" aria-pressed="false">Never</button></div>
+          <p class="pp-why">Papote asks once a turn before a shell or an interpreter runs (they can run any code); other granted programs run without asking (the default). From the next turn.</p>
+          <p class="pp-why">Commands run only in a workspace: this applies once the conversation is moved into one.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

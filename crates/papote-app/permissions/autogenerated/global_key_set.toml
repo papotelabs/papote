@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-global-key-set"
+description = "Enables the global_key_set command without any pre-configured scope."
+commands.allow = ["global_key_set"]
+
+[[permission]]
+identifier = "deny-global-key-set"
+description = "Denies the global_key_set command without any pre-configured scope."
+commands.deny = ["global_key_set"]

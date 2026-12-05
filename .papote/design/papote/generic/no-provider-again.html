@@ -1,0 +1,105 @@
+<!-- No provider found, 3 · Detect again ended and still found no usable provider. The rows show the new
+     result (claude is found now, but too old), and a line above the actions says the check ran and found
+     nothing usable, with its time. Focus goes back to Detect again. -->
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="home"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" aria-label="Back" title="Back (Alt+←)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Home. Open a workspace"><i class="ico ico-home" aria-hidden="true"></i> Home ▾</button>
+    <span class="spacer"></span>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="providers"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="home">
+        <section class="hero">
+          <div class="lockup" role="img" aria-label="Papote"><span class="logo-mark"></span><span class="logo-word"></span></div>
+          <h1>What do you want to do?</h1>
+          <p class="tag">Open a workspace and use it, or ask for a change while you do.</p>
+          <div class="prompt">
+            <textarea aria-label="Ask or change anything" placeholder="Ask or change anything…"></textarea>
+            <div class="row">
+              <button type="button" class="chip" title="Where the conversation lives"><span class="ws-ico ws-none" aria-hidden="true"></span>No workspace ▾</button>
+              <button type="button" class="chip" title="The provider and model it starts on"><span class="prov-dot p-demo"></span>Assistant · Demo</button>
+              <span class="spacer"></span>
+              <button type="button" class="btn primary">Ask →</button>
+            </div>
+          </div>
+          <div class="np-demo" role="note" aria-label="Demo provider: no model is called"><span class="prov-dot p-demo" aria-hidden="true"></span><p><b>Demo provider: no model is called, it only echoes your message.</b> Why: no ANTHROPIC_API_KEY, and claude 2.1.200 is older than 2.1.319. To connect one, install Claude Code and run <code>claude auth login</code>, or set <code>ANTHROPIC_API_KEY</code>, then press <button type="button" class="tool-link" data-go="providers">Detect in Settings › Providers &amp; models</button>.</p></div>
+        </section>
+        <section>
+          <div class="section-head"><h2>Your workspaces</h2><span class="spacer"></span><button type="button" class="btn sm" data-go="workspace-new">＋ New workspace</button></div>
+          <div class="ws-grid tools-grid">
+            <button type="button" class="tool-card" data-go="app-shell-panes">
+              <div class="row"><span class="tool-ico" style="background:#e8ecfb"><i class="ico ico-tools" aria-hidden="true"></i></span></div>
+              <div><h3>Dev</h3></div>
+              <div class="plugs"><span class="plug-chip"><span class="plug-logo" aria-hidden="true">F</span>Files</span><span class="plug-chip"><span class="plug-logo" aria-hidden="true">G</span>Git</span><span class="plug-chip"><span class="plug-logo" aria-hidden="true">R</span>Runner</span></div>
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-pressed="false" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">None yet</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb" data-from="Papote: providers"><span class="prov-dot p-demo"></span> Demo · no model is called</span>
+    <span class="sb end hide-phone" data-from="Papote">1 workspace · 3 plugins</span>
+  </footer>
+
+  <div class="scrim np-scrim" id="np">
+    <div class="dialog np-dlg" role="dialog" aria-modal="true" aria-labelledby="np-title" aria-describedby="np-lead">
+      <h2 id="np-title"><span class="np-ico warn" aria-hidden="true">!</span>No AI provider found</h2>
+      <p class="np-lead" id="np-lead">Papote needs a provider to run its agents. Until you set one up, it runs the <b>demo</b>, which calls no model and only echoes your messages.</p>
+
+      <ul class="np-list" aria-label="Providers">
+        <li class="np-prov rec">
+          <span class="prov-dot p-claude-code" aria-hidden="true"></span>
+          <div>
+            <div class="np-name"><b>Claude Code</b><span class="np-kind">on your Claude subscription</span><span class="badge accent">easiest</span></div>
+            <p class="np-found"><span class="badge non">not configured</span><span>claude 2.1.200 found, older than 2.1.319</span></p>
+            <p class="np-found"><span class="mono">C:\Users\anne\.local\bin\claude.exe</span></p>
+            <p class="np-how">Update it with <code>claude update</code>, then press Detect again.</p>
+          </div>
+          <a class="btn sm np-doc" href="https://docs.claude.com/en/docs/claude-code/setup" target="_blank" rel="noopener" aria-label="Claude Code setup guide, opens in your browser">Setup guide ↗</a>
+        </li>
+        <li class="np-prov">
+          <span class="prov-dot p-anthropic" aria-hidden="true"></span>
+          <div>
+            <div class="np-name"><b>Anthropic API</b><span class="np-kind">pay as you go, with an API key</span></div>
+            <p class="np-found"><span class="badge non">not configured</span><span>ANTHROPIC_API_KEY is not set</span></p>
+            <p class="np-how">Create a key in the Claude Console and set <code>ANTHROPIC_API_KEY</code>, then start Papote again.</p>
+          </div>
+          <a class="btn sm np-doc" href="https://docs.claude.com/en/api/getting-started" target="_blank" rel="noopener" aria-label="Anthropic API getting started, opens in your browser">Setup guide ↗</a>
+        </li>
+      </ul>
+
+      <p class="np-status again" role="status" aria-live="polite">Checked again at 14:07: still no provider Papote can use.</p>
+
+      <p class="np-env">Papote sees an API key or a changed <code>PATH</code> only once it is started again from the place where you set them. Installing <code>claude</code> in <code>~/.local/bin</code>, and signing in with <code>claude auth login</code>, are seen by Detect again at once.</p>
+
+      <div class="np-acts">
+        <button type="button" class="tool-link" data-go="providers">Settings › Providers &amp; models</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-hide="#np">Continue with the demo</button>
+        <button type="button" class="btn primary" data-go="no-provider-detecting" title="Look for the providers again" autofocus>Detect again</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mockup only: the state drawn; not part of the screen -->
+  <div class="gu-mock np-ctl" role="group" aria-label="Mockup state">
+    <span class="gu-mock-l">Mockup state</span>
+    <button type="button" class="chip" data-go="no-provider">First shown</button>
+    <button type="button" class="chip" data-go="no-provider-remote">Server elsewhere</button>
+    <button type="button" class="chip" data-go="no-provider-detecting">Detecting</button>
+    <button type="button" class="chip" aria-current="page" data-show="#np">Nothing found again</button>
+    <button type="button" class="chip" data-go="no-provider-ready">Claude Code ready</button>
+  </div>
+</div>

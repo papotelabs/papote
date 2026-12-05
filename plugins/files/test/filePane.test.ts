@@ -1,0 +1,206 @@
+// The file pane (views/filePane.ts), run in the tab view against a stand-in shell (fakeShell.ts):
+// no path may use the editor node again once a redraw removed it. The SDK throws for a removed
+// node, which fails the view (the shell shows Reload), so each test checks that the view sent no
+// `error`, that the shell refused no record, and which `doc.close` commands it sent.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { strings } from "../views/strings.ts";
+import { FakeShell } from "./fakeShell.ts";
+
+const s = strings("en");
+
+const listings: Record<string, unknown> = {
+  "": { path: "", entries: [{ name: "src", dir: true }, { name: "notes.txt", dir: false, size: 10 }] },
+  src: { path: "src", entries: [{ name: "main.rs", dir: false, size: 30 }] },
+};
+
+const fileInfo = (path: string) => ({ path, size: 10, binary: false, tooLarge: false, maxOpenMB: 8 });
+
+let shell: FakeShell;
+
+async function start(): Promise<void> {
+  shell = new FakeShell({
+    "tree.list": ({ path }) => listings[String(path)] ?? Promise.reject(new Error("no such folder")),
+    "file.info": ({ path }) => (path === "src" ? { path, dir: true } : fileInfo(String(path))),
+  });
+  shell.install();
+  vi.resetModules();
+  await import("../views/tab.ts");
+  shell.init();
+  await shell.settle();
+}
+
+async function open(...path: string[]): Promise<void> {
+  shell.post({ t: "context", context: { tab: "files", path, query: {} } });
+  await shell.settle();
+}
+
+const editor = () => shell.find("ui-code-editor");
+
+async function editorSays(name: string, payload: unknown): Promise<void> {
+  shell.event(editor(), name, payload);
+  await shell.settle();
+}
+
+/** The editor nodes the view sent `doc.close` to, in order. */
+function closed(): unknown[] {
+  return shell.messages
+    .filter((m): m is { t: string; node: string; name: string } => (m as { t?: string }).t === "command" && (m as { name?: string }).name === "doc.close")
+    .map((m) => m.node);
+}
+
+function viewErrors(): unknown[] {
+  return shell.messages.filter((m) => (m as { t?: string }).t === "error");
+}
+
+beforeEach(async () => {
+  await start();
+});
+
+afterEach(async () => {
+  shell.post({ t: "dispose" });
+  await shell.settle();
+});
+
+describe("the editor node", () => {
+  it("names the selection menu place, without a menuContext (the shell gives the facts)", async () => {
+    await open("src", "main.rs");
+    expect(editor().props.menu).toBe("files.editor-selection");
+    expect(editor().props.menuContext).toBeUndefined();
+  });
+});
+
+describe("the header row", () => {
+  // The row whose children hold the file's name; the pane's own row, not the Save group's.
+  const headRow = () => shell.find("ui-row", (n) => n.props.justify === "between" && n.props.wrap === true);
+
+  it("is the place files.editor of the file shown, with its path and link", async () => {
+    expect(headRow().props.menu ?? null).toBeNull();
+    await open("src", "main.rs");
+    expect(headRow().props.menu).toBe("files.editor");
+    expect(headRow().props.menuContext).toEqual({ path: "src/main.rs", link: "file:src/main.rs" });
+    await open("notes.txt");
+    expect(headRow().props.menuContext).toEqual({ path: "notes.txt", link: "file:notes.txt" });
+    expect(viewErrors()).toEqual([]);
+    expect(shell.refused).toEqual([]);
+  });
+
+  it("names no place once no file is shown", async () => {
+    await open("src", "main.rs");
+    await open();
+    expect(headRow().props.menu ?? null).toBeNull();
+    expect(headRow().props.menuContext ?? null).toBeNull();
+  });
+});
+
+describe("the Save button", () => {
+  const save = () => shell.find("ui-button", (n) => shell.text(n) === s.t("save"));
+
+  it("stays the same node while the file's unsaved mark changes, only its disabled prop moving", async () => {
+    await open("notes.txt");
+    const first = save().id;
+    expect(save().props.disabled).toBe(true);
+    await editorSays("dirty", { dirty: true });
+    expect(save().id).toBe(first);
+    expect(save().props.disabled).toBe(false);
+    await editorSays("dirty", { dirty: false });
+    expect(save().id).toBe(first);
+    expect(save().props.disabled).toBe(true);
+    expect(viewErrors()).toEqual([]);
+    expect(shell.refused).toEqual([]);
+  });
+
+  // The focus is kept by the shell's ui-button, so the plugin only has to keep the node.
+  it("is disabled once saved, after a press, and is still the same node", async () => {
+    await open("notes.txt");
+    await editorSays("dirty", { dirty: true });
+    const first = save().id;
+    shell.event(save(), "press", {});
+    await shell.settle();
+    await editorSays("dirty", { dirty: false });
+    expect(save().id).toBe(first);
+    expect(save().props.disabled).toBe(true);
+    expect(viewErrors()).toEqual([]);
+    expect(shell.refused).toEqual([]);
+  });
+});
+
+describe("an editor error that says the file cannot be shown", () => {
+  const says = (text: string) => shell.all("ui-text").some((n) => shell.text(n) === text);
+
+  it("draws the binary sentence, without a type when none is known", async () => {
+    await open("notes.txt");
+    await editorSays("error", { code: "binary", message: "" });
+    expect(says(s.t("binaryNoType", { size: s.size(10) }))).toBe(true);
+  });
+
+  it("draws the too-large sentence with the size and the limit, not the raw code", async () => {
+    await open("notes.txt");
+    await editorSays("error", { code: "too-large", message: "" });
+    expect(says(s.t("tooLarge", { size: s.size(10), limit: s.megabytes(8) }))).toBe(true);
+    expect(says(s.t("openFailed", { path: "notes.txt", reason: "too-large" }))).toBe(false);
+  });
+});
+
+describe("the file pane after the editor is removed", () => {
+  for (const code of ["binary", "too-large"]) {
+    it(`closes the document on an editor error \`${code}\` and opens another file without failing`, async () => {
+      await open("notes.txt");
+      const first = editor().id;
+      await editorSays("error", { code, message: "" });
+      expect(shell.all("ui-code-editor")).toEqual([]);
+      await open("src", "main.rs");
+      expect(viewErrors()).toEqual([]);
+      expect(shell.refused).toEqual([]);
+      expect(editor().props.doc).toBe("src/main.rs");
+      // Closed while it was still in the tree, and not named again once removed.
+      expect(closed()).toEqual([first]);
+    });
+  }
+
+  it("keeps an unsaved buffer on an editor error (no doc.close) and still opens another file", async () => {
+    await open("notes.txt");
+    await editorSays("dirty", { dirty: true });
+    await editorSays("error", { code: "binary", message: "" });
+    await open("src", "main.rs");
+    expect(closed()).toEqual([]);
+    expect(viewErrors()).toEqual([]);
+    expect(shell.refused).toEqual([]);
+  });
+
+  it("reopens the same file after an editor error without failing", async () => {
+    await open("notes.txt");
+    await editorSays("error", { code: "too-large", message: "" });
+    await open("notes.txt");
+    expect(viewErrors()).toEqual([]);
+    expect(shell.refused).toEqual([]);
+    expect(editor().props.doc).toBe("notes.txt");
+  });
+
+  it("keeps the editor through a clash and its compare, then opens another file without failing", async () => {
+    await open("notes.txt");
+    const first = editor().id;
+    await editorSays("dirty", { dirty: true });
+    await editorSays("conflict", { theirs: "v2" });
+    shell.event(shell.find("ui-button", (n) => shell.text(n) === s.t("compare")), "press", {});
+    await shell.settle();
+    expect(editor().id).toBe(first);
+    expect(shell.all("ui-diff")).toHaveLength(1);
+    // Unsaved: kept in the store, so not closed when left.
+    await open("src", "main.rs");
+    expect(closed()).toEqual([]);
+    expect(shell.all("ui-diff")).toEqual([]);
+    expect(viewErrors()).toEqual([]);
+    expect(shell.refused).toEqual([]);
+  });
+
+  it("closes a clean editor once when leaving for a folder, then for nothing", async () => {
+    await open("notes.txt");
+    const first = editor().id;
+    await open("src");
+    await open();
+    expect(closed()).toEqual([first]);
+    expect(viewErrors()).toEqual([]);
+    expect(shell.refused).toEqual([]);
+  });
+});

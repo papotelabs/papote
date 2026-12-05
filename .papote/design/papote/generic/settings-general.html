@@ -1,0 +1,356 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-go="app-shell-panes"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt" data-go="glue-inside"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt" data-go="app-shell-workspace"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" data-go="overview"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Overview of all workspaces</span></button>
+    </div>
+    <!-- As built: on a Settings page a "Settings" pill after the switcher takes the tabs' place (hidden at compact width,
+         where the pressed gear says it); Back is the bar's ‹, then Search, the bell and the gear, as on every page -->
+    <span class="crumb tb-long" style="cursor:default"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn bell" aria-label="Notifications" title="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
+    <!-- The dot shows while an update of Papote is ready (the "Update ready" state) -->
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings: Papote 0.3.0 is ready to install" title="Settings: you are here · Papote 0.3.0 is ready to install" aria-current="page"><i class="ico ico-gear" aria-hidden="true"></i><span class="dot gu-dot" aria-hidden="true"></span></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-back>← Back</button>
+      <button type="button" class="menu-item" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+      <button type="button" class="menu-item" data-go="plugin-catalogue"><i class="ico ico-puzzle" aria-hidden="true"></i> Plugins of Dev</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" aria-current="true"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button" data-go="settings-appearance"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button" data-go="plugin-settings"><i class="ico ico-book" aria-hidden="true"></i> Wiki</button>
+            <button type="button"><i class="ico ico-layout" aria-hidden="true"></i> Mockups</button>
+            <button type="button"><i class="ico ico-shield" aria-hidden="true"></i> Security</button>
+            <button type="button"><i class="ico ico-rust" aria-hidden="true"></i> Rust</button>
+            <button type="button"><i class="ico ico-atom" aria-hidden="true"></i> TypeScript</button>
+            <span class="label">Your customisations in Dev</span>
+            <button type="button" data-go="backbone-vs-plugins">✦ 2 · stand-up summary, runner.json</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="page-head ag-head">
+              <div class="row wrap">
+                <h1>General</h1>
+                <span class="badge non" title="Applies to this Papote, every workspace">every workspace</span>
+              </div>
+              <p>Papote itself: its version, how it updates, and where new workspaces go.</p>
+            </div>
+
+            <!-- Mockup only: switches the state drawn in the Papote card, and opens the toast and the dialog -->
+            <div class="gu-mock" role="group" aria-label="Mockup state">
+              <span class="gu-mock-l">Mockup state</span>
+              <button type="button" class="chip" data-st="ready" data-show="#st-ready, .gu-local" data-hide="#st-ok, #st-dl, .gu-hosted">Update ready</button>
+              <button type="button" class="chip" data-st="ok" data-show="#st-ok, .gu-local" data-hide="#st-ready, #st-dl, .gu-hosted">Up to date</button>
+              <button type="button" class="chip" data-st="dl" data-show="#st-dl, .gu-local" data-hide="#st-ok, #st-ready, .gu-hosted">Downloading</button>
+              <!-- Hosted server: after the MVP, proposed (wiki: Updates and distribution › Hosted server updates) -->
+              <button type="button" class="chip" data-st="hosted" data-show=".gu-hosted" data-hide="#st-ready, #st-ok, #st-dl, .gu-local" title="A Papote server in a container, run by an operator. After the MVP, proposed">Hosted server <span class="badge prop">after the MVP</span></button>
+              <span class="gu-mock-sep" aria-hidden="true"></span>
+              <button type="button" class="chip" data-show="#gu-toast" data-hide="#gu-htoasts, #gu-boot"><i class="ico ico-bell" aria-hidden="true"></i> The toast</button>
+              <!-- Update toast at boot: Papote found an update when it started. Keeps the gear's dot (an update is ready). -->
+              <button type="button" class="chip" data-st="boot" data-show="#st-ready, .gu-local, #gu-boot, #gu-boot-one" data-hide="#st-ok, #st-dl, .gu-hosted, #gu-toast, #gu-htoasts, #gu-boot-many" title="The toast raised when Papote starts and finds an update"><i class="ico ico-bell" aria-hidden="true"></i> Update toast at boot</button>
+              <!-- Hosted toasts: after the MVP, proposed. Switches the card to Hosted server too. -->
+              <button type="button" class="chip" data-st="htoasts" data-show=".gu-hosted, #gu-htoasts, #gu-ht-srv, #gu-ht-web, #gu-ht-rel" data-hide="#st-ready, #st-ok, #st-dl, .gu-local, #gu-toast, #gu-boot" title="The toasts of a hosted server. After the MVP, proposed"><i class="ico ico-bell" aria-hidden="true"></i> Hosted toasts <span class="badge prop">after the MVP</span></button>
+              <button type="button" class="chip" data-show="#preflight">The pre-flight dialog</button>
+              <span class="gu-mock-sep" aria-hidden="true"></span>
+              <!-- Settings › Experimental › Updates: on draws the page as above; off hides the Papote card, Advanced and the gear's dot -->
+              <span class="gu-mock-l">Updates flag</span>
+              <button type="button" class="chip" data-show="#papote, #advanced, .gu-dot" data-hide="#xp-upd-off">On</button>
+              <button type="button" class="chip" data-show="#xp-upd-off" data-hide="#papote, #advanced, .gu-dot, #gu-toast, #gu-boot, #gu-htoasts, #preflight" title="Settings › Experimental › Updates turned off">Off</button>
+            </div>
+
+            <!-- Updates flag off: the Papote card and Advanced are gone, this line stands in their place -->
+            <p class="xp-off" id="xp-upd-off" hidden><i class="ico ico-flask" aria-hidden="true"></i><span>Papote 0.2.0 · stable channel. Updates are an experimental feature. Turn them on in <button type="button" class="tool-link" data-go="settings-experimental">Experimental</button>.</span></p>
+
+            <section class="card gu-card" id="papote" aria-labelledby="gu-h">
+              <div class="gu-app">
+                <span class="logo-mark gu-logo" aria-hidden="true">p</span>
+                <div class="nmain">
+                  <h2 id="gu-h">Papote</h2>
+                  <span class="nmeta gu-local">Version 0.2.0 · stable channel</span>
+                  <span class="nmeta gu-hosted" hidden>Papote server 0.4.0 · stable channel</span>
+                </div>
+                <span class="spacer gu-hosted" hidden></span>
+                <span class="badge prop gu-hosted" hidden title="Hosted server updates: after the MVP, proposed">hosted · proposed</span>
+              </div>
+
+              <!-- State 1: an update is downloaded and ready (shown first) -->
+              <div class="gu-state" id="st-ready">
+                <div class="gu-line"><span class="dot-run gu-new" aria-hidden="true"></span><b>Papote 0.3.0 is ready to install</b></div>
+                <div class="gu-news">
+                  <span class="xs muted">What's new</span>
+                  <ul>
+                    <li>A conversation can work in a folder of its own.</li>
+                    <li>Workspaces open faster at start.</li>
+                    <li>Plugin updates list the permissions they add.</li>
+                  </ul>
+                  <button type="button" class="tool-link" title="Opens in your browser">Release notes ›</button>
+                </div>
+                <div class="row wrap">
+                  <button type="button" class="btn primary" data-show="#preflight" aria-controls="preflight">Install and restart</button>
+                  <button type="button" class="btn" title="Asks again at the next start">Later</button>
+                </div>
+                <p class="xs muted">Papote closes while it installs and reopens on its own. Your conversations and settings are kept.</p>
+              </div>
+
+              <!-- State 2: up to date -->
+              <div class="gu-state" id="st-ok" hidden>
+                <div class="gu-line"><span class="gu-okmark" aria-hidden="true">✓</span><span><b>Papote is up to date</b> <span class="muted">· checked 10 minutes ago</span></span><span class="spacer"></span><button type="button" class="btn sm" data-show="#st-dl" data-hide="#st-ok, #st-ready">Check now</button></div>
+              </div>
+
+              <!-- State 3: checking, then downloading -->
+              <div class="gu-state" id="st-dl" hidden>
+                <div class="gu-line"><b>Downloading 0.3.0</b><span class="muted">· 38 of 92 MB</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#st-ok" data-hide="#st-dl, #st-ready">Cancel</button></div>
+                <div class="prog gu-prog" role="progressbar" aria-label="Downloading Papote 0.3.0" aria-valuemin="0" aria-valuemax="92" aria-valuenow="38"><i style="inline-size:41%"></i></div>
+                <p class="xs muted">You can keep working. Papote asks before it restarts.</p>
+              </div>
+
+              <!-- State 4 (after the MVP, proposed): the backend is a hosted server, updated by its operator.
+                   No Check / Download / Install, and Advanced hidden, as in a browser today. -->
+              <div class="gu-state gu-hosted" id="st-hosted" hidden>
+                <div class="gu-line"><i class="ico ico-package" aria-hidden="true"></i><b>This Papote runs on a server.</b></div>
+                <p class="small" style="margin:0">Its operator installs updates; you don't need to do anything.</p>
+                <div class="gu-line"><span class="muted">This app is 0.4.1; the server is 0.4.0.</span></div>
+                <p class="xs muted" style="margin:0">What the app does when it can't work with the server's version is <span class="badge prop">open</span>.</p>
+                <div class="gu-line"><i class="ico ico-calendar" aria-hidden="true"></i><span>Maintenance planned <b>Sunday 02:00–02:30</b></span> <span class="badge prop" title="Announcing maintenance is an open question in the wiki">open question</span></div>
+              </div>
+
+              <div class="gu-note gu-local"><i class="ico ico-lock" aria-hidden="true"></i><span>Signed releases only, checked before install. Your data is copied before an update changes its format.</span></div>
+              <div class="gu-note gu-hosted" hidden><i class="ico ico-lock" aria-hidden="true"></i><span>The operator deploys signed server images, checked by digest. Your data is copied before an update changes its format.</span></div>
+            </section>
+
+            <!-- Hosted server, desktop app only: the app's own update (Tauri), apart from the server's.
+                 In a browser this card is left out. -->
+            <section class="card gu-card gu-hosted" id="gu-app-card" aria-labelledby="gu-app-h" hidden>
+              <div class="gu-line">
+                <span class="logo-mark gu-logo sm" aria-hidden="true">p</span>
+                <span class="nmain"><b id="gu-app-h">This desktop app</b><span class="nmeta">Version 0.4.1 · stable channel · updates on this computer, not the server</span></span>
+                <span class="spacer"></span>
+                <span class="gu-okmark" aria-hidden="true">✓</span><span>Up to date</span>
+                <button type="button" class="btn sm">Check now</button>
+              </div>
+            </section>
+
+            <details class="adv gu-local" id="advanced">
+              <summary><h2>Advanced</h2><span class="adv-hint">· stable channel, checks at start and daily, asks before installing</span></summary>
+              <div class="adv-body">
+                <section class="adv-sec" aria-labelledby="ch-h">
+                  <h3 id="ch-h">Update channel</h3>
+                  <div class="gu-radio" role="radiogroup" aria-labelledby="ch-h">
+                    <label><input type="radio" name="ch" checked><span><b>Stable</b> <span class="badge non">default</span><br><span class="xs muted">Tested releases.</span></span></label>
+                    <label><input type="radio" name="ch"><span><b>Beta</b> <span class="badge prop">beta</span><br><span class="xs muted">New features a few weeks early; may have bugs. Back on Stable, you wait for the next stable release.</span></span></label>
+                  </div>
+                  <p class="xs muted">From the Papote release repository, signed with Papote's release key.</p>
+                </section>
+
+                <section class="adv-sec" aria-labelledby="chk-h">
+                  <h3 id="chk-h">Check for Papote updates</h3>
+                  <div class="gu-radio" role="radiogroup" aria-labelledby="chk-h">
+                    <label><input type="radio" name="chk" checked><span><b>At start and daily</b> <span class="badge non">default</span></span></label>
+                    <label><input type="radio" name="chk"><span><b>Only when I click Check now</b></span></label>
+                  </div>
+                </section>
+
+                <section class="adv-sec" aria-labelledby="inst-h">
+                  <h3 id="inst-h">Install updates</h3>
+                  <div class="gu-radio" role="radiogroup" aria-labelledby="inst-h">
+                    <label><input type="radio" name="inst" checked><span><b>Ask me</b> <span class="badge non">default</span><br><span class="xs muted">Papote tells you; you choose when.</span></span></label>
+                    <label><input type="radio" name="inst"><span><b>When I quit Papote</b><br><span class="xs muted">It installs as Papote closes, and starts on the new version.</span></span></label>
+                  </div>
+                </section>
+
+                <div class="gu-note"><i class="ico ico-package" aria-hidden="true"></i><span>Plugin updates have their own policy in <button type="button" class="tool-link" data-go="settings-marketplace">Marketplace › Advanced</button>.</span></div>
+              </div>
+            </details>
+
+            <!-- New workspaces: where the Assistant puts the folder of a workspace it creates from a conversation on Home.
+                 Same path field as Settings › This workspace › Folder. Not tied to the Updates flag. -->
+            <section class="card" id="new-workspaces" aria-labelledby="nw-h">
+              <div>
+                <h2 id="nw-h">New workspaces</h2>
+                <p class="xs muted">When a conversation on Home needs files, the Assistant creates a workspace for it, at once, and goes on in it.</p>
+              </div>
+              <label class="lbl">New workspaces go in<span class="xd-pathrow"><input class="field mono" type="text" value="C:\Users\you\Papote" placeholder="C:\Users\you\Papote" aria-label="New workspaces go in"><button type="button" class="btn" aria-haspopup="dialog" data-go="folder-picker" aria-label="Browse… New workspaces go in">Browse…</button></span></label>
+              <p class="xs muted">Where the Assistant makes the folder of a workspace it creates, or clones into. Default <span class="mono">~/Papote</span>.</p>
+              <div class="row wrap"><button type="button" class="btn primary">Save</button><button type="button" class="btn">Use default</button><span class="xs muted" role="status"></span></div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+          <li><button type="button" class="crow" data-go="plugin-links"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Document the plugin slots</span><span class="crow-when">20 min</span></span><span class="crow-meta">wiki.writer · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+        </ul>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+    </aside>
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body"><div class="ritem"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>dev</b><span class="nmeta">Runner · :5173</span></div><span class="dot-run"></span></div></div></div>
+    </aside>
+    <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+      <div class="dock-head"><h2>Usage</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body"><div class="ucard"><div class="row"><span class="big">$4.18</span><span class="muted small">of $10</span></div><div class="ubar"><i style="inline-size:42%"></i></div></div></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-label="Activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-label="Usage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:42%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$4.18 of $10</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:42%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>Settings</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+
+  <!-- The toast raised when an update is ready, on any page; it also goes to the bell's list -->
+  <div class="gu-toast" id="gu-toast" role="status" aria-labelledby="gu-toast-t" hidden>
+    <span class="logo-mark gu-logo sm" aria-hidden="true">p</span>
+    <div class="nmain">
+      <b id="gu-toast-t">Papote 0.3.0 is ready</b>
+      <span class="nmeta">Papote closes while it installs and reopens on its own.</span>
+      <div class="row wrap gu-toast-acts">
+        <button type="button" class="btn sm primary" data-show="#preflight" data-hide="#gu-toast">Install and restart</button>
+        <button type="button" class="btn sm" data-hide="#gu-toast">Later</button>
+      </div>
+    </div>
+    <button type="button" class="icon-btn" aria-label="Close" data-hide="#gu-toast">✕</button>
+  </div>
+
+  <!-- Hosted server (after the MVP, proposed): the toasts a client of a hosted server gets, one per piece of news,
+       stacked where the toast above sits. They reuse .gu-toast as is; no progress toasts. -->
+  <div class="gu-htoasts" id="gu-htoasts" hidden>
+    <!-- 1. The server was updated: shown once, after the client reconnects to a server whose version changed -->
+    <div class="gu-toast" id="gu-ht-srv" role="status" aria-labelledby="gu-ht-srv-t">
+      <span class="logo-mark gu-logo sm" aria-hidden="true">p</span>
+      <div class="nmain">
+        <b id="gu-ht-srv-t">Papote server was updated to 0.4.1</b>
+        <span class="nmeta">Your operator installed it; nothing to do.</span>
+        <div class="row wrap gu-toast-acts">
+          <button type="button" class="tool-link" title="Opens the release notes">What's new</button>
+        </div>
+      </div>
+      <button type="button" class="icon-btn" aria-label="Close" data-hide="#gu-ht-srv">✕</button>
+    </div>
+    <!-- 2. In a browser only: the page was served by the old server and is now stale -->
+    <div class="gu-toast" id="gu-ht-web" role="status" aria-labelledby="gu-ht-web-t">
+      <span class="logo-mark gu-logo sm" aria-hidden="true">p</span>
+      <div class="nmain">
+        <b id="gu-ht-web-t">A new version of Papote is ready</b>
+        <span class="nmeta">Reload to use it. Your conversations are kept.</span>
+        <div class="row wrap gu-toast-acts">
+          <button type="button" class="btn sm primary" data-hide="#gu-ht-web">Reload</button>
+          <button type="button" class="btn sm" data-hide="#gu-ht-web">Later</button>
+        </div>
+      </div>
+      <button type="button" class="icon-btn" aria-label="Close" data-hide="#gu-ht-web">✕</button>
+    </div>
+    <!-- 3. A server release the operator hasn't deployed: info only. Whether clients learn of it is an open question. -->
+    <div class="gu-toast" id="gu-ht-rel" role="status" aria-labelledby="gu-ht-rel-t">
+      <span class="logo-mark gu-logo sm" aria-hidden="true">p</span>
+      <div class="nmain">
+        <b id="gu-ht-rel-t">Papote server 0.4.2 is available</b>
+        <span class="nmeta">Your operator decides when to install it.</span>
+        <div class="row wrap gu-toast-acts">
+          <span class="badge prop" title="Whether a client should learn of releases the operator hasn't deployed is undecided">open question</span>
+        </div>
+      </div>
+      <button type="button" class="icon-btn" aria-label="Close" data-hide="#gu-ht-rel">✕</button>
+    </div>
+    <p class="gu-htoasts-note">Mockup note: “A new version of Papote is ready” is shown in a browser only. In the desktop app connected to a hosted server, the app's own update raises the existing toast (“Papote 0.3.0 is ready”); no new toast.</p>
+  </div>
+
+  <!-- Update toast at boot: raised once per version per run when Papote finds an update (desktop app only). As built it is
+       the shell's one-line toast: the text, its one action View (Settings › General, keeping the workspace as ?ws) and
+       Close; the accent edge; "From Papote" on hover; it stays 30 s, held under the pointer or focus. No Later: closing
+       it leaves the gear's dot. -->
+  <div class="gu-htoasts" id="gu-boot" hidden>
+    <!-- Variant 1: one update, Papote itself -->
+    <div class="gu-toast view" id="gu-boot-one" role="status" title="From Papote">
+      <span class="t">Papote 0.3.0 is available</span>
+      <button type="button" class="btn sm" data-go="settings-general" data-hide="#gu-boot">View</button>
+      <button type="button" class="icon-btn" aria-label="Close" data-hide="#gu-boot">✕</button>
+    </div>
+    <!-- Variant 2: several things can be updated: the count alone -->
+    <div class="gu-toast view" id="gu-boot-many" role="status" title="From Papote" hidden>
+      <span class="t">3 updates are available</span>
+      <button type="button" class="btn sm" data-go="settings-general" data-hide="#gu-boot">View</button>
+      <button type="button" class="icon-btn" aria-label="Close" data-hide="#gu-boot">✕</button>
+    </div>
+    <p class="gu-htoasts-note">
+      Mockup note: variant <button type="button" class="tool-link" data-show="#gu-boot-one" data-hide="#gu-boot-many">one update</button> · <button type="button" class="tool-link" data-show="#gu-boot-many" data-hide="#gu-boot-one">several updates</button>.
+      Plugin updates join the count once a plugin catalogue source exists; until then the toast speaks of Papote alone. A toast has one action, so there is no Later: the × dismisses it and the gear keeps its dot.
+    </p>
+  </div>
+
+  <!-- Pre-flight: opened by Install and restart when work is running or a plugin isn't ready -->
+  <div class="scrim" id="preflight" hidden>
+    <div class="dialog wide" role="dialog" aria-labelledby="pf-t">
+      <div class="row"><h2 id="pf-t">Install Papote 0.3.0?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#preflight">✕</button></div>
+
+      <section class="gu-pf-sec" aria-labelledby="pf-run-h">
+        <h3 id="pf-run-h">2 conversations are running</h3>
+        <ul class="gu-runs">
+          <li><span class="dot-run" aria-hidden="true"></span><span class="nmain"><b>Fix runner restart race</b><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · running · 3 min</span></span></li>
+          <li><span class="dot-run" aria-hidden="true"></span><span class="nmain"><b>Plan next week's meals</b><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · running · 1 min</span></span></li>
+        </ul>
+      </section>
+
+      <section class="gu-pf-sec gu-pf-warn" aria-labelledby="pf-plug-h">
+        <h3 id="pf-plug-h"><i class="ico ico-warning" aria-hidden="true"></i> 1 plugin isn't ready for 0.3.0</h3>
+        <div class="gu-plug"><b>Sonar 1.4</b><span class="nmeta">needs Papote &lt; 0.3 · in Dev</span></div>
+        <div class="gu-radio" role="radiogroup" aria-labelledby="pf-plug-h">
+          <label><input type="radio" name="sonar" checked><span><b>Wait for an update</b><br><span class="xs muted">Papote installs 0.3.0 once Sonar has an update that fits.</span></span></label>
+          <label><input type="radio" name="sonar"><span><b>Turn it off</b><br><span class="xs muted">Papote updates; Sonar stays off until an update fits.</span></span></label>
+          <label><input type="radio" name="sonar"><span><b>Update anyway</b><br><span class="xs muted">Sonar may not work.</span></span></label>
+        </div>
+      </section>
+
+      <div class="del-choices gu-choices">
+        <div class="del-choice"><button type="button" class="btn primary" data-hide="#preflight">Install when they finish</button><span class="xs muted">Papote waits for both, then installs. New turns wait meanwhile.</span></div>
+        <div class="del-choice"><button type="button" class="btn" data-hide="#preflight">Install now</button><span class="xs muted">They stop; you can resume them.</span></div>
+      </div>
+      <div class="row"><span class="spacer"></span><button type="button" class="btn ghost" data-hide="#preflight">Cancel</button></div>
+    </div>
+  </div>
+</div>

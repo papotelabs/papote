@@ -1,0 +1,193 @@
+// The rest of the first component set (wiki: Remote rendering, "The first component set"): a grid
+// of cells (and its editable mode, the dashboard's dragging), a box that scrolls, a table, a progress
+// bar, an empty state, an avatar, and the props of `ui-chip`. Only an editable grid sends events. Their entries in `ComponentProps`,
+// `ComponentEvents` and `COMPONENTS` are in components.ts.
+
+import type { Gap, Size } from "./components.js";
+import type { Tone } from "./contract.js";
+
+/** The most columns a `ui-grid` takes; more is this many. */
+export const MAX_GRID_COLUMNS = 12;
+/** The row a `ui-grid-cell` may start on at the latest, and the most rows it may span. */
+export const MAX_GRID_ROW = 1000;
+export const MAX_GRID_ROWS = 12;
+
+/**
+ * A grid of `columns` equal columns (1 to {@link MAX_GRID_COLUMNS}), `gap` apart. Its children are
+ * placed in order, one cell each, or where a `ui-grid-cell` says. Below the `regular` width of its
+ * own box (48rem) it draws one column, in reading order, every placement and span ignored, so a
+ * grid needs nothing of its own for a phone or a narrow pane. `fold: false` keeps the columns
+ * (and every placement and span) at any width, for a grid whose few columns are meant to stay side
+ * by side in a narrow box (a half-width panel); `fold: true` or absent is the folding above. Each
+ * column then shrinks to its share, so the cells must cope with a narrow one (`minmax(0, 1fr)`).
+ *
+ * `fixedRows`: rows are a fixed height (the shell's row, 6rem) at least, and a cell with a number
+ * of `rows` is exactly that tall, its content clipped (put a `ui-scroll` in it); a cell with
+ * `rows: "fit"` is one row high and grows with its content. Without it, rows are as tall as
+ * their content.
+ *
+ * `editable` (the dashboard's dragging): the person moves a keyed cell by its `ui-grid-handle`
+ * and resizes it by the corner grip the shell draws, with the pointer or the keyboard (Space or
+ * Enter picks up, the arrows move by a cell, Space or Enter drops, Escape cancels). While it lasts
+ * the shell draws an outline of the cells the cell would take and nothing else moves; the view
+ * hears once, at the drop: `move` or `resize` ({@link GridEvents}), and places the cells itself.
+ * A drop where the cell was, a cancel, or a drop outside the grid (or past `maxRows`) sends
+ * nothing. Not offered in the one-column layout. `maxRows`: the most rows a resize may give
+ * (1 to {@link MAX_GRID_ROWS}; {@link MAX_GRID_ROWS} when absent). `label`: the grid's accessible
+ * name (`Panels of Today`).
+ */
+export interface GridProps {
+  columns: number;
+  gap?: Gap;
+  fixedRows?: boolean;
+  fold?: boolean;
+  editable?: boolean;
+  maxRows?: number;
+  label?: string;
+}
+
+/** The events of an `editable` grid, each sent once, when a gesture ends on a new place or size. */
+export interface GridEvents {
+  /** The cell `key` was dropped with its first cell at `column`, `row` (its size unchanged). */
+  move: { key: string; column: number; row: number };
+  /** The cell `key` was resized; `rows` stays `"fit"` when a fitting cell kept one row. */
+  resize: { key: string; columns: number; rows: number | "fit" };
+}
+
+/**
+ * One cell of a `ui-grid`, only there, holding any nodes: `column` and `row` (from 1) place it,
+ * `columns` and `rows` span it (1 by default; `"fit"`: one row, as tall as its content, in a
+ * `fixedRows` grid). The shell keeps it inside the grid: a column past the last is the last, a span
+ * is cut at the grid's edge, a row is at most {@link MAX_GRID_ROW} and spans at most
+ * {@link MAX_GRID_ROWS}. Without `column` and `row` it takes the next free place. `key`: its id
+ * in an `editable` grid's events; a cell without one cannot be moved. `label`: its name in what
+ * the shell says while it moves (`Runs: column 2, row 1`) and on its grip; the key when absent.
+ */
+export interface GridCellProps {
+  column?: number;
+  row?: number;
+  columns?: number;
+  rows?: number | "fit";
+  key?: string;
+  label?: string;
+}
+
+/**
+ * The move handle of the `ui-grid-cell` it is in (any depth: a panel's title in its frame), its
+ * children the text. In an `editable` grid the shell draws it as a button the person drags, or
+ * focuses and picks up with Space or Enter; elsewhere (a grid not editable, one column, a hosted
+ * view inside the cell) as its text alone. No props, no events: the grid sends `move`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-generated-empty-object-type -- a component without props takes none
+export type GridHandleProps = Record<never, never>;
+
+/**
+ * A framed surface: the page's card look (a fill, a 1px border, rounded corners), its children in
+ * a column that fills the box it is in (a grid cell), clipped at its edge. It has no padding: put
+ * the head and the body in `ui-stack`s or `ui-row`s with their own `pad`, a `ui-divider` between.
+ * `label` makes it a named region (`<section>`); without, it is a plain box. `lent`: its content
+ * comes from another plugin, marked by a band in the plugins' colour along its top; `missing`:
+ * what it should hold is not there, drawn dashed on the page's background. `tone` `warning`,
+ * `danger`, `success` or `primary`: a notice box (a refused action, an operation under way),
+ * filled and bordered in the tone, its text and links in the tone's colour, with its own inner
+ * padding and its children 4 px apart; it takes its content's height. `neutral` is no tone.
+ */
+export interface PanelProps {
+  label?: string;
+  lent?: boolean;
+  missing?: boolean;
+  tone?: Tone;
+}
+
+/**
+ * A box whose content scrolls, both ways, in the room it is given. `label` is its accessible name:
+ * it is a focusable region, so the keyboard scrolls it. In a tab's main area it takes the room
+ * left, as a list does; elsewhere it is at most 24rem tall.
+ */
+export interface ScrollProps {
+  label: string;
+}
+
+/** A column of a `ui-table`: its heading, and `end` to align its cells at the end (numbers). */
+export interface TableColumn {
+  label: string;
+  align?: "start" | "end";
+}
+
+/** The most columns a `ui-table` draws; the rest are dropped. */
+export const MAX_TABLE_COLUMNS = 64;
+
+/**
+ * A table: `columns` head it, its children are `ui-table-row`s (and nothing else). `label` is its
+ * accessible name. Not virtual: every row is drawn, so a long list is a `ui-list`. A table wider
+ * than its box scrolls sideways in its own box.
+ */
+export interface TableProps {
+  label: string;
+  columns: TableColumn[];
+}
+
+/**
+ * A progress bar. `label` is its accessible name. `value` out of `max` (100 when absent or not
+ * above 0), kept within 0 and `max`; without a `value` (or `null`) the progress is unknown and a
+ * bar slides along (a still, faded bar under reduced motion). `tone`: the bar's colour, the accent's when
+ * absent or `neutral`.
+ */
+export interface ProgressProps {
+  label: string;
+  value?: number | null;
+  max?: number;
+  tone?: Tone;
+}
+
+/**
+ * An empty state: a place with nothing to show yet says why and offers the one action that fills
+ * it. `title` is its heading, `text` the line under it, `icon` a Lucide name above it; its
+ * children are the action (a `ui-button`, two at most). Centred in the room it is given.
+ */
+export interface EmptyProps {
+  title: string;
+  text?: string;
+  icon?: string;
+}
+
+/**
+ * An avatar for a person, an agent or a thing, drawn as Papote draws its own from `name` (the same
+ * name, the same look; never Papote's own mark). `shape` `circle` (the default) for a
+ * someone, `square` for a place; `size` `small` (20px), regular (28px) or `large` (40px).
+ * Decorative unless `label` is given, which makes it an image of that name: a name written beside
+ * it already says whose it is.
+ */
+export interface AvatarProps {
+  name: string;
+  label?: string;
+  shape?: "circle" | "square";
+  size?: Size;
+}
+
+/**
+ * A small pill of text: a keyword, a filter. A view that listens to `press` gets a button;
+ * `selected` (true or false) makes it a toggle, drawn pressed when true (a category filter).
+ * `caret` ends it with ▾: it opens a `ui-menu` or `ui-popover` anchored on it (a picker), and its
+ * children may be any nodes (an icon, a badge, text). `size` `large`: the body text's size, for
+ * a page's head or a top bar. `tone` `warning` fills it amber (an operation under way),
+ * `danger` red, `success` green; `primary` draws the accent's border.
+ *
+ * `label`: its name, drawn after the icon and before the children (counts, a badge); the part
+ * cut with an ellipsis when the chip is too narrow, so put the full name in a `ui-tooltip`.
+ * `mono`: the label in the monospace font (a branch, a hash). `dashed`: a dashed border (a
+ * state apart: a detached HEAD). `maxWidth`: the chip's widest, in rem (4 to 40; any other value
+ * is none), e.g. 16 in a top bar and 9.5 at compact size.
+ */
+export interface ChipProps {
+  icon?: string;
+  tone?: Tone;
+  selected?: boolean;
+  disabled?: boolean;
+  caret?: boolean;
+  size?: Size;
+  label?: string;
+  mono?: boolean;
+  dashed?: boolean;
+  maxWidth?: number;
+}

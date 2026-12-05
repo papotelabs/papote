@@ -1,0 +1,211 @@
+// Draws a view's tree with the library (ui/lib): one bridge part per `ui-*` tag of the plugin
+// contract. Each reads only its own node's fields from the store, so a `text` or `prop` record
+// redraws one thing. Layout and text are here; controls, the tab strip and the overlays have
+// their own files.
+
+import { For } from "solid-js";
+import { Dynamic } from "solid-js/web";
+import type { Align, Gap } from "@papote/plugin";
+import { chipMaxWidthOf, justifyOf, padStepOf, textOf, toneOf } from "../../plugins/components";
+import { Badge as LibBadge, Chip as LibChip, Code as LibCode, Divider, Heading as LibHeading, Row as LibRow, Spinner as LibSpinner, Stack as LibStack, Text as LibText, type HeadingLevel } from "../lib/layout";
+import { Button, Checkbox, IconButton, Link, Segmented, Select, SwitchControl, TextArea, TextField, emphasisOf, sizeOf } from "./RemoteControls";
+import { Listbox, RadioGroup, Rail, Splitter } from "./RemoteChoices";
+import { Slot } from "./RemoteSlot";
+import { CodeEditor } from "../../editor/CodeEditor";
+import { RemoteLog } from "../../log/RemoteLog";
+import { RemoteTerminal } from "../../terminal/RemoteTerminal";
+import { DiffView } from "../../editor/DiffView";
+import { RemoteMarkdown } from "./RemoteMarkdown";
+import { RemoteSvg } from "./RemoteSvg";
+import { RemoteGraph } from "./RemoteGraph";
+import { Dialog, Tooltip } from "./RemoteDialog";
+import { Menu, Popover } from "./RemoteOverlays";
+import { Tabs } from "./RemoteTabs";
+import { List } from "./RemoteList";
+import { FileDialog, PathField } from "./RemotePath";
+import { Capture } from "./RemoteCapture";
+import { Browser } from "./RemoteBrowser";
+import { Avatar, Empty, Panel, Progress, Scroll, Table } from "./RemoteDisplay";
+import { Grid, GridHandle } from "./RemoteGrid";
+import { NodeSwitch } from "./NodeSwitch";
+import { bind, flag, scopeOf, type Ctx, type Part } from "./remoteCtx";
+import { WandHosted } from "./NodeWand";
+
+export type { Ctx } from "./remoteCtx";
+
+export function RemoteChildren(props: { ids: readonly string[]; ctx: Ctx }) {
+  return <For each={props.ids}>{(id) => <RemoteNode id={id} ctx={props.ctx} />}</For>;
+}
+
+function RemoteNode(props: { id: string; ctx: Ctx }) {
+  return (
+    <NodeSwitch
+      node={props.ctx.rt.tree.nodes[props.id]}
+      text={(text) => <>{text.data}</>}
+      element={(el) => <Dynamic component={partFor(el.tag)} node={el} ctx={props.ctx} />}
+    />
+  );
+}
+
+/** A gap step as the contract types it; the library reads anything else as its default. */
+const gap = (value: unknown) => value as Gap | undefined;
+
+/** `start`, `center` or `end`, or none. */
+function alignOf(value: unknown): Align | undefined {
+  const a = textOf(value);
+  return a === "start" || a === "center" || a === "end" ? a : undefined;
+}
+
+const Stack: Part = (props) => (
+  <LibStack
+    ref={(el) => { bind(el, props.node.id, props.ctx); }}
+    data-node={props.node.id}
+    data-key-scope={scopeOf(props.ctx, props.node.props.scope)}
+    gap={gap(props.node.props.gap)}
+    align={alignOf(props.node.props.align)}
+    pad={padStepOf(props.node.props.pad)}
+    padInline={padStepOf(props.node.props.padInline)}
+    padBlock={padStepOf(props.node.props.padBlock)}
+  >
+    <WandHosted ctx={props.ctx} menu={props.node.props.menu} menuContext={props.node.props.menuContext} wandSlot={props.node.props.wandSlot}>
+      <RemoteChildren ids={props.node.children} ctx={props.ctx} />
+    </WandHosted>
+  </LibStack>
+);
+
+const Row: Part = (props) => (
+  <LibRow
+    ref={(el) => { bind(el, props.node.id, props.ctx); }}
+    data-node={props.node.id}
+    data-key-scope={scopeOf(props.ctx, props.node.props.scope)}
+    gap={gap(props.node.props.gap)}
+    align={alignOf(props.node.props.align)}
+    justify={justifyOf(props.node.props.justify)}
+    wrap={flag(props.node.props.wrap)}
+    pad={padStepOf(props.node.props.pad)}
+    padInline={padStepOf(props.node.props.padInline)}
+    padBlock={padStepOf(props.node.props.padBlock)}
+  >
+    <WandHosted ctx={props.ctx} menu={props.node.props.menu} menuContext={props.node.props.menuContext} wandSlot={props.node.props.wandSlot}>
+      <RemoteChildren ids={props.node.children} ctx={props.ctx} />
+    </WandHosted>
+  </LibRow>
+);
+
+const Text: Part = (props) => (
+  <LibText tone={toneOf(props.node.props.tone)} size={sizeOf(props.node.props.size)} emphasis={emphasisOf(props.node.props.emphasis)}>
+    <RemoteChildren ids={props.node.children} ctx={props.ctx} />
+  </LibText>
+);
+
+const Heading: Part = (props) => {
+  const level = (): HeadingLevel => {
+    const n = Number(props.node.props.level ?? 2);
+    return Math.min(6, Math.max(1, (Number.isInteger(n) ? n : 2) + props.ctx.headingOffset)) as HeadingLevel;
+  };
+  return (
+    <LibHeading level={level()} tone={toneOf(props.node.props.tone)}>
+      <RemoteChildren ids={props.node.children} ctx={props.ctx} />
+    </LibHeading>
+  );
+};
+
+const Code: Part = (props) => (
+  <LibCode><RemoteChildren ids={props.node.children} ctx={props.ctx} /></LibCode>
+);
+
+const Badge: Part = (props) => (
+  <LibBadge tone={toneOf(props.node.props.tone)} icon={textOf(props.node.props.icon) || undefined}>
+    <RemoteChildren ids={props.node.children} ctx={props.ctx} />
+  </LibBadge>
+);
+
+const Chip: Part = (props) => {
+  const selected = () => props.node.props.selected;
+  return (
+    <LibChip
+      tone={toneOf(props.node.props.tone)}
+      icon={textOf(props.node.props.icon) || undefined}
+      selected={typeof selected() === "boolean" ? selected() === true : undefined}
+      disabled={flag(props.node.props.disabled)}
+      caret={flag(props.node.props.caret)}
+      size={sizeOf(props.node.props.size)}
+      label={textOf(props.node.props.label) || undefined}
+      mono={flag(props.node.props.mono)}
+      dashed={flag(props.node.props.dashed)}
+      maxWidth={chipMaxWidthOf(props.node.props.maxWidth)}
+      ref={(el) => { bind(el, props.node.id, props.ctx); }}
+      data-node={props.node.id}
+      onPress={props.ctx.rt.tree.listens(props.node.id, "press") ? () => { props.ctx.rt.event(props.node.id, "press"); } : undefined}
+    >
+      <RemoteChildren ids={props.node.children} ctx={props.ctx} />
+    </LibChip>
+  );
+};
+
+const Spinner: Part = (props) => <LibSpinner label={textOf(props.node.props.label) || undefined} />;
+
+/**
+ * Drawn by its parent, never alone: a `ui-tab` by its `ui-tabs`, a `ui-list-item` by its list, a `ui-menu-item` by its
+ * `ui-menu`, a `ui-rail-item` by its `ui-rail`, a `ui-grid-cell` by its `ui-grid`, a `ui-table-row` by its `ui-table`
+ * (the receiver refuses them anywhere else). An unknown tag is refused too.
+ */
+const Nothing: Part = () => null;
+
+let parts: Record<string, Part> | null = null;
+
+/** The drawing of each tag, made on first use, so the part files' imports of this one resolve first. */
+function partFor(tag: string): Part {
+  parts ??= {
+    "ui-stack": Stack,
+    "ui-row": Row,
+    "ui-divider": Divider,
+    "ui-text": Text,
+    "ui-heading": Heading,
+    "ui-code": Code,
+    "ui-badge": Badge,
+    "ui-chip": Chip,
+    "ui-button": Button,
+    "ui-icon-button": IconButton,
+    "ui-link": Link,
+    "ui-text-field": TextField,
+    "ui-text-area": TextArea,
+    "ui-spinner": Spinner,
+    "ui-select": Select,
+    "ui-segmented": Segmented,
+    "ui-checkbox": Checkbox,
+    "ui-radio-group": RadioGroup,
+    "ui-listbox": Listbox,
+    "ui-switch": SwitchControl,
+    "ui-tabs": Tabs,
+    "ui-menu": Menu,
+    "ui-popover": Popover,
+    "ui-dialog": Dialog,
+    "ui-rail": Rail,
+    "ui-splitter": Splitter,
+    "ui-tooltip": Tooltip,
+    "ui-slot": Slot,
+    "ui-code-editor": CodeEditor,
+    "ui-diff": DiffView,
+    "ui-log": RemoteLog,
+    "ui-terminal": RemoteTerminal,
+    "ui-markdown": RemoteMarkdown,
+    "ui-svg": RemoteSvg,
+    "ui-graph": RemoteGraph,
+    "ui-list": List,
+    "ui-tree": List,
+    "ui-path-field": PathField,
+    "ui-file-dialog": FileDialog,
+    "ui-capture": Capture,
+    "ui-browser": Browser,
+    "ui-grid": Grid,
+    "ui-grid-handle": GridHandle,
+    "ui-panel": Panel,
+    "ui-scroll": Scroll,
+    "ui-table": Table,
+    "ui-progress": Progress,
+    "ui-empty": Empty,
+    "ui-avatar": Avatar,
+  };
+  return Object.hasOwn(parts, tag) ? (parts[tag] ?? Nothing) : Nothing;
+}

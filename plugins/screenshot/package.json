@@ -1,0 +1,25 @@
+{
+  "name": "papote-plugin-screenshot",
+  "private": true,
+  "version": "1.0.1",
+  "description": "Papote's Screenshot plugin: a camera in the header and Alt+P open the shell's capture, to select an area, draw on it and copy it as a PNG. No backend.",
+  "license": "BUSL-1.1",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild views/camera.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary"
+  },
+  "dependencies": {
+    "@papote/plugin": "workspace:*"
+  },
+  "devDependencies": {
+    "@papote/plugin-common": "workspace:*",
+    "@types/node": "22.20.5",
+    "@vitest/coverage-v8": "5.1.0",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  }
+}

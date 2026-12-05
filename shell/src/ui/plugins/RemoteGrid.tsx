@@ -1,0 +1,139 @@
+// The bridge of `ui-grid` and `ui-grid-handle` (wiki: Remote rendering, the display components;
+// Dashboard plugin, "Dragging: a shell widget"). A grid wraps each child that is not a
+// `ui-grid-cell` in a cell of its own, so every child is placed the same way. In its `editable`
+// mode, a keyed cell placed at a column and a row gets a corner grip and gives its handle the
+// gestures (ui/lib/gridEdit.ts); the view hears `move` or `resize` once, at the drop. The one-column
+// layout (the grid's box under 48rem) offers no gesture.
+
+import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import type { Gap } from "@papote/plugin";
+import { gridColumnsOf, gridMaxRowsOf, gridPlaceOf, textOf, type GridPlace } from "../../plugins/components";
+import type { ElementNode } from "../../plugins/tree";
+import { currentLocale } from "../../state/locale";
+import { Grid as LibGrid, GridCell } from "../lib/display";
+import { GridCellEditContext, GridGrip, GridHandle as LibGridHandle, GridKeys, GridLive, GridOutline, type GridCellEdit } from "../lib/GridEditParts";
+import { createGridEdit } from "../lib/gridEdit";
+import { drawnSpot, type Spot } from "../lib/gridGeometry";
+import { RemoteChildren } from "./RemoteNodes";
+import { flag, type Part } from "./remoteCtx";
+import { observeSizeClass } from "./viewSize";
+
+/** Where a child that is not a `ui-grid-cell` goes: the next free place, one cell. */
+const NEXT_FREE: GridPlace = { column: "auto", row: "auto", columns: 1, rows: 1 };
+
+/** A placed cell's spot; null when the grid places it (no column or row of its own). */
+function spotOf(place: GridPlace): Spot | null {
+  if (place.column === "auto" || place.row === "auto") return null;
+  const spot: Spot = { column: place.column, row: place.row, columns: place.columns, rows: place.fit ? 1 : place.rows };
+  if (place.fit) spot.fit = true;
+  return spot;
+}
+
+export const Grid: Part = (props) => {
+  const columns = createMemo(() => gridColumnsOf(props.node.props.columns));
+  const fixedRows = () => flag(props.node.props.fixedRows);
+  const maxRows = () => gridMaxRowsOf(props.node.props.maxRows);
+  const label = () => textOf(props.node.props.label);
+  const [box, setBox] = createSignal<HTMLDivElement>();
+  // The one-column layout follows the grid's own width, as its container query does.
+  const [oneColumn, setOneColumn] = createSignal(false);
+  onMount(() => {
+    const el = box();
+    if (el) onCleanup(observeSizeClass(el, (size) => { setOneColumn(size === "compact"); }));
+  });
+  const fold = () => props.node.props.fold !== false;
+  const editable = () => flag(props.node.props.editable) && !(fold() && oneColumn());
+
+  const cellOf = (id: string): ElementNode | null => {
+    const n = props.ctx.rt.tree.nodes[id];
+    return n?.kind === "element" && n.tag === "ui-grid-cell" ? n : null;
+  };
+  const keyOf = (cell: ElementNode): string => {
+    const key = cell.props.key;
+    return typeof key === "string" ? key : "";
+  };
+  /** The keyed cell `key`, placed: its spot and its name. */
+  const keyed = (key: string): { spot: Spot; label: string } | null => {
+    for (const id of props.node.children) {
+      const cell = cellOf(id);
+      if (!cell || keyOf(cell) !== key) continue;
+      const spot = spotOf(gridPlaceOf(cell.props, columns()));
+      return spot ? { spot, label: textOf(cell.props.label) || key } : null;
+    }
+    return null;
+  };
+
+  const edit = createGridEdit({
+    grid: box,
+    columns,
+    maxRows,
+    enabled: editable,
+    cell: keyed,
+    locale: currentLocale,
+    onMove: (key, column, row) => { props.ctx.rt.event(props.node.id, "move", { key, column, row }); },
+    onResize: (key, cols, rows) => { props.ctx.rt.event(props.node.id, "resize", { key, columns: cols, rows }); },
+  });
+  const held = (key: string) => {
+    const g = edit.gesture();
+    return g !== null && g.key === key ? g : null;
+  };
+
+  const Cell = (p: { cell: ElementNode }) => {
+    const place = createMemo(() => gridPlaceOf(p.cell.props, columns()));
+    const key = () => keyOf(p.cell);
+    const movable = () => editable() && key() !== "" && spotOf(place()) !== null;
+    const name = () => textOf(p.cell.props.label) || key();
+    const cellEdit: GridCellEdit = {
+      handle: () => (movable() ? edit.handlers(key(), "move") : null),
+      picked: () => held(key())?.via === "key" && held(key())?.mode === "move",
+    };
+    return (
+      <GridCell place={place()} fixedRows={fixedRows()} fold={fold()} picked={held(key()) !== null} data-node={p.cell.id} data-grid-key={key() || undefined}>
+        <GridCellEditContext.Provider value={cellEdit}>
+          <RemoteChildren ids={p.cell.children} ctx={props.ctx} />
+        </GridCellEditContext.Provider>
+        <Show when={movable()}>
+          <GridGrip label={name()} handlers={edit.handlers(key(), "resize")} picked={held(key())?.via === "key" && held(key())?.mode === "resize"} cell={key()} />
+        </Show>
+        <Show when={(() => { const g = held(key()); return g?.via === "key" ? g : null; })()}>
+          {(g) => <GridKeys label={name()} mode={g().mode} />}
+        </Show>
+      </GridCell>
+    );
+  };
+
+  return (
+    <LibGrid
+      ref={setBox}
+      columns={columns()}
+      gap={props.node.props.gap as Gap | undefined}
+      fixedRows={fixedRows()}
+      fold={fold()}
+      role={label() ? "group" : undefined}
+      aria-label={label() || undefined}
+      data-node={props.node.id}
+      data-editable={editable() ? "" : undefined}
+    >
+      <For each={props.node.children}>
+        {(id) => (
+          <Show when={cellOf(id)} keyed fallback={<GridCell place={NEXT_FREE} fixedRows={fixedRows()} fold={fold()}><RemoteChildren ids={[id]} ctx={props.ctx} /></GridCell>}>
+            {(cell) => <Cell cell={cell} />}
+          </Show>
+        )}
+      </For>
+      <Show when={edit.gesture()}>
+        {(g) => <GridOutline spot={g().spot} drawn={drawnSpot(g().spot, columns(), maxRows())} fits={g().fits} mode={g().mode} locale={currentLocale()} fold={fold()} />}
+      </Show>
+      <Show when={flag(props.node.props.editable)}>
+        <GridLive text={edit.live()} />
+      </Show>
+    </LibGrid>
+  );
+};
+
+/** `ui-grid-handle`: its cell's move handle, drawn by the library from the cell's context. */
+export const GridHandle: Part = (props) => (
+  <LibGridHandle data-node={props.node.id}>
+    <RemoteChildren ids={props.node.children} ctx={props.ctx} />
+  </LibGridHandle>
+);

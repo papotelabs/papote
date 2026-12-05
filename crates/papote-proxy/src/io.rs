@@ -1,0 +1,241 @@
+//! One connection to the proxy: which protocol, the check of a target, and the tunnel.
+
+use crate::dial::dial;
+use crate::{Credentials, Grant, Report, activity};
+use papote_core::plugin::activity::ActivityOutcome;
+use papote_core::plugin::network::{Reach, granting};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::TcpStream;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+/// The SOCKS version byte that opens a SOCKS5 greeting; anything else is taken as HTTP.
+const SOCKS5: u8 = 0x05;
+
+/// How long a new connection may stay silent before its first byte. Without it a local
+/// process could hold the listener's file descriptors with idle connections.
+pub(crate) const FIRST_BYTE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How many connections may be between accept and a checked credential at once. A connection
+/// arriving over the cap is dropped, so idle sockets cannot exhaust file descriptors.
+pub(crate) const MAX_UNAUTHENTICATED: usize = 64;
+
+/// The seats of the connections that have not shown a credential yet. A seat is taken at
+/// accept and given back, by dropping its [`Seat`], once the credential was checked (or the
+/// connection ended), so an open tunnel does not count.
+#[derive(Debug, Clone)]
+pub(crate) struct Preauth(Arc<Semaphore>);
+
+/// One seat of [`Preauth`]; dropping it frees the seat.
+pub(crate) type Seat = OwnedSemaphorePermit;
+
+impl Preauth {
+    pub(crate) fn new(limit: usize) -> Self {
+        Self(Arc::new(Semaphore::new(limit)))
+    }
+
+    /// A seat, or `None` when all are taken.
+    pub(crate) fn enter(&self) -> Option<Seat> {
+        self.0.clone().try_acquire_owned().ok()
+    }
+}
+
+/// Serves one accepted connection to its end. `seat` is released once the client's credential
+/// has been checked.
+pub(crate) async fn serve(
+    stream: TcpStream,
+    credentials: &Credentials,
+    report: &Report,
+    seat: Seat,
+) -> std::io::Result<()> {
+    match first_byte(&stream, FIRST_BYTE_TIMEOUT).await? {
+        None => Ok(()),
+        Some(SOCKS5) => crate::socks::serve(stream, credentials, report, seat).await,
+        Some(_) => crate::http::serve(stream, credentials, report, seat).await,
+    }
+}
+
+/// The first byte the client sends, without consuming it; `None` when it closes first or
+/// stays silent for `wait`.
+async fn first_byte(stream: &TcpStream, wait: Duration) -> std::io::Result<Option<u8>> {
+    let mut first = [0u8; 1];
+    match tokio::time::timeout(wait, stream.peek(&mut first)).await {
+        Err(_) => Ok(None),
+        Ok(Ok(0)) => Ok(None),
+        Ok(Ok(_)) => Ok(Some(first[0])),
+        Ok(Err(e)) => Err(e),
+    }
+}
+
+/// What came of asking for `host:port`.
+pub(crate) enum Opened {
+    /// Granted and connected.
+    Stream(TcpStream),
+    /// Not granted, or an internal address the grant does not name: reported already.
+    Refused(String),
+    /// Granted but unreachable: reported already.
+    Failed(String),
+}
+
+/// Checks `host:port` reached by `reach` against `grant`, then connects to the address
+/// checked. A refusal and a failure are reported here; a connection is reported by
+/// [`finish`] when it ends, with its bytes.
+pub(crate) async fn open(
+    grant: &Grant,
+    reach: Reach,
+    host: &str,
+    port: u16,
+    report: &Report,
+) -> Opened {
+    let target = format!("{host}:{port}");
+    let Some(entry) = granting(&grant.network, reach, host, port) else {
+        let why = format!("{target} is not in the network grant of {}", grant.plugin);
+        if let Some(watch) = &grant.watch {
+            watch.add(entry_for(reach, host, port));
+        }
+        report(activity(
+            grant,
+            target,
+            ActivityOutcome::Refused,
+            0,
+            Some(why.clone()),
+        ));
+        return Opened::Refused(why);
+    };
+    match dial(&entry.host, host, port).await {
+        Ok((stream, _)) => Opened::Stream(stream),
+        Err(e) => {
+            let (outcome, why) = (
+                if e.is_refusal() {
+                    ActivityOutcome::Refused
+                } else {
+                    ActivityOutcome::Failed
+                },
+                e.to_string(),
+            );
+            report(activity(grant, target, outcome, 0, Some(why.clone())));
+            if e.is_refusal() {
+                Opened::Refused(why)
+            } else {
+                Opened::Failed(why)
+            }
+        }
+    }
+}
+
+/// The grant entry that would allow `host:port` reached by `reach`: `tcp://host:port` over
+/// SOCKS5; over HTTP `http://host` for port 80 and `https://host[:port]` otherwise (the
+/// proxy cannot tell a `CONNECT` to a plain-HTTP port apart; HTTPS is by far the common case).
+pub(crate) fn entry_for(reach: Reach, host: &str, port: u16) -> String {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let host = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]")
+    } else {
+        host
+    };
+    match (reach, port) {
+        (Reach::Socket, _) => format!("tcp://{host}:{port}"),
+        (_, 80) => format!("http://{host}"),
+        (_, 443) => format!("https://{host}"),
+        (_, _) => format!("https://{host}:{port}"),
+    }
+}
+
+/// Copies both ways until both sides close, one fails or nothing moves for
+/// [`IDLE`](crate::tunnel::IDLE), then reports the connection with the bytes moved (those of a
+/// connection that failed too).
+pub(crate) async fn tunnel<A, B>(
+    a: &mut A,
+    b: &mut B,
+    grant: &Grant,
+    target: String,
+    report: &Report,
+) where
+    A: AsyncRead + AsyncWrite + Unpin,
+    B: AsyncRead + AsyncWrite + Unpin,
+{
+    let (bytes, reason) = crate::tunnel::copy_both(a, b, crate::tunnel::IDLE).await;
+    finish(grant, target, bytes, reason, report);
+}
+
+/// Reports a connection that went through.
+pub(crate) fn finish(
+    grant: &Grant,
+    target: String,
+    bytes: u64,
+    reason: Option<String>,
+    report: &Report,
+) {
+    report(activity(
+        grant,
+        target,
+        ActivityOutcome::Allowed,
+        bytes,
+        reason,
+    ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpListener;
+
+    async fn pair() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap());
+        let (client, served) = tokio::join!(client, listener.accept());
+        (client.unwrap(), served.unwrap().0)
+    }
+
+    #[tokio::test]
+    async fn a_silent_connection_gives_up_after_the_wait_and_a_byte_is_only_peeked() {
+        let (mut client, served) = pair().await;
+        assert_eq!(
+            first_byte(&served, Duration::from_millis(50))
+                .await
+                .unwrap(),
+            None
+        );
+        client.write_all(&[SOCKS5]).await.unwrap();
+        for _ in 0..2 {
+            // Peeked, not consumed: the protocol side still reads it.
+            let seen = first_byte(&served, Duration::from_secs(5)).await.unwrap();
+            assert_eq!(seen, Some(SOCKS5));
+        }
+        drop(client);
+    }
+
+    #[tokio::test]
+    async fn a_closed_connection_has_no_first_byte() {
+        let (client, served) = pair().await;
+        drop(client);
+        let seen = first_byte(&served, Duration::from_secs(5)).await.unwrap();
+        assert_eq!(seen, None);
+    }
+
+    #[test]
+    fn connections_over_the_cap_get_no_seat_until_one_is_freed() {
+        let preauth = Preauth::new(2);
+        let (a, _b) = (preauth.enter().unwrap(), preauth.enter().unwrap());
+        assert!(preauth.enter().is_none());
+        drop(a);
+        assert!(preauth.enter().is_some());
+    }
+
+    #[test]
+    fn a_refused_target_is_written_as_the_entry_that_allows_it() {
+        assert_eq!(
+            entry_for(Reach::HttpProxy, "Crates.IO.", 443),
+            "https://crates.io"
+        );
+        assert_eq!(entry_for(Reach::HttpProxy, "x.org", 80), "http://x.org");
+        assert_eq!(
+            entry_for(Reach::HttpProxy, "x.org", 8443),
+            "https://x.org:8443"
+        );
+        assert_eq!(entry_for(Reach::Socket, "db", 5432), "tcp://db:5432");
+        assert_eq!(entry_for(Reach::Socket, "::1", 22), "tcp://[::1]:22");
+    }
+}

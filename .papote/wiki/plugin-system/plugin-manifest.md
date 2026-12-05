@@ -1,0 +1,451 @@
+# Plugin manifest
+
+The syntax of `plugin.json`, for people who write a plugin or a customisation. What a plugin looks like to the person: [[Plugin anatomy]]. How its code runs: [[Plugin runtime]]. The reader is `crates/papote-core/src/plugin/manifest.rs` and its neighbours (`contribute.rs`, `permissions.rs`, `names.rs`, `offer.rs`, `when.rs`, `slots.rs`).
+
+## 1. Format
+- **Strict JSON** (no comments, no trailing commas), in `plugin.json`. A customisation uses the same file and keys ([[Customisation]]).
+- **An unknown key is refused**, so a typo never passes. The store page keys and `mark` are the exception: an invalid one is dropped with a warning.
+- Optional first line: `"$schema": "https://papote.dev/schema/plugin/1.json"`. The reader accepts the key and does not fetch it.
+- Top-level keys the reader accepts: `$schema`, `id`, `name`, `description`, `category`, `version`, `api`, `papote`, `logo`, `icon`, `mark`, `backend`, `contribute`, `permissions`, `tools`, `confirm`, `settings`, `offer`, `requires`, `agents`, `guide`, `note`, `experimental`, `power` and the store page keys.
+
+## 2. Identity and compatibility
+
+| Key | Meaning |
+|---|---|
+| `id` | Stable; other manifests refer to it (`requires`, `before`, `conflicts`, `secret:`). It prefixes the plugin's tools and contribution ids outside it ([Names](#names-bare-inside-prefixed-outside)). Lowercase letters, digits, `-`, `_`; never `__` or `.`; at most 24 characters. `papote`, `shell`, `conversation` are reserved for the core. |
+| `name`, `description` | Shown to the person. |
+| `category` | Catalogue category ([[Plugin anatomy]]). |
+| `version` | Semver of the plugin, `major.minor.patch[-pre][+build]`. Pre-release and build identifiers are dot-separated runs of `[0-9A-Za-z-]`, none empty; a numeric pre-release identifier has no leading zero (`beta.01` is refused). A version holding `/`, `..` or any other character refuses the manifest (`papote-core/src/plugin/semver.rs`): it becomes a folder name of the install. The host also refuses to use a version that is not one plain folder name (`papote-plugin-host/src/installed/mod.rs` `version_dir`), whatever reached it. |
+| `api` | Integer: version of the plugin contract (protocol, slot ids, component library). Papote refuses a plugin whose `api` it does not support (today `1`). |
+| `papote` | Optional range of the Papote versions the plugin runs on, in the syntax of `requires`. Absent: any. A range that cannot be read refuses the manifest. Checked at install (a range that leaves out the running Papote is the blocking problem `incompatible`) and at load (the plugin is shown as not loadable: "it needs Papote <range>, and this is <version>"). |
+| `logo` | Optional full-colour square SVG or PNG ([Icons and logo](#9-icons-and-logo)). |
+| `mark` | Optional tangram tile the shell draws in Papote's colourings ([The mark](#the-mark)). |
+| `icon` | A Lucide name, or a path to a one-colour `.svg` in the plugin. |
+| `experimental` | Boolean. The Marketplace lists the plugin only while Settings › Experimental's "Experimental plugins" is on, and marks it. A plugin already added stays added. |
+| `requires` | See [6. Dependencies](#6-dependencies). |
+| Store page keys | `publisher`, `about`, `screenshots`, `keywords`, `homepage`, `repository`, `support`, `license`, `releaseNotes`: [Store page](#store-page). |
+
+### Store page
+Optional top-level keys that fill the plugin's store page ([[Plugin anatomy]]). A manifest without them stays valid.
+
+| Key | Content and limits |
+|---|---|
+| `publisher` | `{ "name": string, "url"?: https URL }`. Display only: the origin badge comes from the signing key, never from this. `name` at most 64 characters. |
+| `about` | The long description, Markdown, at most **20,000** characters. No raw HTML. Images only as relative paths inside the plugin folder. |
+| `screenshots` | At most **8** items `{ "path", "caption" }`: `path` a relative PNG, WebP or JPEG path in the plugin folder; `caption` a string of at most 200 characters. |
+| `keywords` | At most **10** strings of at most 32 characters. Search matches them too. |
+| `homepage`, `repository`, `support` | https URLs only. |
+| `license` | An SPDX expression, at most 128 bytes (not checked against the identifier list). |
+| `releaseNotes` | Markdown for the current `version` only, at most **5,000** characters. |
+
+- **Absent key:** its part is left out of the page; `description` stands in for `about`.
+- **Invalid key** (over a limit, a non-https URL, an absolute or escaping path, a missing image): the plugin still loads, the field is dropped, and a warning appears on the plugin's settings page. Core keys differ: their errors refuse the manifest.
+- **Not claimable:** a manifest that sets `signature`, `origin`, `rating`, `installs` or `source` is refused as an unknown key. Origin badge, rating and install counts belong to the catalogue.
+- **Granularity:** a bad item in `screenshots` or `keywords` drops only that item; going over a count limit drops the whole key; a bad or missing image in `about` drops the whole `about`.
+- **URLs:** lowercase `https://` with an ASCII host, at most 2,048 bytes; no user info, bracketed IPs, spaces, `\`, control or non-ASCII characters. **Text:** no control characters or bidi overrides (U+202A–U+202E, U+2066–U+2069).
+- **Image paths:** relative, at most 256 bytes, no `..`, `\`, `:` or leading `/`. At load the file must exist inside the folder (after following links), fit its cap (images 2 MiB, SVG 512 KiB) and have magic bytes matching its extension. A wrong-type or missing `logo` is dropped with a warning; a path escaping the folder refuses the manifest.
+
+## 3. Backend and views
+- `backend.kind`: `"wasm"` (the default) or `"native"`.
+- `backend.component`: path to the `.wasm` component. A `wasm` backend must name it (a relative path) and may not have an argv. The Papote runner runs it ([[Plugin sandbox]]).
+- `backend.run`, with the optional `windows`, `macos`, `linux` overrides: an argv array, for `kind: "native"` only. A native backend runs as the person without a sandbox; it needs `"power": true` ([Power plugin flag](#power-plugin-flag)) and a `run`, and may not have a `component`.
+- A `run`, `windows`, `macos` or `linux` without `"kind": "native"` is refused, so no plugin runs unsandboxed by omission (`check_backend`).
+- `backend.run`'s program needs a `programs.always` entry only for a native backend.
+- The kind is recorded in the grant when the plugin is added; a manifest that says another kind later does not start ([[Plugin runtime]]).
+- `backend.keepAlive` (default `false`): stays up past the idle stop; with a runner it keeps the runner and the programs it started. The idle delay is a workspace setting, default 10 minutes, with a "never" value ([[Plugin runtime]]).
+- Every `handler` in the manifest needs a `backend`. No `backend` for a plugin with only views and data.
+- A **view** is a path to a JS module run in a Web Worker ([[Plugin runtime]]): `"view": "views/wiki-tab.js"`. A view or bundled backend file that is missing refuses the manifest.
+
+### Power plugin flag
+`"power": true` marks a power plugin ([[Plugin sandbox]]). It is a boolean, default `false`. The reader accepts `kind: "native"` only with `power` (`check_backend`), and the grant records `power`. The store page, the add card and Settings › Marketplace label it **Power plugin**; adding one needs a confirmation ([[Plugin sandbox]]).
+
+```json
+{ "power": true, "backend": { "kind": "native", "run": ["./server"] } }
+```
+
+## 4. Contributions: one map keyed by slot id
+`"contribute": { "<slot id>": [ {…}, … ] }`. A slot id is `<owner id>.<name>`; the core owners are `shell`, `conversation` and `papote` (owns the core's tools). The shell's own slots are offered like a plugin's (section 5). Any other `shell.*` slot is refused with "unknown core slot". An entry for another plugin's slot is kept as written and read when the owner calls it.
+
+| Slot id | Kind | Entry |
+|---|---|---|
+| `shell.tab` | many | A page with a header tab |
+| `shell.pane` | many | A pane, with `bar`: `tab:<id>` or `right` |
+| `shell.status` | many | A small live item |
+| `conversation.card` | many | Keyed by the card kind a tool result names |
+| `shell.widget` | many | A view other views may place |
+| `shell.command` | many | A command in the Ctrl K palette |
+| `shell.link` | one per scheme | The owner of a scheme opens its links |
+| `conversation.workingFolder` | one | The working-folder slot ([[Conversations and agents]]) |
+| `shell.menu` | many | An item in a right-click or `⋯` menu |
+| `shell.viewer` | one per type | A view that shows a file type |
+| `shell.search` | many | A provider of results for the Ctrl K palette |
+| `shell.fence` | one per fence language | Fenced blocks of `langs` in every Markdown document, drawn by the plugin's render frame ([[Diagrams plugin]]) |
+
+What each slot looks like to the person: [[Plugin anatomy]].
+
+### Fields of the core slots
+Every entry has an `id` (unique within plugin and kind, bare) and may have `title`, `icon` (Lucide name or one-colour SVG path) and `when`; `conversation.card` and `shell.link` are keyed by `kind` and `scheme` instead. Each entry is strict: an unknown key refuses the manifest.
+
+| Slot | Fields |
+|---|---|
+| `shell.tab` | `id`, `title`, `icon?`, `view`, `actsForPerson`, `when` |
+| `shell.pane` | `id`, `title` (required), `icon?`, `bar`, `view`, `actsForPerson`, `when`, `order`, `badge` ([below](#shell-pane)) |
+| `shell.status` | **either** `handler` **or** `view`, plus `title?`, `icon?`, `side` (`left`/`right`), `when`, `actsForPerson` (a `view` item only), `area` |
+| `conversation.card` | `kind`, `view`, `actsForPerson` is refused |
+| `shell.widget` | `id`, `view`, `props` (`{ "<field>": "<type>" }`, passed by the placing view) |
+| `shell.command` | `id`, `title`, `icon?`, `keys`, exactly one of `handler`, `link`, `event`; `when`, `scope`, `group`, `global` ([below](#keys-and-focus-scopes)) |
+| `shell.menu` | `id`, `place`, `title`, `icon`, exactly one of `command`, `handler`, `submenu`, `prepared`; `group`, `priority`, `danger`, `keys`, `when` ([below](#shell-menu)) |
+| `shell.viewer` | `id`, `title` (required), `icon`, `match`, `view`, `actsForPerson`, `priority` ([below](#shell-viewer)) |
+| `shell.search` | `id`, `title` (required), `icon`, `handler`, `when` ([below](#shell-search)) |
+| `shell.link` | `scheme`, `handler`, `preview?` ([[Core slot handlers]]) |
+| `conversation.workingFolder` | `handler` (at most one entry; [[Core slot handlers]]) |
+| `shell.fence` | `id`, `title?`, `langs`, `frame`, `priority`; the frame module is at most 8 MiB |
+
+**`shell.status`:** a `handler` is the cheap default (the backend pushes `{ text, icon, tone, tooltip, link }`, drawn by the shell without a worker); a `view` is a custom drawing in a worker. `area` is `status` (the default), `header` (drawn after the tabs, on every page of the workspace, `side` ignored) or `workspace` (drawn in the top bar right after the workspace switcher, before the tabs, `side` ignored). A `view` item may `navigate` to a `route`, and its open popovers and menus close when the address moves. A top-bar item's view is told the top bar's size class; a status-bar item's is always `compact`.
+
+#### Views that act for the person
+`actsForPerson: true` on a `shell.tab`, `shell.pane`, `shell.viewer` or `view` `shell.status` entry says the view acts for the person: what the plugin asks of the core while serving that view's `plugin.call` may act on their behalf. Today that is two things: the person's page in the core's browser (`permissions.host: ["browser", "browser.person"]`) and the person's terminals (`["terminal", "terminal.person"]`, **being built**); each family checks its own capability, and a manifest with such a view and neither `browser.person` nor `terminal.person` is refused. A call from any other view of the plugin, or one that names no view, is refused it. Default `false`.
+- Refused on a `handler` status item ("`actsForPerson` needs a `view`, not a `handler`") and on `conversation.card`. On an entry lent to another plugin's slot it is not read.
+- The shell names the view in `plugin.call`'s `view`, `"<slot>:<id>"` (`shell.tab:browser`; a card's `kind` stands for its id). The host refuses a view the manifest does not declare (`-32602`). See `crates/papote-core/src/plugin/view_ref.rs`.
+
+### The slots Files needs: field lists
+
+#### `shell.menu`
+A placement for a tab title, a pane item and a conversation message; a list's owner names its item menu.
+
+| Field | Meaning |
+|---|---|
+| `id` | Bare, unique in the plugin |
+| `place` | Where it appears; the forms below |
+| `title`, `icon` | The label and a Lucide name. `title` is required unless `command` is set |
+| `command` | The `id` of this plugin's own `shell.command` (title and icon are the default; the command's first key is shown) |
+| `handler` | A method called with `{ workspace, place, context, item }`, `context` being what the owner passed for the item the menu opened on |
+| `submenu` | `"core:viewers"` (the [`shell.viewer`](#shell-viewer) matches for the item, with "Open as text") or the name of a handler that returns `[ { title, icon?, handler, args? } ]` (at most 50; malformed entries dropped). The item itself then does nothing |
+| `prepared` | `{ prompt, choice? }`: an item that starts a new conversation with a setup (`agent`, `provider`, `model`, `effort`) and a prompt template filled from the place's `context`, prefilled in the composer and never sent. Drawn with the wand icon. A preset has one place; `keys` and `danger` are refused on it. Fields and the person's overrides: [[Prepared conversations]] |
+| `group` | Sort key inside this plugin's block of the menu (free text); default: declaration order |
+| `priority` | Higher first inside a group; default 0 |
+| `danger` | Red label (Delete…); default `false` |
+| `keys` | Display only (`"F2"`): a key the owner's view handles itself |
+| `when` | The usual keys ([`when`](#when-a-small-structured-object)) plus `context`: the facts the owner's menu passes, e.g. `{ "context": { "dir": false } }` or `{ "context": { "path": "**/*.rs" } }` (a string value is a glob, `true`/`false` a boolean) |
+
+Exactly one of `command`, `handler`, `submenu` and `prepared` is set. `command` must be the `id` of a `shell.command` of the same plugin.
+
+**Places** (`place`), checked by form when the manifest is read:
+
+| Form | Menu of | Context passed |
+|---|---|---|
+| `tab:<tab id>/title` | A header tab's title (right-click, the Menu key or Shift+F10); the plugin's items follow the shell's own (Move left, Move right, Hide tab) | `{ tab }` |
+| `pane:<pane id>/title` | A pane's header | `{ pane }` |
+| `pane:<pane id>/item` | A row of a pane's list | `{ pane, key, … }` set by the pane's view with the row's `menuContext` |
+| `conversation/message` | A message in a conversation | `{ conversation, message, role }` |
+| `<owner>.<name>` | An owner-named item menu, declared by the owner with `offer`, `kind: "menu"` | The owner's `context` fields |
+
+`<pane>` is a bare id (the plugin's own pane) or `<plugin>:<id>` (another plugin's, as the address writes it). Whether an owner-named place was really offered with `kind: "menu"` is not checked.
+
+- **An owner-named menu** is how a list's owner names its item menu: `"offer": { "tree-row": { "kind": "menu", "context": { "path": "string", "dir": "bool", "link": "string" } } }` gives the place `files.tree-row`. A context type is written `string`, `bool`, `number`, `integer`, `object` or `array` (`int` is refused). Files also offers `files.editor-tab`. The owner's own items are ordinary `shell.menu` entries with that place.
+- **Opening:** a list or tab strip sets the prop `menu="<place>"` and `menuContext` on a row ([[Remote rendering]]); the shell opens the menu on right-click, the Menu key, Shift+F10 or the row's `⋯` button, collects the entries of every plugin that filled that `place` and whose `when` is true, and draws it. One menu at a time; an empty menu says "No actions here".
+- **Layout:** one block per plugin headed by its name, the owner's first, then plugin order. Inside a block, groups in the order of their first item's declaration (items without `group` form a group too), items by `priority` then declaration; a line between groups and blocks. A `command` item is hidden when the command's `when` fails. A failed plugin lends no items.
+- **Running:** a `command` item calls the command's `handler` through `plugin.runCommand` with `{ workspace, command, context }`, or follows its `link`. A `handler` item goes through `plugin.runMenuItem` with `{ workspace, place, context, item }`. Only the sub-items of a handler submenu use `plugin.call`. A handler may answer a `route` (its `tab` must be one of the plugin's own `shell.tab` ids). Errors show as a toast signed by the plugin. Details: [[Core slot handlers]].
+- **`core:viewers`:** the viewers matching the item's `path` (or `name`) and `mime` facts, best first, then **Open as text**. Picking one opens `path` in the tab of the `file:` owner with the one-off hint `?viewer=<plugin>.<id>`, `?viewer=text` for the text editor. Without a `path` fact or a `file:` owner the entries are disabled.
+- A contribution of a plugin that is off or absent is inactive, without error ([6. Dependencies](#6-dependencies)).
+
+#### `shell.viewer`
+Keyed by mime or glob, one per type, used by Files, attachments and cards.
+
+| Field | Meaning |
+|---|---|
+| `id`, `title`, `icon` | The viewer's name in "Open with…". `title` is required |
+| `match` | `{ "mime": ["image/*"], "glob": ["**/*.csv"] }`: at least one pattern; it matches when either list matches. A mime is lowercase `type/subtype` or `type/*`; a glob is any non-empty `/` pattern |
+| `view` | A module path, as any view |
+| `priority` | Tie-break between viewers of the same specificity; default 0 |
+
+There is no `when`: a viewer is picked by `match` and the person's choice.
+
+- **Hosting:** the owner places `<ui-slot slot="shell.viewer" context='{…}'>` ([[Remote rendering]]). `context` is `{ name, path?, mime, size?, source }`, `source` being `"file"`, `"attachment"` or `"data"`. The viewer is drawn in place, in its own worker.
+- **Which one:** specificity is 3 for a glob, 2 for the exact mime, 1 for a `type/*` mime (mime parameters after `;` ignored, lower case); then `priority` (higher first), then plugin order, then manifest order. The person's choice reaches the slot as its context's `viewer` and wins only when that viewer exists and matches. The text editor is Files' own fallback, not a contribution.
+- **A viewer reads the file through its own grants.** The context carries no content; the broker checks every plugin the same way.
+
+#### `shell.search`
+Providers for the Ctrl K palette, shown below commands; a provider may return actions as well as targets.
+
+| Field | Meaning |
+|---|---|
+| `id`, `title`, `icon` | `title` (required) is the default group name of its results |
+| `handler` | The method called for each query, through `plugin.search` ([[Core slot handlers]]) |
+| `when` | When the provider is asked at all |
+
+#### `shell.pane`
+The panes of a tab (Files' Explorer and Search; Git's Changes with `bar: "tab:files"`). `bar: "tab:<tab id>"` names the tab as its address does (`/w/dev/files`: the id of the first plugin that lent it), compared lower case.
+
+| Field | Meaning |
+|---|---|
+| `order` | Integer, lower first, in the tab's left column; absent last, then the tab owner's first, then plugin order, then manifest order |
+| `badge` | `{ "handler": "<name>" }`: called with `{ pane: <bare id> }` when the button appears and when its plugin's state changes; answers `{ text, tone }`, text cut to 4 characters, none when empty or failed |
+| `view` context | `{ pane, tab, route: { tab, path, query } }`; `route` is read only and sent again when the address moves. A pane may `navigate` only with `route` |
+
+- A tab's panes show one at a time in its left column, switched by a rail of icon buttons; a line separates the owner's panes from the others. The open one is in the address as `?pane=<plugin>:<pane id>` (`rpane` for `bar: "right"`, [[URL format]]). Right-bar panes get a button after Activity and an entry in the phone's bottom bar.
+- A badge does not depend on `when`; `when` hides the pane and its rail button. A failed plugin's pane stays, showing its failure with Reload.
+
+#### Keys and focus scopes
+- **Syntax:** `Mod+K`, `Ctrl+Shift+F`, `Alt+Enter`, `F2`, `Shift+F3`. `keys` is one string or a list. A key is modifiers (`Mod`, `Ctrl`, `Alt`, `Shift`, each once) then one key: a letter, a digit, `F1`–`F24`, punctuation, or a named key (`Enter`, `Esc`, `Tab`, `Space`, `Backspace`, `Delete`, arrows…). `Mod` is Ctrl on Windows and Linux, ⌘ on macOS. A malformed key refuses the manifest. No chords.
+- **Scope:** a command may name a `scope` (default `global`): `global`, `palette`, `editor`, `list`, or `<plugin>.<name>`. A key fires a command only when focus is inside that scope. A scope is a DOM attribute: an element with `data-key-scope="<scope>"` opens it; `global` is always last. The editor's own CodeMirror keymap is innermost.
+- **Resolution:** the focused element gets the key first; what it did not take reaches the keymap, which fires the command of the innermost scope that has one; in one scope the first listed wins (the core's, then plugin order). A text field passes only keys with `Mod`, `Ctrl` or `Alt`. While a modal dialog other than the palette is open, no command fires. A key held down fires once.
+- **Reserved:** `Mod+K`, `Esc`, `Mod+,` (and `Ctrl+K`, `Ctrl+,`) are the core's. A plugin that claims one gets it dropped with a warning in the plugin's `warnings`; the rest loads.
+- **The person's keymap:** Settings › Keyboard shortcuts (`/settings/keyboard-shortcuts[?ws=<ws>]`) lists every command by owner, with search, conflict chips, Change, Reset and Reset all. Overrides are stored in the person's own SQLite database (table `key_bindings`, keyed by owner and command, canonical keys), for every workspace, not in the workspace folder. An update that changes a default does not move a binding the person set. Methods: `keys.list`, `keys.set`, `keys.reset` (`crates/papote-server/src/keys_methods.rs`). Keys are stored canonical (`Shift+Mod+p` becomes `Mod+Shift+P`); a malformed key, a reserved key, more than 4 keys or more than 200 commands a call refuses the whole change with `-32602`.
+- **Context** of a command run by a key is `{ route }`; from the palette, `{ route, args }`.
+- **From a view**, a key is not a `shell.command`: a node declares `keys` and the shell sends the event `key` only for those. Node keys are not rebindable.
+
+#### `global` and `event` commands
+- **`global: true`:** the command's key also fires while Papote is not in front, in the desktop app (a browser ignores the flag). It needs `permissions.host: ["globalKey"]` and `keys`, each key holding `Mod`, `Ctrl` or `Alt`, else the manifest is refused: a bare key (`Enter`) or `Shift+A` would be taken from every program (`contribute_parse.rs`, `keys.rs` `has_system_modifier`). The desktop app refuses the same for any key it is asked to register, the person's rebinding included (`papote-app/src/global_keys.rs` `parse_binding`). The person's rebinding moves the system-wide key; a key another program holds is reported by a toast and works only while Papote is in front. The desktop app registers only the command's first key, under the id `<plugin>.<command>`, and only while the workspace on screen has the plugin added.
+- **`event: "<name>"`**, instead of `handler` or `link`: running the command sends the plugin's running views the view event `<name>` ([[Remote rendering]]) with `{ source: "key" | "palette" | "global", … }`. It is for a plugin with views and no backend. A command run from a menu sends `source: "palette"`. A `global` view event carries `capture: "<handle>"`, which the view hands back to `ui-capture` as its `handle` prop.
+- The reader refuses a command with none or more than one of `handler`, `link` and `event`, a `global` command without `keys`, and a `global` command with a key that has none of `Mod`, `Ctrl` or `Alt` (`` `global` key "…" needs Mod, Ctrl or Alt in it ``).
+
+### `when`: a small structured object
+Known facts, all ANDed; no expression strings. Anything finer: the view or handler hides itself. The shell evaluates it for every slot (`shell/src/plugins/when.ts`); the core only checks it (`when.rs`).
+
+| Key | True when |
+|---|---|
+| `file` | The open file matches this glob. The open file is the sub-path of the shown tab when that tab is lent by the owner of `file:` links; any other tab has no open file, so `file` is false. |
+| `workspaceHas` | Every listed path exists in the workspace folder (a trailing `/` asks for a folder; all false without a folder). The core answers it: an added plugin's view carries `workspaceHas: { "<path>": true\|false }`, read when the view is built (no watcher). |
+| `setting` | Each named setting of this plugin equals the value given (JSON equality); a key without a value is false. |
+| `context` | `shell.menu` only: each named fact of the item the menu opened on matches (a glob for a string, `true`/`false` for a boolean). False outside a menu. |
+
+```json
+{ "file": "**/*.md", "workspaceHas": [".papote/wiki"], "setting": { "linkLimit": 50 } }
+```
+
+- An empty `when`, an empty list or name, a `workspaceHas` path that is absolute or leaves the folder by `..`, `context` outside `shell.menu`, and a `setting` key that `settings` does not declare refuse the manifest.
+- **Globs:** `**`, `*`, `?`, `{a,b}` (not nested), `[abc]`, `[!abc]`, on `/` paths. A pattern without `/` matches the last segment (`*.csv` matches `data/a.csv`). A malformed pattern or one over 512 characters matches nothing.
+- **Plugin order** means `added.addedAt`, then id.
+
+### Cards: a tool result names one
+A tool's MCP result keeps its `content` (text for the model) and adds `_meta["papote/card"] = { "kind", "data", "fallback" }`.
+
+- The plugin's `conversation.card` for that `kind` draws it from `data`, live. `kind` is resolved within the returning plugin, so two plugins may share a kind.
+- `data` is saved with the conversation, so the card redraws on reopen, and never changes once shown. The core keeps a record beside it (`status`, `outcome`, always `null` status for a plugin card): [[Core tools and cards]].
+- Plugin removed or off: the plain-text `fallback` is shown.
+- Core kinds: `question`, `confirmation`, `notification`, `secret`, `agent-call`, `add-plugin`; raised by the core itself: `budget-paused`, `turn-failed`, `permission-refused`, `working-folder-failed`.
+
+Example: a Git `diff` result adds `"papote/card": { "kind": "diff", "data": { "files": [...], "add": 42, "del": 7 }, "fallback": "Diff: 3 files, +42 −7" }`; Git's manifest supplies the view: `"conversation.card": [{ "kind": "diff", "view": "cards/diff.js" }]`.
+
+### Marking tools that need confirmation
+A top-level map from a bare tool name to why it needs a go-ahead (`engine/gate.rs`, `engine/tools.rs`). The value is one of `outside-workspace`, `hard-to-undo`, `grants-reach` or `changes-workspace` (`ConfirmReason`).
+
+```json
+"tools": ["status", "commit", "push"],
+"confirm": { "push": "outside-workspace" }
+```
+
+- **The core gates the tool:** before running it, it shows a `confirmation` card (`source: "gate"`) on every call; the approval mode does not apply to plugin tools. The card has `tool: "<plugin>.<tool>"`, `action` `<plugin name>: <bare tool>` (e.g. `Dashboard: remove_todo`), and `details` the arguments as pretty JSON cut at 4,000 characters, or `No arguments.`. A decline means the tool is not run and its result is an error: `The person declined to run <plugin>.<tool>. Reason: <reason>.` ([[Core tools and cards]]).
+
+  | Value | The tool… |
+  |---|---|
+  | `outside-workspace` | publishes, sends or spends; reaches beyond the workspace |
+  | `hard-to-undo` | deletes, overwrites or migrates |
+  | `grants-reach` | adds a plugin, a token or a permission |
+  | `changes-workspace` | changes something inside the workspace and the change can be undone (create, rename, move, write, tick); never for a removal |
+
+- The gate reads the manifest, not MCP annotations: `destructiveHint` and `openWorldHint` do not trigger it.
+- The add card can list the gated tools.
+
+Other top-level keys:
+- **Settings are not a slot** (section 8): Papote draws the form.
+- **`agents`:** `"agents": ["agents/*.md"]` ([[Agent protocol]]). The reader keeps and lists them on the details page; outside the plugin an agent is `<plugin>.<name>`.
+- **`tools`:** the real list comes from MCP `tools/list` at run time; `"tools"` may list the bare names so the add card shows them early.
+- **`guide`:** `"guide": "GUIDE.md"`, served on demand by `papote.guide` (at most 256 KiB). **`note`:** a short string, layer 3 of the instructions ([[Agent protocol]]).
+
+### Names: bare inside, prefixed outside
+- **Inside** (manifest, MCP server): bare, e.g. `push`, command `id` `new`.
+- **Outside** (agent files, `notify`'s `command`, links, settings, other plugins): `<plugin>.<id>`, e.g. `git.push`. The core adds the prefix; a plugin never writes it.
+- Ids are unique within plugin and kind: a tool and a command may share a name.
+- **On the wire** the model sees `<plugin>__<tool>` (`git__push`): provider APIs accept only `^[a-zA-Z0-9_-]{1,64}$`.
+- **Rules** (`names.rs`): lowercase letters, digits, `-`, `_`, never `__` or `.`; plugin id at most 24 characters, tool name at most 38, so the wire name fits in 64.
+
+## 5. Offering a slot
+A plugin that lets others extend it declares `offer`. It is read strictly: an unknown key, kind, `accepts` or context type refuses the manifest.
+
+```json
+"offer": {
+  "<name>": { "kind": "many" | "one" | "chain" | "menu", "accepts": "view" | "data", "context": { "<field>": "<type>" }, "by": "<context field>", "entry": { "<field>": "<type>" | ["<type>", …] } }
+}
+```
+
+- Full id `<owner id>.<name>`; kinds in [[Plugin runtime]].
+- `accepts` (absent for `menu`): a `view` drawn in the contributor's worker, or `data` the owner shows or applies. A `data` contribution names a `handler` called on the contributor's backend; the owner reaches the contributors through the core's `slot.call`, for the slot's owner only.
+- `context`: what the owner passes (field names and types).
+- **`entry`** (on `view` slots only): what a contribution carries beyond the fields every view contribution has (`id`, `title`, `icon`, `view`, `when`, `priority`); each field has a type of `context`'s list or a list of them; all optional in a contribution. The owner reads a view slot's contributions with `slot.list` and is told by `slot.changed` when the list may have changed; a contribution's `view` is served in its plugin's view as `slotViews` ([[Dashboard plugin]]).
+- **`kind: "menu"`:** an owner-named item menu: many `shell.menu` entries, no `accepts`; its place is the full id (`files.tree-row`). See [`shell.menu`](#shell-menu).
+- **`by`** (on `one` and `chain`; names a `string` field of `context`): the field the person's choice is made per. Files' formatter is `one` by `language`. A contribution says which values it serves with `for`: `{ "for": { "language": ["rust"] } }`; a contribution may also set `live`. Without `by` there is one choice for the whole slot.
+- On each contribution, not the plugin: `priority` (higher first), `before`, `after`, `conflicts` (plugin ids). A declared `conflicts` is found at add and at install, from either side.
+
+Files offers `editor.gutter` (many, data), `editor.formatter` (one, data) and `save.transform` (chain, data), as `files.<name>` ([[Files plugin]]). A contributor to another's slot, e.g. Prettier on `files.save.transform`: `{ "handler": "format", "priority": 50, "after": ["eslint"], "conflicts": ["biome"] }`.
+
+## 6. Dependencies
+- **Soft, implicit:** a contribution to another plugin's slot is inactive while that plugin is absent or off, without error. Each contribution switches off alone, so a plugin cannot count on another's widget.
+- **Hard, explicit:** `"requires": { "git": ">=1.2.0 <2.0.0" }` lists only plugins without which this one cannot work; adding it offers to add those too. Ranges understood: `>=`, `>`, `<=`, `<`, `=`, `^`, `~`, `*`, spaces and `||`. An unreadable range loads with a warning.
+- Programs are a permission (section 7), not a `requires`.
+
+## 7. Permissions
+One block, `permissions`, mirrors the add card ([[Plugin sandbox]]); all of it is granted when the plugin is added.
+
+| Key | Content |
+|---|---|
+| `files.read`, `files.write` | Lists of file roots (below). |
+| `files.cache` | File roots for caches and config folders of programs the plugin runs. |
+| `programs.always` | Programs needed in every workspace, optional version: `"git>=2.40"`. |
+| `programs.detect` | Programs the plugin may use; the core grants those the workspace uses, a later one asks with a grant card ([[Plugin runtime]]). |
+| `programs.homes` | The person's own tool folders a program is given, by program name: `{ "cargo": ["RUSTUP_HOME", "CARGO_HOME"] }`. A closed list (`ToolHome`: `RUSTUP_HOME`, `CARGO_HOME`); any other value refuses the manifest, and so does a key that is not a program of `always` or `detect`, or an empty list. See [[Rust plugin]] for how they are resolved and shown. |
+| `network` | `https://host` for HTTP(S) (also covers the proxy's `CONNECT host:443`); `tcp://host:port` for non-HTTP traffic (database, SSH): `wasi:sockets` for plugin code, SOCKS5 through the proxy for programs. |
+| `embed` | Origins allowed in sandboxed iframes, e.g. `http://localhost:*`. |
+| `secrets` | `[{ "id", "label", "description" }]` ([[Secrets]]). |
+| `host` | What the plugin's views may ask the shell and the desktop app to do for them: `capture.window`, `capture.screen` (desktop; large), `clipboard.write`, `globalKey` (a `global: true` command; large). Some values are for the backend instead: `browser` (the core's `browser.*` requests; large; enforced by the plugin host at every request), `browser.person` (with it, the views marked `actsForPerson` drive the person's own page; large; needs `browser`), `terminal` (the core's `terminal.*` requests; large; same enforcement; [[Terminal plugin]]) and `terminal.person` (the counterpart for terminals; large; needs `terminal`; **being built**). An unknown value, or one listed twice, refuses the manifest (`host.rs`). The view values are enforced by the shell and the app, not the runner; they are recorded in the grant, served in the plugin's view and shown on the add card. A plugin never gets the pixels. See [[Screenshot plugin]] and [[Browser plugin]]. |
+
+- **Path variables** (all OSes): `${workspace}` (the workspace's optional folder: a `wasm` plugin whose grant names it does not start in a workspace without one), `${home}`, `${cache}` and `${data}` (the plugin's cache and data folders, per workspace and plugin: `<app data>/plugin-cache/<workspace>/<plugin id>/` and `<app data>/plugin-data/<workspace>/<plugin id>/`).
+- **File roots:** a root is a path variable alone or followed by folders (`${home}/.cargo`), or a literal absolute path, `/…` or `<letter>:/…`. A segment may not contain `<` `>` `:` `"` `|` `?` `*` or a control character, nor be a device name (`CON`, `NUL`, `COM1`…), and `..` is refused. **No globs** (`${workspace}/**` is refused). A variable root must stay inside its variable's folder. A `/…` root cannot be used on Windows, and `C:/…` cannot be used on macOS or Linux: the plugin is added and its start fails ("the file root /opt/tool cannot be used on Windows"). A grant that contains, equals or lies inside Papote's app data is refused at start, except the plugin's own `${data}` and `${cache}`; `${home}` is refused when the app data is under the home. The add card flags such roots (`unusableHere`, with `reason` `os`, `appData`, `noHome` or `noFolder`). Details: [[Plugin sandbox]].
+- **A missing write folder:** a `files.write` root under `${workspace}` that does not exist yet is created when the plugin starts, inside the existing workspace folder only, never through a link or junction. A missing `files.read` root, a `${home}` root or an absolute root still fails the start.
+- **Secret reference:** `secret:<plugin id>/<secret id>`, resolved by the runner's host so the plugin never sees the value ([[Secrets]]).
+- **What the keys mean to the runner:** the `files.read` roots are pre-opened read-only; `files.write`, `files.cache` and `${data}` read-write; nothing else is reachable. For a `wasm` plugin `network`, `programs` and `secrets` are enforced through the broker (a program outside the grant, or missing from the recorded paths, answers `program-missing`); a native backend gets only advisory proxy variables. Each `programs` name is resolved when the plugin is added and its path recorded ([[Plugin sandbox]], [[Plugin isolation]]).
+- **Large permissions** (the Docker socket, a `host` value marked large, a native backend, tool homes) are flagged by the core from a known list; a plugin cannot understate them ([[Plugin sandbox]]).
+
+## 8. Settings
+A subset of JSON Schema, read strictly (an unknown keyword refuses the manifest). Papote draws the form on `/settings/plugins/<id>?ws=<ws>` ([[URL format]]) and adds a switch per contribution, which is why settings are not a slot.
+
+| Keyword | Meaning |
+|---|---|
+| `type` | Required: `boolean`, `integer`, `number`, `string`, `array`, `secret`. |
+| `title`, `description` | Shown in the form. |
+| `default` | Optional; a setting without one has no value until set. A `default` that fails its schema refuses the manifest. |
+| `enum`, `oneOf` | `oneOf` is `[{ const, title }]`: a select. |
+| `minimum`, `maximum` | Numbers. |
+| `pattern` | Strings: a regular expression that must match somewhere in the value; at most 512 bytes. |
+| `items` | Required for an array: a boolean, number or string schema, without `default`. |
+| `format` | A free string, unchecked except `path`. `glob` makes a glob list in the form. |
+| `unit` | Text such as `"MB"` shown after the field; not converted: the stored value is in that unit. |
+| `advanced` | Goes under the collapsed Advanced section. |
+| `sensitive` | A command or a path to run, or a setting that widens what agents or programs reach (an agent share level, a safety guard, an image to run, trusting a project's code): see [Stored values](#stored-values). |
+| `pathMode`, `pathExtensions` | With `"format": "path"` only. |
+
+A **key** is a letter then letters, digits or `_`, at most 64, never `disabled` (so never `slot.*`).
+
+`"type": "secret"`: the key is the `id` of an entry of `permissions.secrets`. It takes no `default`, `enum`, `oneOf` or `sensitive`, and never reads or writes the settings file. The value goes through `secrets.set`; `plugin.settings.set` refuses a `secret` setting.
+
+**`"format": "path"`** (`settings/path_format.rs`): allowed on `"type": "string"` and on `"type": "array"` with `items` of `"type": "string"`; any other type refuses the manifest. `pathMode` is `"file"`, `"folder"` or `"any"` (default). `pathExtensions` only with `"pathMode": "file"`: 1 to 20 entries, each lowercase ASCII letters and digits without the dot, at most 16 characters. A **value** (each item of a list; checked on a `default`, on a value read from the file and on `plugin.settings.set`) is relative to the workspace folder, `/`-separated, with no empty, `.` or `..` segment, no leading `./` or `/`, no `\` and no `:`, no control character, not empty, at most 4,096 bytes; a trailing `/` is allowed. With `pathExtensions` it must end in one of them and may not end in `/`. `pathMode` is not checked against the value. The form draws a **Browse…** field ([[File selector]]).
+
+Example: `"cacheDir": { "type": "string", "format": "path", "pathMode": "folder", "title": "Cache folder", "default": ".cache/" }`.
+
+How the form draws each type:
+
+| Schema | Drawn as |
+|---|---|
+| `"type": "boolean"` | switch |
+| `"type": "integer"` or `"number"` | number field (with `minimum`, `maximum`, `unit`) |
+| `"type": "string"` | text field; `pattern` validates |
+| `enum`, or `oneOf` | select |
+| `"type": "array"` of strings with `"format": "glob"` | a glob list: one removable row each, add field |
+| `"type": "string"` or array of strings with `"format": "path"` | a path field with Browse… |
+| `"type": "secret"` | the secret field |
+| `advanced: true` | under the collapsed Advanced |
+
+The form has a **Save** button and a **Reset to default** per field. Other arrays show a note. After the form, an added plugin's page shows **What it lends**, **What it may touch** (the recorded grant, each entry with a **Revoke**), **Who uses it** and a link to its log in the Activity pane (`/w/<ws>?rpane=activity&plugin=<id>`).
+
+Example: Files' `maxOpenMB` is `{ "type": "integer", "default": 10, "minimum": 1, "unit": "MB", "title": "Largest file the editor opens" }`.
+
+### Stored values
+A plugin's settings live in a file in the workspace folder, not in the person's database, so a team can share them.
+
+- **Where:** `<workspace folder>/.papote/settings/<plugin id>.json`, one file per plugin: a flat JSON object of overrides. The core writes it only from the page, through a temporary file `.<id>.json.tmp` and a rename, two-space indented, keys sorted, ending in a newline. It is deleted when no override is left. A file over 1 MiB is ignored whole.
+- **Only overrides are stored.** A value equal to the default is removed, so a new default in an update reaches everyone who never changed that setting. Defaults come from `default` in the manifest, never from the file.
+- **Reserved keys:** `slot.<slot id>` and `disabled` are kept as written and not checked; the `slot.*` keys reach the plugin among its settings, `disabled` does not.
+- **Secrets are never there.** The value stays in the secret store ([[Secrets]]).
+- **Limits live there too.** Every limit of a plugin is a setting (`maxOpenMB`, `maxReadKB`, a debounce, a cap), so the team can change it.
+- **Resolving:** each setting's default, replaced by the file's value when that passes its schema. A bad value is listed (`invalid`) and its default applies; an undeclared key, or a secret's, is listed (`unknown`) and kept; a file that is not JSON or not an object gives `fileError` ("is not valid JSON (line 4, column 2): …") and the defaults only. Nothing is rewritten while the file is invalid: a save is refused (`-32002`, `file-invalid`).
+- **What a cloned repository can do.** It can bring a settings file, so it can change limits, excluded globs, choices of formatter. It cannot widen what the plugin may do: grants stay in the app's store, never in the file. A setting the manifest marks `"sensitive": true` is inert when its value comes from the file: the plugin gets the default until the person approves that value on the plugin's settings page (**Approve** sends `plugin.settings.approve`). The value shown for approval has its control, bidirectional and zero-width characters written as `\u{XXXX}` (`shell/src/state/escapeHidden.ts`), so what is approved reads as it is. The approval is the SHA-256 of the value's canonical JSON, kept in SQLite (table `setting_approvals`: workspace, plugin, key, hash). A value from a `git pull` or a hand edit needs approval again; going back to the approved value does not; a value saved from the form is approved as it is saved.
+- **Watcher:** the core polls each read plugin's file every second (size and modification time) and reads again a file that changed, appeared or went. A change of the workspace's folder reads every added plugin's file at once.
+- **To the plugin:** the resolved values in `initialize` as `params._meta["papote/settings"]`; on a change, the notification `papote/settings.changed` `{ changed: { key: value }, settings: { … } }` (a key that lost its value is `null`); and the request `settings.get` `{}`, answered with the same object. A native plugin sends it on stdio; a wasm one calls the WIT import `papote:plugin/settings` (`get: func() -> result<string, string>`, a JSON object as text).
+- **To the shell:** each added plugin's view on `workspace/<slug>/plugins` carries `settings` (`PluginSettings`: `file`, `values`, `overridden`, `fileError`, `issues`, `readOnly`; `null` when not added). `when.setting` reads `settings.values`. Methods, each answering a `SettingsPage`: `plugin.settings` `{ workspace, plugin }`; `plugin.settings.set` `{ workspace, plugin, key, value }` (a value equal to the default removes the override); `plugin.settings.reset` `{ workspace, plugin, key }`; `plugin.settings.approve` `{ workspace, plugin, key, value }`. A bad value, or a key that is not a setting, is `-32602`. A refusal is `-32002` with `{ reason }`: `file-invalid`, `no-folder`, `folder-gone`, `changed`. A plugin not added is `-32001`.
+- **No folder:** the defaults apply, `readOnly: "noFolder"`, and a save is refused. **Folder gone:** the values last read stay in use, `readOnly: "folderGone"`, and a save is refused.
+
+### Choices on `one` and `chain` slots
+The per-workspace choice on a `one` or `chain` slot is meant to live in the owner's settings file under the reserved key `slot.<slot id>`, written by the core. The core does not apply them yet: every contribution is on, and a `one` slot takes the first by priority. For `shell.viewer`, the person's one-off choice is the route hint `?viewer=<plugin>.<id>`.
+
+## 9. Icons and logo
+- **Icon set: [Lucide](https://lucide.dev)** (ISC), shipped by the shell, never bundled by plugins; `"icon": "git-branch"`. Neither the core nor the SDK has a list of icon names, only a shape check.
+- **Own SVG** (brand marks): `"icon": "icons/pull-request.svg"`, drawn in `currentColor`.
+- **`logo`** (top level, full-colour square SVG or PNG): shown only where the plugin is presented (catalogue, add-plugin card, Settings).
+- **Emoji** are the person's content only, never an `icon` or `logo`.
+
+### The mark
+`mark` is an optional tangram tile the shell draws for the plugin, in Papote's avatar colourings, so it follows the light and dark theme. It is drawn where a plugin is presented: Marketplace cards, the store page head, the install views, the add-plugin card, Settings › Secrets and the plugin chips on Home's workspace cards.
+
+**What the shell draws, in this order** (`tileKindOf`, `shell/src/ui/brand/pluginLook.ts`): the `logo` image once it is read, else the `mark`, else the Lucide `icon`, else the puzzle.
+
+```json
+"mark": {
+  "colouring": "honey",
+  "pieces": [
+    { "tone": "accent", "points": [[8, 0], [16, 8], [8, 16], [0, 8]] },
+    { "tone": "ink", "points": [[2.5, 2.5], [13.5, 2.5], [13.5, 13.5], [2.5, 13.5]] },
+    { "tone": "ground", "points": [[6, 6], [10, 6], [10, 10], [6, 10]] }
+  ]
+}
+```
+That is the Rust plugin's (`plugins/rust/plugin.json`): a diamond, a square on it, and a square hole cut in the middle.
+
+| Key | Content and limits (`crates/papote-core/src/plugin/mark.rs`) |
+|---|---|
+| `colouring` | One of `fig`, `lagoon`, `sage`, `iris`, `honey`, `papote` (`AvatarColouring`). |
+| `pieces` | 1 to 12 pieces, drawn in the order given (later ones on top). |
+| `pieces[].tone` | `ink`: the colouring's dark pieces. `accent`: its tangerine-like pieces. `ground`: the tile colour, to cut a hole. |
+| `pieces[].points` | 3 to 16 points `[x, y]` of a flat polygon, in a 16×16 box: each a finite number from 0 to 16. |
+
+- **Strict keys:** an unknown key inside the mark, a piece or a tone is a fault (`deny_unknown_fields`).
+- **A bad mark never refuses the plugin:** it is dropped and the manifest gets the warning `mark: <why>; dropped`. The shell then falls back to the `icon`.
+- **Agents.** An agent `<plugin>.<role>` of a plugin that has a mark wears the plugin's colouring in its bubble, its role as a flat tangram glyph, and from 32 px (`BADGE_MIN_SIZE`) the plugin's mark in a round badge at the bottom-right. Glyphs exist for the roles `writer`, `reviewer`, `tester`, `debugger`, `designer`, `investigator` and `engineer`; another role keeps its Lucide role icon.
+- **Published:** the mark travels in a plugin's release record and index card ([[Updates and distribution]]).
+- **Built-in plugins** that declare one, by colouring: `fig`: security, wiki; `lagoon`: browser, docker, typescript; `sage`: dashboard, files, git; `iris`: diagrams, mockups; `honey`: rust, screenshot; `papote`: claude.
+
+## Complete example: the Wiki plugin
+A `wasm` backend, a tab with two panes, a search provider, a link scheme, a card, tools, an agent and a guide (abridged). The Wiki's own manifest is `plugins/wiki/plugin.json`; the plugin is described on [[Wiki plugin]].
+
+```json
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "wiki", "name": "Wiki", "category": "Writing", "version": "0.1.0", "api": 1,
+  "description": "The workspace's wiki: Markdown pages filed in folders and linked by name, each written from sources you list.",
+  "publisher": { "name": "Papote", "url": "https://papote.dev" },
+  "keywords": ["docs", "markdown", "wiki"],
+  "license": "MIT",
+  "backend": { "kind": "wasm", "component": "dist/backend/wiki.wasm" },
+  "permissions": { "files": { "write": ["${workspace}/.papote"] } },
+  "settings": {
+    "folder": { "type": "string", "format": "path", "pathMode": "folder", "default": ".papote/wiki", "title": "Folder" },
+    "rewriteLinks": { "type": "boolean", "default": true, "title": "Rewrite links when a page is renamed" },
+    "maxPageChars": { "type": "integer", "minimum": 1, "default": 200000, "title": "Largest page", "unit": "characters" }
+  },
+  "contribute": {
+    "shell.tab": [{ "id": "wiki", "title": "Wiki", "icon": "file-text", "view": "dist/views/tab.js" }],
+    "shell.pane": [
+      { "id": "pages", "title": "Pages", "icon": "folder", "bar": "tab:wiki", "view": "dist/views/pages.js" },
+      { "id": "this-page", "title": "This page", "icon": "file-text", "bar": "right", "view": "dist/views/this-page.js" }
+    ],
+    "shell.search": [{ "id": "pages", "title": "Wiki", "icon": "file-text", "handler": "search" }],
+    "shell.link": [{ "scheme": "wiki", "handler": "resolveLink" }],
+    "shell.command": [{ "id": "new", "title": "New page", "handler": "newPage" }],
+    "conversation.card": [{ "kind": "page", "view": "dist/cards/page.js" }]
+  },
+  "tools": ["list", "create", "update", "delete"],
+  "confirm": { "delete": "hard-to-undo" },
+  "agents": ["agents/writer.md"],
+  "guide": "GUIDE.md",
+  "note": "\"Doc\" or \"wiki page\" means a page of this workspace's Wiki, made with the `wiki.*` tools. Call `guide` for `wiki` before creating or changing a page."
+}
+```
+
+The grant is `${workspace}/.papote`, not the pages' folder: the index (`.papote/wiki.json`) and the lock sit beside it, and a root is a folder.
+
+## Reader notes
+- `shell.link`: a scheme is 1 to 32 characters, a lowercase letter then lowercase letters, digits, `+`, `-`, `.`; `conversation` and `show` are refused. It is unique within the plugin; when two plugins claim one scheme, the first added owns it.
+- Typed entries are served in the added plugin's view on `workspace/<slug>/plugins` (`panes`, `commands`, `menus`, `viewers`, `search`, `links`, `slotViews`). Every handler is called through the core (`plugin.runCommand`, `plugin.runMenuItem`, `plugin.search`, `plugin.call`).
+- Plugin order, wherever a rule says "the order the plugins were added", is `added.addedAt`, then id.
+- The TypeScript entry types are in `bindings/` (`TabEntry`, `StatusEntry`, `CardEntry`, `PaneEntry`, `CommandEntry`, `MenuEntry`, `ViewerEntry`, `SearchEntry`, `LinkEntry`, `When`, `PluginPermissions`, `SettingSchema` and others); there is no generated `Manifest` type.
+- The first plugin written against it: `plugins/demo` ([[Plugin SDK]]).

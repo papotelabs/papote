@@ -1,0 +1,215 @@
+<span class="f f-collapsed" id="f-collapsed" hidden></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<div class="app">
+  <!-- Dev · The Security tab (Security plugin, slice S4; wiki: Security plugin › The tab). Left, the scanners: the built-in
+       checks and the seven opt-in scanners, each with its state (running n of m steps, done at a commit and fresh or out of
+       date, failed, interrupted, off), Run / Stop and Settings. Right, the findings of the last `security.scan`, in four
+       sections (Secrets, Dependencies, Code, Infrastructure), with the notes on top (what could not be read), filters, and
+       a finding's card: where it is (never its value), what found it, how far it has gone, and Open in Files, Mark safe…
+       (a reason is required; written to .papote/security-allow.json), Take back, Investigate (a prepared conversation with
+       security.investigator, prefilled, never sent). The tab's badge is the open leaks. -->
+  <header class="topbar">
+    <button type="button" class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <span class="br-wrap"><button type="button" class="br-chip" data-go="dev-branch" aria-label="Branch main, 3 ahead and 1 behind origin/main. Switch branch" title="main · tracks origin/main · 3 ahead, 1 behind · lent by Git"><i class="ico ico-branch" aria-hidden="true"></i><span class="br-name">main</span><span class="br-ab"><span>↑3</span><span>↓1</span></span><span class="br-caret" aria-hidden="true">▾</span></button></span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="dev-editor" title="Files plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+      <button type="button" class="htab" data-go="dev-changes" title="Git plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></span>Git</button>
+      <button type="button" class="htab" aria-current="page" title="Security plugin · 2 open leaks"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg></span>Security <span class="hb">2</span></button>
+      <button type="button" class="htab" data-go="dev-runner" title="Runner plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+    </nav>
+    </div>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <div class="bell-wrap">
+      <button type="button" class="icon-btn bell" data-toggle="#notif-pop" aria-label="Notifications: 1 unread"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge run">1</span></button>
+      <!-- The leak watch (slice S5): a bell entry when the findings gain a leak, whatever tab is open -->
+      <section class="popover notif-pop" id="notif-pop" role="dialog" aria-label="Notifications" hidden>
+        <div class="np-head"><h3>Notifications</h3><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close notifications" data-hide="#notif-pop">✕</button></div>
+        <div class="pane-body">
+          <div class="nitem unread"><span class="tool-ico"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg></span><div class="nmain"><p><b>New leak</b>: a GitHub token is staged in <span class="mono">config/ci.yml</span>.</p><span class="nmeta">Dev · Security · 1 min ago</span><div class="row"><button type="button" class="btn sm primary" data-hide="#notif-pop">Open in Security</button></div></div></div>
+        </div>
+      </section>
+    </div>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <div class="ws">
+        <nav class="lbar" aria-label="Panes of the Security tab">
+          <button type="button" class="lb" aria-label="Scanners"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span class="rbadge run">1</span><span class="rtip"><b>Scanners</b>Security plugin · 1 running</span></button>
+        </nav>
+
+        <!-- Scanners: the built-in checks first, then each opt-in scanner -->
+        <section class="lpane" id="lp-scanners" aria-label="Scanners">
+          <div class="lpane-head"><h2>Scanners</h2><span class="spacer"></span><span class="from">Security</span></div>
+          <div class="lpane-body">
+            <div class="lgroup">Built in</div>
+            <div class="sec-scanner">
+              <div class="row"><b>Leak checks</b><span class="spacer"></span><span class="badge ok">✓ now</span></div>
+              <span class="xs muted">Credential files, tokens committed, staged or on disk, Docker and CI literals, remotes with a password. On every scan.</span>
+            </div>
+            <div class="sec-scanner">
+              <div class="row"><b>History</b><span class="spacer"></span><span class="badge accent">◐ reading</span></div>
+              <div class="sec-bar" role="progressbar" aria-valuenow="25" aria-valuemin="0" aria-valuemax="100" aria-label="History read: 1,200 of 4,800 commits"><span style="width:25%"></span></div>
+              <span class="xs muted">1,200 of 4,800 commits read · goes on at each scan, then only reads new commits</span>
+            </div>
+
+            <div class="lgroup">Scanners <span class="badge">4 on</span></div>
+            <div class="sec-scanner">
+              <div class="row"><b>Gitleaks</b><span class="spacer"></span><span class="badge accent">◐ 1 of 2</span><button type="button" class="btn sm ghost" title="Stop this scan">Stop</button></div>
+              <span class="xs muted">reading the files · started 10:42 · as its image <span class="mono">zricethezav/gitleaks:v8.30.1</span></span>
+            </div>
+            <div class="sec-scanner">
+              <div class="row"><b>Rust and JavaScript audits</b><span class="spacer"></span><span class="badge ok">✓ 3</span><button type="button" class="btn sm ghost">Run</button><button type="button" class="icon-btn" aria-label="Settings of the audits" data-show="#scanner-settings"><i class="ico ico-gear" aria-hidden="true"></i></button></div>
+              <span class="xs muted">at <span class="mono">4e1c2a9</span> · 10:31 · npm audit: npm was not found</span>
+            </div>
+            <div class="sec-scanner">
+              <div class="row"><b>Semgrep</b><span class="spacer"></span><span class="badge warn">out of date</span><button type="button" class="btn sm">Run again</button><button type="button" class="icon-btn" aria-label="Settings of Semgrep" data-show="#scanner-settings"><i class="ico ico-gear" aria-hidden="true"></i></button></div>
+              <span class="xs muted">at <span class="mono">a1b9f03</span>, 3 commits ago · 1 finding</span>
+            </div>
+            <div class="sec-scanner">
+              <div class="row"><b>Trivy: images</b><span class="spacer"></span><span class="badge err">failed</span><button type="button" class="btn sm ghost">Run</button><button type="button" class="icon-btn" aria-label="Settings of Trivy images" data-show="#scanner-settings"><i class="ico ico-gear" aria-hidden="true"></i></button></div>
+              <span class="xs" style="color:var(--bad-text)">Scanning built images needs trivy installed.</span>
+            </div>
+            <div class="lgroup">Off <span class="badge">3</span></div>
+            <div class="sec-scanner off">
+              <div class="row"><b>OSV-Scanner</b><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#scanner-settings">Turn on…</button></div>
+            </div>
+            <div class="sec-scanner off">
+              <div class="row"><b>TruffleHog</b><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#consent">Turn on…</button></div>
+              <span class="xs muted">Sends each secret it finds to its provider</span>
+            </div>
+            <div class="sec-scanner off">
+              <div class="row"><b>Trivy: configuration</b><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#scanner-settings">Turn on…</button></div>
+            </div>
+            <p class="xs muted" style="padding:var(--space-2) 0.4rem 0">A scanner that is off, running or out of date has not looked at the repository as it is now.</p>
+          </div>
+        </section>
+
+        <div class="content">
+          <div class="diffhead">
+            <h2>Findings</h2><span class="xs muted">at <span class="mono">4e1c2a9</span> · read 10:43</span>
+            <span class="spacer"></span>
+            <button type="button" class="btn sm">Scan again</button>
+            <button type="button" class="btn sm ghost" title="A new conversation with security.investigator, prefilled with the open findings; you send it">✦ Investigate all…</button>
+          </div>
+          <div class="note">History: 1,200 of 4,800 commits read so far. <b>Scan again</b> reads on.</div>
+          <div class="note">Semgrep's findings are of an older commit: run it again to read the repository as it is now.</div>
+
+          <div class="sec-filters">
+            <span class="chips" role="group" aria-label="Section">
+              <button type="button" class="chip on">Secrets <span class="badge">4</span></button>
+              <button type="button" class="chip">Dependencies <span class="badge">3</span></button>
+              <button type="button" class="chip">Code <span class="badge">1</span></button>
+              <button type="button" class="chip">Infrastructure <span class="badge">0</span></button>
+            </span>
+            <span class="spacer"></span>
+            <select class="field" aria-label="Severity"><option>All severities</option><option>Critical and high</option></select>
+            <label class="xs"><input type="checkbox" data-toggle="#safe-rows"> Show marked safe <span class="badge">1</span></label>
+          </div>
+
+          <div class="sec-list" role="list" aria-label="Secrets">
+            <button type="button" class="sec-row cur" role="listitem" data-show="#card-staged" data-hide=".sec-card:not(#card-staged)">
+              <span class="sec-kind leak">staged</span>
+              <span class="sec-main"><b>GitHub token</b><span class="mono xs">config/ci.yml:12</span></span>
+              <span class="sec-by">plugin · gitleaks</span>
+            </button>
+            <button type="button" class="sec-row" role="listitem" data-show="#card-history" data-hide=".sec-card:not(#card-history)">
+              <span class="sec-kind leak">history</span>
+              <span class="sec-main"><b>AWS access key id</b><span class="mono xs">deploy/old.env · added in 9f2c1aa</span></span>
+              <span class="sec-by">plugin</span>
+            </button>
+            <button type="button" class="sec-row" role="listitem">
+              <span class="sec-kind">committed</span>
+              <span class="sec-main"><b>environment file</b><span class="mono xs">server/.env</span></span>
+              <span class="sec-by">plugin</span>
+            </button>
+            <button type="button" class="sec-row" role="listitem">
+              <span class="sec-kind">literal</span>
+              <span class="sec-main"><b>POSTGRES_PASSWORD set to a literal value</b><span class="mono xs">docker/compose.yml:8</span></span>
+              <span class="sec-by">plugin</span>
+            </button>
+            <div id="safe-rows" hidden>
+              <button type="button" class="sec-row safe" role="listitem" data-show="#card-safe" data-hide=".sec-card:not(#card-safe)">
+                <span class="sec-kind">token</span>
+                <span class="sec-main"><b>Stripe live key</b><span class="mono xs">fixtures/payments.json:3</span></span>
+                <span class="sec-by">✓ safe · agent</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- A finding's card: where, never the value -->
+          <article class="sec-card" id="card-staged">
+            <div class="row"><h3>GitHub token</h3><span class="sec-kind leak">staged</span><span class="spacer"></span><span class="xs muted">id <span class="mono">3f9a1c07b2e4d815</span></span></div>
+            <p class="small"><span class="mono">config/ci.yml</span>, line 12 · found by the leak checks and Gitleaks.</p>
+            <p class="small"><b>Not committed yet:</b> the next commit takes it. Unstage it and read the token from the environment.</p>
+            <div class="row">
+              <a class="tool-link" href="#" data-go="dev-editor">Open in Files</a>
+              <span class="spacer"></span>
+              <button type="button" class="btn sm ghost" data-show="#mark-safe">Mark safe…</button>
+              <button type="button" class="btn sm primary" title="A new conversation with security.investigator, prefilled with this finding; you send it">✦ Investigate…</button>
+            </div>
+          </article>
+          <article class="sec-card" id="card-history" hidden>
+            <div class="row"><h3>AWS access key id</h3><span class="sec-kind leak">history</span><span class="spacer"></span></div>
+            <p class="small"><span class="mono">deploy/old.env</span>, added in <span class="mono">9f2c1aa</span>, removed since · <b>pushed</b>: anyone with the repository has it.</p>
+            <p class="small">Rotate it at its provider first: removing it from the history does not take it back.</p>
+            <div class="row"><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#mark-safe">Mark safe…</button><button type="button" class="btn sm primary">✦ Investigate…</button></div>
+          </article>
+          <article class="sec-card" id="card-safe" hidden>
+            <div class="row"><h3>Stripe live key</h3><span class="badge ok">✓ marked safe</span><span class="spacer"></span></div>
+            <p class="small"><span class="mono">fixtures/payments.json</span>, line 3.</p>
+            <blockquote class="small">“A fixture the parser tests use; Stripe's documented test value, it opens nothing.” <span class="xs muted">· security.investigator · 2026-11-28 · .papote/security-allow.json</span></blockquote>
+            <div class="row"><span class="spacer"></span><button type="button" class="btn sm ghost">Take back</button></div>
+          </article>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations"></button>
+    <aside class="dock" aria-label="Conversations">
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><p class="xs muted">Investigate… opens one here with security.investigator, its prompt filled in for you to send.</p></div>
+    </aside>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb plug" data-go="dev-changes" data-from="Lent by Git">main ↑3 ↓1</button>
+    <span class="sb" data-from="Lent by Security: a scan running">◐ Gitleaks 1 of 2</span>
+  </footer>
+
+  <!-- Mark safe: a reason is required; the entry goes to .papote/security-allow.json, committed with the project -->
+  <div class="scrim" id="mark-safe" hidden>
+    <div class="dialog" role="dialog" aria-label="Mark safe">
+      <div class="row"><h2>Mark safe</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#mark-safe">✕</button></div>
+      <p class="small">GitHub token · <span class="mono">config/ci.yml:12</span></p>
+      <fieldset class="small" style="border:0;padding:0"><label><input type="radio" name="scope" checked> This finding</label><br><label><input type="radio" name="scope"> Every finding under <input class="field" style="width:12rem" value="config/"></label></fieldset>
+      <label class="lbl">Why it is safe (required)<textarea class="field" rows="3" placeholder="What you checked: a fixture, a documented test value, a local-only password…"></textarea></label>
+      <p class="xs muted">Kept in <span class="mono">.papote/security-allow.json</span>, which is committed so the team sees it. The finding stays listed, greyed, with your reason.</p>
+      <div class="row"><span class="spacer"></span><button type="button" class="btn ghost" data-hide="#mark-safe">Cancel</button><button type="button" class="btn primary" data-hide="#mark-safe">Mark safe</button></div>
+    </div>
+  </div>
+
+  <!-- A scanner's settings: on or off, its time limit (the plugin's settings, here for one row) -->
+  <div class="scrim" id="scanner-settings" hidden>
+    <div class="dialog" role="dialog" aria-label="Semgrep settings">
+      <div class="row"><h2>Semgrep</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#scanner-settings">✕</button></div>
+      <label class="small"><input type="checkbox" checked> Scan code (Semgrep)</label>
+      <p class="xs muted">Static analysis with Semgrep's default rules, fetched from semgrep.dev, or the project's own .semgrep.yml. Runs semgrep from the PATH, else its Docker image (about 430 MB, pulled the first time).</p>
+      <label class="lbl">Time limit <span class="row"><input class="field" type="number" value="20" style="width:5rem"> minutes</span></label>
+      <p class="xs muted">Runs as: <span class="mono">semgrep 1.182.1</span> from the PATH.</p>
+      <div class="row"><span class="spacer"></span><button type="button" class="btn primary" data-hide="#scanner-settings">Done</button></div>
+    </div>
+  </div>
+
+  <!-- Open question f: turning TruffleHog on asks, naming what leaves the machine -->
+  <div class="scrim" id="consent" hidden>
+    <div class="dialog" role="dialog" aria-label="Turn on TruffleHog">
+      <div class="row"><h2>Turn on TruffleHog?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#consent">✕</button></div>
+      <p class="small">TruffleHog sends <b>each secret it finds in the history</b> to the service it belongs to (GitHub, AWS…) to learn whether it still works, and lists only the ones that do. <b>Those secrets leave this machine.</b></p>
+      <div class="row"><span class="spacer"></span><button type="button" class="btn ghost" data-hide="#consent">Keep it off</button><button type="button" class="btn primary" data-hide="#consent">Turn on</button></div>
+    </div>
+  </div>
+</div>

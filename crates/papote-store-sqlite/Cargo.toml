@@ -1,0 +1,28 @@
+[package]
+name = "papote-store-sqlite"
+description = "The core's Store and ActivityStore ports over SQLite: conversations, messages, turns, cards and the plugins' Activity log."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+papote-core.workspace = true
+async-trait.workspace = true
+# The time in the name of a snapshot taken before a migration.
+jiff.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+
+[dev-dependencies]
+# The image headers of `attachment::fixtures`.
+papote-core = { workspace = true, features = ["fakes"] }
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,31 @@
+//! What the plugin needs from its host: running `git` (the runner's `papote:plugin/process`,
+//! wiki: Plugin sandbox › `papote:process`) and reading files in a pre-open. The component
+//! implements it over the SDK's `programs::run` and `std::fs` (`lib.rs`); the tests implement it
+//! natively over a temporary folder that stands for `/workspace`.
+
+pub use papote_plugin_sdk::programs::{RunError, RunOutput};
+
+/// One run of git: everything after `git`, the folder by its name in the component.
+pub struct Run<'a> {
+    pub args: &'a [String],
+    pub cwd: &'a str,
+    pub env: &'a [(String, String)],
+    pub stdin: Option<&'a [u8]>,
+    pub timeout_ms: u32,
+}
+
+pub trait Host {
+    /// Runs the granted program `git`. `${workspace}` in an argument is replaced by the runner
+    /// with the workspace folder's host path.
+    fn git(&mut self, run: &Run) -> Result<RunOutput, RunError>;
+    /// The size of a file, by its name in the component (`/workspace/src/main.rs`); None when
+    /// it is not a file.
+    fn file_size(&self, path: &str) -> Option<u64>;
+    /// Whether a file or a folder is there, by its name in the component.
+    fn exists(&self, path: &str) -> bool;
+    /// A file's bytes, by its name in the component; None when it is not a readable file.
+    fn read(&self, path: &str) -> Option<Vec<u8>>;
+    /// When a file was last written, in milliseconds since 1970 (UTC), by its name in the
+    /// component; None when it is not there.
+    fn modified(&self, path: &str) -> Option<u64>;
+}

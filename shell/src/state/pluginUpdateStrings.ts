@@ -1,0 +1,112 @@
+// The words of plugin updates (wiki: Updates and distribution › Updates and the policy; mockup
+// settings-marketplace's `.mk-strip` and the cards' Update): the Updates strip, Update and Review
+// update, a withdrawn version, the Update all confirmation, the permission change of an update's
+// confirmation, the toasts and the Settings list's count, by key, in one place (the shell has no
+// i18n layer yet: wiki, UI component guidelines, "What exists"). Plugins' names and versions are
+// shown as they are.
+
+import { fill, plural } from "./catalog";
+
+const EN = {
+  // The strip above the cards
+  "strip.label": "Updates",
+  "strip.count.one": "{count} update",
+  "strip.count.other": "{count} updates",
+  "strip.item": "{name} {from} → {to}",
+  "strip.security": "{item}, a security fix",
+  "strip.yanked": "{item}, {from} withdrawn by its source",
+  "strip.automatic": "{item}, applied by the update policy",
+  "strip.from": "each from the source it was installed from",
+  "strip.review.one": "{names} adds a permission: review it on its card",
+  "strip.review.other": "{names} add permissions: review each on its card",
+  "strip.updateOne": "Update",
+  "strip.updateBoth": "Update both",
+  "strip.updateAll": "Update all",
+  "strip.preparing": "Downloading {done} of {count}…",
+  "strip.installing": "Updating {done} of {count}…",
+  "strip.withdrawn": "{name} {version} was withdrawn by its source, with nothing newer to update to. It keeps running; remove it if you no longer trust it.",
+  "strip.loadFailed": "The plugin updates could not be read: {message}",
+  "strip.retry": "Try again",
+  // A card and a store page
+  "card.update": "Update",
+  "card.updateTo": "Update to {version}",
+  "card.review": "Review update",
+  "card.updateLabel": "Update {name} to {version}",
+  "card.reviewLabel": "Review update of {name} to {version}: it adds a permission",
+  "card.reviewTitle": "This update asks for a permission {from} did not: it is never part of Update all",
+  "card.downloading": "Downloading…",
+  "card.withdrawn": "{version} withdrawn by its source",
+  "card.withdrawnTitle": "Its source withdrew the version in use and offers nothing newer. It keeps running.",
+  "card.yanked": "{version} withdrawn by its source",
+  "card.yankedTitle": "Its source withdrew the version in use: the update replaces it",
+  "card.security": "security fix",
+  "card.failed": "{name} could not be updated: {message}",
+  "card.details": "Details",
+  // Update all's confirmation
+  "all.title.one": "Update {count} plugin?",
+  "all.title.other": "Update {count} plugins?",
+  "all.lede": "Each from the source it was installed from, one after another. Each version replaced is kept: Undo puts them back.",
+  "all.none": "Nothing can be updated together:",
+  "all.left": "Left out:",
+  "all.leftReview": "{name} {to} adds a permission: review it on its card.",
+  "all.leftRefused": "{name} {to}: {message}",
+  "all.cancel": "Cancel",
+  "all.close": "Close",
+  "all.confirm.one": "Update",
+  "all.confirm.other": "Update {count}",
+  // The permission change in an update's confirmation
+  "diff.new": "new permission",
+  "diff.added":"It asks for what {from} did not: {list}. Where it is added, this is asked before it runs with it.",
+  "diff.removed": "It no longer asks for: {list}.",
+  "diff.same": "It asks for the same permissions as {from}.",
+  // Toasts
+  "toast.updatedAll.one": "{count} plugin updated",
+  "toast.updatedAll.other": "{count} plugins updated",
+  "toast.updatedSome": "{done} updated; {name} failed: {message}",
+  "toast.undoAll": "Undo",
+  "toast.undone.one": "{count} update undone",
+  "toast.undone.other": "{count} updates undone",
+  "toast.undoFailed": "Undo of {name} failed: {message}",
+  "toast.view": "View",
+  "notice.one": "{name} {version} is available",
+  "notice.other": "{count} updates are available",
+  "notice.security.one": "Security fix: {name} {version} is available",
+  "notice.security.other": "{count} security fixes are available",
+  "notice.withdrawn.one": "{name} {version}, in use, was withdrawn by its source",
+  "notice.withdrawn.other": "{count} plugin versions in use were withdrawn by their sources",
+  // The Settings list's count on Marketplace
+  "nav.count.one": "{count} plugin update",
+  "nav.count.other": "{count} plugin updates",
+  // Advanced › Check for updates › On demand
+  "chk.never": "Reads every source that is on again. No source has been checked yet.",
+  "chk.last.zero": "Reads every source that is on again. Last checked {ago} · no update.",
+  "chk.last.one": "Reads every source that is on again. Last checked {ago} · {count} update, listed above the plugins.",
+  "chk.last.other": "Reads every source that is on again. Last checked {ago} · {count} updates, listed above the plugins.",
+} as const;
+
+export type UpdateKey = keyof typeof EN;
+
+/** The text of `key`, its `{name}` placeholders filled from `values` (numbers in the locale). */
+export function ux(key: UpdateKey, values: Record<string, string | number> = {}): string {
+  return fill(EN[key], values);
+}
+
+/** A key with `.one` and `.other` forms, by `count`'s plural form. */
+export function uxCount(
+  base:
+    | "strip.count"
+    | "strip.review"
+    | "all.title"
+    | "all.confirm"
+    | "toast.updatedAll"
+    | "toast.undone"
+    | "notice"
+    | "notice.security"
+    | "notice.withdrawn"
+    | "nav.count"
+    | "chk.last",
+  count: number,
+  values: Record<string, string | number> = {},
+): string {
+  return plural(EN, base, count, values);
+}

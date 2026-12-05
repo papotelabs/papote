@@ -1,0 +1,174 @@
+<span class="f f-collapsed" id="f-collapsed" hidden></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<div class="app">
+  <!-- Browser plugin 2 · Watching an agent's headless page: opened from Agents' pages, it is a tab of its own, read-only,
+       with the agent's steps beside it. Take over gives the page to the person; the agent's browser tools then answer
+       page-in-use and it waits; Release gives it back (wiki question 5). Wiki: plugins/browser-plugin.md -->
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="htabs-strip">
+      <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+        <button type="button" class="htab" title="Files plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+        <button type="button" class="htab" title="Git plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git</button>
+        <button type="button" class="htab" data-go="log-runner" title="Runner plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+        <button type="button" class="htab" aria-current="page" data-go="browser-tab" title="Browser plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>Browser</button>
+        <button type="button" class="htab" data-go="browser-widget" title="SonarQube plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20a16 16 0 0 1 16-16"/><path d="M8 20a12 12 0 0 1 12-12"/><path d="M12 20a8 8 0 0 1 8-8"/></svg></span>SonarQube</button>
+      </nav>
+    </div>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="plugin-settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <div class="ws">
+        <nav class="lbar" aria-label="Panes of the Browser tab">
+          <button type="button" class="lb" data-lp="bw" data-toggle="#lp-bw" aria-label="Pages: yours and the agents'"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg><span class="rbadge run">2</span><span class="rtip"><b>Pages</b>Browser · 2 agents' pages open</span></button>
+        </nav>
+        <section class="lpane" id="lp-bw" aria-label="Pages" hidden>
+          <div class="lpane-head"><h2>Pages</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="New page">＋</button></div>
+          <div class="lpane-body">
+            <div class="lgroup">Your pages <span class="n">· 3</span></div>
+            <button type="button" class="bw-row" data-go="browser-tab"><span class="bw-fav">A</span><span class="nmain"><b>Settings · Acme Notes</b><span class="bw-u">localhost:5173/settings</span></span></button>
+            <button type="button" class="bw-row" data-go="browser-tab"><span class="bw-fav mdn">M</span><span class="nmain"><b>CSS container queries · MDN</b><span class="bw-u">developer.mozilla.org/en-US/docs/…</span></span></button>
+            <button type="button" class="bw-row" data-go="browser-tab"><span class="bw-fav" style="background:#2a2238">p</span><span class="nmain"><b>Papote · Dev</b><span class="bw-u">127.0.0.1:1430/w/dev/files</span></span></button>
+            <div class="lgroup" style="margin-block-start:var(--space-3)">Agents' pages <span class="n">· 2</span></div>
+            <button type="button" class="bw-row cur"><span class="agent-face sm">✦</span><span class="nmain"><b>Build the settings page</b><span class="bw-u">localhost:5173/settings#profile</span><span class="bw-last">Assistant · click “Save” · now</span></span><span class="bw-live">live</span></button>
+            <button type="button" class="bw-row"><span class="agent-face sm alt"><i class="ico ico-puzzle" aria-hidden="true"></i></span><span class="nmain"><b>Check the Dice plugin's views</b><span class="bw-u">127.0.0.1:1430/w/dev/dice</span><span class="bw-last">plugin-writer · idle 6 min</span></span><span class="bw-live idle">idle</span></button>
+          </div>
+        </section>
+
+        <div class="content">
+          <div class="gu-mock" role="group" aria-label="Mockup pages of the Browser plugin">
+            <span class="gu-mock-l">Browser plugin</span>
+            <button type="button" class="chip" data-go="browser-tab">1 · The tab</button>
+            <button type="button" class="chip on">2 · Watching an agent</button>
+            <button type="button" class="chip" data-go="browser-link">3 · Links and steps</button>
+            <button type="button" class="chip" data-go="browser-widget">4 · Lent widget</button>
+            <button type="button" class="chip" data-go="browser-blocked">5 · Edge states</button>
+          </div>
+
+          <div class="bw-tabs" role="tablist" aria-label="Pages">
+            <div class="bw-tab"><button type="button" class="bw-open" role="tab" aria-selected="false" data-go="browser-tab"><span class="bw-fav">A</span><span class="t">Settings · Acme Notes</span></button><button type="button" class="bw-x" aria-label="Close Settings · Acme Notes">✕</button></div>
+            <div class="bw-tab"><button type="button" class="bw-open" role="tab" aria-selected="false" data-go="browser-tab"><span class="bw-fav mdn">M</span><span class="t">CSS container queries · MDN</span></button><button type="button" class="bw-x" aria-label="Close CSS container queries">✕</button></div>
+            <div class="bw-tab"><button type="button" class="bw-open" role="tab" aria-selected="false" data-go="browser-tab"><span class="bw-fav" style="background:#2a2238">p</span><span class="t">Papote · Dev</span></button><button type="button" class="bw-x" aria-label="Close Papote · Dev">✕</button></div>
+            <span class="bw-tabs-sep">Agent</span>
+            <div class="bw-tab agent" aria-current="true"><button type="button" class="bw-open" role="tab" aria-selected="true" title="The Assistant's page in “Build the settings page”"><span class="agent-face xs">✦</span><span class="t">Build the settings page</span></button><button type="button" class="bw-x" aria-label="Stop watching" title="Stop watching: the agent's page goes on, headless" data-go="browser-tab">✕</button></div>
+            <button type="button" class="bw-newtab" aria-label="New page">＋</button>
+          </div>
+
+          <!-- Read-only: the agent drives -->
+          <div id="bw-ro">
+            <div class="bw-banner" role="status">
+              <svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span>Watching, read-only. The <b>Assistant</b> drives this page in <button type="button" class="tool-link" data-hide="#f-collapsed">Build the settings page</button>.</span>
+              <span class="spacer"></span>
+              <button type="button" class="btn sm primary" data-toggle="#bw-ro, #bw-own, #cv-taken, #act-mine, #cv-working, #cv-wait, #cv-running" title="Take the page: the agent waits until you release it">Take over</button>
+            </div>
+            <div class="bw-bar" role="toolbar" aria-label="Page, read-only">
+              <button type="button" class="icon-btn" aria-label="Back" disabled><svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+              <button type="button" class="icon-btn" aria-label="Forward" disabled><svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+              <button type="button" class="icon-btn" aria-label="Reload" disabled><svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+              <label class="bw-url ro"><svg class="bw-ico bw-site-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><input aria-label="Address, read-only" value="localhost:5173/settings#profile" readonly></label>
+              <span class="bw-who" title="Engine: Edge (default browser), headless · 1280×800 · Papote's shared profile: signed in as you">Edge · 1280×800</span>
+            </div>
+          </div>
+          <!-- Taken over: the person drives, the agent waits -->
+          <div id="bw-own" hidden>
+            <div class="bw-banner mine" role="status">
+              <svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 16 0v-3a2 2 0 0 0-4 0"/></svg>
+              <span><b>You have this page.</b> The Assistant's browser steps wait until you release it; it is told you took over.</span>
+              <span class="spacer"></span>
+              <button type="button" class="btn sm" data-toggle="#bw-ro, #bw-own, #cv-taken, #act-mine, #cv-working, #cv-wait, #cv-running" title="Give the page back to the Assistant, as you leave it">Release</button>
+            </div>
+            <div class="bw-bar" role="toolbar" aria-label="Page">
+              <button type="button" class="icon-btn" aria-label="Back" title="Back (Alt+←)"><svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+              <button type="button" class="icon-btn" aria-label="Forward" disabled><svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+              <button type="button" class="icon-btn" aria-label="Reload" title="Reload (F5)"><svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+              <label class="bw-url"><svg class="bw-ico bw-site-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><input aria-label="Address" value="localhost:5173/settings#profile"></label>
+              <span class="bw-who" title="Engine: Edge (default browser) · 1280×800 · Papote's shared profile">Edge · 1280×800</span>
+            </div>
+          </div>
+
+          <div class="bw-stage">
+            <div class="bw-view ro" aria-label="The Assistant's page: Settings · Acme Notes">
+              <div class="bw-site">
+                <div class="s-top"><b>Acme Notes</b><span>Notes</span><span>Shared</span><span class="s-sp"></span><span class="s-av" title="Signed in as Ana Moreau: the agent uses your shared Papote profile">AM</span></div>
+                <div class="s-main">
+                  <div class="s-nav"><span>General</span><span class="on">Profile</span><span>Notifications</span><span>Billing</span><span>API keys</span></div>
+                  <div class="s-body">
+                    <h1>Profile</h1>
+                    <p class="s-sub">How other people in your team see you.</p>
+                    <div class="s-card">
+                      <h2>Your details</h2>
+                      <div class="s-f">Display name<div class="s-in">Ana Moreau-Lefèvre</div></div>
+                      <div class="s-f">Email<div class="s-in">ana.moreau@acme.test</div></div>
+                      <div class="s-tg"><span>Show my email to my team</span><span class="s-sw"></span></div>
+                      <div class="s-act"><span class="s-btn alt">Cancel</span><span class="s-btn">Save<span class="bw-hit" style="inset:-6px"><span class="bw-hit-l">click · Assistant</span></span><svg class="bw-ptr" style="inset-inline-start:60%;inset-block-start:55%" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round"/></svg></span></div>
+                    </div>
+                    <p class="s-toast" style="background:#fef2f2;color:#991b1b;border-color:#fecaca">Couldn't save your profile. Try again.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <aside class="bw-acts" aria-label="The agent's steps on this page">
+              <div class="bw-acts-head"><h3>Agent's steps</h3><span class="spacer"></span><span class="bw-live">live</span></div>
+              <ol>
+                <li class="bw-act"><span class="k">→</span><span class="d">open <span class="mono">localhost:5173/settings</span></span><time>10:41:52</time></li>
+                <li class="bw-act"><span class="k">≡</span><span class="d">read the page, as the accessibility tree</span><time>10:41:53</time></li>
+                <li class="bw-act"><span class="k">↖</span><span class="d">click <b>Profile</b></span><time>10:41:55</time></li>
+                <li class="bw-act"><span class="k">⌨</span><span class="d">type “Ana Moreau-Lefèvre” into <span class="mono">#display-name</span></span><time>10:41:57</time></li>
+                <li class="bw-act"><span class="k">↖</span><span class="d">click <b>Show my email to my team</b></span><time>10:41:58</time></li>
+                <li class="bw-act"><span class="k">◳</span><span class="d">screenshot <span class="mono">.s-card</span></span><time>10:41:59</time></li>
+                <li class="bw-act now"><span class="k">↖</span><span class="d">click <b>Save</b></span><time>10:42:01</time></li>
+                <li class="bw-act bad"><span class="k">!</span><span class="d">logs: 1 error, <span class="mono">PUT /api/profile 500</span></span><time>10:42:02</time></li>
+                <li class="bw-act mine" id="act-mine" hidden><span class="k">✋</span><span class="d"><b>You took over.</b> The Assistant waits.</span><time>10:42:05</time></li>
+              </ol>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv" aria-label="Build the settings page">
+        <div class="convo-head">
+          <span class="agent-face sm">✦</span>
+          <div class="cv-id"><span class="convo-title">Build the settings page</span><div class="cv-sub"><span class="cv-meta">Assistant · Opus 4.6 · $0.38</span></div></div>
+          <span class="st st-work" id="cv-working">◐<span class="st-l"> Working</span></span>
+          <span class="st st-review" id="cv-wait" hidden title="The Assistant waits for the page you took over">⏸<span class="st-l"> Waiting for the page</span></span>
+        </div>
+        <div class="messages">
+          <div class="msg user">Add a Profile section to the settings page (display name, email, show my email to my team) and check that saving works.</div>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Files · wrote <span class="mono">src/routes/settings/Profile.tsx</span></div>
+            <div class="step"><span class="ok">✓</span> Files · edited <span class="mono">src/routes/settings/index.tsx</span></div>
+            <div class="step"><span class="ok">✓</span> Browser · opened <span class="mono">localhost:5173/settings</span>, filled the form</div>
+            <div class="step"><span class="ok">✓</span> Browser · clicked Save: <span style="color:var(--bad-text)">PUT /api/profile 500</span></div>
+            <div class="step" id="cv-running"><span class="spin">◐</span> Browser · reading the console…</div>
+            <div class="step" id="cv-taken" hidden style="color:var(--pending-text)"><span>⏸</span> Browser · page in use: you took over. Waiting for you to release it.</div>
+          </div></div>
+        </div>
+        <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the Assistant…"></textarea><div class="composer-tools"><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+      </section>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Click to show</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb plug" data-go="log-runner" data-from="Lent by Runner"><span class="dot-run"></span> dev · :5173</button>
+    <button type="button" class="sb plug" data-show="#lp-bw" data-from="Lent by Browser: the agents' pages open"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>2 agents' pages</button>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>Browser</button>
+    <button type="button" class="tab-convo" data-show="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+</div>

@@ -1,0 +1,189 @@
+//! What a test scripts on [`FakePlugins`] and reads back from it: the queued outcomes, the
+//! state it serves, and the calls it recorded. A child of [`super`], so it reaches the fake's
+//! fields.
+
+use super::{FakeCall, FakePlugins, lock};
+use crate::ids::WorkspaceSlug;
+use crate::plugin::PluginError;
+use crate::plugin::activity::Activity;
+use crate::plugin::added::{Found, PluginGrant};
+use crate::plugin::details::PluginDetails;
+use crate::plugin::fake_callers::Reporter;
+use crate::plugin::live_grant::Allowances;
+use crate::plugin::mcp::ToolOutcome;
+use crate::plugin::names::PluginId;
+use crate::plugin::unusable::HostPlace;
+use crate::plugin::view::PluginsSnapshot;
+use crate::provider::ToolSpec;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+
+impl FakePlugins {
+    /// Offers `tools` to every workspace from now on.
+    pub fn set_tools(&self, tools: Vec<ToolSpec>) {
+        *lock(&self.tools) = tools;
+    }
+
+    /// Queues the next tool call's outcome.
+    pub fn push(&self, outcome: Result<ToolOutcome, PluginError>) {
+        lock(&self.outcomes).push_back(outcome);
+    }
+
+    /// The next tool call never answers; dropping it counts in [`FakePlugins::cancelled`].
+    pub fn hang_next(&self) {
+        self.hang_next.store(true, Ordering::SeqCst);
+    }
+
+    /// Tool calls dropped before they answered.
+    pub fn cancelled(&self) -> usize {
+        self.cancelled.load(Ordering::SeqCst)
+    }
+
+    /// The tool calls so far.
+    pub fn calls(&self) -> Vec<FakeCall> {
+        lock(&self.calls).clone()
+    }
+
+    /// Queues the next handler call's outcome.
+    pub fn push_handler(&self, outcome: Result<Value, PluginError>) {
+        lock(&self.handler_outcomes).push_back(outcome);
+    }
+
+    /// Every handler call to `plugin` answers `outcome` from now on, before the queue of
+    /// [`FakePlugins::push_handler`]: for calls made at once, whose order is not fixed.
+    pub fn answer_handler(&self, plugin: &str, outcome: Result<Value, PluginError>) {
+        lock(&self.handler_answers).insert(plugin.to_owned(), outcome);
+    }
+
+    /// The handler calls so far.
+    pub fn handler_calls(&self) -> Vec<FakeCall> {
+        lock(&self.handler_calls).clone()
+    }
+
+    /// The working folder each [`PluginHost::call_tool_for`] was given, in order.
+    pub fn tool_folders(&self) -> Vec<Option<PathBuf>> {
+        lock(&self.tool_folders).clone()
+    }
+
+    /// The handler and timeout of each [`PluginHost::call_handler_within`] so far.
+    pub fn handler_timeouts(&self) -> Vec<(String, std::time::Duration)> {
+        lock(&self.handler_timeouts).clone()
+    }
+
+    /// How many times [`PluginHost::warm`] was called.
+    pub fn warmed(&self) -> usize {
+        self.warmed.load(Ordering::SeqCst)
+    }
+
+    /// Answers [`PluginHost::place`] with `place` from now on (by default, the OS only).
+    pub fn set_place(&self, place: HostPlace) {
+        *lock(&self.place) = Some(place);
+    }
+
+    /// Answers [`PluginHost::snapshot`] with `snapshot` from now on, whatever the workspace
+    /// (by default, no plugin).
+    pub fn set_snapshot(&self, snapshot: PluginsSnapshot) {
+        *lock(&self.snapshot) = snapshot;
+    }
+
+    /// Lends `files` as `plugin`'s agent files ([`PluginHost::agent_files`]).
+    pub fn set_agent_files(&self, plugin: &str, files: Vec<crate::agent_file::AgentText>) {
+        lock(&self.agent_files).insert(plugin.to_owned(), files);
+    }
+
+    /// Answers [`PluginHost::found`] with `found` from now on.
+    pub fn set_found(&self, found: Found) {
+        *lock(&self.found) = found;
+    }
+
+    /// Each [`PluginHost::set_workspace_folder`] so far, in order.
+    pub fn folders(&self) -> Vec<(WorkspaceSlug, Option<PathBuf>)> {
+        lock(&self.folders).clone()
+    }
+
+    /// What [`PluginHost::set_added`] last set for `workspace` (empty if never).
+    pub fn added(&self, workspace: &WorkspaceSlug) -> Vec<PluginGrant> {
+        lock(&self.added)
+            .get(workspace)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Answers [`PluginHost::locate_programs`] from `programs`: a name not in it is not found.
+    pub fn set_programs(&self, programs: BTreeMap<String, PathBuf>) {
+        *lock(&self.programs) = programs;
+    }
+
+    /// Answers [`PluginHost::version_outputs`] from `versions` (name → `--version` output).
+    pub fn set_versions(&self, versions: BTreeMap<String, String>) {
+        *lock(&self.versions) = versions;
+    }
+
+    /// How many views of `plugin` are open in `workspace`, as [`PluginHost::view_opened`] and
+    /// [`PluginHost::view_closed`] counted them.
+    pub fn open_views(&self, workspace: &WorkspaceSlug, plugin: &str) -> usize {
+        lock(&self.open_views)
+            .get(&(workspace.clone(), plugin.to_owned()))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Each [`PluginHost::set_idle_stop`] so far, in order.
+    pub fn idle_stops(&self) -> Vec<(WorkspaceSlug, Option<std::time::Duration>)> {
+        lock(&self.idle_stops).clone()
+    }
+
+    /// The names of each [`PluginHost::locate_programs`] call so far.
+    pub fn located(&self) -> Vec<Vec<String>> {
+        lock(&self.located).clone()
+    }
+
+    /// Answers [`PluginHost::component_digest`] for `plugin` with `digest` from now on.
+    pub fn set_digest(&self, plugin: &str, digest: &str) {
+        lock(&self.digests).insert(plugin.to_owned(), digest.to_owned());
+    }
+
+    /// Each [`PluginHost::set_allowed_once`] so far, in order.
+    pub fn lent(&self) -> Vec<(WorkspaceSlug, PluginId, Allowances)> {
+        lock(&self.lent).clone()
+    }
+
+    /// Each `reread <key>`, `reloaded <id>` and `swap <id> <version>` so far, in order.
+    pub fn reloads(&self) -> Vec<String> {
+        lock(&self.reloads).clone()
+    }
+
+    /// How many times [`PluginHost::shutdown`] was called.
+    pub fn shutdowns(&self) -> usize {
+        self.shutdowns.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Each [`PluginHost::restart`] so far, in order.
+    pub fn restarts(&self) -> Vec<(WorkspaceSlug, String)> {
+        lock(&self.restarts).clone()
+    }
+
+    /// Tool calls report their activities to `reporter` from now on, as a runner's reach the
+    /// server's sink while the call runs.
+    pub fn set_reporter(&self, reporter: Reporter) {
+        *lock(&self.reporter) = Some(reporter);
+    }
+
+    /// The next tool call reports `activities` (to the reporter) before it answers.
+    pub fn report_next(&self, activities: Vec<Activity>) {
+        lock(&self.reports).push_back(activities);
+    }
+
+    /// Answers [`PluginHost::details`] for `details.id` from now on.
+    pub fn add_details(&self, details: PluginDetails) {
+        lock(&self.details).push(details);
+    }
+
+    /// Answers [`PluginHost::guide`] for `plugin`, in every workspace, with `guide` from now
+    /// on (`None`: its manifest names none). Any other plugin is not found.
+    pub fn set_guide(&self, plugin: &str, guide: Option<&str>) {
+        lock(&self.guides).insert(plugin.to_owned(), guide.map(str::to_owned));
+    }
+}

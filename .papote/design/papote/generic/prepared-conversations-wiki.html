@@ -1,0 +1,152 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="prepared-conversations-files"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+      <button type="button" class="htab"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git</button>
+      <button type="button" class="htab"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+      <button type="button" class="htab" aria-current="page"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h6"/></svg></span>Wiki</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="prepared-conversations-settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <div class="ws">
+        <nav class="lbar" aria-label="Panes of the Wiki tab">
+          <button type="button" class="lb" data-toggle="#pc-pages" aria-controls="pc-pages" aria-label="Pages"><svg viewBox="0 0 24 24"><path d="M4 4h6l2 2h8v13H4z"/></svg><span class="rtip"><b>Pages</b>Wiki</span></button>
+        </nav>
+        <section class="lpane" id="pc-pages" aria-label="Pages" hidden>
+          <div class="lpane-head"><h2>Pages</h2><span class="spacer"></span></div>
+          <div class="lpane-body">
+            <button type="button" class="tree-item">All pages</button>
+            <button type="button" class="tree-item">▾ runner</button>
+            <button type="button" class="tree-item ind1">Configuration</button>
+            <button type="button" class="tree-item ind1 cur" aria-current="page">Restarts</button>
+            <button type="button" class="tree-item">Design principles</button>
+          </div>
+        </section>
+
+        <div class="content">
+          <div class="pc-wk">
+            <article class="wk-page" aria-label="Wiki: Restarts">
+              <nav class="wk-crumbs" aria-label="Folder"><button type="button">All pages</button> › <button type="button">runner</button></nav>
+              <div class="wk-title">
+                <h1>Restarts</h1>
+                <div class="wk-tools" role="toolbar" aria-label="Restarts: tools">
+                  <button type="button" class="icon-btn" aria-label="Search" title="Search"><i class="ico ico-search" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn" aria-label="Edit Restarts" title="Edit: the page's file in Files"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn" aria-label="Settings of Restarts" title="Settings: title, excerpt, folder"><i class="ico ico-gear" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn" aria-label="Delete Restarts" title="Delete"><i class="ico ico-trash" aria-hidden="true"></i></button>
+                  <span class="wk-sep" aria-hidden="true"></span>
+                  <!-- The wand (20 px): the presets for "wiki page" -->
+                  <button type="button" class="icon-btn wand" data-toggle="#pc-wiki-menu" aria-haspopup="menu" aria-expanded="true" aria-controls="pc-wiki-menu" aria-label="Prepared conversations for Restarts" title="Prepared conversations: start one about this page"><i class="ico ico-wand" aria-hidden="true"></i></button>
+                  <div class="pc-menu" id="pc-wiki-menu" role="menu" aria-label="Prepared conversations for Restarts" style="inset-block-start:calc(100% + 4px);inset-inline-end:0;inline-size:17rem">
+                    <span class="pop-label">Prepared conversations</span>
+                    <button type="button" class="pop-item" role="menuitem" data-show="#cv-new" data-hide="#f-collapsed, #pc-wiki-menu, #pc-dock-empty"><i class="ico ico-wand" aria-hidden="true"></i><span class="t pc-two">Update this page<span class="pc-sub">wiki.writer · Sonnet 4.6 · medium</span></span><span class="from">Wiki</span></button>
+                    <button type="button" class="pop-item" role="menuitem" data-show="#cv-new" data-hide="#f-collapsed, #pc-wiki-menu, #pc-dock-empty"><i class="ico ico-wand" aria-hidden="true"></i><span class="t pc-two">Summarise this page<span class="pc-sub">Assistant · Haiku 4.5 · low</span></span><span class="from">Wiki</span></button>
+                    <span class="pop-sep"></span>
+                    <button type="button" class="pop-item" role="menuitem" data-go="prepared-conversations-settings"><i class="ico ico-gear pc-cfg" aria-hidden="true"></i><span class="t">Configure…</span></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mdtext" data-context="#pc-wk-ctx">
+                <p>A run restarts when you press <b>Restart</b> in the Runner tab, or when <code>runner.toml</code> changes and <code>restart_on_change</code> is on. The old process gets <code>restart_grace</code> to exit before it is killed; its default and where to set it are in <button type="button" class="plink"><span class="k2">wiki</span>Configuration › restart_grace</button>.</p>
+                <h2>States</h2>
+                <p>A restart moves the run from <code>Running</code> to <code>Stopping</code> and back. A second restart while it is <code>Stopping</code> is refused with <code>Busy</code>.</p>
+                <h2>The Restart button</h2>
+                <p>The Runner tab shows it beside each run, with Stop. While the run is <code>Stopping</code> it is disabled and says why.</p>
+                <h2>Timeouts</h2>
+                <p>After <code>restart_grace</code> (10 s by default) the old process is killed and the run moves to <code>Failed</code>, with the last 50 lines of its log.</p>
+              </div>
+            </article>
+          </div>
+          <div class="pc-hint">
+            <div class="row wrap">
+              <span><b>Try:</b> Update this page in the wand's menu (open), or <b>right-click the page's text</b>. The conversation opens on the right, prefilled, not sent.</span>
+              <span class="spacer"></span>
+              <button type="button" class="chip" data-go="prepared-conversations">1 · The wand</button>
+              <button type="button" class="chip" data-go="prepared-conversations-files">2 · Files</button>
+              <button type="button" class="chip on" aria-current="page">3 · Wiki</button>
+              <button type="button" class="chip" data-go="prepared-conversations-result">4 · Prefilled</button>
+              <button type="button" class="chip" data-go="prepared-conversations-settings">5 · Settings</button>
+              <button type="button" class="chip" data-go="prepared-conversations-start">7 · Start</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations"></button>
+    <aside class="dock" aria-label="Conversations">
+      <div class="dock-empty" id="pc-dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p></div>
+
+      <!-- Update this page: opened, setup applied, prompt prefilled, not sent -->
+      <section class="cv" id="cv-new" aria-label="New conversation: Update this page" hidden>
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list">←</button>
+          <span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span>
+          <div class="cv-id"><span class="convo-title">Update this page</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" title="Agent, provider, model and effort, set by the preset: wiki.writer · Anthropic Sonnet 4.6 · medium"><span class="agent-face xs green"><i class="ico ico-book" aria-hidden="true"></i></span><span>wiki.writer</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Sonnet 4.6</span><span class="ag-pk-k">·</span><span>medium</span><span class="caret">▾</span></button></div><span class="cv-meta">· <i class="ico ico-tools" aria-hidden="true"></i> Dev · not sent</span></div></div>
+        </div>
+        <div class="messages">
+          <div class="pc-new">
+            <span class="pc-from"><i class="ico ico-wand" aria-hidden="true"></i> Update this page · from Wiki</span>
+            <p>The prompt is ready below. <b>Nothing is sent until you press Send</b>: change it, or the agent and model in the chip above, first.</p>
+          </div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box pc-ready">
+            <div class="pc-prefill" role="textbox" aria-multiline="true" aria-label="Message" tabindex="0">Update the wiki page <span class="pc-filled">Restarts</span> (<span class="pc-filled">.papote/wiki/runner/restarts.md</span>) to match the code of <span class="pc-filled">Dev</span> as it is now. Fix what is out of date, keep its headings and links, and show me the diff before you save.<span class="pc-caret" aria-hidden="true"></span></div>
+            <div class="composer-tools">
+              <span class="chip"># wiki:Restarts <span class="from">Wiki</span></span>
+              <span class="spacer"></span>
+              <span class="pc-wait">Ctrl ⏎ to send</span>
+              <button type="button" class="btn sm primary">Send</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="runs" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Papote</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb"><svg viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></svg>Terminal</span>
+    <span class="sb end">Wiki · 9 pages</span>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/></svg></span>Wiki</button>
+    <button type="button" class="tab-convo" data-show="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversation</button>
+  </nav>
+
+  <!-- The page text's right-click menu: the Wiki's own items, then the Prepared conversations group -->
+  <div class="ctx-menu" id="pc-wk-ctx" role="menu" aria-label="Wiki page" style="inline-size:16rem" hidden>
+    <button type="button" class="pop-item" role="menuitem"><i class="ico ico-pencil" aria-hidden="true"></i><span class="t">Edit documentation</span></button>
+    <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span class="t">Copy the documentation (Markdown)</span></button>
+    <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span class="t">Copy page link</span></button>
+    <span class="pop-sep"></span>
+    <span class="pop-label">Prepared conversations</span>
+    <button type="button" class="pop-item pc-item" role="menuitem" data-show="#cv-new" data-hide="#f-collapsed, #pc-wiki-menu, #pc-dock-empty"><i class="ico ico-wand" aria-hidden="true"></i><span class="t">Update this page</span><span class="from">Wiki</span></button>
+    <button type="button" class="pop-item pc-item" role="menuitem" data-show="#cv-new" data-hide="#f-collapsed, #pc-wiki-menu, #pc-dock-empty"><i class="ico ico-wand" aria-hidden="true"></i><span class="t">Summarise this page</span><span class="from">Wiki</span></button>
+    <span class="pop-label">Papote</span>
+    <button type="button" class="pop-item pc-item" role="menuitem" data-show="#cv-new" data-hide="#f-collapsed, #pc-wiki-menu, #pc-dock-empty"><i class="ico ico-wand" aria-hidden="true"></i><span class="t">Translate into French</span><span class="from glue">you</span></button>
+    <span class="pop-sep"></span>
+    <button type="button" class="pop-item pc-item" role="menuitem" data-go="prepared-conversations-settings"><i class="ico ico-gear pc-cfg" aria-hidden="true"></i><span class="t">Configure…</span></button>
+  </div>
+</div>

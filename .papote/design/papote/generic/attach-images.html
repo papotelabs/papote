@@ -1,0 +1,51 @@
+<div class="tb-stage">
+  <p class="cap"><b>Attaching images</b>: the composer's paperclip (or Ctrl+V, or a drop on the box) adds images to the message. Their 64 px thumbnails sit in a strip above the text; ✕ removes one (so do Delete and Backspace on a focused thumbnail), and a click opens it larger in a dialog. Right-click a thumbnail: Open, Copy image, Remove.</p>
+  <div class="row wrap">
+    <button type="button" class="btn" data-back>← Back</button>
+    <button type="button" class="btn" data-go="conversation-cards">The conversation's composer ›</button>
+  </div>
+
+  <div class="xd-row">
+    <div class="xd-fig" style="max-inline-size:30rem">
+      <span class="xd-cap">The composer, three images</span>
+      <div class="composer-box">
+        <ul class="xd-strip" aria-label="Attached images">
+          <li class="xd-thumb" data-context="#ai-menu"><button type="button" class="img" data-show="#ai-big" aria-label="Image 1 of 3, 1280×720 PNG"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#e8ecfb"/><path d="M0 48 20 28l14 14 10-10 20 20v10H0z" fill="#7a8fd9"/><circle cx="46" cy="16" r="6" fill="#f2c46d"/></svg></button><button type="button" class="x" aria-label="Remove image 1">✕</button></li>
+          <li class="xd-thumb"><div class="img" role="img" aria-label="Image 2 of 3, uploading"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#e6f4e4"/><path d="M0 52 24 24l16 18 8-8 16 18v8H0z" fill="#7fc08a"/></svg></div><span class="busy" aria-hidden="true">…</span><button type="button" class="x" aria-label="Remove image 2">✕</button></li>
+          <li class="xd-thumb"><div class="img failed" role="img" aria-label="Image 3 of 3: This is not a picture Papote can read.">This is not a picture Papote can read.</div><button type="button" class="x" aria-label="Remove image 3">✕</button></li>
+        </ul>
+        <textarea rows="2" aria-label="Message" placeholder="Reply to the Assistant…">Why does the runner log look like this?</textarea>
+        <div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary" disabled title="An image is still uploading">Send ↵</button></div>
+      </div>
+      <p class="xd-note">Send waits while an image uploads; a failed one shows its reason on the tile and is left out until removed.</p>
+    </div>
+
+    <div class="xd-fig" style="max-inline-size:26rem">
+      <span class="xd-cap">Dropping an image on the box</span>
+      <div class="composer-box" style="outline:2px dashed var(--accent);outline-offset:2px;position:relative;min-block-size:7rem">
+        <div style="position:absolute;inset:0.75rem;display:grid;place-items:center;border-radius:var(--radius-md);background:rgb(255 255 255 / 0.85);font-size:var(--fs-sm);font-weight:600;color:var(--accent-text)">Drop an image to attach it</div>
+        <textarea rows="2" aria-label="Message" placeholder="Reply to the Assistant…"></textarea>
+        <div class="composer-tools"><button type="button" class="chip" aria-label="Attach"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div>
+      </div>
+      <span class="xd-cap">A refusal</span>
+      <p class="xd-notice" role="alert">The file is not an image Papote can attach: use PNG, JPEG, GIF or WebP.</p>
+      <p class="xd-notice" role="alert">This model reads no images: choose another in the agent chip.</p>
+    </div>
+  </div>
+
+  <div class="ctx-menu" id="ai-menu" role="menu" aria-label="Image" hidden>
+    <button type="button" class="pop-item" role="menuitem" data-show="#ai-big"><span class="t">Open</span></button>
+    <button type="button" class="pop-item" role="menuitem"><span class="t">Copy image</span></button>
+    <span class="pop-sep"></span>
+    <button type="button" class="pop-item danger" role="menuitem"><span class="t">Remove</span></button>
+  </div>
+
+  <div class="xd-fig" id="ai-big" hidden>
+    <span class="xd-cap">Opened larger</span>
+    <div class="dialog xd wide" role="dialog" aria-label="Image 1 of 3, 1280×720 PNG">
+      <div class="row"><h2>Image 1 of 3, 1280×720 PNG</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#ai-big">✕</button></div>
+      <div class="xd-big"><svg viewBox="0 0 160 90" role="img" aria-label="Image 1 of 3"><rect width="160" height="90" fill="#e8ecfb"/><path d="M0 70 45 38l30 26 22-18 63 44v10H0z" fill="#7a8fd9"/><circle cx="118" cy="22" r="10" fill="#f2c46d"/></svg></div>
+    </div>
+  </div>
+  <p class="xd-note">Click the first thumbnail to open it larger (or right-click it for its menu). Escape, the backdrop and ✕ close the dialog.</p>
+</div>

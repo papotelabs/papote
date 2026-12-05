@@ -1,0 +1,328 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="home"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Open a workspace"><i class="ico ico-home" aria-hidden="true"></i> Papote ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Open a workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" data-go="app-shell-workspace"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <button type="button" class="ws-opt" data-go="glue-inside"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt" data-go="app-shell-panes"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" data-go="home"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Papote's own pages">
+      <button type="button" class="htab" data-go="home"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7M5 10v10h14V10"/></svg></span>Home</button>
+      <button type="button" class="htab" aria-current="page" data-go="conversations-list"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+      <button type="button" class="htab" data-go="plugin-catalogue"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></span>Plugins</button>
+      <button type="button" class="htab" data-go="providers"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>Models &amp; usage</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <div class="bell-wrap">
+      <button type="button" class="icon-btn bell" data-toggle="#notif-pop" aria-haspopup="dialog" aria-controls="notif-pop" aria-label="Notifications: 3 unread, 2 need you"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge run">3</span><span class="tbtip"><b>Notifications</b>3 unread · 2 need you</span></button>
+      <section class="popover notif-pop" id="notif-pop" role="dialog" aria-label="Notifications" hidden>
+        <div class="np-head"><h3>Notifications</h3><span class="badge accent np-new">3 new</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#f-read">Mark all read</button><button type="button" class="icon-btn" aria-label="Close notifications" data-hide="#notif-pop">✕</button></div>
+        <div class="pane-body">
+          <div class="pgroup">Today</div>
+          <div class="nitem unread"><span class="agent-face sm warm"><i class="ico ico-cart" aria-hidden="true"></i></span><div class="nmain"><p><b>Shopping helper</b> needs you: where do you pick up your groceries?</p><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · 5 min ago</span><div class="row"><button type="button" class="btn sm primary" data-show="#cv-shop, #f-convo" data-hide=".cv:not(#cv-shop), #f-collapsed, .xpane, #notif-pop">Answer</button></div></div></div>
+          <div class="nitem unread" role="button" tabindex="0" data-show="#cv-mkt, #f-convo" data-hide=".cv:not(#cv-mkt), #f-collapsed, .xpane, #notif-pop"><span class="agent-face sm blue"><i class="ico ico-chart" aria-hidden="true"></i></span><div class="nmain"><p><b>weekly-report ✦</b>: week 45 is ready.</p><span class="nmeta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing · 08:00</span></div></div>
+          <div class="nitem unread"><span class="agent-face sm blue">✎</span><div class="nmain"><p>Dev's <b>Assistant</b> proposes <i>Link GitHub to Dev</i>.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · awaiting your review · 1 h ago</span><div class="row"><button type="button" class="btn sm primary" data-show="#cv-review, #f-convo" data-hide=".cv:not(#cv-review), #f-collapsed, .xpane, #notif-pop">Review</button></div></div></div>
+        </div>
+        <div class="clist-foot"><span class="spacer"></span><button type="button" class="btn sm ghost" data-go="notifications">Notification settings</button></div>
+      </section>
+    </div>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-go="app-shell-workspace"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan</button>
+      <button type="button" class="menu-item" data-show="#palette" data-hide="#topmenu"><i class="ico ico-search" aria-hidden="true"></i> Search or run a command</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <!-- /conversations as built (shell/src/ui/Home.tsx, decided 2026-11-19): the open conversation fills the page, on the left;
+         the list of every conversation is the panel on the right. This aside is the list; the open conversation is #conversations-page below. -->
+    <aside class="dock" aria-label="Conversations" id="conversations-panel">
+      <section class="cv-listview" id="cv-list" aria-label="Conversations list" style="flex:1;min-block-size:0;display:flex;flex-direction:column;overflow-y:auto">
+        <div class="dock-head">
+          <h2>Conversations</h2>
+          <span class="st st-need need-sum">⏸ 1 needs you</span>
+          <span class="spacer"></span>
+          <button type="button" class="btn sm primary" data-show="#cv-new, #f-convo" data-hide=".cv:not(#cv-new), #f-collapsed, .xpane">＋ New</button>
+          <button type="button" class="icon-btn dock-size" data-toggle="#f-wide" aria-label="Widen or narrow the conversations" title="Widen / narrow">⇔</button>
+          <button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse the conversations to the bar" title="Collapse to the bar">⇥</button>
+        </div>
+        <ul class="clist" aria-label="Conversations, by workspace">
+          <li class="clist-group"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan <span class="n">· 2</span></li>
+          <li><button type="button" class="crow" data-show="#cv-shop" data-hide=".cv:not(#cv-shop), #f-convo" data-context="#row-menu"><span class="agent-face sm warm"><i class="ico ico-cart" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Shopping helper</span><span class="crow-when">5 min</span></span><span class="crow-meta">Assistant<span class="mdl"> · llama3.3 local</span></span></span><span class="crow-side"><span class="st st-need">⏸<span class="st-l"> Needs you</span></span><span class="cost">free</span></span></button></li>
+          <li><button type="button" class="crow" data-show="#cv-main" data-hide=".cv:not(#cv-main), #f-convo" data-context="#row-menu"><span class="agent-face sm green">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Assistant · Diet plan</span><span class="crow-when">yesterday</span></span><span class="crow-meta">Assistant<span class="mdl"> · Haiku 4.5</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.21</span></span></button></li>
+          <li class="clist-group"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing <span class="n">· 2</span></li>
+          <li><button type="button" class="crow" data-show="#cv-mkt" data-hide=".cv:not(#cv-mkt), #f-convo" data-context="#row-menu"><span class="agent-face sm blue"><i class="ico ico-chart" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Weekly report · week 45</span><span class="crow-when">08:00</span></span><span class="crow-meta">weekly-report ✦<span class="mdl"> · llama3.3 local</span></span></span><span class="crow-side"><span class="st st-done">✓<span class="st-l"> Done</span></span><span class="cost">free</span></span></button></li>
+          <li><button type="button" class="crow" data-go="glue-inside" data-context="#row-menu"><span class="agent-face sm"><i class="ico ico-columns" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Assistant · Campaign board</span><span class="crow-when">yesterday</span></span><span class="crow-meta">Assistant<span class="mdl"> · Sonnet 4.6</span></span></span><span class="crow-side"><span class="st st-ended">–<span class="st-l"> Ended</span></span><span class="cost">$0.33</span></span></button></li>
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 3</span></li>
+          <li><button type="button" class="crow" data-show="#cv-fix" data-hide=".cv:not(#cv-fix), #f-convo" data-context="#row-menu"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">11:02</span></span><span class="crow-meta">Assistant<span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-ended">–<span class="st-l"> Ended</span></span><span class="cost">$1.42</span></span></button></li>
+          <li><button type="button" class="crow" data-show="#cv-review" data-hide=".cv:not(#cv-review), #f-convo" data-context="#row-menu"><span class="agent-face sm blue">✎</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Link GitHub to Dev</span><span class="crow-when">1 h</span></span><span class="crow-meta">proposed by the Assistant</span></span><span class="crow-side"><span class="st st-review">✎<span class="st-l"> Awaiting review</span></span></span></button></li>
+          <li><button type="button" class="crow" data-context="#row-menu"><span class="agent-face sm blue"><i class="ico ico-sun" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Stand-up summary ✦</span><span class="crow-when">9:30</span></span><span class="crow-meta">schedule<span class="mdl"> · GPT-5 mini</span></span></span><span class="crow-side"><span class="st st-ended">–<span class="st-l"> Ended</span></span><span class="cost">$0.02</span></span></button></li>
+          <li class="clist-group">No workspace <span class="n">· 1</span></li>
+          <li><button type="button" class="crow" data-context="#row-menu"><span class="agent-face sm green">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Which model for coding?</span><span class="crow-when">Wed</span></span><span class="crow-meta">Assistant<span class="mdl"> · Haiku 4.5</span></span></span><span class="crow-side"><span class="st st-ended">–<span class="st-l"> Ended</span></span><span class="cost">$0.001</span></span></button></li>
+        </ul>
+        <div class="clist-foot"><span class="xs muted">9 open · 1 done · 4 ended · right-click a row for its menu</span></div>
+      </section>
+    </aside>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations" title="Drag to resize · click to widen or narrow"></button>
+
+    <!-- The open conversation, in the page (shell: FullConversation). It sits in the grid's first column, as the page does. -->
+    <main class="pagecol fixed convo-page" id="conversations-page" aria-label="Open conversation" style="background:var(--surface)">
+
+      <section class="cv" id="cv-new" aria-label="New conversation" hidden>
+        <div class="convo-head">
+          <span class="agent-face sm">＋</span>
+          <div class="cv-id"><div class="convo-title">New conversation</div><span class="cv-meta">Who you talk to, in which workspace</span></div>
+        </div>
+        <div class="startform">
+          <div class="row"><span class="xs muted">With</span><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-new" aria-haspopup="dialog" aria-controls="pame-new" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Haiku 4.5 · low"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Haiku 4.5</span><span class="ag-pk-k">·</span><span>low</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-new" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent · in Dev</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+              </div><span class="pp-why">The agents of the workspace chosen under In; with No workspace, the Assistant alone.</span></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item"><span class="t">Opus 4.6</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Haiku 4.5</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" class="on" aria-pressed="true">low</button><button type="button" aria-pressed="false">medium</button><button type="button" aria-pressed="false">high</button></div></div>
+            </div></div></div>
+          <label class="lbl">In<select class="field"><option>Diet plan</option><option>Marketing</option><option selected>Dev</option><option>No workspace</option></select></label>
+          <!-- Own working folder: on by default in Dev, where Git fills it with a worktree; off, the conversation works in the workspace folder -->
+          <div class="wf-row"><span class="wf-text"><b id="wf-new">Own working folder</b><span class="xs muted">A worktree, made by Git before the first turn · default for Dev in Settings</span></span><button type="button" class="toggle" aria-pressed="true" aria-labelledby="wf-new"></button></div>
+          <label class="lbl">Message<textarea class="field" rows="3" placeholder="Ask or change anything…"></textarea></label>
+          <div class="row wrap"><span class="spacer"></span><button type="button" class="btn ghost" data-show="#cv-main" data-hide=".cv:not(#cv-main)">Cancel</button><button type="button" class="btn primary" data-show="#cv-main" data-hide=".cv:not(#cv-main)">Start</button></div>
+        </div>
+      </section>
+
+      <section class="cv" id="cv-main" aria-label="Assistant · Diet plan">
+        <div class="convo-head">
+          <span class="agent-face sm green">✦</span>
+          <div class="cv-id"><span class="convo-title">Assistant · Diet plan</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-main" aria-haspopup="dialog" aria-controls="pame-main" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Haiku 4.5 · low"><span class="agent-face xs green">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Haiku 4.5</span><span class="ag-pk-k">·</span><span>low</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-main" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs green">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs warm"><i class="ico ico-pan" aria-hidden="true"></i></span>Chef agent</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item"><span class="t">Opus 4.6</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Haiku 4.5</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" class="on" aria-pressed="true">low</button><button type="button" aria-pressed="false">medium</button><button type="button" aria-pressed="false">high</button></div></div>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" data-go="settings-agents"><span class="t">Defaults in Settings › Agents</span><span class="k">→</span></button>
+            </div></div><span class="cv-meta">· uses and changes <button type="button" class="tool-link" data-go="app-shell-workspace"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan</button> · $0.21</span></div></div>
+          <span class="st st-turn">↩<span class="st-l"> Your turn</span></span>
+        </div>
+        <div class="messages">
+          <span class="sysline">Yesterday · 18:40</span>
+          <div class="msg user">Swap Tuesday dinner for something vegetarian</div>
+          <div class="msg agent"><span class="agent-face green">✦</span><div class="body"><div class="step"><span class="ok">✓</span> Tables · Week › Tue › Dinner</div><div class="step"><span class="ok">✓</span> ✦ Shopping list · rebuilt (+1, −1)</div><p>Done: chickpea &amp; spinach stew, 640 kcal.</p></div></div>
+          <div class="msg user">Can I see how close each day is to 1,900 kcal?</div>
+          <div class="msg agent"><span class="agent-face green">✦</span><div class="body"><p>I can add the <b>Charts</b> plugin and one small view, “Calories”. One change, kept or undone on its own.</p><div class="row wrap"><button type="button" class="btn sm primary">Preview the change</button></div></div></div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the Assistant…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+      </section>
+
+      <section class="cv" id="cv-shop" aria-label="Shopping helper" hidden>
+        <div class="convo-head">
+          <span class="agent-face sm warm"><i class="ico ico-cart" aria-hidden="true"></i></span>
+          <div class="cv-id"><span class="convo-title">Shopping helper</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-shop" aria-haspopup="dialog" aria-controls="pame-shop" title="Agent, provider and model, for this conversation: Assistant · Ollama llama3.3 70B (no effort)"><span class="agent-face xs green">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-ollama"></span><span class="pm">llama3.3 70B</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-shop" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs green">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs warm"><i class="ico ico-pan" aria-hidden="true"></i></span>Chef agent</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" aria-pressed="false"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" class="on" aria-pressed="true" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item" aria-current="true"><span class="t">llama3.3 70B</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">qwen3-coder 30B</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <span></span><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec off"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" disabled aria-pressed="false">low</button><button type="button" disabled aria-pressed="false">medium</button><button type="button" disabled aria-pressed="false">high</button></div><span class="pp-why">This model takes no effort.</span></div>
+            </div></div><span class="cv-meta">· <button type="button" class="tool-link" data-go="app-shell-workspace"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan</button> · free</span></div></div>
+          <span class="st st-need">⏸<span class="st-l"> Needs you</span></span>
+        </div>
+        <div class="messages">
+          <div class="msg user">Every Saturday, send me the shopping list and order what you can for pickup.</div>
+          <div class="msg agent"><span class="agent-face warm"><i class="ico ico-cart" aria-hidden="true"></i></span><div class="body">
+            <div class="step"><span class="ok">✓</span> Added a schedule to ✦ Shopping list: Saturdays 9:00 <span class="badge bad">paused</span></div>
+            <fieldset class="req" id="shop-q" aria-label="Question"><div class="req-title"><i class="ico ico-help" aria-hidden="true"></i> Where do you pick up your groceries?</div><div class="actions"><button type="button" class="chip" data-toggle="#shop-q, #shop-a">Carrefour Drive, Lyon 7</button><button type="button" class="chip" data-toggle="#shop-q, #shop-a">Just send the list to my phone</button></div></fieldset>
+            <fieldset class="req done" id="shop-a" hidden><div class="req-title"><i class="ico ico-help" aria-hidden="true"></i> Where do you pick up your groceries?</div><p class="xs" style="color:var(--ok-text)">✓ Carrefour Drive, Lyon 7. The Saturday schedule is on.</p></fieldset>
+          </div></div>
+        </div>
+        <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the Assistant…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+      </section>
+
+      <section class="cv" id="cv-mkt" aria-label="Weekly report · week 45" hidden>
+        <div class="convo-head">
+          <span class="agent-face sm blue"><i class="ico ico-chart" aria-hidden="true"></i></span>
+          <div class="cv-id"><span class="convo-title">Weekly report · week 45</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-mkt" aria-haspopup="dialog" aria-controls="pame-mkt" title="Agent, provider and model, for this conversation: weekly-report ✦ · Ollama llama3.3 70B (no effort)"><span class="agent-face xs blue"><i class="ico ico-chart" aria-hidden="true"></i></span><span>weekly-report ✦</span><span class="ag-pk-k">·</span><span class="prov-dot p-ollama"></span><span class="pm">llama3.3 70B</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-mkt" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent"><span class="agent-face xs green">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs blue"><i class="ico ico-chart" aria-hidden="true"></i></span>weekly-report ✦</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs pink">✎</span>copywriter</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" aria-pressed="false"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" class="on" aria-pressed="true" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item" aria-current="true"><span class="t">llama3.3 70B</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">qwen3-coder 30B</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <span></span><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec off"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" disabled aria-pressed="false">low</button><button type="button" disabled aria-pressed="false">medium</button><button type="button" disabled aria-pressed="false">high</button></div><span class="pp-why">This model takes no effort.</span></div>
+            </div></div><span class="cv-meta">· <i class="ico ico-megaphone" aria-hidden="true"></i> Marketing · free</span></div></div>
+          <span class="st st-done">✓<span class="st-l"> Done</span></span>
+        </div>
+        <div class="messages">
+          <span class="sysline"><i class="ico ico-clock" aria-hidden="true"></i> Scheduled · Monday 9 Nov, 8:00</span>
+          <div class="msg agent"><span class="agent-face blue"><i class="ico ico-chart" aria-hidden="true"></i></span><div class="body"><p>Week 45: sessions <b>+12%</b>, the newsletter brought <b>38%</b> of sign-ups.</p></div></div>
+        </div>
+        <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to weekly-report ✦…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+      </section>
+
+      <!-- Fix runner restart race: ended. Ending (closing) a conversation keeps its working folder, with no dialog.
+           Delete… has no dialog either (shell: ConversationMenu, deleteWithUndo): the conversation goes at once and a toast offers Undo. -->
+      <section class="cv" id="cv-fix" aria-label="Fix runner restart race" hidden>
+        <div class="convo-head">
+          <span class="agent-face sm">✦</span>
+          <div class="cv-id"><span class="convo-title">Fix runner restart race</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-fix" aria-haspopup="dialog" aria-controls="pame-fix" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Opus 4.6 · high"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-fix" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Opus 4.6</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" aria-pressed="false">low</button><button type="button" aria-pressed="false">medium</button><button type="button" class="on" aria-pressed="true">high</button></div></div>
+            </div></div><span class="cv-meta">· <i class="ico ico-tools" aria-hidden="true"></i> Dev · worktree <span class="mono">fix/runner-restart</span> · $1.42</span></div></div>
+          <span class="st st-ended">–<span class="st-l"> Ended</span></span>
+        </div>
+        <div class="messages">
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body"><div class="step"><span class="ok">✓</span> GitHub · opened PR #214</div><p>PR #214 is open and CI is running.</p></div></div>
+          <span class="sysline">Ended today 11:02 · its working folder <span class="mono">fix/runner-restart</span> is kept</span>
+        </div>
+        <div class="clist-foot"><span class="xs muted">Ended · folder kept</span><span class="spacer"></span><button type="button" class="btn sm danger" data-show="#del-toast" data-hide="#del-undone">Delete…</button></div>
+      </section>
+
+      <section class="cv" id="cv-review" aria-label="Link GitHub to Dev" hidden>
+        <div class="convo-head">
+          <span class="agent-face sm blue">✎</span>
+          <div class="cv-id"><span class="convo-title">Link GitHub to Dev</span><span class="cv-meta">proposed by the Assistant of <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></div>
+          <span class="st st-review">✎<span class="st-l"> Awaiting review</span></span>
+        </div>
+        <div class="startform">
+          <p class="notice">Nothing is sent until you start it.</p>
+          <div class="row"><span class="xs muted">With</span><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-review" aria-haspopup="dialog" aria-controls="pame-review" title="Agent, provider, model and effort, for this conversation: Assistant · OpenAI GPT-5 · high"><span class="agent-face xs blue">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-openai"></span><span class="pm">GPT-5</span><span class="ag-pk-k">·</span><span>high</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-review" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent · in Dev</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs blue">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" aria-pressed="false"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item" aria-current="true"><span class="t">GPT-5</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">GPT-5 mini</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <span></span><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" aria-pressed="false">low</button><button type="button" aria-pressed="false">medium</button><button type="button" class="on" aria-pressed="true">high</button></div></div>
+            </div></div></div>
+          <label class="lbl">Message<textarea class="field" rows="4">Add the GitHub plugin to Dev: show the pull request of the current branch in the status bar, and link the issues mentioned in commit messages.</textarea></label>
+          <div class="row wrap"><span class="spacer"></span><button type="button" class="btn ghost" data-show="#cv-main" data-hide=".cv:not(#cv-main)">Discard</button><button type="button" class="btn primary">Start conversation</button></div>
+        </div>
+      </section>
+    </main>
+
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="st st-work">◐ 1 running</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar" title="Collapse to the bar">⇥</button></div>
+      <div class="pane-body">
+        <div class="ritem"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>Tests · Dev</b><span class="nmeta">Runner · 0:42</span></div><span class="xs muted">31 / 48</span></div><div class="prog"><i style="inline-size:65%"></i></div></div>
+        <div class="srow"><span class="agent-face sm blue"><i class="ico ico-chart" aria-hidden="true"></i></span><div class="nmain"><b>weekly-report ✦</b><span class="nmeta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing</span></div><span class="when">Mondays 8:00</span></div>
+        <div class="srow"><span class="agent-face sm warm"><i class="ico ico-phone" aria-hidden="true"></i></span><div class="nmain"><b>Saturday list ✦</b><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · paused</span></div><span class="when">Saturdays 9:00</span></div>
+      </div>
+    </aside>
+    <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+      <div class="dock-head"><h2>Usage</h2><span class="badge">November</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar" title="Collapse to the bar">⇥</button></div>
+      <div class="pane-body">
+        <div class="ucard"><div class="row"><span class="big">$4.18</span><span class="muted small">of your $10 budget</span></div><div class="ubar"><i style="inline-size:42%"></i></div></div>
+        <div class="urow"><span><i class="ico ico-tools" aria-hidden="true"></i> Dev</span><span class="ubar"><i style="inline-size:85%"></i></span><b>$3.56</b></div>
+        <div class="urow"><span><i class="ico ico-salad" aria-hidden="true"></i> Diet plan</span><span class="ubar"><i style="inline-size:15%"></i></span><b>$0.62</b></div>
+        <div class="urow"><span><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing</span><span class="ubar"><i style="inline-size:0"></i></span><b class="muted">free</b></div>
+      </div>
+    </aside>
+
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed, .xpane, .dock-pop" aria-pressed="false" aria-label="Conversations: 1 needs you, 1 awaiting review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge need">2</span><span class="rtip"><b>Conversations</b><span class="rtip-d">1 needs you · 1 awaiting review</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse to the bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge need">2</span><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse to the bar</span></span></button>      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-pressed="false" aria-label="Activity: 1 running"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rbadge run">1</span><span class="rtip"><b>Activity</b><span class="rtip-d">1 running · 3 scheduled</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse to the bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rbadge run">1</span><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse to the bar</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-pressed="false" aria-label="Usage: $4.18 of $10 this month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:42%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$4.18 of $10 this month</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse to the bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:42%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse to the bar</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb" data-from="Papote: providers"><span class="prov-dot p-ollama"></span> Ollama running · this computer</span>
+    <button type="button" class="sb" data-show="#pane-usage, #f-convo" data-hide="#f-collapsed, .xpane:not(#pane-usage)" data-from="Papote: usage"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg>$4.18 of $10</button>
+    <span class="sb end hide-phone" data-from="Papote">14 conversations · 6 changed a workspace ✦</span>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversation</button>
+    <button type="button" class="tab-convo" data-show="#f-convo" data-hide=".xpane, .dock-pop"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="rbadge need">2</span></span>List</button>
+  </nav>
+
+  <!-- A row's right-click menu (shell: ConversationMenu). Delete… has no dialog: the toast below offers Undo for the backend's undo window. -->
+  <div class="popover" id="row-menu" role="menu" aria-label="Conversation" hidden>
+    <button type="button" class="pop-item" role="menuitem" data-show="#del-toast" data-hide="#del-undone"><span class="t">Delete…</span></button>
+  </div>
+
+  <div class="gu-toast view" id="del-toast" role="status" title="From Papote" hidden>
+    <span class="t">Conversation deleted</span>
+    <button type="button" class="btn sm" data-hide="#del-toast" data-show="#del-undone">Undo</button>
+    <button type="button" class="icon-btn" aria-label="Close" data-hide="#del-toast">✕</button>
+  </div>
+  <div class="gu-toast view" id="del-undone" role="status" title="From Papote" hidden>
+    <span class="t">Conversation restored</span>
+    <button type="button" class="icon-btn" aria-label="Close" data-hide="#del-undone">✕</button>
+  </div>
+
+  <div class="scrim top" id="palette" hidden>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <div class="palette-in"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Search or run a command" value="conv"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+      <div class="palette-list">
+        <button type="button" class="cmd sel" data-show="#cv-new, #f-convo" data-hide=".cv:not(#cv-new), #f-collapsed, .xpane, #palette"><span class="plug-ico">＋</span><span class="t"><b>New conversation</b>…</span><span class="from core">Papote</span></button>
+        <button type="button" class="cmd" data-show="#cv-shop, #f-convo" data-hide=".cv:not(#cv-shop), #f-collapsed, .xpane, #palette"><span class="plug-ico"><i class="ico ico-cart" aria-hidden="true"></i></span><span class="t"><b>Open:</b> Shopping helper</span><span class="from core">Papote</span></button>
+      </div>
+      <div class="palette-foot"><span>↑↓ choose · ↵ run</span></div>
+    </div>
+  </div>
+</div>

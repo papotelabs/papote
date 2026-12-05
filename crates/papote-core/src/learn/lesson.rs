@@ -1,0 +1,308 @@
+//! Lessons (wiki: Learning from conversations › What it may write): the edits the teacher
+//! proposes with `papote.propose_lesson`, the `lessons` card that shows them, and the pure
+//! checks the core makes before showing and before writing.
+//!
+//! A lesson replaces `old` by `new` in one file: `.papote/instructions.md`, read by every
+//! agent of the workspace, one of the workspace's own agent files (`.papote/agents/*.md`), or
+//! the teacher's own override (`.papote/agents/overrides/papote.teacher.md`), the only override
+//! a lesson may edit. A plugin's agent file is never a target: the plugin's update would
+//! overwrite it. An edit
+//! never touches an agent file's front matter (its `tools` are a grant, and a grant never comes
+//! from text), and a file never grows past the workspace's cap.
+
+use crate::agent_file::{AGENTS_DIR, override_path, parse};
+use crate::ids::{ConversationId, MessageId};
+use crate::learn::TEACHER;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use ts_rs::TS;
+
+/// The file every agent of a workspace reads, relative to its folder.
+pub const INSTRUCTIONS_FILE: &str = ".papote/instructions.md";
+
+/// Most lessons in one `papote.propose_lesson` call: two good lessons beat ten weak ones.
+pub const MAX_LESSONS: usize = 8;
+
+/// Longest one-line finding, in characters.
+const MAX_FINDING: usize = 300;
+
+/// Longest `old` or `new`, in characters.
+const MAX_EDIT: usize = 8_000;
+
+/// The message a lesson comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct LessonSource {
+    /// The conversation read.
+    pub conversation: ConversationId,
+    /// The message in it.
+    pub message: MessageId,
+}
+
+/// One lesson, as shown on the card: fixed once shown (an edit on the card is in the outcome).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct Lesson {
+    /// What went wrong, one line: the lesson's heading.
+    pub finding: String,
+    /// The file it edits, relative to the workspace's folder.
+    pub target: String,
+    /// Where it was found.
+    pub source: LessonSource,
+    /// The text replaced; empty: `new` is added at the end of the file.
+    pub old: String,
+    /// Its replacement; empty: `old` is removed.
+    pub new: String,
+}
+
+/// `lessons` card data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct LessonsData {
+    /// The card's heading (`Lessons from "Fix the runner restart"`).
+    pub title: String,
+    /// At least one.
+    pub lessons: Vec<Lesson>,
+}
+
+/// The person's choice for one lesson.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export)]
+pub enum LessonChoice {
+    /// Write it.
+    Apply,
+    /// Leave the file as it is.
+    Skip,
+}
+
+/// The person's answer for one lesson, sent with `card.answer`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct LessonAnswer {
+    /// Apply or skip.
+    pub choice: LessonChoice,
+    /// The person's own text in place of the lesson's `new`, when they edited it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub text: Option<String>,
+}
+
+/// What became of one lesson.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export)]
+pub enum LessonResult {
+    /// Written.
+    Applied,
+    /// Not written: the person skipped it.
+    Skipped,
+    /// Not written: the file changed so that it no longer applies, or it broke a rule.
+    Failed,
+}
+
+/// The saved outcome of one lesson.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct LessonOutcome {
+    /// What became of it.
+    pub result: LessonResult,
+    /// The text written in place of `new`, when the person edited it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub text: Option<String>,
+    /// Why it failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reason: Option<String>,
+}
+
+/// `lessons` outcome: one entry per lesson, in order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct LessonsOutcome {
+    /// One per lesson.
+    pub lessons: Vec<LessonOutcome>,
+}
+
+/// The arguments of `papote.propose_lesson`, read from the model's input.
+pub fn parse_lessons(input: &Value) -> Result<Vec<Lesson>, String> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Args {
+        lessons: Vec<Lesson>,
+    }
+    let args: Args =
+        serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
+    if args.lessons.is_empty() {
+        return Err("give at least one lesson".into());
+    }
+    if args.lessons.len() > MAX_LESSONS {
+        return Err(format!(
+            "at most {MAX_LESSONS} lessons in one call: keep the best"
+        ));
+    }
+    for (i, l) in args.lessons.iter().enumerate() {
+        let n = i + 1;
+        let finding = l.finding.trim();
+        if finding.is_empty() || finding.contains('\n') || finding.chars().count() > MAX_FINDING {
+            return Err(format!(
+                "lesson {n}: the finding must be one line of at most {MAX_FINDING} characters"
+            ));
+        }
+        if l.old.is_empty() && l.new.trim().is_empty() {
+            return Err(format!("lesson {n}: old and new are both empty"));
+        }
+        if l.old == l.new {
+            return Err(format!("lesson {n}: new is the same as old"));
+        }
+        if l.old.chars().count() > MAX_EDIT || l.new.chars().count() > MAX_EDIT {
+            return Err(format!(
+                "lesson {n}: old and new must each be at most {MAX_EDIT} characters"
+            ));
+        }
+    }
+    Ok(args.lessons)
+}
+
+/// Whether `target` is a file a lesson may edit: the instructions file, or one of
+/// `workspace_agents` (the paths of the workspace's own loaded agent files).
+pub fn check_target(target: &str, workspace_agents: &[String]) -> Result<(), String> {
+    if target == INSTRUCTIONS_FILE
+        || target == override_path(TEACHER)
+        || workspace_agents.iter().any(|p| p == target)
+    {
+        return Ok(());
+    }
+    if target.starts_with(&format!("{AGENTS_DIR}/")) {
+        return Err(format!(
+            "{target} is not one of this workspace's agent files; read them with \
+             papote__read_instructions"
+        ));
+    }
+    Err(format!(
+        "a lesson may only edit {INSTRUCTIONS_FILE}, a workspace agent file \
+         ({AGENTS_DIR}/<name>.md) or the Teacher's own override ({}); a plugin's agent gets \
+         its lesson in {INSTRUCTIONS_FILE}, under a heading naming it",
+        override_path(TEACHER)
+    ))
+}
+
+/// `current` with `old` replaced by `new`; `old` empty adds `new` at the end, on its own lines.
+/// `old` must be found exactly once.
+pub fn apply_edit(current: &str, old: &str, new: &str) -> Result<String, String> {
+    if old.is_empty() {
+        let mut out = current.trim_end().to_owned();
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        out.push_str(new.trim_end());
+        out.push('\n');
+        return Ok(out);
+    }
+    match current.matches(old).count() {
+        1 => Ok(current.replacen(old, new, 1)),
+        0 => Err("the text to replace (old) is not in the file as it is now".into()),
+        n => Err(format!(
+            "the text to replace (old) is in the file {n} times; give more of it"
+        )),
+    }
+}
+
+/// The checks on a file's new text: under `cap` bytes, or no larger than before for a file
+/// already over it; for an agent file, still loading and with the same front matter.
+pub fn check_result(target: &str, before: &str, after: &str, cap: usize) -> Result<(), String> {
+    if after.len() > cap && after.len() > before.len() {
+        return Err(format!(
+            "over the size limit: {} bytes, at most {cap}. Condense: merge or remove rules \
+             rather than add",
+            after.len()
+        ));
+    }
+    if target == INSTRUCTIONS_FILE {
+        return Ok(());
+    }
+    if front_matter(before) != front_matter(after) {
+        return Err(
+            "a lesson may not change an agent file's front matter (its name, model or tools): \
+             edit its body only"
+                .into(),
+        );
+    }
+    parse(after)
+        .map(|_| ())
+        .map_err(|p| format!("the agent file would no longer load: {}", p.message))
+}
+
+/// The front matter of an agent file, `---` lines included; `None` when it has none.
+fn front_matter(text: &str) -> Option<&str> {
+    let rest = text
+        .strip_prefix("---\n")
+        .or_else(|| text.strip_prefix("---\r\n"))?;
+    let offset = text.len() - rest.len();
+    let end = rest.find("\n---")?;
+    Some(&text[..offset + end + 4])
+}
+
+/// The tool's result once the person answered: one line per lesson.
+pub fn result_text(data: &LessonsData, outcome: &LessonsOutcome) -> String {
+    let mut lines: Vec<String> = data
+        .lessons
+        .iter()
+        .zip(&outcome.lessons)
+        .enumerate()
+        .map(|(i, (lesson, o))| {
+            let n = i + 1;
+            match o.result {
+                LessonResult::Applied if o.text.is_some() => format!(
+                    "Lesson {n} ({}): applied, with the person's edit: {}",
+                    lesson.target,
+                    o.text.as_deref().unwrap_or_default()
+                ),
+                LessonResult::Applied => format!("Lesson {n} ({}): applied.", lesson.target),
+                LessonResult::Skipped => format!("Lesson {n}: skipped by the person."),
+                LessonResult::Failed => format!(
+                    "Lesson {n}: not written: {}",
+                    o.reason.as_deref().unwrap_or("it no longer applies")
+                ),
+            }
+        })
+        .collect();
+    if outcome
+        .lessons
+        .iter()
+        .any(|o| o.result == LessonResult::Applied)
+    {
+        lines.push(APPLIES_FROM_NEXT_STEP.into());
+    }
+    lines.join("\n")
+}
+
+/// What the card and the tool's result say of an applied lesson (decision 11).
+pub const APPLIES_FROM_NEXT_STEP: &str =
+    "Applied lessons reach running conversations from their next step.";
+
+/// The card's plain text, where it cannot be drawn.
+pub fn fallback(data: &LessonsData) -> String {
+    let mut out = format!("{} ({} found)", data.title, data.lessons.len());
+    for (i, l) in data.lessons.iter().enumerate() {
+        out.push_str(&format!("\n{}. {} [{}]", i + 1, l.finding, l.target));
+        for line in l.old.lines() {
+            out.push_str(&format!("\n  - {line}"));
+        }
+        for line in l.new.lines() {
+            out.push_str(&format!("\n  + {line}"));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+#[path = "lesson_tests.rs"]
+mod tests;

@@ -1,0 +1,49 @@
+{
+  "dashboards": [
+    {
+      "icon": "layout-dashboard",
+      "id": "d_first",
+      "name": "Dashboard",
+      "panels": [
+        {
+          "column": 1,
+          "config": {
+            "text": "test\n"
+          },
+          "height": 3,
+          "id": "p_01M801HSJJ0FJP59FVRHQ04H2W",
+          "panel": "note",
+          "plugin": "dashboard",
+          "row": 1,
+          "title": "Note",
+          "width": 2
+        },
+        {
+          "column": 3,
+          "config": {
+            "items": []
+          },
+          "height": 6,
+          "id": "p_01M801J3Y1CDGX1SNR5WJ5BDRM",
+          "panel": "todos",
+          "plugin": "dashboard",
+          "row": 1,
+          "title": "Todos",
+          "width": 2
+        },
+        {
+          "column": 1,
+          "config": {},
+          "height": 3,
+          "id": "p_01M807Y2EX4ND5F47DJ6TSD36X",
+          "panel": "status",
+          "plugin": "claude",
+          "row": 4,
+          "title": "Status",
+          "width": 2
+        }
+      ]
+    }
+  ],
+  "version": 1
+}

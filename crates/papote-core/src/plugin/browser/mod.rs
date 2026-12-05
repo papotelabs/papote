@@ -1,0 +1,203 @@
+//! The `browser.*` core request family: what a plugin's backend asks of the core's browser
+//! service (wiki: Browser plugin › Contributions › 1. Core browser service; decision 11).
+//!
+//! The engine, its pages and its pixels belong to the core; the plugin names what it wants and
+//! asks. This module holds the family's shape and its pure parts: the methods, the page's owner,
+//! the parameters as parsed and checked ([`BrowserRequest::parse`]), the answers, and the
+//! [`BrowserSource`] port the host answers through. The engine itself does IO and lives in the
+//! `papote-browser` crate, which implements the port.
+//!
+//! **Versioned** (decision 11's cost: a plugin-to-core API kept compatible): the family is at
+//! [`BROWSER_API`]; `browser.status` answers it and every request may carry `"v"`, refused when
+//! it names a version this core does not speak. A later version only adds.
+//!
+//! **Granted and owned** (piece 7, decision 14): only a plugin granted `permissions.host:
+//! ["browser"]` is answered, and the plugin never names whose page it is. Its runner relays each
+//! request with the id of the message it is serving ([`RelayedRequest`]); the host knows who
+//! sent that message: an agent's tool call (that conversation's page) or the person's view (the
+//! person's page). A request made while serving anything else (a timer, a slot call) is refused.
+//!
+//! **Limited for agents** (piece 4, decision 3): an agent's page opens local hosts and those of
+//! the plugin's `allowedHosts` setting, refuses private addresses and `file:`, and holds any
+//! other host for the person's go-ahead ([`origin`], [`OriginDesk`]); its own requests follow
+//! the same rules, and what an agent reads from it is marked untrusted ([`mark_untrusted`]).
+//! The person's page is not limited ([`PageAccess`]).
+//!
+//! Piece 2 answers [`BROWSER_STATUS`], [`BROWSER_OPEN`], [`BROWSER_READ`], [`BROWSER_LOGS`],
+//! [`BROWSER_WAIT_FOR`] and [`BROWSER_RESIZE`]; piece 3 the input: [`BROWSER_CLICK`],
+//! [`BROWSER_TYPE`], [`BROWSER_PRESS`] and [`BROWSER_WHEEL`]; piece 6 [`BROWSER_SCREENSHOT`] and
+//! [`BROWSER_AUDIT`] (axe-core).
+
+mod answer;
+mod capture;
+mod desk;
+mod input;
+pub mod origin;
+mod request;
+pub mod screencast;
+mod untrusted;
+
+pub use desk::{HoldTicket, OriginDesk, OriginHold};
+pub use origin::{OriginRules, PageAccess, Verdict};
+pub(crate) use untrusted::defuse_stems;
+pub use untrusted::{UNTRUSTED_CLOSE, UNTRUSTED_OPEN, mark_untrusted};
+
+pub use answer::{
+    AgentPage, AgentPages, BrowserAnswer, BrowserStatus, Clicked, EngineState, History, LogEntry,
+    Logs, Opened, PageState, Point, Pressed, Problems, ReadAnswer, Resized, ScrollContainer,
+    ScrollOffset, Scrolled, Typed, Waited, Wheeled,
+};
+pub use capture::{
+    AUDIT_EXAMPLES, AUDIT_SUMMARY_CHARS, Audit, AuditParams, SCREENSHOT_CUT, SCREENSHOT_MAX_BYTES,
+    SCREENSHOT_MAX_SIDE, Screenshot, ScreenshotParams, ShotOf, ShotTarget, Violation,
+    ViolationNode,
+};
+pub use input::{
+    ClickParams, DEFAULT_HOLD_MS, DEFAULT_WHEEL_STEPS, Locator, MAX_DELTA, MAX_HOLD_MS, MAX_TYPED,
+    MAX_WHEEL_STEPS, Modifier, MouseButton, PressParams, TypeParams, WheelAt, WheelParams,
+};
+pub use request::{
+    BrowserRequest, DEFAULT_HEIGHT, DEFAULT_OPEN_TIMEOUT_MS, DEFAULT_WAIT_MS, DEFAULT_WIDTH,
+    LogsParams, MAX_LOCAL_STORAGE, MAX_OPEN_TIMEOUT_MS, MAX_URL, MAX_WAIT_MS, NavigateAction,
+    NavigateParams, OpenParams, ReadForm, ReadParams, ResizeParams, Size, WaitForParams,
+    WaitTarget,
+};
+
+use crate::ids::ConversationId;
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+/// The family's version this core speaks. A request whose `"v"` is another is refused.
+pub const BROWSER_API: u32 = 1;
+
+/// Every method of the family starts with this.
+pub const BROWSER_PREFIX: &str = "browser.";
+/// Which engine runs and the pages open: [`BrowserStatus`].
+pub const BROWSER_STATUS: &str = "browser.status";
+/// Opens a URL in the owner's page: [`OpenParams`], answered [`Opened`].
+pub const BROWSER_OPEN: &str = "browser.open";
+/// The owner's page as text, accessibility tree or scroll containers: [`ReadParams`],
+/// answered [`ReadAnswer`].
+pub const BROWSER_READ: &str = "browser.read";
+/// The page's console messages, exceptions and failed requests since its last `open`:
+/// [`LogsParams`], answered [`Logs`].
+pub const BROWSER_LOGS: &str = "browser.logs";
+/// Waits for text or an element: [`WaitForParams`], answered [`Waited`].
+pub const BROWSER_WAIT_FOR: &str = "browser.wait_for";
+/// Changes the page's size: [`ResizeParams`], answered [`Resized`].
+pub const BROWSER_RESIZE: &str = "browser.resize";
+/// Clicks one element: [`ClickParams`], answered [`Clicked`].
+pub const BROWSER_CLICK: &str = "browser.click";
+/// Types into one field: [`TypeParams`], answered [`Typed`].
+pub const BROWSER_TYPE: &str = "browser.type";
+/// Presses one key with modifiers, held: [`PressParams`], answered [`Pressed`].
+pub const BROWSER_PRESS: &str = "browser.press";
+/// Sends mouse-wheel events at an element or a point: [`WheelParams`],
+/// answered [`Wheeled`].
+pub const BROWSER_WHEEL: &str = "browser.wheel";
+/// Takes a screenshot of the window, the whole page or one element, saved as a file:
+/// [`ScreenshotParams`], answered [`Screenshot`].
+pub const BROWSER_SCREENSHOT: &str = "browser.screenshot";
+/// Runs axe-core, bundled with the core, on the page: [`AuditParams`], answered [`Audit`].
+pub const BROWSER_AUDIT: &str = "browser.audit";
+/// Where the page is in its history: no params, answered [`History`].
+pub const BROWSER_HISTORY: &str = "browser.history";
+/// Back, Forward, Reload or Stop: [`NavigateParams`], answered [`History`].
+pub const BROWSER_NAVIGATE: &str = "browser.navigate";
+/// The agents' pages open now, for the person's view only: no params, answered [`AgentPages`].
+pub const BROWSER_PAGES: &str = "browser.pages";
+
+/// A `browser.*` request as a plugin's runner sends it to the host: the plugin's params as it
+/// wrote them, and the JSON-RPC id of the host's message the runner was serving when the plugin
+/// asked (`None` when serving none, or a notification). The runner, not the plugin, fills
+/// `serving`; the host turns it into the page's owner and never reads an owner from the plugin.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelayedRequest {
+    /// The id of the message being served.
+    pub serving: Option<u64>,
+    /// The plugin's params, checked by [`BrowserRequest::parse`].
+    pub params: serde_json::Value,
+}
+
+/// Whose page it is. **One page per owner** (wiki: Browser plugin › 2. Agent tools: "each
+/// conversation gets its own page, so two agents never fight over one"); the person's pages are
+/// apart from every agent's. On the wire `"person"` or `{ "conversation": "c_…" }`.
+///
+/// The person has one page for now; the Browser tab's several pages (at most 8, decision 9)
+/// come with the tab (piece 12).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "BrowserPageOwner")]
+pub enum PageOwner {
+    /// The person, browsing in the Browser tab.
+    Person,
+    /// A conversation's agent, driving its page headlessly.
+    Conversation(ConversationId),
+}
+
+impl std::fmt::Display for PageOwner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Person => f.write_str("the person's page"),
+            Self::Conversation(id) => write!(f, "the page of conversation {id}"),
+        }
+    }
+}
+
+/// Why a `browser.*` request was not done. The message is written for the agent or the person.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum BrowserFailure {
+    /// The request is malformed (an unknown method, a bad parameter): JSON-RPC `-32602`.
+    #[error("{0}")]
+    Invalid(String),
+    /// The request was well formed but could not be done (no browser, the page failed to load,
+    /// a wait that timed out): Papote's `-32001`.
+    #[error("{0}")]
+    Failed(String),
+}
+
+/// Where the host answers the `browser.*` family: the server's browser service
+/// (`papote-browser`); [`NoBrowser`] where there is none.
+///
+/// Calls on one owner's page run one at a time (wiki: "Tools run one at a time per page");
+/// calls on different owners' pages run at once.
+#[async_trait]
+pub trait BrowserSource: Send + Sync {
+    /// Does `request` on `owner`'s page. `open` makes the page when the owner has none;
+    /// `read`, `logs`, `wait_for` and the input requests need one open; `status` and `resize`
+    /// do not.
+    ///
+    /// `access` is what the page may reach, as the host reads it at this call (the workspace's
+    /// `allowedHosts` and what was lent may change between calls): the page's own requests are
+    /// held to it from this call on, and an `open` it would not allow is refused. Text read
+    /// from a [`PageAccess::Limited`] page comes marked untrusted.
+    async fn call(
+        &self,
+        owner: PageOwner,
+        access: PageAccess,
+        request: BrowserRequest,
+    ) -> Result<BrowserAnswer, BrowserFailure>;
+}
+
+/// No browser service: every `browser.*` request is refused. Tests and a host without a server.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoBrowser;
+
+#[async_trait]
+impl BrowserSource for NoBrowser {
+    async fn call(
+        &self,
+        _owner: PageOwner,
+        _access: PageAccess,
+        _request: BrowserRequest,
+    ) -> Result<BrowserAnswer, BrowserFailure> {
+        Err(BrowserFailure::Failed(
+            "this Papote has no browser service".into(),
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests;

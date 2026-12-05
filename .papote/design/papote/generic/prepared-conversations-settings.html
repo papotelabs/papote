@@ -1,0 +1,200 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <span class="crumb tb-long"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost tb-more" data-back>← <span class="tb-label">Back</span></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings: you are here" aria-current="page"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" data-go="settings-general"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button" data-go="settings-appearance"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" aria-current="true"><i class="ico ico-wand" aria-hidden="true"></i> Prepared conversations</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button" data-go="plugin-settings"><i class="ico ico-book" aria-hidden="true"></i> Wiki</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="page-head ag-head">
+              <div class="row wrap">
+                <h1>Prepared conversations</h1>
+                <span class="ag-scope-wrap">
+                  <button type="button" class="ag-scope" data-toggle="#scope-pop" aria-haspopup="dialog" aria-controls="scope-pop" aria-label="Presets of Dev. Show another workspace's">in <span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><b>Dev</b> ▾</button>
+                  <div class="popover scope-pop" id="scope-pop" role="dialog" aria-label="Presets of" hidden>
+                    <h4>Presets of</h4>
+                    <button type="button" class="ws-opt" aria-current="true" data-hide="#scope-pop"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta">9 · 2 of yours</span></span><span class="chk" aria-hidden="true">✓</span></button>
+                    <button type="button" class="ws-opt" data-hide="#scope-pop"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta">4 · 1 of yours</span></span></button>
+                    <button type="button" class="ws-opt" data-hide="#scope-pop"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta">none of yours</span></span></button>
+                  </div>
+                </span>
+                <span class="spacer"></span>
+                <button type="button" class="btn primary" data-go="prepared-conversations-edit"><i class="ico ico-plus" aria-hidden="true"></i> New prepared conversation</button>
+              </div>
+              <p><b>The presets of Dev alone.</b> The other workspaces keep their own: yours are made for one workspace, and the plugins lend theirs to each workspace they are in.</p>
+              <p>Each one starts a new conversation with its agent, model and prompt, from the wand <i class="ico ico-wand" aria-hidden="true"></i> where it shows. The prompt is filled in, never sent: you read it and press Send. Plugins lend some; change them, hide them, or add your own.</p>
+            </div>
+
+            <div class="row wrap">
+              <div class="chips">
+                <button type="button" class="chip on">All · 9</button>
+                <button type="button" class="chip">Code selection · 3</button>
+                <button type="button" class="chip">Open file · 1</button>
+                <button type="button" class="chip">Wiki page · 3</button>
+                <button type="button" class="chip">Changes · 1</button>
+                <button type="button" class="chip">Hidden · 1</button>
+              </div>
+            </div>
+
+            <section class="card pc-list" aria-label="Prepared conversations in Dev">
+              <!-- Yours -->
+              <div class="pc-group"><b>Yours in Dev</b><span>saved in Dev's settings; not shown in Marketing or Diet plan</span></div>
+              <div class="pc-row">
+                <span class="pc-ico"><i class="ico ico-search" aria-hidden="true"></i></span>
+                <div class="pc-main">
+                  <div class="nm"><b>Review before commit</b><span class="pc-place">Code selection</span></div>
+                  <span class="tpl">Review {path} for bugs, missing tests and naming, as a list I can act on. {selection}</span>
+                  <div class="pc-meta"><span><span class="agent-face xs blue"><i class="ico ico-search" aria-hidden="true"></i></span> reviewer</span><span><span class="prov-dot p-anthropic"></span>Anthropic · Opus 4.6 · high</span></div>
+                </div>
+                <div class="pc-acts"><button type="button" class="toggle" aria-pressed="true" aria-label="Show Review before commit"></button><button type="button" class="btn sm" data-go="prepared-conversations-edit">Edit</button><button type="button" class="icon-btn" aria-label="Delete Review before commit" title="Delete"><i class="ico ico-trash" aria-hidden="true"></i></button></div>
+              </div>
+              <div class="pc-row">
+                <span class="pc-ico"><i class="ico ico-wand" aria-hidden="true"></i></span>
+                <div class="pc-main">
+                  <div class="nm"><b>Translate into French</b><span class="pc-place">Wiki page</span></div>
+                  <span class="tpl">Translate the page {page} into French, as a new page beside it; keep its links.</span>
+                  <div class="pc-meta"><span><span class="agent-face xs green"><i class="ico ico-book" aria-hidden="true"></i></span> wiki.writer</span><span><span class="prov-dot p-openai"></span>OpenAI · GPT-5 mini · low</span></div>
+                </div>
+                <div class="pc-acts"><button type="button" class="toggle" aria-pressed="true" aria-label="Show Translate into French"></button><button type="button" class="btn sm" data-go="prepared-conversations-edit">Edit</button><button type="button" class="icon-btn" aria-label="Delete Translate into French" title="Delete"><i class="ico ico-trash" aria-hidden="true"></i></button></div>
+              </div>
+
+              <!-- Files -->
+              <div class="pc-group"><b>Files</b><span>lent by the plugin · your changes and hiding hold in Dev; Reset brings its default back</span></div>
+              <div class="pc-row">
+                <span class="pc-ico"><i class="ico ico-wand" aria-hidden="true"></i></span>
+                <div class="pc-main">
+                  <div class="nm"><b>Explain these lines</b><span class="pc-place">Code selection</span><span class="pc-mod">changed by you</span></div>
+                  <span class="tpl">Explain lines {lines} of {path}: what they check, why, and what would happen without them. {selection}</span>
+                  <div class="pc-meta"><span><span class="agent-face xs">✦</span> Assistant</span><span><span class="prov-dot p-anthropic"></span>Anthropic · Opus 4.6 · high</span><span class="from">Files</span></div>
+                </div>
+                <div class="pc-acts"><button type="button" class="toggle" aria-pressed="true" aria-label="Show Explain these lines"></button><button type="button" class="btn sm" data-go="prepared-conversations-edit">Edit</button><button type="button" class="tool-link xs" title="Back to Files' default: Assistant, the workspace's model">Reset</button></div>
+              </div>
+              <div class="pc-row">
+                <span class="pc-ico"><i class="ico ico-wand" aria-hidden="true"></i></span>
+                <div class="pc-main">
+                  <div class="nm"><b>Write tests for this</b><span class="pc-place">Code selection</span></div>
+                  <span class="tpl">Write tests for {selection} in {path}, next to the existing ones; run them and tell me what fails.</span>
+                  <div class="pc-meta"><span><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span> runner.engineer</span><span><span class="prov-dot p-anthropic"></span>Anthropic · Sonnet 4.6 · medium</span><span class="from">Files</span></div>
+                </div>
+                <div class="pc-acts"><button type="button" class="toggle" aria-pressed="true" aria-label="Show Write tests for this"></button><button type="button" class="btn sm" data-go="prepared-conversations-edit">Edit</button></div>
+              </div>
+              <div class="pc-row">
+                <span class="pc-ico"><i class="ico ico-wand" aria-hidden="true"></i></span>
+                <div class="pc-main">
+                  <div class="nm"><b>Explain this file</b><span class="pc-place">Open file</span></div>
+                  <span class="tpl">Explain {path}: what it is for, its main parts, and who calls it.</span>
+                  <div class="pc-meta"><span><span class="agent-face xs">✦</span> Assistant</span><span>the workspace's model</span><span class="from">Files</span></div>
+                </div>
+                <div class="pc-acts"><button type="button" class="toggle" aria-pressed="true" aria-label="Show Explain this file"></button><button type="button" class="btn sm" data-go="prepared-conversations-edit">Edit</button></div>
+              </div>
+
+              <!-- Wiki -->
+              <div class="pc-group"><b>Wiki</b><span>lent by the plugin</span></div>
+              <div class="pc-row">
+                <span class="pc-ico"><i class="ico ico-wand" aria-hidden="true"></i></span>
+                <div class="pc-main">
+                  <div class="nm"><b>Update this page</b><span class="pc-place">Wiki page</span></div>
+                  <span class="tpl">Update the wiki page {page} ({path}) to match the code of {workspace} as it is now. Fix what is out of date…</span>
+                  <div class="pc-meta"><span><span class="agent-face xs green"><i class="ico ico-book" aria-hidden="true"></i></span> wiki.writer</span><span><span class="prov-dot p-anthropic"></span>Anthropic · Sonnet 4.6 · medium</span><span class="from">Wiki</span></div>
+                </div>
+                <div class="pc-acts"><button type="button" class="toggle" aria-pressed="true" aria-label="Show Update this page"></button><button type="button" class="btn sm" data-go="prepared-conversations-edit">Edit</button></div>
+              </div>
+              <div class="pc-row">
+                <span class="pc-ico"><i class="ico ico-wand" aria-hidden="true"></i></span>
+                <div class="pc-main">
+                  <div class="nm"><b>Summarise this page</b><span class="pc-place">Wiki page</span></div>
+                  <span class="tpl">Summarise the wiki page {page} in five lines, for someone new to {workspace}.</span>
+                  <div class="pc-meta"><span><span class="agent-face xs">✦</span> Assistant</span><span><span class="prov-dot p-anthropic"></span>Anthropic · Haiku 4.5 · low</span><span class="from">Wiki</span></div>
+                </div>
+                <div class="pc-acts"><button type="button" class="toggle" aria-pressed="true" aria-label="Show Summarise this page"></button><button type="button" class="btn sm" data-go="prepared-conversations-edit">Edit</button></div>
+              </div>
+              <div class="pc-row off">
+                <span class="pc-ico"><i class="ico ico-wand" aria-hidden="true"></i></span>
+                <div class="pc-main">
+                  <div class="nm"><b>Write the missing pages</b><span class="pc-place">Wiki page</span><span class="badge">hidden</span></div>
+                  <span class="tpl">List the pages {page} links to that do not exist yet, and write them.</span>
+                  <div class="pc-meta"><span><span class="agent-face xs green"><i class="ico ico-book" aria-hidden="true"></i></span> wiki.writer</span><span>the workspace's model</span><span class="from">Wiki</span></div>
+                </div>
+                <div class="pc-acts"><button type="button" class="toggle" aria-pressed="false" aria-label="Show Write the missing pages"></button><button type="button" class="btn sm" data-go="prepared-conversations-edit">Edit</button></div>
+              </div>
+
+              <!-- Git -->
+              <div class="pc-group"><b>Git</b><span>lent by the plugin</span></div>
+              <div class="pc-row">
+                <span class="pc-ico"><i class="ico ico-branch" aria-hidden="true"></i></span>
+                <div class="pc-main">
+                  <div class="nm"><b>Write the commit message</b><span class="pc-place">Changes</span></div>
+                  <span class="tpl">Write a commit message for the staged changes of {workspace}, in the repository's style.</span>
+                  <div class="pc-meta"><span><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span> git.engineer</span><span><span class="prov-dot p-ollama"></span>Ollama · qwen3-coder 30B</span><span class="from">Git</span></div>
+                </div>
+                <div class="pc-acts"><button type="button" class="toggle" aria-pressed="true" aria-label="Show Write the commit message"></button><button type="button" class="btn sm" data-go="prepared-conversations-edit">Edit</button></div>
+              </div>
+            </section>
+
+            <section class="card" aria-label="Show the wand button" style="display:flex;flex-direction:column;gap:var(--space-2)">
+              <div class="stack" style="gap:2px"><b>Show the wand button</b><span class="xs muted">The wand opens the presets of its place. Turn it off where you only want the right-click menu; the presets stay in the menu.</span></div>
+              <div class="row" style="justify-content:space-between"><span>Code selection <span class="from">Files</span></span><button type="button" class="toggle" aria-pressed="true" aria-label="Show the wand for Code selection"></button></div>
+              <div class="row" style="justify-content:space-between"><span>Open file <span class="from">Files</span></span><button type="button" class="toggle" aria-pressed="true" aria-label="Show the wand for Open file"></button></div>
+              <div class="row" style="justify-content:space-between"><span>Wiki page <span class="from">Wiki</span></span><button type="button" class="toggle" aria-pressed="true" aria-label="Show the wand for Wiki page"></button></div>
+              <div class="row" style="justify-content:space-between"><span>Changes <span class="from">Git</span></span><button type="button" class="toggle" aria-pressed="true" aria-label="Show the wand for Changes"></button></div>
+              <div class="row" style="justify-content:space-between"><span>New conversation <span class="from">Papote</span></span><button type="button" class="toggle" aria-pressed="false" aria-label="Show the wand for New conversation"></button></div>
+            </section>
+            <div class="row wrap"><span class="xs muted">Pages: </span>
+              <button type="button" class="chip" data-go="prepared-conversations">1 · The wand</button>
+              <button type="button" class="chip" data-go="prepared-conversations-files">2 · Files</button>
+              <button type="button" class="chip" data-go="prepared-conversations-wiki">3 · Wiki</button>
+              <button type="button" class="chip" data-go="prepared-conversations-result">4 · Prefilled</button>
+              <button type="button" class="chip on" aria-current="page">5 · Settings</button>
+              <button type="button" class="chip" data-go="prepared-conversations-edit">6 · Editing one</button>
+              <button type="button" class="chip" data-go="prepared-conversations-start">7 · Start</button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><i class="ico ico-gear" aria-hidden="true"></i></span>Settings</button>
+    <button type="button" class="tab-convo" data-show="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+</div>

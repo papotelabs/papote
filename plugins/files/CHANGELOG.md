@@ -1,0 +1,116 @@
+# Files: release notes of earlier versions
+
+The store page (`releaseNotes` in `plugin.json`) holds the current version only, at most 5,000
+characters (wiki: Plugin manifest › Store page). The notes of the earlier versions are kept here,
+newest first, as they were published.
+
+## 0.12.1
+
+Rebuilt with the current plugin SDK; no change in behaviour.
+
+## 0.11.0
+
+A prepared conversation on the whole open file, and no new permission.
+
+- **Right-click the open file’s header**, or press the wand at its end, for **Explain this file**: a new conversation opens with a prompt naming the file, unsent, for you to edit and send.
+- **For other plugins:** the open file’s header is a new menu place, `files.editor`, with the facts `path` and `link`; a plugin may ship its own prepared conversations there.
+
+## 0.10.0
+
+Two prepared conversations on a selection of code, and no new permission.
+
+- **Select lines in the editor**, then right-click (or press the wand under the selection) for **Explain these lines** or **Write tests for this**: a new conversation opens with a prompt naming the file and the lines and holding the selected text, unsent, for you to edit and send.
+- **For other plugins:** the editor selection is a new menu place, `files.editor-selection`, with the facts `path`, `from`, `to`, `lines`, `link` and `selection`; a plugin may ship its own prepared conversations there.
+
+## 0.9.0
+
+Two settings for the editor, and no new permission.
+
+- **When a file changes on disk** (`onDiskChange`): *Merge what doesn’t overlap, with Undo; ask on a clash* stays the default. *Always ask* never merges: every change on disk to a file with unsaved edits shows the strip with **Compare**, **Keep mine** and **Take theirs**, and so does a save that finds the file changed. A file without unsaved edits still reloads silently.
+- **Auto save** (`autoSave`): *Off* (the default), *After a delay* (`autoSaveDelayMs`, 1000 ms after you stop typing) or *When the editor loses focus*. An auto save is the same as Ctrl S: the save chain runs, and a file changed on disk is not overwritten. It shows no “Saved” toast, and never runs while a clash with the disk waits for you.
+
+## 0.8.3
+
+The agent’s `write` now asks you first.
+
+- **Confirmation:** every call of the `write` tool, creating a file as well as replacing one, raises a confirmation card ("Files: write") showing the arguments. `edit`, `read` and `search` are not asked. No new permission.
+
+## 0.8.2
+
+Small fix, no new permission.
+
+- **Tools:** the agent’s `search` tool no longer says the matches per file default to 50: it says the default is the *Max matches of a one-file search* setting.
+- **Extension points:** the Files tab’s own menus, the row menu (`files.tree-row`) and the editor tab menu (`files.editor-tab`), are now declared in `offer`, with the context fields they pass.
+
+## 0.8.1
+
+Fixes, and no new permission.
+
+- **Rename:** renaming a file to the same name in another letter case no longer replaces another file of that spelling on a disk that tells them apart.
+- **Safe writes:** a save, an agent’s edit or write, goes through a temporary file renamed over the file, so a write cut off part-way leaves the old file or the new one, never half of it.
+- **Search:** a search in a folder honours that folder’s own `.gitignore`; excluded files are matched from the workspace folder, whatever folder is searched; a pattern such as `*.rs` finds files at any depth, with `rg` or without. What a search skipped is told in one shape.
+- **Search in one file:** a match shown as context is no longer counted among those not shown.
+- **Time:** `rg` is stopped in time for the Files tab’s searches to answer; a search that takes too long says so, rather than searching again more slowly.
+- **Edits:** an edit by lines can add the file’s last line break, and an edit by text keeps a CRLF file CRLF.
+- **Large files:** reading a few lines of a large file no longer reads all of it each time.
+- **The tab:** switching between Explorer and Search keeps the keyboard on the tabs.
+
+## 0.8.0
+
+Other plugins can now add to the editor, through Papote: marks in the gutter before the line numbers, underlined problems with a note at the line’s end, a line of actions above a line, a card on hover and go to definition (F12 or Ctrl click; several places open a short list). Each is asked about the saved file when it opens and after each save, and a plugin that asks for it also gets the text as you type, a short pause after you stop (Delay before the buffer goes to plugins, 300 ms; nothing is sent past Largest buffer sent to plugins, 1024 KB). A save now runs the save chain: plugins that change the text on save run one after the other, the result is written and shown in the editor; one that fails stops the save, nothing is written and the tab says why (Format on save turns it off). A plugin that cannot answer is noted once, quietly. No new permission.
+
+## 0.7.0
+
+Changes on disk come into the file you are editing. Files looks at the open file every two seconds (and at once when the agent writes it): with no unsaved edits the editor simply shows the new text; with unsaved edits, the changes that don’t touch your lines are merged into them, and a strip says so with Undo the merge and Compare, beside a toast. A change on a line you edited is not merged: a strip offers Compare, Keep mine (your next save writes over the disk) and Take theirs (undoable in the editor). The same happens when you save over a file that changed: what can merge is merged and saved, a clash asks. Compare shows the disk against your version side by side (one column when narrow), with Use On disk and Use Yours for each change; it closes when none is left. The agent no longer writes over unsaved edits: its edit or write of a file you have unsaved edits in is shown in the editor as a proposal to accept or reject, and the agent is told it is pending; one that no longer fits your lines says it is out of date, with Compare. Reload from disk is gone: Take theirs does it, and can be undone. Files keeps the text of recent versions in its own data folder to say what changed. No new permission.
+
+## 0.6.0
+
+A file over the editor’s limit (Largest file the editor opens) now opens in the editor, read-only, a part at a time, with a scroll bar for the whole file; before, the tab said it was too large. Ctrl F in such a file searches all of it on disk: matches come in as Files scans, the count says "so far" until the scan ends, and next and previous go to the part that holds the match. Its regular expressions are read as in the editor’s own find, except look-ahead, look-behind and back-references, which a search on disk cannot do. Moving through a large file is faster: Files keeps each file’s version and where its lines start until the file changes, instead of reading all of it for every part. No new permission.
+
+## 0.5.3
+
+A tab comes back exactly where you left it, to the pixel: the line at the top stays at the top, and your selection comes back even when it was off screen, without moving the view or taking the focus. A rendered Markdown file now comes back to its place too, kept apart from its place in Text; when the file changed meanwhile, it comes back to the heading you were under. A link, a search result or Go to file at a line still goes to that line. No new permission.
+
+## 0.5.2
+
+A tab without unsaved edits comes back where you left it: the lines you were looking at and your selection, instead of the top of the file. It still shows the file as on disk, so a change made meanwhile is there; when the file got shorter, it stops at its end. A link, a search result or Go to file at a line still goes to that line. The selection comes back only when it was on screen, and coming back puts the focus in the text. A rendered Markdown file still starts at the top. No new permission.
+
+## 0.5.1
+
+In the Explorer, the arrow keys, Home, End, Page Up, Page Down and typing a name only move the selection; they no longer open the file they stop on. A file opens on a click, on Enter or on a double-click (one tab). A click on a folder still opens or closes it. No new permission.
+
+## 0.5.0
+
+Editor tabs. Each file you open (from the Explorer, Go to file, a search result, a file: link or a link in a Markdown file) opens in a tab of its own above the file, after the current one; opening a file that has a tab goes to that tab. A tab shows the file's icon and name (with its folder when two open files share a name), a dot while it has unsaved edits and a lock when it is read-only. Closing a tab with unsaved edits asks Save, Don't save or Cancel. Ctrl W closes the current tab, Ctrl Tab and Ctrl Shift Tab go to the next and previous, a middle click closes one, and tabs can be dragged. Right-click a tab for Close, Close the others, Close to the right, Save and Reveal in the Explorer. Unsaved edits keep their place in the file across a switch of tab. Open tabs last until the plugin reloads. No new permission.
+
+## 0.4.3
+
+Save moves to the right end of the file’s row, just before the Text | Rendered switch; the file’s name stays alone on the left. No new permission.
+
+## 0.4.2
+
+The Explorer and Search tabs run flush to the top and sides of the left side, with no margin around them, and the New file and New folder buttons and the search field sit just under them. No new permission.
+
+## 0.4.1
+
+The Files tab now runs edge to edge: the file’s name and Save, the Explorer and Search tabs, the New file and New folder buttons, the search field and its options, and the tab’s messages keep a small margin from the edges and the divider, while the tree, the editor and a rendered Markdown file use the whole width. The Text | Rendered switch sits at the right end of the file’s row. No new permission.
+
+## 0.4.0
+
+A Markdown file (.md, .markdown) opens Rendered, with a Text | Rendered switch beside Save; going back to a file keeps the way you last showed it. Rendered shows the file as last saved: with unsaved edits it says so, and the edits stay in Text. Links in a rendered file open the file they name in Files, show a folder in the Explorer, or say in a message that the file cannot be opened; web links open in your browser. A file: link, a line or a search in a Markdown file opens it as Text. No new permission.
+
+## 0.3.4
+
+A click on a folder in the Explorer opens it, and a second click closes it, as the arrow beside it does; the arrow keys, a right-click and a Ctrl or Shift click only select it. In Go to file (Ctrl P), Enter pressed right after typing opens the file matching what you typed (the one it names when it is a path, `main.rs:12` at its line), waiting for the results; it no longer opens the first file of the earlier list, and with no match the dialog stays open. No new permission.
+
+## 0.3.3
+
+Opening another file after one Files could not show (a binary file, or one over the size limit, found by the editor) no longer stops the tab with Reload; the document that could not be shown is closed. No new permission.
+
+## 0.3.2
+
+Going back to the Explorer after Search shows the tree again, with the folders you had opened and the file you had selected; Search keeps its query, options and results across the switch. The console no longer shows "Papote refused a change: bad-node" when the tab starts, and the New file and New folder buttons follow Papote's language. No new permission.
+
+## 0.3.1
+
+Ctrl P, Ctrl Shift F, New file and New folder work from any tab: they open the Files tab, keeping the file it had open. In Ctrl K, Files’ rows follow the language Papote gives (English only for now, other languages fall back to it). Images and JSON files have their own icons, and Save its icon. No new permission: Files keeps its grant.

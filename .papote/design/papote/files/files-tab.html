@@ -1,0 +1,511 @@
+<div class="app">
+  <!-- 1 · The Files tab, on main in Dev: the tree and its rows' right-click menus, the editor's tabs and theirs, unsaved marker, breadcrumbs -->
+  <div class="specbar"><b>Files plugin</b>
+    <button type="button" class="chip" data-go="overview">Overview</button>
+    <button type="button" class="chip on" aria-current="page">1 · Files tab</button>
+    <button type="button" class="chip" data-go="search">2 · Quick open, search</button>
+    <button type="button" class="chip" data-go="editor-extensions">3 · Editor extensions</button>
+    <button type="button" class="chip" data-go="open-with">4 · Open with…</button>
+    <button type="button" class="chip" data-go="agent-files">5 · The agent on files</button>
+    <button type="button" class="chip" data-go="settings">6 · Settings</button>
+    <button type="button" class="chip" data-go="edge-states">7 · Edge states</button>
+    <button type="button" class="chip" data-go="keyboard-shortcuts">8 · Keyboard shortcuts</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes for the spec ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>1 · The Files tab</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <p>Try: right-click a row (<span class="mono">restart.rs</span> for <b>Rename</b> and <b>Delete…</b>), or an editor tab, <b>＋</b> in the toolbar under <b>Explorer | Search</b>, the folder <b>conversations</b> (one click opens it), the filter's <b>rest</b>, the breadcrumb <b>runner</b>, <b>Save</b>, <b>Find</b> (Ctrl F) and its <b>›</b> for replace; then <b>README.md</b> in the tree or the tabs, its <b>Text | Rendered</b> switch, and <b>Rendered</b> again from Text while the edit is unsaved.</p>
+    <ul class="small">
+      <li><b>Edge to edge</b> (decided 2026-11-18): Files' tab holds a splitter, a tree, the editor and rendered Markdown, so nothing insets it from the rail, the header, the status bar or the dock. The <b>Explorer | Search</b> strip is Files' own, in the view, flush to the top and both sides of the left side; the <b>＋ New file</b> and <b>New folder</b> toolbar sits under it with a small inset; the rows, the editor and the document run to the edges; the file pane's head row has a small inset. A content-only tab (Dice) keeps the page's padding and its 60rem cap. The shell's rail holds only panes other plugins lend (Git's Changes).</li>
+      <li><b>Folders open on one click</b>; ↑ ↓ move through the tree and select without opening a folder.</li>
+      <li><b>A Markdown file</b> (<span class="mono">.md</span>, <span class="mono">.markdown</span>) opens <b>Rendered</b>. The head row: the path as plain text (the document's own <span class="mono">#</span> is the heading), <b>Save</b> beside it in Text only, the <b>Text | Rendered</b> switch at the row's end. Rendered pads its text inside the scroller, lines at most 48rem on the start side, the scrollbar at the pane's edge; images are a placeholder with their alt text, never loaded. With unsaved edits Rendered shows the last saved text and a one-line warning (<span class="wl">Remote rendering: ui-markdown</span>).</li>
+      <li>Spec: <span class="wl">Files plugin: The tab</span>. Header tab and left panes as in the Dev mockups (<span class="wl">App shell and workspace</span>).</li>
+      <li>The Changes pane is lent by Git into Files' tab (<span class="mono">shell.pane</span>, <span class="mono">bar: tab:files</span>).</li>
+      <li>The M / A letters on rows: Git decorating Files' rows. No slot yet: <span class="mono">files.tree.decoration</span> <span class="prop-tag">proposed</span> (<span class="wl">Slot gaps #3</span>, still open).</li>
+      <li>The right-click menus are the core's <span class="mono">shell.menu</span>; Files names its tree-row item menu (files and folders) and its editor-tab menu, and other plugins' items (Git, Runner, Rust, the Assistant) appear in them (decision 9). Grouping by lender is <span class="prop-tag">proposed</span>.</li>
+      <li><b>Delete</b> moves the file to the system trash, with <b>Undo</b> in the toast (decision 8). An agent's delete does the same.</li>
+      <li><span class="mono">target/</span> is excluded: dimmed, still opens when you click it or name it (decision 12).</li>
+      <li><b>Find bar</b> (decision 17, <span class="wl">Files plugin: Find in one file</span>): Ctrl F over the editor's top right, pre-filled with the word at the cursor; match case, whole word, regex; “n of m”; Enter / ⇧ Enter; matches highlighted, the current one stronger, and marked on the scrollbar. Ctrl H or <b>›</b> adds replace; Replace all is one Undo. It searches the buffer, unsaved line 15 included. With whole word on, <span class="mono">restart_grace_secs</span> (line 30) is not a match. ⌸ Find in selection is <span class="prop-tag">proposed</span>. Ctrl ⇧ F stays the Search pane.</li>
+      <li><b>The conversation panel</b> is closed here; the rail's <b>conversation</b> button opens it. In it the agent answers from the <i>saved</i> file and says so: “Your line 15 isn't saved yet; I only read the saved file.” Its tools read the disk, never your buffer (page <button type="button" class="tool-link" data-go="agent-files">5</button>); the find bar, yours, searches the buffer.</li>
+      <li>The address of this screen: <span class="mono">/w/dev/files/server/src/runner/restart.rs?line=15</span> (<span class="wl">URL format</span>).</li>
+    </ul>
+    <p class="xs muted"><b>Still proposed:</b> the preview tab (italic), “Copy link” giving a <span class="mono">file:</span> link, grouping the menu by lender, sizes shown on files over <span class="lim">1 MB</span>, the rename offering to fix <span class="mono">mod</span>, “Don't ask again”, the find bar's <i>Find in selection</i> (⌸) and F3 / ⇧ F3.</p>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" aria-current="page" title="Files plugin"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab" title="Git plugin (drawn in the Dev mockup)"><i class="ico ico-branch" aria-hidden="true"></i>Git <span class="hb">2</span></button>
+      <button type="button" class="htab" title="Runner plugin (drawn in the Dev mockup)"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" data-go="settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <!-- The shell's rail: only panes other plugins lend to the tab. Explorer and Search are Files' own, an in-view tab strip -->
+    <nav class="lbar" aria-label="Panes lent to the Files tab">
+      <button type="button" class="lb lent" aria-label="Changes: 2 files, lent by Git" title="Changes · lent by Git"><i class="ico ico-branch" aria-hidden="true"></i><span class="rbadge">2</span></button>
+    </nav>
+
+    <!-- Files' left side, edge to edge: the Explorer | Search strip flush to the top and both sides, the toolbar under it -->
+    <section class="lpane" aria-label="Explorer">
+      <div class="vtabs" role="tablist" aria-label="Files' left side">
+        <button type="button" class="vtab" role="tab" aria-selected="true">Explorer</button>
+        <button type="button" class="vtab" role="tab" aria-selected="false" data-go="search" title="Search in files · Ctrl ⇧ F">Search</button>
+      </div>
+      <div class="ltools">
+        <button type="button" class="icon-btn" title="New file" aria-label="New file" data-show="#new-row, #new-hint" data-hide="#ctx">＋</button>
+        <button type="button" class="icon-btn" title="New folder" aria-label="New folder" data-show="#newdir-row" data-hide="#ctx"><i class="ico ico-folder" aria-hidden="true"></i></button>
+      </div>
+      <div class="lpane-body">
+        <div class="filter"><i class="ico ico-search" aria-hidden="true" style="color:var(--muted)"></i><input aria-label="Filter the files" placeholder="Filter files…"><button type="button" class="chip" data-toggle="#tree-all, #tree-filt" title="Try a filter">rest</button></div>
+
+        <!-- Every row has a right-click menu (data-context): restart.rs its own (#ctx), other files #ctx-file, folders #ctx-dir; all drawn at the end of the page -->
+        <div id="tree-all" style="display:contents">
+          <button type="button" class="tree-item" data-context="#ctx-dir"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">server</span></button>
+          <button type="button" class="tree-item ind1" data-context="#ctx-dir"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">src</span></button>
+          <!-- A folder opens and closes on one click (the arrow keys move through the tree without opening it) -->
+          <button type="button" class="tree-item ind2" id="dir-conv" data-context="#ctx-dir" data-show="#dir-conv-open, #conv-kids" data-hide="#dir-conv" title="One click opens it"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">conversations</span></button>
+          <button type="button" class="tree-item ind2" id="dir-conv-open" data-context="#ctx-dir" data-show="#dir-conv" data-hide="#dir-conv-open, #conv-kids" title="One click closes it" hidden><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">conversations</span></button>
+          <div id="conv-kids" style="display:contents" hidden>
+            <button type="button" class="tree-item ind3" data-context="#ctx-file"><span class="tw"></span><span class="fi rs">rs</span><span class="nm">mod.rs</span></button>
+            <button type="button" class="tree-item ind3" data-context="#ctx-file"><span class="tw"></span><span class="fi rs">rs</span><span class="nm">store.rs</span></button>
+          </div>
+          <button type="button" class="tree-item ind2" data-context="#ctx-dir"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">runner</span></button>
+          <div class="tree-edit ind3" id="newdir-row" hidden><i class="ico ico-folder" aria-hidden="true"></i><input aria-label="New folder name" value="supervisor"><button type="button" class="btn sm" data-hide="#newdir-row">Create</button></div>
+          <div class="tree-edit ind3" id="new-row" hidden><span class="fi rs">rs</span><input aria-label="New file name" value="retry.rs"><button type="button" class="btn sm primary" data-hide="#new-row, #new-hint" data-show="#new-made">Create</button></div>
+          <div class="tree-hint" id="new-hint" hidden>Enter creates · Esc cancels · a/b.rs makes the folder too</div>
+          <button type="button" class="tree-item ind3" data-context="#ctx-file"><span class="tw"></span><span class="fi rs">rs</span><span class="nm">config.rs</span><span class="gs m">M</span></button>
+          <button type="button" class="tree-item ind3" data-context="#ctx-file"><span class="tw"></span><span class="fi rs">rs</span><span class="nm">mod.rs</span></button>
+          <button type="button" class="tree-item ind3 cur" id="row-restart" data-context="#ctx" aria-haspopup="menu" data-show="#v-rs, .sb-rs" data-hide="#v-md-r, #v-md-t, #v-md-rw, .sb-md"><span class="tw"></span><span class="fi rs">rs</span><span class="nm">restart.rs</span><span class="gs m">M●</span></button>
+          <div class="tree-edit ind3" id="ren-row" hidden><span class="fi rs">rs</span><input aria-label="Rename restart.rs" value="restart_run.rs"><button type="button" class="btn sm primary" data-hide="#ren-row" data-show="#row-restart, #ren-note">Rename</button></div>
+          <p class="tree-hint" id="ren-note" hidden>Renamed in the mockup only; the real rename also updates the open tab, and offers to fix <span class="mono">mod restart;</span> through the Rust plugin <span class="prop-tag">proposed</span></p>
+          <button type="button" class="tree-item ind3" id="new-made" data-context="#ctx-file" hidden><span class="tw"></span><span class="fi rs">rs</span><span class="nm">retry.rs</span><span class="gs u">U</span></button>
+          <button type="button" class="tree-item ind2" data-context="#ctx-file"><span class="tw"></span><span class="fi rs">rs</span><span class="nm">main.rs</span></button>
+          <button type="button" class="tree-item ind1" data-context="#ctx-dir"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">tests</span></button>
+          <button type="button" class="tree-item ind1 dim" data-context="#ctx-dir" title="Excluded (Settings): skipped by search and the agent's search, shown dimmed; opens when you click it or name it"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">target</span><span class="gs" style="color:var(--muted);font-weight:400">excluded</span></button>
+          <button type="button" class="tree-item" data-context="#ctx-dir"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">shell</span></button>
+          <button type="button" class="tree-item" data-context="#ctx-dir"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">.papote</span></button>
+          <button type="button" class="tree-item" data-context="#ctx-file"><span class="tw"></span><span class="fi toml">tml</span><span class="nm">Cargo.toml</span></button>
+          <button type="button" class="tree-item" data-context="#ctx-file" data-show="#v-md-r, .sb-md" data-hide="#v-rs, #v-md-t, #v-md-rw, .sb-rs, #find" title="A .md file opens Rendered"><span class="tw"></span><span class="fi md">md</span><span class="nm">README.md</span></button>
+        </div>
+
+        <div id="tree-filt" style="display:contents" hidden>
+          <p class="xs muted" style="padding:0 0.4rem 0.2rem">3 files match <b>rest</b> · folders kept open to show where</p>
+          <button type="button" class="tree-item" data-context="#ctx-dir"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">server/src/runner</span></button>
+          <button type="button" class="tree-item ind1 cur" data-context="#ctx"><span class="tw"></span><span class="fi rs">rs</span><span class="nm"><b>rest</b>art.rs</span><span class="gs m">M●</span></button>
+          <button type="button" class="tree-item" data-context="#ctx-dir"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">server/tests</span></button>
+          <button type="button" class="tree-item ind1" data-context="#ctx-file"><span class="tw"></span><span class="fi rs">rs</span><span class="nm"><b>rest</b>art.rs</span></button>
+          <button type="button" class="tree-item" data-context="#ctx-dir"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">shell/src/runs</span></button>
+          <button type="button" class="tree-item ind1" data-context="#ctx-file"><span class="tw"></span><span class="fi ts">tsx</span><span class="nm"><b>Rest</b>artButton.tsx</span></button>
+          <p class="xs muted" style="padding:0.4rem">Names only. <button type="button" class="tool-link" data-go="search">Search inside files</button></p>
+        </div>
+      </div>
+      <div class="lpane-foot">
+        ● unsaved · M changed · U new, not in Git
+      </div>
+    </section>
+
+    <!-- Editor -->
+    <div class="content">
+      <!-- restart.rs, the code editor (the page's first state) -->
+      <div id="v-rs" style="display:contents">
+      <!-- Each tab's title has a right-click menu (data-context): restart.rs its own (#ctx-tab), the others #ctx-tab-other -->
+      <div class="edtabs" role="tablist" aria-label="Open files">
+        <button type="button" class="edtab" aria-current="true" title="restart.rs · not saved" data-context="#ctx-tab" aria-haspopup="menu"><span class="fi rs">rs</span>restart.rs<span class="mod" id="mod-dot" title="Not saved"></span></button>
+        <button type="button" class="edtab" data-context="#ctx-tab-other"><span class="fi rs">rs</span>config.rs<span class="x">✕</span></button>
+        <button type="button" class="edtab preview" title="Preview tab: replaced by the next file you open, until you edit it (proposed)" data-context="#ctx-tab-other"><span class="fi ts">tsx</span><span class="nm">RunPanel.tsx</span><span class="x">✕</span></button>
+        <button type="button" class="edtab" data-context="#ctx-tab-other"><span class="fi toml">tml</span>Cargo.toml<span class="x">✕</span></button>
+        <button type="button" class="edtab" data-context="#ctx-tab-other" data-show="#v-md-r, .sb-md" data-hide="#v-rs, #v-md-t, #v-md-rw, .sb-rs, #find"><span class="fi md">md</span>README.md<span class="x">✕</span></button>
+      </div>
+      <div class="edcrumb" style="position:relative">
+        <button type="button" class="cb">server</button>›<button type="button" class="cb">src</button>›<button type="button" class="cb" data-toggle="#crumb-pop" aria-controls="crumb-pop">runner ▾</button>›<button type="button" class="cb last">restart.rs</button>›<button type="button" class="cb"><span class="mono" style="font-size:inherit">fn restart</span></button>
+        <div class="menu" id="crumb-pop" role="menu" aria-label="Files in runner" hidden style="inset-block-start:1.9rem;inset-inline-start:5rem;inline-size:13rem">
+          <div class="mg">server/src/runner</div>
+          <button type="button" class="mi" role="menuitem" data-hide="#crumb-pop"><span class="fi rs">rs</span> config.rs</button>
+          <button type="button" class="mi" role="menuitem" data-hide="#crumb-pop"><span class="fi rs">rs</span> mod.rs</button>
+          <button type="button" class="mi" role="menuitem" data-hide="#crumb-pop"><span class="fi rs">rs</span> <b>restart.rs</b></button>
+        </div>
+        <span class="xs" id="unsaved-note" style="color:#8a5d0c">1 line not saved</span>
+        <span class="xs" id="saved-note" style="color:var(--ok-text)" hidden>✓ Saved 11:14 · rustfmt ran on save · <button type="button" class="tool-link" data-go="editor-extensions">the save chain</button></span>
+        <span class="spacer"></span>
+        <!-- The right-hand group: Save (Ctrl S) at the row's end; a code file has no switch -->
+        <button type="button" class="btn sm ghost" data-show="#find" aria-controls="find" title="Find in restart.rs">Find <span class="kbd">Ctrl F</span></button>
+        <button type="button" class="btn sm" id="save-btn" data-hide="#mod-dot, #save-btn, #unsaved-note, #sb-unsaved" data-show="#saved-note">Save <span class="kbd">Ctrl S</span></button>
+      </div>
+      <div class="edwrap">
+      <!-- The find bar (Ctrl F, decision 17): over the editor's top right; searches the buffer, unsaved line 15 included -->
+      <div class="findbar" id="find" role="search" aria-label="Find in restart.rs" hidden>
+        <div class="fb-row">
+          <button type="button" class="icon-btn fb-chev" data-toggle="#find-rep" aria-controls="find-rep" aria-label="Show replace (Ctrl H)" title="Replace (Ctrl H)">›</button>
+          <div class="in cur-field"><input aria-label="Find" value="restart_grace">
+            <button type="button" class="tg" title="Match case" aria-pressed="false">Aa</button>
+            <button type="button" class="tg on" title="Whole word" aria-pressed="true">ab</button>
+            <button type="button" class="tg" title="Regular expression" aria-pressed="false">.*</button>
+          </div>
+          <span class="fb-count" aria-live="polite">2 of 3</span>
+          <button type="button" class="icon-btn" aria-label="Previous match (Shift Enter)" title="Previous match · ⇧ Enter">↑</button>
+          <button type="button" class="icon-btn" aria-label="Next match (Enter)" title="Next match · Enter">↓</button>
+          <button type="button" class="icon-btn" aria-label="Find in selection (proposed)" title="Find in selection (proposed)">⌸</button>
+          <button type="button" class="icon-btn" data-hide="#find, #find-rep" aria-label="Close (Esc)" title="Close · Esc">✕</button>
+        </div>
+        <div id="find-rep" style="display:contents" hidden>
+          <div class="fb-row" style="padding-inline-start:1.35rem">
+            <div class="in"><input aria-label="Replace with" value="grace_period"></div>
+            <button type="button" class="btn sm" title="Replace this match, go to the next">Replace</button>
+            <button type="button" class="btn sm" data-show="#find-done" title="Replace all 3: one Undo step">Replace all</button>
+          </div>
+          <p class="fb-note" id="find-done" hidden>3 replaced in the buffer · one <b>Ctrl Z</b> undoes them · not saved yet</p>
+        </div>
+      </div>
+      <!-- The scrollbar track, shown while the bar is open: one mark per match (lines 6, 15, 31 of 33), the current one darker -->
+      <div class="fscroll" aria-hidden="true"><span class="thumb" style="inset-block-start:0;block-size:66%"></span><span class="mk" style="inset-block-start:17%"></span><span class="mk cur" style="inset-block-start:44%"></span><span class="mk" style="inset-block-start:93%"></span></div>
+      <div class="ed" aria-label="restart.rs">
+        <div class="l"><em></em><i>1</i><b></b><span><span class="k">use</span> std::time::<span class="ty">Duration</span>;</span></div>
+        <div class="l"><em></em><i>2</i><b></b><span><span class="k">use</span> tokio::sync::<span class="ty">Mutex</span>;</span></div>
+        <div class="l"><em></em><i>3</i><b></b><span></span></div>
+        <div class="l"><em></em><i>4</i><b></b><span><span class="k">use crate</span>::runner::{config::<span class="ty">RunnerConfig</span>, <span class="ty">Run</span>, <span class="ty">RunError</span>, <span class="ty">RunId</span>, <span class="ty">RunState</span>, <span class="ty">Runs</span>};</span></div>
+        <div class="l"><em></em><i>5</i><b></b><span></span></div>
+        <div class="l"><em></em><i>6</i><b></b><span><span class="c">/// Restarts a run once its old process has exited, or after <span class="fm">restart_grace</span>.</span></span></div>
+        <div class="l"><em></em><i>7</i><b></b><span><span class="k">pub async fn</span> <span class="fn">restart</span>(runs: &amp;<span class="ty">Mutex</span>&lt;<span class="ty">Runs</span>&gt;, id: <span class="ty">RunId</span>, config: &amp;<span class="ty">RunnerConfig</span>) -&gt; <span class="ty">Result</span>&lt;<span class="ty">Run</span>, <span class="ty">RunError</span>&gt; {</span></div>
+        <div class="l"><em></em><i>8</i><b></b><span>    <span class="k">let mut</span> runs = runs.<span class="fn">lock</span>().<span class="k">await</span>;</span></div>
+        <div class="l"><em></em><i>9</i><b></b><span>    <span class="k">let</span> run = runs.<span class="fn">get_mut</span>(&amp;id).<span class="fn">ok_or</span>(<span class="ty">RunError</span>::Unknown(id))?;</span></div>
+        <div class="l"><em></em><i>10</i><b></b><span>    <span class="k">if</span> run.state == <span class="ty">RunState</span>::Stopping {</span></div>
+        <div class="l"><em></em><i>11</i><b></b><span>        <span class="k">return</span> <span class="ty">Err</span>(<span class="ty">RunError</span>::Busy(id));</span></div>
+        <div class="l"><em></em><i>12</i><b></b><span>    }</span></div>
+        <div class="l"><em></em><i>13</i><b></b><span>    run.state = <span class="ty">RunState</span>::Stopping;</span></div>
+        <div class="l add"><em></em><i>14</i><b></b><span>    run.child.<span class="fn">start_kill</span>()?;</span></div>
+        <div class="l mine cursor"><em></em><i>15</i><b></b><span>    <span class="k">let</span> grace = config.<span class="fn fm cur">restart_grace</span>();</span></div>
+        <div class="l"><em></em><i>16</i><b></b><span>    <span class="k">let</span> status = tokio::time::<span class="fn">timeout</span>(grace, run.child.<span class="fn">wait</span>())</span></div>
+        <div class="l"><em></em><i>17</i><b></b><span>        .<span class="k">await</span>.<span class="fn">map_err</span>(|_| <span class="ty">RunError</span>::Timeout(id))??;</span></div>
+        <div class="l"><em></em><i>18</i><b></b><span>    tracing::<span class="fn">info!</span>(%id, ?status, <span class="s">"old process exited"</span>);</span></div>
+        <div class="l"><em></em><i>19</i><b></b><span>    <span class="k">let</span> next = run.<span class="fn">spawn_again</span>()?;</span></div>
+        <div class="l"><em></em><i>20</i><b></b><span>    run.state = <span class="ty">RunState</span>::Running;</span></div>
+        <div class="l"><em></em><i>21</i><b></b><span>    <span class="ty">Ok</span>(next)</span></div>
+        <div class="l"><em></em><i>22</i><b></b><span>}</span></div>
+        <div class="l"><em></em><i>23</i><b></b><span></span></div>
+        <div class="l"><em></em><i>24</i><b></b><span>#[cfg(test)]</span></div>
+        <div class="l"><em></em><i>25</i><b></b><span><span class="k">mod</span> tests {</span></div>
+        <div class="l"><em></em><i>26</i><b></b><span>    <span class="k">use super</span>::*;</span></div>
+        <div class="l"><em></em><i>27</i><b></b><span></span></div>
+        <div class="l"><em></em><i>28</i><b></b><span>    #[test]</span></div>
+        <div class="l"><em></em><i>29</i><b></b><span>    <span class="k">fn</span> <span class="fn">grace_comes_from_config</span>() {</span></div>
+        <div class="l"><em></em><i>30</i><b></b><span>        <span class="k">let</span> cfg = <span class="ty">RunnerConfig</span> { restart_grace_secs: <span class="ty">Some</span>(<span class="n">2</span>), ..<span class="ty">Default</span>::<span class="fn">default</span>() };</span></div>
+        <div class="l"><em></em><i>31</i><b></b><span>        <span class="fn">assert_eq!</span>(cfg.<span class="fn fm">restart_grace</span>(), <span class="ty">Duration</span>::<span class="fn">from_secs</span>(<span class="n">2</span>));</span></div>
+        <div class="l"><em></em><i>32</i><b></b><span>    }</span></div>
+        <div class="l"><em></em><i>33</i><b></b><span>}</span></div>
+      </div>
+      </div>
+      </div>
+
+      <!-- ===== README.md, Rendered: how a .md opens. Head: the path as plain text, the switch at the row's end; no Save in Rendered ===== -->
+      <div id="v-md-r" style="display:contents" hidden>
+        <div class="edtabs" role="tablist" aria-label="Open files">
+          <button type="button" class="edtab" data-context="#ctx-tab" data-show="#v-rs, .sb-rs" data-hide="#v-md-r, #v-md-t, #v-md-rw, .sb-md"><span class="fi rs">rs</span>restart.rs<span class="mod" title="Not saved"></span></button>
+          <button type="button" class="edtab" data-context="#ctx-tab-other"><span class="fi rs">rs</span>config.rs<span class="x">✕</span></button>
+          <button type="button" class="edtab" aria-current="true" data-context="#ctx-tab-other"><span class="fi md">md</span>README.md<span class="x">✕</span></button>
+        </div>
+        <div class="edcrumb">
+          <span class="fpath">README.md</span>
+          <span class="spacer"></span>
+          <div class="seg" role="group" aria-label="Show README.md as">
+            <button type="button" aria-pressed="false" data-show="#v-md-t" data-hide="#v-md-r">Text</button>
+            <button type="button" aria-pressed="true">Rendered</button>
+          </div>
+        </div>
+        <div class="mdview" aria-label="README.md, rendered">
+          <article class="mdtext">
+            <h1>Papote</h1>
+            <p>Papote is a desktop workspace where you and AI agents work on the same files, with plugins for everything past the conversation.</p>
+            <span class="img-ph" title="Images are not loaded: a placeholder with the alt text"><i class="ico ico-image" aria-hidden="true"></i>The Files tab, a tree and an editor</span>
+            <h2>Build</h2>
+            <pre data-lang="sh"><code>pnpm install
+cargo build -p papote-server
+pnpm --filter shell dev</code></pre>
+            <p>Run <code>pnpm test</code> before you push; <code>cargo test --workspace</code> for the crates.</p>
+            <h2>Status</h2>
+            <ul class="tasks">
+              <li><input type="checkbox" checked disabled aria-label="Done"> Slice 1: conversations and agents</li>
+              <li><input type="checkbox" checked disabled aria-label="Done"> Slice 2: plugins in a sandbox</li>
+              <li id="r-s3-old"><input type="checkbox" disabled aria-label="Not done"> Slice 3: the Files plugin</li>
+              <li id="r-s3-new" hidden><input type="checkbox" checked disabled aria-label="Done"> Slice 3: the Files plugin (0.3.1)</li>
+            </ul>
+            <h2 id="layout">Layout</h2>
+            <table>
+              <thead><tr><th>Folder</th><th>Holds</th></tr></thead>
+              <tbody>
+                <tr><td><code>crates/</code></td><td>Rust: the server, the core, the Tauri app</td></tr>
+                <tr><td><code>shell/</code></td><td>The SolidJS shell</td></tr>
+                <tr><td><code>plugins/</code></td><td>Files, Git, Runner</td></tr>
+              </tbody>
+            </table>
+            <blockquote><p>The design lives in <code>.papote/wiki/</code>: read it before you change anything. Start with <a href="#layout">the layout</a>.</p></blockquote>
+          </article>
+        </div>
+      </div>
+
+      <!-- ===== README.md, Text: the code editor; line 21 drawn as typed, not saved. The path and its note on the left; Save then the switch on the right ===== -->
+      <div id="v-md-t" style="display:contents" hidden>
+        <div class="edtabs" role="tablist" aria-label="Open files">
+          <button type="button" class="edtab" data-context="#ctx-tab" data-show="#v-rs, .sb-rs" data-hide="#v-md-r, #v-md-t, #v-md-rw, .sb-md"><span class="fi rs">rs</span>restart.rs<span class="mod" title="Not saved"></span></button>
+          <button type="button" class="edtab" data-context="#ctx-tab-other"><span class="fi rs">rs</span>config.rs<span class="x">✕</span></button>
+          <button type="button" class="edtab" aria-current="true" data-context="#ctx-tab-other" title="README.md · not saved"><span class="fi md">md</span>README.md<span class="mod md-mod" title="Not saved"></span></button>
+        </div>
+        <div class="edcrumb">
+          <span class="fpath">README.md</span>
+          <span class="xs" id="md-unsaved" style="color:#8a5d0c">1 line not saved</span>
+          <span class="xs" id="md-saved" style="color:var(--ok-text)" hidden>✓ Saved</span>
+          <span class="spacer"></span>
+          <!-- The right-hand group: Save, then the switch at the row's end -->
+          <button type="button" class="btn sm" id="md-save" data-hide="#md-save, #md-unsaved, .md-mod, #md-seg-dirty, #r-s3-old" data-show="#md-saved, #md-seg-clean, #r-s3-new">Save <span class="kbd">Ctrl S</span></button>
+          <div class="seg" role="group" aria-label="Show README.md as">
+            <button type="button" aria-pressed="true">Text</button>
+            <button type="button" aria-pressed="false" id="md-seg-dirty" data-show="#v-md-rw" data-hide="#v-md-t">Rendered</button>
+            <button type="button" aria-pressed="false" id="md-seg-clean" data-show="#v-md-r" data-hide="#v-md-t" hidden>Rendered</button>
+          </div>
+        </div>
+        <div class="ed" aria-label="README.md">
+          <div class="l"><em></em><i>1</i><b></b><span><span class="k"># Papote</span></span></div>
+          <div class="l"><em></em><i>2</i><b></b><span></span></div>
+          <div class="l"><em></em><i>3</i><b></b><span>Papote is a desktop workspace where you and AI agents work on the same files, with plugins for everything past the conversation.</span></div>
+          <div class="l"><em></em><i>4</i><b></b><span></span></div>
+          <div class="l"><em></em><i>5</i><b></b><span>![The Files tab, a tree and an editor](<span class="s">docs/files-tab.png</span>)</span></div>
+          <div class="l"><em></em><i>6</i><b></b><span></span></div>
+          <div class="l"><em></em><i>7</i><b></b><span><span class="k">## Build</span></span></div>
+          <div class="l"><em></em><i>8</i><b></b><span></span></div>
+          <div class="l"><em></em><i>9</i><b></b><span><span class="c">```sh</span></span></div>
+          <div class="l"><em></em><i>10</i><b></b><span>pnpm install</span></div>
+          <div class="l"><em></em><i>11</i><b></b><span>cargo build -p papote-server</span></div>
+          <div class="l"><em></em><i>12</i><b></b><span>pnpm --filter shell dev</span></div>
+          <div class="l"><em></em><i>13</i><b></b><span><span class="c">```</span></span></div>
+          <div class="l"><em></em><i>14</i><b></b><span></span></div>
+          <div class="l"><em></em><i>15</i><b></b><span>Run <span class="s">`pnpm test`</span> before you push; <span class="s">`cargo test --workspace`</span> for the crates.</span></div>
+          <div class="l"><em></em><i>16</i><b></b><span></span></div>
+          <div class="l"><em></em><i>17</i><b></b><span><span class="k">## Status</span></span></div>
+          <div class="l"><em></em><i>18</i><b></b><span></span></div>
+          <div class="l"><em></em><i>19</i><b></b><span>- [x] Slice 1: conversations and agents</span></div>
+          <div class="l"><em></em><i>20</i><b></b><span>- [x] Slice 2: plugins in a sandbox</span></div>
+          <div class="l mine cursor"><em></em><i>21</i><b></b><span>- [x] Slice 3: the Files plugin (0.3.1)</span></div>
+          <div class="l"><em></em><i>22</i><b></b><span></span></div>
+          <div class="l"><em></em><i>23</i><b></b><span><span class="k">## Layout</span></span></div>
+          <div class="l"><em></em><i>24</i><b></b><span></span></div>
+          <div class="l"><em></em><i>25</i><b></b><span>| Folder | Holds |</span></div>
+          <div class="l"><em></em><i>26</i><b></b><span>|---|---|</span></div>
+          <div class="l"><em></em><i>27</i><b></b><span>| <span class="s">`crates/`</span> | Rust: the server, the core, the Tauri app |</span></div>
+          <div class="l"><em></em><i>28</i><b></b><span>| <span class="s">`shell/`</span> | The SolidJS shell |</span></div>
+          <div class="l"><em></em><i>29</i><b></b><span>| <span class="s">`plugins/`</span> | Files, Git, Runner |</span></div>
+          <div class="l"><em></em><i>30</i><b></b><span></span></div>
+          <div class="l"><em></em><i>31</i><b></b><span>&gt; The design lives in <span class="s">`.papote/wiki/`</span>: read it before you change anything. Start with [the layout](<span class="s">#layout</span>).</span></div>
+        </div>
+      </div>
+
+      <!-- ===== README.md, Rendered with unsaved edits: shown as last saved, a one-line warning above the document ===== -->
+      <div id="v-md-rw" style="display:contents" hidden>
+        <div class="edtabs" role="tablist" aria-label="Open files">
+          <button type="button" class="edtab" data-context="#ctx-tab" data-show="#v-rs, .sb-rs" data-hide="#v-md-r, #v-md-t, #v-md-rw, .sb-md"><span class="fi rs">rs</span>restart.rs<span class="mod" title="Not saved"></span></button>
+          <button type="button" class="edtab" data-context="#ctx-tab-other"><span class="fi rs">rs</span>config.rs<span class="x">✕</span></button>
+          <button type="button" class="edtab" aria-current="true" data-context="#ctx-tab-other" title="README.md · not saved"><span class="fi md">md</span>README.md<span class="mod" title="Not saved"></span></button>
+        </div>
+        <div class="edcrumb">
+          <span class="fpath">README.md</span>
+          <span class="spacer"></span>
+          <div class="seg" role="group" aria-label="Show README.md as">
+            <button type="button" aria-pressed="false" data-show="#v-md-t" data-hide="#v-md-rw">Text</button>
+            <button type="button" aria-pressed="true">Rendered</button>
+          </div>
+        </div>
+        <div class="strip warn" role="status">Shown as last saved: your unsaved edits are not in this view. Switch to Text to see them.</div>
+        <div class="mdview" aria-label="README.md, rendered as last saved">
+          <article class="mdtext">
+            <h1>Papote</h1>
+            <p>Papote is a desktop workspace where you and AI agents work on the same files, with plugins for everything past the conversation.</p>
+            <span class="img-ph"><i class="ico ico-image" aria-hidden="true"></i>The Files tab, a tree and an editor</span>
+            <h2>Build</h2>
+            <pre data-lang="sh"><code>pnpm install
+cargo build -p papote-server
+pnpm --filter shell dev</code></pre>
+            <p>Run <code>pnpm test</code> before you push; <code>cargo test --workspace</code> for the crates.</p>
+            <h2>Status</h2>
+            <ul class="tasks">
+              <li><input type="checkbox" checked disabled aria-label="Done"> Slice 1: conversations and agents</li>
+              <li><input type="checkbox" checked disabled aria-label="Done"> Slice 2: plugins in a sandbox</li>
+              <li><input type="checkbox" disabled aria-label="Not done"> Slice 3: the Files plugin</li>
+            </ul>
+            <h2>Layout</h2>
+            <table>
+              <thead><tr><th>Folder</th><th>Holds</th></tr></thead>
+              <tbody>
+                <tr><td><code>crates/</code></td><td>Rust: the server, the core, the Tauri app</td></tr>
+                <tr><td><code>shell/</code></td><td>The SolidJS shell</td></tr>
+                <tr><td><code>plugins/</code></td><td>Files, Git, Runner</td></tr>
+              </tbody>
+            </table>
+            <blockquote><p>The design lives in <code>.papote/wiki/</code>: read it before you change anything. Start with <a href="#layout">the layout</a>.</p></blockquote>
+          </article>
+        </div>
+      </div>
+    </div>
+
+    <!-- Conversations -->
+    <!-- Closed by default: the rail's conversation button (#rail-convo) opens it -->
+    <aside class="dock" id="convo" aria-label="Conversations" hidden>
+      <div class="convo-head">
+        <span class="agent-face sm">✦</span>
+        <div class="cv-id"><span class="convo-title">Tidy the runner module</span><div class="cv-sub">Assistant · Sonnet 4.6 · main · $0.21</div></div>
+        <span class="st st-turn">↩ Your turn</span>
+      </div>
+      <div class="messages">
+        <div class="msg user">Where do we decide how long a restart waits?</div>
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <div class="tcard"><button type="button" class="tcard-head" data-go="agent-files"><span class="ok">✓</span><span class="tn">files.search</span><span class="ta">"grace" in server/**</span><span class="tsize">3 files · 7</span></button></div>
+          <p>In <button type="button" class="plink" data-go="agent-files" title="Opens restart.rs at line 15 in the Files tab"><span class="k2">file</span>restart.rs:15</button>, which reads it from <button type="button" class="plink" data-go="agent-files"><span class="k2">file</span>config.rs:42</button>: <span class="mono">restart_grace_secs</span> in <span class="mono">runner.toml</span>, 5 s by default.</p>
+          <p class="xs muted">Your line 15 isn't saved yet; I only read the saved file.</p>
+        </div></div>
+      </div>
+      <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply, or select lines and press Ctrl L…"></textarea><div class="composer-tools"><span class="spacer"></span><button type="button" class="btn sm primary">Send</button></div></div></div>
+    </aside>
+
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-convo" id="rail-convo" data-toggle="#convo" aria-controls="convo" aria-label="Conversations: 1 waiting for your turn" title="Conversations · open or close"><i class="ico ico-bubble" aria-hidden="true"></i><span class="rbadge review">1</span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb plug" title="Lent by Git"><i class="ico ico-branch" aria-hidden="true"></i> main</span>
+    <span class="sb warn" id="sb-unsaved" title="Files: unsaved files">● 1 unsaved</span>
+    <span class="sb end sb-rs" title="Files: the cursor">Ln 15, Col 38</span>
+    <span class="sb sb-rs" title="Files: the open file">Rust · UTF-8 · LF · 4 spaces</span>
+    <button type="button" class="sb plug sb-rs" data-go="editor-extensions" title="Files: the formatter for Rust, from the Rust plugin">{ } rustfmt</button>
+    <span class="sb end sb-md" title="Files: the open file" hidden>Markdown · UTF-8 · LF</span>
+  </footer>
+
+  <!-- Delete, confirmed -->
+  <div class="scrim" id="del-dlg" hidden>
+    <div class="dialog" role="dialog" aria-label="Delete restart.rs?">
+      <h2>Delete restart.rs?</h2>
+      <p class="small"><span class="mono">server/src/runner/restart.rs</span> has <b>1 unsaved line</b>, which is lost with it.</p>
+      <p class="small muted">It goes to the system trash, and <b>Undo</b> in the toast brings it back; Git still has its last committed version. One conversation links to it: its <span class="mono">file:</span> links will show as missing.</p>
+      <label class="small row"><input type="checkbox"> Don't ask again for files Git tracks <span class="prop-tag">proposed</span></label>
+      <div class="actions"><button type="button" class="btn" data-hide="#del-dlg">Cancel</button><button type="button" class="btn danger" data-hide="#del-dlg, #row-restart" data-show="#del-done">Move to trash</button></div>
+    </div>
+  </div>
+  <div class="scrim" id="del-done" hidden style="background:transparent;place-items:end center;pointer-events:none">
+    <div class="strip ok" style="border-radius:var(--radius-md);border:1px solid var(--ok-border);pointer-events:auto;box-shadow:var(--pop-shadow)">restart.rs moved to the system trash. <button type="button" class="btn sm" data-hide="#del-done" data-show="#row-restart">Undo</button></div>
+  </div>
+
+  <!-- Right-click menus (data-context): the Mockups tab shows one at the pointer; the next click or Esc hides it.
+       Each is the core's shell.menu: the placement's owner's items first, then other plugins' items grouped by lender. -->
+
+  <!-- The tree row restart.rs: Files' own items, then those lent by other plugins -->
+  <div class="menu" id="ctx" role="menu" aria-label="restart.rs" hidden>
+    <div class="mg">Files <span class="from core">shell.menu · tree row</span></div>
+    <button type="button" class="mi" role="menuitem" data-hide="#ctx">Open <span class="k">↵</span></button>
+    <button type="button" class="mi" role="menuitem" data-hide="#ctx">Open to the side <span class="k">Ctrl ↵</span></button>
+    <button type="button" class="mi" role="menuitem" data-go="open-with">Open with… <span class="k">▸</span></button>
+    <hr>
+    <button type="button" class="mi" role="menuitem" data-hide="#ctx, #row-restart" data-show="#ren-row">Rename <span class="k">F2</span></button>
+    <button type="button" class="mi" role="menuitem" data-hide="#ctx">Duplicate</button>
+    <button type="button" class="mi" role="menuitem" data-hide="#ctx">Copy path <span class="k">⇧ Alt C</span></button>
+    <button type="button" class="mi" role="menuitem" data-hide="#ctx" title="file:server/src/runner/restart.rs">Copy link <span class="prop-tag">proposed</span></button>
+    <button type="button" class="mi bad" role="menuitem" data-hide="#ctx" data-show="#del-dlg">Delete… <span class="k">Del</span></button>
+    <div class="mg">Git <span class="from">lent by Git</span></div>
+    <button type="button" class="mi" role="menuitem" data-hide="#ctx">Blame</button>
+    <button type="button" class="mi" role="menuitem" data-hide="#ctx">History of this file</button>
+    <button type="button" class="mi" role="menuitem" data-hide="#ctx">Discard changes…</button>
+    <div class="mg">Runner <span class="from">lent by Runner</span></div>
+    <button type="button" class="mi" role="menuitem" data-hide="#ctx"><i class="ico ico-play" aria-hidden="true"></i> Run the tests of this file</button>
+    <div class="mg">Papote</div>
+    <button type="button" class="mi" role="menuitem" data-hide="#ctx" data-show="#convo"><i class="ico ico-bubble" aria-hidden="true"></i> Add to the conversation <span class="k">Ctrl L</span></button>
+  </div>
+
+  <!-- Any other file row: the same items, for the file right-clicked -->
+  <div class="menu" id="ctx-file" role="menu" aria-label="File" hidden>
+    <div class="mg">Files <span class="from core">shell.menu · tree row</span></div>
+    <button type="button" class="mi" role="menuitem">Open <span class="k">↵</span></button>
+    <button type="button" class="mi" role="menuitem">Open to the side <span class="k">Ctrl ↵</span></button>
+    <button type="button" class="mi" role="menuitem" data-go="open-with">Open with… <span class="k">▸</span></button>
+    <hr>
+    <button type="button" class="mi" role="menuitem">Rename <span class="k">F2</span></button>
+    <button type="button" class="mi" role="menuitem">Duplicate</button>
+    <button type="button" class="mi" role="menuitem">Copy path <span class="k">⇧ Alt C</span></button>
+    <button type="button" class="mi" role="menuitem">Copy link <span class="prop-tag">proposed</span></button>
+    <button type="button" class="mi bad" role="menuitem">Delete… <span class="k">Del</span></button>
+    <div class="mg">Git <span class="from">lent by Git</span></div>
+    <button type="button" class="mi" role="menuitem">Blame</button>
+    <button type="button" class="mi" role="menuitem">History of this file</button>
+    <button type="button" class="mi" role="menuitem">Discard changes…</button>
+    <div class="mg">Runner <span class="from">lent by Runner</span></div>
+    <button type="button" class="mi" role="menuitem"><i class="ico ico-play" aria-hidden="true"></i> Run the tests of this file</button>
+    <div class="mg">Papote</div>
+    <button type="button" class="mi" role="menuitem" data-show="#convo"><i class="ico ico-bubble" aria-hidden="true"></i> Add to the conversation <span class="k">Ctrl L</span></button>
+  </div>
+
+  <!-- A folder row -->
+  <div class="menu" id="ctx-dir" role="menu" aria-label="Folder" hidden>
+    <div class="mg">Files <span class="from core">shell.menu · tree row</span></div>
+    <button type="button" class="mi" role="menuitem">New file…</button>
+    <button type="button" class="mi" role="menuitem">New folder…</button>
+    <button type="button" class="mi" role="menuitem" data-go="search">Find in this folder… <span class="k">⇧ Alt F</span></button>
+    <hr>
+    <button type="button" class="mi" role="menuitem">Rename <span class="k">F2</span></button>
+    <button type="button" class="mi" role="menuitem">Copy path <span class="k">⇧ Alt C</span></button>
+    <button type="button" class="mi" role="menuitem" data-go="settings">Exclude from search…</button>
+    <button type="button" class="mi bad" role="menuitem">Delete… <span class="k">Del</span></button>
+    <div class="mg">Git <span class="from">lent by Git</span></div>
+    <button type="button" class="mi" role="menuitem">History of this folder</button>
+    <button type="button" class="mi" role="menuitem">Discard changes in this folder…</button>
+    <div class="mg">Runner <span class="from">lent by Runner</span></div>
+    <button type="button" class="mi" role="menuitem"><i class="ico ico-play" aria-hidden="true"></i> Run the tests in this folder</button>
+    <div class="mg">Papote</div>
+    <button type="button" class="mi" role="menuitem" data-show="#convo"><i class="ico ico-bubble" aria-hidden="true"></i> Add to the conversation <span class="k">Ctrl L</span></button>
+  </div>
+
+  <!-- The editor tab restart.rs (unsaved): Files' tab items, then other plugins' -->
+  <div class="menu" id="ctx-tab" role="menu" aria-label="Tab restart.rs" hidden>
+    <div class="mg">Files <span class="from core">shell.menu · editor tab</span></div>
+    <button type="button" class="mi" role="menuitem">Close <span class="k">Ctrl W</span></button>
+    <button type="button" class="mi" role="menuitem">Close the others</button>
+    <button type="button" class="mi" role="menuitem">Close to the right</button>
+    <button type="button" class="mi" role="menuitem">Close the saved ones</button>
+    <hr>
+    <button type="button" class="mi" role="menuitem" data-hide="#mod-dot, #save-btn, #unsaved-note, #sb-unsaved" data-show="#saved-note">Save <span class="k">Ctrl S</span></button>
+    <button type="button" class="mi" role="menuitem">Split to the right <span class="k">Ctrl \</span></button>
+    <button type="button" class="mi" role="menuitem">Reveal in the Explorer</button>
+    <button type="button" class="mi" role="menuitem">Copy path <span class="k">⇧ Alt C</span></button>
+    <button type="button" class="mi" role="menuitem" data-go="open-with">Reopen with…</button>
+    <div class="mg">Git <span class="from">lent by Git</span></div>
+    <button type="button" class="mi" role="menuitem">Compare with the last commit</button>
+    <button type="button" class="mi" role="menuitem">Blame</button>
+    <div class="mg">Runner <span class="from">lent by Runner</span></div>
+    <button type="button" class="mi" role="menuitem"><i class="ico ico-play" aria-hidden="true"></i> Run the tests of this file</button>
+    <div class="mg">Rust <span class="from">lent by Rust</span></div>
+    <button type="button" class="mi" role="menuitem" data-go="editor-extensions">Format with rustfmt <span class="k">⇧ Alt F</span></button>
+    <div class="mg">Papote</div>
+    <button type="button" class="mi" role="menuitem" data-show="#convo"><i class="ico ico-bubble" aria-hidden="true"></i> Add to the conversation <span class="k">Ctrl L</span></button>
+  </div>
+
+  <!-- Any other editor tab -->
+  <div class="menu" id="ctx-tab-other" role="menu" aria-label="Tab" hidden>
+    <div class="mg">Files <span class="from core">shell.menu · editor tab</span></div>
+    <button type="button" class="mi" role="menuitem">Close <span class="k">Ctrl W</span></button>
+    <button type="button" class="mi" role="menuitem">Close the others</button>
+    <button type="button" class="mi" role="menuitem">Close to the right</button>
+    <button type="button" class="mi" role="menuitem">Keep open <span class="prop-tag">proposed</span></button>
+    <hr>
+    <button type="button" class="mi" role="menuitem">Split to the right <span class="k">Ctrl \</span></button>
+    <button type="button" class="mi" role="menuitem">Reveal in the Explorer</button>
+    <button type="button" class="mi" role="menuitem">Copy path <span class="k">⇧ Alt C</span></button>
+    <button type="button" class="mi" role="menuitem" data-go="open-with">Reopen with…</button>
+    <div class="mg">Git <span class="from">lent by Git</span></div>
+    <button type="button" class="mi" role="menuitem">Compare with the last commit</button>
+    <button type="button" class="mi" role="menuitem">Blame</button>
+    <div class="mg">Papote</div>
+    <button type="button" class="mi" role="menuitem" data-show="#convo"><i class="ico ico-bubble" aria-hidden="true"></i> Add to the conversation <span class="k">Ctrl L</span></button>
+  </div>
+</div>

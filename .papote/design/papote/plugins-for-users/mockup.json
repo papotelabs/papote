@@ -1,0 +1,16 @@
+{
+  "name": "Plugins: your workspace, your way",
+  "description": "An animated slide deck for the people who use Papote: what a plugin gives you, how you add one by asking, how plugins work together, what stays in your control, and three workspaces made of different plugins.",
+  "viewport": "fill",
+  "start": "title",
+  "pages": [
+    { "id": "title", "title": "1 · Your workspace, your way" },
+    { "id": "just-ask", "title": "2 · Just ask" },
+    { "id": "what-you-get", "title": "3 · What you get" },
+    { "id": "in-the-chat", "title": "4 · In the chat" },
+    { "id": "together", "title": "5 · Plugins work together" },
+    { "id": "your-control", "title": "6 · You stay in control" },
+    { "id": "three-workspaces", "title": "7 · Three workspaces, one app" },
+    { "id": "get-started", "title": "8 · Get started" }
+  ]
+}

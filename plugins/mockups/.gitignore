@@ -1,0 +1,4 @@
+node_modules/
+# The built views, frame and component: `pnpm build` makes them from views/, frame/ and backend/.
+dist/
+backend/target/

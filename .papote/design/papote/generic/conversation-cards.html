@@ -1,0 +1,147 @@
+<!-- A conversation in Dev: cards lent by plugins (slot d), a subagent call, an add-plugin card.
+     Cropped: the conversation panel alone; the shell around it is on app-shell-workspace. -->
+<main class="solo" aria-label="A conversation: cards, agent call, add-plugin">
+  <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="btn sm primary">＋ New</button><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 4</span></li>
+          <li><button type="button" class="crow" data-show="#cv-fix" data-hide=".cv:not(#cv-fix)"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant<span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.91</span></span></button></li>
+          <li><button type="button" class="crow" data-go="plugin-links"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Document the plugin slots</span><span class="crow-when">20 min</span></span><span class="crow-meta">wiki.writer<span class="mdl"> · from Wiki</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span></span></button></li>
+          <li><button type="button" class="crow" data-go="app-shell-panes"><span class="agent-face sm blue"><i class="ico ico-branch" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Commit and open the PR</span><span class="crow-when">now</span></span><span class="crow-meta">git.engineer<span class="mdl"> · from Git</span></span></span><span class="crow-side"><span class="st st-review">✎<span class="st-l"> Awaiting review</span></span></span></button></li>
+          <li><button type="button" class="crow" data-go="overview"><span class="agent-face sm pink"><i class="ico ico-layout" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Mockup: Papote</span><span class="crow-when">1 h</span></span><span class="crow-meta">mockups.designer</span></span></button></li>
+          <li class="clist-group">Other workspaces</li>
+          <li><button type="button" class="crow" data-go="glue-inside"><span class="agent-face sm blue"><i class="ico ico-chart" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Weekly report · week 45</span><span class="crow-when">08:00</span></span><span class="crow-meta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing</span></span></button></li>
+          <li><button type="button" class="crow" data-go="app-shell-workspace"><span class="agent-face sm warm"><i class="ico ico-cart" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Shopping helper</span><span class="crow-when">1 h</span></span><span class="crow-meta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan</span></span><span class="crow-side"><span class="st st-need">⏸<span class="st-l"> Needs you</span></span></span></button></li>
+        </ul>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <div class="dock-pop right" id="cv-menu" hidden>
+        <button type="button" class="pop-item" data-show="#cv-list" data-hide=".cv:not(#cv-list), #cv-menu"><i class="ico ico-menu" aria-hidden="true"></i> <span class="t">Back to the list</span></button>
+        <button type="button" class="pop-item" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i> <span class="t">Its worktree's changes</span></button>
+        <button type="button" class="pop-item" data-toggle="#f-wide, #cv-menu">⇔ <span class="t">Widen / narrow</span></button>
+        <span class="pop-sep"></span>
+        <button type="button" class="pop-item danger" data-hide="#cv-menu">■ <span class="t">End conversation</span></button>
+      </div>
+
+      <!-- ============ The main agent's conversation: cards lent by plugins (slot d), a subagent call, an add-plugin card ============ -->
+      <section class="cv" id="cv-fix" aria-label="Fix runner restart race">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm">✦</span>
+          <div class="cv-id"><span class="convo-title">Fix runner restart race</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-fix" data-hide="#cv-menu" aria-haspopup="dialog" aria-controls="pame-fix" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Opus 4.6 · high"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-fix" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs blue"><i class="ico ico-search" aria-hidden="true"></i></span>reviewer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs warm">✎</span>release-notes</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs pink"><i class="ico ico-bulb" aria-hidden="true"></i></span>explainer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-book" aria-hidden="true"></i></span>wiki.writer</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Opus 4.6</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" aria-pressed="false">low</button><button type="button" aria-pressed="false">medium</button><button type="button" class="on" aria-pressed="true">high</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Approval</span><div class="seg" role="group" aria-label="Approval"><button type="button" aria-pressed="false">Every command</button><button type="button" class="on" aria-pressed="true">Shells only</button><button type="button" aria-pressed="false">Never</button></div><p class="pp-why">Papote asks once a turn before a shell or an interpreter runs. From the next turn. <button type="button" class="tool-link" data-go="agent-approval">The three modes</button></p></div>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" data-go="settings-agents"><span class="t">Defaults in Settings › Agents</span><span class="k">→</span></button>
+            </div></div><span class="cv-meta">· <i class="ico ico-tools" aria-hidden="true"></i> Dev · worktree <span class="mono">fix/runner-restart</span> · $0.91</span></div></div>
+          <span class="st st-turn">↩<span class="st-l"> Your turn</span></span>
+          <button type="button" class="icon-btn" aria-label="More" data-toggle="#cv-menu">⋯</button>
+        </div>
+        <div class="messages">
+          <div class="msg user">The server panics when I restart a run twice quickly. Fix it, with a test, and note it in the docs.</div>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Files · read server/src/runner/restart.rs</div>
+            <div class="step"><span class="ok">✓</span> Runner · read the log of dev #482</div>
+            <div class="step"><span class="ok">✓</span> Command · <span class="mono">git log -5 --oneline</span> <span class="badge ok">exit 0</span> <button type="button" class="tool-link" data-go="command-output">Full output</button></div>
+            <!-- Run card: lent by the Runner -->
+            <div class="xcard">
+              <div class="xcard-head"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><b>server · dev #482</b><span class="badge bad">exit 101</span><span class="spacer"></span><span class="badge plug">run card · Runner</span></div>
+              <div class="xcard-body"><div class="log">11:51:40 WARN run 7 still stopping, restart refused
+11:51:40 ERROR panicked at restart.rs:16:24</div></div>
+              <div class="xcard-foot"><button type="button" class="btn sm" data-go="app-shell-panes">Open the run</button><button type="button" class="btn sm ghost" data-go="app-shell-panes">restart.rs:16</button></div>
+            </div>
+            <p>The restart reads the old process's exit before it is done stopping. I'll make it wait with a grace period, and have <b>runner.engineer</b> write the test.</p>
+          </div></div>
+
+          <!-- Subagent call (call_agent) -->
+          <details class="call" open>
+            <summary><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><b>Called runner.engineer</b><span class="badge plug">agent · Runner</span><span class="model-chip"><span class="prov-dot p-anthropic"></span>Sonnet 4.6</span><span class="spacer"></span><span class="st st-done">✓ completed · 2 m 40 s · $0.12</span></summary>
+            <div class="call-body">
+              <span class="xs muted">Task</span>
+              <p class="small">Write <span class="mono">server/tests/restart.rs</span>: two restarts racing on a run whose process takes 3 s to exit; exactly one wins, the run ends Running. Run it with the Runner and answer with the result.</p>
+              <div class="step"><span class="ok">✓</span> Files · wrote tests/restart.rs (13 lines)</div>
+              <div class="step"><span class="ok">✓</span> Runner · <span class="mono">cargo test -p server restart</span></div>
+              <div class="xcard">
+                <div class="xcard-head"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><b>test restart</b><span class="badge ok">2 passed</span><span class="spacer"></span><span class="badge plug">run card · Runner</span></div>
+                <div class="xcard-foot"><button type="button" class="btn sm ghost" data-go="app-shell-panes">Logs</button><span class="xs muted">6.2 s</span></div>
+              </div>
+              <p class="small"><b>Answer:</b> both tests pass with your 5 s grace; without it the first fails as in run #482.</p>
+            </div>
+          </details>
+
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <!-- Diff card: lent by Git -->
+            <div class="xcard">
+              <div class="xcard-head"><span class="plug-ico"><i class="ico ico-branch" aria-hidden="true"></i></span><b>2 files changed</b><span class="xs muted"><span class="up">+19</span> <span class="down">−1</span></span><span class="spacer"></span><span class="badge plug">diff card · Git</span></div>
+              <div class="xcard-body">
+                <div class="dl del"><i>16</i><i></i><b>−</b><span>run.child.wait().await?;</span></div>
+                <div class="dl add"><i>16</i><i></i><b>+</b><span>let status = timeout(GRACE, run.child.wait())</span></div>
+                <span class="xs muted">server/src/runner/restart.rs · server/tests/restart.rs</span>
+              </div>
+              <div class="xcard-foot"><button type="button" class="btn sm" data-go="app-shell-panes">Open the diff</button><button type="button" class="btn sm ghost">Stage all</button></div>
+            </div>
+            <p>To open the PR, git.engineer needs GitHub, which this workspace doesn't have yet:</p>
+            <!-- Add-plugin card (add_plugin) -->
+            <fieldset class="req" id="add-gh" aria-label="Add a plugin">
+              <div class="req-title"><span class="plug-ico plug-logo lg-github"><i class="ico ico-github" aria-hidden="true"></i></span>Add the <b>GitHub</b> plugin to Dev?</div>
+              <p class="xs">So git.engineer can push and open pull requests with your saved token.</p>
+              <div class="flow"><span class="xs muted">It lends:</span><span class="chip">pane “Pull requests” in Git</span><span class="chip">4 agent tools</span><span class="chip">status item “checks”</span><span class="chip">card “PR”</span><span class="chip">settings</span></div>
+              <div class="actions"><button type="button" class="btn sm primary" data-toggle="#add-gh, #add-gh-done">Add GitHub</button><button type="button" class="btn sm ghost" data-toggle="#dec-gh">Decline…</button></div>
+              <div class="reason" id="dec-gh" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-toggle="#add-gh, #add-gh-no">Decline</button></div>
+            </fieldset>
+            <fieldset class="req done" id="add-gh-done" hidden><div class="req-title"><span class="plug-ico plug-logo lg-github"><i class="ico ico-github" aria-hidden="true"></i></span>GitHub added to Dev</div><p class="xs" style="color:var(--ok-text)">✓ You added GitHub to Dev: its pane is in the Git tab, and its tools reach the Assistant from its next step.</p></fieldset>
+            <fieldset class="req" id="add-gh-no" hidden><div class="req-title">GitHub not added</div><p class="xs">✕ You declined GitHub. The Assistant is told, and leaves the branch ready to push for you to open the PR.</p></fieldset>
+            <!-- Wiki page preview card -->
+            <div class="xcard wiki-prev">
+              <div class="xcard-head"><span class="plug-ico"><i class="ico ico-book" aria-hidden="true"></i></span><b>Runner › Restarts</b><span class="badge ok">updated</span><span class="spacer"></span><span class="badge plug">page card · Wiki</span></div>
+              <div class="xcard-body">
+                <h4>Restarts</h4>
+                <p>A restart waits up to <b>5 s</b> (<span class="mono">GRACE</span>) for the old process, then fails with <span class="mono">Timeout</span>. Code: <button type="button" class="plink" data-go="app-shell-panes"><span class="k2">file</span>restart.rs:16</button> · Seen in <button type="button" class="plink" data-go="app-shell-panes"><span class="k2">run</span>dev #482</button></p>
+              </div>
+              <div class="xcard-foot"><button type="button" class="btn sm" data-go="plugin-links">Open in Wiki</button><span class="xs muted">+2 lines · by wiki.writer, called by me</span></div>
+            </div>
+            <!-- A proposed conversation -->
+            <div class="req">
+              <div class="req-title"><span class="agent-face sm blue"><i class="ico ico-branch" aria-hidden="true"></i></span>Prepared for <b>git.engineer</b>: Commit and open the PR</div>
+              <div class="actions"><button type="button" class="btn sm primary" data-go="app-shell-panes">Review</button><span class="xs muted">Nothing runs until you start it.</span></div>
+            </div>
+          </div></div>
+
+          <!-- A message whose Markdown took too long to format: the notice, then the text as written, wrapped (MarkdownPlain) -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <p class="md-plain-note" role="note" data-md-plain="timeout">This text took too long to format, so it is shown as plain text.</p>
+            <div class="md-plain-text">## Run history, server
+
+| run | start | result |
+|-----|-------|--------|
+| #480 | 11:42 | **ok** |
+| #481 | 11:47 | `Timeout` after 5 s |
+| #482 | 11:51 | panic at restart.rs:16:24 |
+
+- the first restart wins, the second is refused (`run 7 still stopping`)
+- with GRACE = 5 s both tests pass</div>
+          </div></div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the Assistant…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image" data-go="attach-images"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+      </section>
+  </aside>
+</main>

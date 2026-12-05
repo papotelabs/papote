@@ -1,0 +1,12 @@
+{
+  "name": "Papote: Claude plugin",
+  "description": "A draft for approval of the Claude plugin (id claude): its tab (Claude Code as its provider detects it, sign-in, the plan quota of the last Claude Code turn, service status) and the panel it lends to the Dashboard.",
+  "viewport": "desktop",
+  "start": "tab",
+  "pages": [
+    { "id": "tab", "title": "1 · The Claude tab, signed in" },
+    { "id": "signed-out", "title": "2 · Signed out: the sign-in prompt" },
+    { "id": "degraded", "title": "3 · A degraded service, a quota near its limit" },
+    { "id": "dashboard", "title": "4 · The panel on a dashboard: 1 and 2 columns, its states" }
+  ]
+}

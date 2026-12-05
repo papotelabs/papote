@@ -1,0 +1,95 @@
+<div class="app">
+  <!-- Dev · Git's branch switcher: a header item (shell.status, area "header") that Git lends, placed right after the
+       workspace switcher because the branch belongs to the workspace's folder, before the header tabs. Spec: Git plugin,
+       "Branch switcher". Drawn here alone: the top bar, the dropdown open, and the chip's other states on the right.
+       Clicks: release/0.4 shows the refusal; "Create branch from here…" turns into its name field; Fetch says what it got. -->
+  <header class="topbar">
+    <button type="button" class="logo" data-go="dev-start"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <span class="br-wrap">
+      <button type="button" class="br-chip" data-toggle="#br-pop" aria-haspopup="dialog" aria-controls="br-pop" aria-label="Branch main, 3 ahead and 1 behind origin/main. Switch branch" title="main · tracks origin/main · 3 ahead, 1 behind · lent by Git"><i class="ico ico-branch" aria-hidden="true"></i><span class="br-name">main</span><span class="br-ab"><span>↑3</span><span>↓1</span></span><span class="br-caret" aria-hidden="true">▾</span></button>
+      <div class="popover br-pop" id="br-pop" role="dialog" aria-label="Switch branch">
+        <label class="br-filter"><i class="ico ico-search" aria-hidden="true"></i><input aria-label="Filter branches" placeholder="Filter branches"><span class="kbd">Esc</span></label>
+
+        <!-- Refused: switching would overwrite uncommitted changes. Never a silent stash. -->
+        <div class="br-refuse" id="br-refuse" role="alert" hidden>
+          <b class="t"><i class="ico ico-warning" aria-hidden="true"></i>Can't switch to release/0.4</b>
+          <span>It would overwrite uncommitted changes in C:\projects\papote:</span>
+          <ul><li>runner.toml</li><li>Cargo.lock</li></ul>
+          <span>Commit or discard them first. Papote does not stash them for you.</span>
+          <div class="row"><button type="button" class="tool-link" data-go="dev-changes">Open them in Git › Changes</button><span class="spacer"></span><button type="button" class="btn sm ghost" data-hide="#br-refuse">Dismiss</button></div>
+        </div>
+        <p class="br-note" id="br-fetched" role="status" hidden>✓ Fetched origin just now: main ↓1, 1 new branch (origin/fix/ci-cache)</p>
+
+        <div class="br-list">
+          <div class="pop-label">Local branches <span class="k">5</span></div>
+          <button type="button" class="br-row" aria-current="true" data-hide="#br-pop" title="The current branch"><span class="chk">✓</span><span class="bn"><b>main</b><span>origin/main</span></span><span class="ab">↑3 ↓1</span></button>
+          <button type="button" class="br-row" data-show="#br-refuse" title="Switch to release/0.4"><span class="chk"></span><span class="bn"><b>release/0.4</b><span>origin/release/0.4</span></span><span class="ab">↓2</span></button>
+          <button type="button" class="br-row" data-hide="#br-pop" title="spike/wasm-component-model-async-exports · no upstream"><span class="chk"></span><span class="bn"><b>spike/wasm-component-model-async-exports</b><span>no upstream</span></span><span class="ab"></span></button>
+          <button type="button" class="br-row" disabled title="Checked out in a conversation's worktree: open that conversation instead"><span class="chk"><i class="ico ico-lock" aria-hidden="true"></i></span><span class="bn"><b>fix/runner-restart</b><span>in the worktree of “Fix runner restart race”</span></span><span class="ab">↑3</span></button>
+          <button type="button" class="br-row" disabled title="Checked out in a conversation's worktree: open that conversation instead"><span class="chk"><i class="ico ico-lock" aria-hidden="true"></i></span><span class="bn"><b>feat/preview-width</b><span>in the worktree of “Preview at phone width”</span></span><span class="ab">↑1</span></button>
+
+          <div class="pop-label">Remote branches <span class="k">without a local one</span></div>
+          <button type="button" class="br-row" data-hide="#br-pop" title="Checks out feat/plugin-registry, tracking origin/feat/plugin-registry"><span class="chk"><i class="ico ico-globe" aria-hidden="true"></i></span><span class="bn"><b>origin/feat/plugin-registry</b><span>new local feat/plugin-registry, tracking it</span></span><span class="ab">2 days</span></button>
+          <button type="button" class="br-row" data-hide="#br-pop" title="Checks out fix/ci-cache, tracking origin/fix/ci-cache"><span class="chk"><i class="ico ico-globe" aria-hidden="true"></i></span><span class="bn"><b>origin/fix/ci-cache</b><span>new local fix/ci-cache, tracking it</span></span><span class="ab">5 h</span></button>
+          <button type="button" class="br-row" data-hide="#br-pop" title="Checks out docs/wiki-git-plugin, tracking origin/docs/wiki-git-plugin"><span class="chk"><i class="ico ico-globe" aria-hidden="true"></i></span><span class="bn"><b>origin/docs/wiki-git-plugin</b><span>new local docs/wiki-git-plugin, tracking it</span></span><span class="ab">3 weeks</span></button>
+        </div>
+
+        <span class="pop-sep"></span>
+        <div class="br-acts">
+          <button type="button" class="pop-item" id="br-create-btn" data-show="#br-create" data-hide="#br-create-btn"><span aria-hidden="true">＋</span><span class="t">Create branch from here…</span><span class="k">main at 4e1c2a9</span></button>
+          <div class="br-create" id="br-create" hidden>
+            <label class="xs" for="br-new-name" style="color:var(--text);font-weight:600">New branch, from main at 4e1c2a9</label>
+            <input class="field" id="br-new-name" value="fix/blame-gutter-width" aria-describedby="br-new-hint">
+            <span class="xs" id="br-new-hint">Switches to it. Uncommitted changes stay as they are and come along.</span>
+            <div class="row"><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#br-create-btn" data-hide="#br-create">Cancel</button><button type="button" class="btn sm primary" data-hide="#br-pop">Create and switch</button></div>
+          </div>
+          <button type="button" class="pop-item" data-show="#br-fetched"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg><span class="t">Fetch</span><span class="k">origin · 12 min ago</span></button>
+        </div>
+      </div>
+    </span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="dev-editor" title="Files plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+      <button type="button" class="htab" data-go="dev-changes" title="Git plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></span>Git</button>
+      <button type="button" class="htab" data-go="dev-runner" title="Runner plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+      <button type="button" class="htab" data-go="dev-mockups" title="Mockups plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 9-9 9-9-9z"/></svg></span>Mockups</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="hitem" data-go="dev-runner" title="Header item lent by Runner"><span class="dot-run"></span>dev · :5173</button>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn bell" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <main class="br-stage">
+    <div class="br-gallery">
+      <h2>The chip, closed</h2>
+      <p class="small muted">The workspace folder's branch, lent by Git. Its tooltip names the upstream; a long name is cut, in full in the tooltip and wrapped in the list. At phone width a rebase or merge shows only the warning icon and the name; the step is in the tooltip.</p>
+      <div class="br-state"><span><button type="button" class="br-chip" title="main · tracks origin/main · 3 ahead, 1 behind"><i class="ico ico-branch" aria-hidden="true"></i><span class="br-name">main</span><span class="br-ab"><span>↑3</span><span>↓1</span></span><span class="br-caret" aria-hidden="true">▾</span></button></span><p>With an upstream: commits to push ↑ and to pull ↓, counted at the last fetch.</p></div>
+      <div class="br-state"><span><button type="button" class="br-chip" title="release/0.4 · level with origin/release/0.4"><i class="ico ico-branch" aria-hidden="true"></i><span class="br-name">release/0.4</span><span class="br-caret" aria-hidden="true">▾</span></button></span><p>Level with its upstream, or no upstream: no counts.</p></div>
+      <div class="br-state"><span><button type="button" class="br-chip" title="spike/wasm-component-model-async-exports · no upstream"><i class="ico ico-branch" aria-hidden="true"></i><span class="br-name">spike/wasm-component-model-async-exports</span><span class="br-caret" aria-hidden="true">▾</span></button></span><p>A long name, cut at about 11rem.</p></div>
+      <div class="br-state"><span><button type="button" class="br-chip detached" title="Detached HEAD at 4e1c2a9: runner: restart a run"><i class="ico ico-branch" aria-hidden="true"></i><span class="br-name">4e1c2a9</span><span class="br-ab">detached</span><span class="br-caret" aria-hidden="true">▾</span></button></span><p>Detached HEAD: the short hash, dashed. The dropdown is the same; “Create branch from here…” names it.</p></div>
+      <div class="br-state"><span><button type="button" class="br-chip busy" title="Rebasing fix/ci-cache onto main: 2 of 5 commits"><i class="ico ico-warning" aria-hidden="true"></i><span class="br-name">fix/ci-cache</span><span class="br-op">rebasing 2/5</span><span class="br-caret" aria-hidden="true">▾</span></button></span><p>A rebase in progress: no switching until it ends.</p></div>
+      <div class="br-state"><span><button type="button" class="br-chip busy" title="Merging origin/main into main: 2 files in conflict"><i class="ico ico-warning" aria-hidden="true"></i><span class="br-name">main</span><span class="br-op">merging</span><span class="br-caret" aria-hidden="true">▾</span></button></span><p>A merge in progress, the same; also cherry-pick and revert.</p></div>
+
+      <h2 style="margin-block-start:var(--space-3)">Open, while a rebase is in progress</h2>
+      <div class="br-state wide">
+        <div class="popover br-pop static" role="dialog" aria-label="Switch branch, while rebasing">
+          <div class="br-busy">
+            <b class="t"><i class="ico ico-warning" aria-hidden="true"></i>Rebasing fix/ci-cache onto main</b>
+            <span>2 of 5 commits applied. Switching branches is off until the rebase is continued or aborted.</span>
+            <div class="row"><button type="button" class="tool-link" style="color:var(--pending-text);font-weight:600" data-go="dev-conflicts">Continue or abort it in the Git tab</button></div>
+          </div>
+          <div class="pop-label">Local branches <span class="k">5</span></div>
+          <button type="button" class="br-row" disabled><span class="chk"></span><span class="bn"><b>main</b><span>origin/main</span></span><span class="ab">↑3 ↓1</span></button>
+          <button type="button" class="br-row" disabled><span class="chk"></span><span class="bn"><b>release/0.4</b><span>origin/release/0.4</span></span><span class="ab">↓2</span></button>
+          <span class="pop-sep"></span>
+          <button type="button" class="pop-item" disabled style="opacity:0.5;cursor:default"><span aria-hidden="true">＋</span><span class="t">Create branch from here…</span></button>
+          <button type="button" class="pop-item"><svg viewBox="0 0 24 24" aria-hidden="true" style="inline-size:1em;block-size:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg><span class="t">Fetch</span><span class="k">still allowed</span></button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>

@@ -1,0 +1,334 @@
+//! `activity`: what a plugin reached, or tried to (wiki: Plugin sandbox › The runner: "a
+//! notification `activity` with plugin, interface, target, outcome and bytes"). The runner
+//! sends one for each network request, socket, program run, secret read and file open of the
+//! component it holds; the core proxy reports each connection a plugin's program makes the same
+//! way. File opens are folded together by the runner ([`Activity::count`]) so that a plugin
+//! reading a whole tree does not flood the channel or the log.
+//!
+//! The core writes it to Activity ([`super::activity_log`], fed through
+//! [`crate::view::EventSink::plugin_activity`]). A refusal the runner marks `notGranted`
+//! raises the `permission-refused` card ([`super::refused`], [`super::refused_desk`]); a
+//! missing program raises a notice ([`super::missing_program`]); uses are counted from the log
+//! ([`super::usage`]).
+//!
+//! The runner is trusted; the component is not, so the runner never relays an `activity` the
+//! component sends through `host.notify` ([`ACTIVITY`] is reserved), and the host sets
+//! `workspace` and `plugin` from the process it read the line from, never from the line.
+
+use super::names::{GrantOwner, PluginId};
+use crate::ids::WorkspaceSlug;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use ts_rs::TS;
+
+/// The notification the runner sends the core for each use.
+pub const ACTIVITY: &str = "activity";
+
+/// The `reason` of the report a runner sends when a program it runs has started; its end is
+/// reported with another reason (`exit 0`, `timed out…`). The plugin host counts the programs
+/// running from these two (idle stop), and usage counts a run by its start.
+pub const PROCESS_STARTED: &str = "started";
+
+/// Longest `target` or `reason` kept, in characters; the rest is cut.
+pub const MAX_ACTIVITY_TEXT: usize = 1_000;
+
+/// One use of a host interface by a plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Activity {
+    /// The workspace whose runner (or program) it was.
+    pub workspace: WorkspaceSlug,
+    /// The plugin, or `papote` for the core's own command tool (`papote.run_trimmed`).
+    pub plugin: GrantOwner,
+    /// Which interface served it.
+    pub interface: ActivityInterface,
+    /// What was reached: `https://host:443/path` without its query, `host:port`, a program's
+    /// granted name, a secret's id, a file's **host** path (the runner maps the component's
+    /// `/workspace/…` back; for a summary of folded opens, the granted folder). Never a
+    /// secret's value, never an argument (arguments may hold anything).
+    pub target: String,
+    /// Whether it went through.
+    pub outcome: ActivityOutcome,
+    /// Bytes moved (sent and received together), when known; 0 otherwise.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub bytes: u64,
+    /// Why it was refused or failed, for the log and the card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reason: Option<String>,
+    /// For a file use only: whether it read or wrote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub access: Option<FileAccess>,
+    /// How many uses this report stands for: 1, or more when the runner folded several file
+    /// uses of one granted folder into one report (then `target` is that folder). Never 0.
+    #[serde(default = "one")]
+    #[ts(type = "number")]
+    pub count: u64,
+    /// For a refusal: the target is outside the grant, so a grant would cure it (a host, a
+    /// socket address, a program or an own secret not granted, a write in a folder granted
+    /// read-only). Such a refusal raises the `permission-refused` card
+    /// ([`super::refused::Refusal::of`]); any other (an internal address, a bad `cwd`, another
+    /// plugin's secret, a folded summary) is only logged. Set by the runner; `false` when
+    /// absent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub not_granted: bool,
+    /// The runner was serving a `tools/call` when it happened, so it belongs to the turn that
+    /// made the call; `false` for a handler, a status item or a view's call (outside any turn),
+    /// and for folded file uses. Set by the runner; `false` when absent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub in_tool_call: bool,
+}
+
+fn one() -> u64 {
+    1
+}
+
+/// What a file use did. Opening for writing, creating, truncating, and making, renaming or
+/// removing an entry are writes; everything else is a read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum FileAccess {
+    /// Opened to read, or a folder opened to list.
+    Read,
+    /// Opened to write, created, truncated, or an entry made, renamed or removed.
+    Write,
+}
+
+/// The host interface of a use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ActivityInterface {
+    /// An outgoing `wasi:http` request (each redirect is a request of its own).
+    Http,
+    /// A `wasi:sockets` TCP connection.
+    Sockets,
+    /// A program run (`papote:plugin/process`).
+    Process,
+    /// A secret read or resolved (`papote:plugin/secrets`, a `secret:` reference).
+    Secrets,
+    /// A connection a plugin's program made through the core proxy.
+    Proxy,
+    /// A file or folder opened, made, renamed or removed (`wasi:filesystem`), or refused.
+    Filesystem,
+    /// Not a use: the person changed the plugin's grant ([`super::grant_log`]). `target` is the
+    /// entry, `reason` the grant field it is in.
+    Grant,
+}
+
+/// How a use ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ActivityOutcome {
+    /// Granted and done.
+    Allowed,
+    /// Not granted: the card's case.
+    Refused,
+    /// Granted, but it could not be done (a host that does not answer, a missing program).
+    Failed,
+    /// A grant entry taken back (`plugin.revoke`); with interface `grant` only. An **Always
+    /// allow** is `allowed` with that interface.
+    Revoked,
+}
+
+impl Activity {
+    /// Reads the params of an `activity` notification from the runner of `plugin` in
+    /// `workspace`: those two come from the process, whatever the params say. Texts are cut
+    /// to [`MAX_ACTIVITY_TEXT`].
+    pub fn from_runner(
+        workspace: &WorkspaceSlug,
+        plugin: &PluginId,
+        params: Value,
+    ) -> Result<Self, String> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Params {
+            interface: ActivityInterface,
+            target: String,
+            outcome: ActivityOutcome,
+            #[serde(default)]
+            bytes: u64,
+            #[serde(default)]
+            reason: Option<String>,
+            #[serde(default)]
+            access: Option<FileAccess>,
+            #[serde(default = "one")]
+            count: u64,
+            #[serde(default)]
+            not_granted: bool,
+            #[serde(default)]
+            in_tool_call: bool,
+        }
+        let p: Params = serde_json::from_value(params).map_err(|e| e.to_string())?;
+        Ok(Self {
+            workspace: workspace.clone(),
+            plugin: plugin.into(),
+            interface: p.interface,
+            target: cut(p.target),
+            outcome: p.outcome,
+            bytes: p.bytes,
+            reason: p.reason.map(cut),
+            access: p.access,
+            count: p.count.max(1),
+            not_granted: p.not_granted,
+            in_tool_call: p.in_tool_call,
+        })
+    }
+
+    /// One use of `interface`, not a file's: no `access`, a `count` of 1.
+    pub fn one(
+        workspace: WorkspaceSlug,
+        plugin: impl Into<GrantOwner>,
+        interface: ActivityInterface,
+        target: String,
+        outcome: ActivityOutcome,
+        bytes: u64,
+        reason: Option<String>,
+    ) -> Self {
+        Self {
+            workspace,
+            plugin: plugin.into(),
+            interface,
+            target,
+            outcome,
+            bytes,
+            reason,
+            access: None,
+            count: 1,
+            not_granted: false,
+            in_tool_call: false,
+        }
+    }
+
+    /// The params the runner sends: the activity without `workspace` and `plugin`.
+    pub fn runner_params(&self) -> Value {
+        let mut value = serde_json::to_value(self).unwrap_or(Value::Null);
+        if let Some(object) = value.as_object_mut() {
+            object.remove("workspace");
+            object.remove("plugin");
+        }
+        value
+    }
+}
+
+impl std::fmt::Display for Activity {
+    /// One log line: `plugin p in ws: http https://host/x allowed (120 bytes)`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let interface = serde_json::to_value(self.interface).unwrap_or(Value::Null);
+        let outcome = serde_json::to_value(self.outcome).unwrap_or(Value::Null);
+        write!(
+            f,
+            "plugin {} in {}: {} {}",
+            self.plugin,
+            self.workspace,
+            interface.as_str().unwrap_or("?"),
+            self.target,
+        )?;
+        match self.access {
+            Some(FileAccess::Read) => f.write_str(" read")?,
+            Some(FileAccess::Write) => f.write_str(" write")?,
+            None => {}
+        }
+        write!(f, " {}", outcome.as_str().unwrap_or("?"))?;
+        if self.count > 1 {
+            write!(f, " ({} times)", self.count)?;
+        }
+        if self.bytes > 0 {
+            write!(f, " ({} bytes)", self.bytes)?;
+        }
+        if let Some(reason) = &self.reason {
+            write!(f, ": {reason}")?;
+        }
+        Ok(())
+    }
+}
+
+fn cut(text: String) -> String {
+    match text.char_indices().nth(MAX_ACTIVITY_TEXT) {
+        Some((at, _)) => text[..at].to_owned(),
+        None => text,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_process_names_the_plugin_not_the_line() -> Result<(), String> {
+        let ws = WorkspaceSlug::parse("main").map_err(|e| e.to_string())?;
+        let plugin = PluginId::parse("git").map_err(|e| e.to_string())?;
+        let params = json!({
+            "workspace": "other", "plugin": "evil",
+            "interface": "http", "target": "https://example.org:443/x",
+            "outcome": "refused", "reason": "not granted", "bytes": 0
+        });
+        let a = Activity::from_runner(&ws, &plugin, params)?;
+        assert_eq!(a.plugin, plugin);
+        assert_eq!(a.workspace, ws);
+        assert_eq!(a.outcome, ActivityOutcome::Refused);
+        assert_eq!(
+            a.to_string(),
+            "plugin git in main: http https://example.org:443/x refused: not granted"
+        );
+        // The runner's params round-trip.
+        let again = Activity::from_runner(&ws, &plugin, a.runner_params())?;
+        assert_eq!(again, a);
+        assert!(!a.not_granted && !a.in_tool_call, "false when absent");
+        let marked = json!({
+            "interface": "process", "target": "docker", "outcome": "refused",
+            "notGranted": true, "inToolCall": true
+        });
+        let m = Activity::from_runner(&ws, &plugin, marked)?;
+        assert!(m.not_granted && m.in_tool_call);
+        assert_eq!(Activity::from_runner(&ws, &plugin, m.runner_params())?, m);
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_use_carries_its_access_and_count() -> Result<(), String> {
+        let ws = WorkspaceSlug::parse("main").map_err(|e| e.to_string())?;
+        let plugin = PluginId::parse("git").map_err(|e| e.to_string())?;
+        let params = json!({
+            "interface": "filesystem", "target": "C:\\proj", "outcome": "allowed",
+            "access": "read", "count": 12
+        });
+        let a = Activity::from_runner(&ws, &plugin, params)?;
+        assert_eq!(a.interface, ActivityInterface::Filesystem);
+        assert_eq!(a.access, Some(FileAccess::Read));
+        assert_eq!(a.count, 12);
+        assert_eq!(
+            a.to_string(),
+            "plugin git in main: filesystem C:\\proj read allowed (12 times)"
+        );
+        assert_eq!(Activity::from_runner(&ws, &plugin, a.runner_params())?, a);
+        // An older runner's line: no access, a count of 1; a count of 0 reads as 1.
+        let plain = json!({ "interface": "http", "target": "x", "outcome": "allowed" });
+        let p = Activity::from_runner(&ws, &plugin, plain)?;
+        assert_eq!((p.access, p.count), (None, 1));
+        let zero = json!({ "interface": "http", "target": "x", "outcome": "allowed", "count": 0 });
+        assert_eq!(Activity::from_runner(&ws, &plugin, zero)?.count, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn long_texts_are_cut_and_bad_params_refused() -> Result<(), String> {
+        let ws = WorkspaceSlug::parse("main").map_err(|e| e.to_string())?;
+        let plugin = PluginId::parse("git").map_err(|e| e.to_string())?;
+        let long = "é".repeat(MAX_ACTIVITY_TEXT + 5);
+        let params = json!({ "interface": "process", "target": long, "outcome": "allowed" });
+        let a = Activity::from_runner(&ws, &plugin, params)?;
+        assert_eq!(a.target.chars().count(), MAX_ACTIVITY_TEXT);
+        let bad = json!({ "interface": "telepathy", "target": "x", "outcome": "allowed" });
+        assert!(Activity::from_runner(&ws, &plugin, bad).is_err());
+        Ok(())
+    }
+}

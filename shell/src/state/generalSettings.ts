@@ -1,0 +1,116 @@
+// Settings › General's "New workspaces go in" (wiki: Updates and distribution › Settings › General):
+// `general.get` read when the card first shows and after a reconnect, `general.changed` (to every
+// window, the sender included) followed live. The pure parts (what Save sends, what the field shows)
+// are apart from the store so the tests reach them. The server checks the path; its words show.
+
+import type { GeneralSettingsView } from "@bindings/GeneralSettingsView";
+import { createSignal, untrack } from "solid-js";
+import { connection, messageOf } from "./client";
+
+export type GeneralLoad = { status: "loading" } | { status: "ready"; view: GeneralSettingsView } | { status: "error"; message: string };
+
+export type NewWorkspacesOutcome =
+  | { kind: "invalid"; error: string }
+  | { kind: "unchanged" }
+  | { kind: "saved"; folder: string | null }
+  | { kind: "failed"; message: string };
+
+/**
+ * The folder Save sends for what is typed (`draft` null: untouched, so the saved folder): the
+ * trimmed path, `null` when it is the saved one (nothing to send), or an error for a blank field.
+ */
+export function folderToSave(draft: string | null, saved: string | null): { ok: true; folder: string | null } | { ok: false; error: string } {
+  const path = (draft ?? saved ?? "").trim();
+  if (path === "") return { ok: false, error: "Enter the folder's full path, or use the default." };
+  return { ok: true, folder: path === saved ? null : path };
+}
+
+/** The field's text: what is typed, else the saved folder; empty (the placeholder shows the default) when none. */
+export function fieldText(draft: string | null, saved: string | null): string {
+  return draft ?? saved ?? "";
+}
+
+/** The field's placeholder: the default folder, or a hint when the server does not know the home folder. */
+export function defaultPlaceholder(view: GeneralSettingsView | null): string {
+  return view?.defaultNewWorkspacesFolder ?? "~/Papote";
+}
+
+/** Use default: unavailable while the default is already in force. */
+export function canUseDefault(saved: string | null): boolean {
+  return saved !== null;
+}
+
+/** Sends `general.set` once: the typed path, or `null` when `useDefault`. A refusal is returned as the server said it. */
+export async function saveNewWorkspaces(
+  draft: string | null,
+  saved: string | null,
+  useDefault: boolean,
+  request: (newWorkspacesFolder: string | null) => Promise<GeneralSettingsView>,
+): Promise<NewWorkspacesOutcome> {
+  let folder: string | null;
+  if (useDefault) {
+    if (saved === null) return { kind: "unchanged" };
+    folder = null;
+  } else {
+    const check = folderToSave(draft, saved);
+    if (!check.ok) return { kind: "invalid", error: check.error };
+    if (check.folder === null) return { kind: "unchanged" };
+    folder = check.folder;
+  }
+  try {
+    await request(folder);
+    return { kind: "saved", folder };
+  } catch (error: unknown) {
+    return { kind: "failed", message: messageOf(error) };
+  }
+}
+
+const [load, setLoad] = createSignal<GeneralLoad>({ status: "loading" });
+export { load as generalLoad };
+
+/** The settings as the server holds them now, or null until read. */
+export const generalView = (): GeneralSettingsView | null => {
+  const l = load();
+  return l.status === "ready" ? l.view : null;
+};
+
+/** Bumped by each read, so an older answer never replaces a newer one or a notification. */
+let ticket = 0;
+
+export async function loadGeneral(): Promise<void> {
+  ticket += 1;
+  const mine = ticket;
+  try {
+    const view = await connection.request("general.get", {});
+    if (mine === ticket) setLoad({ status: "ready", view });
+  } catch (error: unknown) {
+    if (mine === ticket && load().status !== "ready") setLoad({ status: "error", message: messageOf(error) });
+  }
+}
+
+/** `general.set` through the connection. The view comes back as `general.changed` too. */
+export async function setNewWorkspacesFolder(newWorkspacesFolder: string | null): Promise<GeneralSettingsView> {
+  const view = await connection.request("general.set", { newWorkspacesFolder });
+  ticket += 1;
+  setLoad({ status: "ready", view });
+  return view;
+}
+
+let started = false;
+
+/** Follows `general.changed` and reads again after a reconnect; reads now. Safe to call again (the card's mount). */
+export function startGeneral(): void {
+  if (!started) {
+    started = true;
+    connection.onGeneralChanged((view) => {
+      ticket += 1;
+      setLoad({ status: "ready", view });
+    });
+    connection.onReady(readAgain);
+  }
+  if (untrack(load).status !== "ready") void loadGeneral();
+}
+
+function readAgain(): void {
+  void loadGeneral();
+}

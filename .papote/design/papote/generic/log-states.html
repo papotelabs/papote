@@ -1,0 +1,108 @@
+<div class="lg-stage">
+  <!-- Log widget 4 · states, drawn alone: each a view's head row (Runner's) over the widget -->
+  <div class="gu-mock" role="group" aria-label="Mockup pages of the log widget">
+    <span class="gu-mock-l">Log widget</span>
+    <button type="button" class="chip" data-go="log-runner">1 · Following</button>
+    <button type="button" class="chip" data-go="log-scrolled">2 · Scrolled back, find</button>
+    <button type="button" class="chip" data-go="log-filtered">3 · Filtered</button>
+    <button type="button" class="chip on">4 · States</button>
+    <button type="button" class="chip" data-go="log-light">5 · Light ground</button>
+    <button type="button" class="chip" data-go="log-settings">6 · Settings</button>
+  </div>
+  <div class="page-head"><h1>Log widget · states</h1><p>Empty, a process that ended, and a very narrow widget with wrap on. The head row above each widget is the view's (Runner's); the widget starts at its toolbar.</p></div>
+
+  <div class="lg-stage-grid">
+    <!-- Empty: no line yet; the words are the view's placeholder prop. Levels draw only once a level is present. -->
+    <section class="lg-case" aria-labelledby="st-empty">
+      <h2 id="st-empty">Empty</h2>
+      <p>Started, nothing written yet. Copy has nothing to copy; find and filter stay usable.</p>
+      <div class="lg-frame">
+        <div class="runhead"><span class="dot-run"></span><h2>server</h2><span class="mono muted">cargo run -p papote-server</span><span class="xs muted">starting · 2 s</span><span class="spacer"></span><button type="button" class="btn sm">■ Stop</button></div>
+        <div class="lg">
+          <div class="lg-bar" role="toolbar" aria-label="Log tools">
+            <label class="lg-field"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg><input aria-label="Filter lines" placeholder="Filter lines"></label>
+            <span class="spacer"></span>
+            <button type="button" class="lg-ib" aria-label="Find (Ctrl F)" title="Find (Ctrl F)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+            <button type="button" class="lg-ib" aria-pressed="true" aria-label="Follow the newest line (End)" title="Following"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></button>
+            <button type="button" class="lg-ib lg-wide" aria-label="Copy all shown lines" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button>
+            <button type="button" class="lg-ib lg-more" aria-label="More log tools">⋯</button>
+          </div>
+          <div class="lg-body">
+            <div class="lg-scroll" role="log" aria-live="off" aria-label="Log of server" tabindex="0" style="display:flex">
+              <div class="lg-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12 15h5"/></svg><b>No output yet</b><span>Waiting for cargo…</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ended: the view adds a divider (stream "system") when the program exits; the widget keeps every line -->
+    <section class="lg-case" aria-labelledby="st-ended">
+      <h2 id="st-ended">A process that ended</h2>
+      <p>The view closes the open line (<span class="mono">close</span>) and adds a <span class="mono">divider</span> with the exit code. Following stops at the end; nothing more arrives.</p>
+      <div class="lg-frame">
+        <div class="runhead"><span class="dot-fail"></span><h2>test</h2><span class="mono muted">cargo test -p papote-core</span><span class="badge bad">exit 101</span><span class="spacer"></span><button type="button" class="btn sm primary">▶ Run again</button></div>
+        <div class="lg">
+          <div class="lg-bar" role="toolbar" aria-label="Log tools">
+            <label class="lg-field"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg><input aria-label="Filter lines" placeholder="Filter lines"></label>
+            <span class="lg-lv lg-wide" role="group" aria-label="Levels"><button type="button" class="lg-chip e" aria-pressed="false"><span class="gl" aria-hidden="true">✕</span> <b>2</b></button></span>
+            <span class="spacer"></span>
+            <button type="button" class="lg-ib" aria-label="Find (Ctrl F)" title="Find (Ctrl F)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+            <button type="button" class="lg-ib" aria-pressed="true" aria-label="Follow the newest line (End)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></button>
+            <button type="button" class="lg-ib lg-wide" aria-label="Copy all shown lines"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button>
+            <button type="button" class="lg-ib lg-more" aria-label="More log tools">⋯</button>
+          </div>
+          <div class="lg-body">
+            <div class="lg-scroll" role="log" aria-live="off" aria-label="Log of test" tabindex="0" style="padding-block-end:0.25rem"><div class="lg-rows">
+<div class="lg-row err"><span class="lg-gut" aria-hidden="true"><span class="lg-n">215</span><span class="lg-g e">✕</span><span class="lg-t">10:52:30</span></span><span class="lg-x"><span class="lg-vh">Error: </span><span class="a-r">thread 'log_store::cap::marker_counts_since_clear' panicked at <button type="button" class="lg-a path">crates/papote-core/src/log_store.rs:241:9</button>:</span></span></div>
+<div class="lg-row"><span class="lg-gut" aria-hidden="true"><span class="lg-n">216</span><span class="lg-g"></span><span class="lg-t"></span></span><span class="lg-x">assertion `left == right` failed</span></div>
+<div class="lg-row"><span class="lg-gut" aria-hidden="true"><span class="lg-n">217</span><span class="lg-g"></span><span class="lg-t"></span></span><span class="lg-x">  left: 1204</span></div>
+<div class="lg-row"><span class="lg-gut" aria-hidden="true"><span class="lg-n">218</span><span class="lg-g"></span><span class="lg-t"></span></span><span class="lg-x"> right: 0</span></div>
+<div class="lg-row err"><span class="lg-gut" aria-hidden="true"><span class="lg-n">219</span><span class="lg-g e">✕</span><span class="lg-t">10:52:31</span></span><span class="lg-x"><span class="lg-vh">Error: </span>test result: <span class="a-r a-bold">FAILED</span>. 47 passed; 1 failed; 2 ignored; finished in 0.38s</span></div>
+<div class="lg-row"><span class="lg-gut" aria-hidden="true"><span class="lg-n">220</span><span class="lg-g"></span><span class="lg-t">10:52:31</span></span><span class="lg-x a-r">error: test failed, to rerun pass `-p papote-core --lib`</span></div>
+<div class="lg-div bad" role="separator">Exited with code 101 · 10:52:31 · 38 s</div>
+            </div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Narrow (19rem): the toolbar moves levels, time, wrap and copy into ⋯ (hiding none); wrap is on, so rows grow -->
+    <section class="lg-case" aria-labelledby="st-narrow">
+      <h2 id="st-narrow">Very narrow, wrap on</h2>
+      <p>At 19rem the toolbar keeps filter, find and follow; the rest is in <b>⋯</b> (open). Long lines wrap; a URL breaks anywhere. The <span class="mono">http://192.168.1.20</span> address is plain text: only loopback <span class="mono">http</span> is a link.</p>
+      <div class="lg-frame narrow">
+        <div class="runhead"><span class="dot-run"></span><h2>dev</h2><span class="spacer"></span><button type="button" class="btn sm" aria-label="Restart">↻</button><button type="button" class="btn sm" aria-label="Stop">■</button></div>
+        <div class="lg wrap">
+          <div class="lg-bar" role="toolbar" aria-label="Log tools">
+            <label class="lg-field"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg><input aria-label="Filter lines" placeholder="Filter"></label>
+            <span class="lg-lv lg-wide" role="group" aria-label="Levels"><button type="button" class="lg-chip w" aria-pressed="false">▲ <b>1</b></button></span>
+            <button type="button" class="lg-ib" aria-label="Find (Ctrl F)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+            <button type="button" class="lg-ib" aria-pressed="true" aria-label="Follow the newest line (End)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></button>
+            <button type="button" class="lg-ib lg-wide" aria-pressed="true" aria-label="Wrap long lines"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4"/><path d="m15 16-2 2 2 2"/><path d="M4 18h5"/></svg></button>
+            <button type="button" class="lg-ib lg-more" aria-pressed="true" data-toggle="#lg-menu-n" aria-haspopup="menu" aria-label="More log tools">⋯</button>
+            <div class="lg-menu" id="lg-menu-n" role="menu" aria-label="More log tools">
+              <button type="button" class="pop-item" role="menuitemcheckbox" aria-checked="false"><span class="t">▲ Warnings (1)</span></button>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" role="menuitem"><span class="t">Timestamps</span><span class="k">Time</span></button>
+              <button type="button" class="pop-item" role="menuitemcheckbox" aria-checked="true"><span class="t">Wrap long lines</span><span class="k">✓</span></button>
+              <button type="button" class="pop-item" role="menuitem" data-hide="#lg-menu-n"><span class="t">Copy all</span></button>
+            </div>
+          </div>
+          <div class="lg-body">
+            <div class="lg-scroll" role="log" aria-live="off" aria-label="Log of dev" tabindex="0"><div class="lg-rows">
+<div class="lg-row"><span class="lg-gut" aria-hidden="true"><span class="lg-n">1</span><span class="lg-g"></span><span class="lg-t">07:40:02</span></span><span class="lg-x a-dim">$ pnpm dev</span></div>
+<div class="lg-row"><span class="lg-gut" aria-hidden="true"><span class="lg-n">2</span><span class="lg-g"></span><span class="lg-t">07:40:03</span></span><span class="lg-x">&gt; papote@0.2.0 dev C:\projects\papote</span></div>
+<div class="lg-row"><span class="lg-gut" aria-hidden="true"><span class="lg-n">3</span><span class="lg-g"></span><span class="lg-t">07:40:03</span></span><span class="lg-x">&gt; node scripts/papote-dev.mjs</span></div>
+<div class="lg-row"><span class="lg-gut" aria-hidden="true"><span class="lg-n">4</span><span class="lg-g"></span><span class="lg-t">07:40:05</span></span><span class="lg-x"><span class="a-c">[vite]</span> <span class="a-g a-bold">VITE v6.0.3</span> ready in 412 ms</span></div>
+<div class="lg-row"><span class="lg-gut" aria-hidden="true"><span class="lg-n">5</span><span class="lg-g"></span><span class="lg-t">07:40:05</span></span><span class="lg-x"><span class="a-c">[vite]</span>   ➜  Local:   <button type="button" class="lg-a">http://localhost:1420/</button></span></div>
+<div class="lg-row"><span class="lg-gut" aria-hidden="true"><span class="lg-n">6</span><span class="lg-g"></span><span class="lg-t">07:40:05</span></span><span class="lg-x"><span class="a-c">[vite]</span>   ➜  Network: http://192.168.1.20:1420/</span></div>
+<div class="lg-row warn"><span class="lg-gut" aria-hidden="true"><span class="lg-n">7</span><span class="lg-g w">▲</span><span class="lg-t">07:40:09</span></span><span class="lg-x"><span class="lg-vh">Warning: </span><span class="a-y">(!) Could not auto-determine entry point from rollupOptions or html files; see <button type="button" class="lg-a">https://vite.dev/guide/dep-pre-bundling.html#customizing-the-behavior</button></span></span></div>
+<div class="lg-row"><span class="lg-gut" aria-hidden="true"><span class="lg-n">8</span><span class="lg-g"></span><span class="lg-t">07:41:12</span></span><span class="lg-x"><span class="a-c">[vite]</span> <span class="a-g">hmr update</span> <span class="a-dim">/src/log/LogView.tsx, /src/log/look.ts, /src/log/strings.ts</span></span></div>
+            </div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>

@@ -1,0 +1,280 @@
+<svg class="defs" aria-hidden="true" focusable="false">
+  <defs>
+    <!-- The wordmark (f6a): the word "papote", its "o" a tangerine speech bubble, as the shell draws it -->
+    <symbol id="f6a" viewBox="0 0 268 84">
+      <g fill="none" stroke="var(--ink)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 25.5 V74"/><circle cx="25.5" cy="40" r="14.5"/>
+        <circle cx="71.5" cy="40" r="14.5"/><path d="M86 25.5 V54.5"/>
+        <path d="M107 25.5 V74"/><circle cx="121.5" cy="40" r="14.5"/>
+        <path d="M203 13 V45.5 Q203 54.5 213 54.5 M194 25.5 H212"/>
+        <path d="M227.5 40 H256.5 A14.5 14.5 0 1 0 252.25 50.25"/>
+      </g>
+      <circle cx="167.5" cy="40" r="14.5" fill="none" stroke="var(--acc)" stroke-width="11"/>
+      <path d="M152.1 47.2 L160.3 55.4 L147.5 64 Z" fill="var(--acc)" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round"/>
+    </symbol>
+    <!-- The bubble "o" alone, 32 px cut, for the "tangram → o" card -->
+    <symbol id="fo32" viewBox="0 0 32 32">
+      <circle cx="18" cy="14" r="10.5" fill="none" stroke="var(--acc)" stroke-width="7"/>
+      <path d="M6 19 L15 27 L2.5 31 Z" fill="var(--acc)" stroke="var(--acc)" stroke-width="1.2" stroke-linejoin="round"/>
+    </symbol>
+    <!-- The tangram rooster, for the "animated mark" card -->
+    <symbol id="i-coq" viewBox="0 0 100 100">
+      <g transform="translate(15 36) scale(14)" stroke="var(--bg)" stroke-width="0.17" stroke-linejoin="round">
+        <polygon points="0,4 4,4 2,2" fill="var(--ink2)"/>
+        <polygon points="1,1 3,-1 3,3" fill="var(--acc)"/>
+        <polygon points="0,2 1,1 2,2 1,3" fill="var(--acc2)"/>
+        <polygon points="0,2 1,1 1,-1 0,0" fill="var(--ink)"/>
+        <polygon points="3,-1 5,-1 3,1" fill="var(--ink)"/>
+        <polygon points="2.5,-1 4.5,-1 3.5,-2" fill="var(--acc)"/>
+        <polygon points="3,1 4.4142,1 3,2.4142" fill="var(--acc)"/>
+        <circle cx="3.55" cy="-0.4" r="0.22" fill="var(--bg)" stroke="none"/>
+      </g>
+    </symbol>
+    <!-- The tangram square in two colours (plum pair): the 7 pieces, each drawn once -->
+    <polygon id="tg-l" points="0,0 5.6569,0 0,5.6569"/>
+    <polygon id="tg-m" points="0,0 4,0 0,4"/>
+    <polygon id="tg-s" points="0,0 2.8284,0 0,2.8284"/>
+    <polygon id="tg-q" points="0,0 2.8284,0 2.8284,2.8284 0,2.8284"/>
+    <polygon id="tg-p" points="0,0 4,0 6,2 2,2"/>
+    <!-- two loader figures painted --fp / --fs, for the identity cards (copied from the "empty-states" and "avatars" pages) -->
+    <symbol id="f-cat" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(11.5 8.5) rotate(135)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(3.5 8.5) rotate(-45)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(11.5 12.5) rotate(180)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.5 2.5) rotate(135)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.5 2.5) rotate(-45)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(7.5 4.5) rotate(-45)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(1.5 10.5)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-duck" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(6.5 6.5) rotate(90)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(6.5 6.5)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(9.3284 3.6716) rotate(45)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(0.8431 6.5) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.3284 3.6716) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(6.5 0.8431)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(3.6716 6.5) rotate(-45)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <!-- The mark: plum (cream on dark) on the two large triangles, tangerine on the five others, a thin gap in the ground -->
+    <symbol id="i-tg" viewBox="0 0 100 100">
+      <g transform="translate(10 10) scale(10)" stroke="var(--bg)" stroke-linejoin="round" style="stroke-width: calc(var(--gap, 2.4px) / 10)">
+        <use href="#tg-l" transform="translate(4 4) rotate(-135)" fill="var(--ink)"/>
+        <use href="#tg-l" transform="translate(4 4) rotate(-45)" fill="var(--ink)"/>
+        <use href="#tg-m" transform="translate(0 8) rotate(-90)" fill="var(--acc)"/>
+        <use href="#tg-s" transform="translate(2 2) rotate(135)" fill="var(--acc)"/>
+        <use href="#tg-s" transform="translate(4 4) rotate(45)" fill="var(--acc)"/>
+        <use href="#tg-q" transform="translate(0 4) rotate(-45)" fill="var(--acc)"/>
+        <use href="#tg-p" transform="translate(2 6)" fill="var(--acc)"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="top">
+  <button type="button" class="brand sk-l" data-restart style="background:none"><svg width="28" height="28" viewBox="0 0 100 100"><use href="#i-tg"/></svg>Papote logo</button>
+  <nav aria-label="Pages">
+    <button type="button" aria-current="page">Overview</button>
+    <button type="button" data-go="animated">Animated mark</button>
+    <button type="button" data-go="animated-o">Tangram → o</button>
+    <button type="button" data-go="motion">Identity · motion</button>
+    <button type="button" data-go="empty-states">Identity · empty states</button>
+    <button type="button" data-go="avatars">Identity · avatars</button>
+    <button type="button" data-go="in-app">Identity · in the app</button>
+  </nav>
+</header>
+
+<main>
+  <h1>Papote · the tangram identity</h1>
+  <p class="lead">Papote comes from <i>papoter</i>, “to chat, to natter”. Its mark is the classic seven-piece tangram square: the two large triangles in plum (cream on dark), the five other pieces in tangerine, a thin gap of the ground between them. Next to it, the wordmark “papote”, its “o” a tangerine speech bubble. Both are in the app.</p>
+
+  <div class="palette">
+    <span class="swatch"><i style="background:#FF7043"></i><span><b>Tangerine</b> #FF7043 · the one accent</span></span>
+    <span class="swatch"><i style="background:#2A2238"></i><span><b>Plum</b> #2A2238 · ink on light</span></span>
+    <span class="swatch"><i style="background:#FFF8F1"></i><span><b>Cream</b> #FFF8F1 · light ground, ink on dark</span></span>
+    <span class="swatch"><i style="background:#1E1A26"></i><span><b>Night</b> #1E1A26 · dark ground</span></span>
+  </div>
+
+  <h2>The mark</h2>
+  <div class="props">
+    <article class="card">
+      <div class="strip">
+        <div class="sk-l" style="justify-content:center; gap:10px">
+          <svg width="28" height="28" viewBox="0 0 100 100" role="img" aria-label="The tangram square, on cream"><use href="#i-tg"/></svg>
+          <svg width="96" height="30" viewBox="0 0 268 84" role="img" aria-label="The wordmark papote, on cream"><use href="#f6a"/></svg>
+        </div>
+        <div class="sk-d" style="justify-content:center; gap:10px">
+          <svg width="28" height="28" viewBox="0 0 100 100" role="img" aria-label="The tangram square, on night"><use href="#i-tg"/></svg>
+          <svg width="96" height="30" viewBox="0 0 268 84" role="img" aria-label="The wordmark papote, on night"><use href="#f6a"/></svg>
+        </div>
+      </div>
+      <div class="strip">
+        <div class="sk-l" style="justify-content:center; gap:16px">
+          <svg width="64" height="64" viewBox="0 0 100 100" role="img" aria-label="The mark at 64 px"><use href="#i-tg"/></svg>
+          <svg width="32" height="32" viewBox="0 0 100 100" role="img" aria-label="The mark at 32 px"><use href="#i-tg"/></svg>
+          <svg width="16" height="16" viewBox="0 0 100 100" role="img" aria-label="The mark at 16 px, without gaps" style="--gap:0px"><use href="#i-tg"/></svg>
+        </div>
+        <div class="sk-d" style="justify-content:center; gap:16px">
+          <svg width="64" height="64" viewBox="0 0 100 100" role="img" aria-label="The mark at 64 px, on night"><use href="#i-tg"/></svg>
+          <svg width="32" height="32" viewBox="0 0 100 100" role="img" aria-label="The mark at 32 px, on night"><use href="#i-tg"/></svg>
+          <svg width="16" height="16" viewBox="0 0 100 100" role="img" aria-label="The mark at 16 px, on night, without gaps" style="--gap:0px"><use href="#i-tg"/></svg>
+        </div>
+      </div>
+      <h3>The tangram square · adopted</h3>
+      <p>The mark on its own, in the top bar and as the favicon, and beside the wordmark as the lockup. The gap between the pieces is 2.4 % of the square; at 16 px and below there is none, where it would blur.</p>
+    </article>
+  </div>
+
+  <h2>Animated marks</h2>
+  <div class="props">
+    <article class="card idea">
+      <div class="strip">
+        <div class="sk-l" style="justify-content:center; gap:12px"><svg width="56" height="56" viewBox="0 0 100 100" role="img" aria-label="Tangram rooster, on cream"><use href="#i-coq"/></svg><span style="font-size:13px; font-weight:700">box → rooster → box</span></div>
+        <div class="sk-d" style="justify-content:center; gap:12px"><svg width="56" height="56" viewBox="0 0 100 100" role="img" aria-label="Tangram rooster, on night"><use href="#i-coq"/></svg><span style="font-size:13px; font-weight:700">on a loop</span></div>
+      </div>
+      <h3>Animated mark · triangles</h3>
+      <p>A tangerine speech box of about 120 triangles flies apart and reassembles into a low-poly rooster’s head, then back, each triangle moving as a whole. Shown big, in the wordmark, in an app header, as app icons and down to 16 px, on cream and night.</p>
+      <button type="button" class="go" data-go="animated">See the animated mark →</button>
+    </article>
+    <article class="card idea">
+      <div class="strip">
+        <div class="sk-l" style="justify-content:center; gap:12px"><svg width="48" height="48" viewBox="0 0 100 100" role="img" aria-label="The tangram square, on cream"><use href="#i-tg"/></svg><span style="font-size:13px; font-weight:700">→</span><svg width="48" height="48" viewBox="0 0 32 32" role="img" aria-label="The bubble “o”, on cream"><use href="#fo32"/></svg></div>
+        <div class="sk-d" style="justify-content:center; gap:12px"><svg width="48" height="48" viewBox="0 0 100 100" role="img" aria-label="The tangram square, on night"><use href="#i-tg"/></svg><span style="font-size:13px; font-weight:700">→</span><svg width="48" height="48" viewBox="0 0 32 32" role="img" aria-label="The bubble “o”, on night"><use href="#fo32"/></svg></div>
+      </div>
+      <h3>Animated mark · tangram → bubble “o”</h3>
+      <p>The tangram square bends into the wordmark’s bubble “o” and back, as one mesh of 73 triangles that stay joined the whole way, the tail growing out of the square’s edge. On a 5.8 s loop, still when the system asks for reduced motion.</p>
+      <button type="button" class="go" data-go="animated-o">See tangram → o →</button>
+    </article>
+  </div>
+
+  <h2>Identity around the tangram · sketches</h2>
+  <p class="lead">Three ways to carry the tangram mark into the app, each with variants to react to: the glide as the motion of an agent at work, figures for empty screens, and a figure and colouring per workspace and agent.</p>
+  <div class="props">
+    <article class="card idea">
+      <div class="strip">
+        <div class="ix-strip l" style="justify-content:center; border:0; border-radius:0">
+          <svg class="tg-loader" width="52" height="52" viewBox="0 0 13 13" style="--tgw: 0px; margin:-6px" role="img" aria-label="Thinking: the square gliding through figures">
+            <g stroke="var(--gap)" stroke-linejoin="round">
+              <use href="#tg-l" class="tg-l1" transform="translate(6.5 6.5) rotate(-135)" fill="var(--ink)"/>
+              <use href="#tg-l" class="tg-l2" transform="translate(6.5 6.5) rotate(-45)" fill="var(--ink)"/>
+              <use href="#tg-m" class="tg-m" transform="translate(2.5 10.5) rotate(-90)" fill="var(--acc)"/>
+              <use href="#tg-s" class="tg-s1" transform="translate(4.5 4.5) rotate(135)" fill="var(--acc)"/>
+              <use href="#tg-s" class="tg-s2" transform="translate(6.5 6.5) rotate(45)" fill="var(--acc)"/>
+              <use href="#tg-q" class="tg-q" transform="translate(2.5 6.5) rotate(-45)" fill="var(--acc)"/>
+              <use href="#tg-p" class="tg-p" transform="translate(4.5 8.5)" fill="var(--acc)"/>
+            </g>
+          </svg>
+          <svg class="tg tg-tail still" width="40" height="40" viewBox="0 0 10 10" role="img" aria-label="Talking: the corner out as a tail">
+            <g><polygon class="pp" points="5,5 1,1 9,1"/></g>
+            <g><polygon class="pp" points="5,5 9,1 9,9"/></g>
+            <g><polygon points="3,7 7,7 9,9 5,9"/></g>
+            <g><polygon points="5,5 7,7 3,7"/></g>
+            <g class="t"><polygon points="1,9 1,5 5,9"/></g>
+            <g><polygon points="1,5 3,3 5,5 3,7"/></g>
+            <g><polygon points="3,3 1,5 1,1"/></g>
+          </svg>
+        </div>
+        <div class="ix-strip d" style="justify-content:center; border-radius:0">
+          <svg class="tg tg-knock still" width="40" height="40" viewBox="0 0 10 10" role="img" aria-label="Error: one piece tipped out">
+            <g><polygon class="pp" points="5,5 1,1 9,1"/></g>
+            <g><polygon class="pp" points="5,5 9,1 9,9"/></g>
+            <g><polygon points="3,7 7,7 9,9 5,9"/></g>
+            <g><polygon points="5,5 7,7 3,7"/></g>
+            <g><polygon points="1,9 1,5 5,9"/></g>
+            <g><polygon points="1,5 3,3 5,5 3,7"/></g>
+            <g class="k"><polygon points="3,3 1,5 1,1"/></g>
+          </svg>
+          <svg class="tg still" width="40" height="40" viewBox="0 0 10 10" role="img" aria-label="Done: the closed square">
+            <g><polygon class="pp" points="5,5 1,1 9,1"/></g>
+            <g><polygon class="pp" points="5,5 9,1 9,9"/></g>
+            <g><polygon points="3,7 7,7 9,9 5,9"/></g>
+            <g><polygon points="5,5 7,7 3,7"/></g>
+            <g><polygon points="1,9 1,5 5,9"/></g>
+            <g><polygon points="1,5 3,3 5,5 3,7"/></g>
+            <g><polygon points="3,3 1,5 1,1"/></g>
+          </svg>
+        </div>
+      </div>
+      <h3>Identity 1 · the glide as motion language</h3>
+      <p>An 18 px tangram in place of the three dots: it glides through figures while the agent thinks or runs a tool, steps a corner out as a speech-bubble tail while it talks, snaps shut when done, and lets one piece slip on an error. With reduced-motion stills.</p>
+      <button type="button" class="go" data-go="motion">See the motion sketches →</button>
+    </article>
+    <article class="card idea">
+      <div class="strip">
+        <div class="ix-strip l" style="justify-content:center; border:0; border-radius:0; --gw:.22px">
+          <svg width="64" height="64" viewBox="0 0 13 13" role="img" aria-label="A sitting cat, on cream"><use href="#f-cat"/></svg>
+          <span style="font-size:13px; font-weight:700">No conversations yet</span>
+        </div>
+        <div class="ix-strip d" style="justify-content:center; border-radius:0; --gw:.22px">
+          <svg width="64" height="64" viewBox="0 0 13 13" role="img" aria-label="A sitting cat, on night"><use href="#f-cat"/></svg>
+          <span style="font-size:13px; font-weight:700">No conversations yet</span>
+        </div>
+      </div>
+      <h3>Identity 2 · figures for empty states</h3>
+      <p>Six empty screens, each with the figure that fits it (a waiting cat, an empty house, an arrow at the first action, the fish that got away, a piece fallen out when offline, a gliding swan for “all quiet”), in two layouts and on night.</p>
+      <button type="button" class="go" data-go="empty-states">See the empty states →</button>
+    </article>
+    <article class="card idea">
+      <div class="strip">
+        <div class="ix-strip l" style="justify-content:center; border:0; border-radius:0">
+          <span class="av c-sage" style="--s:40px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="A workspace's avatar: a duck, sage"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av round c-fig" style="--s:40px"><svg viewBox="-2.5 -2.5 18 18" role="img" aria-label="An agent's avatar: a cat, fig"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <span class="av c-sage sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+        </div>
+        <div class="ix-strip d" style="justify-content:center; border-radius:0">
+          <span class="av c-sage" style="--s:40px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="Duck, sage, on night"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av round c-fig" style="--s:40px"><svg viewBox="-2.5 -2.5 18 18" role="img" aria-label="Cat, fig, on night"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <span class="av c-sage sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+        </div>
+      </div>
+      <h3>Identity 3 · a figure per workspace and agent</h3>
+      <p>A face picked from the id: one of the eight figures in one of five colourings, on a rounded square for workspaces and a circle for agents, a silhouette at 16 px. Shown in the top bar, switcher, tabs, list and a toast; the square stays Papote’s.</p>
+      <button type="button" class="go" data-go="avatars">See the avatars →</button>
+    </article>
+    <article class="card idea">
+      <div class="strip">
+        <div class="ix-strip l" style="justify-content:center; border:0; border-radius:0; gap:12px">
+          <span class="av c-sage g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="The workspace's duck"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av round c-fig sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <svg class="tg tg-tail" width="24" height="24" viewBox="0 0 10 10" role="img" aria-label="Talking: the corner steps out as a tail">
+            <g><polygon class="pp" points="5,5 1,1 9,1"/></g>
+            <g><polygon class="pp" points="5,5 9,1 9,9"/></g>
+            <g><polygon points="3,7 7,7 9,9 5,9"/></g>
+            <g><polygon points="5,5 7,7 3,7"/></g>
+            <g class="t"><polygon points="1,9 1,5 5,9"/></g>
+            <g><polygon points="1,5 3,3 5,5 3,7"/></g>
+            <g><polygon points="3,3 1,5 1,1"/></g>
+          </svg>
+          <span style="font-size:13px; font-weight:700">Cook is writing</span>
+        </div>
+        <div class="ix-strip d" style="justify-content:center; border-radius:0; gap:12px">
+          <span class="av c-sage g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="The workspace's duck, on night"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av round c-fig sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <svg class="tg tg-knock still" width="24" height="24" viewBox="0 0 10 10" role="img" aria-label="Error: one piece tipped out">
+            <g><polygon class="pp" points="5,5 1,1 9,1"/></g>
+            <g><polygon class="pp" points="5,5 9,1 9,9"/></g>
+            <g><polygon points="3,7 7,7 9,9 5,9"/></g>
+            <g><polygon points="5,5 7,7 3,7"/></g>
+            <g><polygon points="1,9 1,5 5,9"/></g>
+            <g><polygon points="1,5 3,3 5,5 3,7"/></g>
+            <g class="k"><polygon points="3,3 1,5 1,1"/></g>
+          </svg>
+          <span style="font-size:13px; font-weight:700">Retry now</span>
+        </div>
+      </div>
+      <h3>Identity · in the full app</h3>
+      <p>The three sketches together, recommended variants only, in five whole Papote windows (a working day light and dark, a fresh workspace, first run, and a conversation while it loads, its six moments live in a strip of frames), to judge how much tangram is on screen at once, with switches for the app’s accent (violet, tangerine, plum) and for the tone-down notes.</p>
+      <button type="button" class="go" data-go="in-app">See them in the app →</button>
+    </article>
+  </div>
+
+  <h2>Chat icons · replacing the tangram inside a conversation</h2>
+  <p class="lead">At 14–24 px the seven pieces blur and outshout the text. Two quieter sets for loading, the turn marks and the avatars, each shown at real size in the conversation dock next to today’s tangram. <b>The bubble “o” was chosen</b>, with “done” as an outline bubble (ring and tail in the muted ink) rather than a filled one; “one piece” is kept for comparison.</p>
+  <div class="ci-links">
+    <button type="button" class="go" data-go="chat-o">Chat icons · the bubble “o” →</button>
+    <button type="button" class="go" data-go="chat-piece">Chat icons · one piece →</button>
+  </div>
+</main>

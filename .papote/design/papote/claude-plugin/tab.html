@@ -1,0 +1,128 @@
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-restart aria-label="Papote: back to the first page"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+    <span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</button>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" title="Files plugin"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab" title="Git plugin"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+      <button type="button" class="htab" title="Runner plugin"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      <button type="button" class="htab" title="Wiki plugin"><i class="ico ico-book" aria-hidden="true"></i>Wiki</button>
+      <button type="button" class="htab" data-go="dashboard" title="Dashboard plugin"><i class="ico ico-dashboard" aria-hidden="true"></i>Dashboard</button>
+      <button type="button" class="htab" aria-current="page" data-go="tab" title="Claude plugin"><i class="ico ico-claude" aria-hidden="true"></i>Claude</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="cl" aria-labelledby="cl-h">
+        <div class="cl-switch" role="group" aria-label="State drawn (mockup only)"><b>Mockup: quota drawn</b>
+          <button type="button" class="chip" data-show=".q-has" data-hide=".q-model, .q-none">Usual: two windows</button>
+          <button type="button" class="chip" data-show=".q-has, .q-model" data-hide=".q-none">A turn also reports a model's week</button>
+          <button type="button" class="chip" data-show=".q-none" data-hide=".q-has">No Claude Code turn yet</button>
+        </div>
+
+        <div class="cl-head">
+          <div class="t">
+            <h1 id="cl-h"><i class="ico ico-claude" aria-hidden="true"></i>Claude</h1>
+            <p>Claude Code on this computer, how much of your plan its turns have used, and the status of Claude's services.</p>
+          </div>
+          <div class="acts">
+            <span class="cl-read">Status read 2 min ago</span>
+            <button type="button" class="btn sm" data-go="tab" title="Ask the status page again and look for Claude Code again"><i class="ico ico-refresh" aria-hidden="true"></i>Refresh</button>
+          </div>
+        </div>
+
+        <!-- The CLI, across the top: one line of facts -->
+        <section class="cl-card cl-cli" aria-labelledby="cl-cli-h">
+          <div class="cl-card-h"><h2 id="cl-cli-h">Claude Code</h2><span class="badge ok">✓ Found</span><span class="badge ok">✓ Signed in</span><span class="spacer"></span>
+            <button type="button" class="btn sm ghost" data-go="tab"><i class="ico ico-refresh" aria-hidden="true"></i>Look again</button>
+            <button type="button" class="btn sm ghost" data-go="signed-out">Sign in again</button></div>
+          <dl class="cl-facts across">
+            <dt>Version</dt><dd><code>2.4.12</code></dd>
+            <dt>Program</dt><dd><code>C:\Users\marc\.local\bin\claude.exe</code></dd>
+            <dt>Found by</dt><dd>the <code>PATH</code></dd>
+            <dt>Plan</dt><dd>Max</dd>
+          </dl>
+          <p class="cl-sub">As Papote's Claude Code provider detected it. Another program is set in <button type="button" class="tool-link">Settings › Providers &amp; models</button>.</p>
+        </section>
+
+        <div class="cl-top">
+          <!-- Plan quota, from the last turn's rate-limit report -->
+          <section class="cl-card" aria-labelledby="cl-quota-h">
+            <div class="cl-card-h"><h2 id="cl-quota-h">Plan quota</h2></div>
+            <p class="cl-asof q-has">Your plan, as of the last Claude Code turn: <b>3 min ago</b></p>
+
+            <ul class="cl-meters q-has" aria-label="Limits">
+              <li class="cl-meter"><div class="top"><span class="nm">Five hours</span><span class="pc">34% used</span></div>
+                <div class="cl-bar" role="meter" aria-label="Five-hour window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="34"><i style="--p:34%"></i></div>
+                <div class="rs"><span>Resets <b>in 2h 10m</b></span><span>at 16:40</span></div></li>
+              <li class="cl-meter"><div class="top"><span class="nm">Seven days, all models</span><span class="pc">41% used</span></div>
+                <div class="cl-bar" role="meter" aria-label="Seven-day window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="41"><i style="--p:41%"></i></div>
+                <div class="rs"><span>Resets <b>in 2d 18h</b></span><span>Mon 24 Nov, 09:00</span></div></li>
+              <li class="cl-meter q-model" hidden><div class="top"><span class="nm">Seven days, Opus <span class="prop-tag">only when a turn reports it</span></span><span class="pc">22% used</span></div>
+                <div class="cl-bar" role="meter" aria-label="Seven days, Opus" aria-valuemin="0" aria-valuemax="100" aria-valuenow="22"><i style="--p:22%"></i></div>
+                <div class="rs"><span>Resets <b>in 2d 18h</b></span><span>Mon 24 Nov, 09:00</span></div></li>
+            </ul>
+
+            <div class="cl-none q-none" hidden>
+              <i class="ico ico-claude" aria-hidden="true"></i>
+              <b>No Claude Code turn yet: the quota shows after your first one.</b>
+              <span>Each turn of a conversation on Claude Code brings back how much of the plan is used.</span>
+              <button type="button" class="btn sm" data-show="#dock"><i class="ico ico-bubble" aria-hidden="true"></i>Open the conversations</button>
+            </div>
+
+            <p class="cl-sub q-has">From the rate-limit report of the last turn, in <i>Fix runner restart race</i>. It changes after each turn; Papote asks Anthropic nothing for it.</p>
+          </section>
+
+          <!-- Service status -->
+          <section class="cl-card" aria-labelledby="cl-svc-h" data-context="#svc-menu">
+            <div class="cl-card-h"><h2 id="cl-svc-h">Service status</h2><span class="spacer"></span>
+              <button type="button" class="tool-link xs">status.claude.com <i class="ico ico-external" aria-hidden="true"></i></button></div>
+            <div class="cl-overall" role="status"><span class="mk" aria-hidden="true">✓</span>All systems operational</div>
+            <ul class="cl-svcs" aria-label="Services">
+              <li class="cl-svc"><span class="nm">claude.ai</span><span class="st">✓ Operational</span></li>
+              <li class="cl-svc"><span class="nm">Claude API</span><span class="st">✓ Operational</span></li>
+              <li class="cl-svc"><span class="nm">Claude Code</span><span class="st">✓ Operational</span></li>
+              <li class="cl-svc"><span class="nm">platform.claude.com</span><span class="st">✓ Operational</span></li>
+            </ul>
+            <p class="cl-sub">Updated 14:28 · asked every 5 minutes. No open incident.</p>
+          </section>
+        </div>
+
+        <nav class="cl-pager" aria-label="Pages of the Claude plugin mockup"><span>Claude plugin (draft):</span>
+          <button type="button" aria-current="page" data-go="tab">1 Signed in</button><button type="button" data-go="signed-out">2 Signed out</button><button type="button" data-go="degraded">3 Degraded, near the limit</button><button type="button" data-go="dashboard">4 Dashboard panel</button>
+        </nav>
+      </main>
+    </div>
+
+    <aside class="dock" id="dock" aria-label="Conversations" hidden>
+      <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#dock" aria-label="Close the conversations">✕</button></div>
+      <ul class="dock-list">
+        <li><button type="button" class="dock-row"><b>Fix runner restart race</b><span class="m">rust-engineer · Claude Opus · working</span></button></li>
+        <li><button type="button" class="dock-row"><b>Commit and open the PR</b><span class="m">Assistant · Claude Sonnet · awaiting review</span></button></li>
+      </ul>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-convo" data-toggle="#dock" aria-label="Conversations"><i class="ico ico-bubble" aria-hidden="true"></i><span class="rbadge">1</span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb"><i class="ico ico-terminal" aria-hidden="true"></i>Terminal</button>
+    <button type="button" class="sb plug"><i class="ico ico-branch" aria-hidden="true"></i>fix/runner-restart ↑2</button>
+    <button type="button" class="sb plug"><span class="dot-run"></span> dev</button>
+  </footer>
+
+  <div class="menu" id="svc-menu" role="menu" aria-label="Service status" hidden>
+    <button type="button" class="mi" role="menuitem"><i class="ico ico-external" aria-hidden="true"></i>Open the status page</button>
+    <button type="button" class="mi" role="menuitem"><i class="ico ico-copy" aria-hidden="true"></i>Copy the status page link</button>
+    <hr>
+    <button type="button" class="mi" role="menuitem" data-go="tab"><i class="ico ico-refresh" aria-hidden="true"></i>Read it again</button>
+  </div>
+</div>

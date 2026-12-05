@@ -1,0 +1,37 @@
+<div class="tb-stage">
+  <p class="cap"><b>Settings › Appearance</b>: how Papote looks on this computer. A choice draws at once; there is no Save. Kept in the webview's storage on this computer, so each machine keeps its own and every workspace shares it.</p>
+  <div class="row wrap">
+    <button type="button" class="btn" data-back>← Back</button>
+    <button type="button" class="btn" data-go="settings-general">Settings › General ›</button>
+  </div>
+  <div class="xd-settings">
+    <div class="page-head">
+      <div class="row wrap"><h1>Appearance</h1><span class="badge" title="Applies to this computer, every workspace">this computer</span></div>
+      <p>How Papote looks on this computer.</p>
+    </div>
+
+    <section class="card" id="appearance-theme" aria-labelledby="theme-h">
+      <h2 id="theme-h">Colours</h2>
+      <div>
+        <div class="setrow">
+          <div class="nmain"><b id="theme-label">Theme</b><span class="nmeta" id="theme-hint">Follows your system's light or dark mode: light now.</span></div>
+          <select class="field" name="theme" aria-labelledby="theme-label" aria-describedby="theme-hint"><option selected>System (default)</option><option>Light</option><option>Dark</option></select>
+        </div>
+      </div>
+      <p class="xs muted row"><i class="ico ico-lock" aria-hidden="true"></i> Kept on this computer, not in the workspace's files: each computer keeps its own.</p>
+    </section>
+
+    <section class="card" id="appearance-motion" aria-labelledby="motion-h">
+      <h2 id="motion-h">Motion</h2>
+      <div>
+        <div class="setrow">
+          <div class="nmain"><b id="animate-panels-label">Animate panels</b><span class="nmeta" id="animate-panels-hint">Panels such as the conversations slide and fade as they collapse and open. Off, they do it at once. With your system's reduce motion on, they only fade.</span></div>
+          <button type="button" class="toggle" aria-pressed="true" aria-labelledby="animate-panels-label" aria-describedby="animate-panels-hint"></button>
+        </div>
+      </div>
+    </section>
+
+    <p class="xd-err" id="ap-refused" role="alert" hidden>This computer refused to keep the choice: it holds until Papote closes.</p>
+    <p class="xd-note">When the webview's storage refuses the write, the choice holds until Papote closes and the card says so. <button type="button" class="tool-link" data-toggle="#ap-refused">Show or hide that line</button></p>
+  </div>
+</div>

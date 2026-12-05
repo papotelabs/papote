@@ -1,0 +1,76 @@
+// A text block of an agent's reply, drawn as Markdown from the safe tree of state/markdown.ts
+// (messageMarkdown), never from HTML. `https:` links open outside Papote; a plugin's links
+// (`[[file:src/main.rs]]`, `[words](file:src/main.rs)`) are link chips, which the message asks for
+// in one go (MessageView.tsx); fenced blocks of a language a plugin draws (`shell.fence`) are drawn once settled.
+// While it streams (`streaming`), the text is parsed again at most every PARSE_MS, not on every
+// append, diagrams stay code, and the caret follows its last block (tailwind.css, data-md-streaming).
+// The wrapper carries `data-message-text`, so the message's Copy text reads it as shown.
+
+import { Show, createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { createParsedMarkdown } from "../../state/parsedMarkdown";
+import { wikiLinkOf } from "../../state/wikiLinks";
+import { LinkChip } from "../links/LinkChip";
+import { useFenceDiagrams } from "../lib/diagrams/fenceDiagrams";
+import { MarkdownPlain } from "../lib/MarkdownPlain";
+import { MdBlocks, type MdDraw } from "../lib/MarkdownTree";
+import { MSG_MD, MSG_MD_LOOK } from "./look";
+
+/** How often a streaming text is parsed again, at most. */
+const PARSE_MS = 80;
+
+/** A wiki link that cannot be drawn as a chip: its source, as written. */
+function wikiLinkText(href: string, label: string | null): string {
+  return label === null ? `[[${href}]]` : `[[${href}|${label}]]`;
+}
+
+const STREAMING: MdDraw = {
+  look: MSG_MD_LOOK,
+  // messageMarkdown loads no image: each is a placeholder.
+  image: () => null,
+  // messageMarkdown keeps no local link.
+  local: () => undefined,
+  wiki: (href, label) => (
+    <Show when={wikiLinkOf(href, null)} fallback={wikiLinkText(href, label)}>
+      {(link) => <LinkChip link={link()} label={label} />}
+    </Show>
+  ),
+};
+export function MessageMarkdown(props: { text: string; streaming?: boolean }) {
+  // Once settled, fenced blocks are drawn: by the workspace's plugins (`shell.fence`) or the shell.
+  const diagrams = useFenceDiagrams();
+  const settled: MdDraw = {
+    ...STREAMING,
+    get diagram() {
+      return diagrams();
+    },
+  };
+  // The text parsed: the latest when settled, else the latest at most PARSE_MS old.
+  const [shown, setShown] = createSignal(untrack(() => props.text));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  createEffect(() => {
+    const text = props.text;
+    if (props.streaming !== true) {
+      clearTimeout(timer);
+      timer = undefined;
+      setShown(text);
+    } else {
+      timer ??= setTimeout(() => { timer = undefined; setShown(props.text); }, PARSE_MS);
+    }
+  });
+  onCleanup(() => { clearTimeout(timer); });
+  // Parsed on the page when small, else in a worker (state/parsedMarkdown.ts).
+  const parsed = createParsedMarkdown(() => ({ kind: "message", text: shown() }));
+  return (
+    <div
+      class={MSG_MD}
+      data-message-text=""
+      data-select-scope=""
+      data-md-streaming={props.streaming === true ? "" : undefined}
+      aria-busy={parsed().ready ? undefined : "true"}
+    >
+      <Show when={parsed().plain} fallback={<MdBlocks blocks={parsed().blocks} draw={props.streaming === true ? STREAMING : settled} />}>
+        {(plain) => <MarkdownPlain reason={plain().reason} text={plain().text} />}
+      </Show>
+    </div>
+  );
+}

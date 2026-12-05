@@ -1,0 +1,345 @@
+//! The sidecar binary. Started by the Tauri app:
+//!
+//! 1. The app writes the per-launch token, then a newline, to the sidecar's standard input.
+//! 2. The sidecar prints its start-up lines on standard output (`papote_core::boot`: the
+//!    steps, the plugins read, what it waits on), binding 127.0.0.1 early (port 0 unless
+//!    `--port`), and ends them with one JSON line: `{"event":"ready","port":<n>,"api":<n>}`,
+//!    or `{"event":"failed",...}` before exiting when it cannot start.
+//! 3. The app hands the port and token to the shell, which opens
+//!    `ws://127.0.0.1:<port>` with subprotocols `papote.v1` and `token.<token>`.
+//!
+//! Plugins are read from `--plugins-dir` folders (in a debug build, the repository's `plugins/`
+//! by default); each runs in a workspace only once it is added there, started on demand.
+//!
+//! It stops gracefully ([`papote_server::shutdown`]) on SIGTERM, Ctrl-C, Ctrl-Break or a closed
+//! console, and when stdin closes under `--exit-on-stdin-close` (how the app stops it); a second
+//! signal during the stop exits at once.
+//!
+//! Logs go to standard error and never hold the token or the API key.
+
+use anyhow::Context;
+use papote_core::boot::{BootStep, FailureKind};
+use papote_core::engine::{DEFAULT_SYSTEM_PROMPT, EngineConfig};
+use papote_core::plugin::activity_log::ActivityLog;
+use papote_core::time::Clock;
+use papote_plugin_host::InstalledStore;
+use papote_plugin_host::installed::Incoming;
+use papote_server::auth::Token;
+use papote_server::boot_out::{BootOut, StartFailure};
+use papote_server::config::{self, USAGE};
+use papote_server::data_lock;
+use papote_server::experimental::Experimental;
+use papote_server::installed_methods::InstalledPlugins;
+use papote_server::os_signals::Signals;
+use papote_server::output_retention::spawn_output_retention;
+use papote_server::plugin_loading::load_plugins;
+use papote_server::shutdown::{self, StopReason, Trigger};
+use papote_server::system::{SystemClock, UlidIds};
+use papote_store_sqlite::SqliteStore;
+use std::sync::{Arc, OnceLock};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, BufReader};
+
+mod start_services;
+use start_services::{plugin_sources, providers, sandbox, secret_store, sweep_claude_tmp};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    if raw.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    let boot = BootOut::stdout();
+    boot.begin();
+    let result = run(raw, &boot).await;
+    if let Err(e) = &result {
+        // A no-op once the ready line is out.
+        boot.failed(&failure_of(e));
+    }
+    result
+}
+
+/// The failure an error carries as its context, else one of kind `other` with its text.
+fn failure_of(error: &anyhow::Error) -> StartFailure {
+    if let Some(known) = error.downcast_ref::<StartFailure>() {
+        return known.clone();
+    }
+    StartFailure::new(
+        FailureKind::Other,
+        format!("the server stopped while starting ({error:#})."),
+    )
+}
+
+async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
+    boot.step(BootStep::Server);
+    let args = config::parse(raw, std::env::var("PAPOTE_MODEL").ok()).map_err(|e| {
+        anyhow::anyhow!("{e}\n{USAGE}").context(StartFailure::new(
+            FailureKind::Other,
+            format!("the server was started with wrong arguments ({e})."),
+        ))
+    })?;
+
+    let mut stdin = BufReader::new(tokio::io::stdin());
+    let mut line = String::new();
+    stdin
+        .read_line(&mut line)
+        .await
+        .context("reading the token from stdin")?;
+    let token = Token::parse(&line).context("the first line of stdin must be the token")?;
+
+    std::fs::create_dir_all(&args.data_dir).with_context(|| {
+        StartFailure::new(
+            FailureKind::DataFolder,
+            format!(
+                "the data folder {} cannot be created.",
+                args.data_dir.display()
+            ),
+        )
+    })?;
+    // One server per data folder, held until the process ends (wiki: Hosted server updates):
+    // a second one would write the same database, and a failed migration's restore would
+    // replace the file under it.
+    let lock_dir = args.data_dir.clone();
+    let _data_lock =
+        tokio::task::spawn_blocking(move || data_lock::acquire_within(&lock_dir, data_lock::WAIT))
+            .await?
+            .map_err(|e| {
+                let failure = StartFailure::new(FailureKind::Database, e.to_string());
+                anyhow::Error::new(failure)
+            })?;
+    // Bound first, so a port in use fails the start before the slower steps.
+    let listener = papote_server::bind(args.port)
+        .await
+        .map_err(|e| anyhow::Error::new(StartFailure::of_bind(args.port, &e)))?;
+    let port = listener.local_addr()?.port();
+    boot.log(format_args!("listening on 127.0.0.1:{port}"));
+    eprintln!("papote-server: bound 127.0.0.1:{port}");
+
+    // The core proxy for the programs wasm plugins run and for native plugins, on loopback; it
+    // lives as long as the server. Its activity is logged here and goes to the core's Activity
+    // once the app below exists (no plugin runs before that).
+    boot.waiting("the plugin proxy");
+    let activity_log: Arc<OnceLock<Arc<ActivityLog>>> = Arc::default();
+    let proxy_log = activity_log.clone();
+    let proxy = papote_proxy::Proxy::start(Arc::new(move |activity| {
+        eprintln!("papote-server: {activity}");
+        if let Some(log) = proxy_log.get() {
+            log.record(activity);
+        }
+    }))
+    .await
+    .context("starting the plugin proxy")?;
+    let sandbox = sandbox(&args.data_dir, proxy.handle())?;
+    let db = args.data_dir.join("papote.db");
+    let db_shown = db.display().to_string();
+    boot.waiting(format_args!("the database {db_shown}"));
+    let store = tokio::task::spawn_blocking(move || SqliteStore::open(&db))
+        .await?
+        .map_err(|e| {
+            let failure = StartFailure::of_open(&e, &db_shown);
+            // Written for the person, its text holds the cause: alone, it prints as one line.
+            match e.for_the_person() {
+                true => anyhow::Error::new(failure),
+                false => anyhow::Error::new(e).context(failure),
+            }
+        })?;
+    boot.log("database open");
+    // The sidecar detects and chooses (Settings › Providers & models); a Detect does again.
+    boot.waiting("the providers");
+    let providers = providers(&args, Arc::new(store.clone()), boot).await?;
+    let sweep_store = store.clone();
+
+    boot.waiting("the secret store");
+    let secrets = secret_store(&args.data_dir, boot).await?;
+
+    boot.step(BootStep::Plugins);
+    let installed = Arc::new(InstalledStore::new(&sandbox.app_data));
+    // Read first: its saved local folders are plugin folders too, and a damaged file is set
+    // aside and said once, here.
+    let mut sources = plugin_sources(&args, &sandbox.app_data, boot).await?;
+    sources.command_line = papote_server::plugin_loading::plugin_dirs(&args.plugin_dirs);
+    let saved = sources.store.clone();
+    let saved = tokio::task::spawn_blocking(move || saved.read()).await?;
+    let saved = papote_server::local_sources::saved_folders(&saved.file);
+    let catalog = load_plugins(&args.plugin_dirs, &saved, installed.clone(), boot.clone()).await?;
+    // Their rows say when they were read: now, for all of them.
+    let read_at = SystemClock.now();
+    for dir in sources.command_line.iter().chain(&saved) {
+        sources.folder_reads.read(dir, read_at);
+    }
+    let mut stores = papote_server::Stores::sqlite(Arc::new(store));
+    stores.secrets = secrets;
+    let incoming = Arc::new(Incoming::new(&sandbox.app_data));
+    let sweep = incoming.clone();
+    for w in tokio::task::spawn_blocking(move || sweep.sweep()).await? {
+        eprintln!("papote-server: plugin candidates left by the last run: {w}");
+    }
+    stores.installed = Some(InstalledPlugins {
+        store: installed,
+        local: catalog.local_ids(),
+        incoming,
+    });
+    stores.sources = Some(sources);
+    // Papote-wide, beside the database: a damaged file turns every experimental feature off.
+    let data_dir = args.data_dir.clone();
+    let (experimental, warning) =
+        tokio::task::spawn_blocking(move || Experimental::load(&data_dir)).await?;
+    if let Some(warning) = warning {
+        eprintln!("papote-server: {warning}; every experimental feature is off");
+    }
+    stores.experimental = Arc::new(experimental);
+    let data_dir = args.data_dir.clone();
+    let (general, warning) =
+        tokio::task::spawn_blocking(move || papote_server::general::General::load(&data_dir))
+            .await?;
+    if let Some(warning) = warning {
+        eprintln!("papote-server: {warning}; the general settings are at their defaults");
+    }
+    stores.general = Arc::new(general);
+    stores.dev_loop = args.dev_loop;
+    let app = papote_server::app(
+        stores,
+        Arc::new(providers),
+        Arc::new(SystemClock),
+        Arc::new(UlidIds::default()),
+        EngineConfig {
+            system_prompt: DEFAULT_SYSTEM_PROMPT.to_owned(),
+            max_tokens: 8192,
+        },
+        catalog,
+        Some(sandbox),
+    );
+    // Set once, here: a second set cannot happen.
+    let _ = activity_log.set(app.activity.clone());
+
+    // No workspace is made here: a first start has none, and the shell shows First Run until
+    // the person (or papote.create_workspace) makes one.
+    boot.step(BootStep::Workspace);
+    // Activity resumes from the database (numbering, the topic's window) before any plugin
+    // runs, and is written in batches from here on.
+    boot.waiting("the Activity log");
+    app.activity_writer
+        .start()
+        .await
+        .context("loading the Activity log")?;
+    // Saved command outputs are pruned by each workspace's retention now and every hour, as
+    // the Activity log is.
+    drop(spawn_output_retention(app.engine.clone())); // runs for the process's life
+    // The host knows nothing added until told: what the store holds, for every workspace.
+    boot.waiting("the plugins added to each workspace");
+    app.plugins.load().await?;
+    app.settings.load().await?;
+    // A deletion the last stop left pending is completed before anything else reads it.
+    boot.waiting("deletions left pending by the last stop");
+    let purged = app.engine.finish_deletions().await?;
+    if purged > 0 {
+        boot.log(format_args!("{purged} deleted conversation(s) purged"));
+    }
+    sweep_claude_tmp(&args.data_dir, &sweep_store, boot).await?;
+    // Images uploaded for a message never sent: their draft lived in the shell's memory.
+    let dropped = app.engine.purge_unsent_attachments().await?;
+    if dropped > 0 {
+        boot.log(format_args!(
+            "{dropped} unsent image(s) older than a day removed"
+        ));
+    }
+    boot.waiting("turns interrupted by the last stop");
+    let interrupted = app.engine.recover().await?;
+    if interrupted > 0 {
+        let said = format!("{interrupted} turn(s) were interrupted by the last stop");
+        boot.log(&said);
+        eprintln!("papote-server: {said}");
+    }
+
+    // Listened to before serving, so a signal from the first connection on stops it gracefully.
+    let trigger = Trigger::default();
+    stop_on_signals(trigger.clone());
+    let mut server = papote_server::serve(listener, app.clone(), token, args.origins.clone())?;
+    boot.ready(port)?;
+    // In the background: a slow or unreachable source never holds up the start.
+    app.start_source_checks().await;
+    eprintln!("papote-server: listening on 127.0.0.1:{port}");
+
+    if args.exit_on_stdin_close {
+        let trigger = trigger.clone();
+        tokio::spawn(async move {
+            let reason = match drain(&mut stdin).await {
+                Ok(()) => StopReason::clean("stdin closed"),
+                // The parent's end is broken: as gone as a closed one, but said as a failure.
+                Err(e) => StopReason {
+                    why: format!("reading stdin failed: {e}"),
+                    code: 1,
+                },
+            };
+            trigger.fire(reason);
+        });
+    }
+    let reason = tokio::select! {
+        reason = trigger.fired() => reason,
+        // The accept loop never ends on its own; a panic in it does.
+        ended = &mut server => {
+            ended?;
+            return Ok(());
+        }
+    };
+    let outcome = shutdown::stop(&app, server, &reason, shutdown::LIMIT).await;
+    // Exits here: stdin's blocking read would hold a runtime's drop.
+    std::process::exit(outcome.exit_code(&reason));
+}
+
+/// Fires `trigger` on the first stop signal; a second one, during the stop, exits at once.
+/// Without the OS's handlers the server still stops on stdin or a kill, as before.
+fn stop_on_signals(trigger: Trigger) {
+    let mut signals = match Signals::listen() {
+        Ok(signals) => signals,
+        Err(e) => {
+            eprintln!(
+                "papote-server: signals cannot be listened to ({e}); no graceful stop on them"
+            );
+            return;
+        }
+    };
+    tokio::spawn(async move {
+        let first = signals.recv().await;
+        trigger.fire(StopReason::clean(first));
+        let second = signals.recv().await;
+        eprintln!("papote-server: {second} during the stop: exiting at once");
+        std::process::exit(1);
+    });
+}
+
+/// Reads `input` to its end: `Ok` at end of file, the error when a read fails. Lines are read
+/// as bytes, so text that is not UTF-8 is read past rather than taken for a failure.
+async fn drain(input: &mut (impl AsyncBufRead + Unpin)) -> std::io::Result<()> {
+    let mut line = Vec::new();
+    while input.read_until(b'\n', &mut line).await? > 0 {
+        line.clear();
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn draining_stdin_reads_past_bytes_that_are_not_utf8() {
+        let mut input: &[u8] = b"one\n\xff\xfe\nlast";
+        assert!(drain(&mut input).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_failed_read_of_stdin_is_an_error_not_an_end() {
+        struct Broken;
+        impl tokio::io::AsyncRead for Broken {
+            fn poll_read(
+                self: std::pin::Pin<&mut Self>,
+                _: &mut std::task::Context<'_>,
+                _: &mut tokio::io::ReadBuf<'_>,
+            ) -> std::task::Poll<std::io::Result<()>> {
+                std::task::Poll::Ready(Err(std::io::Error::other("broken pipe")))
+            }
+        }
+        assert!(drain(&mut BufReader::new(Broken)).await.is_err());
+    }
+}

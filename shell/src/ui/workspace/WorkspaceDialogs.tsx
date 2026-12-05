@@ -1,0 +1,134 @@
+// The workspace menu's dialogs (WorkspaceMenu.tsx): Rename… (its name only, the slug and address
+// stay) and Delete… (its conversations move to "No workspace"; its folder stays on disk unless the
+// person ticks moving it to the trash). Each
+// says the server's refusal as it is; Delete names the conversations still running there. The
+// calls and their words are in state/workspaceMenu.ts.
+
+import type { Workspace } from "@bindings/Workspace";
+import type { ConversationsSnapshot } from "@bindings/ConversationsSnapshot";
+import { Show, createEffect, createSignal, on } from "solid-js";
+import { deleteWorkspace, messageOf, renameWorkspace, useTopic } from "../../state/client";
+import { HOST_OS } from "../../state/unusable";
+import { conversationName, deleteFailure, deleteParams, submitRename, trashName, trashOffer } from "../../state/workspaceMenu";
+import { wt } from "../../state/workspaceStrings";
+import { Button, Checkbox, Dialog, TextField } from "../lib";
+import { FORM_ERROR } from "../look";
+import { DIALOG_ACTIONS, DIALOG_NOTE } from "./look";
+
+export function RenameWorkspaceDialog(props: { open: boolean; workspace: Workspace; onClose: () => void }) {
+  const [text, setText] = createSignal("");
+  const [error, setError] = createSignal<string | null>(null);
+  const [saving, setSaving] = createSignal(false);
+  // Each opening starts from the name it has now.
+  createEffect(on(() => props.open, (open) => {
+    if (!open) return;
+    setText(props.workspace.name);
+    setError(null);
+  }));
+  const save = async () => {
+    if (saving()) return;
+    setSaving(true);
+    const outcome = await submitRename(props.workspace.slug, text(), renameWorkspace, messageOf);
+    setSaving(false);
+    if (outcome.kind === "done") props.onClose();
+    else setError(outcome.error);
+  };
+  return (
+    <Dialog open={props.open} title={wt("rename.title")} size="small" data-dialog="rename-workspace" onClose={() => { if (!saving()) props.onClose(); }}>
+      <form class="flex flex-col gap-3" novalidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <TextField
+          label={wt("rename.label")}
+          value={text()}
+          name="name"
+          autofocus
+          required
+          autocomplete="off"
+          aria-invalid={error() !== null ? "true" : undefined}
+          aria-describedby="ws-rename-note"
+          data-field="workspace-name"
+          onInput={(value) => { setText(value); setError(null); }}
+        />
+        <p class={DIALOG_NOTE} id="ws-rename-note">{wt("rename.note", { slug: props.workspace.slug })}</p>
+        <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p>}</Show>
+        <div class={DIALOG_ACTIONS}>
+          <Button size="large" data-action="cancel-rename" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
+          <Button size="large" type="submit" tone="primary" disabled={saving()} data-action="confirm-rename">
+            {saving() ? wt("rename.saving") : wt("rename.save")}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Asks before a workspace is deleted; Delete is not the first focus. `onDeleted` runs on success. */
+export function DeleteWorkspaceDialog(props: { open: boolean; workspace: Workspace; onClose: () => void; onDeleted: () => void }) {
+  const [refused, setRefused] = createSignal<unknown>(null);
+  const [failed, setFailed] = createSignal(false);
+  const [deleting, setDeleting] = createSignal(false);
+  // Unticked at each opening: the folder goes to the trash only when asked, in this dialog.
+  const [trashFolder, setTrashFolder] = createSignal(false);
+  const offer = () => trashOffer(props.workspace, HOST_OS);
+  const trashing = () => trashFolder() && offer() !== null;
+  // The conversations' titles, read only once a refusal names some (Home already holds the topic).
+  const conversations = useTopic<ConversationsSnapshot>(() => (failed() ? "conversations" : null));
+  const failure = () => {
+    if (!failed()) return null;
+    const list = conversations().data?.conversations ?? {};
+    return deleteFailure(refused(), (id) => conversationName(id, list), messageOf, HOST_OS);
+  };
+  createEffect(on(() => props.open, (open) => {
+    if (!open) return;
+    setFailed(false);
+    setRefused(null);
+    setTrashFolder(false);
+  }));
+  const confirm = async () => {
+    if (deleting()) return;
+    setDeleting(true);
+    setFailed(false);
+    try {
+      await deleteWorkspace(deleteParams(props.workspace.slug, trashing()));
+      props.onDeleted();
+    } catch (error) {
+      setRefused(error);
+      setFailed(true);
+    } finally {
+      setDeleting(false);
+    }
+  };
+  return (
+    <Dialog
+      open={props.open}
+      title={wt("delete.title", { name: props.workspace.name })}
+      size="small"
+      data-dialog="delete-workspace"
+      data-workspace={props.workspace.slug}
+      onClose={() => { if (!deleting()) props.onClose(); }}
+    >
+      <p class="m-0 text-sm" data-delete-body={trashing() ? "trash" : "keep"}>
+        {trashing() ? wt("delete.bodyTrash", { trash: trashName(HOST_OS) }) : wt("delete.body")}
+      </p>
+      <Show when={offer()}>
+        {(o) => (
+          <Checkbox
+            label={o().label}
+            detail={o().folder}
+            class="[overflow-wrap:anywhere]"
+            checked={trashFolder()}
+            disabled={deleting()}
+            data-field="delete-folder"
+            onChange={(on) => { setTrashFolder(on); setFailed(false); }}
+          />
+        )}
+      </Show>
+      <Show when={failure()}>{(m) => <p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p>}</Show>
+      <div class={DIALOG_ACTIONS}>
+        <Button size="large" autofocus data-action="cancel-delete" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
+        <Button size="large" tone="danger" disabled={deleting()} data-action="confirm-delete" onPress={() => void confirm()}>
+          {deleting() ? wt("delete.deleting") : wt("delete.confirm")}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

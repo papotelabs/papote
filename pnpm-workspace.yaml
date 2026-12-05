@@ -1,0 +1,23 @@
+# One pnpm workspace for the TypeScript side of the repository: the shell, the plugin library
+# (@papote/plugin) and the plugins written with it. One lockfile, at the root.
+packages:
+  - shell
+  - packages/*
+  - plugins/*
+
+# esbuild (the demo plugin bundles its views with it) checks its platform binary on install.
+onlyBuiltDependencies:
+  - esbuild
+
+# Supply-chain guards (pnpm >= 10.26, pinned in package.json's packageManager).
+# Install no version published less than a day ago: hijacked releases are usually pulled within hours.
+minimumReleaseAge: 1440
+# Refuse a version published with weaker provenance than earlier ones (e.g. a token after trusted publishing).
+trustPolicy: no-downgrade
+# undici-types@6.21.0 (from @types/node@22.20.5) has no provenance where earlier versions had it.
+# It was locked before the policy, and the shell and every plugin already install it; the policy
+# re-checks it only when a new package resolves it, so it is excluded by its exact version.
+trustPolicyExclude:
+  - undici-types@6.21.0
+# Transitive dependencies come from the registry only, never a git repository or a tarball URL.
+blockExoticSubdeps: true

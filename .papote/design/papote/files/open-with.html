@@ -1,0 +1,217 @@
+<div class="app">
+  <!-- 4 · Open with…: a CSV handed to Tables' grid, an image shown by Files' own preview, a type nobody shows -->
+  <div class="specbar"><b>Files plugin</b>
+    <button type="button" class="chip" data-go="overview">Overview</button>
+    <button type="button" class="chip" data-go="files-tab">1 · Files tab</button>
+    <button type="button" class="chip" data-go="search">2 · Quick open, search</button>
+    <button type="button" class="chip" data-go="editor-extensions">3 · Editor extensions</button>
+    <button type="button" class="chip on" aria-current="page">4 · Open with…</button>
+    <button type="button" class="chip" data-go="agent-files">5 · The agent on files</button>
+    <button type="button" class="chip" data-go="settings">6 · Settings</button>
+    <button type="button" class="chip" data-go="edge-states">7 · Edge states</button>
+    <button type="button" class="chip" data-go="keyboard-shortcuts">8 · Keyboard shortcuts</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes for the spec ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>4 · Open with…</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <p>Try: <b>Open with… ▾</b> over the grid, <b>Text editor</b> in it; right-click <span class="mono">meals.csv</span> in the tree for the same choice in its menu; the tabs <b>logo.png</b> and <b>flow.excalidraw</b>; the <span class="mono">file:</span> link in the conversation (open it with the rail's <b>conversation</b> button): a <span class="mono">file:</span> link opens the file in the viewer chosen for its type, here Tables' grid.</p>
+    <ul class="small">
+      <li>Spec: <span class="wl">Files plugin: Open with…</span>, decision 10. A <b>core</b> <span class="mono">shell.viewer</span> slot, keyed by mime or glob, <i>one</i> per type, used by Files, attachments and cards (<span class="wl">Slot gaps #7</span>, resolved). Its field list is still open.</li>
+      <li>Files ships the <b>default image viewer</b>; Tables shows <span class="mono">*.csv</span> as a grid; the text editor is the fallback, and “Open as text” is offered except for binary files.</li>
+      <li>“One” means: the person picks, the others stay installed (<span class="wl">Plugin runtime</span>, kind <i>one</i>).</li>
+      <li>The viewer's view runs in its plugin's worker and is drawn in place in Files' tab (<span class="wl">Plugin runtime: slots that plugins offer</span>).</li>
+      <li>A type nobody can show gets an empty state pointing at the catalogue.</li>
+    </ul>
+    <p class="xs muted"><b>Still proposed:</b> the viewer bar (who shows it, Open with…, Open as text), “Use my pick for every *.csv in Dev”, saving through a viewer.</p>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs">
+      <button type="button" class="htab" aria-current="page" data-go="files-tab"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+      <button type="button" class="htab"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      <button type="button" class="htab"><i class="ico ico-table" aria-hidden="true"></i>Tables</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" data-go="settings" aria-label="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <nav class="lbar" aria-label="Panes lent to the Files tab"></nav>
+    <section class="lpane" aria-label="Explorer">
+      <div class="vtabs" role="tablist" aria-label="Files' left side">
+        <button type="button" class="vtab" role="tab" aria-selected="true">Explorer</button>
+        <button type="button" class="vtab" role="tab" aria-selected="false" data-go="search">Search</button>
+      </div>
+      <div class="ltools">
+        <button type="button" class="icon-btn" title="New file" aria-label="New file">＋</button>
+        <button type="button" class="icon-btn" title="New folder" aria-label="New folder"><i class="ico ico-folder" aria-hidden="true"></i></button>
+      </div>
+      <div class="lpane-body">
+        <!-- Right-click a file row (data-context): meals.csv its own menu (#ctx-meals), the other files #ctx-file; drawn at the end of the page -->
+        <button type="button" class="tree-item"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">fixtures</span></button>
+        <button type="button" class="tree-item ind1 cur" data-show="#v-csv, #t-csv" data-hide="#v-img, #v-unk, #v-text, #ow-pop" data-context="#ctx-meals" aria-haspopup="menu"><span class="tw"></span><span class="fi csv">csv</span><span class="nm">meals.csv</span><span class="gs" style="color:var(--muted);font-weight:400" title="Shown by Tables">Tables</span></button>
+        <button type="button" class="tree-item ind1" data-show="#v-img" data-hide="#v-csv, #v-unk, #v-text, #ow-pop" data-context="#ctx-file"><span class="tw"></span><span class="fi img">png</span><span class="nm">logo.png</span></button>
+        <button type="button" class="tree-item ind1" data-show="#v-unk" data-hide="#v-csv, #v-img, #v-text, #ow-pop" data-context="#ctx-file"><span class="tw"></span><span class="fi">exc</span><span class="nm">flow.excalidraw</span></button>
+        <button type="button" class="tree-item ind1" data-context="#ctx-file"><span class="tw"></span><span class="fi json">{}</span><span class="nm">runs.json</span></button>
+        <button type="button" class="tree-item"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">server</span></button>
+        <button type="button" class="tree-item"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">shell</span></button>
+        <p class="xs muted" style="padding:var(--space-3) 0 0">A file opens in the viewer chosen for its type; right-click a file: <b>Open with…</b> in its menu picks another once.</p>
+      </div>
+    </section>
+
+    <div class="content">
+      <!-- meals.csv in Tables' grid -->
+      <div id="v-csv" style="display:contents">
+        <div class="edtabs" role="tablist" aria-label="Open files">
+          <button type="button" class="edtab" aria-current="true"><span class="fi csv">csv</span>meals.csv<span class="x">✕</span></button>
+          <button type="button" class="edtab" data-show="#v-img" data-hide="#v-csv, #ow-pop"><span class="fi img">png</span>logo.png<span class="x">✕</span></button>
+          <button type="button" class="edtab" data-show="#v-unk" data-hide="#v-csv, #ow-pop"><span class="fi">exc</span>flow.excalidraw<span class="x">✕</span></button>
+        </div>
+        <div class="edcrumb"><button type="button" class="cb">fixtures</button>›<button type="button" class="cb last">meals.csv</button><span class="spacer"></span><span class="xs muted">214 rows · 6 columns · 18 KB</span></div>
+        <div class="viewer-head">
+          <i class="ico ico-table" aria-hidden="true"></i><b>Shown by Tables</b><span>· CSV grid, through <span class="mono">shell.viewer</span> · edits are saved back as CSV <span class="prop-tag">proposed</span></span><span class="prop-tag">viewer bar proposed</span>
+          <span class="spacer"></span>
+          <button type="button" class="btn sm" data-toggle="#ow-pop" aria-controls="ow-pop">Open with… ▾</button>
+          <button type="button" class="btn sm ghost" data-show="#v-text" data-hide="#v-csv, #ow-pop">Open as text</button>
+          <div class="menu" id="ow-pop" role="menu" aria-label="Open meals.csv with" hidden style="inset-block-start:2.3rem;inset-inline-end:0.5rem;inline-size:20rem">
+            <div class="mg">Open meals.csv with</div>
+            <button type="button" class="mi" role="menuitem" data-hide="#ow-pop"><i class="ico ico-table" aria-hidden="true"></i><span><b>Tables</b> · grid <span class="xs muted">default for *.csv</span></span><span class="k">✓</span></button>
+            <button type="button" class="mi" role="menuitem" data-show="#v-text" data-hide="#v-csv, #ow-pop"><i class="ico ico-file" aria-hidden="true"></i><span><b>Text editor</b> · Files</span></button>
+            <button type="button" class="mi" role="menuitem" data-hide="#ow-pop"><span class="fi">ch</span><span><b>Charts</b> · plot two columns</span></button>
+            <hr>
+            <label class="mi"><input type="checkbox" checked> Use my pick for every *.csv in Dev <span class="prop-tag">proposed</span></label>
+            <button type="button" class="mi" role="menuitem" data-go="settings">Viewers in Files' settings…</button>
+            <button type="button" class="mi" role="menuitem" data-hide="#ow-pop">Find a viewer in the catalogue…</button>
+          </div>
+        </div>
+        <div class="grid-wrap">
+          <table class="grid" aria-label="meals.csv">
+            <thead><tr><th>date</th><th>meal</th><th>dish</th><th>kcal</th><th>protein_g</th><th>tags</th></tr></thead>
+            <tbody>
+              <tr><td>2026-11-10</td><td>breakfast</td><td>Oats, berries, skyr</td><td class="num">420</td><td class="num">24</td><td>quick</td></tr>
+              <tr><td>2026-11-10</td><td>lunch</td><td>Lentil soup, rye bread</td><td class="num">610</td><td class="num">31</td><td>batch</td></tr>
+              <tr><td>2026-11-10</td><td>dinner</td><td>Salmon, rice, broccoli</td><td class="num">720</td><td class="num">44</td><td></td></tr>
+              <tr><td>2026-11-11</td><td>breakfast</td><td>Eggs on toast</td><td class="num">390</td><td class="num">22</td><td>quick</td></tr>
+              <tr><td>2026-11-11</td><td>lunch</td><td>Chickpea salad</td><td class="num">540</td><td class="num">21</td><td>batch</td></tr>
+              <tr><td>2026-11-11</td><td>dinner</td><td>Chicken curry</td><td class="num">780</td><td class="num">46</td><td>batch</td></tr>
+              <tr><td>2026-11-12</td><td>breakfast</td><td>Oats, banana</td><td class="num">380</td><td class="num">12</td><td>quick</td></tr>
+              <tr><td>2026-11-12</td><td>lunch</td><td>Leftover curry</td><td class="num">650</td><td class="num">38</td><td></td></tr>
+              <tr><td colspan="6" class="muted xs" style="text-align:center">… 206 more rows</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- meals.csv as text -->
+      <div id="v-text" style="display:contents" hidden>
+        <div class="edtabs" role="tablist" aria-label="Open files"><button type="button" class="edtab" aria-current="true"><span class="fi csv">csv</span>meals.csv <span class="xs muted">· text</span><span class="x">✕</span></button></div>
+        <div class="edcrumb"><button type="button" class="cb">fixtures</button>›<button type="button" class="cb last">meals.csv</button><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#v-csv" data-hide="#v-text">Back to the grid</button></div>
+        <div class="ed">
+          <div class="l"><em></em><i>1</i><b></b><span>date,meal,dish,kcal,protein_g,tags</span></div>
+          <div class="l"><em></em><i>2</i><b></b><span>2026-11-10,breakfast,"Oats, berries, skyr",420,24,quick</span></div>
+          <div class="l"><em></em><i>3</i><b></b><span>2026-11-10,lunch,"Lentil soup, rye bread",610,31,batch</span></div>
+          <div class="l"><em></em><i>4</i><b></b><span>2026-11-10,dinner,"Salmon, rice, broccoli",720,44,</span></div>
+          <div class="l"><em></em><i>5</i><b></b><span>2026-11-11,breakfast,Eggs on toast,390,22,quick</span></div>
+        </div>
+      </div>
+
+      <!-- logo.png: Files' own preview -->
+      <div id="v-img" style="display:contents" hidden>
+        <div class="edtabs" role="tablist" aria-label="Open files">
+          <button type="button" class="edtab" data-show="#v-csv" data-hide="#v-img"><span class="fi csv">csv</span>meals.csv<span class="x">✕</span></button>
+          <button type="button" class="edtab" aria-current="true"><span class="fi img">png</span>logo.png<span class="x">✕</span></button>
+        </div>
+        <div class="edcrumb"><button type="button" class="cb">fixtures</button>›<button type="button" class="cb last">logo.png</button><span class="spacer"></span><span class="xs muted">512 × 512 · 14 KB</span></div>
+        <div class="viewer-head" style="background:var(--surface-2);color:var(--muted)"><i class="ico ico-image" aria-hidden="true"></i><b style="color:var(--text)">Image viewer · Files</b><span>the default for images, shipped with Files</span><span class="spacer"></span><button type="button" class="btn sm">Open with… ▾</button><span class="xs">100% · fit</span></div>
+        <div class="img-stage">
+          <svg width="220" height="220" viewBox="0 0 64 64" role="img" aria-label="logo.png: the Papote mark">
+            <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6c5ce7"/><stop offset="1" stop-color="#e0572e"/></linearGradient></defs>
+            <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#lg)"/>
+            <text x="32" y="43" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="30" fill="#fff">p</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- flow.excalidraw: no viewer -->
+      <div id="v-unk" style="display:contents" hidden>
+        <div class="edtabs" role="tablist" aria-label="Open files">
+          <button type="button" class="edtab" data-show="#v-csv" data-hide="#v-unk"><span class="fi csv">csv</span>meals.csv<span class="x">✕</span></button>
+          <button type="button" class="edtab" aria-current="true"><span class="fi">exc</span>flow.excalidraw<span class="x">✕</span></button>
+        </div>
+        <div class="edcrumb"><button type="button" class="cb">fixtures</button>›<button type="button" class="cb last">flow.excalidraw</button><span class="spacer"></span><span class="xs muted">JSON · 86 KB</span></div>
+        <div class="empty">
+          <span class="big">?</span>
+          <h2>No viewer for .excalidraw in Dev</h2>
+          <p class="small muted">It is JSON text, so Files can open it as text. A plugin from the catalogue can draw it.</p>
+          <div class="row wrap" style="justify-content:center"><button type="button" class="btn primary">Find a viewer for .excalidraw</button><button type="button" class="btn">Open as text</button></div>
+          <p class="xs muted">Or ask: “add something that shows Excalidraw files”. The Assistant proposes a plugin in an add-plugin card.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Closed by default: the rail's conversation button (#rail-convo) opens it -->
+    <aside class="dock" id="convo" aria-label="Conversations" hidden>
+      <div class="convo-head"><span class="agent-face sm">✦</span><div class="cv-id"><span class="convo-title">Fixtures for the meals API</span><div class="cv-sub">Assistant · Sonnet 4.6 · $0.09</div></div><span class="st st-turn">↩ Your turn</span></div>
+      <div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <div class="tcard"><div class="tcard-head"><span class="ok">✓</span><span class="tn">files.write</span><span class="ta">fixtures/meals.csv</span><span class="tsize">new · 215 lines</span></div></div>
+          <p>Wrote <button type="button" class="plink" data-show="#v-csv" data-hide="#v-img, #v-unk, #v-text"><span class="k2">file</span>meals.csv</button>: 214 meals over five weeks. A <span class="mono">file:</span> link opens it in the viewer chosen for its type, here Tables' grid.</p>
+        </div></div>
+      </div>
+      <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply…"></textarea><div class="composer-tools"><span class="spacer"></span><button type="button" class="btn sm primary">Send</button></div></div></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes"><button type="button" class="pb pb-convo" id="rail-convo" data-toggle="#convo" aria-controls="convo" aria-label="Conversations" title="Conversations · open or close"><i class="ico ico-bubble" aria-hidden="true"></i></button></nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb plug"><i class="ico ico-branch" aria-hidden="true"></i> main</span>
+    <span class="sb end" id="t-csv">CSV · UTF-8 · comma · header row</span>
+    <span class="sb plug" title="Lent by Tables">Tables viewer</span>
+  </footer>
+
+  <!-- Right-click menus (data-context): the Mockups tab shows one at the pointer; the next click or Esc hides it -->
+
+  <!-- The tree row meals.csv: Files' item menu, its Open with… listing the viewers for *.csv, then other plugins' items -->
+  <div class="menu wide" id="ctx-meals" role="menu" aria-label="meals.csv" hidden>
+    <div class="mg">Files <span class="from core">shell.menu · tree row</span></div>
+    <button type="button" class="mi" role="menuitem" data-show="#v-csv" data-hide="#v-img, #v-unk, #v-text">Open <span class="k">↵</span></button>
+    <button type="button" class="mi" role="menuitem">Open to the side <span class="k">Ctrl ↵</span></button>
+    <div class="mg">Open with… <span class="from core">shell.viewer · *.csv</span></div>
+    <button type="button" class="mi" role="menuitem" data-show="#v-csv" data-hide="#v-img, #v-unk, #v-text"><i class="ico ico-table" aria-hidden="true"></i><span><b>Tables</b> · grid</span><span class="k">✓</span></button>
+    <button type="button" class="mi" role="menuitem" data-show="#v-text" data-hide="#v-csv, #v-img, #v-unk"><i class="ico ico-file" aria-hidden="true"></i><span><b>Text editor</b> · Files</span></button>
+    <button type="button" class="mi" role="menuitem"><span class="fi">ch</span><span><b>Charts</b> · plot two columns</span></button>
+    <hr>
+    <button type="button" class="mi" role="menuitem">Rename <span class="k">F2</span></button>
+    <button type="button" class="mi" role="menuitem">Copy path <span class="k">⇧ Alt C</span></button>
+    <button type="button" class="mi bad" role="menuitem">Delete… <span class="k">Del</span></button>
+    <div class="mg">Git <span class="from">lent by Git</span></div>
+    <button type="button" class="mi" role="menuitem">History of this file</button>
+    <div class="mg">Tables <span class="from">lent by Tables</span></div>
+    <button type="button" class="mi" role="menuitem">Import into a table…</button>
+    <div class="mg">Papote</div>
+    <button type="button" class="mi" role="menuitem" data-show="#convo"><i class="ico ico-bubble" aria-hidden="true"></i> Add to the conversation <span class="k">Ctrl L</span></button>
+  </div>
+
+  <!-- Any other file row: Open with… lists the viewers for the file's type -->
+  <div class="menu" id="ctx-file" role="menu" aria-label="File" hidden>
+    <div class="mg">Files <span class="from core">shell.menu · tree row</span></div>
+    <button type="button" class="mi" role="menuitem">Open <span class="k">↵</span></button>
+    <button type="button" class="mi" role="menuitem">Open to the side <span class="k">Ctrl ↵</span></button>
+    <button type="button" class="mi" role="menuitem">Open with… <span class="k">▸</span></button>
+    <button type="button" class="mi" role="menuitem">Open as text</button>
+    <hr>
+    <button type="button" class="mi" role="menuitem">Rename <span class="k">F2</span></button>
+    <button type="button" class="mi" role="menuitem">Copy path <span class="k">⇧ Alt C</span></button>
+    <button type="button" class="mi bad" role="menuitem">Delete… <span class="k">Del</span></button>
+    <div class="mg">Git <span class="from">lent by Git</span></div>
+    <button type="button" class="mi" role="menuitem">History of this file</button>
+    <div class="mg">Papote</div>
+    <button type="button" class="mi" role="menuitem" data-show="#convo"><i class="ico ico-bubble" aria-hidden="true"></i> Add to the conversation <span class="k">Ctrl L</span></button>
+  </div>
+</div>

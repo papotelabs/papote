@@ -1,0 +1,108 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<div class="app">
+  <!-- Browser plugin 4 · The lent widget: SonarQube's tab is its own view (its toolbar: project, branch, gate, refresh)
+       whose body is ui-browser { url, chrome: true }. The widget draws only its thin bar (Back, Reload, the host) and the
+       page, streamed from the engine like any other page, in the shared Papote profile (so SonarQube shows the person signed
+       in); it refuses an origin SonarQube's manifest does not list in permissions.embed. Wiki: plugins/browser-plugin.md, "The lent widget" -->
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="htabs-strip">
+      <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+        <button type="button" class="htab" title="Files plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+        <button type="button" class="htab" title="Git plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git</button>
+        <button type="button" class="htab" data-go="log-runner" title="Runner plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+        <button type="button" class="htab" data-go="browser-tab" title="Browser plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>Browser</button>
+        <button type="button" class="htab" aria-current="page" title="SonarQube plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20a16 16 0 0 1 16-16"/><path d="M8 20a12 12 0 0 1 12-12"/><path d="M12 20a8 8 0 0 1 8-8"/></svg></span>SonarQube</button>
+      </nav>
+    </div>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="plugin-settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <div class="ws">
+        <div class="content">
+          <div class="gu-mock" role="group" aria-label="Mockup pages of the Browser plugin">
+            <span class="gu-mock-l">Browser plugin</span>
+            <button type="button" class="chip" data-go="browser-tab">1 · The tab</button>
+            <button type="button" class="chip" data-go="browser-agent-page">2 · Watching an agent</button>
+            <button type="button" class="chip" data-go="browser-link">3 · Links and steps</button>
+            <button type="button" class="chip on">4 · Lent widget</button>
+            <button type="button" class="chip" data-go="browser-blocked">5 · Edge states</button>
+          </div>
+
+          <!-- SonarQube's own toolbar: drawn by its view, with the contract's components -->
+          <div class="sq-bar" role="toolbar" aria-label="SonarQube">
+            <h2>SonarQube</h2>
+            <select class="field" aria-label="Project"><option>papote-core</option><option>papote-server</option><option>shell</option></select>
+            <select class="field" aria-label="Branch"><option>main</option><option>fix/runner-restart</option></select>
+            <span class="badge ok">Quality gate · Passed</span>
+            <span class="xs muted">analysed 18 min ago</span>
+            <span class="spacer"></span>
+            <button type="button" class="btn sm">↻ Analyse now</button>
+            <button type="button" class="btn sm ghost" title="https://sonar.acme.internal, in your own browser">Open in your browser</button>
+            <span class="badge plug">SonarQube</span>
+          </div>
+
+          <!-- ui-browser, lent by the Browser plugin -->
+          <div class="bw-host" aria-label="SonarQube dashboard, shown by the Browser widget">
+            <div class="bw-wbar">
+              <button type="button" class="icon-btn" aria-label="Back" title="Back"><svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+              <button type="button" class="icon-btn" aria-label="Reload" title="Reload"><svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+              <span class="h" title="https://sonar.acme.internal/dashboard?id=papote-core&amp;branch=main">sonar.acme.internal/dashboard?id=papote-core</span>
+              <span class="bw-lent from" title="Streamed from the Browser plugin's engine (Edge, the default browser), in the shared Papote profile">Browser widget</span>
+              <button type="button" class="icon-btn" data-go="browser-tab" aria-label="Open in the Browser tab" title="Open in the Browser tab"><svg class="bw-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></button>
+            </div>
+            <div class="bw-stage">
+              <div class="bw-view" aria-label="Page: papote-core · SonarQube">
+                <div class="sq-site">
+                  <div class="q-top"><b>sonarqube</b><span>Projects</span><span>Issues</span><span>Rules</span><span>Quality Gates</span><span style="flex:1"></span><span title="Signed in as Ana Moreau, through the shared Papote profile" style="background:#4b9fd5;color:#fff;border-radius:50%;inline-size:22px;block-size:22px;display:inline-grid;place-items:center;font-size:10px">AM</span></div>
+                  <div class="q-body">
+                    <div class="q-gate"><b style="font-size:15px">papote-core</b><span style="color:#666">main · 41.2k lines · Rust</span><span style="flex:1"></span><span class="q-pass">Passed</span><span style="color:#666">All conditions passed.</span></div>
+                    <div class="q-grid">
+                      <div class="q-m"><span class="n">3 <span class="q-r">A</span></span><span class="l">Bugs · Reliability</span></div>
+                      <div class="q-m"><span class="n">0 <span class="q-r">A</span></span><span class="l">Vulnerabilities · Security</span></div>
+                      <div class="q-m"><span class="n">7 <span class="q-r b">B</span></span><span class="l">Security hotspots</span></div>
+                      <div class="q-m"><span class="n">142 <span class="q-r">A</span></span><span class="l">Code smells · 1d 4h debt</span></div>
+                      <div class="q-m"><span class="n">78.4%</span><span class="l">Coverage on 41.2k lines</span></div>
+                      <div class="q-m"><span class="n">1.9%</span><span class="l">Duplications</span></div>
+                    </div>
+                    <div class="q-list">
+                      <div class="q-li"><span class="sev">Major</span><span class="f">crates/papote-core/src/log_store.rs:88</span><span>Remove this unused variable “held”.</span></div>
+                      <div class="q-li"><span class="sev m">Minor</span><span class="f">crates/papote-core/src/plugin/manifest.rs:240</span><span>Complete the task associated to this “TODO” comment.</span></div>
+                      <div class="q-li"><span class="sev">Major</span><span class="f">crates/papote-server/src/runner/restart.rs:16</span><span>Refactor this function to reduce its Cognitive Complexity from 19 to 15.</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations"></button>
+    <aside class="dock" aria-label="Conversations">
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Click to show</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb plug" data-go="log-runner" data-from="Lent by Runner"><span class="dot-run"></span> dev · :5173</button>
+    <button type="button" class="sb plug" data-from="Lent by SonarQube">✓ gate passed · papote-core</button>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20a16 16 0 0 1 16-16"/><path d="M8 20a12 12 0 0 1 12-12"/><path d="M12 20a8 8 0 0 1 8-8"/></svg></span>SonarQube</button>
+    <button type="button" class="tab-convo" data-show="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+</div>

@@ -1,0 +1,258 @@
+<div class="um-page ps-page ps-tall">
+  <section class="um-intro" style="max-inline-size:none">
+    <div class="ps-nav">
+      <button type="button" class="chip" data-go="plugin-slots">← Plugin anatomy</button>
+      <button type="button" class="chip" data-go="slots-shell">1 · Shell</button>
+      <button type="button" class="chip" data-go="slots-conversation">2 · Conversation</button>
+      <button type="button" class="chip" data-go="slots-files">3 · Slots Files offers</button>
+      <button type="button" class="chip on" aria-current="page">4 · Proposals in the shell</button>
+      <button type="button" class="chip" data-go="slots-proposals-editor">5 · Proposals in the editor and conversation</button>
+    </div>
+    <h1>Proposed slots in the shell <span class="badge prop" style="vertical-align:0.35rem">proposal · nothing here is decided</span></h1>
+    <p class="small muted" style="max-inline-size:56rem">The gaps listed on the wiki page “Slot gaps” that land in the shell, each drawn where it would land. Everything outlined in <span style="outline:2px dashed #c99a2e;outline-offset:1px;border-radius:3px;padding:0 0.2rem">dashed amber</span> would need a new slot; every id is a suggested name. Four of them live outside the shell, in the cards under it. Those in the editor and the conversation are on <button type="button" class="tool-link" data-go="slots-proposals-editor">page 5</button>.</p>
+    <div class="ps-keys">
+      <span><span class="mk">1</span> decided core slot</span>
+      <span><span class="mk off">1</span> offered by a plugin</span>
+      <span><span class="mk prop">1</span> proposal</span>
+      <span><span class="mk non">1</span> not a slot</span>
+    </div>
+  </section>
+
+  <div class="ps-wrap">
+  <div class="stack" style="gap:var(--space-4)">
+  <div class="um-frame">
+    <span class="f f-collapsed" id="f-collapsed" hidden></span>
+    <span class="f f-wide" id="f-wide" hidden></span>
+    <span class="f f-convo" id="f-convo" hidden></span>
+    <span class="f f-read" id="f-read" hidden></span>
+    <div class="app">
+      <header class="topbar">
+        <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+        <button type="button" class="crumb" data-go="ui-map" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+        <div class="htabs-strip">
+        <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+          <button type="button" class="htab" aria-current="page"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+          <button type="button" class="htab" data-um="2"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git <span class="hb ps-prop">4</span></button>
+          <span class="mk prop" title="2 · badges">2</span>
+          <button type="button" class="htab"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+          <button type="button" class="htab" data-go="slots-shell"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h6"/></svg></span>Wiki</button>
+        </nav>
+        <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        </div>
+        <span class="mk prop" title="5 · area: header">5</span>
+        <button type="button" class="hitem ps-prop" data-um="5" title="Runner's status item, placed in the header"><span class="dot-run"></span>dev · :5173</button>
+        <span class="mk prop" title="6 and 8 · in the palette">6</span>
+        <button type="button" class="icon-btn cmdk" data-um="8" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+        <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+      </header>
+
+      <div class="shell">
+        <div class="pagecol fixed">
+          <div class="ws">
+            <nav class="lbar" aria-label="Panes of the Files tab, then panes shown in every tab">
+              <button type="button" class="lb" data-lp="files" aria-label="Explorer"><svg viewBox="0 0 24 24"><path d="M4 4h6l2 2h8v13H4z"/></svg><span class="rtip"><b>Explorer</b>Files plugin</span></button>
+              <span class="lb-sep"></span>
+              <button type="button" class="lb from-plug" data-um="2" aria-label="Git changes: 4"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg><span class="rbadge run ps-prop">4</span><span class="rtip"><b>Changes</b>lent by Git · badge proposed</span></button>
+              <span class="lb-sep"></span>
+              <span class="mk prop" title="4 · bar: left">4</span>
+              <button type="button" class="lb from-plug ps-prop" data-um="4" aria-label="Bookmarks, in every tab"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span class="rtip"><b>Bookmarks</b>bar: left · in every tab</span></button>
+            </nav>
+            <section class="lpane" id="lp-files" aria-label="Explorer">
+              <div class="lpane-head"><h2>Explorer</h2><span class="spacer"></span><span class="from">Files</span></div>
+              <div class="lpane-body" style="overflow:visible">
+                <button type="button" class="tree-item">▾ <i class="ico ico-folder" aria-hidden="true"></i> papote</button>
+                <button type="button" class="tree-item ind1">▸ <i class="ico ico-folder" aria-hidden="true"></i> docs</button>
+                <button type="button" class="tree-item ind1">▾ <i class="ico ico-folder" aria-hidden="true"></i> server/src/runner</button>
+                <button type="button" class="tree-item ind2" data-um="3"><i class="ico ico-rust" aria-hidden="true"></i> mod.rs <span class="gs m ps-prop">M</span></button>
+                <button type="button" class="tree-item ind2" data-um="3"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs <span class="gs m ps-prop">M</span></button>
+                <button type="button" class="tree-item ind1" data-um="3"><i class="ico ico-file" aria-hidden="true"></i> .env.example <span class="gs ps-prop" style="color:var(--bad-text)">●</span> <span class="mk prop" title="3 · files.tree.decoration">3</span></button>
+                <button type="button" class="tree-item ind1"><i class="ico ico-file" aria-hidden="true"></i> Cargo.toml</button>
+                <button type="button" class="tree-item ind1">▾ <i class="ico ico-folder" aria-hidden="true"></i> fixtures</button>
+                <!-- Right-click on runs.csv opens its item menu (#ps-ctx-csv, at the end of the page): Files' item menu, where other plugins add items (1), with "Open with…" (7) -->
+                <button type="button" class="tree-item ind2 cur ps-prop" data-um="1" data-context="#ps-ctx-csv" aria-haspopup="menu" title="Right-click: its item menu"><i class="ico ico-file" aria-hidden="true"></i> runs.csv</button>
+                <p class="xs muted ps-ctx-hint" data-um="7"><span class="mk prop" title="1 · pane:explorer/item">1</span><span class="mk prop" title="7 · shell.viewer">7</span> Right-click <b>runs.csv</b>: Files' item menu, with other plugins' items and <b>Open with…</b></p>
+              </div>
+            </section>
+
+            <div class="content">
+              <div class="edtabs" role="tablist" aria-label="Open files">
+                <button type="button" class="edtab"><i class="ico ico-file" aria-hidden="true"></i> runs.csv</button>
+                <button type="button" class="edtab" aria-current="true"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs <span class="mod"></span></button>
+              </div>
+              <div class="edcrumb">server › src › runner › <b style="color:var(--text)">restart.rs</b><span class="spacer"></span><span class="mk prop" title="1 · tab:files/title">1</span><button type="button" class="btn sm ghost ps-prop" data-um="1">▶ Run tests <span class="from">Runner</span></button><button type="button" class="btn sm ghost">✦ Ask about this file</button></div>
+              <div class="ed" aria-label="restart.rs">
+                <div class="l"><i>6</i><b></b><span><span class="c">/// Restarts a run once its old process has exited.</span></span></div>
+                <div class="l"><i>7</i><b></b><span><span class="k">pub async fn</span> <span class="fn">restart</span>(runs: &amp;<span class="ty">Mutex</span>&lt;<span class="ty">Runs</span>&gt;, id: <span class="ty">RunId</span>) -&gt; <span class="ty">Result</span>&lt;<span class="ty">Run</span>, <span class="ty">RunError</span>&gt; {</span></div>
+                <div class="l"><i>8</i><b></b><span>    <span class="k">let mut</span> runs = runs.<span class="fn">lock</span>().<span class="k">await</span>;</span></div>
+                <div class="l"><i>9</i><b></b><span>    <span class="k">let</span> run = runs.<span class="fn">get_mut</span>(&amp;id).<span class="fn">ok_or</span>(<span class="ty">RunError</span>::Unknown(id))?;</span></div>
+                <div class="l"><i>10</i><b></b><span>    <span class="k">if</span> run.state == <span class="ty">RunState</span>::Stopping {</span></div>
+                <div class="l"><i>11</i><b></b><span>        <span class="k">return</span> <span class="ty">Err</span>(<span class="ty">RunError</span>::Busy(id));</span></div>
+                <div class="l"><i>12</i><b></b><span>    }</span></div>
+                <div class="l"><i>13</i><b></b><span>    run.state = <span class="ty">RunState</span>::Stopping;</span></div>
+                <div class="l"><i>14</i><b></b><span>    run.child.<span class="fn">kill</span>().<span class="k">await</span>?;</span></div>
+                <div class="l add hl"><i>15</i><b></b><span>    <span class="k">let</span> status = tokio::time::<span class="fn">timeout</span>(<span class="ty">GRACE</span>, run.child.<span class="fn">wait</span>()).<span class="k">await</span>;</span></div>
+                <div class="l"><i>16</i><b></b><span></span></div>
+                <div class="l"><i>17</i><b></b><span>    <span class="k">let</span> next = run.<span class="fn">spawn_again</span>()?;</span></div>
+                <div class="l"><i>18</i><b></b><span>    run.state = <span class="ty">RunState</span>::Running;</span></div>
+                <div class="l"><i>19</i><b></b><span>    <span class="ty">Ok</span>(next)</span></div>
+                <div class="l"><i>20</i><b></b><span>}</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations"></button>
+
+        <aside class="dock" aria-label="Conversations">
+          <section class="cv" id="cv-fix" aria-label="Fix runner restart race">
+            <div class="convo-head">
+              <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-go="conversations-list">←</button>
+              <span class="agent-face sm">✦</span>
+              <div class="cv-id"><span class="convo-title">Fix runner restart race</span><div class="cv-sub"><span class="pk"><span class="ag-pick pame" title="Agent, provider, model and effort, for this conversation (the chip opens its panel; drawn closed here)"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="caret">▾</span></span></span><span class="cv-meta">· $0.91</span></div></div>
+            </div>
+            <div class="messages">
+              <div class="msg user">Restarting twice quickly panics the server. Make the restart wait for the old process.</div>
+              <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+                <p>Done: the restart now waits up to 5 s (<span class="mono">GRACE</span>) for the old process, then fails with <span class="mono">Timeout</span>.</p>
+                <div class="ps-msgbar ps-prop" data-um="1"><span class="mk prop" title="1 · conversation/message">1</span><button type="button">Copy</button><button type="button" class="plug">Save as a page · Wiki</button><button type="button" class="plug">Open an issue · GitHub</button></div>
+              </div></div>
+            </div>
+            <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the Assistant…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+          </section>
+        </aside>
+
+        <nav class="rail" aria-label="Right panes">
+          <button type="button" class="pb pb-close" data-pane="convs" aria-pressed="true" aria-label="Conversations (shown)" data-show="#f-collapsed"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · Papote</span></span></button>
+          <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+          <button type="button" class="pb pb-open" data-pane="runs" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Papote</span></span></button>
+          <button type="button" class="pb pb-open" data-pane="usage" aria-label="Usage"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:38%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Papote</span></span></button>
+        </nav>
+      </div>
+
+      <!-- bar: "bottom": a panel under the work area, panes lent into it -->
+      <section class="ps-bottom ps-prop blk" data-um="4" aria-label="Bottom panel">
+        <div class="bottom-tabs"><span class="mk prop" title="4 · bar: bottom">4</span><button type="button" aria-current="true">Problems · 1 <span class="from">Rust</span></button><button type="button">Output <span class="from">Runner</span></button><button type="button">Terminal</button></div>
+        <div class="pb-list">
+          <button type="button" class="tree-item"><i class="ico ico-warning" aria-hidden="true"></i> restart.rs:14 · <span class="muted">kill() already waits on Unix; the wait below can block</span></button>
+          <button type="button" class="tree-item"><span class="dot-run"></span> dev · ready on :5173 <span class="xs muted">· Runner output</span></button>
+        </div>
+      </section>
+
+      <footer class="statusbar" aria-label="Status bar">
+        <span class="sb"><svg viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></svg>Terminal</span>
+        <span class="sb plug"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>fix/runner-restart ↑2</span>
+        <span class="sb plug ps-prop" data-um="5" data-from="Runner: the same item, area status"><span class="dot-run"></span> dev</span>
+        <span class="mk prop um-sb" title="5 · area: status">5</span>
+        <span class="sb end">Ln 15, Col 52</span>
+        <span class="sb plug">rust-analyzer ✓</span>
+      </footer>
+
+      <nav class="tabbar" aria-label="Switch view">
+        <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+        <button type="button" class="tab-convo" data-show="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversation</button>
+      </nav>
+
+      <!-- The palette: search providers (8) and themes (6) -->
+      <div class="scrim top" id="palette" hidden>
+        <div class="palette" role="dialog" aria-label="Command palette">
+          <div class="palette-in"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Search" value="restart"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+          <div class="palette-list">
+            <div class="lgroup">Commands</div>
+            <button type="button" class="cmd sel" data-hide="#palette"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><span class="t"><b>Runner:</b> Restart dev</span><span class="kbd">Ctrl ⇧ R</span></button>
+            <div class="lgroup ps-prop" data-um="8"><span class="mk prop" title="8 · shell.search">8</span> Found by search providers</div>
+            <button type="button" class="cmd" data-um="8" data-hide="#palette"><span class="plug-ico"><i class="ico ico-book" aria-hidden="true"></i></span><span class="t">Runner › <b>Restart</b>s</span><span class="from">Wiki pages</span></button>
+            <button type="button" class="cmd" data-um="8" data-hide="#palette"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><span class="t">dev #482 · panicked at <b>restart</b>.rs:16</span><span class="from">Runner runs</span></button>
+            <button type="button" class="cmd" data-um="8" data-hide="#palette"><span class="plug-ico"><i class="ico ico-bubble" aria-hidden="true"></i></span><span class="t">Fix runner <b>restart</b> race</span><span class="from core">Conversations</span></button>
+            <div class="lgroup ps-prop" data-um="6"><span class="mk prop" title="6 · shell.theme, shell.iconTheme">6</span> Themes</div>
+            <button type="button" class="cmd" data-um="6" data-hide="#palette"><span class="plug-ico" style="background:linear-gradient(135deg,#fdf6e3 50%,#268bd2 50%)"></span><span class="t">Theme: Solarized Light</span><span class="from">Solarized</span></button>
+            <button type="button" class="cmd" data-um="6" data-hide="#palette"><span class="plug-ico">◫</span><span class="t">Icon theme: Material Icons</span><span class="from">Material Icons</span></button>
+          </div>
+          <div class="palette-foot"><span>↑↓ choose · ↵ open</span><span>Proposed: search providers and themes</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Proposals outside the shell -->
+  <div class="ps-outside">
+    <div class="ps-mini ps-prop" data-um="9"><span class="mk prop">9</span><span class="where">Home</span><h3>Mammouth · credits</h3><div class="row"><span class="big" style="font-size:var(--fs-lg);font-weight:700">412</span><span class="xs muted">credits left this month</span></div><div class="ubar"><i style="inline-size:41%"></i></div><span class="from">home.card · Mammouth</span></div>
+    <div class="ps-mini ps-prop" data-um="10"><span class="mk prop">10</span><span class="where">Settings › Plugins › GitHub</span><h3>Connection</h3><div class="field"><span class="dot-run"></span> Signed in as <b>s-benard</b><span class="spacer"></span><button type="button" class="btn sm ghost">Sign out</button></div><div class="row"><button type="button" class="btn sm">Test the connection</button><span class="xs" style="color:var(--ok-text)">✓ 182 ms</span></div><span class="from">settings.view · GitHub, beside the drawn form</span></div>
+    <div class="ps-mini ps-prop" data-um="11"><span class="mk prop">11</span><span class="where">A plugin asks for an account</span><h3>Workflows wants your GitHub account</h3><p class="xs muted">Signed in once, through GitHub; Git and GitHub already use it.</p><div class="row"><button type="button" class="btn sm primary">Allow</button><button type="button" class="btn sm ghost">Not now</button></div><span class="from">shell.auth · GitHub</span></div>
+    <div class="ps-mini ps-prop" data-um="12"><span class="mk prop">12</span><span class="where">New workspace</span><h3>Start from “Dev”</h3><div class="chips"><span class="chip">Files</span><span class="chip">Git</span><span class="chip">Runner</span><span class="chip">Wiki</span><span class="chip">Security</span><span class="chip">Rust &amp; TS</span></div><span class="from">shell.starter · Dev pack</span></div>
+  </div>
+  </div>
+
+  <section class="ps-side" aria-label="The proposals on this screen">
+    <h2>Proposals</h2>
+    <ol class="um-list">
+      <li class="um-row" data-n="1"><span class="mk prop">1</span><div>
+        <div class="ps-id"><b class="mono">shell.menu</b><span class="xs muted">or</span><b class="mono">placement</b><span class="badge prop">proposal</span></div>
+        <p>Commands outside the palette: a tab's title, a pane's item menu (other plugins' items too), a message. <span class="ps-fill">Runner's “▶ Run tests” on the Files title; Git and Wiki items on a row's right-click (right-click <span class="mono">runs.csv</span>); Wiki and GitHub under a message.</span></p>
+        <pre class="code ps-snip">{ <span class="s">"id"</span>: <span class="s">"git.revert"</span>, <span class="s">"title"</span>: <span class="s">"Revert changes"</span>,
+  <span class="s">"placement"</span>: [<span class="s">"pane:explorer/item"</span>] }
+<span class="c">// also tab:files/title, conversation/message</span></pre>
+      </div></li>
+      <li class="um-row" data-n="2"><span class="mk prop">2</span><div>
+        <div class="ps-id"><b class="mono">badge</b><span class="xs muted">on shell.tab, shell.pane</span><span class="badge prop">proposal</span></div>
+        <p>A count on a header tab or a pane button. <span class="ps-fill">Git's 4 changes, on its tab and on its pane in Files.</span></p>
+      </div></li>
+      <li class="um-row" data-n="3"><span class="mk prop">3</span><div>
+        <div class="ps-id"><b class="mono">files.tree.decoration</b><span class="badge kind">many · data</span><span class="badge prop">proposal</span></div>
+        <p>Marks on another plugin's rows, offered by the list's owner. <span class="ps-fill">Git's M, Security's red dot on <span class="mono">.env.example</span>.</span></p>
+      </div></li>
+      <li class="um-row" data-n="4"><span class="mk prop">4</span><div>
+        <div class="ps-id"><b class="mono">bar: "bottom" | "left"</b><span class="xs muted">on shell.pane</span><span class="badge prop">proposal</span></div>
+        <p>A bottom panel, and left panes shown in every tab. <span class="ps-fill">Rust's Problems and Runner's Output below; a Bookmarks pane in every tab's bar.</span></p>
+      </div></li>
+      <li class="um-row" data-n="5"><span class="mk prop">5</span><div>
+        <div class="ps-id"><b class="mono">area: "header" | "status"</b><span class="xs muted">on shell.status</span><span class="badge prop">proposal</span></div>
+        <p>Pick the header or the status bar; today only <span class="mono">side</span>. <span class="ps-fill">Runner's dev, drawn in both places.</span></p>
+      </div></li>
+      <li class="um-row" data-n="6"><span class="mk prop">6</span><div>
+        <div class="ps-id"><b class="mono">shell.theme</b><b class="mono">shell.iconTheme</b><span class="badge kind">one</span><span class="badge prop">proposal</span></div>
+        <p>Colours, and the icon set (itself still open). <span class="ps-fill">Solarized Light, Material Icons, in the palette.</span></p>
+        <div class="row"><button type="button" class="btn sm" data-show="#palette">Open the palette</button></div>
+      </div></li>
+      <li class="um-row" data-n="7"><span class="mk prop">7</span><div>
+        <div class="ps-id"><b class="mono">shell.viewer</b><span class="badge kind">one per type</span><span class="badge prop">proposal</span></div>
+        <p>“Open with…” for a file, an attachment or a card's data, keyed by mime type or glob. <span class="ps-fill">Tables' data grid for <span class="mono">runs.csv</span>, in the row's right-click menu (right-click <span class="mono">runs.csv</span>).</span></p>
+      </div></li>
+      <li class="um-row" data-n="8"><span class="mk prop">8</span><div>
+        <div class="ps-id"><b class="mono">shell.search</b><span class="badge kind">many · data</span><span class="badge prop">proposal</span></div>
+        <p>Search providers for Ctrl K. <span class="ps-fill">Wiki pages, Runner runs, conversations.</span></p>
+        <div class="row"><button type="button" class="btn sm" data-show="#palette">Open the palette</button></div>
+      </div></li>
+      <li class="um-row" data-n="9"><span class="mk prop">9</span><div>
+        <div class="ps-id"><b class="mono">home.card</b><span class="badge kind">many</span><span class="badge prop">proposal</span></div>
+        <p>Cards on Home. <span class="ps-fill">Mammouth's credits.</span></p>
+        <div class="row"><button type="button" class="btn sm ghost" data-go="home">Home ›</button></div>
+      </div></li>
+      <li class="um-row" data-n="10"><span class="mk prop">10</span><div>
+        <div class="ps-id"><b class="mono">settings.view</b><span class="badge prop">proposal</span></div>
+        <p>A view beside the drawn form, for what a schema cannot do. <span class="ps-fill">GitHub's sign-in and connection test.</span></p>
+      </div></li>
+      <li class="um-row" data-n="11"><span class="mk prop">11</span><div>
+        <div class="ps-id"><b class="mono">shell.auth</b><span class="badge kind">one per account kind</span><span class="badge prop">proposal</span></div>
+        <p>One sign-in that other plugins request. <span class="ps-fill">GitHub's account, for Git, GitHub and Workflows.</span></p>
+      </div></li>
+      <li class="um-row" data-n="12"><span class="mk prop">12</span><div>
+        <div class="ps-id"><b class="mono">shell.starter</b><span class="badge prop">proposal</span></div>
+        <p>A workspace starter or pack: plugins and settings. <span class="ps-fill">The Dev starter.</span></p>
+      </div></li>
+    </ol>
+    <p class="xs muted">Also proposed, not drawn: a richer <span class="mono">when</span> (active tab, selection, conversation state), localised titles, <span class="mono">files.schema</span>, and replacing or hiding core parts in three tiers. Link preview and completion, the composer's context, the conversation's header and panel, and the editor's lens, diagnostics, hover, completion and definition: <button type="button" class="tool-link" data-go="slots-proposals-editor">page 5</button>.</p>
+  </section>
+  </div>
+
+  <!-- The right-click menu of runs.csv (data-context on its tree row): Files' item menu (1), "Open with…" (7), then other plugins' items -->
+  <div class="ps-menu ps-prop" id="ps-ctx-csv" data-um="1" role="menu" aria-label="runs.csv" hidden>
+    <div class="row" style="padding:0.15rem 0.3rem"><span class="mk prop" title="1 · pane:explorer/item">1</span><b class="xs">runs.csv</b></div>
+    <button type="button" class="pop-item" role="menuitem"><span class="t">Rename</span><span class="from core">Files</span></button>
+    <div class="pop-label" data-um="7">Open with… <span class="mk prop" title="7 · shell.viewer">7</span></div>
+    <button type="button" class="pop-item" role="menuitem" data-um="7"><span class="t">● Data grid</span><span class="from">Tables</span></button>
+    <button type="button" class="pop-item" role="menuitem" data-um="7"><span class="t">Text editor</span><span class="from">Files</span></button>
+    <span class="pop-sep"></span>
+    <button type="button" class="pop-item" role="menuitem"><span class="t">Revert changes</span><span class="from">Git</span></button>
+    <button type="button" class="pop-item" role="menuitem"><span class="t">Link to a page…</span><span class="from">Wiki</span></button>
+  </div>
+</div>

@@ -1,0 +1,255 @@
+// The Processes page's drawer (mockup monitor-plugin#processes, `.drawer`): one process, chosen
+// by the address (`/monitor/processes/<pid>`). Its kind, parent, start, CPU and memory now and
+// over the range, the alert's note when an active alert names it, a memory chart from `history` with its `pid` and `startedAt`, its command line,
+// and **See on Memory**. Read-only: Monitor stops nothing.
+//
+// Left out, as nothing a view has can do them yet: Copy PID and Copy command line (no clipboard
+// for views), Open the conversation and the owner's next step (who owns a process is not known).
+
+import { el, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { CPU, PEAK_CPU, PEAK_RSS, RSS, T, asProcessHistory, type Point, type Proc } from "../../shared/answers.ts";
+import { CHART_WIDTH, areaChart, niceMax } from "../../shared/chart.ts";
+import { Holder, LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
+import type { PageEnv } from "../../shared/page.ts";
+import { KIND_COLOR } from "../../shared/palette.ts";
+import { column, span, stats, times, type Stats } from "../../shared/series.ts";
+import { commandLine, isActive } from "./model.ts";
+import { alertsOn } from "../alerts/model.ts";
+import type { AlertWords } from "../alerts/strings.ts";
+import { culpritNote } from "../alerts/text.ts";
+import type { ProcessesWords } from "./strings.ts";
+import { KIND_ICON } from "./table.ts";
+
+const CHART_HEIGHT = 220;
+/** How often an open drawer reads its process's history again, in seconds of samples. */
+export const HISTORY_EVERY = 10;
+
+export interface DrawerActions {
+  close(): void;
+  /** Draws the page again with the last env (an answer came). */
+  redraw(): void;
+}
+
+type History =
+  | { state: "loading" }
+  | { state: "ok"; points: Point[] }
+  | { state: "failed"; message: string };
+
+/** A label and its value, one line of the details. */
+function line(label: string, value: ElementNode): ElementNode {
+  return el("ui-stack", { gap: 0 }, [el("ui-text", { size: "small", emphasis: "low" }, [label]), value]);
+}
+
+function liveLine(label: string): { node: ElementNode; text: LiveText } {
+  const text = new LiveText("");
+  return { node: line(label, el("ui-text", { size: "small" }, [text.node])), text };
+}
+
+/** The parent: a link to its own details, or "none". */
+function parentPart(w: ProcessesWords): (s: { e: PageEnv; parent: Proc | null; href: string }) => Drawn<{ e: PageEnv; parent: Proc | null; href: string }> {
+  return ({ parent }) => {
+    if (!parent) return { node: el("ui-text", { size: "small" }, [w.t("noParent")]), update: () => [] };
+    const name = new LiveText("");
+    const link = el("ui-link", { href: "" }, [name.node]);
+    const href = new LiveProp(link, "href");
+    return {
+      node: el("ui-text", { size: "small" }, [link]),
+      update: (s) => [...name.set(s.parent ? `${s.parent.name} ${String(s.parent.pid)}` : ""), ...href.set(s.href)],
+    };
+  };
+}
+
+/**
+ * The drawer of process `pid`, built when the address names it. `procOf` finds it (and its parent)
+ * in the last answer; a PID not running now keeps its drawer, said so, with its history.
+ */
+export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: AlertWords, actions: DrawerActions): Drawn<PageEnv> {
+  let history: History = { state: "loading" };
+  let asked: { key: string; at: number } | null = null;
+  let inFlight = false;
+  let startedAt = 0;
+
+  const fetchIfDue = (e: PageEnv) => {
+    const key = `${String(startedAt)}:${e.state.range}`;
+    const now = e.state.processes?.sampledAt ?? e.now;
+    if (inFlight || (asked && asked.key === key && now - asked.at < HISTORY_EVERY)) return;
+    if (asked?.key !== key) history = { state: "loading" };
+    asked = { key, at: now };
+    inFlight = true;
+    const args: Record<string, unknown> = { pid, range: e.state.range };
+    if (startedAt > 0) args.startedAt = startedAt;
+    e.call("history", args).then(
+      (answer) => {
+        const h = asProcessHistory(answer);
+        history = h ? { state: "ok", points: h.points } : { state: "failed", message: w.t("chartEmpty") };
+      },
+      (err: unknown) => { history = { state: "failed", message: err instanceof Error ? err.message : String(err) }; },
+    ).finally(() => {
+      inFlight = false;
+      // A drawer replaced meanwhile is not updated again, so this redraw sends nothing of it.
+      actions.redraw();
+    });
+  };
+
+  const title = new LiveText("");
+  const pidText = new LiveText(String(pid));
+  const dot = el("ui-text", { tone: "success" }, ["●"]);
+  const dotTone = new LiveProp(dot, "tone");
+  const dotLook = new LiveProp(dot, "emphasis");
+  const dotTip = el("ui-tooltip", { for: dot.id, text: "" });
+  const dotTipText = new LiveProp(dotTip, "text");
+  const close = el("ui-icon-button", { icon: "x", label: w.t("close") }, [], { press: () => { actions.close(); } });
+  const gone = new Holder<boolean>();
+  const alertBox = new Holder<string>();
+  const kindText = new LiveText("");
+  const kindBadge = el("ui-badge", { icon: "circle" }, [kindText.node]);
+  const kindIcon = new LiveProp(kindBadge, "icon");
+  const script = liveLine(w.t("script"));
+  const scriptBox = new Holder<string>();
+  const parent = new Holder<{ e: PageEnv; parent: Proc | null; href: string }>();
+  const started = liveLine(w.t("started"));
+  const cpu = liveLine(w.t("cpu"));
+  const memory = liveLine(w.t("memory"));
+  const chartTitle = new LiveText("");
+  const chart = el("ui-svg", { svg: "", label: "", zoom: false });
+  const chartSvg = new LiveProp(chart, "svg");
+  const chartLabel = new LiveProp(chart, "label");
+  const chartNote = new LiveText("");
+  const scale = new LiveText("");
+  const from = new LiveText("");
+  const to = new LiveText("");
+  const command = new LiveText("");
+  const memoryLink = el("ui-link", { href: env.href("memory") }, [w.t("seeOnMemory")]);
+  const memoryHref = new LiveProp(memoryLink, "href");
+
+  const node = el("ui-panel", { label: w.t("drawer", { name: "", pid: String(pid) }) }, [
+    el("ui-stack", { gap: 3, pad: 3 }, [
+      el("ui-row", { gap: 2, align: "center", justify: "between" }, [
+        el("ui-row", { gap: 2, align: "center", wrap: true }, [
+          el("ui-heading", { level: 2, size: "small" }, [title.node]),
+          el("ui-text", { emphasis: "low" }, [pidText.node]),
+          dot,
+          dotTip,
+        ]),
+        close,
+      ]),
+      gone.node,
+      alertBox.node,
+      line(w.t("kind"), el("ui-row", { gap: 0 }, [kindBadge])),
+      scriptBox.node,
+      line(w.t("parent"), parent.node),
+      started.node,
+      cpu.node,
+      memory.node,
+      el("ui-stack", { gap: 1 }, [
+        el("ui-row", { gap: 2, justify: "between", wrap: true }, [
+          el("ui-text", { size: "small", emphasis: "high" }, [chartTitle.node]),
+          el("ui-text", { size: "small", emphasis: "low" }, [scale.node]),
+        ]),
+        chart,
+        el("ui-row", { gap: 2, justify: "between" }, [
+          el("ui-text", { size: "small", emphasis: "low" }, [from.node]),
+          el("ui-text", { size: "small", emphasis: "low" }, [to.node]),
+        ]),
+        el("ui-text", { size: "small", emphasis: "low" }, [chartNote.node]),
+      ]),
+      line(w.t("commandLine"), el("ui-text", { size: "small" }, [el("ui-code", {}, [command.node])])),
+      el("ui-row", { gap: 2, wrap: true }, [memoryLink]),
+    ]),
+  ]);
+  const panelLabel = new LiveProp(node, "label");
+
+  const update = (e: PageEnv): MutationRecord[] => {
+    const f = e.formats;
+    const procs = e.state.processes?.processes ?? [];
+    const p = procs.find((q) => q.pid === pid) ?? null;
+    if (p && p.startedAt !== startedAt) {
+      startedAt = p.startedAt;
+      asked = null;
+    }
+    fetchIfDue(e);
+    const range = e.words.t(`range.${e.state.range}`);
+    const points = history.state === "ok" ? history.points : [];
+    const mem = stats(points, RSS, PEAK_RSS);
+    const cpuStats = stats(points, CPU, PEAK_CPU);
+    const { from: x0, to: x1 } = span(e.state, e.now);
+    const top = niceMax(Math.max(mem.peak?.value ?? 0, p?.rssBytes ?? 0) * 1.15);
+    const parentProc = p && p.parentPid !== null ? procs.find((q) => q.pid === p.parentPid) ?? null : null;
+    const name = p?.name ?? "";
+    // The dot sits on the drawn line (the averaged RSS) at the point holding the peak.
+    const peakPoint = mem.peak ? points.find((pt) => pt[T] === mem.peak?.time) : undefined;
+    const over = alertsOn(e.state.alerts, pid)[0];
+    const note = over ? culpritNote(over, p, e.state.processes?.totals.rssBytes ?? 0, f, aw) : "";
+    const out: MutationRecord[] = [
+      ...title.set(p ? p.name : w.t("gone", { pid: String(pid) })),
+      ...pidText.set(p ? String(pid) : ""),
+      ...panelLabel.set(w.t("drawer", { name, pid: String(pid) })),
+      ...dotTone.set(over ? "danger" : p && isActive(p) ? "success" : null),
+      ...dotLook.set(over || (p && isActive(p)) ? null : "low"),
+      ...dotTipText.set(over ? aw.t(`over.${over.id}`) : w.t(p && isActive(p) ? "activeTip" : "idleTip")),
+      // The panel is built again when the text changes: it is a few words, and changes every sample at most.
+      ...alertBox.show(note, (text) => ({ node: text === "" ? el("ui-stack", { gap: 0 }) : el("ui-panel", { tone: "warning", label: aw.t(`over.${over?.id ?? "memory"}`) }, [el("ui-row", { gap: 2, pad: 2, align: "start" }, [el("ui-badge", { icon: "triangle-alert", tone: "warning" }, [aw.t("alert")]), el("ui-text", { size: "small" }, [text])])]), update: () => [] }), note),
+      ...gone.show(p ? "here" : "gone", (isHere) => ({ node: isHere ? el("ui-stack", { gap: 0 }) : el("ui-text", { size: "small", tone: "warning" }, [w.t("goneText")]), update: () => [] }), p !== null),
+      ...kindText.set(p ? e.words.t(`kind.${p.kind}`) : ""),
+      ...kindIcon.set(p ? KIND_ICON[p.kind] : "circle"),
+      ...scriptBox.show(p?.script ? "script" : "none", (has) => ({ node: has ? script.node : el("ui-stack", { gap: 0 }), update: () => [] }), p?.script ?? ""),
+      ...script.text.set(p?.script ?? ""),
+      ...parent.show(parentProc ? `p:${String(parentProc.pid)}` : "none", parentPart(w), { e, parent: parentProc, href: parentProc ? hrefTo(e, parentProc.pid) : "" }),
+      ...started.text.set(p && p.startedAt > 0 ? w.t("startedValue", { when: f.when(p.startedAt, e.now), duration: f.duration(e.now - p.startedAt) }) : ""),
+      ...cpu.text.set(p ? cpuLine(p, cpuStats, e, w) : ""),
+      ...memory.text.set(p ? memoryLine(p, mem, e, w) : ""),
+      ...chartTitle.set(w.t("memoryChart", { range })),
+      ...scale.set(f.bytes(top)),
+      ...chartSvg.set(areaChart({
+        width: CHART_WIDTH,
+        height: CHART_HEIGHT,
+        times: times(points),
+        from: x0,
+        to: x1,
+        series: [{ color: KIND_COLOR[p?.kind ?? "other"], values: column(points, RSS) }],
+        max: top,
+        ...(peakPoint ? { peak: { time: peakPoint[T], value: peakPoint[RSS] } } : {}),
+      })),
+      ...chartLabel.set(w.t("memoryChartLabel", { name, pid: String(pid), range })),
+      ...from.set(f.time(x0)),
+      ...to.set(f.time(x1)),
+      ...chartNote.set(history.state === "loading" ? w.t("chartLoading") : history.state === "failed" ? w.t("chartFailed", { message: history.message }) : points.length === 0 ? w.t("chartEmpty") : ""),
+      ...command.set(p ? (commandLine(p) ?? w.t("noCommand")) : ""),
+      ...memoryHref.set(e.href("memory")),
+    ];
+    return out;
+  };
+  return { node, update };
+}
+
+/**
+ * CPU now, its average over the history and its peak. History points are averages, so the peak
+ * is the largest of theirs, the process's own over the range, and now.
+ */
+function cpuLine(p: Proc, s: Stats, e: PageEnv, w: ProcessesWords): string {
+  const f = e.formats;
+  const range = e.words.t(`range.${e.state.range}`);
+  const peak = f.percent(Math.max(s.peak?.value ?? 0, p.peakCpuPercent, p.cpuPercent));
+  return s.avg !== null
+    ? w.t("cpuValue", { now: f.percent(p.cpuPercent), avg: f.percent(s.avg), peak, range })
+    : w.t("cpuNow", { now: f.percent(p.cpuPercent), peak, range });
+}
+
+/** Memory now and its peak: at its time when the history holds it, else over the range. */
+function memoryLine(p: Proc, s: Stats, e: PageEnv, w: ProcessesWords): string {
+  const f = e.formats;
+  const own = Math.max(p.peakRssBytes, p.rssBytes);
+  if (s.peak && s.peak.value >= own) return w.t("memoryValue", { now: f.bytes(p.rssBytes), peak: f.bytes(s.peak.value), time: f.time(s.peak.time) });
+  return w.t("memoryNow", { now: f.bytes(p.rssBytes), peak: f.bytes(own), range: e.words.t(`range.${e.state.range}`) });
+}
+
+/** The address's own query: the range is the frame's, added by `href` and `go`. */
+export function ownQuery(e: PageEnv): Record<string, string> {
+  const { range: _range, ...own } = e.query;
+  return own;
+}
+
+/** The address of process `pid`'s drawer, keeping the page's query. */
+export function hrefTo(e: PageEnv, pid: number): string {
+  return e.href("processes", [String(pid)], ownQuery(e));
+}

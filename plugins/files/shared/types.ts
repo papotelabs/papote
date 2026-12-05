@@ -1,0 +1,161 @@
+// What the Files tab's handlers answer (backend/src/browse.rs), and the checks the view runs on
+// each answer: a backend of another version may answer another shape.
+
+import { isObject } from "../views/util.ts";
+
+/** Why an entry is dimmed: one of the `exclude` globs, or a `.gitignore` (decision 12). */
+export type Excluded = "exclude" | "gitignore";
+
+/** One entry of a folder. `size` in bytes, for files only. */
+export interface Entry {
+  name: string;
+  dir: boolean;
+  size?: number;
+  excluded?: Excluded;
+}
+
+/** `tree.list { path }`: a folder's entries, folders first; `more` were left out. */
+export interface Listing {
+  path: string;
+  entries: Entry[];
+  more?: number;
+}
+
+/** `file.info { path }`: what the tab needs before it opens a file. */
+export interface FileInfo {
+  path: string;
+  size: number;
+  binary: boolean;
+  /** What a binary file is (`PNG image`), from its first bytes. */
+  type?: string;
+  /** The editor's size limit in megabytes (a file over it is not shown). */
+  maxOpenMB: number;
+}
+
+/** `file.info` of a folder (a `file:` link may name one). */
+export interface FolderInfo {
+  path: string;
+  dir: true;
+}
+
+/** The handler prefix `ui-code-editor` calls: `editor.open`, `editor.read`, `editor.save`. */
+export const EDITOR_SOURCE = "editor";
+
+/** `files.find { query, limit?, fresh? }`: the best names first; `line` from a `name:12` query. */
+export interface Found {
+  files: { path: string; line?: number }[];
+  total: number;
+}
+
+/** One file of `search.run`: its matching lines counted. */
+export interface SearchCount {
+  path: string;
+  count: number;
+}
+
+/** `search.run { query, regex?, caseSensitive? }`: counts per file first (the agent's search). */
+export interface SearchRun {
+  files: SearchCount[];
+  matches: number;
+  moreFiles?: number;
+}
+
+/** A line of `search.file`. */
+export interface SearchLine {
+  line: number;
+  text: string;
+}
+
+/** `search.file { path, query, … }`: the matching lines of one file; `more` not listed. */
+export interface SearchFile {
+  path: string;
+  total: number;
+  matches: SearchLine[];
+  more?: number;
+}
+
+/** The items of an editor tab's menu (`files.editor-tab`), by their manifest id. */
+export const TAB_ACTIONS = ["tab-close", "tab-close-others", "tab-close-right", "tab-save", "tab-reveal"] as const;
+export type TabAction = (typeof TAB_ACTIONS)[number];
+
+/** What the backend's `view.event` `action` asks the tab to do (a menu item, a command). */
+export interface Action {
+  action: "open" | "new-file" | "new-folder" | "rename" | "delete" | "quick-open" | "search-files" | TabAction;
+  path?: string;
+}
+
+const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+
+export function isEntry(v: unknown): v is Entry {
+  return (
+    isObject(v) &&
+    typeof v.name === "string" &&
+    v.name !== "" &&
+    !v.name.includes("/") &&
+    typeof v.dir === "boolean" &&
+    (v.size === undefined || isCount(v.size)) &&
+    (v.excluded === undefined || v.excluded === "exclude" || v.excluded === "gitignore")
+  );
+}
+
+export function isListing(v: unknown): v is Listing {
+  return isObject(v) && typeof v.path === "string" && Array.isArray(v.entries) && v.entries.every(isEntry) && (v.more === undefined || isCount(v.more));
+}
+
+export function isFileInfo(v: unknown): v is FileInfo {
+  return (
+    isObject(v) &&
+    typeof v.path === "string" &&
+    isCount(v.size) &&
+    typeof v.binary === "boolean" &&
+    (v.type === undefined || typeof v.type === "string") &&
+    isCount(v.maxOpenMB)
+  );
+}
+
+export function isFolderInfo(v: unknown): v is FolderInfo {
+  return isObject(v) && typeof v.path === "string" && v.dir === true;
+}
+
+const isRelPath = (v: unknown): v is string => typeof v === "string" && v !== "" && !v.startsWith("/");
+
+export function isFound(v: unknown): v is Found {
+  return (
+    isObject(v) &&
+    isCount(v.total) &&
+    Array.isArray(v.files) &&
+    v.files.every((f) => isObject(f) && isRelPath(f.path) && (f.line === undefined || isCount(f.line)))
+  );
+}
+
+export function isSearchRun(v: unknown): v is SearchRun {
+  return (
+    isObject(v) &&
+    isCount(v.matches) &&
+    (v.moreFiles === undefined || isCount(v.moreFiles)) &&
+    Array.isArray(v.files) &&
+    v.files.every((f) => isObject(f) && isRelPath(f.path) && isCount(f.count))
+  );
+}
+
+export function isSearchFile(v: unknown): v is SearchFile {
+  return (
+    isObject(v) &&
+    typeof v.path === "string" &&
+    isCount(v.total) &&
+    (v.more === undefined || isCount(v.more)) &&
+    Array.isArray(v.matches) &&
+    v.matches.every((m) => isObject(m) && isCount(m.line) && typeof m.text === "string")
+  );
+}
+
+const ACTIONS: ReadonlySet<string> = new Set(["open", "new-file", "new-folder", "rename", "delete", "quick-open", "search-files", ...TAB_ACTIONS]);
+
+export function isAction(v: unknown): v is Action {
+  return (
+    isObject(v) &&
+    typeof v.action === "string" &&
+    ACTIONS.has(v.action) &&
+    (v.path === undefined || typeof v.path === "string")
+  );
+}

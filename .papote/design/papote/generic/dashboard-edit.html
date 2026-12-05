@@ -1,0 +1,241 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-go="app-shell-panes" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</button>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="app-shell-panes" title="Files plugin"><span class="ti"><i class="ico ico-folder" aria-hidden="true"></i></span>Files</button>
+      <button type="button" class="htab" data-go="app-shell-panes" title="Git plugin"><span class="ti"><i class="ico ico-branch" aria-hidden="true"></i></span>Git</button>
+      <button type="button" class="htab" data-go="app-shell-panes" title="Runner plugin"><span class="ti"><i class="ico ico-play" aria-hidden="true"></i></span>Runner</button>
+      <button type="button" class="htab" data-go="plugin-links" title="Wiki plugin"><span class="ti"><i class="ico ico-book" aria-hidden="true"></i></span>Wiki</button>
+      <button type="button" class="htab" aria-current="page" data-go="dashboard-wide" title="Dashboard plugin"><span class="ti"><i class="ico ico-dashboard" aria-hidden="true"></i></span>Dashboard</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="dashboard-settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="db" aria-label="Dashboard: Today">
+        <div class="db-bar">
+          <nav class="db-tabs" aria-label="Dashboards of Dev">
+            <button type="button" class="db-tab" aria-current="page" data-go="dashboard-wide"><i class="ico ico-dashboard" aria-hidden="true"></i>Today</button>
+            <button type="button" class="db-tab" data-go="dashboard-manage"><i class="ico ico-flag" aria-hidden="true"></i>Release 0.9</button>
+            <button type="button" class="db-tab" data-go="dashboard-manage"><i class="ico ico-book" aria-hidden="true"></i>Reading</button>
+          </nav>
+          <button type="button" class="btn sm ghost db-new" data-go="dashboard-empty" aria-label="New dashboard"><i class="ico ico-plus" aria-hidden="true"></i><span class="t">New dashboard</span></button>
+          <span class="spacer"></span>
+          <button type="button" class="db-ib" data-go="dashboard-manage" aria-label="Rename or change icon of Today" title="Rename or change icon"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+        </div>
+
+        <div class="db-switch">
+          <span>Three ways to move or resize Runs, all in the first release: the pencil menu (or right-click Runs), dragging its title or its corner grip, and the keyboard. Show:</span>
+          <button type="button" class="chip" data-show="#m-runs, #lv-0" data-hide=".db-ghost, #pk, #kb-keys, .db-lv:not(#lv-0)">The pencil menu</button>
+          <button type="button" class="chip db-drag-only" data-show="#g-move, #pk, #lv-move" data-hide="#m-runs, .db-ghost:not(#g-move), #kb-keys, .db-lv:not(#lv-move)">Drag Runs to the free slot</button>
+          <button type="button" class="chip db-drag-only" data-show="#g-refused, #pk, #lv-refused" data-hide="#m-runs, .db-ghost:not(#g-refused), #kb-keys, .db-lv:not(#lv-refused)">Drag Runs past the edge: refused</button>
+          <button type="button" class="chip db-drag-only" data-show="#g-size, #pk, #lv-size" data-hide="#m-runs, .db-ghost:not(#g-size), #kb-keys, .db-lv:not(#lv-size)">Resize Runs by its grip</button>
+          <button type="button" class="chip db-drag-only" data-show="#g-key, #pk, #kb-keys, #lv-key" data-hide="#m-runs, .db-ghost:not(#g-key), .db-lv:not(#lv-key)">Pick Runs up by the keyboard</button>
+          <button type="button" class="chip db-drag-only" data-show="#lv-cancel" data-hide="#m-runs, .db-ghost, #pk, #kb-keys, .db-lv:not(#lv-cancel)">Escape: cancelled</button>
+        </div>
+        <div class="db-switch">
+          <span>Remove on a lent panel goes at once. On a Todos panel with items, or a Note with text, it asks first, since what you wrote goes with the panel:</span>
+          <button type="button" class="chip" data-show="#dlg-rm-todos" data-hide="#m-runs">Remove Todos (5 items)</button>
+          <button type="button" class="chip" data-show="#dlg-rm-note" data-hide="#m-runs">Remove Release 0.9 (a note)</button>
+        </div>
+
+        <ul class="db-grid" aria-label="Panels of Today">
+          <!-- Note: 2 columns, 3 rows -->
+          <li class="db-cell fixed" id="p-note" style="--c:1;--r:1;--w:2;--h:3">
+            <section class="db-frame" aria-label="Release 0.9">
+              <div class="db-head">
+                <h3 class="db-title"><button type="button" class="db-handle" title="Drag to move, or press Space or Enter to pick it up">Release 0.9</button></h3><span class="spacer"></span>
+                <button type="button" class="btn sm ghost" data-go="dashboard-note-todos" aria-label="Edit the text of Release 0.9">Edit text</button>
+                <button type="button" class="db-ib" aria-label="Edit Release 0.9: size, place, removal"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+              </div>
+              <div class="db-body"><div class="db-md"><p>Code freeze on <b>Friday 21 November</b>, tag on Monday.</p><ol><li>Merge <code>fix/runner-restart</code> once CI is green.</li><li>Release notes: start from the merged PRs since 0.8.</li><li>Walk through the Release checklist in the wiki.</li></ol></div></div>
+              <button type="button" class="db-grip" aria-label="Resize Release 0.9: drag, or press Space then the arrows" title="Drag to resize"></button>
+            </section>
+          </li>
+
+          <!-- Runs: its menu open; the panel being moved in the drag states -->
+          <li class="db-cell fixed" id="p-runs" style="--c:3;--r:1;--w:2;--h:2">
+            <section class="db-frame lent" aria-label="Runs, lent by Runner" data-context="#ctx-panel">
+              <div class="db-head">
+                <h3 class="db-title"><button type="button" class="db-handle" title="Drag to move, or press Space or Enter to pick it up">Runs</button></h3>
+                <span class="db-from"><i class="ico ico-play" aria-hidden="true"></i>Runner</span>
+                <span class="spacer"></span>
+                <button type="button" class="db-link" data-go="app-shell-panes">Open Runner</button>
+                <button type="button" class="db-ib" data-toggle="#m-runs" aria-expanded="true" aria-controls="m-runs" aria-label="Edit Runs: size, place, removal" title="Size, place and removal of this panel"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+              </div>
+              <div class="db-body">
+                <div class="db-runs">
+                  <div class="db-run"><span class="dot-run"></span><span class="t"><b>dev</b> · :5173</span><span class="badge ok">running</span></div>
+                  <div class="db-run"><span class="dot-stop"></span><span class="t"><b>test</b> · 214 passed</span><span class="badge">✓ passed</span></div>
+                  <div class="db-run"><span class="dot-fail"></span><span class="t"><b>lint</b> · 3 errors</span><span class="badge bad">✕ failed</span></div>
+                </div>
+              </div>
+              <button type="button" class="db-grip" aria-label="Resize Runs: drag, or press Space then the arrows" title="Drag to resize"></button>
+            </section>
+            <!-- While a drag lasts, Runs stays where it is -->
+            <div class="db-picked" id="pk" hidden><span>Runs stays here until the drop</span></div>
+            <div class="db-keys" id="kb-keys" role="note" hidden>Runs picked up · arrows move one cell · Space or Enter drops · Esc cancels</div>
+            <fieldset class="db-menu" id="m-runs" aria-label="Runs: size and place" style="margin:0">
+              <div class="db-fl">Width
+                <div class="seg" role="group" aria-label="Width">
+                  <button type="button" aria-pressed="false" data-show="#lv-width" data-hide=".db-lv:not(#lv-width)">Quarter</button>
+                  <button type="button" class="on" aria-pressed="true">Half</button>
+                  <button type="button" aria-pressed="false" data-show="#lv-width3" data-hide=".db-lv:not(#lv-width3)">¾</button>
+                  <button type="button" aria-pressed="false" data-show="#lv-full" data-hide=".db-lv:not(#lv-full)">Full</button>
+                </div>
+              </div>
+              <label class="db-fl">Height
+                <select class="field" aria-label="Height">
+                  <option>Fits its content</option><option>1 row</option><option selected>2 rows</option><option>3 rows</option><option>4 rows</option><option>5 rows</option><option>6 rows</option><option>7 rows</option><option>8 rows</option>
+                </select>
+              </label>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" data-show="#lv-earlier" data-hide=".db-lv:not(#lv-earlier)"><i class="ico ico-up" aria-hidden="true"></i><span class="t">Move earlier</span><span class="k">to place 1</span></button>
+              <button type="button" class="pop-item" data-show="#lv-later" data-hide=".db-lv:not(#lv-later)"><i class="ico ico-down" aria-hidden="true"></i><span class="t">Move later</span><span class="k">to place 3</span></button>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item danger" data-hide="#p-runs, .db-lv:not(#lv-removed)" data-show="#slot-runs, #lv-removed"><i class="ico ico-trash" aria-hidden="true"></i><span class="t">Remove</span></button>
+              <p class="db-hint">Esc closes. Every change is saved as it is made. The menu is complete on its own: dragging is a shortcut.</p>
+            </fieldset>
+          </li>
+          <!-- Where the note was, once removed -->
+          <li class="db-cell" id="slot-note" style="--c:1;--r:1;--w:2;--h:3" hidden>
+            <button type="button" class="db-slot" data-go="dashboard-add"><i class="ico ico-plus" aria-hidden="true"></i><b>Add a panel</b><span class="xs">2 columns · 3 rows free</span></button>
+          </li>
+          <!-- Where Runs was, once removed: its cells become a slot -->
+          <li class="db-cell" id="slot-runs" style="--c:3;--r:1;--w:2;--h:2" hidden>
+            <button type="button" class="db-slot" data-go="dashboard-add"><i class="ico ico-plus" aria-hidden="true"></i><b>Add a panel</b><span class="xs">2 columns · 2 rows free</span></button>
+          </li>
+
+          <li class="db-cell fixed" id="p-todos" style="--c:3;--r:3;--w:1;--h:3">
+            <section class="db-frame" aria-label="Todos">
+              <div class="db-head"><h3 class="db-title"><button type="button" class="db-handle" title="Drag to move, or press Space or Enter to pick it up">Todos</button></h3><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Todos: size, place, removal"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body">
+                <ul class="db-todos">
+                  <li class="db-todo"><label><input type="checkbox"> <span>Fix the 3 lint errors</span></label></li>
+                  <li class="db-todo"><label><input type="checkbox"> <span>Write the release notes for 0.9</span></label></li>
+                  <li class="db-todo done"><label><input type="checkbox" checked> <span>Fix restart race</span></label></li>
+                </ul>
+                <div class="db-foot"><span>3 of 5 done</span></div>
+              </div>
+              <button type="button" class="db-grip" aria-label="Resize Todos: drag, or press Space then the arrows" title="Drag to resize"></button>
+            </section>
+          </li>
+
+          <li class="db-cell" id="slot-todos" style="--c:3;--r:3;--w:1;--h:3" hidden>
+            <button type="button" class="db-slot" data-go="dashboard-add"><i class="ico ico-plus" aria-hidden="true"></i><b>Add a panel</b><span class="xs">1 column · 3 rows free</span></button>
+          </li>
+
+          <li class="db-cell fixed" style="--c:4;--r:3;--w:1;--h:3">
+            <section class="db-frame lent" aria-label="Branch, lent by Git">
+              <div class="db-head"><h3 class="db-title"><button type="button" class="db-handle" title="Drag to move, or press Space or Enter to pick it up">Branch</button></h3><span class="db-from"><i class="ico ico-branch" aria-hidden="true"></i>Git</span><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Branch: size, place, removal"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body"><dl class="db-kv"><dt>Branch</dt><dd><b>fix/runner-restart</b></dd><dt>Origin</dt><dd>↑2 · ↓0</dd><dt>Changes</dt><dd>4 files</dd></dl></div>
+              <button type="button" class="db-grip" aria-label="Resize Branch: drag, or press Space then the arrows" title="Drag to resize"></button>
+            </section>
+          </li>
+
+          <!-- The free run under the note, 2 columns × 2 rows -->
+          <li class="db-cell" style="--c:1;--r:4;--w:2;--h:2">
+            <button type="button" class="db-slot" data-go="dashboard-add"><i class="ico ico-plus" aria-hidden="true"></i><b>Add a panel</b><span class="xs">2 columns · 2 rows free</span></button>
+          </li>
+          <li class="db-cell" style="--c:1;--r:6;--w:4;--h:1">
+            <button type="button" class="db-slot" data-go="dashboard-add"><i class="ico ico-plus" aria-hidden="true"></i><b>Add a panel</b><span class="xs">4 columns free</span></button>
+          </li>
+
+          <!-- The shell's outlines: only one is drawn at a time, and nothing else moves while it is -->
+          <li class="db-ghost" id="g-move" aria-hidden="true" style="--c:1;--r:4;--w:2;--h:2" hidden><span class="w">✓ Drop here · column 1, row 4</span></li>
+          <!-- Refused: Runs, 2 columns wide, at column 4; the outline is cut to the grid, so it is drawn on column 4 alone -->
+          <li class="db-ghost refused" id="g-refused" aria-hidden="true" style="--c:4;--r:4;--w:1;--h:2" hidden><span class="w">✕ Outside the grid · not here</span></li>
+          <li class="db-ghost" id="g-size" aria-hidden="true" style="--c:3;--r:1;--w:2;--h:3" hidden><span class="w">✓ 2 columns × 3 rows</span></li>
+          <li class="db-ghost" id="g-key" aria-hidden="true" style="--c:3;--r:4;--w:2;--h:2" hidden><span class="w">✓ Drop here · column 3, row 4</span></li>
+        </ul>
+
+        <!-- The live region: hidden from sight in the app, shown here so it can be read -->
+        <p class="db-live" role="status"><span class="badge">live region</span>
+          <span class="db-lv" id="lv-0"><b>Branch moved to place 4.</b></span>
+          <span class="db-lv" id="lv-width" hidden><b>Runs is a quarter wide.</b></span>
+          <span class="db-lv" id="lv-width3" hidden><b>Runs is three quarters wide; Todos and Branch moved down.</b></span>
+          <span class="db-lv" id="lv-full" hidden><b>Runs is full width; Todos and Branch moved down.</b></span>
+          <span class="db-lv" id="lv-earlier" hidden><b>Runs moved to place 1.</b></span>
+          <span class="db-lv" id="lv-later" hidden><b>Runs moved to place 3.</b></span>
+          <span class="db-lv" id="lv-removed" hidden><b>Runs removed.</b> Its 2 × 2 cells are free.</span>
+          <span class="db-lv" id="lv-move" hidden><b>Runs: column 1, row 4, 2 columns wide.</b> At the drop: “Runs moved to column 1, row 4.”</span>
+          <span class="db-lv" id="lv-refused" hidden><b>Runs: column 4, row 4, 2 columns wide: outside the grid, cannot drop here.</b> A drop here leaves Runs where it was.</span>
+          <span class="db-lv" id="lv-size" hidden><b>Runs: 2 columns wide, 3 rows high.</b> At the drop, Todos and Branch go down a row.</span>
+          <span class="db-lv" id="lv-key" hidden><b>Runs picked up: column 3, row 1, 2 columns wide.</b> Then, at each arrow: “Runs: column 3, row 4, 2 columns wide.” Panels in the way go down at the drop.</span>
+          <span class="db-lv" id="lv-rm-todos" hidden><b>Todos removed, with its 5 items.</b></span>
+          <span class="db-lv" id="lv-rm-note" hidden><b>Release 0.9 removed, with its text.</b></span>
+          <span class="db-lv" id="lv-cancel" hidden><b>Move cancelled. Runs stays at column 3, row 1.</b> Nothing is sent to the plugin.</span>
+        </p>
+        <p class="xs muted">The outline is the shell's own (<span class="mono">ui-grid</span> in its editable mode): it finds the cells under the pointer and tells the Dashboard once, at the drop. The grid's corner grip, drawn by the shell in every panel, resizes the same way, its arrows by a column or a row; its outline reads “✓ 2 columns × 5 rows”, or “✓ 1 column, fits its content” for a height that fits. A refused place is outlined inside the grid, cut to its edge. Below 48 rem, in one column, dragging is not offered: titles are plain text, there are no grips, and the menu moves a panel earlier or later.</p>
+
+        <nav class="db-pager" aria-label="Pages of the Dashboard plugin mockup"><span>Dashboard plugin (draft):</span>
+          <button type="button" data-go="dashboard-wide">1 Wide</button><button type="button" aria-current="page" data-go="dashboard-edit">2 Editing</button><button type="button" data-go="dashboard-add">3 Add a panel</button><button type="button" data-go="dashboard-empty">4 No panels</button><button type="button" data-go="dashboard-manage">5 Dashboards</button><button type="button" data-go="dashboard-states">6 States</button><button type="button" data-go="dashboard-note-todos">7 Note, Todos</button><button type="button" data-go="dashboard-phone">8 Phone</button><button type="button" data-go="dashboard-settings">9 Settings</button><button type="button" data-go="dashboard-cards">10 Add card, store</button><button type="button" data-go="dashboard-tools">11 Agents' tools</button>
+        </nav>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant · Opus 4.6</span></span></button></li>
+        </ul>
+      </section>
+      <div class="dock-empty"><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list">Show the list</button></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .cv:not(#cv-list)" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb" data-go="app-shell-panes"><svg viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></svg>Terminal</button>
+    <button type="button" class="sb plug" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i>fix/runner-restart ↑2</button>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><i class="ico ico-dashboard" aria-hidden="true"></i></span>Dashboard</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".cv:not(#cv-list)"><span class="ti"><i class="ico ico-bubble" aria-hidden="true"></i></span>Conversations</button>
+  </nav>
+
+  <!-- Remove on a Todos panel with items: asks first -->
+  <div class="scrim" id="dlg-rm-todos" hidden>
+    <div class="dialog" role="alertdialog" aria-labelledby="dlg-rm-todos-h">
+      <h2 id="dlg-rm-todos-h">Remove Todos?</h2>
+      <p class="small">Its <b>5 items</b> are deleted too: 2 open, 3 done. The list is kept in the panel, so it goes with it; your other Todos panels keep their own lists.</p>
+      <p class="xs muted">An empty Todos panel is removed at once, without this question.</p>
+      <div class="row"><span class="spacer"></span><button type="button" class="btn" data-hide="#dlg-rm-todos">Cancel</button><button type="button" class="btn danger" data-hide="#dlg-rm-todos, #p-todos, .db-lv:not(#lv-rm-todos)" data-show="#slot-todos, #lv-rm-todos"><i class="ico ico-trash" aria-hidden="true"></i> Remove the panel and its 5 items</button></div>
+    </div>
+  </div>
+
+  <!-- Remove on a Note with text: asks first -->
+  <div class="scrim" id="dlg-rm-note" hidden>
+    <div class="dialog" role="alertdialog" aria-labelledby="dlg-rm-note-h">
+      <h2 id="dlg-rm-note-h">Remove Release 0.9?</h2>
+      <p class="small">Its text is deleted too: <b>a note of 5 lines</b>, starting “Code freeze on Friday 21 November, tag on Monday.”</p>
+      <p class="xs muted">A note with no text is removed at once, without this question.</p>
+      <div class="row"><span class="spacer"></span><button type="button" class="btn" data-hide="#dlg-rm-note">Cancel</button><button type="button" class="btn danger" data-hide="#dlg-rm-note, #p-note, .db-lv:not(#lv-rm-note)" data-show="#slot-note, #lv-rm-note"><i class="ico ico-trash" aria-hidden="true"></i> Remove the note and its text</button></div>
+    </div>
+  </div>
+
+  <!-- Right-click (or the Menu key) on a panel: the same as the pencil menu -->
+  <div class="db-pop" id="ctx-panel" role="menu" aria-label="Panel" hidden style="position:fixed">
+    <button type="button" class="pop-item" role="menuitem" data-show="#m-runs"><i class="ico ico-pencil" aria-hidden="true"></i><span class="t">Width and height…</span></button>
+    <button type="button" class="pop-item" role="menuitem" data-show="#lv-earlier" data-hide=".db-lv:not(#lv-earlier)"><i class="ico ico-up" aria-hidden="true"></i><span class="t">Move earlier</span></button>
+    <button type="button" class="pop-item" role="menuitem" data-show="#lv-later" data-hide=".db-lv:not(#lv-later)"><i class="ico ico-down" aria-hidden="true"></i><span class="t">Move later</span></button>
+    <span class="pop-sep"></span>
+    <button type="button" class="pop-item danger" role="menuitem" data-hide="#p-runs, .db-lv:not(#lv-removed)" data-show="#slot-runs, #lv-removed"><i class="ico ico-trash" aria-hidden="true"></i><span class="t">Remove</span></button>
+  </div>
+</div>

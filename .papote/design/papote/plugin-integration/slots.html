@@ -1,0 +1,111 @@
+<div class="deck">
+  <header class="deck-top">
+    <span class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></span>
+    <span class="deck-name">How a plugin plugs in</span>
+    <span class="spacer"></span>
+    <nav class="sdots" aria-label="Slides">
+      <button type="button" data-go="title" aria-label="Slide 1: How a plugin plugs in">1</button>
+      <button type="button" data-go="add-plugin" aria-label="Slide 2: Adding it">2</button>
+      <button type="button" data-go="manifest" aria-label="Slide 3: The manifest">3</button>
+      <button type="button" data-go="slots" aria-current="step" aria-label="Slide 4: The slots fill">4</button>
+      <button type="button" data-go="cards" aria-label="Slide 5: Cards">5</button>
+      <button type="button" data-go="plugin-to-plugin" aria-label="Slide 6: Plugins extending plugins">6</button>
+      <button type="button" data-go="permissions" aria-label="Slide 7: Permissions">7</button>
+    </nav>
+    <span class="count">4 / 7</span>
+  </header>
+  <div class="progress"><i style="--from:42.9%;--to:57.1%"></i></div>
+
+  <main class="slide" aria-labelledby="s-title">
+    <div class="slide-head">
+      <span class="kicker">4 · The slots fill</span>
+      <h1 id="s-title">The same app shell, now with a wiki in it</h1>
+      <p class="lede">Every workspace shares one app shell; only what fills its slots changes. As Papote reads the Wiki's contributions, each empty slot lights up and fills. Each can be switched off on its own, so no plugin counts on another one's widget being there.</p>
+    </div>
+
+    <div class="fill-wrap">
+      <div class="stack tight">
+        <div class="mini" role="img" aria-label="The Dev workspace's app shell, its slots filling with the Wiki's contributions">
+          <!-- Header: tabs (slot 1), Ctrl K (slot 7), settings (6) -->
+          <div class="m-head">
+            <span class="logo-mark" style="inline-size:1.2rem;block-size:1.2rem;font-size:0.65rem">p</span><b>Dev ▾</b>
+            <span class="m-tab">Files</span><span class="m-tab">Git</span><span class="m-tab">Runner</span>
+            <span class="slot" style="--d:1"><span class="e">slot 1 · tab</span><span class="v"><span class="nb">1</span><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg> Wiki</span></span>
+            <span class="spacer"></span>
+            <span class="slot" style="--d:7"><span class="e">⌘ Ctrl K</span><span class="v"><span class="nb">7</span>⌘ Wiki: New page</span></span>
+            <span class="slot" style="--d:6"><span class="e">⚙</span><span class="v core"><span class="nb core">6</span>⚙ Wiki</span></span>
+          </div>
+          <div class="m-lbar"><i></i><i></i><i></i></div>
+          <!-- Left pane (slot 2) -->
+          <div class="m-lpane">
+            <span class="fillin" style="--d:2;flex:1"><span class="lbl">slot 2 · pane</span>
+              <span class="row-i"><span class="nb">2</span><b style="color:var(--alt-text)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg> Wiki pages</b></span>
+              <span class="row-i"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></svg> Overview</span>
+              <span class="row-i">▾ <svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></svg> Runner</span>
+              <span class="row-i" style="padding-inline-start:0.9rem"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></svg> Restarts</span>
+              <span class="row-i"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></svg> Release</span>
+              <span class="row-i" style="color:var(--alt-text)">＋ New page</span>
+            </span>
+          </div>
+          <!-- Main: a README with a link (slot 8) and a widget (slot 5) -->
+          <div class="m-main">
+            <b style="font-size:var(--fs-sm)">README.md</b>
+            <div class="sk" style="inline-size:92%"></div><div class="sk" style="inline-size:74%"></div>
+            <span>How restarts work: see <span class="slot" style="--d:8"><span class="e">slot 8 · link</span><span class="v"><span class="nb">8</span>[[wiki:Runner/Restarts]]</span></span></span>
+            <div class="sk" style="inline-size:84%"></div>
+            <span class="slot block" style="--d:5"><span class="e">slot 5 · widget</span><span class="v">
+              <span class="row-i"><span class="nb">5</span><b style="color:var(--alt-text)">Page widget · Release</b></span>
+              <span class="row-i" style="font-weight:400">Ship on Fridays only after the Runner checks pass…</span>
+            </span></span>
+            <div class="sk" style="inline-size:60%"></div>
+          </div>
+          <!-- Conversation (slot 4, tools and agents) -->
+          <div class="m-dock">
+            <b>💬 Assistant</b>
+            <div class="sk" style="inline-size:80%"></div>
+            <span class="fillin" style="--d:4"><span class="lbl">slot 4 · card</span>
+              <span class="row-i"><span class="nb">4</span><b style="color:var(--alt-text)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg> Runner › Restarts</b></span>
+              <span class="row-i" style="font-weight:400">Wiki page updated · 2 sections</span>
+              <span class="row-i" style="color:var(--alt-text)">Open page ›</span>
+            </span>
+            <div class="sk" style="inline-size:64%"></div>
+            <span class="fillin" style="--d:9"><span class="lbl">tools · agents</span>
+              <span class="row-i" style="flex-wrap:wrap;gap:3px"><span class="chip plug">🛠 wiki_* tools</span><span class="chip plug">✦ wiki.writer</span></span>
+            </span>
+          </div>
+          <!-- Right bar: a pane (slot 2) -->
+          <div class="m-rail"><i></i><i></i>
+            <span class="fillin ico" style="--d:2"><span class="lbl">2</span><span class="nb">2</span></span>
+          </div>
+          <!-- Status bar (slot 3) -->
+          <div class="m-status">
+            <span><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></svg> Ollama · this computer</span><span><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></svg> main</span><span class="spacer"></span>
+            <span class="slot" style="--d:3"><span class="e">slot 3 · status</span><span class="v"><span class="nb">3</span><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg> 3 backlinks</span></span>
+          </div>
+        </div>
+        <p class="xs muted">Dashed: an empty slot. Teal: what the Wiki lends. Purple: what Papote draws for it. The rest is Papote's, or other plugins'.</p>
+      </div>
+
+      <div class="stack">
+        <span class="ribbon in pop" style="--d:0">✓ Wiki added · Papote reads its contributions</span>
+        <ol class="slist">
+          <li class="in left" style="--d:1"><span class="nb">1</span><b>Main tab</b><span class="mono">shell.tab</span></li>
+          <li class="in left" style="--d:2"><span class="nb">2</span><b>Panes</b><span class="mono">shell.pane</span><span class="sub">its own tab's, Files', the right bar</span></li>
+          <li class="in left" style="--d:3"><span class="nb">3</span><b>Status item</b><span class="mono">shell.status</span><span class="sub">when a <span class="mono">.md</span> file is open</span></li>
+          <li class="in left" style="--d:4"><span class="nb">4</span><b>Card in conversations</b><span class="mono">conversation.card</span></li>
+          <li class="in left" style="--d:5"><span class="nb">5</span><b>Embeddable widget</b><span class="mono">shell.widget</span></li>
+          <li class="core in left" style="--d:6"><span class="nb core">6</span><b>Settings page</b><span class="mono">settings</span><span class="sub">not a slot: Papote draws the form</span></li>
+          <li class="in left" style="--d:7"><span class="nb">7</span><b>Commands</b><span class="mono">shell.command</span></li>
+          <li class="in left" style="--d:8"><span class="nb">8</span><b>Links</b><span class="mono">shell.link</span><span class="sub">any plugin writes one; the owner opens it</span></li>
+          <li class="in left" style="--d:9"><span class="nb none">·</span><b>Agent tools, agents</b><span class="mono">wiki_* · wiki.writer</span><span class="sub">lent too, no UI of their own</span></li>
+        </ol>
+      </div>
+    </div>
+  </main>
+
+  <footer class="deck-foot">
+    <button type="button" class="btn" data-go="manifest">← Previous</button>
+    <span class="src">Sources: Plugin anatomy § The eight slots · Plugin manifest § 4</span>
+    <button type="button" class="btn primary" data-go="cards">Next: in the conversation →</button>
+  </footer>
+</div>

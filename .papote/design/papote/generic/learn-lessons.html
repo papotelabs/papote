@@ -1,0 +1,117 @@
+<!-- Learning from conversations 4: the lessons card raised by papote.propose_lesson. For each lesson: the finding with a
+     link to its source message, the diff of .papote/instructions.md (the shell's ui-diff), editable before applying, Apply / Skip;
+     Apply all / Skip all at the foot; the note that running conversations follow it from their next step; the size cap
+     (near it, and the teacher condensing after the core refused a lesson over it). No Undo: undo is whatever git gives.
+     Wiki: learning-from-conversations, sections 1, 2 (Size) and 4. Cropped: the conversation panel alone. -->
+<main class="solo" aria-label="The lessons card">
+  <article class="wiki-doc solo-doc">
+    <div class="solo-top">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm ghost" data-go="learn-report">The report ›</button>
+    </div>
+    <h1>The lessons card</h1>
+    <ol class="ln-flow" aria-label="Learning from conversations, step by step">
+      <li><button type="button" data-go="learn-menu">From a conversation's ⋯ menu</button></li>
+      <li><button type="button" data-go="learn-select">From the list: several at once</button></li>
+      <li><button type="button" data-go="learn-run">The teacher's run</button></li>
+      <li><button type="button" data-go="learn-lessons" aria-current="page">The lessons card</button></li>
+      <li><button type="button" data-go="learn-report">The teacher's report</button></li>
+      <li><button type="button" data-go="learn-proposal">A proposed conversation to review</button></li>
+    </ol>
+    <ul class="small">
+      <li>Each lesson: the one-line finding, a <b>link to the message</b> it comes from, the <b>exact diff</b> that will be written, <b>Apply</b> / <b>Skip</b>. A lesson with no source message is refused by the core.</li>
+      <li><b>Edit</b> changes the text before applying; the diff then shows the edited text, and the lesson keeps its source link.</li>
+      <li>Nothing is written before <b>Apply</b>. The card always waits for you, whatever the approval mode; a workflow or a calling agent can't answer it.</li>
+      <li><b>No Undo button.</b> An applied lesson is a change to a file: in a git workspace, revert it with git. The card, saved with the conversation, keeps the diff that was applied.</li>
+      <li><b>Size cap:</b> a workspace setting, 8 KiB by default. The core refuses a lesson that would pass it, and the teacher condenses: lesson 2 merges three rules into one.</li>
+    </ul>
+    <p class="xs muted"><span class="badge prop">proposed</span> the kind's name <span class="mono">lessons</span>, the size line under each diff, the Edit box and the one-line settled forms.</p>
+    <p class="xs muted">A file edited by hand past the cap is still read whole, with a warning on <button type="button" class="tool-link" data-go="settings-workspace">Settings › This workspace</button>.</p>
+  </article>
+
+  <aside class="dock" aria-label="Conversations">
+      <section class="cv" id="cv-learn" aria-label="Learning from 2 conversations">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list">←</button>
+          <span class="agent-face sm"><i class="ico ico-bulb" aria-hidden="true"></i></span>
+          <div class="cv-id"><span class="convo-title">Learning from 2 conversations</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" title="Agent, provider and model: papote.teacher · Anthropic · Best tier (Opus 4.6)"><span class="agent-face xs"><i class="ico ico-bulb" aria-hidden="true"></i></span><span>papote.teacher</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Best · Opus 4.6</span><span class="caret">▾</span></button></div><span class="cv-meta">· <i class="ico ico-tools" aria-hidden="true"></i> Dev · <span class="ln-tag learn">learning</span> · $0.34</span></div></div>
+          <span class="st st-need">⏸<span class="st-l"> Needs you</span></span>
+          <button type="button" class="btn sm ghost" title="Stops the turn">■ Stop</button>
+        </div>
+        <div class="messages">
+          <div class="msg agent"><span class="agent-face"><i class="ico ico-bulb" aria-hidden="true"></i></span><div class="body">
+            <div class="step"><span class="ok">✓</span> 11 steps · read 2 conversations, the instructions and the project</div>
+            <div class="step ln-refused"><span class="x">✕</span> papote.propose_lesson · refused: the file would be 8.4 KiB, over this workspace's 8 KiB cap</div>
+            <p>The instructions file is near its cap, so rather than add a fourth rule on working folders I merged the three into one.</p>
+            <div class="step"><span class="ok">✓</span> papote.propose_lesson · 2 lessons · 7.6 KiB after both</div>
+
+            <div class="kc">
+              <div class="req ln-card" role="group" aria-label="Lessons from 2 conversations">
+                <div class="req-title"><span class="plug-ico"><i class="ico ico-bulb" aria-hidden="true"></i></span>Lessons from 2 conversations · 2 found<span class="spacer"></span><span class="badge core">lessons · Papote</span></div>
+
+                <!-- Lesson 1 -->
+                <div class="ln-lesson" id="l1">
+                  <div class="ln-find"><span class="n">1.</span>It ran every crate's tests at the root instead of the one crate it changed<button type="button" class="plink" data-go="learn-menu" title="Open Fix runner restart race at message 14"><span class="k2">msg</span>14 · Fix runner restart race</button></div>
+                  <div class="ln-file"><i class="ico ico-file" aria-hidden="true"></i><span class="mono">.papote/instructions.md</span><span class="up">+2</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#l1-edit" data-hide="#l1-view, #l1-view2"><i class="ico ico-pencil" aria-hidden="true"></i> Edit</button></div>
+                  <div class="ln-diff" id="l1-view" aria-label="The change to .papote/instructions.md">
+                    <div class="dl hunk"><span>@@ ## Commands @@</span></div>
+                    <div class="dl"><i>12</i><b> </b><span>## Commands</span></div>
+                    <div class="dl"><i>13</i><b> </b><span>Build with `cargo build -p papote-server`.</span></div>
+                    <div class="dl add"><i>14</i><b>+</b><span>Run tests with `cargo test -p &lt;crate&gt; --quiet` for the crate you changed, not `cargo test` at the root:</span></div>
+                    <div class="dl add"><i>15</i><b>+</b><span>the root builds every crate and the Tauri app (4 min); one crate takes under a minute.</span></div>
+                  </div>
+                  <div class="ln-diff" id="l1-view2" aria-label="The change, as you edited it" hidden>
+                    <div class="dl hunk"><span>@@ ## Commands @@ · edited by you</span></div>
+                    <div class="dl"><i>12</i><b> </b><span>## Commands</span></div>
+                    <div class="dl"><i>13</i><b> </b><span>Build with `cargo build -p papote-server`.</span></div>
+                    <div class="dl add"><i>14</i><b>+</b><span>Run tests with `cargo test -p &lt;crate&gt; --quiet` for the crate you changed. Run the whole</span></div>
+                    <div class="dl add"><i>15</i><b>+</b><span>workspace only before a release: it builds the Tauri app too (4 min).</span></div>
+                  </div>
+                  <div class="ln-edit" id="l1-edit" hidden>
+                    <label class="lbl">The lines it adds<textarea class="field" aria-label="Edit the lesson's text">Run tests with `cargo test -p &lt;crate&gt; --quiet` for the crate you changed. Run the whole
+workspace only before a release: it builds the Tauri app too (4 min).</textarea></label>
+                    <div class="row wrap"><span class="xs muted">Still from message 14 of Fix runner restart race.</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#l1-view" data-hide="#l1-edit">Cancel</button><button type="button" class="btn sm" data-show="#l1-view2" data-hide="#l1-edit">Done</button></div>
+                  </div>
+                  <div class="ln-size near"><span>File after this lesson</span><span class="meter"><i style="inline-size:99%"></i></span><b>7.9 of 8 KiB</b><span>· near the cap</span></div>
+                  <div class="actions"><button type="button" class="btn sm primary" data-show="#l1-done" data-hide="#l1">Apply</button><button type="button" class="btn sm ghost" data-show="#l1-skip" data-hide="#l1">Skip</button></div>
+                </div>
+                <div class="kc-settled" id="l1-done" hidden><span class="when">Applied</span>✓ 1. Run one crate's tests · <span class="mono">.papote/instructions.md</span> <span class="up">+2</span></div>
+                <div class="kc-settled no" id="l1-skip" hidden><span class="when">Skipped</span>1. Run one crate's tests</div>
+
+                <!-- Lesson 2: condensed, after the core refused the first version over the cap -->
+                <div class="ln-lesson" id="l2">
+                  <div class="ln-find"><span class="n">2.</span>Asked which folder to build in when the working folder was already set<button type="button" class="plink" data-go="learn-select" title="Open Release checklist at message 22"><span class="k2">msg</span>22 · Release checklist</button></div>
+                  <div class="ln-file"><i class="ico ico-file" aria-hidden="true"></i><span class="mono">.papote/instructions.md</span><span class="up">+2</span> <span class="down">−3</span><span class="badge accent">condensed</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#l2-edit" data-hide="#l2-view"><i class="ico ico-pencil" aria-hidden="true"></i> Edit</button></div>
+                  <div class="ln-diff" id="l2-view" aria-label="The change to .papote/instructions.md">
+                    <div class="dl hunk"><span>@@ ## Working folders @@</span></div>
+                    <div class="dl"><i>27</i><b> </b><span>## Working folders</span></div>
+                    <div class="dl del"><i>28</i><b>−</b><span>A conversation may have its own working folder.</span></div>
+                    <div class="dl del"><i>29</i><b>−</b><span>Its path is shown in the conversation header.</span></div>
+                    <div class="dl del"><i>30</i><b>−</b><span>Prefer the working folder for builds.</span></div>
+                    <div class="dl add"><i>28</i><b>+</b><span>When the conversation has a working folder, build and edit there and don't ask which</span></div>
+                    <div class="dl add"><i>29</i><b>+</b><span>folder to use: Papote set it before the first turn.</span></div>
+                  </div>
+                  <div class="ln-edit" id="l2-edit" hidden>
+                    <label class="lbl">The lines it writes<textarea class="field" aria-label="Edit the lesson's text">When the conversation has a working folder, build and edit there and don't ask which
+folder to use: Papote set it before the first turn.</textarea></label>
+                    <div class="row wrap"><span class="xs muted">Still from message 22 of Release checklist.</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#l2-view" data-hide="#l2-edit">Cancel</button><button type="button" class="btn sm" data-show="#l2-view" data-hide="#l2-edit">Done</button></div>
+                  </div>
+                  <div class="ln-size"><span>File after this lesson</span><span class="meter"><i style="inline-size:91%"></i></span><b>7.3 of 8 KiB</b></div>
+                  <div class="actions"><button type="button" class="btn sm primary" data-show="#l2-done" data-hide="#l2">Apply</button><button type="button" class="btn sm ghost" data-show="#l2-skip" data-hide="#l2">Skip</button></div>
+                </div>
+                <div class="kc-settled" id="l2-done" hidden><span class="when">Applied</span>✓ 2. Work in the working folder · <span class="mono">.papote/instructions.md</span> <span class="up">+2</span> <span class="down">−3</span></div>
+                <div class="kc-settled no" id="l2-skip" hidden><span class="when">Skipped</span>2. Work in the working folder</div>
+
+                <p class="ln-note"><i class="ico ico-clock" aria-hidden="true"></i> Applied lessons reach running conversations from their next step.</p>
+                <div class="actions" id="ln-foot"><span class="xs muted">After both: 7.6 of 8 KiB</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#l1-skip, #l2-skip" data-hide="#l1, #l2, #l1-done, #l2-done, #ln-foot">Skip all</button><button type="button" class="btn sm primary" data-show="#l1-done, #l2-done" data-hide="#l1, #l2, #l1-skip, #l2-skip, #ln-foot">Apply all</button></div>
+              </div>
+              <div class="kc-cap"><span class="badge kind">lessons</span>raised by <span class="mono">papote.propose_lesson</span> · <span class="wait">⏸ the turn waits</span> · the core writes the file on Apply</div>
+            </div>
+          </div></div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the teacher…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+      </section>
+  </aside>
+</main>

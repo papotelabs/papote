@@ -1,0 +1,318 @@
+//! Running git for one tool call, and finding the repository it reads (wiki: Git plugin ›
+//! Permissions, Edge states). Every run carries the same options before the command:
+//! `-c safe.directory=<the folder>` for the folder Git was granted and the working folder (never a
+//! wildcard), the options of `hardening.rs` (no hook, no transport but https and local folders, no
+//! textconv or external diff, and the repository's config checked once per call for keys that
+//! name a program), unquoted paths, no colour, no pager and literal pathspecs; and
+//! `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0` (a read never takes `index.lock` from the
+//! person's terminal), `LC_ALL=C`.
+
+use std::time::{Duration, Instant};
+
+use crate::hardening;
+use crate::host::{Host, Run, RunOutput};
+use crate::paths::{normalize, parse_sq_quote, redact, relative_to};
+
+/// The folder the component names the workspace by (wiki: Plugin sandbox › Names inside the component).
+pub const WORKSPACE: &str = "/workspace";
+
+pub struct Git<'a> {
+    host: &'a mut dyn Host,
+    /// The working folder, by its name in the component.
+    pub cwd: String,
+    safe: Vec<String>,
+    timeout_ms: u32,
+    /// When set, the end of the call's time: every run gets what is left of it, at most
+    /// `timeout_ms` (a handler has 15 s in all, wiki: Plugin runtime).
+    deadline: Option<Instant>,
+    /// Why the last run did not start or ended early, for the views' edge states.
+    pub refused: Option<Kind>,
+    /// Variables added to every run's environment after the fixed ones (fetch's, `fetch.rs`).
+    extra_env: Vec<(String, String)>,
+    /// The repository's config, read for keys that name a program (`hardening.rs`): None until
+    /// the first command that could run one, then kept for the call's later commands. A `Git`
+    /// lives for one call, so a view's next refresh reads it again.
+    config: Option<Result<(), String>>,
+}
+
+/// Below this much time left, a run is not started: it could not finish.
+const LEAST_MS: u128 = 200;
+
+/// What kind of refusal a call ended in: the views draw each edge state from it (wiki: Git
+/// plugin › Edge states); the agent's tools only take the sentence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    NotRepository,
+    Outside,
+    Bare,
+    GitMissing,
+    Timeout,
+    Failed,
+}
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::NotRepository => "not-repository",
+            Self::Outside => "outside",
+            Self::Bare => "bare",
+            Self::GitMissing => "git-missing",
+            Self::Timeout => "timeout",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+/// A refusal: its kind and the sentence that says what to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refusal {
+    pub kind: Kind,
+    pub message: String,
+}
+
+impl From<Refusal> for String {
+    fn from(refusal: Refusal) -> Self {
+        refusal.message
+    }
+}
+
+/// The repository a call reads.
+#[derive(Debug, Clone)]
+pub struct Repo {
+    /// The working folder's host path, `/`-separated: what the answers name.
+    pub top: String,
+    /// The git directory, by its name in the component (a worktree's own, under the common one).
+    pub git_dir: String,
+    /// No commit yet: HEAD names a branch that does not exist.
+    pub unborn: bool,
+}
+
+impl<'a> Git<'a> {
+    pub fn new(host: &'a mut dyn Host, cwd: &str, safe: Vec<String>, timeout_ms: u32) -> Self {
+        Self { host, cwd: cwd.to_owned(), safe, timeout_ms, deadline: None, refused: None, extra_env: Vec::new(), config: None }
+    }
+
+    /// Bounds every later run by `deadline`, the end of the call's time.
+    pub fn until(mut self, deadline: Option<Instant>) -> Self {
+        self.deadline = deadline;
+        self
+    }
+
+    /// Adds `key=value` to the environment of every later run.
+    pub fn env(&mut self, key: &str, value: &str) {
+        self.extra_env.push((key.to_owned(), value.to_owned()));
+    }
+
+    /// A refusal of the kind the last run left, or `Failed`.
+    pub fn refusal(&self, message: String) -> Refusal {
+        Refusal { kind: self.refused.unwrap_or(Kind::Failed), message }
+    }
+
+    pub fn host(&self) -> &dyn Host {
+        &*self.host
+    }
+
+    fn full_args(&self, args: &[&str]) -> Vec<String> {
+        let mut full = Vec::with_capacity(args.len() + 30);
+        for folder in &self.safe {
+            full.push("-c".to_owned());
+            full.push(format!("safe.directory={folder}"));
+        }
+        for option in hardening::OPTIONS.iter().chain(&["core.quotePath=false", "color.ui=never"]) {
+            full.push("-c".to_owned());
+            full.push((*option).to_owned());
+        }
+        full.push("--no-pager".to_owned());
+        full.push("--literal-pathspecs".to_owned());
+        match hardening::command(args) {
+            Some((at, command)) => {
+                full.extend(args[..=at].iter().map(|a| (*a).to_owned()));
+                full.extend(hardening::command_options(command).iter().map(|a| (*a).to_owned()));
+                full.extend(args[at + 1..].iter().map(|a| (*a).to_owned()));
+            }
+            None => full.extend(args.iter().map(|a| (*a).to_owned())),
+        }
+        full
+    }
+
+    /// Reads the repository's config once per call and refuses the call when it sets a key that
+    /// names a program (`hardening.rs`); the later commands of the call take the same answer.
+    pub fn check_config(&mut self) -> Result<(), String> {
+        if self.config.is_none() {
+            let verdict = self.run_unchecked(&hardening::CONFIG_LIST, None).and_then(|output| {
+                if output.exit_code != Some(0) {
+                    return Err(failure("config", &output));
+                }
+                match hardening::refused_key(&output.stdout) {
+                    Some((scope, key)) => {
+                        self.refused = Some(Kind::Failed);
+                        Err(hardening::refusal("Git", &scope, &key))
+                    }
+                    None => Ok(()),
+                }
+            });
+            self.config = Some(verdict);
+        }
+        self.config.clone().unwrap_or(Ok(()))
+    }
+
+    /// Runs `git <args>`, whatever it exits with; Err when it did not start or ran out of time, or
+    /// when the repository's config names a program and the command could run it.
+    pub fn run(&mut self, args: &[&str], stdin: Option<&[u8]>) -> Result<RunOutput, String> {
+        if hardening::command(args).is_some_and(|(_, command)| hardening::needs_check(command)) {
+            self.check_config()?;
+        }
+        self.run_unchecked(args, stdin)
+    }
+
+    fn run_unchecked(&mut self, args: &[&str], stdin: Option<&[u8]>) -> Result<RunOutput, String> {
+        let full = self.full_args(args);
+        let mut env: Vec<(String, String)> =
+            [("GIT_TERMINAL_PROMPT", "0"), ("GIT_OPTIONAL_LOCKS", "0"), ("LC_ALL", "C")].iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        env.extend(self.extra_env.iter().cloned());
+        let command = args.first().copied().unwrap_or("git");
+        let mut timeout_ms = self.timeout_ms;
+        if let Some(deadline) = self.deadline {
+            let left = deadline.saturating_duration_since(Instant::now()).as_millis();
+            if left < LEAST_MS {
+                self.refused = Some(Kind::Timeout);
+                return Err(format!(
+                    "git {command} was not started: the call ran out of time (a view's call has 15 s for all its git commands); try again, or narrow it"
+                ));
+            }
+            timeout_ms = timeout_ms.min(u32::try_from(left).unwrap_or(u32::MAX));
+        }
+        let run = Run { args: &full, cwd: &self.cwd, env: &env, stdin, timeout_ms };
+        let output = match self.host.git(&run) {
+            Ok(output) => output,
+            Err(error) => {
+                self.refused = Some(if error.is_missing() { Kind::GitMissing } else { Kind::Failed });
+                return Err(error.sentence("git", "Git", &self.cwd));
+            }
+        };
+        if output.timed_out {
+            self.refused = Some(Kind::Timeout);
+            if timeout_ms < self.timeout_ms {
+                return Err(format!(
+                    "git {command} was stopped: the call ran out of time (a view's call has 15 s for all its git commands); try again, or narrow it"
+                ));
+            }
+            return Err(format!(
+                "git {command} took longer than {} s and was stopped (the setting Time a read may take, timeoutReadS): narrow the call (a path, a range, a lower limit)",
+                self.timeout_ms / 1000
+            ));
+        }
+        Ok(output)
+    }
+
+    /// Runs `git <args>` and answers its output when it exits 0, else git's message.
+    pub fn ok(&mut self, args: &[&str]) -> Result<Vec<u8>, String> {
+        self.ok_with(args, None)
+    }
+
+    pub fn ok_with(&mut self, args: &[&str], stdin: Option<&[u8]>) -> Result<Vec<u8>, String> {
+        let output = self.run(args, stdin)?;
+        if output.exit_code == Some(0) { Ok(output.stdout) } else { Err(failure(args.first().copied().unwrap_or("git"), &output)) }
+    }
+}
+
+/// git's own message for a run that failed: its standard error, credentials taken out, cut.
+pub fn failure(command: &str, output: &RunOutput) -> String {
+    let stderr = redact(String::from_utf8_lossy(&output.stderr).trim());
+    let mut text: String = stderr.chars().take(2000).collect();
+    if text.is_empty() {
+        text = match output.exit_code {
+            Some(code) => format!("exit code {code}"),
+            None => "it was stopped".to_owned(),
+        };
+    }
+    format!("git {command} failed: {text}")
+}
+
+/// Finds the workspace folder's host path: the runner puts it in place of `${workspace}` in an
+/// argument, and `git rev-parse --sq-quote` prints the argument back. Run in `/data`, outside any
+/// repository, so neither ownership nor a broken repository can stop it.
+pub fn workspace_host_path(host: &mut dyn Host, timeout_ms: u32, deadline: Option<Instant>) -> Result<String, Refusal> {
+    let mut git = Git::new(host, "/data", Vec::new(), timeout_ms).until(deadline);
+    let out = git.ok(&["rev-parse", "--sq-quote", "${workspace}"]).map_err(|m| git.refusal(m))?;
+    let text = String::from_utf8_lossy(&out);
+    parse_sq_quote(&text).map(|path| normalize(&path)).ok_or_else(|| git.refusal(format!("git did not print the workspace folder back: {}", text.trim())))
+}
+
+/// The end of a call's time, `ms` from now.
+pub fn deadline_in(ms: u64) -> Instant {
+    Instant::now() + Duration::from_millis(ms)
+}
+
+/// The working folder of a call: the conversation's (`_meta["papote/workingFolder"]`) when it
+/// lies inside the workspace folder, which the grant covers; else the workspace folder. Answers
+/// its name in the component and its host path.
+pub fn working_folder(workspace: &str, meta: Option<&str>) -> (String, String) {
+    if let Some(given) = meta
+        && let Some(rest) = relative_to(given, workspace)
+    {
+        if rest.is_empty() {
+            return (WORKSPACE.to_owned(), workspace.to_owned());
+        }
+        return (format!("{WORKSPACE}/{rest}"), normalize(given));
+    }
+    (WORKSPACE.to_owned(), workspace.to_owned())
+}
+
+fn refuse(kind: Kind, message: String) -> Refusal {
+    Refusal { kind, message }
+}
+
+/// Opens the repository at the working folder, or says why Git cannot read it: not a
+/// repository, its top or its `.git` outside the workspace folder, a bare repository.
+pub fn open_repo(git: &mut Git, workspace: &str, top: &str) -> Result<Repo, Refusal> {
+    let args = ["rev-parse", "--is-bare-repository", "--is-inside-work-tree", "--show-prefix", "--path-format=absolute", "--git-dir", "--git-common-dir"];
+    let output = git.run(&args, None).map_err(|m| git.refusal(m))?;
+    if output.exit_code != Some(0) {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if stderr.contains("not a git repository") {
+            return Err(refuse(
+                Kind::NotRepository,
+                format!("{top} is not a Git repository: Git's tools read a repository, and this folder has none (git init there makes one)"),
+            ));
+        }
+        if stderr.contains("dubious ownership") {
+            return Err(refuse(Kind::Failed, format!("git refuses {top}: it belongs to another user (dubious ownership). {}", failure("rev-parse", &output))));
+        }
+        return Err(refuse(Kind::Failed, failure("rev-parse", &output)));
+    }
+    let text = String::from_utf8_lossy(&output.stdout).replace('\r', "");
+    let lines: Vec<&str> = text.split('\n').collect();
+    let line = |n: usize| lines.get(n).copied().unwrap_or_default().trim();
+    if line(0) == "true" {
+        return Err(refuse(Kind::Bare, format!("{top} is a bare repository: Git reads only a repository with a working folder")));
+    }
+    if line(1) != "true" {
+        return Err(refuse(Kind::Bare, format!("{top} is inside a git directory, not a working folder")));
+    }
+    if !line(2).is_empty() {
+        return Err(refuse(
+            Kind::Outside,
+            format!(
+                "the repository's top is outside this workspace's folder: {top} is its subfolder {}. Point the workspace at the repository's top",
+                line(2).trim_end_matches('/')
+            ),
+        ));
+    }
+    let (git_dir, common_dir) = (line(3), line(4));
+    let Some(dir_in_workspace) = relative_to(git_dir, workspace) else {
+        return Err(refuse(
+            Kind::Outside,
+            format!("the repository's git directory {git_dir} is outside this workspace's folder, so outside what Git was granted"),
+        ));
+    };
+    if relative_to(common_dir, workspace).is_none() {
+        return Err(refuse(
+            Kind::Outside,
+            format!("the repository's git directory {common_dir} is outside this workspace's folder, so outside what Git was granted"),
+        ));
+    }
+    let unborn = git.run(&["rev-parse", "-q", "--verify", "HEAD^{commit}"], None).map_err(|m| git.refusal(m))?.exit_code != Some(0);
+    let git_dir = if dir_in_workspace.is_empty() { WORKSPACE.to_owned() } else { format!("{WORKSPACE}/{dir_in_workspace}") };
+    Ok(Repo { top: top.to_owned(), git_dir, unborn })
+}

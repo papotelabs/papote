@@ -1,0 +1,17 @@
+{
+  "name": "Papote: Files plugin",
+  "description": "The Files plugin of the Dev starter: its tab (tree and editor), quick open and search, the slots other plugins fill in its editor, Open with…, the agent's files tools in a conversation, its settings and permissions, its edge states, and the one Settings page for every key binding. Redrawn to the wiki page Files plugin and its decisions 1 to 31.",
+  "viewport": "desktop",
+  "start": "overview",
+  "pages": [
+    { "id": "overview", "title": "Overview: pages and the wiki they illustrate" },
+    { "id": "files-tab", "title": "1 · The Files tab: tree and editor" },
+    { "id": "search", "title": "2 · Quick open and search across files" },
+    { "id": "editor-extensions", "title": "3 · The editor's extension points" },
+    { "id": "open-with", "title": "4 · Open with…: a viewer plugin" },
+    { "id": "agent-files", "title": "5 · The agent working on files" },
+    { "id": "settings", "title": "6 · Files' settings and permissions" },
+    { "id": "edge-states", "title": "7 · Edge states" },
+    { "id": "keyboard-shortcuts", "title": "8 · Settings › Keyboard shortcuts" }
+  ]
+}

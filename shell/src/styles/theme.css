@@ -1,0 +1,120 @@
+/* Appearance: the dark palette (Settings › Appearance; state/theme.ts). Light is base.css's :root.
+   <html data-theme="light|dark"> is an explicit choice; without it (System) the OS decides, live,
+   through prefers-color-scheme. The two dark blocks below must stay equal: CSS cannot name one block
+   for both a selector and a media query (test/theme.test.ts checks it). Same tokens as base.css. */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #181715;
+  --surface: #211f1c;
+  --surface-2: #2a2824;
+  --border: #37342f;
+  --border-strong: #4f4b44;
+  --text: #ece8e1;
+  --muted: #a39d93;
+  --accent: #e4dbf0;
+  --accent-soft: #332c40;
+  --accent-text: #e4dbf0;
+  --on-accent: #211b2c;
+  --pending-bg: #352a14; --pending-border: #7a6128; --pending-text: #ecc777;
+  --ok-bg: #1a3022; --ok-border: #3d7a4f; --ok-text: #8fd6a3;
+  --alt-bg: #132f32; --alt-border: #2f6f75; --alt-text: #86d0d7;
+  --custom-bg: #371d2a; --custom-border: #7a3d58; --custom-text: #eca8c7;
+  --bad-bg: #3b1f15; --bad-border: #8a4630; --bad-text: #f4a98b;
+  --need: #ee6a40;
+  --run: #3cc466; --run-soft: rgb(60 196 102 / 0.22);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 4px 16px rgb(0 0 0 / 0.3);
+  --core: #a59cf7; --plug: #74c7cf; --glue: #e491b6;
+  --accent-hover: #f3eef9; --accent-line: #4d4360; --focus-ring: rgb(228 219 240 / 0.25);
+  --text-2: #c8c2b8;
+  --review: #d19a32;
+  --plug-fill: #237077;
+  --glue-ico-bg: var(--custom-bg);
+  --veil: rgb(255 255 255 / 0.07);
+  --pop-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+  --backdrop: rgb(0 0 0 / 0.55);
+  --tip-bg: #3d3a35; --tip-text: #f1ede6;
+  --code-bg: #0f0e0d; --code-text: #ece6dc;
+  --tint-blue: #252b45; --tint-blue-text: #aab6ef; --tint-warm: #3a2a1c; --tint-warm-text: #e8b07a; --tint-green: #1f3321;
+  --logo-ink: #fff8f1; --logo-acc: #ff7043;
+  --av-fig-tile: #3a2434; --av-fig-pair: #f3c6de; --av-fig-pieces: #f59e5b;
+  --av-lagoon-tile: #1b3437; --av-lagoon-pair: #9fd8dd; --av-lagoon-pieces: #ff8a65;
+  --av-sage-tile: #29321f; --av-sage-pair: #c8dfa8; --av-sage-pieces: #e9a23b;
+  --av-iris-tile: #29254a; --av-iris-pair: #c9c2ff; --av-iris-pieces: #ff7043;
+  --av-honey-tile: #3a2f1a; --av-honey-pair: #ffd98a; --av-honey-pieces: #ff8a5c;
+  --av-papote-tile: #211f1c; --av-papote-pair: #fff8f1; --av-papote-pieces: #ff7043;
+  --av-papote-soft: #2b2824; --av-papote-initial: #fff8f1;
+  --av-fig-soft: #3a2a35; --av-fig-initial: #e4b9d0;
+  --av-lagoon-soft: #20343a; --av-lagoon-initial: #a3d2d6;
+  --av-sage-soft: #2a3223; --av-sage-initial: #bfd3a0;
+  --av-iris-soft: #2c2847; --av-iris-initial: #c3bcf3;
+  --av-honey-soft: #372f1f; --av-honey-initial: #e7c983;
+  --mark-ink: #d6cce2; --mark-live: #ff8a5c;
+  /* The log widget (ui-log, src/log/look.ts): its ground and rules, and the sixteen ANSI colours, each at 4.5:1 on the ground (test/logTokens.test.ts) */
+  --log-ground: #1f1d1a; --log-bar: #282521; --log-line: #3b3731; --log-text: #ece6dc; --log-muted: #a39d93; --log-num: #938c80;
+  --log-err-row: rgb(255 155 122 / 0.13); --log-warn-row: rgb(242 196 109 / 0.08);
+  --log-hit: rgb(242 196 109 / 0.34); --log-hit-cur: #f2c46d; --log-hit-cur-text: #1f1d1a; --log-cur-row: rgb(199 184 255 / 0.12); --log-link: var(--log-ansi-6); --log-edge: var(--log-ansi-5);
+  --term-find: #675636; --term-find-cur: #f2c46d;
+  --log-ansi-0: #959083; --log-ansi-1: #ff9b7a; --log-ansi-2: #a8dba0; --log-ansi-3: #f2c46d; --log-ansi-4: #a9c1ff; --log-ansi-5: #c7b8ff; --log-ansi-6: #9fd0d5; --log-ansi-7: #ece6dc;
+  --log-ansi-8: #aca699; --log-ansi-9: #ffb59b; --log-ansi-10: #c2ebba; --log-ansi-11: #ffd98f; --log-ansi-12: #c4d4ff; --log-ansi-13: #dcd1ff; --log-ansi-14: #bde6ea; --log-ansi-15: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --bg: #181715;
+  --surface: #211f1c;
+  --surface-2: #2a2824;
+  --border: #37342f;
+  --border-strong: #4f4b44;
+  --text: #ece8e1;
+  --muted: #a39d93;
+  --accent: #e4dbf0;
+  --accent-soft: #332c40;
+  --accent-text: #e4dbf0;
+  --on-accent: #211b2c;
+  --pending-bg: #352a14; --pending-border: #7a6128; --pending-text: #ecc777;
+  --ok-bg: #1a3022; --ok-border: #3d7a4f; --ok-text: #8fd6a3;
+  --alt-bg: #132f32; --alt-border: #2f6f75; --alt-text: #86d0d7;
+  --custom-bg: #371d2a; --custom-border: #7a3d58; --custom-text: #eca8c7;
+  --bad-bg: #3b1f15; --bad-border: #8a4630; --bad-text: #f4a98b;
+  --need: #ee6a40;
+  --run: #3cc466; --run-soft: rgb(60 196 102 / 0.22);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 4px 16px rgb(0 0 0 / 0.3);
+  --core: #a59cf7; --plug: #74c7cf; --glue: #e491b6;
+  --accent-hover: #f3eef9; --accent-line: #4d4360; --focus-ring: rgb(228 219 240 / 0.25);
+  --text-2: #c8c2b8;
+  --review: #d19a32;
+  --plug-fill: #237077;
+  --glue-ico-bg: var(--custom-bg);
+  --veil: rgb(255 255 255 / 0.07);
+  --pop-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+  --backdrop: rgb(0 0 0 / 0.55);
+  --tip-bg: #3d3a35; --tip-text: #f1ede6;
+  --code-bg: #0f0e0d; --code-text: #ece6dc;
+  --tint-blue: #252b45; --tint-blue-text: #aab6ef; --tint-warm: #3a2a1c; --tint-warm-text: #e8b07a; --tint-green: #1f3321;
+  --logo-ink: #fff8f1; --logo-acc: #ff7043;
+  --av-fig-tile: #3a2434; --av-fig-pair: #f3c6de; --av-fig-pieces: #f59e5b;
+  --av-lagoon-tile: #1b3437; --av-lagoon-pair: #9fd8dd; --av-lagoon-pieces: #ff8a65;
+  --av-sage-tile: #29321f; --av-sage-pair: #c8dfa8; --av-sage-pieces: #e9a23b;
+  --av-iris-tile: #29254a; --av-iris-pair: #c9c2ff; --av-iris-pieces: #ff7043;
+  --av-honey-tile: #3a2f1a; --av-honey-pair: #ffd98a; --av-honey-pieces: #ff8a5c;
+  --av-papote-tile: #211f1c; --av-papote-pair: #fff8f1; --av-papote-pieces: #ff7043;
+  --av-papote-soft: #2b2824; --av-papote-initial: #fff8f1;
+  --av-fig-soft: #3a2a35; --av-fig-initial: #e4b9d0;
+  --av-lagoon-soft: #20343a; --av-lagoon-initial: #a3d2d6;
+  --av-sage-soft: #2a3223; --av-sage-initial: #bfd3a0;
+  --av-iris-soft: #2c2847; --av-iris-initial: #c3bcf3;
+  --av-honey-soft: #372f1f; --av-honey-initial: #e7c983;
+--mark-ink: #d6cce2; --mark-live: #ff8a5c;
+  /* The log widget (ui-log, src/log/look.ts): its ground and rules, and the sixteen ANSI colours, each at 4.5:1 on the ground (test/logTokens.test.ts) */
+  --log-ground: #1f1d1a; --log-bar: #282521; --log-line: #3b3731; --log-text: #ece6dc; --log-muted: #a39d93; --log-num: #938c80;
+  --log-err-row: rgb(255 155 122 / 0.13); --log-warn-row: rgb(242 196 109 / 0.08);
+  --log-hit: rgb(242 196 109 / 0.34); --log-hit-cur: #f2c46d; --log-hit-cur-text: #1f1d1a; --log-cur-row: rgb(199 184 255 / 0.12); --log-link: var(--log-ansi-6); --log-edge: var(--log-ansi-5);
+  --term-find: #675636; --term-find-cur: #f2c46d;
+  --log-ansi-0: #959083; --log-ansi-1: #ff9b7a; --log-ansi-2: #a8dba0; --log-ansi-3: #f2c46d; --log-ansi-4: #a9c1ff; --log-ansi-5: #c7b8ff; --log-ansi-6: #9fd0d5; --log-ansi-7: #ece6dc;
+  --log-ansi-8: #aca699; --log-ansi-9: #ffb59b; --log-ansi-10: #c2ebba; --log-ansi-11: #ffd98f; --log-ansi-12: #c4d4ff; --log-ansi-13: #dcd1ff; --log-ansi-14: #bde6ea; --log-ansi-15: #ffffff;
+  }
+}

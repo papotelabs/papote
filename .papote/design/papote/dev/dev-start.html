@@ -1,0 +1,344 @@
+<span class="f f-collapsed" id="f-collapsed" hidden></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <!-- Dev (MVP) · 1. Starting a Dev workspace on a local repository: pick its folder, add the starter's four plugins
+       (Files, Git, Runner, Mockups) with their permissions in one card, then use it: file tree, editor with tabs, conversation. -->
+  <header class="topbar">
+    <button type="button" class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" aria-label="Back" title="Back (Alt+←)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev, new. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev <span class="badge accent">new</span> ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-hide="#ws-pop"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <!-- Main tabs: none until the plugins are in; each appears, usable, the moment its plugin is added -->
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab new" id="tab-files" aria-current="page" title="Files plugin" hidden><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+      <button type="button" class="htab new" id="tab-git" data-go="dev-changes" title="Git plugin" hidden><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git</button>
+      <button type="button" class="htab new" id="tab-run" data-go="dev-runner" title="Runner plugin" hidden><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+      <button type="button" class="htab new" id="tab-mk" data-go="dev-mockups" title="Mockups plugin" hidden><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 9-9 9-9-9z"/></svg></span>Mockups</button>
+      <span class="htab" id="tab-none" style="cursor:default">No tabs yet: the starter's plugins come next</span>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <div class="bell-wrap">
+      <button type="button" class="icon-btn bell" data-toggle="#notif-pop" aria-haspopup="dialog" aria-controls="notif-pop" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="tbtip"><b>Notifications</b>none</span></button>
+      <section class="popover notif-pop" id="notif-pop" role="dialog" aria-label="Notifications" hidden>
+        <div class="np-head"><h3>Notifications</h3><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close notifications" data-hide="#notif-pop">✕</button></div>
+        <div class="pane-body">
+          <p class="xs muted" style="padding:var(--space-3) var(--space-2)">No notifications.</p>
+        </div>
+        <div class="clist-foot"><span class="spacer"></span><button type="button" class="btn sm ghost">Notification settings</button></div>
+      </section>
+    </div>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-show="#palette" data-hide="#topmenu"><i class="ico ico-search" aria-hidden="true"></i> Search or run a command</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <!-- 1 · Pick the repository -->
+      <div class="content" id="ws-pick">
+        <div class="pick">
+          <div class="row" style="gap:var(--space-3);align-items:flex-start">
+            <span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>
+            <div class="stack" style="gap:var(--space-1)"><h1>New Dev workspace</h1><p class="small muted">From the <b>Dev</b> starter: an AI IDE on one local repository. Its plugins work in that folder and nowhere else.</p></div>
+          </div>
+
+          <section class="card">
+            <div class="row"><h2>The repository</h2><span class="spacer"></span><span class="from core">Papote</span></div>
+            <div class="folder-field"><i class="ico ico-folder" aria-hidden="true"></i><span class="path" title="C:\projects\papote">C:\projects\papote</span><button type="button" class="btn sm">Choose folder…</button></div>
+            <div class="facts"><span class="badge ok">✓ Git repository</span><span class="badge"><i class="ico ico-branch" aria-hidden="true"></i> main, clean</span><span class="badge">origin · github.com/benard-se/papote</span><span class="badge">package.json · Cargo.toml</span><span class="badge">1,284 files</span></div>
+            <p class="notice" id="nogit" hidden><b>C:\Users\seb\notes</b> is not a Git repository. Dev works there, but without a worktree per conversation and without Finish. <button type="button" class="tool-link" data-hide="#nogit">Run git init there</button> · <button type="button" class="tool-link" data-hide="#nogit">Keep papote</button></p>
+            <div class="lgroup">Recent folders</div>
+            <div class="recent">
+              <button type="button" class="recent-row cur" data-hide="#nogit"><i class="ico ico-folder" aria-hidden="true"></i><span class="nmain"><b>papote</b><span class="mono">C:\projects\papote</span></span><span class="badge ok">Git · main</span></button>
+              <button type="button" class="recent-row" data-hide="#nogit"><i class="ico ico-folder" aria-hidden="true"></i><span class="nmain"><b>tidepool</b><span class="mono">C:\projects\tidepool</span></span><span class="badge ok">Git · develop</span></button>
+              <button type="button" class="recent-row" data-show="#nogit"><i class="ico ico-folder" aria-hidden="true"></i><span class="nmain"><b>notes</b><span class="mono">C:\Users\seb\notes</span></span><span class="badge">no Git</span></button>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="row"><h2>The starter's plugins</h2><span class="spacer"></span><span class="xs muted">Dev starter · 4 plugins</span></div>
+            <div class="bundle">
+              <div class="bundle-item"><span class="plug-ico plug-logo lg-files"><i class="ico ico-folder" aria-hidden="true"></i></span><span><span class="name">Files</span> <span class="xs muted">· tab “Files”: the file tree, an editor with tabs, search</span></span></div>
+              <div class="bundle-item"><span class="plug-ico plug-logo lg-git"><i class="ico ico-branch" aria-hidden="true"></i></span><span><span class="name">Git</span> <span class="xs muted">· tab “Git”: changes, staging, commits, history, a worktree per conversation, Finish</span></span></div>
+              <div class="bundle-item"><span class="plug-ico plug-logo lg-runner"><i class="ico ico-play" aria-hidden="true"></i></span><span><span class="name">Runner</span> <span class="xs muted">· tab “Runner”: run configurations, live logs, the app's preview</span></span></div>
+              <div class="bundle-item"><span class="plug-ico plug-logo lg-mockups"><i class="ico ico-layout" aria-hidden="true"></i></span><span><span class="name">Mockups</span> <span class="xs muted">· tab “Mockups”: screens drawn in HTML, kept in the repository, and mockups.designer</span></span></div>
+            </div>
+            <p class="xs muted">The Assistant asks you to add them in the conversation, with what each may use. Nothing runs before you say yes.</p>
+          </section>
+
+          <div class="row wrap"><label class="lbl" style="flex-direction:row;align-items:center;gap:var(--space-2)">Name <input class="field" value="Dev" aria-label="Workspace name" style="inline-size:10rem"></label><span class="spacer"></span><button type="button" class="btn ghost">Cancel</button><button type="button" class="btn primary" data-show="#ws-empty, #m-folder, #m-card, #st-need" data-hide="#ws-pick, #st-turn, #m-pick">Start Dev in this folder</button></div>
+        </div>
+      </div>
+
+      <!-- 2 · The workspace exists, empty, waiting for the yes in the conversation -->
+      <div class="content" id="ws-empty" hidden>
+        <div class="wpage" style="padding:var(--space-6) var(--space-5);align-items:center;text-align:center">
+          <span class="tool-ico ws-dev" style="inline-size:3.4rem;block-size:3.4rem;font-size:1.8rem;border-radius:1rem"><i class="ico ico-tools" aria-hidden="true"></i></span>
+          <h1 style="font-size:var(--fs-xl)">Dev</h1>
+          <p class="mono muted">C:\projects\papote · main</p>
+          <p class="muted" style="max-inline-size:34rem">Add the starter's plugins in the conversation: their tabs open here at once.</p>
+          <div class="row wrap" style="justify-content:center"><span class="badge plug"><i class="ico ico-folder" aria-hidden="true"></i> Files</span><span class="badge plug"><i class="ico ico-branch" aria-hidden="true"></i> Git</span><span class="badge plug"><i class="ico ico-play" aria-hidden="true"></i> Runner</span><span class="badge plug"><i class="ico ico-layout" aria-hidden="true"></i> Mockups</span></div>
+          <button type="button" class="btn primary tab-hint" data-show="#f-convo, #cv-main" data-hide=".cv:not(#cv-main), #f-collapsed, .xpane"><i class="ico ico-bubble" aria-hidden="true"></i> Answer the Assistant</button>
+        </div>
+      </div>
+
+      <!-- 3 · The plugins are in: the Files tab, its tree and editor -->
+      <div class="ws" id="ws-on" hidden>
+        <nav class="lbar" aria-label="Panes of the Files tab">
+          <button type="button" class="lb" data-lp="files" data-show="#lp-files" data-hide=".lpane:not(#lp-files)" aria-label="Explorer"><svg viewBox="0 0 24 24"><path d="M4 4h6l2 2h8v13H4z"/></svg><span class="rtip"><b>Explorer</b>Files plugin</span></button>
+          <button type="button" class="lb" data-lp="search" data-show="#lp-search" data-hide=".lpane:not(#lp-search)" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span class="rtip"><b>Search</b>Files plugin</span></button>
+        </nav>
+
+        <section class="lpane" id="lp-files" aria-label="Explorer">
+          <div class="lpane-head"><h2>Explorer</h2><span class="spacer"></span><span class="from">Files</span></div>
+          <div class="lpane-body">
+            <button type="button" class="tree-item">▾ <i class="ico ico-folder" aria-hidden="true"></i> papote</button>
+            <button type="button" class="tree-item ind1">▸ <i class="ico ico-folder" aria-hidden="true"></i> .github</button>
+            <button type="button" class="tree-item ind1">▸ <i class="ico ico-folder" aria-hidden="true"></i> docs</button>
+            <button type="button" class="tree-item ind1">▾ <i class="ico ico-folder" aria-hidden="true"></i> server</button>
+            <button type="button" class="tree-item ind2">▾ <i class="ico ico-folder" aria-hidden="true"></i> src</button>
+            <button type="button" class="tree-item ind3">▸ <i class="ico ico-folder" aria-hidden="true"></i> conversations</button>
+            <button type="button" class="tree-item ind3">▸ <i class="ico ico-folder" aria-hidden="true"></i> runner</button>
+            <button type="button" class="tree-item ind3" style="padding-inline-start:2.5rem"><i class="ico ico-rust" aria-hidden="true"></i> main.rs</button>
+            <button type="button" class="tree-item ind2">▸ <i class="ico ico-folder" aria-hidden="true"></i> tests</button>
+            <button type="button" class="tree-item ind2"><i class="ico ico-file" aria-hidden="true"></i> Cargo.toml</button>
+            <button type="button" class="tree-item ind1">▸ <i class="ico ico-folder" aria-hidden="true"></i> web</button>
+            <button type="button" class="tree-item ind1"><i class="ico ico-file" aria-hidden="true"></i> Cargo.toml</button>
+            <button type="button" class="tree-item ind1"><i class="ico ico-file" aria-hidden="true"></i> package.json</button>
+            <button type="button" class="tree-item ind1"><i class="ico ico-file" aria-hidden="true"></i> pnpm-lock.yaml</button>
+            <button type="button" class="tree-item ind1 cur"><i class="ico ico-book" aria-hidden="true"></i> README.md</button>
+          </div>
+        </section>
+        <section class="lpane" id="lp-search" aria-label="Search" hidden>
+          <div class="lpane-head"><h2>Search</h2><span class="spacer"></span><span class="from">Files</span></div>
+          <div class="lpane-body">
+            <div class="search"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Search in files" placeholder="Search in papote…"></div>
+            <p class="xs muted" style="padding:var(--space-2) 0.3rem">Searches C:\projects\papote, the workspace's folder.</p>
+          </div>
+        </section>
+
+        <div class="content">
+          <div class="edtabs" role="tablist" aria-label="Open files">
+            <button type="button" class="edtab" aria-current="true"><i class="ico ico-book" aria-hidden="true"></i> README.md</button>
+            <button type="button" class="edtab"><i class="ico ico-file" aria-hidden="true"></i> package.json</button>
+            <button type="button" class="edtab"><i class="ico ico-file" aria-hidden="true"></i> Cargo.toml</button>
+          </div>
+          <div class="edcrumb">papote › <b style="color:var(--text)">README.md</b><span class="spacer"></span><span class="badge plug">editor · Files</span><button type="button" class="btn sm ghost" data-show="#f-convo, #cv-main" data-hide=".cv:not(#cv-main), #f-collapsed, .xpane">✦ Ask about this file</button></div>
+          <div class="ed" aria-label="README.md">
+            <div class="l"><i>1</i><b></b><span><span class="k"># Papote</span></span></div>
+            <div class="l"><i>2</i><b></b><span>Papote is a self-improving, general-purpose platform.</span></div>
+            <div class="l"><i>3</i><b></b><span></span></div>
+            <div class="l"><i>4</i><b></b><span><span class="k">## Build</span></span></div>
+            <div class="l"><i>5</i><b></b><span>- Server: <span class="s">`cargo run -p server`</span> (Rust 1.82+)</span></div>
+            <div class="l"><i>6</i><b></b><span>- Web: <span class="s">`pnpm install`</span>, then <span class="s">`pnpm dev`</span> on :5173 (Node 20+)</span></div>
+            <div class="l"><i>7</i><b></b><span>- Tests: <span class="s">`cargo test`</span> and <span class="s">`pnpm test`</span></span></div>
+            <div class="l"><i>8</i><b></b><span></span></div>
+            <div class="l"><i>9</i><b></b><span><span class="k">## Layout</span></span></div>
+            <div class="l"><i>10</i><b></b><span>- <span class="s">`server/`</span>: the core backend, conversations, the plugin host</span></div>
+            <div class="l"><i>11</i><b></b><span>- <span class="s">`web/`</span>: the app shell (React)</span></div>
+            <div class="l"><i>12</i><b></b><span>- <span class="s">`docs/`</span>: design notes</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations" title="Drag to resize · click to widen or narrow"></button>
+
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head">
+          <h2>Conversations</h2>
+          <span class="spacer"></span>
+          <button type="button" class="btn sm primary" data-show="#cv-main" data-hide=".cv:not(#cv-main)">＋ New</button>
+          <button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse the conversations to the bar" title="Collapse to the bar">⇥</button>
+        </div>
+        <ul class="clist" aria-label="Open conversations, by workspace">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 1</span></li>
+          <li><button type="button" class="crow" data-show="#cv-main" data-hide=".cv:not(#cv-main)"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Assistant · Dev</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant<span class="mdl"> · Sonnet 4.6</span></span><span class="crow-last"><i class="ico ico-puzzle" aria-hidden="true"></i> Add Files, Git, Runner and Mockups?</span></span><span class="crow-side"><span class="st st-need">⏸<span class="st-l"> Needs you</span></span><span class="cost">$0.01</span></span></button></li>
+          <li class="clist-group"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan <span class="n">· 1</span></li>
+          <li><button type="button" class="crow"><span class="agent-face sm warm"><i class="ico ico-cart" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Shopping helper</span><span class="crow-when">1 h</span></span><span class="crow-meta">Assistant<span class="mdl"> · llama3.3 local</span></span></span><span class="crow-side"><span class="st st-need">⏸<span class="st-l"> Needs you</span></span><span class="cost">free</span></span></button></li>
+        </ul>
+        <div class="clist-foot"><span class="xs muted">2 open</span><span class="spacer"></span><button type="button" class="btn sm ghost">Open full view ⤢</button></div>
+      </section>
+
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <div class="dock-pop right" id="cv-menu" hidden>
+        <button type="button" class="pop-item" data-show="#cv-list" data-hide=".cv:not(#cv-list), #cv-menu"><i class="ico ico-menu" aria-hidden="true"></i> <span class="t">Back to the list</span></button>
+        <button type="button" class="pop-item">⤢ <span class="t">Open in full view</span></button>
+        <span class="pop-sep dock-size"></span>
+        <button type="button" class="pop-item dock-size" data-toggle="#f-wide, #cv-menu">⇔ <span class="t">Widen / narrow the panel</span></button>
+        <button type="button" class="pop-item dock-size" data-show="#f-collapsed" data-hide="#cv-menu">⇥ <span class="t">Collapse to the bar</span></button>
+      </div>
+
+      <!-- Assistant · Dev: asks for the folder, then the starter's plugins with their permissions, in one card -->
+      <section class="cv" id="cv-main" aria-label="Assistant · Dev">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm">✦</span>
+          <div class="cv-id"><span class="convo-title">Assistant · Dev</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-main" aria-haspopup="dialog" aria-controls="pame-main" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Sonnet 4.6 · medium"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Sonnet 4.6</span><span class="ag-pk-k">·</span><span>medium</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-main" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-layout" aria-hidden="true"></i></span>mockups.designer</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item"><span class="t">Opus 4.6</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Sonnet 4.6</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" aria-pressed="false">low</button><button type="button" class="on" aria-pressed="true">medium</button><button type="button" aria-pressed="false">high</button></div></div>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" data-hide="#pame-main" title="Settings › Agents is drawn in the Papote mockup"><span class="t">Defaults in Settings › Agents</span><span class="k">→</span></button>
+            </div></div><span class="cv-meta">· uses and changes <i class="ico ico-tools" aria-hidden="true"></i> Dev · $0.01</span></div></div>
+          <span class="st st-turn" id="st-turn">↩<span class="st-l"> Your turn</span></span>
+          <span class="st st-need" id="st-need" hidden>⏸<span class="st-l"> Needs you</span></span>
+          <button type="button" class="icon-btn" aria-label="More" data-toggle="#cv-menu">⋯</button>
+        </div>
+        <div class="messages">
+          <span class="sysline">Mon 9 Nov · 10:02 · started from Home, starter “Dev”</span>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <span class="who">Assistant</span>
+            <p>Let's set up Dev. Pick your repository's folder on the left: the starter's plugins will work in it, and nowhere else.</p>
+            <span class="xs muted" id="m-pick">Waiting for the folder…</span>
+          </div></div>
+          <span class="sysline" id="m-folder" hidden><i class="ico ico-folder" aria-hidden="true"></i> Folder: C:\projects\papote · Git, main</span>
+          <div class="msg agent" id="m-card" hidden><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Read package.json, Cargo.toml, .git/config</div>
+            <p>It's a Rust server and a pnpm web app. Here are the starter's plugins and everything each one may use:</p>
+            <fieldset class="req" id="req-add" aria-label="Request to add plugins">
+              <div class="req-title"><i class="ico ico-puzzle" aria-hidden="true"></i> Add 4 plugins to <i>Dev</i>?</div>
+              <p class="xs">Each runs sandboxed, with only what is listed. <b>Add</b> grants all of it. A plugin that later wants more asks again.</p>
+              <div class="pgrant">
+                <div class="pgrant-head"><span class="plug-ico plug-logo lg-files"><i class="ico ico-folder" aria-hidden="true"></i></span><b>Files</b><span class="xs muted">· tab Files</span><span class="spacer"></span><span class="badge core">Papote · signed</span></div>
+                <dl class="perms">
+                  <dt><i class="ico ico-folder" aria-hidden="true"></i> Folders</dt><dd><span class="pchip">C:\projects\papote <i>read, write</i></span></dd>
+                  <dt><i class="ico ico-terminal" aria-hidden="true"></i> Runs</dt><dd><span class="none">no programs</span></dd>
+                  <dt><i class="ico ico-globe" aria-hidden="true"></i> Network</dt><dd><span class="none">none</span></dd>
+                </dl>
+              </div>
+              <div class="pgrant">
+                <div class="pgrant-head"><span class="plug-ico plug-logo lg-git"><i class="ico ico-branch" aria-hidden="true"></i></span><b>Git</b><span class="xs muted">· tab Git · worktrees</span><span class="spacer"></span><span class="badge core">Papote · signed</span></div>
+                <dl class="perms">
+                  <dt><i class="ico ico-terminal" aria-hidden="true"></i> Runs</dt><dd><span class="pchip">git ≥ 2.40 <i>2.47.1 on the PATH</i></span></dd>
+                  <dt><i class="ico ico-folder" aria-hidden="true"></i> Folders</dt><dd><span class="pchip">C:\projects\papote <i>read, write</i></span><span class="pchip">~\.gitconfig <i>read</i></span><span class="pchip">~\.ssh <i>read</i></span></dd>
+                  <dt><i class="ico ico-globe" aria-hidden="true"></i> Network</dt><dd><span class="pchip">github.com <i>HTTPS</i></span><span class="pchip">github.com:22 <i>SSH, via the proxy</i></span></dd>
+                </dl>
+              </div>
+              <div class="pgrant">
+                <div class="pgrant-head"><span class="plug-ico plug-logo lg-runner"><i class="ico ico-play" aria-hidden="true"></i></span><b>Runner</b><span class="xs muted">· tab Runner · preview</span><span class="spacer"></span><span class="badge core">Papote · signed</span></div>
+                <dl class="perms">
+                  <dt><i class="ico ico-terminal" aria-hidden="true"></i> Runs</dt><dd><span class="pchip">node ≥ 20 <i>22.11</i></span><span class="pchip">pnpm <i>9.12</i></span><span class="pchip">cargo <i>1.82</i></span></dd>
+                  <dt><i class="ico ico-folder" aria-hidden="true"></i> Folders</dt><dd><span class="pchip">C:\projects\papote <i>read, write</i></span><span class="pchip">~\AppData\Local\pnpm <i>cache</i></span><span class="pchip">~\.cargo <i>cache</i></span></dd>
+                  <dt><i class="ico ico-globe" aria-hidden="true"></i> Network</dt><dd><span class="pchip">registry.npmjs.org</span><span class="pchip">index.crates.io</span><span class="pchip">static.crates.io</span></dd>
+                  <dt><i class="ico ico-frame" aria-hidden="true"></i> Embed</dt><dd><span class="pchip">localhost:5173 <i>the app's preview</i></span></dd>
+                </dl>
+                <span class="perm-note">pnpm and cargo: found in this repository's package.json and Cargo.toml.</span>
+              </div>
+              <div class="pgrant">
+                <div class="pgrant-head"><span class="plug-ico plug-logo lg-mockups"><i class="ico ico-layout" aria-hidden="true"></i></span><b>Mockups</b><span class="xs muted">· tab Mockups · agent mockups.designer</span><span class="spacer"></span><span class="badge core">Papote · signed</span></div>
+                <dl class="perms">
+                  <dt><i class="ico ico-folder" aria-hidden="true"></i> Folders</dt><dd><span class="pchip">C:\projects\papote\.papote\mockups <i>read, write</i></span><span class="pchip">C:\projects\papote <i>read</i></span></dd>
+                  <dt><i class="ico ico-terminal" aria-hidden="true"></i> Runs</dt><dd><span class="none">no programs</span></dd>
+                  <dt><i class="ico ico-globe" aria-hidden="true"></i> Network</dt><dd><span class="none">none</span></dd>
+                </dl>
+              </div>
+              <div class="actions">
+                <button type="button" class="btn primary" data-show="#tab-files, #tab-git, #tab-run, #tab-mk, #ws-on, #added, #after, #st-turn, #sb-git" data-hide="#ws-empty, #req-add, #tab-none, #st-need, #sb-new">Add all 4</button>
+                <button type="button" class="btn ghost" data-toggle="#req-add, #req-no">Not now</button>
+              </div>
+            </fieldset>
+            <fieldset class="req" id="req-no" hidden><div class="req-title">Not added yet</div><p class="xs">Dev stays empty until you add them. <button type="button" class="tool-link" data-toggle="#req-add, #req-no">Show the card again</button></p></fieldset>
+            <fieldset class="req done" id="added" hidden>
+              <div class="req-title"><i class="ico ico-puzzle" aria-hidden="true"></i> Files, Git, Runner and Mockups</div>
+              <p class="xs" style="color:var(--ok-text)">✓ Added to <i>Dev</i> by you, 10:04 · each in its own sandbox · tabs Files, Git, Runner and Mockups are open</p>
+            </fieldset>
+          </div></div>
+          <div class="msg agent" id="after" hidden><span class="agent-face">✦</span><div class="body">
+            <p>They're in. Files is open on <b>README.md</b>. From now on each new conversation gets a worktree of its own before its first turn, in <span class="mono">.git\papote-worktrees\</span>, so <span class="mono">main</span> only changes when you Finish. Changes, commits and Finish are in the <b>Git</b> tab.</p>
+            <div class="row wrap">
+              <button type="button" class="chip" data-go="dev-runner">Start the dev server</button>
+              <button type="button" class="chip" data-go="dev-runner">Run the tests</button>
+              <button type="button" class="chip" data-go="dev-changes">Fix the restart race, in a worktree</button>
+            </div>
+            <button type="button" class="btn sm ghost tab-hint" data-hide="#f-convo"><i class="ico ico-eye" aria-hidden="true"></i> See Dev</button>
+          </div></div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box">
+            <textarea rows="2" aria-label="Message" placeholder="Ask anything about papote…"></textarea>
+            <div class="composer-tools"><button type="button" class="chip" aria-label="Attach"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary" data-go="dev-changes">Send</button></div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar" title="Collapse to the bar">⇥</button></div>
+      <p class="pane-src">Agents (Papote) · runs (Runner) · your schedules ✦</p>
+      <div class="pane-body">
+        <div class="pgroup">Waiting for you <span class="n">· 1</span></div>
+        <div class="ritem need"><div class="ritem-top"><span class="agent-face sm">✦</span><div class="nmain"><b>Assistant · Dev</b><span class="nmeta"><i class="ico ico-puzzle" aria-hidden="true"></i> Add Files, Git, Runner and Mockups?</span></div><span class="st st-need">⏸</span></div><div class="row"><button type="button" class="btn sm primary" data-show="#cv-main, #f-convo" data-hide=".cv:not(#cv-main), #f-collapsed, .xpane">Answer</button></div></div>
+        <div class="pgroup">Running</div>
+        <p class="xs muted" style="padding:0 var(--space-1)">Nothing yet: Runner's runs show here once it is added.</p>
+      </div>
+    </aside>
+    <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+      <div class="dock-head"><h2>Usage</h2><span class="badge">November</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar" title="Collapse to the bar">⇥</button></div>
+      <div class="pane-body">
+        <div class="ucard"><div class="row"><span class="big">$0.63</span><span class="muted small">of your $20 budget</span></div><div class="ubar"><i style="inline-size:3%"></i></div></div>
+        <div class="urow"><span><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="sub">· just started</span></span><span class="ubar"><i style="inline-size:2%"></i></span><b>$0.01</b></div>
+        <div class="urow"><span><i class="ico ico-salad" aria-hidden="true"></i> Diet plan</span><span class="ubar"><i style="inline-size:98%"></i></span><b>$0.62</b></div>
+      </div>
+    </aside>
+
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane, .cv:not(#cv-list), .dock-pop" aria-pressed="false" aria-label="Conversations: 1 needs you"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge need">1</span><span class="rtip"><b>Conversations</b><span class="rtip-d">1 needs you</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse to the bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge need">1</span><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse to the bar</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-pressed="false" aria-label="Activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">1 waiting</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse to the bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse to the bar</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-pressed="false" aria-label="Usage: $0.63 of $20 this month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:3%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$0.63 of $20 this month</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse to the bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:3%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse to the bar</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb" id="sb-new" data-from="Papote: this workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span> Dev · new</span>
+    <button type="button" class="sb plug" id="sb-git" data-go="dev-changes" data-from="Lent by Git. Opens the Git tab" hidden><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>main</button>
+    <span class="sb hide-phone" data-from="Papote: this workspace's default model"><span class="prov-dot p-anthropic"></span> Sonnet 4.6</span>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Dev</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane, .cv:not(#cv-list), .dock-pop"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg><span class="rbadge need">1</span></span>Conversations</button>
+  </nav>
+
+  <div class="scrim top" id="palette" hidden>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <div class="palette-in"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Search or run a command" value="open"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+      <div class="palette-list">
+        <button type="button" class="cmd sel" data-hide="#palette"><span class="plug-ico"><i class="ico ico-folder" aria-hidden="true"></i></span><span class="t"><b>Files:</b> Open file…</span><span class="kbd">Ctrl P</span></button>
+        <button type="button" class="cmd" data-go="dev-editor"><span class="plug-ico"><i class="ico ico-rust" aria-hidden="true"></i></span><span class="t"><b>restart.rs</b> <span class="xs muted">server/src/runner</span></span><span class="from">Files</span></button>
+        <button type="button" class="cmd" data-go="dev-runner"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><span class="t"><b>Runner:</b> Open the preview</span><span class="from">Runner</span></button>
+      </div>
+      <div class="palette-foot"><span>↑↓ choose · ↵ run</span><span>Each plugin adds its commands the moment it's in</span></div>
+    </div>
+  </div>
+</div>

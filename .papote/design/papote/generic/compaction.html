@@ -1,0 +1,215 @@
+<!-- Compaction (decided 2026-11-10). The person always sees the whole conversation; compaction only shrinks
+     what the model works from. One conversation in Dev, read top to bottom:
+     Monday, a context-full card the person answered with "Compact and retry" (divider, summary folded);
+     today, an automatic compaction mid-turn at 85% (step row, divider, the summary drawn open), the turn going on.
+     The ⋯ menu's "Compact now" is drawn open in the wiki page's figure, at the moment before (86%), so the panel's
+     header can show the context as it is now (22%). The two settings are rows of Settings › Providers & models.
+     Cropped: the conversation panel alone, with the wiki page's explanation beside it; no app around them. -->
+<main class="solo" aria-label="Compaction">
+          <article class="wiki-doc solo-doc">
+            <div class="solo-top">
+              <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+              <span class="spacer"></span>
+              <button type="button" class="icon-btn cmdk" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+              <button type="button" class="btn sm ghost" data-go="core-cards"><i class="ico ico-bubble" aria-hidden="true"></i> The core's cards ›</button>
+            </div>
+            <div class="wiki-meta"><span><b>Decided 2026-11-10</b></span><span>·</span><span>Applies to every provider and model</span></div>
+            <h1>Compaction</h1>
+            <p class="small">A long conversation outgrows the model's window. Compacting replaces its earlier part, <b>for the model only</b>, with a summary. <b>You still see the whole conversation</b>: nothing in the panel is removed or rewritten.</p>
+
+            <h2>Three ways it starts</h2>
+            <ul class="small">
+              <li><a class="cp-a" href="#cp-auto">Automatically</a>, between two steps of a turn, once the context reaches <b>85%</b> of the window. A step row says so; the turn goes on.</li>
+              <li><b>By hand</b>, from the conversation's <b>⋯</b> menu: <b>Compact now</b>, at any time; while a step runs it becomes <b>Compact after this step</b> and runs at the next gap.</li>
+              <li><a class="cp-a" href="#cp-full">From the context-full card</a>: when one step overflows the window before the automatic compaction could run, <b>Compact and retry</b>.</li>
+            </ul>
+
+            <figure class="cp-fig" aria-label="The ⋯ menu, open, before compacting by hand">
+              <div class="convo-head">
+                <span class="agent-face sm">✦</span>
+                <div class="cv-id"><span class="convo-title">Fix runner restart race</span><div class="cv-sub"><span class="pk"><span class="ag-pick pame" title="Agent, provider, model and effort, for this conversation"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="caret">▾</span></span></span><span class="cv-meta">· Dev · $3.78</span></div></div>
+                <span class="cp-gauge hi" title="Context: 172k of 200k tokens"><span class="cp-meter"><i style="inline-size:86%"></i></span><span class="cp-gl">86%</span></span>
+                <span class="icon-btn cp-on" aria-hidden="true">⋯</span>
+              </div>
+              <div class="cp-menu" role="menu" aria-label="More">
+                <button type="button" class="pop-item" role="menuitem"><i class="ico ico-menu" aria-hidden="true"></i> <span class="t">Back to the list</span></button>
+                <button type="button" class="pop-item cp-item" role="menuitem" title="Summarises the earlier part for the model; you keep every message"><span class="cp-ico">⇊</span><span class="t"><b>Compact now</b><span class="cp-hint">≈ 172k tokens in context · 86%</span></span></button>
+                <button type="button" class="pop-item" role="menuitem">⇔ <span class="t">Widen / narrow</span></button>
+                <span class="pop-sep"></span>
+                <button type="button" class="pop-item danger" role="menuitem">■ <span class="t">End conversation</span></button>
+              </div>
+              <figcaption class="xs muted">The header and its ⋯ menu just before today's turn: the gauge turns amber past 80%. Hover it for the token count.</figcaption>
+            </figure>
+
+            <h2>What the model works from afterwards</h2>
+            <ul class="small">
+              <li><b>The summary</b>, written by the model that compacts: Goal, Decisions, State, Files changed, Not done yet.</li>
+              <li><b>The open state</b>, read from Papote, not from the model: pending cards, open tool calls, tags, the working folder, files changed. It is never summarised away.</li>
+              <li><b>Kept word for word</b>: the instructions (rebuilt from the agent and the workspace, as at the start) and the last exchanges, about 20% of the window.</li>
+            </ul>
+
+            <h2>What it does not do</h2>
+            <ul class="small">
+              <li>The summary is read-only: you can't edit it, and there is no undo. Open it from the <b>Compacted here</b> divider.</li>
+              <li>It costs one model call, counted in the conversation's cost like any step.</li>
+            </ul>
+
+            <h2>Settings</h2>
+            <p class="small">The threshold and the model that compacts are set once for all conversations, in <button type="button" class="tool-link" data-go="providers">Settings › Providers &amp; models</button>, under <b>Advanced › Long conversations</b>.</p>
+          </article>
+
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="btn sm primary">＋ New</button><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 2</span></li>
+          <li><button type="button" class="crow" data-show="#cv-fix" data-hide=".cv:not(#cv-fix)"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant<span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-work">◐<span class="st-l"> Working</span></span><span class="cost">$3.87</span></span></button></li>
+          <li><button type="button" class="crow" data-go="plugin-links"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Document the plugin slots</span><span class="crow-when">20 min</span></span><span class="crow-meta">wiki.writer<span class="mdl"> · from Wiki</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span></span></button></li>
+        </ul>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <div class="dock-pop right" id="cv-menu" hidden>
+        <button type="button" class="pop-item" data-show="#cv-list" data-hide=".cv:not(#cv-list), #cv-menu"><i class="ico ico-menu" aria-hidden="true"></i> <span class="t">Back to the list</span></button>
+        <!-- A step is running: never greyed; it reads "Compact after this step", and pressing it again before then cancels it -->
+        <button type="button" class="pop-item cp-item" title="Compacts once the running step ends; press again before then to cancel"><span class="cp-ico">⇊</span><span class="t"><b>Compact after this step</b><span class="cp-hint">runs between steps, like the automatic one</span></span></button>
+        <button type="button" class="pop-item" data-go="providers"><i class="ico ico-gear" aria-hidden="true"></i> <span class="t">Compaction settings</span></button>
+        <button type="button" class="pop-item" data-toggle="#f-wide, #cv-menu">⇔ <span class="t">Widen / narrow</span></button>
+        <span class="pop-sep"></span>
+        <button type="button" class="pop-item danger" data-hide="#cv-menu">■ <span class="t">End conversation</span></button>
+      </div>
+
+      <section class="cv" id="cv-fix" aria-label="Fix runner restart race">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm">✦</span>
+          <div class="cv-id"><span class="convo-title">Fix runner restart race</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-fix" data-hide="#cv-menu" aria-haspopup="dialog" aria-controls="pame-fix" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Opus 4.6 · high"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-fix" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs blue"><i class="ico ico-search" aria-hidden="true"></i></span>reviewer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs warm">✎</span>release-notes</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs pink"><i class="ico ico-bulb" aria-hidden="true"></i></span>explainer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-book" aria-hidden="true"></i></span>wiki.writer</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Opus 4.6</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" aria-pressed="false">low</button><button type="button" aria-pressed="false">medium</button><button type="button" class="on" aria-pressed="true">high</button></div></div>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" data-go="settings-agents"><span class="t">Defaults in Settings › Agents</span><span class="k">→</span></button>
+            </div></div><span class="cv-meta">· <i class="ico ico-tools" aria-hidden="true"></i> Dev · worktree <span class="mono">fix/runner-restart</span> · $3.87</span></div></div>
+          <span class="st st-work">◐<span class="st-l"> Working</span></span>
+          <button type="button" class="btn sm ghost" title="Stops the turn">■ Stop</button>
+          <span class="cp-gauge" title="Context: 44k of 200k tokens · compacts automatically at 85%"><span class="cp-meter"><i style="inline-size:22%"></i></span></span>
+          <button type="button" class="icon-btn" aria-label="More" data-toggle="#cv-menu">⋯</button>
+        </div>
+        <div class="messages">
+          <span class="sysline">Monday 9 Nov</span>
+          <div class="msg user">Restarting a run twice quickly panics the server. Fix it with a test, push the branch and open a PR.</div>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Files · read server/src/runner/restart.rs</div>
+            <div class="step"><span class="ok">✓</span><span>Runner · read the whole log of test run #479 · 61k tokens</span></div>
+          </div></div>
+
+          <!-- 4. From the context-full card: Compact and retry, pressed and settled -->
+          <div class="kc" id="cp-full">
+            <div class="req bad" role="group" aria-label="The turn stopped: context full">
+              <div class="req-title"><span class="plug-ico"><i class="ico ico-warning" aria-hidden="true"></i></span>The turn stopped: context full<span class="spacer"></span><span class="badge core">turn-failed · Papote</span></div>
+              <div class="row xs"><span class="prov-dot p-anthropic"></span>Anthropic · Claude Opus 4.6</div>
+              <div class="code">prompt is too long: 214,388 tokens &gt; 200,000 maximum</div>
+              <p class="xs">One step's result (the log of run #479) overflowed the window before the automatic compaction could run. Compacting summarises the earlier part so the turn can go on; or switch to a model with a larger context.</p>
+              <div class="actions"><button type="button" class="btn sm primary cp-pressed" aria-pressed="true" disabled>✓ Compact and retry</button><button type="button" class="btn sm" disabled>Switch model</button></div>
+            </div>
+            <div class="kc-cap"><span class="badge kind">turn-failed</span>raised by the core · <span class="wait">⏸ the turn waits</span> · context-full variant</div>
+            <div class="kc-settled"><span class="when">Settled</span>✓ You compacted · the turn went on <span class="muted">· 214k → 28k tokens · $0.08</span></div>
+          </div>
+
+          <div class="cp-div" role="separator" aria-label="Compacted here, by you, Monday 14:31">
+            <span class="cp-div-l"><span class="cp-ico">⇊</span> Compacted here</span><span class="cp-div-m">by you · Mon 14:31</span>
+            <button type="button" class="btn sm ghost" id="sum1-show" data-toggle="#sum-1, #sum1-show, #sum1-hide">Show the summary</button>
+            <button type="button" class="btn sm ghost" id="sum1-hide" hidden data-toggle="#sum-1, #sum1-show, #sum1-hide">Hide the summary</button>
+          </div>
+          <section class="cp-sum" id="sum-1" aria-label="Summary, Monday 14:31" hidden>
+            <div class="cp-sum-head"><b>What the model now works from</b><span class="badge non">read-only</span><span class="spacer"></span><span class="xs muted">by Claude Opus 4.6 · 6.1k tokens</span></div>
+            <dl class="cp-sec">
+              <dt>Goal</dt><dd>Stop the panic when a run is restarted twice quickly; add a test; push and open a PR.</dd>
+              <dt>State</dt><dd>Cause found: <span class="mono">restart</span> reads the old process's exit before it has stopped (restart.rs:16). Log of run #479 read; only its last 40 lines matter.</dd>
+              <dt>Not done yet</dt><dd>The fix, the test, the push, the PR.</dd>
+            </dl>
+            <p class="xs muted">Kept word for word: the instructions (rebuilt) and the last exchanges (≈ 20% of the window).</p>
+          </section>
+
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Files · edited server/src/runner/restart.rs</div>
+            <div class="step"><span class="ok">✓</span><span>Runner · <span class="mono">cargo test -p server restart</span> · 2 passed</span></div>
+            <p>Fixed: a restart now waits up to 5 s for the old process. Both tests pass; the branch is ready to push.</p>
+          </div></div>
+
+          <span class="sysline">Today</span>
+          <div class="msg user">The e2e job on CI restarts the dev run too. Check it can't hit the same race, and fix the supervisor if it can.</div>
+
+          <!-- 1. Automatic compaction, mid-turn -->
+          <div class="msg agent" id="cp-auto"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Files · read e2e/runner.spec.ts</div>
+            <div class="step"><span class="ok">✓</span><span>Runner · <span class="mono">cargo test -p server --features e2e</span> · 1 failed, log of 812 lines</span></div>
+            <div class="step"><span class="ok">✓</span> Files · read server/src/runner/supervisor.rs</div>
+            <div class="step cp-step"><span class="ok">✓</span><span><b>Compacted</b> · 172k → 31k tokens · $0.09 · automatic at 85%</span></div>
+          </div></div>
+
+          <div class="cp-div" role="separator" aria-label="Compacted here, automatically, today 11:47">
+            <span class="cp-div-l"><span class="cp-ico">⇊</span> Compacted here</span><span class="cp-div-m">automatic · 11:47</span>
+            <button type="button" class="btn sm ghost" id="sum2-show" hidden data-toggle="#sum-2, #sum2-show, #sum2-hide">Show the summary</button>
+            <button type="button" class="btn sm ghost" id="sum2-hide" data-toggle="#sum-2, #sum2-show, #sum2-hide">Hide the summary</button>
+          </div>
+
+          <!-- 2. The summary, opened from the divider: read-only -->
+          <section class="cp-sum" id="sum-2" aria-label="Summary, today 11:47">
+            <div class="cp-sum-head"><b>What the model now works from</b><span class="badge non">read-only</span><span class="spacer"></span><span class="xs muted">by Claude Opus 4.6 · 7.4k tokens</span></div>
+            <dl class="cp-sec">
+              <dt>Goal</dt><dd>Make sure the e2e job's restart of the dev run can't race; fix <span class="mono">supervisor.rs</span> if it can. Earlier goal (done): the restart race itself, PR #214.</dd>
+              <dt>Decisions</dt><dd>Grace stays 5 s by default; CI sets 15 s in runner.toml. One commit per fix on <span class="mono">fix/runner-restart</span>. Don't touch <span class="mono">restart.rs</span> again: reviewed and merged.</dd>
+              <dt>State</dt><dd>The e2e test fails: <span class="mono">supervisor.rs:88</span> respawns the process while <span class="mono">restart</span> still waits for it, so two processes bind :5173. The 812-line log says only that (lines 790–812).</dd>
+              <dt>Files changed</dt><dd><span class="mono">server/src/runner/restart.rs</span> (merged) · <span class="mono">server/tests/restart.rs</span> (merged) · nothing yet for this task.</dd>
+              <dt>Not done yet</dt><dd>Make the supervisor skip a run whose restart is in progress; rerun the e2e test; commit; tell the person.</dd>
+            </dl>
+            <div class="cp-open">
+              <div class="cp-open-head"><b>Open state</b><span class="xs muted">read from Papote, not summarised</span></div>
+              <dl class="perms">
+                <dt><i class="ico ico-bell" aria-hidden="true"></i> Pending cards</dt><dd><span class="pchip">notification “dev is still on the old build” <i>Monday · not pressed</i></span></dd>
+                <dt><i class="ico ico-terminal" aria-hidden="true"></i> Open tool calls</dt><dd><span class="none">none · compacted between two steps</span></dd>
+                <dt><i class="ico ico-bubble" aria-hidden="true"></i> Tags</dt><dd><span class="pchip">runner</span><span class="pchip">bug</span><span class="pchip">ci</span></dd>
+                <dt><i class="ico ico-folder" aria-hidden="true"></i> Working folder</dt><dd><span class="pchip">fix/runner-restart <i>worktree</i></span></dd>
+                <dt><i class="ico ico-branch" aria-hidden="true"></i> Files changed</dt><dd><span class="pchip">server/src/runner/restart.rs <i>+19 −1</i></span><span class="pchip">server/tests/restart.rs <i>+24</i></span></dd>
+              </dl>
+            </div>
+            <p class="xs muted">Kept word for word: the instructions (rebuilt) and the last exchanges (≈ 20% of the window).</p>
+            <p class="cp-note xs"><i class="ico ico-lock" aria-hidden="true"></i><span>Not editable, no undo. The messages above stay in this panel; only the model stops reading them.</span></p>
+          </section>
+
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Files · edited server/src/runner/supervisor.rs</div>
+            <div class="step"><span class="spin">◐</span><span>Runner · <span class="mono">cargo test -p server --features e2e</span></span></div>
+          </div></div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the Assistant…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+      </section>
+    </aside>
+</main>
+
+  <div class="scrim top" id="palette" hidden>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <div class="palette-in"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Command" value="compact"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+      <div class="palette-list">
+        <button type="button" class="cmd sel" data-hide="#palette"><span class="plug-ico">⇊</span><span class="t"><b>Conversation:</b> Compact now <span class="xs muted">Fix runner restart race · 22%</span></span><span class="from core">Papote</span></button>
+        <button type="button" class="cmd" data-go="providers"><span class="plug-ico"><i class="ico ico-gear" aria-hidden="true"></i></span><span class="t"><b>Settings:</b> Advanced › Long conversations</span><span class="from core">Papote</span></button>
+      </div>
+      <div class="palette-foot"><span>The same as ⋯ › Compact now</span></div>
+    </div>
+  </div>

@@ -1,0 +1,71 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Home"><i class="ico ico-home" aria-hidden="true"></i> Home ▾</button>
+    <span class="spacer"></span>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="prepared-conversations-settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="home">
+        <section class="hero">
+          <div class="lockup" role="img" aria-label="Papote"><span class="logo-mark"></span><span class="logo-word"></span></div>
+          <h1>What do you want to do?</h1>
+          <p class="tag">Open a workspace and use it, or ask for a change while you do.</p>
+          <div class="prompt">
+            <textarea aria-label="Ask or change anything" placeholder="Ask or change anything…"></textarea>
+            <div class="row">
+              <button type="button" class="chip in-st" title="Where the conversation lives"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>In Dev ▾</button>
+              <button type="button" class="chip" title="The provider and model it starts on"><span class="prov-dot p-anthropic"></span>Assistant · Haiku 4.5</button>
+              <!-- The wand (20 px) beside the composer's controls: the presets of Dev that belong to no file or page -->
+              <span class="pc-anchor">
+                <button type="button" class="icon-btn wand" data-toggle="#pc-start-menu" aria-haspopup="menu" aria-expanded="true" aria-controls="pc-start-menu" aria-label="Prepared conversations" title="Prepared conversations: start one"><i class="ico ico-wand" aria-hidden="true"></i></button>
+                <div class="pc-menu" id="pc-start-menu" role="menu" aria-label="Prepared conversations" style="inset-block-start:calc(100% + 4px);inset-inline-start:0;inline-size:18rem;text-align:start">
+                  <span class="pop-label">Prepared conversations · Dev</span>
+                  <button type="button" class="pop-item" role="menuitem" data-go="prepared-conversations-result"><i class="ico ico-wand" aria-hidden="true"></i><span class="t pc-two">Plan a feature<span class="pc-sub">Assistant · Opus 4.6 · high</span></span><span class="from glue">you</span></button>
+                  <button type="button" class="pop-item" role="menuitem" data-go="prepared-conversations-result"><i class="ico ico-wand" aria-hidden="true"></i><span class="t pc-two">Review my changes<span class="pc-sub">reviewer · Opus 4.6 · high</span></span><span class="from">Git</span></button>
+                  <span class="pop-sep"></span>
+                  <button type="button" class="pop-item" role="menuitem" data-go="prepared-conversations-settings"><i class="ico ico-gear pc-cfg" aria-hidden="true"></i><span class="t">Configure…</span></button>
+                </div>
+              </span>
+              <span class="spacer"></span>
+              <span class="xs muted">answers in the panel</span>
+              <button type="button" class="btn primary">Ask →</button>
+            </div>
+          </div>
+        </section>
+        <div class="pc-hint" style="margin-block-start:12rem">
+          <div class="row wrap">
+            <span><b>Start:</b> the wand beside the composer lists the presets tied to no file or page. Choosing one opens the conversation, prefilled, <b>not sent</b>, as on page 4.</span>
+            <span class="spacer"></span>
+            <button type="button" class="chip" data-go="prepared-conversations">1 · The wand</button>
+            <button type="button" class="chip" data-go="prepared-conversations-files">2 · Files</button>
+            <button type="button" class="chip" data-go="prepared-conversations-wiki">3 · Wiki</button>
+            <button type="button" class="chip" data-go="prepared-conversations-result">4 · Prefilled</button>
+            <button type="button" class="chip" data-go="prepared-conversations-settings">5 · Settings</button>
+            <button type="button" class="chip" data-go="prepared-conversations-edit">6 · Editing one</button>
+            <button type="button" class="chip on" aria-current="page">7 · Start</button>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations"></button>
+    <aside class="dock" aria-label="Conversations">
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><i class="ico ico-home" aria-hidden="true"></i></span>Home</button>
+    <button type="button" class="tab-convo" data-show="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+</div>

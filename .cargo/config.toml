@@ -1,0 +1,21 @@
+[env]
+# ts-rs writes the TypeScript twins of the API types here when `cargo test` runs
+# (the `export_bindings_*` tests). The shell imports them from this folder.
+TS_RS_EXPORT_DIR = { value = "bindings", relative = true }
+
+# rust-lld, shipped with the toolchain, links far faster than MSVC's link.exe: a one-line change
+# then `cargo test -p papote-server --no-run` took 4m40s with link.exe, 1m06s with rust-lld.
+# The linker is part of cargo's fingerprint: a checkout without this line rebuilds its build
+# scripts, proc-macros and what depends on them.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"
+
+# Build output goes beside the repository, not in it: `<repo>/target` held ~470,000 files, and
+# a scanner that walks the tree before applying .gitignore (Semgrep, in the Security plugin's
+# Docker container) timed out listing them. The path is relative to this file's folder's parent
+# (the repository), so the folder is `../papote-target`. `CARGO_TARGET_DIR` still overrides it.
+# Scripts ask cargo for it (`cargo metadata` → target_directory, tools/cargo-target-dir.mjs);
+# the few files that cannot (installer-hooks.nsh, tauri.conf.json, papote-app's build.rs) name
+# `papote-target` and tools/release-common/tauri-build.mjs checks they agree with cargo.
+[build]
+target-dir = "../papote-target"

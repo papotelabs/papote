@@ -1,0 +1,11 @@
+{
+  "name": "Papote: PAME selectors",
+  "description": "The conversation's Provider, Agent, Model and Effort selectors on their own, as a component sheet: each menu, their states, and three compact forms of the group side by side.",
+  "viewport": "fill",
+  "start": "selectors",
+  "pages": [
+    { "id": "selectors", "title": "The four selectors and their states" },
+    { "id": "forms", "title": "Compact forms compared" },
+    { "id": "menus-open", "title": "All menus open" }
+  ]
+}

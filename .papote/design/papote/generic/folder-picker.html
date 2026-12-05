@@ -1,0 +1,79 @@
+<div class="tb-stage">
+  <p class="cap"><b>The folder picker</b>: a path field with <b>Browse…</b> after it, which opens Papote's own file dialog (the whole computer, one folder at a time). Typed text is checked when you press Enter or leave the field; Choose in the dialog commits a path at once. Used by New workspace and Settings › This workspace › Folder.</p>
+  <div class="row wrap">
+    <button type="button" class="btn" data-back>← Back</button>
+    <button type="button" class="btn" data-go="workspace-new">New workspace ›</button>
+    <button type="button" class="btn" data-go="settings-workspace">Settings › This workspace ›</button>
+  </div>
+
+  <div class="xd-row">
+    <div class="xd-fig" style="max-inline-size:26rem">
+      <span class="xd-cap">The path field</span>
+      <label class="lbl">Folder path
+        <span class="xd-pathrow"><input class="field mono" type="text" value="C:\projects\papote" aria-label="Folder path"><button type="button" class="btn" aria-haspopup="dialog" data-show="#fd-open" aria-label="Browse… Folder path">Browse…</button></span>
+      </label>
+      <label class="lbl">A path that is a file
+        <span class="xd-pathrow"><input class="field mono" type="text" value="C:\projects\papote\README.md" aria-invalid="true" aria-label="A path that is a file" aria-describedby="fp-err-1"><button type="button" class="btn" aria-haspopup="dialog" data-show="#fd-open">Browse…</button></span>
+      </label>
+      <p class="xd-err" role="alert" id="fp-err-1">This is a file, not a folder.</p>
+      <p class="xd-note" role="status">Checking…</p>
+      <p class="xd-note">The reason shows under the field and nothing is committed until the path checks out.</p>
+    </div>
+
+    <div class="xd-fig">
+      <span class="xd-cap">Choose a folder: the dialog (<button type="button" class="tool-link" data-toggle="#fd-open">hide, show</button>)</span>
+      <div id="fd-open">
+        <div class="dialog xd wide" role="dialog" aria-label="Choose a folder">
+          <div class="row"><h2>Choose a folder</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#fd-open">✕</button></div>
+          <div class="xd-pathrow"><button type="button" class="icon-btn" aria-label="Up one folder"><i class="ico ico-up" aria-hidden="true"></i></button><input class="field mono" type="text" aria-label="Path" spellcheck="false" value="C:\projects"></div>
+          <nav aria-label="Location">
+            <ol class="xd-crumbs">
+              <li><button type="button" class="btn">This computer</button></li>
+              <li>›</li><li><button type="button" class="btn">C:</button></li>
+              <li>›</li><li><button type="button" class="btn" aria-current="location">projects</button></li>
+            </ol>
+          </nav>
+          <div class="xd-fd-list" role="listbox" aria-label="Folders and files">
+            <button type="button" class="xd-fd-row" role="option"><i class="ico ico-folder" aria-hidden="true"></i><span class="n">notes</span><span class="m">12 Nov 2026</span></button>
+            <button type="button" class="xd-fd-row" role="option"><i class="ico ico-folder" aria-hidden="true"></i><span class="n">diet-plan</span><span class="m">2 Nov 2026</span></button>
+            <button type="button" class="xd-fd-row sel" role="option" aria-selected="true"><i class="ico ico-folder" aria-hidden="true"></i><span class="n">papote</span><span class="m">24 Nov 2026</span></button>
+            <button type="button" class="xd-fd-row" role="option"><i class="ico ico-folder" aria-hidden="true"></i><span class="n">running-log</span><span class="m">9 Nov 2026</span></button>
+            <button type="button" class="xd-fd-row dim" role="option" aria-disabled="true"><i class="ico ico-file" aria-hidden="true"></i><span class="n">notes.txt</span><span class="m">1.2 KB</span><span class="m">20 Oct 2026</span></button>
+            <button type="button" class="xd-fd-row dim" role="option" aria-disabled="true"><i class="ico ico-file" aria-hidden="true"></i><span class="n">todo.md</span><span class="m">860 B</span><span class="m">3 Nov 2026</span></button>
+          </div>
+          <div class="xd-fd-foot">
+            <label class="row small"><button type="button" class="toggle" aria-pressed="false" aria-label="Show hidden files"></button> Show hidden files</label>
+            <div class="xd-actions"><button type="button" class="btn" data-hide="#fd-open">Cancel</button><button type="button" class="btn primary" data-hide="#fd-open">Choose</button></div>
+          </div>
+          <p class="xd-note" role="status">4 folders, 2 files</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="xd-row">
+    <div class="xd-fig">
+      <span class="xd-cap">A folder that cannot be listed</span>
+      <div class="dialog xd wide" role="dialog" aria-label="Choose a folder, unreadable">
+        <div class="row"><h2>Choose a folder</h2></div>
+        <div class="xd-pathrow"><button type="button" class="icon-btn" aria-label="Up one folder"><i class="ico ico-up" aria-hidden="true"></i></button><input class="field mono" type="text" aria-label="Path" value="C:\System Volume Information"></div>
+        <nav aria-label="Location"><ol class="xd-crumbs"><li><button type="button" class="btn">This computer</button></li><li>›</li><li><button type="button" class="btn">C:</button></li><li>›</li><li><button type="button" class="btn">System Volume Information</button></li></ol></nav>
+        <div class="xd-fd-list"><p class="xd-fd-note bad" role="alert">Papote cannot open this folder: the system refused.</p></div>
+        <div class="xd-fd-foot"><span class="xd-note">The path field, the crumbs and Up still work.</span><div class="xd-actions"><button type="button" class="btn">Cancel</button><button type="button" class="btn primary" disabled>Choose</button></div></div>
+      </div>
+    </div>
+    <div class="xd-fig">
+      <span class="xd-cap">A path typed in the dialog that does not exist</span>
+      <div class="dialog xd wide" role="dialog" aria-label="Choose a folder, bad path">
+        <div class="row"><h2>Choose a folder</h2></div>
+        <div class="xd-pathrow"><button type="button" class="icon-btn" aria-label="Up one folder"><i class="ico ico-up" aria-hidden="true"></i></button><input class="field mono" type="text" aria-label="Path" aria-invalid="true" value="C:\projects\papote-old"></div>
+        <p class="xd-err" role="alert">This folder no longer exists.</p>
+        <div class="xd-fd-list">
+          <button type="button" class="xd-fd-row" role="option"><i class="ico ico-folder" aria-hidden="true"></i><span class="n">notes</span><span class="m">12 Nov 2026</span></button>
+          <button type="button" class="xd-fd-row" role="option"><i class="ico ico-folder" aria-hidden="true"></i><span class="n">papote</span><span class="m">24 Nov 2026</span></button>
+        </div>
+        <div class="xd-fd-foot"><span class="xd-note">The list stays on the last folder that opened.</span><div class="xd-actions"><button type="button" class="btn">Cancel</button><button type="button" class="btn primary" disabled>Choose</button></div></div>
+      </div>
+    </div>
+  </div>
+</div>

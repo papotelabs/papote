@@ -1,0 +1,30 @@
+# The Git plugin's backend, slice G1 (read-only tools), built on papote-plugin-sdk: a WebAssembly component of the
+# `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built for
+# wasm32-wasip2 by `pnpm build` (scripts/build-backend.mjs) into dist/backend/git.wasm, which
+# plugin.json names. It runs `git` through the runner's `papote:plugin/process`. Its own
+# workspace, not part of Papote's. `cargo test` runs its logic natively, against real temporary
+# repositories (git must be on PATH).
+[package]
+name = "papote-plugin-git"
+version = "0.1.1"
+edition = "2024"
+rust-version = "1.88"
+license = "BUSL-1.1"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The protocol, the component entry and the bindings (crates/papote-plugin-sdk).
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

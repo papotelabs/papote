@@ -1,0 +1,21 @@
+{
+  // Typechecks the tests, the shared types and, with node types, the views (`pnpm typecheck`); the
+  // views and cards are typechecked again for a worker in tsconfig.worker.json. Nothing is emitted:
+  // esbuild bundles the views. The backend is Rust, in backend/ (`pnpm test` runs its tests).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": false
+  },
+  "include": ["views", "cards", "shared", "test"]
+}

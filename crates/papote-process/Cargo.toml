@@ -1,0 +1,28 @@
+[package]
+name = "papote-process"
+description = "Every process Papote starts goes through here: tree kill (Job object on Windows, process group on Unix), kill on drop, timeouts and output caps."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# process-session: a terminal's program leads a session of its own (Unix).
+process-wrap = { workspace = true, features = ["process-session"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["process", "time", "fs"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+# ToolHelp: what runs in front of a terminal's program (pty::PtyProbe).
+windows = { workspace = true, features = ["Win32_Security", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Pipes"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["process", "rt", "macros", "time"] }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

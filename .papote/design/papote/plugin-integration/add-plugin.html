@@ -1,0 +1,86 @@
+<div class="deck">
+  <header class="deck-top">
+    <span class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></span>
+    <span class="deck-name">How a plugin plugs in</span>
+    <span class="spacer"></span>
+    <nav class="sdots" aria-label="Slides">
+      <button type="button" data-go="title" aria-label="Slide 1: How a plugin plugs in">1</button>
+      <button type="button" data-go="add-plugin" aria-current="step" aria-label="Slide 2: Adding it">2</button>
+      <button type="button" data-go="manifest" aria-label="Slide 3: The manifest">3</button>
+      <button type="button" data-go="slots" aria-label="Slide 4: The slots fill">4</button>
+      <button type="button" data-go="cards" aria-label="Slide 5: Cards">5</button>
+      <button type="button" data-go="plugin-to-plugin" aria-label="Slide 6: Plugins extending plugins">6</button>
+      <button type="button" data-go="permissions" aria-label="Slide 7: Permissions">7</button>
+    </nav>
+    <span class="count">2 / 7</span>
+  </header>
+  <div class="progress"><i style="--from:14.3%;--to:28.6%"></i></div>
+
+  <main class="slide" aria-labelledby="s-title">
+    <div class="slide-head">
+      <span class="kicker">2 · Discover and install</span>
+      <h1 id="s-title">An agent proposes it, you click Add</h1>
+      <p class="lede">A plugin is found in the catalogue, by search, as a suggestion, or proposed by an agent in the middle of a task. The add-plugin card says what it lends and what it may touch; one <b>Add</b> installs it in this workspace and grants it all.</p>
+    </div>
+
+    <div class="cols w-l">
+      <section class="convo in" style="--d:0" aria-label="A conversation in the Dev workspace">
+        <div class="convo-head"><span class="face">✦</span>Assistant · Dev<span class="spacer"></span><span class="badge">Claude Sonnet 4.6</span></div>
+        <div class="msgs">
+          <div class="msg user in" style="--d:1">Write down how a run restart waits for the old process, so the team can find it later.</div>
+          <div class="msg agent in" style="--d:2"><span class="face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Files · read server/src/runner/restart.rs</div>
+            <p class="small">Dev has no place for docs yet. The <b class="plug">Wiki</b> plugin keeps Markdown pages in the workspace, with links between them:</p>
+          </div></div>
+
+          <fieldset class="req in pop" style="--d:3.5" aria-label="Add a plugin">
+            <div class="req-title"><span class="plug-ico plug-logo lg-wiki"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span>Add the <b>Wiki</b> plugin to Dev?</div>
+            <p class="xs">Pages in Markdown, kept in the workspace, with links between them. Writing · v1.0.0</p>
+            <div class="flow in fade" style="--d:4.5"><span class="xs muted">It lends:</span><span class="chip plug">tab “Wiki”</span><span class="chip plug">3 panes</span><span class="chip plug">status “backlinks”</span><span class="chip plug">page card</span><span class="chip plug">page widget</span><span class="chip plug">3 commands</span><span class="chip plug">wiki: links</span><span class="chip plug">3 agent tools</span><span class="chip plug">agents</span></div>
+            <ul class="perm-list in fade" style="--d:5.5">
+              <li><span><b>Reads and writes</b> <span class="mono">.papote/wiki</span> in this workspace</span></li>
+              <li><span><b>No network</b> · no programs · no secrets</span></li>
+            </ul>
+            <div class="row wrap">
+              <button type="button" class="btn sm primary press" style="--d:7">Add Wiki</button>
+              <button type="button" class="btn sm ghost">See the manifest</button>
+              <button type="button" class="btn sm ghost">Not now</button>
+            </div>
+          </fieldset>
+
+          <fieldset class="req done in pop" style="--d:7.6" aria-label="Plugin added">
+            <div class="req-title"><span class="plug-ico plug-logo lg-wiki"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span>Wiki added to Dev</div>
+            <p class="xs" style="color:var(--ok-text)">✓ Working now, no restart: its tab, panes and tools are in the workspace.</p>
+          </fieldset>
+          <div class="msg agent in" style="--d:8.4"><span class="face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Wiki · wiki_write  Runner › Restarts</div>
+          </div></div>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="panel in right" style="--d:1.5" aria-label="Lifecycle">
+          <div class="panel-title">A plugin's life in a workspace</div>
+          <ol class="life">
+            <li class="on in fade" style="--d:2"><div><b>Discover</b><span>catalogue, search, suggestion, or an agent's proposal</span></div></li>
+            <li class="on in fade" style="--d:2.4"><div><b>Install</b><span>add it to a workspace, or accept an add-plugin card; connectors sign in once</span></div></li>
+            <li class="in fade" style="--d:2.8"><div><b>Enable per workspace</b><span>the same plugin can be in several</span></div></li>
+            <li class="in fade" style="--d:3.2"><div><b>Configure</b><span>settings, and one on/off toggle per contribution</span></div></li>
+            <li class="in fade" style="--d:3.6"><div><b>Update</b><span>an update that asks for more permissions shows a new card</span></div></li>
+            <li class="in fade" style="--d:4"><div><b>Remove</b></div></li>
+          </ol>
+        </section>
+        <section class="panel in" style="--d:6" aria-label="What the card is">
+          <div class="note"><span class="ix">i</span><span>The card is one of the <b class="core">core's</b> card kinds (<span class="mono">add-plugin</span>); its list mirrors the manifest's <span class="mono">permissions</span> and contributions. <span class="tag decided">✓ granted at add, 2026-11-09</span></span></div>
+          <div class="note"><span class="ix">?</span><span>How the card shows unknown or large permissions <span class="tag open">? open</span></span></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="deck-foot">
+    <button type="button" class="btn" data-go="title">← Previous</button>
+    <span class="src">Sources: Plugin system design § Lifecycle, § Permissions and isolation</span>
+    <button type="button" class="btn primary" data-go="manifest">Next: the manifest →</button>
+  </footer>
+</div>

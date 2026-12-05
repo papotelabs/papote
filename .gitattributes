@@ -1,0 +1,3 @@
+# Compiled WebAssembly: never diffed nor converted (the runner's test fixture, compiled caches).
+*.wasm binary
+*.cwasm binary

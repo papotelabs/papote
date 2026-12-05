@@ -1,0 +1,148 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "monitor",
+  "name": "Monitor",
+  "description": "Watches papote-server and what it starts: processes, memory and disk, with alerts.",
+  "category": "Tools",
+  "icon": "activity",
+  "version": "0.1.0",
+  "api": 1,
+  "power": true,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": ["monitor", "processes", "memory", "cpu", "disk"],
+  "about": "Shows what Papote itself costs the computer: **papote-server** and every process it started (agent sessions, language servers, plugin processes, terminal sessions), with their CPU and memory over time.\n\nA **power plugin**: its backend runs on your computer as you, with no Papote sandbox, to read the process table. It is read-only: it never stops a process or deletes a file.\n\nIt lends agents two read-only tools, **processes** and **disk**, so an agent asked \"why is Papote slow?\" or \"what fills my disk?\" can name the culprit and its owner.",
+  "backend": {
+    "kind": "native",
+    "run": ["dist/backend/papote-plugin-monitor"],
+    "windows": ["dist/backend/papote-plugin-monitor.exe"],
+    "keepAlive": true
+  },
+  "permissions": {
+    "network": ["https://api.ipify.org"]
+  },
+  "tools": ["processes", "disk"],
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "monitor",
+        "title": "Monitor",
+        "icon": "activity",
+        "view": "dist/views/tab.js"
+      }
+    ],
+    "shell.status": [
+      { "id": "usage", "title": "Papote's memory and CPU", "icon": "activity", "handler": "status", "side": "right", "when": { "setting": { "statusItem": "memoryAndCpu" } } },
+      { "id": "memory", "title": "Papote's memory", "icon": "activity", "handler": "status", "side": "right", "when": { "setting": { "statusItem": "memory" } } },
+      { "id": "alert", "title": "Monitor's alerts", "icon": "activity", "handler": "status", "side": "right", "when": { "setting": { "statusItem": "alert" } } }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "health",
+        "title": "Papote's health",
+        "icon": "activity",
+        "description": "Papote's CPU, memory and data folder at a glance, with the alert that holds.",
+        "view": "dist/panels/health.js",
+        "width": 1,
+        "height": 3
+      }
+    ]
+  },
+  "settings": {
+    "sampleSeconds": {
+      "type": "integer",
+      "oneOf": [
+        { "const": 1, "title": "1 s" },
+        { "const": 2, "title": "2 s" },
+        { "const": 5, "title": "5 s" },
+        { "const": 10, "title": "10 s" }
+      ],
+      "default": 2,
+      "title": "Sample every",
+      "description": "How often CPU and memory are read while a Monitor view is open. Otherwise every 10 s, enough for the alerts."
+    },
+    "retentionDays": {
+      "type": "integer",
+      "oneOf": [
+        { "const": 1, "title": "1 day" },
+        { "const": 7, "title": "7 days" },
+        { "const": 30, "title": "30 days" }
+      ],
+      "default": 7,
+      "title": "History kept",
+      "description": "Every sample is kept for 1 hour, a minute's average for 24 hours, then 10 minutes' averages."
+    },
+    "notify": { "type": "boolean", "default": true, "title": "Notify on alerts", "description": "A toast and a bell entry, once per crossing; again only after it has cleared for 5 minutes." },
+    "memoryAlert": { "type": "boolean", "default": true, "title": "Memory alert", "description": "When Papote's processes hold more than a share of the computer's memory." },
+    "memoryAlertPercent": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25, "unit": "%", "title": "Memory alert above", "description": "Papote's processes only, never the rest of the computer." },
+    "memoryAlertMinutes": {
+      "type": "integer",
+      "oneOf": [
+        { "const": 1, "title": "1 min" },
+        { "const": 5, "title": "5 min" }
+      ],
+      "default": 1,
+      "title": "Memory alert held for"
+    },
+    "diskAlert": { "type": "boolean", "default": true, "title": "Disk alert", "description": "When the data folder's drive has little free space left." },
+    "diskAlertFreeGb": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 20, "unit": "GB", "title": "Disk alert under", "description": "Free space on the data folder's drive, checked when sizes are measured (every 10 minutes)." },
+    "cpuAlert": { "type": "boolean", "default": true, "title": "CPU alert", "description": "When Papote's processes use a sustained share of the computer's CPU." },
+    "cpuAlertPercent": { "type": "integer", "minimum": 1, "maximum": 100, "default": 80, "unit": "%", "title": "CPU alert above", "description": "A share of the whole computer: 16 cores is 100%." },
+    "cpuAlertMinutes": {
+      "type": "integer",
+      "oneOf": [
+        { "const": 1, "title": "1 min" },
+        { "const": 2, "title": "2 min" },
+        { "const": 5, "title": "5 min" },
+        { "const": 10, "title": "10 min" }
+      ],
+      "default": 2,
+      "title": "CPU alert held for",
+      "description": "Sustained, so a build's burst does not ring."
+    },
+    "processAlert": { "type": "boolean", "default": false, "title": "One-process alert", "description": "When one process grows past a size: catches a runaway language server before the total does." },
+    "processAlertGb": { "type": "integer", "minimum": 1, "maximum": 1024, "default": 4, "unit": "GB", "title": "One-process alert above" },
+    "kinds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "oneOf": [
+          { "const": "agent", "title": "Agent sessions" },
+          { "const": "lsp", "title": "Language servers" },
+          { "const": "plugin", "title": "Plugin processes" },
+          { "const": "terminal", "title": "Terminal sessions and what they run" },
+          { "const": "other", "title": "Other children" }
+        ]
+      },
+      "default": ["agent", "lsp", "plugin", "terminal", "other"],
+      "title": "Process kinds counted",
+      "description": "An unticked kind is left out of totals, charts and alerts, and shown greyed. papote-server itself is always watched."
+    },
+    "statusItem": {
+      "type": "string",
+      "oneOf": [
+        { "const": "memoryAndCpu", "title": "Memory and CPU" },
+        { "const": "memory", "title": "Memory only" },
+        { "const": "alert", "title": "Only during an alert" },
+        { "const": "hidden", "title": "Hidden" }
+      ],
+      "default": "memoryAndCpu",
+      "title": "Status bar item"
+    },
+    "publicIp": { "type": "boolean", "default": true, "title": "Show the public IP", "description": "Looks it up at api.ipify.org (the only network request Monitor makes). Off: no lookup. The LAN address is always shown." },
+    "publicIpRefreshMinutes": {
+      "type": "integer",
+      "oneOf": [
+        { "const": 10, "title": "10 min" },
+        { "const": 30, "title": "30 min" },
+        { "const": 60, "title": "1 h" },
+        { "const": 360, "title": "6 h" }
+      ],
+      "default": 60,
+      "title": "Look the public IP up again every"
+    }
+  }
+}

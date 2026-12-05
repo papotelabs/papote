@@ -1,0 +1,76 @@
+//! The Git plugin's backend, slices G1 and G1b (wiki: Git plugin › Slices): the agent's read-only tools
+//! `git.status`, `git.diff`, `git.log`, `git.show` and `git.blame`, and the handlers of the Git tab's
+//! Changes pane and diff view and of the branch switcher, Git's first writes (`handlers.rs`), answered by running `git`
+//! through the runner's `papote:plugin/process` (granted in `permissions.programs.always`), in
+//! the workspace folder (`/workspace`) or the conversation's working folder inside it.
+//!
+//! The logic is in plain modules, tested natively against real temporary repositories
+//! (`cargo test`); only the entry below is compiled for the component, on `papote-plugin-sdk`, which
+//! speaks the protocol and exports it. Never print to stdout:
+//! `eprintln!` is the log.
+
+pub mod blame;
+pub mod branches;
+pub mod changes;
+pub mod diff;
+pub mod fetch;
+pub mod git;
+pub mod gutter;
+pub mod handlers;
+pub mod hardening;
+pub mod history;
+pub mod host;
+pub mod limits;
+pub mod paths;
+pub mod plugin;
+pub mod sides;
+pub mod status;
+pub mod switch;
+pub mod tools;
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(target_arch = "wasm32")]
+mod component {
+    use crate::host::{Host, Run, RunError, RunOutput};
+    use papote_plugin_sdk::programs::{self, Request};
+
+    /// `git` through the runner, files through `wasi:filesystem` on the pre-opens.
+    struct Runner;
+
+    impl Host for Runner {
+        fn git(&mut self, run: &Run) -> Result<RunOutput, RunError> {
+            // The empty folder `core.hooksPath` names; git finds no hook there even when it is
+            // missing, so a failure here is not one of the run's.
+            let _ = std::fs::create_dir_all(crate::hardening::HOOKS_DIR);
+            let request = Request {
+                program: "git".to_owned(),
+                args: run.args.to_vec(),
+                cwd: Some(run.cwd.to_owned()),
+                env: run.env.to_vec(),
+                timeout_ms: Some(run.timeout_ms),
+            };
+            programs::run(&request, run.stdin)
+        }
+
+        fn file_size(&self, path: &str) -> Option<u64> {
+            std::fs::metadata(path).ok().filter(|m| m.is_file()).map(|m| m.len())
+        }
+
+        fn exists(&self, path: &str) -> bool {
+            std::fs::symlink_metadata(path).is_ok()
+        }
+
+        fn read(&self, path: &str) -> Option<Vec<u8>> {
+            std::fs::read(path).ok()
+        }
+
+        fn modified(&self, path: &str) -> Option<u64> {
+            let time = std::fs::metadata(path).ok()?.modified().ok()?;
+            u64::try_from(time.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
+        }
+    }
+
+    papote_plugin_sdk::export_plugin!(crate::plugin::GitPlugin => crate::plugin::GitPlugin::new(Box::new(Runner)));
+}

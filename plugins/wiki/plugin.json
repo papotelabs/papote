@@ -1,0 +1,251 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "wiki",
+  "name": "Wiki",
+  "description": "The workspace’s wiki: Markdown pages filed in folders and linked by name, each written from sources you list, in a Wiki tab, with wiki: links, Ctrl K search and tools for the agent to list, create, update and delete pages.",
+  "category": "Writing",
+  "icon": "book-open",
+  "mark": {
+    "colouring": "fig",
+    "pieces": [
+      { "tone": "ink", "points": [[0, 2], [8, 4], [8, 16], [0, 14]] },
+      { "tone": "accent", "points": [[8, 4], [16, 2], [16, 14], [8, 16]] }
+    ]
+  },
+  "version": "0.3.1",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": [
+    "docs",
+    "markdown",
+    "wiki"
+  ],
+  "about": "The Wiki keeps a workspace’s documentation as **Markdown pages**, filed in folders and linked by name: `[[Page name]]`, or `[[Page name#Heading]]` for a heading. Each page lists the **sources** it is written from: files of the workspace, web pages and notes.\n\n**The Wiki tab** lists a folder’s pages and subfolders, opens a page with its sources, and lists apart the **unlisted pages**: Markdown files in the wiki’s folder that no entry lists, to add to the wiki or delete. **New page**, a page’s **Settings** (title, excerpt, folder) and **Delete** are in the tab; a page’s text is written in the Files tab (**Edit**). The **Pages** pane beside it holds the folder tree and a search field. **Ctrl K** finds pages by name, description and text; `wiki:Page name` links open a page from anywhere in Papote.\n\n**Right-click menus:** a page card, an open page or a page in the Pages tree offers **Edit**, **Settings…** and **Delete…**; a folder card or a folder in the Pages tree offers **Open** and **New page here**; an unlisted page offers **Open file**, **Add to the wiki** and **Delete…**.\n\n**Prepared conversations:** right-click a page card or an open page, or press its wand, for **Update this page**, **Write this page** or **Summarise this page**: a new conversation opens with the prompt ready, for you to edit and send. The first two start the writer agent.\n\n**The writer agent**, `wiki.writer`, writes and updates pages from the code: it reads the sources a page lists and the code it is about, checks every command, path and setting it writes against the repository, adds diagrams, and saves the page with the wiki tools, keeping the URLs and notes you listed. Pick it in a conversation’s agent chip, or from a page’s wand.\n\n**The agent’s tools:** `wiki.list`, `wiki.create`, `wiki.update` and `wiki.delete`. A rename carries the links to the page along, in every page.\n\n**Where it keeps things:** an index, `.papote/wiki.json`, and one Markdown file per page under `.papote/wiki/`, in the workspace folder, so a team shares them through git. The **Folder** setting moves the pages elsewhere (writing outside `.papote` needs your permission).\n\nMermaid diagrams and Salt wireframes in a page are drawn when the **Diagrams** plugin is added; without it they show as their text. Not yet: the page’s outline pane. Needs a workspace folder.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/wiki.wasm"
+  },
+  "permissions": {
+    "files": {
+      "write": [
+        "${workspace}/.papote"
+      ]
+    }
+  },
+  "settings": {
+    "folder": {
+      "type": "string",
+      "format": "path",
+      "pathMode": "folder",
+      "default": ".papote/wiki",
+      "title": "Folder",
+      "description": "Where the pages are kept, relative to the workspace folder. The index is beside it, with the folder’s name and .json (.papote/wiki.json)."
+    },
+    "rewriteLinks": {
+      "type": "boolean",
+      "default": true,
+      "title": "Rewrite links when a page is renamed",
+      "advanced": true,
+      "description": "Every [[Old name]] in every page becomes [[New name]] in the same write; code is left as written. Off: links to a renamed page break."
+    },
+    "maxPageChars": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 200000,
+      "title": "Largest page",
+      "unit": "characters",
+      "advanced": true,
+      "description": "Checked when a page is written; a page already larger still reads."
+    },
+    "maxSources": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 500,
+      "title": "Most sources on a page",
+      "advanced": true
+    },
+    "searchMaxResults": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 50,
+      "title": "Most search results",
+      "advanced": true,
+      "description": "In the Pages pane and in Ctrl K."
+    }
+  },
+  "offer": {
+    "page": {
+      "kind": "menu",
+      "context": {
+        "id": "string",
+        "name": "string",
+        "dir": "string",
+        "path": "string",
+        "folder": "string"
+      }
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "wiki",
+        "title": "Wiki",
+        "icon": "book-open",
+        "view": "dist/views/tab.js"
+      }
+    ],
+    "shell.pane": [
+      {
+        "id": "pages",
+        "title": "Pages",
+        "icon": "folder",
+        "bar": "tab:wiki",
+        "view": "dist/views/pages.js"
+      }
+    ],
+    "shell.search": [
+      {
+        "id": "pages",
+        "title": "Wiki",
+        "icon": "file-text",
+        "handler": "search.palette"
+      }
+    ],
+    "shell.link": [
+      {
+        "scheme": "wiki",
+        "handler": "resolveLink"
+      }
+    ],
+    "shell.command": [
+      {
+        "id": "new",
+        "title": "New page",
+        "icon": "plus",
+        "handler": "newPage",
+        "group": "wiki"
+      }
+    ],
+    "shell.menu": [
+      {
+        "id": "open-folder",
+        "place": "wiki.page",
+        "title": "Open",
+        "icon": "folder-open",
+        "handler": "menu.run",
+        "group": "open",
+        "when": {
+          "context": {
+            "folder": "?*"
+          }
+        }
+      },
+      {
+        "id": "new-page-here",
+        "place": "wiki.page",
+        "title": "New page here",
+        "icon": "plus",
+        "handler": "menu.run",
+        "group": "create",
+        "when": {
+          "context": {
+            "folder": "?*"
+          }
+        }
+      },
+      {
+        "id": "edit-page",
+        "place": "wiki.page",
+        "title": "Edit",
+        "icon": "pencil",
+        "handler": "menu.run",
+        "group": "edit",
+        "when": {
+          "context": {
+            "id": "?*"
+          }
+        }
+      },
+      {
+        "id": "page-settings",
+        "place": "wiki.page",
+        "title": "Settings…",
+        "icon": "settings",
+        "handler": "menu.run",
+        "group": "edit",
+        "when": {
+          "context": {
+            "id": "?*"
+          }
+        }
+      },
+      {
+        "id": "delete-page",
+        "place": "wiki.page",
+        "title": "Delete…",
+        "icon": "trash-2",
+        "handler": "menu.run",
+        "group": "delete",
+        "when": {
+          "context": {
+            "id": "?*"
+          }
+        }
+      },
+      {
+        "id": "update-page",
+        "place": "wiki.page",
+        "title": "Update this page",
+        "group": "ask",
+        "priority": 30,
+        "prepared": {
+          "prompt": "Update the wiki page “{name}” ({path}) from the code it lists as sources. Keep its name, folder and sources, correct what is out of date, add what is missing.",
+          "choice": {
+            "agent": "wiki.writer"
+          }
+        }
+      },
+      {
+        "id": "write-page",
+        "place": "wiki.page",
+        "title": "Write this page",
+        "group": "ask",
+        "priority": 20,
+        "prepared": {
+          "prompt": "Write the wiki page “{name}” ({path}, id {id}). Read the sources it lists, then search the workspace for what the page is about. Write for a developer new to the code. Include a class diagram (a `mermaid` block, `classDiagram`) of the types it covers, an ER diagram (`erDiagram`) when it covers stored data, and a wireframe (a `salt` block) when it covers a screen. Save the page with wiki.update, then set its sources to the files that belong to it, never dropping a URL or a note already listed.",
+          "choice": {
+            "agent": "wiki.writer"
+          }
+        }
+      },
+      {
+        "id": "summarise-page",
+        "place": "wiki.page",
+        "title": "Summarise this page",
+        "group": "ask",
+        "priority": 10,
+        "prepared": {
+          "prompt": "Read the wiki page “{name}” ({path}) and summarise it in a few short paragraphs: what it covers, the main points, and anything it says is not built yet or left open. Do not change the page."
+        }
+      }
+    ]
+  },
+  "agents": [
+    "agents/writer.md"
+  ],
+  "tools": [
+    "list",
+    "create",
+    "update",
+    "delete"
+  ],
+  "confirm": {
+    "delete": "hard-to-undo"
+  },
+  "guide": "GUIDE.md",
+  "note": "\"Doc\" or \"wiki page\" means a page of this workspace's Wiki: an index wiki.json and Markdown pages, made with the wiki.* tools. Call guide for wiki before creating or changing a page."
+}

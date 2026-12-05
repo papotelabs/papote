@@ -1,0 +1,117 @@
+// The bell in the top bar (row 190; mockup generic/notifications.html): the unread count in the
+// accent, red while an unread needs-you still waits (the server's count), "99+" past 99; a moon while Do not disturb
+// holds. It opens a dropdown under it (a sheet the bar's width on a phone): the head with Mark all
+// read and Close (its right-click menu: Mark all read), the list (BellList.tsx), and a foot
+// leading to Settings › Notifications. Escape or a press outside closes it and gives focus back
+// to the bell.
+//
+// No slot: the bell is the record of what Papote raised (a needs-you is a trust surface, wiki: UI
+// component guidelines, rule 2); a plugin reaches it through a `notice` or an agent's `notify`.
+
+import { Show, createSignal } from "solid-js";
+import { ALL_WORKSPACES, NO_WORKSPACE, badgeText, type BellFilter } from "../../state/bellRows";
+import { nt, ntCount } from "../../state/notificationStrings";
+import { bell, bellOpen as open, dndUntilNow, setBellOpen as setOpen } from "../../state/notifications";
+import { followLink, settingsHref } from "../../state/router";
+import { Button, ButtonLink, Glyph, IconButton } from "../lib";
+import { contextMenu } from "../lib/contextMenu";
+import { focusFirst, useOverlay } from "../lib/overlay";
+import { BellList } from "./BellList";
+import { bellHeadEntries } from "./frameMenus";
+import { BELL_ANCHOR, BELL_BADGE, BELL_BUTTON, BELL_MOON, BELL_WRAP, POP, POP_BODY, POP_FOOT, POP_HEAD, POP_NEW } from "./bellLook";
+
+export function Bell(props: { workspace: string | null }) {
+  const [filter, setFilter] = createSignal<BellFilter>("all");
+  const [ws, setWs] = createSignal(ALL_WORKSPACES);
+  let button: HTMLButtonElement | undefined;
+  let panel: HTMLElement | undefined;
+
+  useOverlay({
+    open,
+    panel: () => panel,
+    anchor: () => button,
+    close: () => setOpen(false),
+    focusIn: focusFirst,
+  });
+
+  const unread = () => bell.state.unread;
+  const need = () => bell.state.needsYou;
+  const badge = () => badgeText(unread());
+  const dnd = () => dndUntilNow() !== null;
+  const label = () => {
+    const base = unread() === 0 ? nt("bell.label") : ntCount("bell.label.unread", unread());
+    const withNeed = need() === 0 ? base : ntCount("bell.label.need", need(), { unread: base });
+    return dnd() ? nt("bell.label.dnd", { label: withNeed }) : withNeed;
+  };
+  const settings = () => settingsHref("notifications", props.workspace);
+  const markAll = () => {
+    const w = ws();
+    void bell.markAllRead(w === ALL_WORKSPACES || w === NO_WORKSPACE ? null : w);
+  };
+  /** Unread entries the workspace filter keeps: Mark all read is for those. */
+  const unreadHere = () => {
+    const w = ws();
+    if (w === ALL_WORKSPACES) return unread();
+    return bell.state.entries.filter((e) => !e.read && (w === NO_WORKSPACE ? e.workspace === undefined : e.workspace === w)).length;
+  };
+
+  return (
+    <div class={BELL_WRAP}>
+      {/* The button with its badge and moon, placed on it; the dropdown is placed on the wrapper. */}
+      <span class={BELL_ANCHOR}>
+      <IconButton
+        ref={button}
+        icon="bell"
+        label={label()}
+        class={BELL_BUTTON}
+        id="bell"
+        aria-haspopup="dialog"
+        aria-expanded={open()}
+        aria-controls="notif-pop"
+        data-action="open-bell"
+        data-unread={unread()}
+        onPress={() => setOpen(!open())}
+      />
+      <Show when={badge()}>
+        {(text) => <span class={need() > 0 ? BELL_BADGE.need : BELL_BADGE.run} aria-hidden="true" data-part="bell-badge">{text()}</span>}
+      </Show>
+      <Show when={dnd()}>
+        <span class={BELL_MOON} aria-hidden="true" data-part="bell-moon"><Glyph name="moon" /></span>
+      </Show>
+      </span>
+      <Show when={open()}>
+        <section ref={panel} class={POP} id="notif-pop" role="dialog" aria-label={nt("bell.title")} data-overlay="">
+          <div class={POP_HEAD} ref={(el) => { contextMenu(el, () => bellHeadEntries(unreadHere(), markAll)); }}>
+            <h3>{nt("bell.title")}</h3>
+            <Show when={unread() > 0}>
+              <span class={POP_NEW}>{nt("bell.new", { count: unread() })}</span>
+            </Show>
+            <span class="flex-1" />
+            <Button emphasis="low" disabled={unreadHere() === 0} data-action="bell-mark-all" onPress={markAll}>
+              {nt("bell.markAll")}
+            </Button>
+            <IconButton icon="x" label={nt("bell.close")} onPress={() => setOpen(false)} />
+          </div>
+          <div class={POP_BODY}>
+            <BellList filter={filter()} onFilter={setFilter} workspace={ws()} onWorkspace={setWs} onDone={() => setOpen(false)} />
+          </div>
+          <div class={POP_FOOT}>
+            <span class="text-xs text-muted">{nt("bell.foot")}</span>
+            <span class="flex-1" />
+            <ButtonLink
+              href={settings()}
+              emphasis="low"
+              data-action="bell-settings"
+              onPress={(e) => {
+                setOpen(false);
+                followLink(e, settings());
+              }}
+            >
+              {nt("bell.settings")}
+            </ButtonLink>
+          </div>
+        </section>
+      </Show>
+    </div>
+  );
+}

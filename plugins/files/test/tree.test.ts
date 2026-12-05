@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { FileTree, ancestors, join } from "../views/tree.ts";
+
+const byName = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" });
+
+describe("FileTree", () => {
+  it("shows the listed root, folders first, in the locale's order", () => {
+    const t = new FileTree(byName);
+    t.setFolder("", [
+      { name: "b.txt", dir: false, size: 3 },
+      { name: "src", dir: true },
+      { name: "A.md", dir: false },
+      { name: "file10", dir: false },
+      { name: "file9", dir: false },
+    ]);
+    expect(t.rows().map((r) => r.key)).toEqual(["src", "A.md", "b.txt", "file9", "file10"]);
+    expect(t.rows()[0]).toEqual({ key: "src", name: "src", depth: 0, dir: true, expanded: false, dim: false });
+  });
+
+  it("shows a folder's rows under it once open and listed, and hides them when closed", () => {
+    const t = new FileTree(byName);
+    t.setFolder("", [{ name: "src", dir: true }, { name: "z.rs", dir: false }]);
+    t.setOpen("src", true);
+    expect(t.rows().map((r) => r.key)).toEqual(["src", "z.rs"]);
+    t.setFolder("src", [{ name: "main.rs", dir: false }]);
+    expect(t.rows().map((r) => [r.key, r.depth])).toEqual([["src", 0], ["src/main.rs", 1], ["z.rs", 0]]);
+    expect(t.rows()[0]?.expanded).toBe(true);
+    expect(t.indexOf("src/main.rs")).toBe(1);
+    t.setOpen("src", false);
+    expect(t.rows().map((r) => r.key)).toEqual(["src", "z.rs"]);
+    expect(t.indexOf("src/main.rs")).toBe(-1);
+    expect(t.listed("src")).toBe(true);
+  });
+
+  it("dims excluded entries and everything inside an excluded folder", () => {
+    const t = new FileTree(byName);
+    t.setFolder("", [{ name: "node_modules", dir: true, excluded: "exclude" }, { name: "a.log", dir: false, excluded: "gitignore" }, { name: "ok", dir: false }]);
+    t.setOpen("node_modules", true);
+    t.setFolder("node_modules", [{ name: "x", dir: true }]);
+    expect(t.rows().map((r) => [r.key, r.dim])).toEqual([["node_modules", true], ["node_modules/x", true], ["a.log", true], ["ok", false]]);
+  });
+
+  it("ends a folder cut short with a row counting the rest", () => {
+    const t = new FileTree(byName);
+    t.setFolder("", [{ name: "a", dir: false }], 5);
+    const more = t.rows()[1];
+    expect(more?.more).toBe(5);
+    expect(more?.key).not.toContain("/");
+  });
+
+  it("orders again when the comparison changes", () => {
+    const t = new FileTree(byName);
+    t.setFolder("", [{ name: "a", dir: false }, { name: "b", dir: false }]);
+    t.setCompare((a, b) => byName(b, a));
+    expect(t.rows().map((r) => r.key)).toEqual(["b", "a"]);
+  });
+});
+
+describe("paths", () => {
+  it("joins and lists the folders above a path", () => {
+    expect(join("", "a")).toBe("a");
+    expect(join("a/b", "c")).toBe("a/b/c");
+    expect(ancestors("a/b/c.rs")).toEqual(["a", "a/b"]);
+    expect(ancestors("c.rs")).toEqual([]);
+  });
+});

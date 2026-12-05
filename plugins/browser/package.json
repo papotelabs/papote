@@ -1,0 +1,28 @@
+{
+  "name": "papote-plugin-browser",
+  "private": true,
+  "version": "0.1.1",
+  "description": "Papote's Browser plugin: the Browser tab (your own page of the headless browser) and the agents' browser tools (open, read, logs, click, type, press, wheel, screenshot, audit…) over the core's headless browser; its backend a WebAssembly component in Rust.",
+  "license": "BUSL-1.1",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm run build:views && pnpm run build:backend",
+    "build:views": "esbuild views/tab.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
+    "build:backend": "node scripts/build-backend.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run && cargo fmt --check --manifest-path backend/Cargo.toml && cargo test --manifest-path backend/Cargo.toml",
+    "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary",
+    "lint": "cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings",
+    "e2e": "cd ../.. && cargo build -p papote-plugin-runner && cargo test --manifest-path plugins/browser/e2e/Cargo.toml"
+  },
+  "dependencies": {
+    "@papote/plugin": "workspace:*"
+  },
+  "devDependencies": {
+    "@papote/plugin-common": "workspace:*",
+    "@vitest/coverage-v8": "5.1.0",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  }
+}

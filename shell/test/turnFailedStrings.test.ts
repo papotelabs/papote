@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import type { Card } from "@bindings/Card";
+import type { ChoiceOptions } from "@bindings/ChoiceOptions";
+import { modelPicks, offered, parsePick, settledLine } from "../src/state/turnFailedStrings";
+
+type Rec = Extract<Card, { kind: "turn-failed" }>;
+
+const options = {
+  providers: [{ id: "anthropic", label: "Anthropic", kind: "api", reason: null, defaultModel: "m1", models: [{ id: "m1", label: "Model One", takesEffort: true }] }],
+} as unknown as ChoiceOptions;
+
+function card(status: string, outcome: unknown): Rec {
+  return { status, outcome, data: { reason: "other", provider: "anthropic", model: "m1" } } as unknown as Rec;
+}
+
+describe("settledLine", () => {
+  it("is null while pending", () => { expect(settledLine(card("pending", null), options)).toBeNull(); });
+  it("reads stopped", () => { expect(settledLine(card("expired", { choice: "stopped" }), options)?.text).toBe("■ You stopped the turn"); });
+  it("names the model switched to", () => {
+    expect(settledLine(card("answered", { choice: "switched", model: "m1" }), options)?.text).toContain("Model One");
+  });
+  it("reads resumed and retried", () => {
+    expect(settledLine(card("answered", { choice: "resumed" }), options)?.text).toContain("resumed");
+    expect(settledLine(card("answered", { choice: "retried" }), options)?.text).toContain("retried");
+  });
+  it("shows a plain expiry as expired, not stopped", () => {
+    const line = settledLine(card("expired", null), options);
+    expect(line?.text).toContain("expired");
+    expect(line?.text).not.toContain("stopped");
+  });
+});
+
+describe("offered", () => {
+  it("interrupted: resume only", () => { expect(offered("interrupted")).toEqual({ resume: true, retry: false, switchModel: false }); });
+  it("context-full: switch, no retry", () => { expect(offered("context-full")).toEqual({ resume: false, retry: false, switchModel: true }); });
+  it("no-tier-mapped: switch and stop, no retry (the core refuses it)", () => {
+    expect(offered("no-tier-mapped")).toEqual({ resume: false, retry: false, switchModel: true });
+  });
+  it("others: retry and switch", () => { expect(offered("rate-limit")).toEqual({ resume: false, retry: true, switchModel: true }); });
+});
+
+describe("model picks", () => {
+  it("lists and parses", () => {
+    const [p] = modelPicks(options);
+    expect(p && parsePick(p.value)).toEqual({ provider: "anthropic", model: "m1" });
+    expect(modelPicks(null)).toEqual([]);
+  });
+});

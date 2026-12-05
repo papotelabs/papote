@@ -1,0 +1,102 @@
+<div class="deck">
+  <header class="deck-top">
+    <span class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></span>
+    <span class="deck-name">How a plugin plugs in</span>
+    <span class="spacer"></span>
+    <nav class="sdots" aria-label="Slides">
+      <button type="button" data-go="title" aria-label="Slide 1: How a plugin plugs in">1</button>
+      <button type="button" data-go="add-plugin" aria-label="Slide 2: Adding it">2</button>
+      <button type="button" data-go="manifest" aria-label="Slide 3: The manifest">3</button>
+      <button type="button" data-go="slots" aria-label="Slide 4: The slots fill">4</button>
+      <button type="button" data-go="cards" aria-label="Slide 5: Cards">5</button>
+      <button type="button" data-go="plugin-to-plugin" aria-label="Slide 6: Plugins extending plugins">6</button>
+      <button type="button" data-go="permissions" aria-current="step" aria-label="Slide 7: Permissions">7</button>
+    </nav>
+    <span class="count">7 / 7</span>
+  </header>
+  <div class="progress"><i style="--from:85.7%;--to:100%"></i></div>
+
+  <main class="slide compact" aria-labelledby="s-title">
+    <div class="slide-head">
+      <span class="kicker">7 · Permissions and isolation</span>
+      <h1 id="s-title">Granted once, when it is added; enforced on every call</h1>
+      <p class="lede">The manifest's <span class="mono">permissions</span> block mirrors the add card. One <b>Add</b> grants it all. Then three walls hold it: the <b class="core">core</b> on every call, the <b class="plug">OS sandbox</b> around the process, and the work box when Papote is hosted.</p>
+    </div>
+
+    <div class="cols w-r">
+      <section class="crop in" style="--d:0" aria-label="The add card for Git">
+        <span class="crop-cap">Add card, as it appears in a conversation · <span class="muted">example: Plugin manifest § 7</span></span>
+        <div class="msgs">
+          <fieldset class="req" aria-label="Add a plugin">
+            <div class="req-title"><span class="plug-ico plug-logo lg-git"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12M18 9a9 9 0 0 1-9 9"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></svg></span>Add the <b>Git</b> plugin to Dev?</div>
+            <span class="xs muted">It may touch:</span>
+            <ul class="plist">
+              <li class="in left" style="--d:1"><b>Reads</b><span class="mono">${workspace}</span></li>
+              <li class="in left" style="--d:1.5"><b>Writes</b><span class="mono">${workspace}/.git</span></li>
+              <li class="in left" style="--d:2"><b>Cache</b><span class="mono">${cache}/git</span></li>
+              <li class="in left" style="--d:2.5"><b>Runs</b><span class="mono">git&gt;=2.40</span></li>
+              <li class="in left" style="--d:3"><b>Network</b><span class="mono">https://github.com</span></li>
+              <li class="in left" style="--d:3.5"><b>Secret</b><span>GitHub token: lets the plugin push and open pull requests.</span></li>
+            </ul>
+            <div class="grant">
+              <button type="button" class="btn sm primary press" style="--d:4.5">Add Git</button>
+              <button type="button" class="btn sm ghost">Not now</button>
+              <span class="spacer"></span>
+              <span class="stamp in pop" style="--d:5">✓ all granted</span>
+            </div>
+          </fieldset>
+          <div class="stack tight xs in fade" style="--d:6">
+            <span>• A plugin whose programs depend on the project (Runner) lists them in <span class="mono">programs.detect</span>: the card grants those this workspace uses; a later one asks with a <b>small grant card</b>.</span>
+            <span>• <b>Large</b> permissions (the Docker socket) are flagged by the core from a known list, not by the plugin.</span>
+            <span>• An update that asks for more shows a new card.</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="walls" aria-label="The walls around a plugin">
+        <section class="wall core in left" style="--d:2" aria-label="The core">
+          <span class="wall-l">🛂 Core backend · every call</span>
+          <ul class="gate">
+            <li>checks declared permissions and dependencies</li>
+            <li>secrets only those declared, at call time</li>
+            <li>network only through its proxy, to the allowlist</li>
+            <li>logs and counts for Activity</li>
+            <li>data stays with its owner; others go through it</li>
+          </ul>
+        </section>
+        <div class="wires in fade" style="--d:3;--w0:3.5s">
+          <div class="wire"><i style="--o:0"></i><i style="--o:1.5"></i></div>
+          <div class="wire back"><i style="--o:0.7"></i><i style="--o:2.2"></i></div>
+        </div>
+        <section class="wall box in right" style="--d:3.5" aria-label="The work box">
+          <span class="wall-l">▣ Work box · when Papote is hosted</span>
+          <div class="wall os in pop" style="--d:4">
+            <span class="wall-l">🔒 OS sandbox · from the manifest's permissions</span>
+            <ul class="gate">
+              <li>files: its data folder and the declared paths; system folders read-only</li>
+              <li>no direct network</li>
+              <li>programs it runs inherit the sandbox</li>
+              <li>CPU, memory, process limits; stop kills the tree</li>
+            </ul>
+            <div class="proc in pop" style="--d:4.5"><b>git</b><span>one process, this workspace only</span></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="row wrap in fade" style="--d:7">
+      <span class="tag decided">✓ all granted at add: 2026-11-09</span>
+      <span class="tag decided">✓ permission names: 2026-11-10</span>
+      <span class="tag open">? how the card renders unknown or large permissions; the known list</span>
+      <span class="tag proposed">◇ <span class="mono">secret:&lt;plugin&gt;/&lt;id&gt;</span> references</span>
+      <span class="tag verify">⚠ Windows sandbox, to prototype</span>
+      <span class="xs muted">No sandbox on the machine: Papote's own and signed plugins run; any other only after you confirm, plugin by plugin.</span>
+    </div>
+  </main>
+
+  <footer class="deck-foot">
+    <button type="button" class="btn" data-go="plugin-to-plugin">← Previous</button>
+    <span class="src">Sources: Plugin system design § Permissions and isolation · Plugin manifest § 7 · Plugin runtime § Sandbox</span>
+    <button type="button" class="btn primary" data-restart>↺ Start again</button>
+  </footer>
+</div>

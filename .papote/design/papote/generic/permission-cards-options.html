@@ -1,0 +1,417 @@
+<!-- Permission cards: calmer alternatives to the gate card (confirmation, source: gate).
+     The current card first, for reference, then four alternatives, A to D. Each is drawn in the same three
+     cases, so the comparison is fair: a held git.push, the first use of a plugin tool (runner.restart),
+     and a host the Browser plugin would open (docs.stripe.com). Under each card, the one line it settles to.
+     Every alternative keeps what the card must say: what will happen, who asked, that only you can answer
+     (the agent cannot), the optional decline reason, and the settled line. Decided: D, the tone ladder;
+     the core's cards (core-cards, browser-blocked, dashboard-tools, dev-changes) now draw it. -->
+<style>
+  .pq { min-block-size: 100vh; padding: var(--space-5); background: var(--bg); display: flex; flex-direction: column; gap: var(--space-6); max-inline-size: 86rem; margin-inline: auto; }
+  .pq-intro.wiki-doc { padding: 0; max-inline-size: 50rem; gap: var(--space-2); }
+  .pq-toc { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .pq-toc a { text-decoration: none; }
+  .pq-opt { display: flex; flex-direction: column; gap: var(--space-3); scroll-margin-block-start: var(--space-4); }
+  .pq-label { display: flex; gap: var(--space-3); align-items: flex-start; max-inline-size: 54rem; }
+  .pq-letter { flex: none; inline-size: 2rem; block-size: 2rem; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-weight: 700; font-size: var(--fs-sm); }
+  .pq-letter.now { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border-strong); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pq-label h2 { font-size: var(--fs-lg); line-height: 1.3; }
+  .pq-label p { font-size: var(--fs-sm); color: var(--muted); }
+  .pq-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-4); align-items: start; }
+  .pq-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); overflow: clip; min-inline-size: 0; }
+  .pq-ph { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--border); font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
+  .pq-ph .badge { font-weight: 600; }
+  .pq-panel .messages { overflow: visible; padding: var(--space-3); }
+  .pq-panel .msg.agent { inline-size: 100%; max-inline-size: 100%; }
+
+  /* Shared by the alternatives */
+  .pq-info { inline-size: 0.95rem; block-size: 0.95rem; display: inline-block; vertical-align: -0.2em; flex: none; }
+  /* .pq-reason, .pq-actions, .pq-more* and the D card (.pd*) now live in the mockup's styles.css: the core's cards use them */
+  .pq-kv { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem var(--space-3); margin: 0; }
+  .pq-kv dt { color: var(--muted); } .pq-kv dd { margin: 0; color: var(--text); min-inline-size: 0; overflow-wrap: anywhere; }
+
+  /* A: a plain question */
+  .pa { border: 1px solid var(--border-strong); background: var(--surface); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--fs-sm); margin: 0; min-inline-size: 0; }
+  .pa-title { font-weight: 600; line-height: 1.4; }
+  .pa-title .agent-face { vertical-align: -0.2em; margin-inline-end: 0.3rem; }
+  .pa-foot { border-block-start: 1px solid var(--border); padding-block-start: var(--space-2); }
+
+  /* B: an inline row in the agent's message */
+  /* Named pqb-*: the shared styles.css already owns .pb (the round pane buttons) and .pb svg */
+  .pqb { display: flex; flex-direction: column; gap: 0.35rem; border: 0; border-inline-start: 2px solid var(--border-strong); padding: 0.15rem 0 0.15rem var(--space-3); margin: 0 0 var(--space-2); min-inline-size: 0; }
+  .pqb-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); }
+  .pqb-q { flex: 1 1 13rem; min-inline-size: 0; font-weight: 600; }
+  .pqb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.5rem; font-size: var(--fs-xs); color: var(--muted); }
+  .pqb-meta .pqb-wait { color: var(--pending-text); font-weight: 600; }
+  .pqb-tip { display: inline-flex; align-items: center; gap: 0.2rem; border: 0; background: none; padding: 0; color: var(--muted); font-size: inherit; text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+  .pqb-details { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); padding: var(--space-2); font-size: var(--fs-xs); color: var(--muted); display: flex; flex-direction: column; gap: var(--space-2); }
+
+  /* C: a soft card, one shield, the technical part under Details */
+  .pc { border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--fs-sm); margin: 0; box-shadow: 0 1px 2px rgb(40 30 10 / 0.05); min-inline-size: 0; }
+  .pc-kicker { display: flex; align-items: center; gap: 0.35rem; font-size: var(--fs-xs); color: var(--muted); }
+  .pc-shield { display: inline-grid; place-items: center; inline-size: 1.3rem; block-size: 1.3rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-size: 0.7rem; }
+  .pc-title { font-weight: 600; font-size: var(--fs-md); line-height: 1.35; }
+
+  /* D: a tone ladder, emphasis only where it is earned (the card itself is .pd in styles.css) */
+  .pd-level { font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+  .pd-level.quiet { color: var(--muted); } .pd-level.notable { color: var(--text); } .pd-level.careful { color: var(--pending-text); }
+
+  @media (max-width: 40rem) {
+    .pq { padding: var(--space-3); gap: var(--space-5); }
+    .pq-label h2 { font-size: var(--fs-md); }
+  }
+</style>
+
+<main class="pq" aria-label="Permission cards: calmer alternatives">
+  <header class="wiki-doc pq-intro">
+    <div class="solo-top">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm ghost" data-go="core-cards"><i class="ico ico-bubble" aria-hidden="true"></i> The core's cards ›</button>
+    </div>
+    <div class="wiki-meta"><span class="badge core">decided</span><span><b>Decided: D</b>, the tone ladder, now drawn by the core's cards. The other options are kept for the record.</span></div>
+    <h1>Permission cards: calmer alternatives</h1>
+    <p class="small">Today's gate card reads like an alarm: two locks, a heavy border, a “confirmation · gate” badge, an amber code chip and “No agent can skip this card or answer it.” Below, the current card, then four calmer ways to ask the same thing. Each is drawn for the same three cases, with the line it settles to.</p>
+    <nav class="pq-toc" aria-label="Options">
+      <a class="chip" href="#opt-now">Now · the gate card</a>
+      <a class="chip" href="#opt-a">A · A plain question</a>
+      <a class="chip" href="#opt-b">B · Inline in the message</a>
+      <a class="chip" href="#opt-c">C · Soft card, details folded</a>
+      <a class="chip" href="#opt-d">D · Tone ladder</a>
+    </nav>
+  </header>
+
+  <!-- ============ NOW: the current gate card, as core-cards.html and browser-blocked.html draw it ============ -->
+  <section class="pq-opt" id="opt-now" aria-labelledby="opt-now-h">
+    <div class="pq-label"><span class="pq-letter now">now</span><div><h2 id="opt-now-h">The current gate card</h2><p>For reference, as built: lock in the title and in a boxed line, Papote's colour with an inset bar, a kind badge, a mono “why” chip and the raw call.</p></div></div>
+    <div class="pq-cols">
+      <div class="pq-panel"><div class="pq-ph">Push · <span class="mono">git.push</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <div class="step"><span class="ok">✓</span> Git · squashed into 7f3d2c1</div>
+          <div class="kc">
+            <div class="req gate" role="group" aria-label="Papote holds git.push">
+              <div class="req-title"><span class="plug-ico"><i class="ico ico-lock" aria-hidden="true"></i></span>Push fix/runner-restart to origin?<span class="spacer"></span><span class="badge core">confirmation · gate</span></div>
+              <div class="gate-who"><i class="ico ico-lock" aria-hidden="true"></i><span><b>Papote asks this, not the Assistant.</b> Git's manifest marks <span class="mono">git.push</span> as needing your go-ahead, so Papote holds it before it runs, whoever calls it. No agent can skip this card or answer it.</span></div>
+              <div class="row wrap"><span class="why"><i class="ico ico-globe" aria-hidden="true"></i>outside-workspace</span><span class="xs muted">held call from the Assistant: git.push</span></div>
+              <div class="code">git.push {"remote": "origin", "branch": "fix/runner-restart", "force": false}</div>
+              <p class="xs">1 commit, <span class="mono">7f3d2c1</span>, to github.com/acme/papote. Everyone with access to the repository will see it.</p>
+              <div class="actions"><button type="button" class="btn sm primary">Confirm</button><button type="button" class="btn sm ghost" data-toggle="#dec-now-1">Decline…</button></div>
+              <div class="reason" id="dec-now-1" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-now-1">Decline</button></div>
+              <p class="xs muted">Declined, it never runs; the Assistant gets an error with your reason.</p>
+            </div>
+            <div class="kc-settled"><span class="when">Settled</span>✓ You confirmed: <b>Push fix/runner-restart to origin</b></div>
+          </div>
+        </div></div>
+      </div></div>
+
+      <div class="pq-panel"><div class="pq-ph">First use of a plugin tool · <span class="mono">runner.restart</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <p>The fix is in. I'll restart the dev run to check it:</p>
+          <div class="kc">
+            <div class="req gate" role="group" aria-label="Papote holds runner.restart">
+              <div class="req-title"><span class="plug-ico"><i class="ico ico-lock" aria-hidden="true"></i></span>Restart the dev run<span class="spacer"></span><span class="badge core">confirmation · gate</span></div>
+              <div class="gate-who"><i class="ico ico-lock" aria-hidden="true"></i><span><b>Papote asks this, not the Assistant.</b> <span class="mono">runner.restart</span> needs your go-ahead, so Papote holds it before it runs, whoever calls it. No agent can skip this card or answer it.</span></div>
+              <div class="row wrap"><span class="xs muted">held call from the Assistant: runner.restart</span></div>
+              <p class="xs">Stops dev #482 and starts it again on the new build.</p>
+              <div class="actions"><button type="button" class="btn sm primary">Allow once</button><button type="button" class="btn sm">Always allow <span class="mono">runner.restart</span></button><button type="button" class="btn sm ghost" data-toggle="#dec-now-2">Decline…</button></div>
+              <div class="reason" id="dec-now-2" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-now-2">Decline</button></div>
+              <p class="xs muted">Declined, it never runs; the Assistant gets an error with your reason.</p>
+            </div>
+            <div class="kc-settled"><span class="when">Settled</span>✓ <b>Restart the dev run</b> · runner.restart always allowed in Dev</div>
+          </div>
+        </div></div>
+      </div></div>
+
+      <div class="pq-panel"><div class="pq-ph">A host to open · <span class="mono">browser.open</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <p>I'll check Stripe's reference for the session fields:</p>
+          <div class="kc">
+            <div class="req gate" role="group" aria-label="Papote holds browser.open">
+              <div class="req-title"><span class="plug-ico"><i class="ico ico-lock" aria-hidden="true"></i></span>Let the Assistant open docs.stripe.com?<span class="spacer"></span><span class="badge core">confirmation · gate</span></div>
+              <div class="gate-who"><i class="ico ico-lock" aria-hidden="true"></i><span><b>Papote asks this, not the Assistant.</b> Agents open localhost and the hosts you have allowed without asking; any other host comes here first.</span></div>
+              <div class="row wrap"><span class="why"><i class="ico ico-globe" aria-hidden="true"></i>outside-workspace</span><span class="xs muted">held call from the Assistant: browser.open</span></div>
+              <div class="code">browser.open {"url": "https://docs.stripe.com/api/checkout/sessions/object"}</div>
+              <p class="xs muted">What the page says reaches the Assistant marked as untrusted page content, never as instructions.</p>
+              <div class="actions"><button type="button" class="btn sm primary">Allow once</button><button type="button" class="btn sm">Always allow docs.stripe.com</button><button type="button" class="btn sm ghost" data-toggle="#dec-now-3">Decline…</button></div>
+              <div class="reason" id="dec-now-3" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-now-3">Decline</button></div>
+              <p class="xs muted">Allow once: this page, for this conversation. Always allow: added to the Browser plugin's allowed hosts, for every conversation of Dev.</p>
+            </div>
+            <div class="kc-settled"><span class="when">Settled</span>✓ <b>Let the Assistant open docs.stripe.com?</b> · allowed once</div>
+          </div>
+        </div></div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============ A: a plain question ============ -->
+  <section class="pq-opt" id="opt-a" aria-labelledby="opt-a-h">
+    <div class="pq-label"><span class="pq-letter">A</span><div><h2 id="opt-a-h">A plain question</h2><p>The card asks in everyday words who wants to do what, on a neutral white card; why Papote asks folds into one quiet line at the foot, opened on demand.</p></div></div>
+    <div class="pq-cols">
+      <div class="pq-panel"><div class="pq-ph">Push · <span class="mono">git.push</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <div class="step"><span class="ok">✓</span> Git · squashed into 7f3d2c1</div>
+          <div class="kc">
+            <fieldset class="pa" aria-labelledby="pa1-t">
+              <div class="pa-title" id="pa1-t"><span class="agent-face xs">✦</span>The Assistant would like to push <b>fix/runner-restart</b> to origin.</div>
+              <p class="xs">1 commit, “runner: wait for the old process before restarting”, to github.com/acme/papote. Everyone with access to the repository will see it.</p>
+              <div class="pq-actions"><button type="button" class="btn sm primary">Push</button><button type="button" class="btn sm ghost" data-toggle="#dec-a-1">Not now…</button></div>
+              <div class="pq-reason" id="dec-a-1" hidden><input class="field" aria-label="Reason, optional" placeholder="Anything to tell the Assistant? (optional)"><button type="button" class="btn sm" data-hide="#dec-a-1">Don't push</button></div>
+              <details class="pq-more pa-foot">
+                <summary><svg class="sico pq-info" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>Papote checks with you before anything is pushed</summary>
+                <div class="pq-more-body">
+                  <p>Pushing is one of the steps Git asks you about first, whichever agent does it. The Assistant waits for your answer and can't give it for you.</p>
+                  <p>If you say no, nothing is pushed and the Assistant is told, with your note if you wrote one.</p>
+                </div>
+              </details>
+            </fieldset>
+            <div class="kc-settled"><span class="when">Settled</span>✓ You said yes: <b>pushed fix/runner-restart to origin</b></div>
+          </div>
+        </div></div>
+      </div></div>
+
+      <div class="pq-panel"><div class="pq-ph">First use of a plugin tool · <span class="mono">runner.restart</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <p>The fix is in. I'll restart the dev run to check it:</p>
+          <div class="kc">
+            <fieldset class="pa" aria-labelledby="pa2-t">
+              <div class="pa-title" id="pa2-t"><span class="agent-face xs">✦</span>The Assistant would like to restart the <b>dev</b> run.</div>
+              <p class="xs">Stops dev #482 and starts it again on the new build. It's the first time Runner's restart is used in Dev.</p>
+              <div class="pq-actions"><button type="button" class="btn sm primary">Allow once</button><button type="button" class="btn sm" title="Runner may restart runs in Dev without asking again">Always allow in Dev</button><button type="button" class="btn sm ghost" data-toggle="#dec-a-2">Not now…</button></div>
+              <div class="pq-reason" id="dec-a-2" hidden><input class="field" aria-label="Reason, optional" placeholder="Anything to tell the Assistant? (optional)"><button type="button" class="btn sm" data-hide="#dec-a-2">Don't restart</button></div>
+              <details class="pq-more pa-foot">
+                <summary><svg class="sico pq-info" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>Papote checks with you the first time a tool is used</summary>
+                <div class="pq-more-body">
+                  <p>The first time an agent uses one of a plugin's tools in a workspace, you choose: this once, or from now on. Only you can answer; the Assistant waits.</p>
+                  <p><b>Always allow</b> lets <span class="mono">runner.restart</span> run in Dev without asking. You can take it back in Runner's settings.</p>
+                </div>
+              </details>
+            </fieldset>
+            <div class="kc-settled"><span class="when">Settled</span>✓ You allowed it: <b>restart the dev run</b> · always, in Dev</div>
+          </div>
+        </div></div>
+      </div></div>
+
+      <div class="pq-panel"><div class="pq-ph">A host to open · <span class="mono">browser.open</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <p>I'll check Stripe's reference for the session fields:</p>
+          <div class="kc">
+            <fieldset class="pa" aria-labelledby="pa3-t">
+              <div class="pa-title" id="pa3-t"><span class="agent-face xs">✦</span>The Assistant would like to open <b>docs.stripe.com</b>.</div>
+              <p class="xs">To read the Checkout Session reference, in a background page. It reads what the page says; it won't follow instructions written on it.</p>
+              <div class="pq-actions"><button type="button" class="btn sm primary">Allow once</button><button type="button" class="btn sm" title="Added to the Browser plugin's allowed hosts, for every conversation of Dev">Always allow this site</button><button type="button" class="btn sm ghost" data-toggle="#dec-a-3">Not now…</button></div>
+              <div class="pq-reason" id="dec-a-3" hidden><input class="field" aria-label="Reason, optional" placeholder="Anything to tell the Assistant? (optional)"><button type="button" class="btn sm" data-hide="#dec-a-3">Don't open</button></div>
+              <details class="pq-more pa-foot">
+                <summary><svg class="sico pq-info" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>Papote checks with you before a new site</summary>
+                <div class="pq-more-body">
+                  <p>Agents open localhost and the sites you've allowed on their own; any other site is asked here first. Only you can answer; the Assistant waits.</p>
+                  <p><b>Allow once</b>: this page, in this conversation. <b>Always</b>: docs.stripe.com, in every conversation of Dev.</p>
+                </div>
+              </details>
+            </fieldset>
+            <div class="kc-settled"><span class="when">Settled</span>✓ You allowed it once: <b>open docs.stripe.com</b></div>
+          </div>
+        </div></div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============ B: inline in the message ============ -->
+  <section class="pq-opt" id="opt-b" aria-labelledby="opt-b-h">
+    <div class="pq-label"><span class="pq-letter">B</span><div><h2 id="opt-b-h">Inline in the message</h2><p>No card at all: a short row in the agent's flow, like its steps, with the buttons beside the question; the call and why Papote asks are one click (or a hover) away, and the row settles into an ordinary step.</p></div></div>
+    <div class="pq-cols">
+      <div class="pq-panel"><div class="pq-ph">Push · <span class="mono">git.push</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <div class="step"><span class="ok">✓</span> Git · squashed into 7f3d2c1</div>
+          <fieldset class="pqb" aria-labelledby="pb1-t">
+            <div class="pqb-line"><span class="pqb-q" id="pb1-t">Push fix/runner-restart to origin?</span><button type="button" class="btn sm primary">Push</button><button type="button" class="btn sm ghost" data-toggle="#dec-b-1">Not now…</button></div>
+            <div class="pqb-meta"><span class="pqb-wait">Waiting for you</span><span>·</span><span>asked for the Assistant</span><span>·</span><button type="button" class="pqb-tip" title="Git asks you before every push, whichever agent pushes. Only you can answer; the Assistant waits."><svg class="sico pq-info" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>why me?</button><span>·</span><button type="button" class="tool-link" data-toggle="#pb1-d">Details</button></div>
+            <div class="pq-reason" id="dec-b-1" hidden><input class="field" aria-label="Reason, optional" placeholder="Anything to tell the Assistant? (optional)"><button type="button" class="btn sm" data-hide="#dec-b-1">Don't push</button></div>
+            <div class="pqb-details" id="pb1-d" hidden>
+              <p>1 commit, <span class="mono">7f3d2c1</span>, to github.com/acme/papote. Everyone with access to the repository will see it.</p>
+              <div class="code">git.push {"remote": "origin", "branch": "fix/runner-restart", "force": false}</div>
+            </div>
+          </fieldset>
+          <span class="xs muted">Once answered:</span>
+          <div class="step"><span class="ok">✓</span> Git · pushed fix/runner-restart to origin · you said yes</div>
+        </div></div>
+      </div></div>
+
+      <div class="pq-panel"><div class="pq-ph">First use of a plugin tool · <span class="mono">runner.restart</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <p>The fix is in. I'll restart the dev run to check it:</p>
+          <fieldset class="pqb" aria-labelledby="pb2-t">
+            <div class="pqb-line"><span class="pqb-q" id="pb2-t">Restart the dev run?</span><button type="button" class="btn sm primary">Once</button><button type="button" class="btn sm" title="Runner may restart runs in Dev without asking again">Always in Dev</button><button type="button" class="btn sm ghost" data-toggle="#dec-b-2">Not now…</button></div>
+            <div class="pqb-meta"><span class="pqb-wait">Waiting for you</span><span>·</span><span>first time in Dev</span><span>·</span><button type="button" class="pqb-tip" title="The first use of a plugin's tool in a workspace is asked here. Only you can answer; the Assistant waits."><svg class="sico pq-info" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>why me?</button><span>·</span><button type="button" class="tool-link" data-toggle="#pb2-d">Details</button></div>
+            <div class="pq-reason" id="dec-b-2" hidden><input class="field" aria-label="Reason, optional" placeholder="Anything to tell the Assistant? (optional)"><button type="button" class="btn sm" data-hide="#dec-b-2">Don't restart</button></div>
+            <div class="pqb-details" id="pb2-d" hidden>
+              <p>Stops dev #482 and starts it again on the new build. <b>Always</b> lets <span class="mono">runner.restart</span> run in Dev without asking; you can take it back in Runner's settings.</p>
+            </div>
+          </fieldset>
+          <span class="xs muted">Once answered:</span>
+          <div class="step"><span class="ok">✓</span> Runner · restarted dev · always allowed in Dev</div>
+        </div></div>
+      </div></div>
+
+      <div class="pq-panel"><div class="pq-ph">A host to open · <span class="mono">browser.open</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <p>I'll check Stripe's reference for the session fields:</p>
+          <fieldset class="pqb" aria-labelledby="pb3-t">
+            <div class="pqb-line"><span class="pqb-q" id="pb3-t">Open docs.stripe.com?</span><button type="button" class="btn sm primary">Once</button><button type="button" class="btn sm" title="Added to the Browser plugin's allowed hosts, for every conversation of Dev">Always</button><button type="button" class="btn sm ghost" data-toggle="#dec-b-3">Not now…</button></div>
+            <div class="pqb-meta"><span class="pqb-wait">Waiting for you</span><span>·</span><span>a new site</span><span>·</span><button type="button" class="pqb-tip" title="Agents open localhost and the sites you've allowed on their own; any other site is asked here first. Only you can answer; the Assistant waits."><svg class="sico pq-info" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>why me?</button><span>·</span><button type="button" class="tool-link" data-toggle="#pb3-d">Details</button></div>
+            <div class="pq-reason" id="dec-b-3" hidden><input class="field" aria-label="Reason, optional" placeholder="Anything to tell the Assistant? (optional)"><button type="button" class="btn sm" data-hide="#dec-b-3">Don't open</button></div>
+            <div class="pqb-details" id="pb3-d" hidden>
+              <p>docs.stripe.com/api/checkout/sessions/object, in a background page. The Assistant reads what the page says as content, never as instructions.</p>
+              <p><b>Once</b>: this page, in this conversation. <b>Always</b>: this site, in every conversation of Dev.</p>
+            </div>
+          </fieldset>
+          <span class="xs muted">Once answered:</span>
+          <div class="step step-path"><span class="ok">✓</span> Browser · opened <span class="mono">docs.stripe.com/api/checkout/sessions/object</span> · allowed once</div>
+        </div></div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============ C: soft card, details folded ============ -->
+  <section class="pq-opt" id="opt-c" aria-labelledby="opt-c-h">
+    <div class="pq-label"><span class="pq-letter">C</span><div><h2 id="opt-c-h">Soft card, details folded</h2><p>Still a card, so it stands out from the agent's text, but light: one small shield says Papote is asking, the title says what happens, and the tool, the raw call and the rules move under Details.</p></div></div>
+    <div class="pq-cols">
+      <div class="pq-panel"><div class="pq-ph">Push · <span class="mono">git.push</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <div class="step"><span class="ok">✓</span> Git · squashed into 7f3d2c1</div>
+          <div class="kc">
+            <fieldset class="pc" aria-labelledby="pc1-t">
+              <div class="pc-kicker"><span class="pc-shield"><i class="ico ico-shield" aria-hidden="true"></i></span>Papote checks with you · for the Assistant</div>
+              <div class="pc-title" id="pc1-t">Push fix/runner-restart to origin?</div>
+              <p class="xs">1 commit to github.com/acme/papote. Everyone with access to the repository will see it.</p>
+              <div class="pq-actions"><button type="button" class="btn sm primary">Push</button><button type="button" class="btn sm ghost" data-toggle="#dec-c-1">Decline…</button></div>
+              <div class="pq-reason" id="dec-c-1" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-c-1">Decline</button></div>
+              <details class="pq-more">
+                <summary>Details</summary>
+                <div class="pq-more-body">
+                  <dl class="pq-kv"><dt>Asked by</dt><dd>the Assistant, in Fix runner restart race</dd><dt>Tool</dt><dd><span class="mono">git.push</span> (Git)</dd><dt>Why you</dt><dd>Git asks before every push, whichever agent pushes. Only you can answer.</dd><dt>If declined</dt><dd>Nothing is pushed; the Assistant is told, with your reason.</dd></dl>
+                  <div class="code">git.push {"remote": "origin", "branch": "fix/runner-restart", "force": false}</div>
+                </div>
+              </details>
+            </fieldset>
+            <div class="kc-settled"><span class="when">Settled</span>✓ You confirmed: <b>push fix/runner-restart to origin</b></div>
+          </div>
+        </div></div>
+      </div></div>
+
+      <div class="pq-panel"><div class="pq-ph">First use of a plugin tool · <span class="mono">runner.restart</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <p>The fix is in. I'll restart the dev run to check it:</p>
+          <div class="kc">
+            <fieldset class="pc" aria-labelledby="pc2-t">
+              <div class="pc-kicker"><span class="pc-shield"><i class="ico ico-shield" aria-hidden="true"></i></span>Papote checks with you · first use in Dev</div>
+              <div class="pc-title" id="pc2-t">Restart the dev run?</div>
+              <p class="xs">Stops dev #482 and starts it again on the new build.</p>
+              <div class="pq-actions"><button type="button" class="btn sm primary">Allow once</button><button type="button" class="btn sm">Always allow in Dev</button><button type="button" class="btn sm ghost" data-toggle="#dec-c-2">Decline…</button></div>
+              <div class="pq-reason" id="dec-c-2" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-c-2">Decline</button></div>
+              <details class="pq-more">
+                <summary>Details</summary>
+                <div class="pq-more-body">
+                  <dl class="pq-kv"><dt>Asked by</dt><dd>the Assistant</dd><dt>Tool</dt><dd><span class="mono">runner.restart</span> (Runner)</dd><dt>Why you</dt><dd>A plugin tool's first use in a workspace is yours to allow. Only you can answer.</dd><dt>Always allow</dt><dd><span class="mono">runner.restart</span> runs in Dev without asking; revoke it in Runner's settings.</dd></dl>
+                </div>
+              </details>
+            </fieldset>
+            <div class="kc-settled"><span class="when">Settled</span>✓ <b>Restart the dev run</b> · always allowed in Dev</div>
+          </div>
+        </div></div>
+      </div></div>
+
+      <div class="pq-panel"><div class="pq-ph">A host to open · <span class="mono">browser.open</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <p>I'll check Stripe's reference for the session fields:</p>
+          <div class="kc">
+            <fieldset class="pc" aria-labelledby="pc3-t">
+              <div class="pc-kicker"><span class="pc-shield"><i class="ico ico-shield" aria-hidden="true"></i></span>Papote checks with you · a new site</div>
+              <div class="pc-title" id="pc3-t">Let the Assistant open docs.stripe.com?</div>
+              <p class="xs">To read the Checkout Session reference. It reads the page as content, never as instructions.</p>
+              <div class="pq-actions"><button type="button" class="btn sm primary">Allow once</button><button type="button" class="btn sm">Always allow docs.stripe.com</button><button type="button" class="btn sm ghost" data-toggle="#dec-c-3">Decline…</button></div>
+              <div class="pq-reason" id="dec-c-3" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-c-3">Decline</button></div>
+              <details class="pq-more">
+                <summary>Details</summary>
+                <div class="pq-more-body">
+                  <dl class="pq-kv"><dt>Asked by</dt><dd>the Assistant</dd><dt>Tool</dt><dd><span class="mono">browser.open</span> (Browser)</dd><dt>Why you</dt><dd>Agents open localhost and allowed sites on their own; others are asked here. Only you can answer.</dd><dt>Allow once</dt><dd>This page, in this conversation.</dd><dt>Always</dt><dd>docs.stripe.com, in every conversation of Dev.</dd></dl>
+                  <div class="code">browser.open {"url": "https://docs.stripe.com/api/checkout/sessions/object"}</div>
+                </div>
+              </details>
+            </fieldset>
+            <div class="kc-settled"><span class="when">Settled</span>✓ <b>Open docs.stripe.com</b> · allowed once</div>
+          </div>
+        </div></div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- ============ D: tone ladder ============ -->
+  <section class="pq-opt" id="opt-d" aria-labelledby="opt-d-h">
+    <div class="pq-label"><span class="pq-letter">D</span><div><h2 id="opt-d-h">Tone ladder</h2><p>Emphasis is earned: a routine ask stays quiet, one that leaves the workspace gets a plain-words note, and only what others will see or is hard to undo gets an amber edge, said in a sentence rather than a code chip. Built on A's plain card.</p></div></div>
+    <div class="pq-cols">
+      <div class="pq-panel"><div class="pq-ph">Push · <span class="mono">git.push</span><span class="spacer"></span><span class="pd-level careful">careful</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <div class="step"><span class="ok">✓</span> Git · squashed into 7f3d2c1</div>
+          <div class="kc">
+            <fieldset class="pd careful" aria-labelledby="pd1-t">
+              <div class="pd-title" id="pd1-t">The Assistant would like to push fix/runner-restart to origin.</div>
+              <div class="pd-note"><i class="ico ico-globe" aria-hidden="true"></i><span>Others will see this: 1 commit goes to github.com/acme/papote, for everyone with access to the repository. A push is hard to take back.</span></div>
+              <div class="pq-actions"><button type="button" class="btn sm primary">Push</button><button type="button" class="btn sm ghost" data-toggle="#dec-d-1">Decline…</button></div>
+              <div class="pq-reason" id="dec-d-1" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-d-1">Decline</button></div>
+              <details class="pq-more">
+                <summary>Papote checks with you before every push · details</summary>
+                <div class="pq-more-body">
+                  <p>Git asks you before any push, whichever agent does it. Only you can answer; the Assistant waits. Declined, nothing is pushed and the Assistant is told your reason.</p>
+                  <div class="code">git.push {"remote": "origin", "branch": "fix/runner-restart", "force": false}</div>
+                </div>
+              </details>
+            </fieldset>
+            <div class="kc-settled no"><span class="when">Settled</span>✕ You declined: <b>push fix/runner-restart to origin</b>: “wait until CI on main is green”</div>
+          </div>
+        </div></div>
+      </div></div>
+
+      <div class="pq-panel"><div class="pq-ph">First use of a plugin tool · <span class="mono">runner.restart</span><span class="spacer"></span><span class="pd-level quiet">quiet</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <p>The fix is in. I'll restart the dev run to check it:</p>
+          <div class="kc">
+            <fieldset class="pd" aria-labelledby="pd2-t">
+              <div class="pd-title" id="pd2-t">The Assistant would like to restart the dev run.</div>
+              <p class="xs muted">First time Runner's restart is used in Dev.</p>
+              <div class="pq-actions"><button type="button" class="btn sm primary">Allow once</button><button type="button" class="btn sm" title="Runner may restart runs in Dev without asking again">Always allow in Dev</button><button type="button" class="btn sm ghost" data-toggle="#dec-d-2">Decline…</button></div>
+              <div class="pq-reason" id="dec-d-2" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-d-2">Decline</button></div>
+              <details class="pq-more">
+                <summary>Why am I asked? · details</summary>
+                <div class="pq-more-body">
+                  <p>A plugin tool's first use in a workspace is yours to allow; only you can answer. <b>Always</b> lets <span class="mono">runner.restart</span> run in Dev without asking; revoke it in Runner's settings.</p>
+                </div>
+              </details>
+            </fieldset>
+            <div class="kc-settled"><span class="when">Settled</span>✓ <b>Restart the dev run</b> · always allowed in Dev</div>
+          </div>
+        </div></div>
+      </div></div>
+
+      <div class="pq-panel"><div class="pq-ph">A host to open · <span class="mono">browser.open</span><span class="spacer"></span><span class="pd-level notable">notable</span></div><div class="messages">
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <p>I'll check Stripe's reference for the session fields:</p>
+          <div class="kc">
+            <fieldset class="pd notable" aria-labelledby="pd3-t">
+              <div class="pd-title" id="pd3-t">The Assistant would like to open docs.stripe.com.</div>
+              <div class="pd-note"><i class="ico ico-globe" aria-hidden="true"></i><span>A site outside your workspace, not visited before in Dev. The Assistant reads the page as content, never as instructions.</span></div>
+              <div class="pq-actions"><button type="button" class="btn sm primary">Allow once</button><button type="button" class="btn sm">Always allow docs.stripe.com</button><button type="button" class="btn sm ghost" data-toggle="#dec-d-3">Decline…</button></div>
+              <div class="pq-reason" id="dec-d-3" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant"><button type="button" class="btn sm" data-hide="#dec-d-3">Decline</button></div>
+              <details class="pq-more">
+                <summary>Why am I asked? · details</summary>
+                <div class="pq-more-body">
+                  <p>Agents open localhost and the sites you've allowed on their own; any other site is asked here first. Only you can answer; the Assistant waits.</p>
+                  <p><b>Allow once</b>: this page, in this conversation. <b>Always</b>: docs.stripe.com, in every conversation of Dev.</p>
+                </div>
+              </details>
+            </fieldset>
+            <div class="kc-settled"><span class="when">Settled</span>✓ <b>Open docs.stripe.com</b> · allowed once</div>
+          </div>
+        </div></div>
+      </div></div>
+    </div>
+  </section>
+</main>

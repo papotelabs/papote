@@ -1,0 +1,121 @@
+<div class="tb-stage">
+  <p class="cap"><b>The workspace menu</b>: a right-click (or the Menu key, Shift+F10) on a workspace's card on Home, on the header's switcher button or on a row of its list. Open, Settings, Copy link, then <b>Rename…</b> and <b>Delete…</b>, each opening a dialog. Right-click the card below.</p>
+  <div class="row wrap">
+    <button type="button" class="btn" data-back>← Back</button>
+    <button type="button" class="btn" data-go="home">Home, where the cards are ›</button>
+  </div>
+
+  <div class="xd-row">
+    <div class="xd-fig">
+      <span class="xd-cap">Right-click the card</span>
+      <button type="button" class="tool-card" data-context="#wm-menu" aria-label="Workspace Dev">
+        <div class="row"><span class="tool-ico" style="background:#e8ecfb"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="spacer"></span><span class="st st-review">✎ 1 to review</span></div>
+        <div><h3>Dev</h3><p class="small muted">An AI IDE on my repositories: files, diffs, runs, docs.</p></div>
+        <div class="row xs muted"><span class="prov-dot p-openai"></span>GPT-5 · <i class="ico ico-bubble" aria-hidden="true"></i> 1 · $3.56 this month</div>
+      </button>
+    </div>
+    <div class="xd-fig">
+      <span class="xd-cap">The menu, drawn open</span>
+      <div class="ctx-menu" role="menu" aria-label="Workspace Dev" style="position:static">
+        <button type="button" class="pop-item" role="menuitem" data-go="app-shell-panes"><span class="t">Open</span></button>
+        <button type="button" class="pop-item" role="menuitem" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i><span class="t">Settings</span></button>
+        <button type="button" class="pop-item" role="menuitem" data-show="#wm-copied"><span class="t">Copy link</span></button>
+        <span class="pop-sep"></span>
+        <button type="button" class="pop-item" role="menuitem" aria-haspopup="dialog" data-show="#wm-rename"><i class="ico ico-pencil" aria-hidden="true"></i><span class="t">Rename…</span></button>
+        <button type="button" class="pop-item danger" role="menuitem" aria-haspopup="dialog" data-show="#wm-delete"><i class="ico ico-trash" aria-hidden="true"></i><span class="t">Delete…</span></button>
+      </div>
+      <p class="xd-note" id="wm-copied" hidden role="status">Link to Dev copied</p>
+    </div>
+  </div>
+
+  <div class="ctx-menu" id="wm-menu" role="menu" aria-label="Workspace Dev" hidden>
+    <button type="button" class="pop-item" role="menuitem" data-go="app-shell-panes"><span class="t">Open</span></button>
+    <button type="button" class="pop-item" role="menuitem" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i><span class="t">Settings</span></button>
+    <button type="button" class="pop-item" role="menuitem" data-show="#wm-copied"><span class="t">Copy link</span></button>
+    <span class="pop-sep"></span>
+    <button type="button" class="pop-item" role="menuitem" aria-haspopup="dialog" data-show="#wm-rename"><i class="ico ico-pencil" aria-hidden="true"></i><span class="t">Rename…</span></button>
+    <button type="button" class="pop-item danger" role="menuitem" aria-haspopup="dialog" data-show="#wm-delete"><i class="ico ico-trash" aria-hidden="true"></i><span class="t">Delete…</span></button>
+  </div>
+
+  <div class="xd-row">
+    <div class="xd-fig" id="wm-rename" hidden>
+      <span class="xd-cap">Rename…</span>
+      <div class="dialog xd small" role="dialog" aria-label="Rename workspace">
+        <div class="row"><h2>Rename workspace</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#wm-rename">✕</button></div>
+        <form class="xd-form" novalidate>
+          <label class="lbl">Name<input class="field" type="text" name="name" autocomplete="off" required aria-label="Name" value="Dev"></label>
+          <p class="xd-note">Its address stays /w/dev.</p>
+          <div class="xd-actions"><button type="button" class="btn" data-hide="#wm-rename">Cancel</button><button type="submit" class="btn primary">Rename</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="xd-fig" id="wm-delete" hidden>
+      <span class="xd-cap">Delete…, tick the box to see the sentence change</span>
+      <div class="dialog xd small wd-live" role="dialog" aria-label="Delete Dev?">
+        <div class="row"><h2>Delete Dev?</h2></div>
+        <p class="small">Its conversations move to “No workspace”, with their messages. <span class="wd-off">Its folder on this computer is not touched.</span><span class="wd-on">Its folder, with any working folders inside it, goes to the Recycle Bin.</span></p>
+        <label class="wd-trash"><input type="checkbox" name="trash-folder"><span>Also move its folder to the Recycle Bin<span class="wd-path mono">C:\projects\papote</span></span></label>
+        <div class="xd-actions"><button type="button" class="btn" data-hide="#wm-delete">Cancel</button><button type="button" class="btn danger">Delete</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="xd-row">
+    <div class="xd-fig">
+      <span class="xd-cap">Delete…, always shown: the box ticked</span>
+      <div class="dialog xd small" role="dialog" aria-label="Delete Dev?, folder to the Recycle Bin">
+        <div class="row"><h2>Delete Dev?</h2></div>
+        <p class="small">Its conversations move to “No workspace”, with their messages. Its folder, with any working folders inside it, goes to the Recycle Bin.</p>
+        <label class="wd-trash"><input type="checkbox" name="trash-folder" checked><span>Also move its folder to the Recycle Bin<span class="wd-path mono">C:\projects\papote</span></span></label>
+        <div class="xd-actions"><button type="button" class="btn">Cancel</button><button type="button" class="btn danger">Delete</button></div>
+      </div>
+    </div>
+    <div class="xd-fig">
+      <span class="xd-cap">Delete…, always shown: the folder could not be moved</span>
+      <div class="dialog xd small" role="dialog" aria-label="Delete Dev?, refused">
+        <div class="row"><h2>Delete Dev?</h2></div>
+        <p class="small">Its conversations move to “No workspace”, with their messages. Its folder, with any working folders inside it, goes to the Recycle Bin.</p>
+        <label class="wd-trash"><input type="checkbox" name="trash-folder" checked><span>Also move its folder to the Recycle Bin<span class="wd-path mono">C:\projects\papote</span></span></label>
+        <p class="xd-err" role="alert">Could not move the folder to the Recycle Bin: Access is denied. The workspace was not deleted.</p>
+        <div class="xd-actions"><button type="button" class="btn">Cancel</button><button type="button" class="btn danger">Delete</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="xd-row">
+    <div class="xd-fig">
+      <span class="xd-cap">Rename…, always shown: refused</span>
+      <div class="dialog xd small" role="dialog" aria-label="Rename workspace, refused">
+        <div class="row"><h2>Rename workspace</h2></div>
+        <form class="xd-form" novalidate>
+          <label class="lbl">Name<input class="field" type="text" aria-label="Name" aria-invalid="true" value=""></label>
+          <p class="xd-note">Its address stays /w/dev.</p>
+          <p class="xd-err" role="alert">A workspace needs a name.</p>
+          <div class="xd-actions"><button type="button" class="btn">Cancel</button><button type="submit" class="btn primary">Rename</button></div>
+        </form>
+      </div>
+    </div>
+    <div class="xd-fig">
+      <span class="xd-cap">Delete…, always shown: refused while a conversation works</span>
+      <div class="dialog xd small" role="dialog" aria-label="Delete Dev?, refused">
+        <div class="row"><h2>Delete Dev?</h2></div>
+        <p class="small">Its conversations move to “No workspace”, with their messages. Its folder on this computer is not touched.</p>
+        <label class="wd-trash"><input type="checkbox" name="trash-folder"><span>Also move its folder to the Recycle Bin<span class="wd-path mono">C:\projects\papote</span></span></label>
+        <p class="xd-err" role="alert">It cannot be deleted while 1 of its conversations is working or waiting for you: Fix runner restart race. Stop or answer it first.</p>
+        <div class="xd-actions"><button type="button" class="btn">Cancel</button><button type="button" class="btn danger">Delete</button></div>
+      </div>
+    </div>
+  </div>
+  <p class="xd-note">Delete asks first and Cancel is the first focus, not Delete, whether the box is ticked or not; Delete keeps its label and its danger style. The box is unticked each time the dialog opens, and only shown when the workspace has a folder: without one, the dialog says only that its conversations move to “No workspace”. When the folder cannot go to the Recycle Bin, nothing is deleted and the dialog stays open. After a delete of the workspace that is open, Papote goes back to Home.</p>
+</div>
+
+<style>
+  .wd-trash { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--fs-sm); cursor: pointer; }
+  .wd-trash input { flex: none; margin: 0.1rem 0 0; }
+  .wd-trash > span { display: flex; flex-direction: column; gap: 0.15rem; min-inline-size: 0; }
+  .wd-path { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
+  .wd-live .wd-on { display: none; }
+  .wd-live:has(.wd-trash input:checked) .wd-on { display: inline; }
+  .wd-live:has(.wd-trash input:checked) .wd-off { display: none; }
+</style>

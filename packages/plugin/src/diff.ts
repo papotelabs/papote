@@ -1,0 +1,100 @@
+// The diff view's contract (wiki: Code editor widget, "The diff view"): `ui-diff`, drawn by the
+// shell on `@codemirror/merge`. Two sides, each a live document of the editor's store (by the
+// `doc` a `ui-code-editor` of the same view opened) or a text the shell reads itself through the
+// plugin's own `<source>.open` and `.read` with `args` (Git: `{ path, ref }`). The diff is
+// computed in the shell; no text crosses the worker.
+
+/* eslint-disable @typescript-eslint/no-generated-empty-object-type -- `Record<never, never>`: a
+   command without arguments takes none, which is what `{}` means here. */
+
+import type { CodeEditorCommands } from "./editor.js";
+import type { LogCommands } from "./log.js";
+import type { TerminalCommands } from "./terminal.js";
+import type { SlotCommands } from "./slot.js";
+
+/** One side of a diff: a live buffer, or a read-only text read through the plugin's handlers. */
+export type DiffSide =
+  | {
+      /** The column's or the legend's heading ("Yours", "On disk", "HEAD"). */
+      label: string;
+      /** The `doc` of a document a `ui-code-editor` of this view opened; it must be in the store. */
+      doc: string;
+    }
+  | {
+      label: string;
+      /**
+       * A handler prefix of this plugin: the shell calls `<source>.open` with `args`, then
+       * `<source>.read` with `args` and `version`, `from`, `to`, as the editor does. Read-only.
+       */
+      source: string;
+      /** Passed to `.open` and `.read` (Files: `{ path }`; Git: `{ path, ref }`). */
+      args?: Record<string, unknown>;
+    };
+
+/** `split`: side by side (wide); `inline`: one column, the removed lines above the added ones. */
+export type DiffLayout = "split" | "inline";
+
+/**
+ * `view`: read-only; a side that is a `doc` follows the buffer as it changes. `resolve`: side `b`
+ * must be a `doc`, editable (what is typed goes to the buffer, one undo history), and the change at
+ * hand gets **Use a** and **Use b** (named by the sides' labels): Use a puts a's lines in b (the
+ * buffer), Use b keeps b's (a's copy in the diff takes them); either way the hunk is settled and
+ * goes. Side a is then a copy taken when the diff is drawn.
+ */
+export type DiffMode = "view" | "resolve";
+
+/** The props of `ui-diff`. */
+export interface DiffProps {
+  /** Names the language (by its extension) and the region; passed to nothing. */
+  path: string;
+  /** As the editor's `language`. */
+  language?: string;
+  /**
+   * Left out: `split` while the diff's own box is at least the `regular` width (48rem), `inline`
+   * under it, following the box as it is resized.
+   */
+  layout?: DiffLayout;
+  a: DiffSide;
+  b: DiffSide;
+  /** `view` when left out. */
+  mode?: DiffMode;
+}
+
+/** The events of `ui-diff`. */
+export interface DiffEvents {
+  /** The hunks shown, after the first diff and whenever their number changes. */
+  hunks: { count: number };
+  /** A hunk settled by the person in `resolve` mode: `index` from 0, in b's order. */
+  hunk: { index: number; action: "use-a" | "use-b" };
+  /**
+   * A side could not be shown: `too-large` (the pair over 2 MB), `binary`, `no-doc` (no such
+   * document in the store), `bad-side`, `bad-answer`, or a handler's own code.
+   */
+  error: { code: string; message: string };
+}
+
+/** The commands a view sends `ui-diff` (`view.command`). */
+export interface DiffCommands {
+  /** Moves the cursor to the next hunk and shows it (wraps to the first). */
+  "next-hunk": Record<never, never>;
+  "previous-hunk": Record<never, never>;
+  /** `resolve` mode only: every hunk takes side `a`'s lines (in the buffer), or keeps `b`'s. */
+  "use-all": { side: "a" | "b" };
+}
+
+export type DiffCommand = keyof DiffCommands;
+
+/** The command names `ui-diff` takes; any other is refused with `bad-command`. */
+export const DIFF_COMMANDS = ["next-hunk", "previous-hunk", "use-all"] as const satisfies readonly DiffCommand[];
+
+/** The commands of the components that take them (`view.command`), by tag: the rich widgets, and `ui-slot`'s answer to its hosted view. */
+export interface WidgetCommands {
+  "ui-code-editor": CodeEditorCommands;
+  "ui-diff": DiffCommands;
+  "ui-log": LogCommands;
+  "ui-terminal": TerminalCommands;
+  "ui-slot": SlotCommands;
+}
+
+/** A tag whose node takes commands. */
+export type CommandTag = keyof WidgetCommands;

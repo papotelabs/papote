@@ -1,0 +1,174 @@
+//! Reading an outside agent's segment ([`Engine::read_segment`]): each event it reports turns
+//! into Papote's record (steps, calls, the session's header) until one ends the segment.
+
+use super::drive::{Run, cap_reached};
+use super::outside::{Segment, SegmentEnd};
+use super::signal::{Flag, race};
+use super::{Engine, EngineError};
+use crate::card::TurnCap;
+use crate::outside::{OutsideSession, SegmentEvent};
+use crate::provider::{Provider, ProviderError, ProviderErrorKind, ProviderEvent};
+
+impl Engine {
+    /// Reads a segment's events until it ends.
+    pub(super) async fn read_segment(
+        &self,
+        run: &mut Run,
+        seg: &mut Segment,
+        provider: &dyn Provider,
+        stop: &Flag,
+    ) -> Result<SegmentEnd, EngineError> {
+        loop {
+            let Some(next) = race(stop, seg.stream.next_event()).await else {
+                // The open step's usage so far still counts; its text is dropped by the stop.
+                self.count_step(run, seg, provider);
+                return Ok(SegmentEnd::Stopped);
+            };
+            let event = next.unwrap_or_else(|| {
+                let said = format!("{} ended without a result", provider.label());
+                Err(ProviderError::new(ProviderErrorKind::Unavailable, said))
+            });
+            let event = match event {
+                Ok(event) => event,
+                Err(e) => {
+                    self.cut_step(run, seg, provider).await?;
+                    self.fail(run, e).await?;
+                    return Ok(SegmentEnd::Waiting);
+                }
+            };
+            if let Some(end) = self
+                .on_segment_event(run, seg, event, provider, stop)
+                .await?
+            {
+                return Ok(end);
+            }
+        }
+    }
+
+    /// One event of a segment. Returns how the segment ends when this event ends it.
+    async fn on_segment_event(
+        &self,
+        run: &mut Run,
+        seg: &mut Segment,
+        event: SegmentEvent,
+        provider: &dyn Provider,
+        stop: &Flag,
+    ) -> Result<Option<SegmentEnd>, EngineError> {
+        match event {
+            SegmentEvent::Started { session_id, model } => {
+                seg.model = model.clone();
+                self.change_session(run, |s| {
+                    s.session_id = session_id;
+                    s.model = Some(model);
+                })
+                .await?;
+            }
+            SegmentEvent::StepStarted => {
+                return self.on_step_started(run, seg, provider, stop).await;
+            }
+            SegmentEvent::Model(ProviderEvent::Usage(u)) => seg.usage = u,
+            SegmentEvent::Model(ProviderEvent::Finished(_)) => {}
+            SegmentEvent::Model(event) => self.add_to_step(seg, event),
+            SegmentEvent::StepEnded => return self.close_step(run, seg, provider, stop).await,
+            SegmentEvent::ToolRequest(request) if seg.msg.is_some() => {
+                seg.queued.push_back(request);
+            }
+            SegmentEvent::ToolRequest(request) => {
+                return self.serve_call(run, seg, request, stop).await;
+            }
+            SegmentEvent::ToolResult {
+                call_id,
+                content,
+                is_error,
+            } => {
+                self.record_agent_result(run, &call_id, content, is_error)
+                    .await?;
+            }
+            SegmentEvent::Notice(text) => {
+                self.change_session(run, |s| s.notice = Some(text)).await?;
+            }
+            SegmentEvent::Plan(mut plan) => {
+                plan.reported_at = Some(self.ports.clock.now());
+                self.change_session(run, |s| s.plan = Some(plan)).await?;
+            }
+            SegmentEvent::ContextWindow(window) if run.conv.context_window != Some(window) => {
+                run.conv.context_window = Some(window);
+                self.save_header(run).await?;
+            }
+            SegmentEvent::ContextWindow(_) => {}
+            SegmentEvent::Suggestion(text) => {
+                let text = text.trim();
+                seg.suggestion = (!text.is_empty()).then(|| text.to_owned());
+            }
+            SegmentEvent::BudgetReached => {
+                self.end_step(run, seg, provider).await?;
+                self.pause(run, TurnCap::Cost).await?;
+                return Ok(Some(SegmentEnd::Waiting));
+            }
+            SegmentEvent::SessionLost if !seg.stepped => return Ok(Some(SegmentEnd::SessionLost)),
+            SegmentEvent::SessionLost => {
+                let said = format!("{} lost this conversation's session", provider.label());
+                self.fail(run, ProviderError::new(ProviderErrorKind::Other, said))
+                    .await?;
+                return Ok(Some(SegmentEnd::Waiting));
+            }
+            SegmentEvent::Finished => {
+                // Saved with the header when the turn completes.
+                run.conv.next_message = seg.suggestion.take();
+                self.end_step(run, seg, provider).await?;
+                self.answer_unserved(run, std::mem::take(&mut seg.queued))
+                    .await?;
+                return Ok(Some(SegmentEnd::Done));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The agent began a step: the one still open is whole now, and a step past the cap (the
+    /// agent went on without asking Papote) pauses the turn instead.
+    async fn on_step_started(
+        &self,
+        run: &mut Run,
+        seg: &mut Segment,
+        provider: &dyn Provider,
+        stop: &Flag,
+    ) -> Result<Option<SegmentEnd>, EngineError> {
+        if seg.msg.is_some()
+            && let Some(end) = self.close_step(run, seg, provider, stop).await?
+        {
+            return Ok(Some(end));
+        }
+        if let Some(cap) = cap_reached(&run.turn) {
+            self.pause(run, cap).await?;
+            return Ok(Some(SegmentEnd::Waiting));
+        }
+        self.open_step(run, seg).await?;
+        Ok(None)
+    }
+
+    /// Adds a model event to the open step's answer. A call it already holds (the agent
+    /// reported it twice) is not added again; without an open step the event is dropped.
+    fn add_to_step(&self, seg: &mut Segment, event: ProviderEvent) {
+        let Some(msg) = seg.msg.as_mut() else {
+            return;
+        };
+        let repeated = matches!(&event, ProviderEvent::ToolCall { id, .. }
+            if msg.tool_calls().any(|(c, _, _)| &c.0 == id));
+        if !repeated {
+            let now = self.ports.clock.now();
+            self.add_to_message(msg, event, Some(now));
+        }
+    }
+
+    /// Changes the run's outside session, when it has one, and saves the header either way.
+    async fn change_session(
+        &self,
+        run: &mut Run,
+        change: impl FnOnce(&mut OutsideSession),
+    ) -> Result<(), EngineError> {
+        if let Some(s) = run.session_mut().as_mut() {
+            change(s);
+        }
+        self.save_header(run).await
+    }
+}

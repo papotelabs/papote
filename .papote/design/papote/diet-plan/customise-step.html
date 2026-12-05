@@ -1,0 +1,316 @@
+<span class="f f-collapsed" id="f-collapsed" hidden></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo"></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Diet plan. Switch workspace"><span class="ws-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span>Diet plan ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta">Tables · Notes · Calendar + 1 customisation ✦</span></span></button>
+      <button type="button" class="ws-opt"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta">Calendar · Tables (CRM) · Social · Analytics · Wiki + 2 ✦</span></span></button>
+      <button type="button" class="ws-opt"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta">Files · Git · Runner · Wiki · Mockups · Security + 2 ✦</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins and customisations">
+      <button type="button" class="htab" aria-current="page" title="Tables plugin: the Week table"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>Week</button>
+      <button type="button" class="htab glue new" id="tab-shop" title="Your customisation: Shopping list, added 19:12"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.5 11h11L21 7H6"/><circle cx="9" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></svg></span>Shopping list</button>
+      <button type="button" class="htab" data-show="#nopage" title="Notes plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h6M9 16h6"/></svg></span>Recipes</button>
+      <button type="button" class="htab" data-show="#nopage" title="Calendar plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span>Calendar</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <div class="bell-wrap">
+      <button type="button" class="icon-btn bell" data-toggle="#notif-pop" aria-haspopup="dialog" aria-controls="notif-pop" aria-label="Notifications: 1 unread"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge run">1</span><span class="tbtip"><b>Notifications</b>1 unread</span></button>
+      <section class="popover notif-pop" id="notif-pop" role="dialog" aria-label="Notifications" hidden>
+        <div class="np-head"><h3>Notifications</h3><span class="badge accent np-new">1 new</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#f-read">Mark all read</button><button type="button" class="icon-btn" aria-label="Close notifications" data-hide="#notif-pop">✕</button></div>
+        <div class="pane-body">
+          <div class="pgroup">Today</div>
+          <div class="nitem unread"><span class="agent-face sm alt"><i class="ico ico-hammer" aria-hidden="true"></i></span><div class="nmain"><p><b>✦ Shopping list</b> was added to Diet plan, written by plugin-writer. 6 tests passed.</p><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · customisation · 19:12</span><div class="row"><button type="button" class="btn sm" data-show="#lp-custom" data-hide="#lp-tables, #notif-pop">See it in Customisations</button></div></div></div>
+          <div class="nitem"><span class="agent-face sm green">✦</span><div class="nmain"><p><b>Tables, Notes and Calendar</b> were added to Diet plan.</p><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · plugins · 19:05</span></div></div>
+        </div>
+        <div class="clist-foot"><span class="spacer"></span><button type="button" class="btn sm ghost">Notification settings</button></div>
+      </section>
+    </div>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-show="#lp-custom" data-hide="#lp-tables, #topmenu">✦ Customisations of Diet plan<span class="meta">1</span></button>
+      <button type="button" class="menu-item" data-show="#palette" data-hide="#topmenu"><i class="ico ico-search" aria-hidden="true"></i> Search or run a command</button>
+      <button type="button" class="menu-item"><i class="ico ico-puzzle" aria-hidden="true"></i> Plugins</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <div class="ws">
+        <nav class="lbar" aria-label="Panes of the Week tab">
+          <button type="button" class="lb" data-lp="tables" data-show="#lp-tables" data-hide=".lpane:not(#lp-tables)" aria-label="Tables"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg><span class="rtip"><b>Tables</b>Tables plugin</span></button>
+          <span class="lb-sep"></span>
+          <button type="button" class="lb" data-lp="custom" data-show="#lp-custom" data-hide=".lpane:not(#lp-custom)" aria-label="Customisations of Diet plan" style="color:var(--glue)"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg><span class="rbadge run">1</span><span class="rtip"><b>Customisations ✦</b>what you added, step by step</span></button>
+        </nav>
+        <section class="lpane" id="lp-tables" aria-label="Tables" hidden>
+          <div class="lpane-head"><h2>Tables</h2><span class="spacer"></span><span class="from">Tables</span></div>
+          <div class="lpane-body">
+            <button type="button" class="tree-item cur"><i class="ico ico-table" aria-hidden="true"></i> Meals <span class="gs">21 rows</span></button>
+            <button type="button" class="tree-item"><i class="ico ico-table" aria-hidden="true"></i> Ingredients <span class="gs">74</span></button>
+            <button type="button" class="tree-item"><i class="ico ico-table" aria-hidden="true"></i> Shopping <span class="badge glue" style="margin-inline-start:auto">written by ✦</span></button>
+          </div>
+        </section>
+        <!-- Papote lists a workspace's customisations, each a step from a conversation, each undone on its own -->
+        <section class="lpane" id="lp-custom" aria-label="Customisations of Diet plan" hidden>
+          <div class="lpane-head"><h2 style="color:var(--glue)">Customisations ✦</h2><span class="spacer"></span><span class="from core">Papote</span></div>
+          <div class="lpane-body">
+            <ol class="tline">
+              <li class="tstep" id="cust-1"><span class="tdot glue"><i class="ico ico-cart" aria-hidden="true"></i></span><div class="tbody"><b>Shopping list by aisle</b><span class="twhen">19:12 · reads Week, writes Shopping · 84 lines</span><div class="row"><button type="button" class="plink" data-show="#cv-main" data-hide=".cv:not(#cv-main)"><span class="k2">conversation</span>Assistant · Diet plan</button><button type="button" class="btn sm ghost" data-toggle="#cust-1, #undone-1, #tab-shop, #shop-panel">↶ Undo</button></div></div></li>
+              <li class="tstep" id="undone-1" hidden><span class="tdot">↶</span><div class="tbody"><b>Shopping list undone</b><span class="twhen">just now · your meals are untouched</span><button type="button" class="btn sm ghost" style="align-self:flex-start" data-toggle="#cust-1, #undone-1, #tab-shop, #shop-panel">↷ Redo</button></div></li>
+              <li class="tstep"><span class="tdot use">✎</span><div class="tbody"><b>You used Week</b><span class="twhen">19:05 – 19:10 · 5 meals typed, 15 filled by the Assistant</span></div></li>
+              <li class="tstep"><span class="tdot plug"><i class="ico ico-puzzle" aria-hidden="true"></i></span><div class="tbody"><b>Tables, Notes, Calendar added</b><span class="twhen">19:05 · from the starter · usable at once</span><button type="button" class="plink" style="align-self:flex-start" data-go="workspace-start"><span class="k2">conversation</span>Assistant · Diet plan</button></div></li>
+            </ol>
+          </div>
+        </section>
+
+        <div class="content">
+          <div class="strip" style="margin:var(--space-4) var(--space-5) 0"><b>Made of</b><span class="badge plug"><i class="ico ico-table" aria-hidden="true"></i> Tables</span><span class="badge plug"><i class="ico ico-note" aria-hidden="true"></i> Notes</span><span class="badge plug"><i class="ico ico-calendar" aria-hidden="true"></i> Calendar</span><span class="muted">+ yours</span><span class="badge glue"><i class="ico ico-cart" aria-hidden="true"></i> Shopping list ✦ · 19:12</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#lp-custom" data-hide="#lp-tables">Customisations ›</button></div>
+          <main class="tool-main">
+            <section class="panel origin">
+              <span class="origin-tag">Tables · view “Week”</span>
+              <div class="panel-head"><h3>Week 45 · 2 – 8 Nov</h3><span class="spacer"></span><span class="chip"><i class="ico ico-people" aria-hidden="true"></i> 2 people</span><span class="chip"><i class="ico ico-target" aria-hidden="true"></i> 1,900 kcal/day</span></div>
+              <p class="swipe-hint xs muted" style="margin-bottom:var(--space-2)">One day at a time · swipe for the others ›</p>
+              <div class="week">
+                <span></span><span class="h today">Mon 2</span><span class="h">Tue 3</span><span class="h">Wed 4</span><span class="h">Thu 5</span><span class="h">Fri 6</span><span class="h">Sat 7</span><span class="h">Sun 8</span>
+                <span class="slot">Breakfast</span>
+                <div class="meal today-col"><b>Greek yogurt &amp; berries</b><span class="kcal">380 kcal</span></div>
+                <div class="meal"><b>Porridge, figs</b><span class="kcal">410 kcal</span></div>
+                <div class="meal"><b>Yogurt &amp; granola</b><span class="kcal">390 kcal</span></div>
+                <div class="meal"><b>Avocado toast, egg</b><span class="kcal">450 kcal</span></div>
+                <div class="meal"><b>Overnight oats</b><span class="kcal">400 kcal</span></div>
+                <div class="meal"><b>Shakshuka</b><span class="kcal">480 kcal</span></div>
+                <div class="meal"><b>Pancakes &amp; fruit</b><span class="kcal">520 kcal</span></div>
+                <span class="slot">Lunch</span>
+                <div class="meal veg today-col"><b>Lentil salad, feta</b><span class="kcal">560 kcal · yours</span></div>
+                <div class="meal"><b>Chicken pita</b><span class="kcal">620 kcal · yours</span></div>
+                <div class="meal veg"><b>Lentil soup</b><span class="kcal">480 kcal</span></div>
+                <div class="meal veg"><b>Quinoa tabbouleh</b><span class="kcal">540 kcal</span></div>
+                <div class="meal"><b>Tuna niçoise</b><span class="kcal">590 kcal</span></div>
+                <div class="meal veg"><b>Mezze plate</b><span class="kcal">610 kcal</span></div>
+                <div class="meal"><b>Roast chicken</b><span class="kcal">720 kcal</span></div>
+                <span class="slot">Dinner</span>
+                <div class="meal today-col"><b>Baked salmon, greens</b><span class="kcal">680 kcal · yours</span></div>
+                <div class="meal"><b>Beef kofta, bulgur</b><span class="kcal">760 kcal · yours</span></div>
+                <div class="meal veg"><b>Pasta pesto</b><span class="kcal">700 kcal · yours</span></div>
+                <div class="meal"><b>Chicken souvlaki</b><span class="kcal">690 kcal</span></div>
+                <div class="meal veg"><b>Pizza night</b><span class="kcal">820 kcal</span></div>
+                <div class="meal"><b>Grilled sea bream</b><span class="kcal">650 kcal</span></div>
+                <div class="meal veg"><b>Minestrone</b><span class="kcal">520 kcal</span></div>
+              </div>
+            </section>
+            <aside class="stack tool-aside" style="gap:var(--space-4)">
+              <section class="panel origin" id="shop-panel">
+                <span class="origin-tag glue">✦ Shopping list · yours, added 19:12</span>
+                <div class="panel-head"><h3><i class="ico ico-cart" aria-hidden="true"></i> Shopping list</h3><span class="spacer"></span><span class="xs muted">week 45</span></div>
+                <div class="shop-group">Produce</div>
+                <label class="shop-item new"><input type="checkbox"> Baby spinach<span class="qty">400 g</span></label>
+                <label class="shop-item new"><input type="checkbox"> Cherry tomatoes<span class="qty">500 g</span></label>
+                <label class="shop-item new"><input type="checkbox"> Fresh figs<span class="qty">6</span></label>
+                <div class="shop-group">Pantry</div>
+                <label class="shop-item new"><input type="checkbox"> Green lentils<span class="qty">500 g</span></label>
+                <label class="shop-item new"><input type="checkbox"> Bulgur<span class="qty">300 g</span></label>
+                <div class="shop-group">Fish &amp; meat</div>
+                <label class="shop-item new"><input type="checkbox"> Salmon fillets<span class="qty">2</span></label>
+                <label class="shop-item new"><input type="checkbox"> Minced beef<span class="qty">500 g</span></label>
+                <div class="row" style="margin-top:var(--space-3)"><span class="xs muted">23 items · est. €64 · rebuilds when Week changes</span></div>
+              </section>
+              <button type="button" class="ask-hint" data-show="#cv-main, #f-convo" data-hide=".cv:not(#cv-main), #f-collapsed, .xpane">✦ Next small step? Ask in the conversation<span class="spacer"></span><i class="ico ico-bubble" aria-hidden="true"></i></button>
+            </aside>
+          </main>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations" title="Drag to resize · click to widen or narrow"></button>
+
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head">
+          <h2>Conversations</h2>
+          <span class="spacer"></span>
+          <button type="button" class="btn sm primary" data-cv="new" data-show="#cv-new" data-hide=".cv:not(#cv-new)">＋ New</button>
+          <button type="button" class="icon-btn dock-size" data-toggle="#f-wide" aria-label="Widen or narrow the conversations" title="Widen / narrow">⇔</button>
+          <button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse the conversations to the bar" title="Collapse to the bar">⇥</button>
+        </div>
+        <div class="list-tools"><div class="chips"><button type="button" class="chip on"><i class="ico ico-salad" aria-hidden="true"></i> This workspace · 1</button><button type="button" class="chip">All · 3</button></div></div>
+        <ul class="clist" aria-label="Open conversations, by workspace">
+          <li class="clist-group"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan <span class="n">· 1</span></li>
+          <li><button type="button" class="crow" data-show="#cv-main" data-hide=".cv:not(#cv-main)"><span class="agent-face sm green">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Assistant · Diet plan</span><span class="crow-when">19:12</span></span><span class="crow-meta">Assistant<span class="mdl"> · Haiku 4.5</span> · called plugin-writer</span><span class="crow-last">✦ Shopping list added. Undo any time.</span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.01</span></span></button></li>
+          <li class="clist-group"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing <span class="n">· 1</span></li>
+          <li><button type="button" class="crow" data-show="#cv-new" data-hide=".cv:not(#cv-new)"><span class="agent-face sm blue"><i class="ico ico-chart" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Weekly report · week 44</span><span class="crow-when">08:00</span></span><span class="crow-meta">weekly-report ✦</span></span><span class="crow-side"><span class="st st-done">✓<span class="st-l"> Done</span></span></span></button></li>
+        </ul>
+        <div class="clist-foot"><span class="xs muted">3 open</span><span class="spacer"></span><button type="button" class="btn sm ghost">Open full view ⤢</button></div>
+      </section>
+
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <div class="dock-pop right" id="cv-menu" hidden>
+        <button type="button" class="pop-item" data-show="#cv-list" data-hide=".cv:not(#cv-list), #cv-menu"><i class="ico ico-menu" aria-hidden="true"></i> <span class="t">Back to the list</span></button>
+        <button type="button" class="pop-item">⤢ <span class="t">Open in full view</span></button>
+        <span class="pop-sep dock-size"></span>
+        <button type="button" class="pop-item dock-size" data-toggle="#f-wide, #cv-menu">⇔ <span class="t">Widen / narrow the panel</span></button>
+        <button type="button" class="pop-item dock-size" data-show="#f-collapsed" data-hide="#cv-menu">⇥ <span class="t">Collapse to the bar</span></button>
+      </div>
+
+      <section class="cv" id="cv-new" aria-label="New conversation" hidden>
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm">＋</span>
+          <div class="cv-id"><div class="convo-title">New conversation</div><span class="cv-meta">Who you talk to, in which workspace</span></div>
+        </div>
+        <div class="startform">
+          <div class="row"><span class="xs muted">With</span><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-new" aria-haspopup="dialog" aria-controls="pame-new" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Haiku 4.5 · low"><span class="agent-face xs green">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Haiku 4.5</span><span class="ag-pk-k">·</span><span>low</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-new" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs green">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+              </div><span class="pp-why">Diet plan's plugins add no agents.</span></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item"><span class="t">Opus 4.6</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Haiku 4.5</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" class="on" aria-pressed="true">low</button><button type="button" aria-pressed="false">medium</button><button type="button" aria-pressed="false">high</button></div></div>
+            </div></div></div>
+          <label class="lbl">In<select class="field"><option>Diet plan</option><option>Marketing</option><option>Dev</option></select></label>
+          <label class="lbl">Message<textarea class="field" rows="3" placeholder="Ask or change anything…"></textarea></label>
+          <div class="row wrap"><span class="spacer"></span><button type="button" class="btn ghost" data-show="#cv-list" data-hide=".cv:not(#cv-list)">Cancel</button><button type="button" class="btn primary" data-show="#cv-main" data-hide=".cv:not(#cv-main)">Start</button></div>
+        </div>
+      </section>
+
+      <!-- Assistant · Diet plan: used for a few minutes, then one small customisation on top -->
+      <section class="cv" id="cv-main" aria-label="Assistant · Diet plan">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm green">✦</span>
+          <div class="cv-id"><span class="convo-title">Assistant · Diet plan</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-main" aria-haspopup="dialog" aria-controls="pame-main" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Haiku 4.5 · low"><span class="agent-face xs green">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Haiku 4.5</span><span class="ag-pk-k">·</span><span>low</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-main" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs green">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+              </div><span class="pp-why">Diet plan's plugins add no agents.</span></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item"><span class="t">Opus 4.6</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Haiku 4.5</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" class="on" aria-pressed="true">low</button><button type="button" aria-pressed="false">medium</button><button type="button" aria-pressed="false">high</button></div></div>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" data-hide="#pame-main" title="Settings › Agents is drawn in the Papote mockup"><span class="t">Defaults in Settings › Agents</span><span class="k">→</span></button>
+            </div></div><span class="cv-meta">· uses and changes <i class="ico ico-salad" aria-hidden="true"></i> Diet plan · $0.01 (plugin-writer: free)</span></div></div>
+          <span class="st st-turn">↩<span class="st-l"> Your turn</span></span>
+          <button type="button" class="icon-btn" aria-label="More" data-toggle="#cv-menu">⋯</button>
+        </div>
+        <div class="messages">
+          <button type="button" class="chip" style="align-self:center" data-go="workspace-start">⋯ 19:05 · Tables, Notes, Calendar added ⋯</button>
+          <div class="msg user">Fill the rest of the week: 2 people, around 1,900 kcal, Mediterranean, no shellfish</div>
+          <div class="msg agent"><span class="agent-face green">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Tables · Week · 16 meals filled, your 5 kept · avg 1,880 kcal/day</div>
+            <div class="step"><span class="ok">✓</span> Notes · 6 recipes linked</div>
+            <p>Done. It's all in the Week tab; edit any cell by hand.</p>
+          </div></div>
+          <div class="msg user">Can you turn the week into one shopping list, grouped by aisle?</div>
+          <div class="msg agent"><span class="agent-face green">✦</span><div class="body">
+            <span class="who">Assistant</span>
+            <p>No plugin does that: I'll add a small customisation that reads Week and writes a Shopping list. <b>plugin-writer</b> writes it on a local model.</p>
+            <details class="call">
+              <summary><span class="agent-face alt sm"><i class="ico ico-hammer" aria-hidden="true"></i></span><b>plugin-writer</b><span class="badge local">Ollama · qwen3-coder 30B · local</span><span class="spacer"></span><span class="badge ok">done · 48 s · free</span></summary>
+              <div class="call-body">
+                <p class="xs muted"><b>Task:</b> read the Week table, merge ingredients × 2 servings, group by aisle into a Shopping table; rebuild when Week changes.</p>
+                <div class="step"><span class="ok">✓</span> <span class="mono">shopping.ts</span> · 84 lines</div>
+                <div class="code"><span class="c">// merge the week's ingredients into one list</span>
+<span class="k">export function</span> shoppingList(week, servings = <span class="s">2</span>) {
+  <span class="k">const</span> items = week.meals.flatMap(m =&gt; m.ingredients)
+  <span class="k">return</span> groupBy(merge(items, servings), <span class="s">'aisle'</span>)
+}</div>
+                <div class="step"><span class="ok">✓</span> Tests: 6 passed</div>
+              </div>
+            </details>
+            <fieldset class="req done" id="cust-card">
+              <div class="req-title"><span class="plug-ico glue"><i class="ico ico-cart" aria-hidden="true"></i></span>✦ Customisation added: Shopping list by aisle</div>
+              <p class="xs" style="color:var(--ok-text)">✓ New tab “Shopping list” · rebuilds whenever Week changes · 23 items, est. €64</p>
+              <div class="actions"><button type="button" class="btn sm" data-toggle="#cust-1, #undone-1, #tab-shop, #shop-panel">↶ Undo this change</button><button type="button" class="btn sm ghost" data-show="#lp-custom" data-hide="#lp-tables">In Customisations</button><button type="button" class="btn sm ghost tab-hint" data-hide="#f-convo"><i class="ico ico-eye" aria-hidden="true"></i> See it</button></div>
+            </fieldset>
+            <p>Next steps, whenever you like:</p>
+            <div class="row wrap">
+              <button type="button" class="chip"><i class="ico ico-clock" aria-hidden="true"></i> Remind me to prep on Sundays</button>
+              <button type="button" class="chip"><i class="ico ico-phone" aria-hidden="true"></i> Send the list to my phone on Saturdays</button>
+            </div>
+          </div></div>
+        </div>
+        <div class="composer ag-foot"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Ask or change anything in Diet plan…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send</button></div></div></div>
+      </section>
+    </aside>
+
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar" title="Collapse to the bar">⇥</button></div>
+      <p class="pane-src">Agents (Papote) · runs (Runner) · your schedules and triggers ✦</p>
+      <div class="pane-body">
+        <div class="pgroup">Triggers</div>
+        <div class="srow"><span class="agent-face sm pink" style="background:var(--custom-bg);color:var(--custom-text)"><i class="ico ico-cart" aria-hidden="true"></i></span><div class="nmain"><b>Shopping list ✦</b><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> on a change to Week · rebuild</span></div><span class="when">new</span></div>
+        <div class="pgroup">Finished today</div>
+        <div class="srow"><span class="agent-face sm green">✓</span><div class="nmain"><b>plugin-writer</b><span class="nmeta">Shopping list ✦ · qwen3-coder local · free</span></div><span class="when">19:12 · 48 s</span></div>
+      </div>
+    </aside>
+    <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+      <div class="dock-head"><h2>Usage</h2><span class="badge">November</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar" title="Collapse to the bar">⇥</button></div>
+      <div class="pane-body">
+        <div class="ucard"><div class="row"><span class="big">$1.91</span><span class="muted small">of your $10 budget</span></div><div class="ubar"><i style="inline-size:19%"></i></div></div>
+        <div class="urow"><span><i class="ico ico-salad" aria-hidden="true"></i> Diet plan <span class="sub">· first minutes</span></span><span class="ubar"><i style="inline-size:1%"></i></span><b>$0.01</b></div>
+        <div class="urow"><span><i class="ico ico-tools" aria-hidden="true"></i> Dev</span><span class="ubar"><i style="inline-size:99%"></i></span><b>$1.90</b></div>
+      </div>
+    </aside>
+
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane, .cv:not(#cv-list), .dock-pop" aria-pressed="false" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">3 open</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse to the bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse to the bar</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-pressed="false" aria-label="Activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">1 trigger</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse to the bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse to the bar</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-pressed="false" aria-label="Usage: $1.91 of $10 this month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:19%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$1.91 of $10 this month</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse to the bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:19%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse to the bar</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb plug" data-from="Lent by Tables"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>Meals · 21 rows</span>
+    <span class="sb hide-phone" data-from="Papote: this workspace's default model"><span class="prov-dot p-anthropic"></span> Haiku 4.5</span>
+    <button type="button" class="sb glue end" data-show="#lp-custom" data-hide="#lp-tables" data-from="Your customisation: Shopping list">✦ list rebuilt 19:12 · €64</button>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg></span>Diet plan</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane, .cv:not(#cv-list), .dock-pop"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+
+  <div class="scrim top" id="palette" hidden>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <div class="palette-in"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Search or run a command" value="list"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+      <div class="palette-list">
+        <button type="button" class="cmd sel"><span class="plug-ico glue"><i class="ico ico-cart" aria-hidden="true"></i></span><span class="t"><b>Shopping list:</b> rebuild now</span><span class="from glue">your customisation</span></button>
+        <button type="button" class="cmd" data-toggle="#cust-1, #undone-1, #tab-shop, #shop-panel" data-hide="#palette"><span class="plug-ico glue">↶</span><span class="t"><b>Undo customisation:</b> Shopping list by aisle</span><span class="from core">Papote</span></button>
+        <button type="button" class="cmd"><span class="plug-ico"><i class="ico ico-table" aria-hidden="true"></i></span><span class="t"><b>Tables:</b> new list view</span><span class="from">Tables</span></button>
+      </div>
+      <div class="palette-foot"><span>↑↓ choose · ↵ run</span><span>The Shopping list added its commands at 19:12</span></div>
+    </div>
+  </div>
+  <div class="scrim" id="nopage" hidden>
+    <div class="dialog" role="dialog" aria-label="Not drawn in this mockup">
+      <h2>Not drawn in this mockup</h2>
+      <p class="small muted">Recipes and Calendar are tabs like Week, not drawn here.</p>
+      <div class="row"><span class="spacer"></span><button type="button" class="btn" data-hide="#nopage">Close</button></div>
+    </div>
+  </div>
+</div>

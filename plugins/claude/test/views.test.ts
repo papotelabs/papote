@@ -1,0 +1,251 @@
+// The tab and the panel against a stand-in shell and backend: what they draw in each state, and
+// a failed source (the status page, or the core's claude.status) leaving the others drawn.
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FakeShell, type Handler } from "./fakeShell.ts";
+
+const NOW = Date.now();
+const sec = (ms: number) => Math.floor((NOW + ms) / 1000);
+
+const CLI = { found: true, path: "C:\\Users\\me\\.local\\bin\\claude.exe", version: "2.1.319", signedIn: true,
+  signInMethod: "claude.ai", subscription: "max", problem: null, configDir: null, detectedAt: NOW - 60_000 };
+const PLAN = { status: "allowed", limitType: null, resetsAt: null, usingOverage: false, reportedAt: NOW - 180_000,
+  fiveHour: { utilization: 0.34, resetsAt: sec(2 * 3600_000 + 600_000) }, sevenDay: { utilization: 0.41, resetsAt: sec(66 * 3600_000) } };
+const STATUS = (components: { name: string; status: string }[], indicator = "none", description = "All Systems Operational") => ({
+  readAt: NOW, status: { indicator, description, url: "https://status.claude.com", updatedAt: new Date(NOW).toISOString(), components,
+    incidents: indicator === "none" ? [] : [{ name: "Elevated errors", status: "identified", impact: "minor", url: "https://stspg.io/x", updatedAt: null, latestUpdate: "A fix is going out." }] },
+});
+const ALL_OK = STATUS([{ name: "claude.ai", status: "operational" }, { name: "Claude API", status: "operational" }, { name: "Claude Code", status: "operational" }]);
+const DEGRADED = STATUS([{ name: "claude.ai", status: "operational" }, { name: "Claude API", status: "degraded_performance" }], "minor", "Partially Degraded Service");
+
+function backend(over: Record<string, Handler> = {}): Record<string, Handler> {
+  return {
+    "cli.inspect": () => ({ cli: CLI }),
+    "quota.read": () => ({ plan: PLAN }),
+    "status.read": () => ALL_OK,
+    "settings.read": () => ({ refreshMinutes: 5 }),
+    ...over,
+  };
+}
+
+let shell: FakeShell;
+
+async function start(view: "claude" | "panel", handlers: Record<string, Handler>, context: Record<string, unknown> = {}, size = "regular") {
+  shell = new FakeShell(handlers);
+  shell.install();
+  vi.resetModules();
+  await import(`../views/${view}.ts`);
+  shell.init(view === "panel" ? "dashboard.panel" : "shell.tab", context, size);
+  await shell.settle();
+  expect(shell.refused).toEqual([]);
+}
+
+/** The pieces of the `ui-text` whose text starts with `start`: its texts, and its elements by tag. */
+function sentence(start: string): string[] {
+  const text = shell.find("ui-text", (n) => shell.textOf(n).startsWith(start));
+  return text.children.map((id) => shell.nodes.get(id)!).map((n) => (n.kind === "text" ? n.data : n.tag));
+}
+
+const failing =(message: string): Handler => () => { throw new Error(message); };
+
+afterEach(() => vi.clearAllTimers());
+
+describe("the Claude tab", () => {
+  it("draws Claude Code, both meters and every service", async () => {
+    await start("claude", backend());
+    const t = shell.text();
+    expect(t).toContain("Found");
+    expect(t).toContain("Signed in");
+    expect(t).toContain("2.1.319");
+    expect(t).toContain("C:\\Users\\me\\.local\\bin\\claude.exe");
+    expect(t).toContain("Max");
+    expect(t).toContain("As of the last Claude Code turn, 3 minutes ago");
+    expect(t).toContain("Five hours 34% used");
+    expect(t).toContain("Seven days, all models 41% used");
+    expect(t).toContain("All systems operational");
+    expect(sentence("As Papote's")).toEqual(["As Papote's Claude Code provider detected it. Another program is set in ", "ui-link", "."]);
+    expect(t).toContain("Claude API Operational");
+    expect(t).toContain("asked every 5 minutes. No open incident.");
+    expect(shell.all("ui-progress").map((p) => p.props.value)).toEqual([34, 41]);
+  });
+
+  it("keeps the quota and Claude Code when the status page fails", async () => {
+    await start("claude", backend({ "status.read": failing("refused by the Papote sandbox: status.claude.com") }));
+    const t = shell.text();
+    expect(t).toContain("Could not read Claude's status: refused by the Papote sandbox: status.claude.com.");
+    expect(t).toContain("Five hours 34% used");
+    expect(t).toContain("2.1.319");
+  });
+
+  it("keeps the service status when claude.status fails", async () => {
+    await start("claude", backend({ "cli.inspect": failing("Papote is stopping"), "quota.read": failing("Papote is stopping") }));
+    const t = shell.text();
+    expect(t).toContain("Could not read Claude Code's state: Papote is stopping");
+    expect(t).toContain("Could not read the plan quota: Papote is stopping");
+    expect(t).toContain("Claude API Operational");
+  });
+
+  it("says what to do when Claude Code is not signed in, and that no turn ran yet", async () => {
+    await start("claude", backend({ "cli.inspect": () => ({ cli: { ...CLI, signedIn: false, signInMethod: null, subscription: null, problem: "not signed in" } }), "quota.read": () => ({ plan: null }) }));
+    const t = shell.text();
+    expect(t).toContain("Not signed in");
+    expect(sentence("Run ")).toEqual(["Run ", "ui-code", " in a terminal, then press Detect in ", "ui-link", "."]);
+    expect(shell.all("ui-code").some((c) => shell.textOf(c) === "claude auth login")).toBe(true);
+    expect(shell.all("ui-link").some((l) => l.props.href === "papote:settings/providers")).toBe(true);
+    expect(t).not.toMatch(/[{}]/);
+    expect(shell.one("ui-empty").props.title).toBe("No Claude Code turn yet: the quota shows after your first one.");
+  });
+
+  it("says Claude Code is not found", async () => {
+    await start("claude", backend({ "cli.inspect": () => ({ cli: { ...CLI, found: false, path: null, version: null, signedIn: false } }) }));
+    expect(shell.text()).toContain("Not found");
+    expect(sentence("Papote's Claude Code provider found no claude program")).toEqual([
+      "Papote's Claude Code provider found no claude program on this computer. Install Claude Code, or give its path in ",
+      "ui-link", ", then look again.",
+    ]);
+    expect(shell.text()).not.toMatch(/[{}]/);
+  });
+
+  it("looks again through the core's detect, then reads the quota again", async () => {
+    await start("claude", backend());
+    const look = shell.all("ui-button").find((b) => shell.textOf(b) === "Look again")!;
+    shell.event(look, "press");
+    await shell.settle();
+    expect(shell.calls.filter((c) => c.handler === "cli.inspect").map((c) => c.args)).toEqual([{}, { refresh: true }]);
+    expect(shell.calls.filter((c) => c.handler === "quota.read")).toHaveLength(2);
+    expect(look.props.disabled).toBeNull();
+  });
+
+  it("asks the status page fresh on Refresh", async () => {
+    await start("claude", backend());
+    shell.event(shell.all("ui-button").find((b) => shell.textOf(b) === "Refresh")!, "press");
+    await shell.settle();
+    expect(shell.calls.filter((c) => c.handler === "status.read").map((c) => c.args)).toEqual([{}, { fresh: true }]);
+  });
+
+  it("presses Refresh once while it runs, and enables it again after", async () => {
+    await start("claude", backend());
+    const refresh = shell.all("ui-button").find((b) => shell.textOf(b) === "Refresh")!;
+    shell.event(refresh, "press");
+    shell.event(refresh, "press");
+    await shell.settle();
+    expect(shell.calls.filter((c) => c.handler === "status.read" && c.args.fresh === true)).toHaveLength(1);
+    expect(shell.records.some((r) => r.op === "prop" && r.id === refresh.id && r.name === "disabled" && r.value === true)).toBe(true);
+    expect(refresh.props.disabled).toBeNull();
+  });
+
+  it("links to the status page the backend names", async () => {
+    const url = "https://status.example.com/claude";
+    await start("claude", backend({ "status.read": () => ({ ...ALL_OK, status: { ...ALL_OK.status, url } }) }));
+    expect(shell.all("ui-link").some((l) => l.props.href === url && shell.textOf(l) === "status.claude.com")).toBe(true);
+  });
+
+  it("shows the interval the settings notice gives", async () => {
+    await start("claude", backend());
+    shell.viewEvent("settings", { refreshMinutes: 10 });
+    await shell.settle();
+    expect(shell.text()).toContain("asked every 10 minutes");
+  });
+
+  it("draws again when the locale changes", async () => {
+    await start("claude", backend());
+    const before = shell.records.length;
+    shell.init("shell.tab", {}, "regular", "fr-FR");
+    await shell.settle();
+    expect(shell.records.length).toBeGreaterThan(before);
+    expect(shell.refused).toEqual([]);
+    expect(shell.text()).toContain("Five hours");
+    expect(shell.text()).toContain("il y a 3 minutes");
+  });
+
+  it("lists the open incidents with their latest update", async () => {
+    await start("claude", backend({ "status.read": () => DEGRADED }));
+    const t = shell.text();
+    expect(t).toContain("Partially Degraded Service");
+    expect(t).toContain("Claude API Degraded performance");
+    expect(t).toContain("Identified · minor impact");
+    expect(t).toContain("A fix is going out.");
+  });
+});
+
+describe("the Status panel", () => {
+  it("at one column: one service line and both meters, no list", async () => {
+    await start("panel", backend({ "status.read": () => DEGRADED }), { columns: 1 });
+    const t = shell.text();
+    expect(t).toContain("Partially Degraded Service");
+    expect(t).not.toContain("Claude API");
+    expect(t).toContain("Five hours 34% used");
+    expect(t).toContain("Seven days 41% used");
+    expect(shell.all("ui-progress")).toHaveLength(2);
+    expect(shell.all("ui-link").some((l) => l.props.href === "papote:claude")).toBe(true);
+  });
+
+  it("at two columns: only the services that are not operational, and the plan's name", async () => {
+    await start("panel", backend({ "status.read": () => DEGRADED }), { columns: 2 });
+    const t = shell.text();
+    expect(t).toContain("Claude API Degraded performance");
+    expect(t).not.toContain("claude.ai Operational");
+    expect(t).toContain("Elevated errors");
+    expect(t).toContain("Plan quota · Max");
+    expect(shell.one("ui-grid").props.columns).toBe(2);
+    expect(shell.one("ui-grid").props.fold).toBe(false);
+  });
+
+  it("at three columns: the meters side by side in a grid of two columns", async () => {
+    await start("panel", backend(), { columns: 3 });
+    const sideBySide = (g: { children: string[] }) =>
+      g.children.length === 2 && g.children.every((c) => [...shell.walk(c)].some((n) => n.tag === "ui-progress"));
+    const meters = shell.all("ui-grid").filter(sideBySide);
+    expect(meters).toHaveLength(1);
+    expect(meters[0]?.props).toMatchObject({ columns: 2, fold: false });
+  });
+
+  it("at two columns: the meters are stacked, not in a grid of their own", async () => {
+    await start("panel", backend(), { columns: 2 });
+    expect(shell.all("ui-grid")).toHaveLength(1);
+  });
+
+  it("draws each answer in its own place, not the whole panel again", async () => {
+    await start("panel", backend(), { columns: 2 });
+    const rootRemoves = shell.records.filter((r) => r.op === "remove" && r.parent === "~");
+    const opens = shell.records.filter((r) => r.op === "insert" && JSON.stringify(r.node).includes("Open the Claude tab"));
+    expect(rootRemoves).toEqual([]);
+    expect(opens).toHaveLength(1);
+  });
+
+  it("at one column: no grid", async () => {
+    await start("panel", backend(), { columns: 1 });
+    expect(shell.all("ui-grid")).toHaveLength(0);
+  });
+
+  it("says All systems operational when every service works", async () => {
+    await start("panel", backend(), { columns: 2 });
+    expect(shell.text()).toContain("All systems operational");
+    expect(shell.text()).not.toContain("Operational Claude");
+  });
+
+  it("shows the quota when the status page fails, and the status when claude.status fails", async () => {
+    await start("panel", backend({ "status.read": failing("timed out") }), { columns: 1 });
+    expect(shell.text()).toContain("Could not read Claude's status: timed out.");
+    expect(shell.text()).toContain("Five hours 34% used");
+    await start("panel", backend({ "cli.inspect": failing("stopping"), "quota.read": failing("stopping") }), { columns: 1 });
+    expect(shell.text()).toContain("All systems operational");
+    expect(shell.text()).toContain("Could not read the plan quota: stopping");
+  });
+
+  it("says when no turn ran yet, and what to do when not signed in", async () => {
+    await start("panel", backend({ "quota.read": () => ({ plan: null }) }), { columns: 1 });
+    expect(shell.text()).toContain("No Claude Code turn yet: the quota shows after your first one.");
+    await start("panel", backend({ "cli.inspect": () => ({ cli: { ...CLI, signedIn: false } }) }), { columns: 1 });
+    expect(shell.text()).toContain("Claude Code is not signed in to a Claude plan");
+    expect(shell.all("ui-progress")).toHaveLength(0);
+  });
+
+  it("redraws when the dashboard gives it another width", async () => {
+    await start("panel", backend({ "status.read": () => DEGRADED }), { columns: 1 });
+    shell.context({ columns: 2 });
+    await shell.settle();
+    expect(shell.refused).toEqual([]);
+    expect(shell.text()).toContain("Claude API Degraded performance");
+  });
+});

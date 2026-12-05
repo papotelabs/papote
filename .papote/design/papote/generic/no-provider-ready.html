@@ -1,0 +1,97 @@
+<!-- No provider found, 4 · Detect again found Claude Code usable. The dialog stays open and says so, rather than
+     closing on its own: the person reads what changed and closes it with Start, which has the focus.
+     Behind it, Home has already switched: the chip is on Claude Code and the demo strip is gone. -->
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="home"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" aria-label="Back" title="Back (Alt+←)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Home. Open a workspace"><i class="ico ico-home" aria-hidden="true"></i> Home ▾</button>
+    <span class="spacer"></span>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="providers"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="home">
+        <section class="hero">
+          <div class="lockup" role="img" aria-label="Papote"><span class="logo-mark"></span><span class="logo-word"></span></div>
+          <h1>What do you want to do?</h1>
+          <p class="tag">Open a workspace and use it, or ask for a change while you do.</p>
+          <div class="prompt">
+            <textarea aria-label="Ask or change anything" placeholder="Ask or change anything…"></textarea>
+            <div class="row">
+              <button type="button" class="chip" title="Where the conversation lives"><span class="ws-ico ws-none" aria-hidden="true"></span>No workspace ▾</button>
+              <button type="button" class="chip" title="The provider and model it starts on: Claude Code, its default model"><span class="prov-dot p-claude-code"></span>Assistant · Claude Code · Default</button>
+              <span class="spacer"></span>
+              <button type="button" class="btn primary">Ask →</button>
+            </div>
+          </div>
+        </section>
+        <section>
+          <div class="section-head"><h2>Your workspaces</h2><span class="spacer"></span><button type="button" class="btn sm" data-go="workspace-new">＋ New workspace</button></div>
+          <div class="ws-grid tools-grid">
+            <button type="button" class="tool-card" data-go="app-shell-panes">
+              <div class="row"><span class="tool-ico" style="background:#e8ecfb"><i class="ico ico-tools" aria-hidden="true"></i></span></div>
+              <div><h3>Dev</h3></div>
+              <div class="plugs"><span class="plug-chip"><span class="plug-logo" aria-hidden="true">F</span>Files</span><span class="plug-chip"><span class="plug-logo" aria-hidden="true">G</span>Git</span><span class="plug-chip"><span class="plug-logo" aria-hidden="true">R</span>Runner</span></div>
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-pressed="false" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">None yet</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb" data-from="Papote: providers"><span class="prov-dot p-claude-code"></span> Claude Code · signed in</span>
+    <span class="sb end hide-phone" data-from="Papote">1 workspace · 3 plugins</span>
+  </footer>
+
+  <div class="scrim np-scrim" id="np">
+    <div class="dialog np-dlg" role="dialog" aria-modal="true" aria-labelledby="np-title" aria-describedby="np-lead">
+      <h2 id="np-title"><span class="np-ico ok" aria-hidden="true">✓</span>Claude Code is ready</h2>
+      <p class="np-lead" id="np-lead">New conversations now start on <b>Claude Code</b>, on your Claude subscription. The demo is off.</p>
+
+      <ul class="np-list" aria-label="Providers">
+        <li class="np-prov rec">
+          <span class="prov-dot p-claude-code" aria-hidden="true"></span>
+          <div>
+            <div class="np-name"><b>Claude Code</b><span class="np-kind">on your Claude subscription</span><span class="badge">Default</span></div>
+            <p class="np-found"><span class="badge ok">available</span><span>claude 2.1.319, signed in (claude.ai)</span></p>
+            <p class="np-found"><span class="mono">C:\Users\anne\.local\bin\claude.exe</span></p>
+          </div>
+        </li>
+        <li class="np-prov">
+          <span class="prov-dot p-anthropic" aria-hidden="true"></span>
+          <div>
+            <div class="np-name"><b>Anthropic API</b><span class="np-kind">pay as you go, with an API key</span></div>
+            <p class="np-found"><span class="badge non">not configured</span><span>ANTHROPIC_API_KEY is not set</span></p>
+          </div>
+        </li>
+      </ul>
+
+      <p class="np-status done" role="status" aria-live="polite">Checked again at 14:09: Claude Code found and signed in.</p>
+
+      <div class="np-acts">
+        <button type="button" class="tool-link" data-go="providers">Settings › Providers &amp; models</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn primary" data-hide="#np" autofocus>Start</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mockup only: the state drawn; not part of the screen -->
+  <div class="gu-mock np-ctl" role="group" aria-label="Mockup state">
+    <span class="gu-mock-l">Mockup state</span>
+    <button type="button" class="chip" data-go="no-provider">First shown</button>
+    <button type="button" class="chip" data-go="no-provider-remote">Server elsewhere</button>
+    <button type="button" class="chip" data-go="no-provider-detecting">Detecting</button>
+    <button type="button" class="chip" data-go="no-provider-again">Nothing found again</button>
+    <button type="button" class="chip" aria-current="page" data-show="#np">Claude Code ready</button>
+  </div>
+</div>

@@ -1,0 +1,154 @@
+<div class="db-solo">
+  <div class="db-solo-head">
+    <button type="button" class="btn ghost" data-go="dashboard-wide">← Dashboard</button>
+    <div>
+      <h1>Compact: on a phone</h1>
+      <p>Under 48rem the tab has one column: panels in reading order, every width ignored, the free slot after the last panel. The bar of dashboards becomes a picker. Dragging is not offered: the pencil menu moves a panel earlier or later. Every target is at least 44 px. Drawn in 390 px frames, so it reads as a phone at any width of the viewer.</p>
+    </div>
+  </div>
+
+  <div class="db-phones">
+    <!-- 1. The dashboard -->
+    <div class="db-spec">
+      <div class="cap"><b>The tab</b> · the picker opens the list of dashboards</div>
+      <div class="db-phone">
+        <div class="db-ph-top">
+          <span class="logo-mark" aria-hidden="true">p</span>
+          <button type="button" class="crumb" style="min-block-size:44px" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</button>
+          <span class="spacer"></span>
+          <button type="button" class="icon-btn" aria-label="Search or run a command"><i class="ico ico-search" aria-hidden="true"></i></button>
+          <button type="button" class="icon-btn" aria-label="Menu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+        </div>
+        <nav class="db-ph-tabs" aria-label="Main tabs">
+          <button type="button" class="htab"><span class="ti"><i class="ico ico-folder" aria-hidden="true"></i></span>Files</button>
+          <button type="button" class="htab"><span class="ti"><i class="ico ico-branch" aria-hidden="true"></i></span>Git</button>
+          <button type="button" class="htab"><span class="ti"><i class="ico ico-play" aria-hidden="true"></i></span>Runner</button>
+          <button type="button" class="htab" aria-current="page"><span class="ti"><i class="ico ico-dashboard" aria-hidden="true"></i></span>Dashboard</button>
+        </nav>
+        <div class="db-ph-scroll">
+          <main class="db" aria-label="Dashboard: Today">
+            <div class="db-bar">
+              <button type="button" class="db-picker" data-toggle="#ph-pick" aria-haspopup="menu" aria-label="Dashboard: Today. Switch dashboard"><i class="ico ico-dashboard" aria-hidden="true"></i><span class="t">Today</span>▾</button>
+              <div class="db-pop" id="ph-pick" role="menu" aria-label="Dashboards" hidden>
+                <button type="button" class="pop-item" role="menuitem" aria-current="true" data-hide="#ph-pick"><i class="ico ico-dashboard" aria-hidden="true"></i><span class="t">Today</span></button>
+                <button type="button" class="pop-item" role="menuitem" data-hide="#ph-pick"><i class="ico ico-flag" aria-hidden="true"></i><span class="t">Release 0.9</span></button>
+                <button type="button" class="pop-item" role="menuitem" data-hide="#ph-pick"><i class="ico ico-book" aria-hidden="true"></i><span class="t">Reading</span></button>
+                <span class="pop-sep"></span>
+                <button type="button" class="pop-item" role="menuitem" data-go="dashboard-empty"><i class="ico ico-plus" aria-hidden="true"></i><span class="t">New dashboard</span></button>
+                <button type="button" class="pop-item" role="menuitem" data-go="dashboard-manage"><i class="ico ico-pencil" aria-hidden="true"></i><span class="t">Rename or change icon…</span></button>
+              </div>
+              <button type="button" class="db-ib" data-go="dashboard-manage" aria-label="Rename or change icon of Today"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+            </div>
+            <ul class="db-grid" aria-label="Panels of Today">
+              <li class="db-cell fixed" style="--c:1;--r:1;--w:2;--h:2">
+                <section class="db-frame lent" aria-label="Runs, lent by Runner">
+                  <div class="db-head"><h3 class="db-title">Runs</h3><span class="db-from"><i class="ico ico-play" aria-hidden="true"></i>Runner</span><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Runs: size, place, removal" data-show="#ph-sheet-b"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+                  <div class="db-body"><div class="db-runs"><div class="db-run"><span class="dot-run"></span><span class="t"><b>dev</b> · :5173</span><span class="badge ok">running</span></div><div class="db-run"><span class="dot-stop"></span><span class="t"><b>test</b> · 214 passed</span><span class="badge">✓</span></div><div class="db-run"><span class="dot-fail"></span><span class="t"><b>lint</b> · 3 errors</span><span class="badge bad">✕ failed</span></div></div></div>
+                </section>
+              </li>
+              <li class="db-cell fixed" style="--c:3;--r:1;--w:1;--h:3">
+                <section class="db-frame" aria-label="Todos">
+                  <div class="db-head"><h3 class="db-title">Todos</h3><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Todos: size, place, removal"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+                  <div class="db-body">
+                    <div class="db-add-row"><input class="field" aria-label="New todo" placeholder="Add a todo"><button type="button" class="btn sm">Add</button></div>
+                    <ul class="db-todos">
+                      <li class="db-todo"><label><input type="checkbox"> <span>Fix the 3 lint errors</span></label><button type="button" class="db-ib danger" aria-label="Delete “Fix the 3 lint errors”"><i class="ico ico-trash" aria-hidden="true"></i></button></li>
+                      <li class="db-todo"><label><input type="checkbox"> <span>Write the release notes</span></label><button type="button" class="db-ib danger" aria-label="Delete “Write the release notes”"><i class="ico ico-trash" aria-hidden="true"></i></button></li>
+                      <li class="db-todo done"><label><input type="checkbox" checked> <span>Fix restart race</span></label><button type="button" class="db-ib danger" aria-label="Delete “Fix restart race”"><i class="ico ico-trash" aria-hidden="true"></i></button></li>
+                    </ul>
+                    <div class="db-foot"><span>3 of 5 done</span><span class="spacer"></span><button type="button" class="btn sm ghost">Clear done</button></div>
+                  </div>
+                </section>
+              </li>
+              <li class="db-cell fixed" style="--c:4;--r:1;--w:1;--h:2">
+                <section class="db-frame lent" aria-label="Branch, lent by Git">
+                  <div class="db-head"><h3 class="db-title">Branch</h3><span class="db-from"><i class="ico ico-branch" aria-hidden="true"></i>Git</span><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Branch: size, place, removal"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+                  <div class="db-body"><dl class="db-kv"><dt>Branch</dt><dd><b>fix/runner-restart</b></dd><dt>Origin</dt><dd>↑2 · ↓0</dd><dt>Changes</dt><dd>4 files · +38 −12</dd></dl></div>
+                </section>
+              </li>
+              <li class="db-cell" style="--c:1;--r:4;--w:4;--h:1">
+                <button type="button" class="db-slot" data-go="dashboard-add"><i class="ico ico-plus" aria-hidden="true"></i><b>Add a panel</b></button>
+              </li>
+            </ul>
+          </main>
+        </div>
+        <nav class="db-ph-bar" aria-label="Switch view">
+          <button type="button" aria-current="page"><i class="ico ico-dashboard" aria-hidden="true"></i>Dashboard</button>
+          <button type="button"><i class="ico ico-bubble" aria-hidden="true"></i>Conversations</button>
+        </nav>
+        <!-- The same sheet as on the right, opened by Runs' pencil -->
+        <div class="db-scrim" id="ph-sheet-b" hidden>
+          <div class="db-sheet" role="dialog" aria-label="Runs: size and place">
+            <h3>Runs<span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#ph-sheet-b">✕</button></h3>
+            <div class="db-fl">Width
+              <div class="seg" role="group" aria-label="Width" style="inline-size:100%"><button type="button" aria-pressed="false" style="flex:1;justify-content:center">Quarter</button><button type="button" class="on" aria-pressed="true" style="flex:1;justify-content:center">Half</button><button type="button" aria-pressed="false" style="flex:1;justify-content:center">¾</button><button type="button" aria-pressed="false" style="flex:1;justify-content:center">Full</button></div>
+              <span style="font-weight:400">Applies on a wider page.</span>
+            </div>
+            <label class="db-fl">Height<select class="field" aria-label="Height"><option>Fits its content</option><option>1 row</option><option selected>2 rows</option><option>3 rows</option><option>4 rows</option><option>5 rows</option><option>6 rows</option><option>7 rows</option><option>8 rows</option></select></label>
+            <span class="pop-sep"></span>
+            <button type="button" class="pop-item" disabled><i class="ico ico-up" aria-hidden="true"></i><span class="t">Move earlier</span><span class="k">first already</span></button>
+            <button type="button" class="pop-item" data-hide="#ph-sheet-b"><i class="ico ico-down" aria-hidden="true"></i><span class="t">Move later</span><span class="k">to place 2</span></button>
+            <span class="pop-sep"></span>
+            <button type="button" class="pop-item danger" data-hide="#ph-sheet-b"><i class="ico ico-trash" aria-hidden="true"></i><span class="t">Remove</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. The pencil menu as a bottom sheet -->
+    <div class="db-spec">
+      <div class="cap"><b>Runs' pencil</b> · the menu as a bottom sheet</div>
+      <div class="db-phone">
+        <div class="db-ph-top">
+          <span class="logo-mark" aria-hidden="true">p</span>
+          <button type="button" class="crumb" style="min-block-size:44px" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</button>
+          <span class="spacer"></span>
+          <button type="button" class="icon-btn" aria-label="Search or run a command"><i class="ico ico-search" aria-hidden="true"></i></button>
+          <button type="button" class="icon-btn" aria-label="Menu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+        </div>
+        <nav class="db-ph-tabs" aria-label="Main tabs">
+          <button type="button" class="htab"><span class="ti"><i class="ico ico-folder" aria-hidden="true"></i></span>Files</button>
+          <button type="button" class="htab"><span class="ti"><i class="ico ico-branch" aria-hidden="true"></i></span>Git</button>
+          <button type="button" class="htab"><span class="ti"><i class="ico ico-play" aria-hidden="true"></i></span>Runner</button>
+          <button type="button" class="htab" aria-current="page"><span class="ti"><i class="ico ico-dashboard" aria-hidden="true"></i></span>Dashboard</button>
+        </nav>
+        <div class="db-ph-scroll">
+          <main class="db" aria-label="Dashboard: Today">
+            <div class="db-bar"><button type="button" class="db-picker" aria-label="Dashboard: Today. Switch dashboard"><i class="ico ico-dashboard" aria-hidden="true"></i><span class="t">Today</span>▾</button><button type="button" class="db-ib" aria-label="Rename or change icon of Today"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+            <ul class="db-grid" aria-label="Panels of Today">
+              <li class="db-cell fixed" style="--c:1;--r:1;--w:2;--h:2">
+                <section class="db-frame lent" aria-label="Runs, lent by Runner">
+                  <div class="db-head"><h3 class="db-title">Runs</h3><span class="db-from"><i class="ico ico-play" aria-hidden="true"></i>Runner</span><span class="spacer"></span><button type="button" class="db-ib" aria-expanded="true" aria-label="Edit Runs: size, place, removal" data-show="#ph-sheet"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+                  <div class="db-body"><div class="db-runs"><div class="db-run"><span class="dot-run"></span><span class="t"><b>dev</b> · :5173</span><span class="badge ok">running</span></div><div class="db-run"><span class="dot-fail"></span><span class="t"><b>lint</b></span><span class="badge bad">✕ failed</span></div></div></div>
+                </section>
+              </li>
+            </ul>
+          </main>
+        </div>
+        <nav class="db-ph-bar" aria-label="Switch view">
+          <button type="button" aria-current="page"><i class="ico ico-dashboard" aria-hidden="true"></i>Dashboard</button>
+          <button type="button"><i class="ico ico-bubble" aria-hidden="true"></i>Conversations</button>
+        </nav>
+        <div class="db-scrim" id="ph-sheet">
+          <div class="db-sheet" role="dialog" aria-label="Runs: size and place">
+            <h3>Runs<span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#ph-sheet">✕</button></h3>
+            <div class="db-fl">Width
+              <div class="seg" role="group" aria-label="Width" style="inline-size:100%"><button type="button" aria-pressed="false" style="flex:1;justify-content:center">Quarter</button><button type="button" class="on" aria-pressed="true" style="flex:1;justify-content:center">Half</button><button type="button" aria-pressed="false" style="flex:1;justify-content:center">¾</button><button type="button" aria-pressed="false" style="flex:1;justify-content:center">Full</button></div>
+              <span style="font-weight:400">Applies on a wider page.</span>
+            </div>
+            <label class="db-fl">Height<select class="field" aria-label="Height"><option>Fits its content</option><option>1 row</option><option selected>2 rows</option><option>3 rows</option><option>4 rows</option><option>5 rows</option><option>6 rows</option><option>7 rows</option><option>8 rows</option></select></label>
+            <span class="pop-sep"></span>
+            <button type="button" class="pop-item" disabled><i class="ico ico-up" aria-hidden="true"></i><span class="t">Move earlier</span><span class="k">first already</span></button>
+            <button type="button" class="pop-item" data-hide="#ph-sheet"><i class="ico ico-down" aria-hidden="true"></i><span class="t">Move later</span><span class="k">to place 2</span></button>
+            <span class="pop-sep"></span>
+            <button type="button" class="pop-item danger" data-hide="#ph-sheet"><i class="ico ico-trash" aria-hidden="true"></i><span class="t">Remove</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <nav class="db-pager" aria-label="Pages of the Dashboard plugin mockup"><span>Dashboard plugin (draft):</span>
+    <button type="button" data-go="dashboard-wide">1 Wide</button><button type="button" data-go="dashboard-edit">2 Editing</button><button type="button" data-go="dashboard-add">3 Add a panel</button><button type="button" data-go="dashboard-empty">4 No panels</button><button type="button" data-go="dashboard-manage">5 Dashboards</button><button type="button" data-go="dashboard-states">6 States</button><button type="button" data-go="dashboard-note-todos">7 Note, Todos</button><button type="button" aria-current="page" data-go="dashboard-phone">8 Phone</button><button type="button" data-go="dashboard-settings">9 Settings</button><button type="button" data-go="dashboard-cards">10 Add card, store</button><button type="button" data-go="dashboard-tools">11 Agents' tools</button>
+  </nav>
+</div>

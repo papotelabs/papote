@@ -1,0 +1,132 @@
+<div class="app">
+  <!-- 8 · Search: the Pages pane's field lists the matching pages; Ctrl K finds pages too -->
+  <div class="specbar"><b>Wiki plugin (draft)</b>
+    <button type="button" class="chip" data-go="listing">1 · All pages</button>
+    <button type="button" class="chip" data-go="folder">2 · A folder</button>
+    <button type="button" class="chip" data-go="new-page">3 · New page</button>
+    <button type="button" class="chip" data-go="page">4 · A page</button>
+    <button type="button" class="chip" data-go="sources">5 · Sources</button>
+    <button type="button" class="chip" data-go="page-settings">6 · Rename, move</button>
+    <button type="button" class="chip" data-go="edit">7 · Edit</button>
+    <button type="button" class="chip on" aria-current="page">8 · Search</button>
+    <button type="button" class="chip" data-go="delete">9 · Delete</button>
+    <button type="button" class="chip" data-go="broken-link">10 · Broken links</button>
+    <button type="button" class="chip" data-go="empty">11 · Empty, failing</button>
+    <button type="button" class="chip" data-go="card">12 · Card</button>
+    <button type="button" class="chip" data-go="settings">13 · Settings</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>8 · Search</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <p>Try: a hit, the field's <b>✕</b>, the switches below the hits, and <b>Ctrl K</b> in the top bar.</p>
+    <ul class="small">
+      <li><b>Where:</b> the field at the top of the <b>Pages</b> pane. While it holds text the tree gives way to the hits; <b>✕</b> or Escape brings the tree back. The page's <b>Search</b> tool opens the pane with the field focused.</li>
+      <li><b>What matches</b> (<span class="mono">search.rs</span>): the name, the description, the text, and a source's text, URL title or address, ignoring case. File sources are not searched. Ranked name, description, text, source; one rank in listing order.</li>
+      <li><b>A hit:</b> the name, its folder (<i>Top level</i>), where it matched, and a one-line excerpt with the match marked. Searched once the typing pauses (250 ms).</li>
+      <li>At most <b>50</b> hits (setting <i>Most search results</i>), then <i>Showing the first 50 of N. Type more to narrow it.</i></li>
+      <li><b>Ctrl K</b>: the Wiki's <span class="mono">shell.search</span> provider, group <i>Wiki</i>, each page with its folder; Enter opens it by its <span class="mono">wiki:</span> link. The command <i>Wiki: New page</i> is there too.</li>
+      <li><b>Not drawn: find in this page.</b> A <i>This page</i> scope, marking matches in the text with next and previous. Papote's <span class="mono">ui-markdown</span> draws no highlights yet (gap 3): it waits.</li>
+    </ul>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-restart aria-label="Papote: back to the first page"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+    <span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="edit" title="Files plugin"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab" title="Git plugin"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+      <button type="button" class="htab" title="Runner plugin"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      <button type="button" class="htab" aria-current="page" data-go="listing" title="Wiki plugin · shell.tab wiki"><i class="ico ico-filetext" aria-hidden="true"></i>Wiki</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-show="#palette" aria-controls="palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" data-go="settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <nav class="lbar" aria-label="Panes of the Wiki tab">
+      <button type="button" class="lb lb-pages" data-toggle="#pages" aria-controls="pages" aria-label="Pages" title="Pages · Wiki · bar tab:wiki"><i class="ico ico-folder" aria-hidden="true"></i></button>
+    </nav>
+
+    <section class="lpane" id="pages" aria-label="Pages">
+      <div class="lpane-head"><h2>Pages</h2><span class="spacer"></span>
+        <button type="button" class="icon-btn" data-go="new-page" aria-label="New page" title="New page"><i class="ico ico-plus" aria-hidden="true"></i></button>
+        <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh"><i class="ico ico-refresh" aria-hidden="true"></i></button>
+      </div>
+      <div class="lpane-body" role="search" aria-label="Search the wiki">
+        <div class="filter on"><i class="ico ico-search" aria-hidden="true" style="color:var(--accent-text)"></i><input aria-label="Search the wiki" value="grace"><button type="button" class="x" data-go="page" aria-label="Clear the search" title="Clear (Esc): back to the tree">✕</button></div>
+        <div id="hits" style="display:contents">
+          <p class="lgroup" role="status">4 pages match</p>
+          <button type="button" class="hit" data-go="page"><span class="hn">Restarts <span class="hd">runner</span></span><span class="hf">in the description</span><span class="hx">How a run restarts: the states it goes through, the <mark>grace</mark> period, the Restart button and the errors…</span></button>
+          <button type="button" class="hit"><span class="hn">Configuration <span class="hd">runner</span></span><span class="hf">in the text</span><span class="hx">…<code>restart_<mark>grace</mark>_secs</code>: seconds the old process gets to exit on a restart; 5 by default…</span></button>
+          <button type="button" class="hit" data-go="broken-link"><span class="hn">Getting started <span class="hd">Top level</span></span><span class="hf">in the text</span><span class="hx">…if <code>cargo test</code> hangs on the runner, lower the <mark>grace</mark> period in runner.toml to 1 s while…</span></button>
+          <button type="button" class="hit"><span class="hn">Plugin runtime <span class="hd">plugins</span></span><span class="hf">in a source</span><span class="hx">…a component that does not answer within the handler's budget gets no <mark>grace</mark>: it is stopped and…</span></button>
+        </div>
+        <div id="nohits" style="display:contents" hidden>
+          <p class="lgroup" role="status">No page matches</p>
+          <p class="xs muted">Names, descriptions, text and sources are searched; file sources are not.</p>
+        </div>
+        <div id="manyhits" style="display:contents" hidden>
+          <p class="hits-note">Showing the first 50 of 63. Type more to narrow it.</p>
+        </div>
+        <p class="xs muted" style="margin-block-start:var(--space-2)"><span class="mk-switch" style="display:inline-flex;padding:0.2rem 0.4rem"><b>Mockup:</b>
+          <button type="button" class="chip" data-show="#nohits" data-hide="#hits, #manyhits">none</button>
+          <button type="button" class="chip" data-show="#hits, #manyhits" data-hide="#nohits">over 50</button>
+          <button type="button" class="chip" data-show="#hits" data-hide="#nohits, #manyhits">4</button></span></p>
+      </div>
+      <div class="lpane-foot">Searched: names, descriptions, text, sources</div>
+    </section>
+
+    <div class="content">
+      <div class="wk-scroll">
+        <article class="wk-page" aria-label="Wiki: Restarts">
+          <nav class="wk-crumbs" aria-label="Folder"><button type="button" data-go="listing">All pages</button> › <button type="button" data-go="new-page">runner</button></nav>
+          <div class="wk-title">
+            <h1>Restarts</h1>
+            <div class="wk-tools" role="toolbar" aria-label="Restarts: tools">
+              <button type="button" class="icon-btn" style="background:var(--accent-soft);color:var(--accent-text)" aria-label="Search" aria-expanded="true" title="Search: find a page of the wiki, in the Pages pane"><i class="ico ico-search" aria-hidden="true"></i></button>
+              <button type="button" class="icon-btn" data-go="edit" aria-label="Edit Restarts" title="Edit"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+              <button type="button" class="icon-btn" data-go="page-settings" aria-label="Settings of Restarts" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+              <button type="button" class="icon-btn danger" data-go="delete" aria-label="Delete Restarts" title="Delete"><i class="ico ico-trash" aria-hidden="true"></i></button>
+            </div>
+          </div>
+          <div class="mdtext">
+            <p>A run restarts when you press <b>Restart</b> in the Runner tab, or when <code>runner.toml</code> changes and <code>restart_on_change</code> is on. The old process gets <code>restart_grace</code> to exit before it is killed; its default and where to set it are in <button type="button" class="plink"><span class="k2">wiki</span>Configuration › restart_grace</button>.</p>
+            <h2>States</h2>
+            <p>A restart moves the run from <code>Running</code> to <code>Stopping</code> and back. A second restart while it is <code>Stopping</code> is refused with <code>Busy</code>.</p>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <div class="rside"></div>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-convo" data-go="card" aria-label="Conversations" title="Conversations"><i class="ico ico-bubble" aria-hidden="true"></i></button>
+      <button type="button" class="pb pb-page lent" data-go="page" aria-label="This page, lent by Wiki" title="This page · lent by Wiki (closed here)"><i class="ico ico-filetext" aria-hidden="true"></i></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb plug" title="Lent by Git"><i class="ico ico-branch" aria-hidden="true"></i> main</span>
+  </footer>
+
+  <!-- Ctrl K: the Wiki's search provider and its New page command -->
+  <div class="scrim top" id="palette" hidden>
+    <div class="palette" role="dialog" aria-label="Search or run a command">
+      <div class="palette-in"><i class="ico ico-search" aria-hidden="true" style="color:var(--muted)"></i><input aria-label="Search or run a command" value="restart"><span class="kbd">Esc</span></div>
+      <div class="palette-list">
+        <div class="pgroup">Wiki <span class="from">shell.search · pages</span></div>
+        <button type="button" class="cmd sel" data-go="page"><i class="ico ico-filetext" aria-hidden="true"></i><span class="t"><mark>Restart</mark>s</span><span class="d">runner</span></button>
+        <button type="button" class="cmd"><i class="ico ico-filetext" aria-hidden="true"></i><span class="t">Configuration</span><span class="d">runner · “…<mark>restart</mark>_grace_secs…”</span></button>
+        <div class="pgroup">Files</div>
+        <button type="button" class="cmd"><span class="fi rs">rs</span><span class="t"><mark>restart</mark>.rs</span><span class="d">server/src/runner</span></button>
+        <div class="pgroup">Commands</div>
+        <button type="button" class="cmd" data-go="new-page"><i class="ico ico-plus" aria-hidden="true"></i><span class="t"><b>Wiki:</b> New page</span><span class="d">Wiki</span></button>
+      </div>
+      <div class="palette-foot"><span>↵ open</span><span>↑ ↓ move</span><span>Esc close</span><span class="spacer"></span><button type="button" class="tool-link" data-hide="#palette">Close</button></div>
+    </div>
+  </div>
+</div>

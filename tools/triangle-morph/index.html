@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Triangle morph · Papote</title>
+<style>
+  :root { --tangerine: #FF7043; --plum: #2A2238; --cream: #FFF8F1; --line: #EADFD3; --muted: #7A6F85; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--plum); background: #F4EDE6; display: grid; grid-template-columns: 330px 1fr; height: 100vh; }
+  aside { overflow: auto; padding: 14px 16px 24px; background: var(--cream); border-right: 1px solid var(--line); }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  h1 b { color: var(--tangerine); }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 16px 0 6px; }
+  label { display: grid; grid-template-columns: 112px 1fr 44px; align-items: center; gap: 6px; margin: 3px 0; }
+  label.wide { grid-template-columns: 112px 1fr; }
+  input[type=range] { width: 100%; accent-color: var(--tangerine); }
+  input[type=text], input[type=number], select, textarea { width: 100%; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: inherit; }
+  textarea { font: 12px/1.3 ui-monospace, Consolas, monospace; height: 70px; resize: vertical; }
+  output { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+  main { display: grid; grid-template-rows: 1fr auto; min-width: 0; }
+  .stage { display: grid; place-items: center; overflow: auto; padding: 20px; }
+  canvas { box-shadow: 0 6px 28px rgba(42,34,56,.18); border-radius: 12px; }
+  .bar { display: flex; gap: 8px; align-items: center; padding: 10px 16px; background: var(--cream); border-top: 1px solid var(--line); }
+  .bar input[type=range] { flex: 1; }
+  button { font: inherit; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: inherit; cursor: pointer; }
+  button.primary { background: var(--tangerine); border-color: var(--tangerine); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .msg { color: #B3402A; white-space: pre-wrap; margin-top: 8px; }
+  .info { color: var(--muted); min-width: 260px; font-variant-numeric: tabular-nums; }
+  .custom[hidden] { display: none; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Triangle <b>morph</b></h1>
+  <div style="color:var(--muted)">Free triangles going from one shape to another. Each point moves on its own; fills and outlines change colour on the way.</div>
+  <form id="form" autocomplete="off"></form>
+  <div class="msg" id="msg" role="alert"></div>
+</aside>
+<main>
+  <div class="stage"><canvas id="canvas" aria-label="The morph"></canvas></div>
+  <div class="bar">
+    <button type="button" id="playBtn" aria-label="Pause">Pause</button>
+    <input type="range" id="scrub" min="0" max="1" step="0.001" value="0" aria-label="Time">
+    <span class="info" id="info"></span>
+    <button type="button" id="pickBtn" title="A new seed: another pick of patterns (with auto) and of random choices">New pick</button>
+    <button type="button" id="cfgBtn" title="Download the configuration, for cli.js --config">Config JSON</button>
+    <button type="button" id="gifBtn" class="primary">Export GIF</button>
+  </div>
+</main>
+
+<script src="morph.js"></script>
+<script src="gif.js"></script>
+<script>
+'use strict';
+var D = TriMorph.DEFAULTS;
+var shapeOptions = TriMorph.SHAPES.concat(['custom']);
+
+// The controls, by section: [key, label, kind, extra].
+var SECTIONS = [
+  ['Shapes', [
+    ['from', 'From', 'shape'], ['fromFill', 'From fills', 'text', 'e.g. tangerine, #FFA27F — empty: the shape\'s own'],
+    ['fromStroke', 'From outline', 'text', 'cream'], ['fromStrokeWidth', 'From outline px', 'range', [0, 8, 0.1, 1.5]],
+    ['to', 'To', 'shape'], ['toFill', 'To fills', 'text', 'e.g. plum, plum2'],
+    ['toStroke', 'To outline', 'text', 'cream'], ['toStrokeWidth', 'To outline px', 'range', [0, 8, 0.1, 1.5]],
+    ['triangles', 'Triangles', 'count', [1, 400, 1]], ['colorPick', 'Fill picking', 'select', ['random', 'cycle', 'gradient']],
+  ]],
+  ['Timing', [
+    ['duration', 'Morph (s)', 'range', [0.2, 8, 0.1]], ['holdStart', 'Hold start (s)', 'range', [0, 4, 0.1]],
+    ['holdEnd', 'Hold end (s)', 'range', [0, 4, 0.1]], ['loop', 'Loop', 'select', ['pingpong', 'loop', 'once']],
+    ['fps', 'GIF fps', 'range', [5, 50, 1]],
+  ]],
+  ['Movement', [
+    ['motion', 'Triangles move', 'select', ['rigid', 'rigid-late', 'blend', 'free']],
+    ['rigidity', 'Rigidity (blend)', 'range', [0, 1, 0.01]],
+  ]],
+  ['Pattern', [
+    ['pattern', 'There', 'select', ['auto', 'custom'].concat(Object.keys(TriMorph.PATTERNS))],
+    ['patternBack', 'Back', 'select', ['same', 'auto', 'custom'].concat(Object.keys(TriMorph.PATTERNS))],
+  ]],
+  ['Motion (custom pattern)', [
+    ['easing', 'Easing', 'select', TriMorph.EASINGS], ['stagger', 'Stagger', 'range', [0, 0.95, 0.01]], ['staggerMode', 'Stagger order', 'select', ['random', 'radial', 'radial-in', 'x', 'y', 'angle', 'index', 'target-y', 'target-radial']],
+    ['independence', 'Random starts', 'range', [0, 1, 0.01]], ['speedJitter', 'Speed jitter', 'range', [0, 1, 0.01]],
+    ['wander', 'Wander', 'range', [0, 1.5, 0.01]], ['scatter', 'Scatter', 'range', [-1, 2, 0.01]],
+    ['vortex', 'Vortex', 'range', [-1.5, 1.5, 0.01]], ['lift', 'Lift', 'range', [-1.5, 2, 0.01]],
+    ['swirl', 'Swirl (turns)', 'range', [-3, 3, 1]], ['flutter', 'Flutter', 'range', [0, 0.3, 0.005]],
+    ['wobble', 'Rest wobble', 'range', [0, 0.05, 0.001]], ['wobbleSpeed', 'Wobble speed', 'range', [0.1, 3, 0.05]],
+    ['match', 'Who goes where', 'select', TriMorph.MATCHES], ['vertexMatch', 'Corners', 'select', ['rotate', 'shape', 'nearest', 'random']],
+    ['spin', 'Spin (turns)', 'range', [-3, 3, 1]],
+  ]],
+  ['Colour', [
+    ['background', 'Background', 'text', 'cream'], ['backgroundTo', 'Background to', 'text', 'empty: same'],
+    ['colorSpace', 'Mix in', 'select', ['oklab', 'rgb']], ['hueSpin', 'Hue spin (°)', 'range', [-360, 360, 5]],
+    ['via', 'Fills pass by', 'text', 'e.g. lilac, cream'], ['strokeVia', 'Outlines pass by', 'text', 'e.g. tangerine'],
+  ]],
+  ['Output', [
+    ['width', 'Width', 'range', [64, 800, 8]], ['height', 'Height', 'range', [64, 800, 8]],
+    ['margin', 'Margin', 'range', [0, 0.5, 0.01]], ['seed', 'Seed', 'number'],
+  ]],
+];
+
+var form = document.getElementById('form'), msg = document.getElementById('msg');
+var MOTION = TriMorph.MOTION_KEYS, controls = {};
+var state = Object.assign({}, D, { fromFill: '', toFill: '', fromStroke: '', toStroke: '', fromStrokeWidth: 1.5, toStrokeWidth: 1.5,
+  fromCustom: '', toCustom: '', patternBack: 'same', backgroundTo: '', via: '', strokeVia: '' });
+
+function el(tag, attrs, kids) {
+  var e = document.createElement(tag);
+  Object.keys(attrs || {}).forEach(function (k) { if (attrs[k] != null) e.setAttribute(k, attrs[k]); });
+  (kids || []).forEach(function (k) { e.append(k); });
+  return e;
+}
+
+SECTIONS.forEach(function (sec) {
+  form.append(el('h2', {}, [sec[0]]));
+  sec[1].forEach(function (c) {
+    var key = c[0], kind = c[2], extra = c[3], input, out = null;
+    if (kind === 'count') {
+      input = el('input', { type: 'range', min: extra[0], max: extra[1], step: 1, value: state[key], 'data-setting': key });
+      out = el('input', { type: 'number', min: extra[0], max: 2000, step: 1, value: state[key], 'aria-label': c[1] + ' (number)' });
+      out.addEventListener('input', function () {
+        var v = Math.max(1, Math.round(+out.value || 1));
+        state[key] = v; input.value = Math.min(v, extra[1]); schedule();
+      });
+    } else if (kind === 'range') {
+      if (extra[3] != null && state[key] == null) state[key] = extra[3];
+      input = el('input', { type: 'range', min: extra[0], max: extra[1], step: extra[2], value: state[key], 'data-setting': key });
+      out = el('output', {}, [String(state[key])]);
+    } else if (kind === 'select' || kind === 'shape') {
+      var opts = kind === 'shape' ? shapeOptions : extra;
+      input = el('select', { 'data-setting': key }, opts.map(function (o) { return el('option', { value: o }, [o]); }));
+      input.value = state[key];
+    } else if (kind === 'number') {
+      input = el('input', { type: 'number', value: state[key], 'data-setting': key });
+    } else {
+      input = el('input', { type: 'text', value: state[key] || '', placeholder: extra || '', 'data-setting': key });
+    }
+    var label = el('label', { class: out ? '' : 'wide' }, [c[1], input].concat(out ? [out] : []));
+    controls[key] = { input: input, out: out };
+    if (kind === 'count') label.style.gridTemplateColumns = '112px 1fr 64px';
+    form.append(label);
+    if (kind === 'shape') {
+      var ta = el('textarea', { placeholder: 'An SVG path (M0 0 L10 0 L5 8 Z), SVG markup, or a shape as JSON: {"polygons": [[[0,0],[10,0],[5,8]]], "fill": "plum"}', 'data-setting': key + 'Custom', 'aria-label': c[1] + ' custom shape' });
+      var wrap = el('div', { class: 'custom', hidden: '' }, [ta]);
+      form.append(wrap);
+      ta.addEventListener('input', function () { state[key + 'Custom'] = ta.value; schedule(); });
+      input.addEventListener('change', function () { wrap.hidden = input.value !== 'custom'; });
+    }
+    input.addEventListener('input', function () {
+      var v = input.value;
+      if (kind === 'range' || kind === 'number') v = parseFloat(v);
+      state[key] = v;
+      if (out && out.tagName === 'INPUT') out.value = v; else if (out) out.textContent = String(v);
+      if (MOTION.indexOf(key) >= 0 && state.pattern !== 'custom') setControl('pattern', 'custom');
+      if (key === 'pattern') showPattern();
+      schedule();
+    });
+  });
+});
+
+// Set a control as if the person had, without firing its handler.
+function setControl(key, v) {
+  var c = controls[key]; if (!c) return;
+  state[key] = v; c.input.value = v;
+  if (c.out && c.out.tagName === 'INPUT') c.out.value = v; else if (c.out) c.out.textContent = String(v);
+}
+// A named pattern shows its values on the motion controls.
+function showPattern() {
+  var p = TriMorph.PATTERNS[state.pattern];
+  if (!p) return;
+  MOTION.forEach(function (k) { setControl(k, k in p ? p[k] : D[k]); });
+}
+
+function shapeSpec(side) {
+  var name = state[side], spec;
+  if (name === 'custom') {
+    var txt = state[side + 'Custom'].trim();
+    if (!txt) throw new Error('Paste a custom shape for "' + side + '".');
+    spec = txt[0] === '{' ? JSON.parse(txt) : /^[Mm]/.test(txt) ? { path: txt } : { svg: txt };
+  } else spec = { shape: name };
+  if (state[side + 'Fill'].trim()) spec.fill = state[side + 'Fill'];
+  if (state[side + 'Stroke'].trim()) spec.stroke = state[side + 'Stroke'];
+  spec.strokeWidth = state[side + 'StrokeWidth'];
+  return spec;
+}
+
+function config() {
+  var c = {};
+  Object.keys(D).forEach(function (k) { if (MOTION.indexOf(k) < 0 || state.pattern === 'custom') c[k] = state[k]; });
+  delete c.shapes;
+  if (state.patternBack !== 'same') c.pattern = [state.pattern, state.patternBack];
+  if (c.pattern === 'custom' || (Array.isArray(c.pattern) && c.pattern.indexOf('custom') >= 0)) {
+    MOTION.forEach(function (k) { c[k] = state[k]; });
+  }
+  c.from = shapeSpec('from'); c.to = shapeSpec('to');
+  ['backgroundTo', 'via', 'strokeVia'].forEach(function (k) { c[k] = String(state[k] || '').trim() || null; });
+  return c;
+}
+
+var canvas = document.getElementById('canvas'), player = null, timer = 0;
+var scrub = document.getElementById('scrub'), info = document.getElementById('info'), playBtn = document.getElementById('playBtn');
+
+function rebuild() {
+  var keepT = player ? player.time() : 0, wasPlaying = player ? player.playing() : true;
+  try {
+    var next = TriMorph.play(canvas, config());
+    if (player) player.stop();
+    player = next;
+    msg.textContent = player.morph.warnings.join('\n');
+    scrub.max = player.morph.duration;
+    player.seek(keepT % player.morph.duration);
+    if (!wasPlaying) player.pause();
+    player.onTick(function (t) {
+      var d = player.morph.duration, tt = player.morph.config.loop === 'once' ? Math.min(t, d) : t % d;
+      scrub.value = tt;
+      var f = player.morph.frameAt(t);
+      info.textContent = tt.toFixed(2) + ' / ' + d.toFixed(2) + ' s · ' + player.morph.count + ' triangles · ' + f.pattern;
+    });
+  } catch (e) { msg.textContent = e.message; }
+}
+function schedule() { clearTimeout(timer); timer = setTimeout(rebuild, 120); }
+
+playBtn.addEventListener('click', function () {
+  if (!player) return;
+  if (player.playing()) { player.pause(); playBtn.textContent = 'Play'; playBtn.setAttribute('aria-label', 'Play'); }
+  else {
+    if (player.morph.config.loop === 'once' && player.time() >= player.morph.duration) player.seek(0);
+    player.play(); playBtn.textContent = 'Pause'; playBtn.setAttribute('aria-label', 'Pause');
+  }
+});
+scrub.addEventListener('input', function () { if (player) { player.pause(); playBtn.textContent = 'Play'; player.seek(+scrub.value); } });
+
+function download(name, blob) {
+  var a = el('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+}
+
+document.getElementById('pickBtn').addEventListener('click', function () {
+  setControl('seed', Math.floor(Math.random() * 100000)); rebuild();
+});
+
+document.getElementById('cfgBtn').addEventListener('click', function () {
+  download('morph.json', new Blob([JSON.stringify(config(), null, 2)], { type: 'application/json' }));
+});
+
+document.getElementById('gifBtn').addEventListener('click', function () {
+  var btn = this, morph;
+  try { morph = TriMorph.createMorph(config()); } catch (e) { msg.textContent = e.message; return; }
+  var off = document.createElement('canvas'); off.width = morph.width; off.height = morph.height;
+  var ctx = off.getContext('2d', { willReadFrequently: true });
+  var gif = new TriGif.GifWriter(morph.width, morph.height, { loop: morph.config.loop === 'once' ? -1 : 0 });
+  var i = 0;
+  btn.disabled = true;
+  (function step() {
+    var until = performance.now() + 30;
+    while (i < morph.frameCount && performance.now() < until) {
+      TriMorph.drawFrame(ctx, morph.frame(i), morph.width, morph.height);
+      gif.addFrame(ctx.getImageData(0, 0, morph.width, morph.height).data, TriGif.frameDelay(i, morph.fps));
+      i++;
+    }
+    btn.textContent = 'Encoding ' + Math.round((i / morph.frameCount) * 100) + '%';
+    if (i < morph.frameCount) return setTimeout(step, 0);
+    download('morph.gif', new Blob([gif.finish()], { type: 'image/gif' }));
+    btn.disabled = false; btn.textContent = 'Export GIF';
+  })();
+});
+
+rebuild();
+// index.html#t=2.5 opens paused at that time; #t=2.5&from=circle&to=star&triangles=60 sets controls too.
+(function () {
+  var h = new URLSearchParams(location.hash.slice(1));
+  h.forEach(function (v, k) {
+    var input = form.querySelector('[data-setting="' + k + '"]');
+    if (!input) return;
+    input.value = v; input.dispatchEvent(new Event('input')); input.dispatchEvent(new Event('change'));
+  });
+  if (h.has('t')) {
+    clearTimeout(timer); rebuild();
+    player.pause(); playBtn.textContent = 'Play'; player.seek(+h.get('t'));
+  }
+})();
+</script>
+</body>
+</html>

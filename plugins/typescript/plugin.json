@@ -1,0 +1,126 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "typescript",
+  "name": "TypeScript",
+  "description": "TypeScript and JavaScript in Papote: typescript-language-server as the language server, go to definition, find references, hover, symbols and diagnostics for the agent and in the Files editor, and four TypeScript agents (writer, reviewer, tester, debugger).",
+  "category": "Development",
+  "icon": "file-code",
+  "mark": {
+    "colouring": "lagoon",
+    "pieces": [
+      { "tone": "ink", "points": [[1, 0], [8.5, 0], [8.5, 7], [15, 7], [15, 16], [1, 16]] },
+      { "tone": "accent", "points": [[9.5, 0.5], [15, 6], [9.5, 6]] },
+      { "tone": "accent", "points": [[4, 9], [4, 14], [9, 11.5]] }
+    ]
+  },
+  "version": "0.0.2",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": [
+    "typescript",
+    "javascript",
+    "tsserver",
+    "lsp",
+    "language server",
+    "navigation"
+  ],
+  "about": "**First version (slice T1), modelled on the Rust plugin.** The spec is the wiki page *TypeScript plugin*.\n\nTypeScript runs **typescript-language-server** (over the `tsserver` of the TypeScript installed beside it) for the workspace, the first time it is needed, and gives:\n\n- **The agent's tools:** `status`, `definition`, `references`, `hover`, `symbols` (a file's outline, or a search across the project) and `diagnostics`. A place is a file, a line and a column, or the name of a symbol on that line.\n- **In the Files editor:** go to definition (F12 or Ctrl click), go to type definition, go to implementations (Ctrl+F12), find references (Shift+F12), all four also in the editor's right-click menu, the hover card, and the type checker's errors and warnings underlined, in `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs` files.\n- **Four agents:** `typescript.writer` writes and changes code, `typescript.reviewer` reviews a change, `typescript.tester` writes and runs tests, `typescript.debugger` finds the cause of a failure.\n\nNeeds `node` and `typescript-language-server` on the PATH (`npm install -g typescript-language-server typescript`). **The project's own `typescript` in `node_modules` is not used by default**, so opening a cloned repository runs none of its JavaScript: the server uses the globally installed TypeScript, and the language-service plugins a tsconfig names are not loaded from the project. Turn on *Use the project's own TypeScript* in the plugin's settings for a project you trust that needs its own version or plugins. Automatic type acquisition is off, so the plugin never fetches anything from the network. Diagnostics cover the files the server has opened; for the whole project, the agents run `tsc --noEmit`. When the workspace is idle, the server stops with the plugin, and starts again when it is next needed.\n\nNot yet: semantic colouring in the editor, a server at a path you choose, and one server shared by several workspaces.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/typescript.wasm"
+  },
+  "permissions": {
+    "files": {
+      "read": [
+        "${workspace}"
+      ]
+    },
+    "programs": {
+      "always": [
+        "typescript-language-server",
+        "node"
+      ]
+    }
+  },
+  "settings": {
+    "useProjectTypescript": {
+      "type": "boolean",
+      "default": false,
+      "sensitive": true,
+      "title": "Use the project's own TypeScript",
+      "description": "Runs the project's `node_modules/typescript` instead of the TypeScript installed beside typescript-language-server, and with it the language-service plugins its tsconfig names. That code runs as you: turn it on only for a project you trust. Off: the project's TypeScript version and tsconfig plugins are not used. A value from the workspace's settings file applies only once you approve it. Applies from the next start of the server."
+    },
+    "tsserverMemory": {
+      "type": "integer",
+      "minimum": 512,
+      "maximum": 16384,
+      "default": 3072,
+      "unit": "MB",
+      "advanced": true,
+      "title": "tsserver's memory limit",
+      "description": "The most memory tsserver may use. Raise it for a very large project that stops with an out-of-memory error. Applies from the next start of the server."
+    },
+    "requestTimeout": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60,
+      "default": 15,
+      "unit": "seconds",
+      "advanced": true,
+      "title": "Longest wait for the server",
+      "description": "How long a tool waits for an answer. Past it, the tool says the server is busy (loading the project, most often), and the agent tries again."
+    }
+  },
+  "contribute": {
+    "files.editor.definition": [
+      {
+        "handler": "definition"
+      }
+    ],
+    "files.editor.type-definition": [
+      {
+        "handler": "typeDefinition"
+      }
+    ],
+    "files.editor.implementation": [
+      {
+        "handler": "implementation"
+      }
+    ],
+    "files.editor.references": [
+      {
+        "handler": "references"
+      }
+    ],
+    "files.editor.hover": [
+      {
+        "handler": "hover"
+      }
+    ],
+    "files.editor.diagnostics": [
+      {
+        "handler": "diagnostics"
+      }
+    ]
+  },
+  "agents": [
+    "agents/writer.md",
+    "agents/reviewer.md",
+    "agents/tester.md",
+    "agents/debugger.md"
+  ],
+  "tools": [
+    "status",
+    "definition",
+    "references",
+    "hover",
+    "symbols",
+    "diagnostics"
+  ],
+  "guide": "GUIDE.md",
+  "note": "TypeScript and JavaScript code navigation through typescript-language-server: typescript.definition, typescript.references, typescript.hover, typescript.symbols, typescript.diagnostics and typescript.status; agents typescript.writer, typescript.reviewer, typescript.tester, typescript.debugger. Call guide for typescript before relying on them."
+}

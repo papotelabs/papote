@@ -1,0 +1,40 @@
+// A stand-in for the shell, to run a demo view in a test: the common FakeShell
+// (@papote/plugin-common/testing), which answers `call`s with the test's handlers and `saveConfig`s
+// with its host, with how the demo's views are `init`ed and what only they need: the commands they
+// send their rich widgets and the routes they navigate to.
+
+import { FakeShell as CommonFakeShell, type Message } from "@papote/plugin-common/testing";
+
+export type { ConfigHost, Handler, Node } from "@papote/plugin-common/testing";
+
+export class FakeShell extends CommonFakeShell {
+  /** The commands the view sent its rich widgets (`ui-log`'s `append`, `clear`…), in order. */
+  readonly commands: { node: string; name: string; args: Record<string, unknown> }[] = [];
+  /** The `route` of each `navigate` the view sent, in order. */
+  readonly navigations: string[] = [];
+
+  init(slot: string, context: Record<string, unknown>, size = "regular"): void {
+    this.initView(slot, context, size);
+  }
+
+  context(context: Record<string, unknown>): void {
+    this.sendContext(context);
+  }
+
+  /** The shell resends `init` with another size class (the panel was resized). */
+  resize(slot: string, context: Record<string, unknown>, size: string): void {
+    this.init(slot, context, size);
+  }
+
+  protected override onMessage(m: Message): boolean {
+    if (m.t === "command") {
+      this.commands.push({ node: String(m.node ?? ""), name: String(m.name ?? ""), args: m.args ?? {} });
+      return true;
+    }
+    if (m.t === "navigate") {
+      this.navigations.push(String(m.route ?? ""));
+      return true;
+    }
+    return false;
+  }
+}

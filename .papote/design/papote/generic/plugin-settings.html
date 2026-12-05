@@ -1,0 +1,197 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-go="app-shell-panes"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt" data-go="glue-inside"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt" data-go="app-shell-workspace"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" data-go="overview"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <span class="crumb tb-long"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost tb-more" data-go="plugin-links">← <span class="tb-label">Back to the Wiki</span></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings: you are here" aria-current="page" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-go="plugin-links">← Back to the Wiki</button>
+      <button type="button" class="menu-item" data-go="plugin-slots"><i class="ico ico-puzzle" aria-hidden="true"></i> Plugin anatomy</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" data-go="settings-general"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button" aria-current="true"><i class="ico ico-book" aria-hidden="true"></i> Wiki</button>
+            <button type="button"><i class="ico ico-layout" aria-hidden="true"></i> Mockups</button>
+            <button type="button"><i class="ico ico-shield" aria-hidden="true"></i> Security</button>
+            <button type="button"><i class="ico ico-rust" aria-hidden="true"></i> Rust</button>
+            <button type="button"><i class="ico ico-atom" aria-hidden="true"></i> TypeScript</button>
+            <span class="label">Your customisations in Dev</span>
+            <button type="button" data-go="backbone-vs-plugins">✦ 2 · stand-up summary, runner.json</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="page-head row">
+              <span class="tool-ico plug-logo lg-wiki"><i class="ico ico-book" aria-hidden="true"></i></span>
+              <div>
+                <div class="row wrap">
+                  <h1>Wiki</h1>
+                  <span class="ag-scope-wrap">
+                    <button type="button" class="ag-scope" data-toggle="#scope-pop" aria-haspopup="dialog" aria-controls="scope-pop" aria-label="Settings of Dev. Show another workspace's">in <span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><b>Dev</b> ▾</button>
+                    <div class="popover scope-pop" id="scope-pop" role="dialog" aria-label="Settings of" hidden>
+                      <h4>Settings of</h4>
+                      <button type="button" class="ws-opt" aria-current="true" data-hide="#scope-pop"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta">100 steps · $5.00 per turn</span></span><span class="chk" aria-hidden="true">✓</span></button>
+                      <button type="button" class="ws-opt" data-hide="#scope-pop"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta">100 steps · $5.00 per turn</span></span></button>
+                      <button type="button" class="ws-opt" data-hide="#scope-pop"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta">100 steps · $5.00 per turn</span></span></button>
+                    </div>
+                  </span>
+                </div>
+                <p>v2.3 · from the Papote catalogue · in 2 workspaces: Dev, Marketing.</p>
+                <!-- Its process in Dev: running, stopped for being idle (not an error), or failed -->
+                <span class="sx-pstate" id="ps-run"><span class="dot-run" aria-hidden="true"></span><b>Running</b> in Dev · since 09:14 · last used 2 min ago</span>
+                <span class="sx-pstate" id="ps-idle" hidden title="Stopped after 10 idle minutes (Settings › This workspace). Its next tool call, view or status item starts it again."><span class="sx-dot-idle" aria-hidden="true"></span><b>Stopped: idle</b> in Dev · since 10:32 · starts again when needed</span>
+                <span class="sx-pstate fail" id="ps-fail" hidden><span class="dot-fail" aria-hidden="true"></span><b>Failed</b> in Dev · exited with code 101 at 10:32 · <button type="button" class="tool-link">See its log</button> <button type="button" class="btn sm" data-show="#ps-run" data-hide="#ps-fail">Reload</button></span>
+              </div>
+              <span class="spacer"></span>
+              <span class="row xs muted">On in Dev <button type="button" class="toggle" aria-pressed="true" aria-label="Wiki is on in Dev"></button></span>
+            </div>
+
+            <!-- Mockup only: the plugin's process state. The Wiki has no secret setting (see the wiki-plugin mockup, page 13) -->
+            <div class="gu-mock sx-mock" role="group" aria-label="Mockup state">
+              <span class="gu-mock-l">Mockup state</span>
+              <button type="button" class="chip" data-st="run" data-show="#ps-run" data-hide="#ps-idle, #ps-fail">Running</button>
+              <button type="button" class="chip" data-st="idle" data-show="#ps-idle" data-hide="#ps-run, #ps-fail">Stopped: idle</button>
+              <button type="button" class="chip" data-st="fail" data-show="#ps-fail" data-hide="#ps-run, #ps-idle">Failed</button>
+            </div>
+
+            <div class="card">
+              <h2>Its settings</h2>
+              <div>
+                <div class="setrow"><div class="nmain"><b>Folder</b><span class="nmeta">Where the pages live, as Markdown. The index is beside it, <span class="mono">.papote/wiki.json</span>.</span></div><input class="field mono" value=".papote/wiki" aria-label="Folder"></div>
+                <p class="xs muted" style="padding-block:var(--space-2)">Its agent <span class="mono">wiki.writer</span> runs on the model set in <button type="button" class="tool-link" data-go="settings-agents">Settings › Agents</button>.</p>
+              </div>
+            </div>
+
+            <details class="adv" id="advanced">
+              <summary><h2>Advanced</h2><span class="adv-hint">· rewriting links when a page is renamed, and the limits</span></summary>
+              <div class="adv-body">
+                <section class="adv-sec" aria-label="The Wiki's less-used settings">
+                  <div>
+                    <div class="setrow"><div class="nmain"><b>Rewrite links when a page is renamed</b><span class="nmeta">Every <span class="mono">[[Old name]]</span> becomes <span class="mono">[[New name]]</span> in the same write.</span></div><button type="button" class="toggle" aria-pressed="true" aria-label="Rewrite links when a page is renamed: on"></button></div>
+                    <div class="setrow"><div class="nmain"><b>Largest page</b><span class="nmeta">Checked when a page is written.</span></div><input class="field" value="200000" aria-label="Largest page, in characters"></div>
+                  </div>
+                </section>
+              </div>
+            </details>
+
+            <div class="row"><button type="button" class="btn primary">Save</button><span class="xs muted" role="status">Saved.</span></div>
+
+            <!-- Below the form, only when the plugin is added to this workspace -->
+            <div class="card" id="pp-lends">
+              <h2>What it lends Dev</h2>
+              <ul class="pp-list">
+                <li class="pp-row"><i class="ico ico-layout pp-ico" aria-hidden="true"></i><div class="nmain"><b>Main tabs</b><span class="pp-vals"><span class="pp-val">Wiki</span></span></div><span class="badge plug">header</span></li>
+                <li class="pp-row"><i class="ico ico-columns pp-ico" aria-hidden="true"></i><div class="nmain"><b>Panes</b><span class="pp-vals"><span class="pp-val">Pages</span><span class="pp-val">This page</span></span></div><span class="badge plug">toolbars</span></li>
+                <li class="pp-row"><i class="ico ico-bubble pp-ico" aria-hidden="true"></i><div class="nmain"><b>Conversation cards</b><span class="pp-vals"><span class="pp-val">wiki-page</span><span class="pp-val">wiki-diff</span><span class="pp-val">wiki-search</span><span class="pp-val">wiki-outline</span><span class="pp-val">wiki-links</span><span class="pp-val">wiki-index</span><span class="pp-note">+2 more</span></span></div><span class="badge plug">conversations</span></li>
+                <li class="pp-row"><i class="ico ico-wrench pp-ico" aria-hidden="true"></i><div class="nmain"><b>Agent tools</b><span class="pp-vals"><span class="pp-val">wiki.list</span><span class="pp-val">wiki.create</span><span class="pp-val">wiki.update</span><span class="pp-val">wiki.delete</span></span></div><span class="badge plug">agents</span></li>
+                <li class="pp-row"><i class="ico ico-bot pp-ico" aria-hidden="true"></i><div class="nmain"><b>Agents</b><span class="pp-vals"><span class="pp-val">wiki.writer</span></span></div><span class="badge plug">agents</span></li>
+              </ul>
+              <p class="xs muted">Switching single parts on and off is not built yet: the plugin is on or off as a whole, at the top of this page.</p>
+            </div>
+
+            <div class="card" id="pp-touch">
+              <h2>What it may touch</h2>
+              <p class="xs muted">The permissions recorded when Wiki was added to Dev, with every <b>Always allow</b> since. Not the manifest's asks.</p>
+              <p class="xs muted"><i class="ico ico-lock" aria-hidden="true"></i> <em>It runs in a sandbox: it reaches only what is listed here.</em></p>
+              <ul class="pp-list">
+                <li class="pp-row"><i class="ico ico-folder pp-ico" aria-hidden="true"></i><div class="nmain"><b>Writes files in</b><span class="pp-vals"><span class="pp-val">.papote</span><button type="button" class="icon-btn" aria-label="Revoke .papote" data-show="#pp-revoke">✕</button></span></div></li>
+                <li class="pp-row"><i class="ico ico-terminal pp-ico" aria-hidden="true"></i><div class="nmain"><b>Runs programs</b>
+                  <span class="pp-vals"><span class="pp-val" title="Found at C:\Program Files\Git\cmd\git.exe">git</span><span class="pp-labels"><span class="badge">Can run commands as you</span><span class="nmeta">Found at <span class="mono">C:\Program Files\Git\cmd\git.exe</span></span></span><button type="button" class="icon-btn" aria-label="Revoke git" data-show="#pp-revoke">✕</button></span></div></li>
+              </ul>
+              <div class="pp-none"><span class="chip">no network</span><span class="chip">no secrets</span><span class="chip">no files read outside its folder</span></div>
+              <div class="gu-mock" id="pp-revoke" role="alertdialog" aria-label="Revoke .papote" hidden>
+                <p><b>Revoke “.papote”?</b> Wiki will no longer be able to write there. It is restarted so this applies.</p>
+                <div class="row"><button type="button" class="btn sm" data-hide="#pp-revoke">Cancel</button><button type="button" class="btn sm danger" data-hide="#pp-revoke" data-show="#pp-revoked">Revoke</button></div>
+              </div>
+              <p class="xs muted" id="pp-revoked" role="status" hidden>Revoked .papote. Wiki restarted so it applies.</p>
+            </div>
+
+            <div class="card" id="pp-users">
+              <h2>Who uses it</h2>
+              <h3 class="small muted">Workspaces it is added to</h3>
+              <ul class="pp-list">
+                <li class="pp-row"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><div class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></div><span class="xs muted" aria-current="page">this page</span></li>
+                <li class="pp-row"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><div class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></div><button type="button" class="tool-link" aria-label="Open Wiki's settings in Marketing">Settings</button></li>
+              </ul>
+              <h3 class="small muted">Plugins in Dev that need it</h3>
+              <ul class="pp-list">
+                <li class="pp-row"><i class="ico ico-layout pp-ico" aria-hidden="true"></i><div class="nmain"><button type="button" class="tool-link"><b>Mockups</b></button></div><span class="badge plug">plugin</span></li>
+              </ul>
+            </div>
+
+            <div class="card" id="pp-log">
+              <h2>See its log</h2>
+              <p class="xs muted">What Wiki reached and did in Dev, in the Activity pane, filtered on it.</p>
+              <p><button type="button" class="tool-link" data-go="activity-pane"><i class="ico ico-eye" aria-hidden="true"></i> Open Wiki's activity</button></p>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li><button type="button" class="crow" data-go="plugin-links"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Document the plugin slots</span><span class="crow-when">20 min</span></span><span class="crow-meta">wiki.writer · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+          <li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant ·<i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+        </ul>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+    </aside>
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body"><div class="ritem"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>dev</b><span class="nmeta">Runner · :5173</span></div><span class="dot-run"></span></div></div></div>
+    </aside>
+    <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+      <div class="dock-head"><h2>Usage</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body"><div class="ucard"><div class="row"><span class="big">$7.44</span><span class="muted small">of $20</span></div><div class="ubar"><i style="inline-size:37%"></i></div></div></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane, .cv:not(#cv-list), .dock-pop" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-label="Usage"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:37%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$7.44 of $20</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:37%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>Settings</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane, .cv:not(#cv-list), .dock-pop"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+</div>

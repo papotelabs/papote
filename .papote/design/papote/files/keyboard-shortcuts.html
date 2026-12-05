@@ -1,0 +1,222 @@
+<div class="app">
+  <!-- 8 · Settings › Keyboard shortcuts (decision 29): every command's keys, from Papote and the plugins of Dev, on one page.
+       Grouped by owner, searchable, conflicts shown with how to settle them, rebind by clicking the key cell, reset per row,
+       per owner and for all; reserved keys locked; a view's own node keys listed read-only. No conversation: it is not the point. -->
+  <div class="specbar"><b>Files plugin</b>
+    <button type="button" class="chip" data-go="overview">Overview</button>
+    <button type="button" class="chip" data-go="files-tab">1 · Files tab</button>
+    <button type="button" class="chip" data-go="search">2 · Quick open, search</button>
+    <button type="button" class="chip" data-go="editor-extensions">3 · Editor extensions</button>
+    <button type="button" class="chip" data-go="open-with">4 · Open with…</button>
+    <button type="button" class="chip" data-go="agent-files">5 · The agent on files</button>
+    <button type="button" class="chip" data-go="settings">6 · Settings</button>
+    <button type="button" class="chip" data-go="edge-states">7 · Edge states</button>
+    <button type="button" class="chip on" aria-current="page">8 · Keyboard shortcuts</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes for the spec ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>8 · Settings › Keyboard shortcuts</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <p>Try: the key cell of <b>Run the tests of this file</b> (Runner) to record, then the two mockup keys it offers; <b>Show how to settle it</b> on the conflict; the filter chips; <b>Reset</b>.</p>
+    <ul class="small">
+      <li>Spec: <span class="wl">Plugin manifest: Keys and focus scopes</span>; decision 29 of <span class="wl">Files plugin</span>. <b>Decided:</b> every binding on one page, Settings › Keyboard shortcuts, core and plugin commands grouped by owner, searchable, conflicts shown, rebind and reset; reserved keys are refused; a conflict between plugins is settled by a card when a plugin is added.</li>
+      <li><b>Reserved</b> (the core's): <span class="kbd">Ctrl K</span>, <span class="kbd">Esc</span>, <span class="kbd">Ctrl ,</span>. A plugin that claims one is refused; here they are locked.</li>
+      <li><b>Conflict:</b> two commands on one key <b>in one scope</b>. Until settled, the earlier-added plugin wins. The same key in different scopes is no conflict: the innermost scope with a command for it wins (Files' <span class="kbd">Ctrl F</span> in the editor).</li>
+      <li><b>Rebind:</b> click the key cell, press the new keys; an empty cell removes the binding. A key used in that scope asks <i>Replace / Cancel</i>; a reserved key is refused with the reason.</li>
+      <li><b>Only commands</b> (<span class="mono">shell.command</span>) are rebindable. A view's node keys (Files' <span class="kbd">F2</span>, <span class="kbd">Del</span> in the tree) are listed read-only.</li>
+      <li>A binding whose command is gone is kept, dimmed (the plugin may come back). An update that changes a default does not move a key you set.</li>
+      <li>Address: <span class="mono">/settings/keyboard-shortcuts?ws=dev</span>; <span class="mono">?ws</span> picks whose plugins are listed, your bindings are the same everywhere.</li>
+    </ul>
+    <p class="xs muted"><b>Still proposed:</b> where it is stored (your store, in SQLite, every workspace; not <span class="mono">.papote/settings/</span>), the page's layout, the filter chips, node keys read-only, the wording of the conflict box, every key below that no wiki page names.</p>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <span class="crumb"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost sm" data-go="files-tab">← Back to Files</button>
+  </header>
+
+  <div class="shell" style="grid-template-columns:minmax(0,1fr) 3rem">
+    <div class="pagecol">
+      <main class="page" style="max-inline-size:72rem">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button">General</button>
+            <button type="button">This workspace</button>
+            <button type="button">Agents</button>
+            <button type="button">Marketplace</button>
+            <button type="button">Appearance</button>
+            <button type="button" aria-current="true"><span class="kbd" aria-hidden="true">⌨</span> Keyboard shortcuts</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button" data-go="settings"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button"><i class="ico ico-book" aria-hidden="true"></i> Wiki</button>
+            <button type="button"><i class="ico ico-rust" aria-hidden="true"></i> Rust</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="row wrap" style="gap:var(--space-3)">
+              <div><h1 style="font-size:var(--fs-lg)">Keyboard shortcuts</h1><p class="small muted">Every command's keys, from Papote and from each plugin of the workspace.</p></div>
+              <span class="spacer"></span>
+              <span class="ag-scope-wrap">
+                <button type="button" class="ag-scope" data-toggle="#scope-pop" aria-haspopup="dialog" aria-controls="scope-pop" aria-label="Plugins of Dev. List another workspace's">Plugins of <span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><b>Dev</b> ▾</button>
+                <div class="scope-pop" id="scope-pop" role="dialog" aria-label="Plugins of" hidden>
+                  <h4>Plugins of</h4>
+                  <button type="button" class="opt" aria-current="true" data-hide="#scope-pop"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b></span><span class="chk" aria-hidden="true">✓</span></button>
+                  <button type="button" class="opt" data-hide="#scope-pop"><span class="ws-ico ws-blog"><i class="ico ico-book" aria-hidden="true"></i></span><span class="nmain"><b>Blog</b></span></button>
+                  <button type="button" class="opt" data-hide="#scope-pop"><span class="ws-ico ws-diet"><i class="ico ico-table" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b></span></button>
+                </div>
+              </span>
+            </div>
+
+            <div class="savedin">
+              <i class="ico ico-lock" aria-hidden="true"></i>
+              <span><b>Your own keymap:</b> saved in Papote's store on this computer, the same in every workspace. Not in <span class="mono">.papote/settings/</span>: a keymap is yours, it is not shared with the repository. Only what differs from the defaults is kept: <b>3 keys</b> set by you.</span>
+              <span class="prop-tag">where: proposed</span>
+            </div>
+
+            <!-- The conflict, shown at the top as well as on its row -->
+            <div class="inert" role="status">
+              <b>1 conflict.</b> <span class="kbd">Ctrl ⇧ F</span> is claimed by <b>Files</b> · Search across files and <b>Wiki</b> · Search the wiki, both <span class="mono">global</span>. Until you settle it, Files has it (added first).
+              <span class="spacer"></span>
+              <a class="tool-link" href="#ks-conflict">Go to it</a>
+            </div>
+
+            <div class="ks-tools">
+              <div class="ks-search"><i class="ico ico-search" aria-hidden="true"></i><input type="text" aria-label="Search the shortcuts" placeholder="Search by command, id or keys, e.g. “ctrl shift f” or files.find"></div>
+              <button type="button" class="chip on" aria-pressed="true">All · 27</button>
+              <button type="button" class="chip" aria-pressed="false">Set by you · 3</button>
+              <button type="button" class="chip" aria-pressed="false">Conflicts · 1</button>
+              <button type="button" class="btn sm" data-show="#ks-reset-all">Reset all…</button>
+            </div>
+            <div class="resolve" id="ks-reset-all" hidden>
+              <span>Reset all <b>3 keys you set</b> to the defaults of Papote and the plugins? The conflict stays as it is.</span>
+              <span class="spacer"></span>
+              <button type="button" class="btn sm" data-hide="#ks-reset-all">Cancel</button>
+              <button type="button" class="btn sm primary" data-hide="#ks-reset-all">Reset all</button>
+            </div>
+
+            <div class="ks-legend">
+              <span><i class="ico ico-lock" aria-hidden="true"></i> reserved by Papote: cannot be changed</span>
+              <span><span class="keycell set-by-you" style="min-inline-size:0;padding:0 0.3rem">dashed</span> set by you</span>
+              <span><span class="clash">⚠</span> same key, same scope</span>
+              <span><span class="badge">in the view</span> a view's own key: listed, not rebindable</span>
+            </div>
+
+            <section class="panel" aria-label="Shortcuts" style="padding:0;overflow:hidden">
+              <table class="ks">
+                <thead><tr><th scope="col" style="inline-size:38%">Command</th><th scope="col">Keys <span class="xs muted" style="text-transform:none;letter-spacing:0;font-weight:400">· click to change</span></th><th scope="col">Scope</th><th scope="col" style="inline-size:7rem"><span class="sr-only">Reset</span></th></tr></thead>
+
+                <!-- ====== Papote ====== -->
+                <tbody>
+                  <tr class="owner"><th colspan="3"><span class="logo-mark" style="inline-size:1rem;block-size:1rem;font-size:0.6rem;display:inline-grid;place-items:center;vertical-align:middle">p</span> Papote</th><th><span class="xs muted" style="text-transform:none;letter-spacing:0;font-weight:400">nothing changed</span></th></tr>
+                  <tr><th scope="row">Open the palette<span class="cid">papote.palette</span></th><td><span class="keycell locked" title="Reserved by Papote"><span class="kbd">Ctrl K</span> <i class="ico ico-lock" aria-hidden="true"></i></span></td><td class="scope">global</td><td class="xs muted">reserved</td></tr>
+                  <tr><th scope="row">Open Settings<span class="cid">papote.settings</span></th><td><span class="keycell locked" title="Reserved by Papote"><span class="kbd">Ctrl ,</span> <i class="ico ico-lock" aria-hidden="true"></i></span></td><td class="scope">global</td><td class="xs muted">reserved</td></tr>
+                  <tr><th scope="row">Close the menu, dialog or bar<span class="cid">papote.dismiss</span></th><td><span class="keycell locked" title="Reserved by Papote"><span class="kbd">Esc</span> <i class="ico ico-lock" aria-hidden="true"></i></span></td><td class="scope">global</td><td class="xs muted">reserved</td></tr>
+                  <tr><th scope="row">New conversation<span class="cid">papote.conversation.new</span></th><td><button type="button" class="keycell" aria-label="Keys of New conversation: Ctrl Shift N. Click to change"><span class="kbd">Ctrl ⇧ N</span></button></td><td class="scope">global</td><td></td></tr>
+                  <tr><th scope="row">Show or hide the conversations<span class="cid">papote.conversations.toggle</span></th><td><button type="button" class="keycell" aria-label="Keys of Show or hide the conversations: Ctrl J. Click to change"><span class="kbd">Ctrl J</span></button></td><td class="scope">global</td><td></td></tr>
+                  <tr><th scope="row">Next tab<span class="cid">papote.tab.next</span></th><td><button type="button" class="keycell" aria-label="Keys of Next tab: Ctrl Tab. Click to change"><span class="kbd">Ctrl Tab</span></button></td><td class="scope">global</td><td></td></tr>
+                </tbody>
+
+                <!-- ====== Files ====== -->
+                <tbody>
+                  <tr class="owner"><th colspan="3"><i class="ico ico-folder" aria-hidden="true"></i> Files <button type="button" class="tool-link" data-go="settings" style="margin-inline-start:var(--space-2)">its settings</button></th><th><button type="button" class="btn sm ghost">Reset Files' · 1</button></th></tr>
+                  <tr><th scope="row">Open a file by name<span class="cid">files.quick-open</span></th><td><button type="button" class="keycell" aria-label="Keys of Open a file by name: Ctrl P. Click to change"><span class="kbd">Ctrl P</span></button></td><td class="scope">global</td><td></td></tr>
+                  <tr class="conflict" id="ks-conflict">
+                    <th scope="row">Search across files<span class="cid">files.search</span></th>
+                    <td>
+                      <button type="button" class="keycell" aria-label="Keys of Search across files: Ctrl Shift F. Click to change"><span class="kbd">Ctrl ⇧ F</span></button>
+                      <span class="clash" title="Wiki · Search the wiki has the same key in the same scope">⚠ also Wiki · Search the wiki</span>
+                      <button type="button" class="tool-link xs" data-toggle="#ks-settle" aria-controls="ks-settle">Show how to settle it</button>
+                      <div class="resolve" id="ks-settle">
+                        <span><b>Ctrl ⇧ F</b>, scope <span class="mono">global</span>: Files has it (added 3 Nov), Wiki asks for it too (added 14 Nov). Its add card asked; you chose <i>Later</i>.</span>
+                        <span class="spacer"></span>
+                        <button type="button" class="btn sm primary" data-hide="#ks-settle">Keep it for Files</button>
+                        <button type="button" class="btn sm">Give it to Wiki</button>
+                        <a class="btn sm ghost" href="#ks-wiki-search">Give Wiki another key…</a>
+                      </div>
+                    </td>
+                    <td class="scope">global</td><td></td>
+                  </tr>
+                  <tr><th scope="row">Find in the open file<span class="cid">files.find</span></th><td><button type="button" class="keycell" aria-label="Keys of Find in the open file: Ctrl F. Click to change"><span class="kbd">Ctrl F</span></button></td><td class="scope">editor</td><td></td></tr>
+                  <tr><th scope="row">Find and replace in the open file<span class="cid">files.replace</span></th><td><button type="button" class="keycell" aria-label="Keys of Find and replace: Ctrl H. Click to change"><span class="kbd">Ctrl H</span></button></td><td class="scope">editor</td><td></td></tr>
+                  <tr><th scope="row">Next match / previous match<span class="cid">files.find.next, files.find.previous</span></th><td><button type="button" class="keycell" aria-label="Keys of Next match: Enter or F3; previous: Shift Enter or Shift F3. Click to change"><span class="kbd">Enter</span> <span class="kbd">F3</span> / <span class="kbd">⇧ Enter</span> <span class="kbd">⇧ F3</span></button></td><td class="scope">files.find-bar</td><td></td></tr>
+                  <tr><th scope="row">Save<span class="cid">files.save</span></th><td><button type="button" class="keycell" aria-label="Keys of Save: Ctrl S. Click to change"><span class="kbd">Ctrl S</span></button></td><td class="scope">editor</td><td></td></tr>
+                  <tr><th scope="row">Save all<span class="cid">files.save-all</span></th><td><button type="button" class="keycell set-by-you" aria-label="Keys of Save all: Ctrl Alt S, set by you. Click to change"><span class="kbd">Ctrl Alt S</span></button> <span class="overridden">yours · default: none</span></td><td class="scope">global</td><td><button type="button" class="btn sm ghost">Reset</button></td></tr>
+                  <tr><th scope="row">Find in the open file, from the palette <span class="prop-tag">proposed</span><span class="cid">files.find-from-palette</span></th><td><button type="button" class="keycell" aria-label="Keys of Find in the open file from the palette: Alt Enter. Click to change"><span class="kbd">Alt Enter</span></button></td><td class="scope">palette</td><td></td></tr>
+                  <tr><th scope="row">Rename <span class="badge">in the view</span><span class="cid">tree row · F2</span></th><td><span class="keycell locked" title="A key of Files' tree view, declared in its code: listed, not rebindable"><span class="kbd">F2</span></span></td><td class="scope">files.explorer</td><td class="xs muted">read-only</td></tr>
+                  <tr><th scope="row">Delete to the trash <span class="badge">in the view</span><span class="cid">tree row · Del</span></th><td><span class="keycell locked" title="A key of Files' tree view, declared in its code: listed, not rebindable"><span class="kbd">Del</span></span></td><td class="scope">files.explorer</td><td class="xs muted">read-only</td></tr>
+                </tbody>
+
+                <!-- ====== Git ====== -->
+                <tbody>
+                  <tr class="owner"><th colspan="3"><i class="ico ico-branch" aria-hidden="true"></i> Git</th><th><button type="button" class="btn sm ghost">Reset Git's · 1</button></th></tr>
+                  <tr><th scope="row">Show the Changes pane<span class="cid">git.changes</span></th><td><button type="button" class="keycell" aria-label="Keys of Show the Changes pane: Ctrl Shift G. Click to change"><span class="kbd">Ctrl ⇧ G</span></button></td><td class="scope">global</td><td></td></tr>
+                  <tr><th scope="row">Commit<span class="cid">git.commit</span></th><td><button type="button" class="keycell" aria-label="Keys of Commit: Ctrl Enter. Click to change"><span class="kbd">Ctrl Enter</span></button></td><td class="scope">git.changes</td><td></td></tr>
+                  <tr><th scope="row">Blame this line<span class="cid">git.blame</span></th><td><button type="button" class="keycell set-by-you" aria-label="Keys of Blame this line: Alt B, set by you. Click to change"><span class="kbd">Alt B</span></button> <span class="overridden">yours · default: Ctrl Alt B</span></td><td class="scope">editor</td><td><button type="button" class="btn sm ghost">Reset</button></td></tr>
+                </tbody>
+
+                <!-- ====== Runner ====== -->
+                <tbody>
+                  <tr class="owner"><th colspan="3"><i class="ico ico-play" aria-hidden="true"></i> Runner</th><th><span class="xs muted" style="text-transform:none;letter-spacing:0;font-weight:400">nothing changed</span></th></tr>
+                  <tr><th scope="row">Start or restart the run<span class="cid">runner.restart</span></th><td><button type="button" class="keycell" aria-label="Keys of Start or restart the run: Ctrl Shift R. Click to change"><span class="kbd">Ctrl ⇧ R</span></button></td><td class="scope">global</td><td></td></tr>
+                  <tr>
+                    <th scope="row">Run the tests of this file<span class="cid">runner.test-file</span></th>
+                    <td>
+                      <!-- Mockup: clicking the cell starts recording -->
+                      <button type="button" class="keycell" id="kc-tests" data-show="#kc-tests-rec" data-hide="#kc-tests, #kc-tests-ask, #kc-tests-refused" aria-label="Keys of Run the tests of this file: none. Click to change"><span class="none">no key · click to set</span></button>
+                      <span id="kc-tests-rec" hidden>
+                        <span class="keycell rec" role="status" aria-live="polite">Press the new keys… · Esc cancels · Backspace leaves it empty</span>
+                        <span class="xs muted">mockup, press:</span>
+                        <button type="button" class="chip" data-show="#kc-tests-ask" data-hide="#kc-tests-rec">Ctrl ⇧ G</button>
+                        <button type="button" class="chip" data-show="#kc-tests-refused" data-hide="#kc-tests-rec">Ctrl K</button>
+                        <button type="button" class="chip" data-show="#kc-tests" data-hide="#kc-tests-rec">Esc</button>
+                      </span>
+                      <!-- A key used by another command in the same scope: Replace / Cancel -->
+                      <div class="resolve" id="kc-tests-ask" hidden>
+                        <span><span class="kbd">Ctrl ⇧ G</span> is Git · <b>Show the Changes pane</b>, scope <span class="mono">global</span>. Replace: Git's command loses it and has no key.</span>
+                        <span class="spacer"></span>
+                        <button type="button" class="btn sm" data-show="#kc-tests" data-hide="#kc-tests-ask">Cancel</button>
+                        <button type="button" class="btn sm primary" data-show="#kc-tests" data-hide="#kc-tests-ask">Replace</button>
+                      </div>
+                      <!-- A reserved key: refused with the reason -->
+                      <div class="resolve" id="kc-tests-refused" hidden style="border-color:var(--bad-border);background:var(--bad-bg);color:var(--bad-text)">
+                        <span><i class="ico ico-lock" aria-hidden="true"></i> <span class="kbd">Ctrl K</span> is reserved: it opens Papote's palette everywhere. Choose another key.</span>
+                        <span class="spacer"></span>
+                        <button type="button" class="btn sm" data-show="#kc-tests-rec" data-hide="#kc-tests-refused">Try again</button>
+                      </div>
+                    </td>
+                    <td class="scope">global</td><td></td>
+                  </tr>
+                </tbody>
+
+                <!-- ====== Wiki ====== -->
+                <tbody>
+                  <tr class="owner"><th colspan="3"><i class="ico ico-book" aria-hidden="true"></i> Wiki</th><th><button type="button" class="btn sm ghost">Reset Wiki's · 1</button></th></tr>
+                  <tr class="conflict" id="ks-wiki-search">
+                    <th scope="row">Search the wiki<span class="cid">wiki.search</span></th>
+                    <td><button type="button" class="keycell" aria-label="Keys of Search the wiki: Ctrl Shift F, in conflict. Click to change"><span class="kbd">Ctrl ⇧ F</span></button> <span class="clash">⚠ also Files · Search across files · <i>Files has it</i></span></td>
+                    <td class="scope">global</td><td></td>
+                  </tr>
+                  <tr><th scope="row">New page<span class="cid">wiki.new-page</span></th><td><button type="button" class="keycell set-by-you" aria-label="Keys of New page: none, removed by you. Click to change"><span class="none">no key</span></button> <span class="overridden">removed by you · default: Ctrl Alt N</span></td><td class="scope">global</td><td><button type="button" class="btn sm ghost">Reset</button></td></tr>
+                </tbody>
+
+                <!-- ====== A binding whose command is gone: kept, dimmed ====== -->
+                <tbody>
+                  <tr class="owner"><th colspan="4">Not in Dev any more</th></tr>
+                  <tr class="gone"><th scope="row">Open the mockup of this page<span class="cid">mockups.open-for-page · Mockups was removed from Dev on 12 Nov</span></th><td><span class="keycell set-by-you" style="cursor:default"><span class="kbd">Ctrl Alt M</span></span> <span class="overridden">kept: it comes back with the plugin</span></td><td class="scope">global</td><td><button type="button" class="btn sm ghost">Forget</button></td></tr>
+                </tbody>
+              </table>
+            </section>
+
+            <p class="xs muted">Keys are shown for this computer (Windows): <span class="mono">Mod</span> is Ctrl here, ⌘ on macOS. Browsers keep Ctrl W, Ctrl T and Ctrl N for themselves; they work in the desktop app. No chords: <span class="kbd">Ctrl K</span> is the palette.</p>
+          </div>
+        </div>
+      </main>
+    </div>
+    <nav class="rail" aria-label="Right panes"><button type="button" class="pb pb-convo" id="rail-convo" aria-label="Conversations" title="Conversations"><i class="ico ico-bubble" aria-hidden="true"></i></button></nav>
+  </div>
+</div>

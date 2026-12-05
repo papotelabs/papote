@@ -1,0 +1,311 @@
+<span class="f f-collapsed" id="f-collapsed" hidden></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <!-- ============ Header: Papote core. The workspace switcher, then the main tabs the workspace's plugins lend (slot a), a header item (slot c), the command palette (slot g) ============ -->
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-hide="#ws-pop"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt" data-go="glue-inside"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt" data-go="app-shell-workspace"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" data-go="home"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" aria-current="page" title="Files plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+      <button type="button" class="htab" data-show="#nopage" title="Git plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git <span class="hb">4</span></button>
+      <button type="button" class="htab" data-show="#nopage" title="Runner plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+      <button type="button" class="htab" data-go="plugin-links" title="Wiki plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h6"/></svg></span>Wiki</button>
+      <button type="button" class="htab" data-show="#nopage" title="Mockups plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 9-9 9-9-9z"/></svg></span>Mockups</button>
+      <button type="button" class="htab" data-show="#nopage" title="Security plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg></span>Security</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="hitem" data-show="#pane-runs, #f-convo" data-hide="#f-collapsed, .xpane:not(#pane-runs)" title="Header item lent by Runner"><span class="dot-run"></span>dev · :5173</button>
+    <button type="button" class="icon-btn cmdk" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <div class="bell-wrap">
+      <button type="button" class="icon-btn bell" data-toggle="#notif-pop" aria-haspopup="dialog" aria-label="Notifications: 4 unread"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge run">4</span></button>
+      <section class="popover notif-pop" id="notif-pop" role="dialog" aria-label="Notifications" hidden>
+        <div class="np-head"><h3>Notifications</h3><span class="badge accent np-new">4 new</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#f-read">Mark all read</button><button type="button" class="icon-btn" aria-label="Close notifications" data-hide="#notif-pop">✕</button></div>
+        <div class="pane-body">
+          <div class="pgroup">Today · all workspaces</div>
+          <div class="nitem unread" role="button" tabindex="0" data-go="conversation-cards"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><p><b>runner.engineer</b> finished its part: restart now waits for the old process.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · subagent of “Fix runner restart race” · 3 min ago</span></div></div>
+          <div class="nitem unread"><span class="agent-face sm red">✕</span><div class="nmain"><p><b>Runner</b>: <span class="mono">server</span> exited with code 101 after a restart.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Runner plugin · 14 min ago</span><div class="row"><button type="button" class="btn sm" data-show="#pane-runs, #f-convo" data-hide="#f-collapsed, .xpane:not(#pane-runs), #notif-pop">See the run</button></div></div></div>
+          <div class="nitem unread"><span class="agent-face sm blue"><i class="ico ico-chart" aria-hidden="true"></i></span><div class="nmain"><p><b>weekly-report ✦</b>: week 45 is ready, sessions +12%.</p><span class="nmeta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing · your customisation · 08:00</span><div class="row"><button type="button" class="btn sm" data-go="glue-inside">Open</button></div></div></div>
+          <div class="nitem unread"><span class="agent-face sm warm"><i class="ico ico-cart" aria-hidden="true"></i></span><div class="nmain"><p><b>Shopping helper</b> needs you: where do you pick up your groceries?</p><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · conversation · 1 h ago</span><div class="row"><button type="button" class="btn sm primary" data-go="app-shell-workspace">Answer</button></div></div></div>
+          <div class="nitem"><span class="agent-face sm red"><i class="ico ico-shield" aria-hidden="true"></i></span><div class="nmain"><p><b>Security</b>: 1 new finding, a token in <span class="mono">.env.example</span>.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Security plugin · 07:40</span><div class="row"><button type="button" class="btn sm" data-show="#pane-plug, #f-convo" data-hide="#f-collapsed, .xpane:not(#pane-plug), #notif-pop">See finding</button></div></div></div>
+        </div>
+      </section>
+    </div>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-show="#palette" data-hide="#topmenu"><i class="ico ico-search" aria-hidden="true"></i> Search or run a command</button>
+      <button type="button" class="menu-item" data-show="#pane-runs, #f-convo" data-hide="#f-collapsed, .xpane:not(#pane-runs), #topmenu"><span class="dot-run"></span> dev · running<span class="meta">Runner</span></button>
+      <button type="button" class="menu-item" data-go="backbone-vs-plugins">⇄ Compare workspaces</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <div class="ws">
+        <!-- ============ Left activity bar of the Files tab: Files' own panes, then panes other plugins lend it (slot b) ============ -->
+        <nav class="lbar" aria-label="Panes of the Files tab">
+          <button type="button" class="lb" data-lp="files" data-show="#lp-files" data-hide=".lpane:not(#lp-files)" aria-label="Explorer"><svg viewBox="0 0 24 24"><path d="M4 4h6l2 2h8v13H4z"/></svg><span class="rtip"><b>Explorer</b>Files plugin</span></button>
+          <button type="button" class="lb" data-lp="search" data-show="#lp-search" data-hide=".lpane:not(#lp-search)" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span class="rtip"><b>Search</b>Files plugin</span></button>
+          <span class="lb-sep"></span>
+          <button type="button" class="lb from-plug" data-lp="git" data-show="#lp-git" data-hide=".lpane:not(#lp-git)" aria-label="Git changes: 4"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg><span class="rbadge run">4</span><span class="rtip"><b>Changes</b>lent by Git</span></button>
+          <button type="button" class="lb from-plug" data-lp="problems" data-show="#lp-problems" data-hide=".lpane:not(#lp-problems)" aria-label="Problems: 2"><svg viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span class="rbadge need">2</span><span class="rtip"><b>Problems</b>lent by Rust &amp; TypeScript</span></button>        </nav>
+
+        <!-- Explorer -->
+        <section class="lpane" id="lp-files" aria-label="Explorer" hidden>
+          <div class="lpane-head"><h2>Explorer</h2><span class="spacer"></span><span class="from">Files</span></div>
+          <div class="lpane-body">
+            <button type="button" class="tree-item">▾ <i class="ico ico-folder" aria-hidden="true"></i> papote</button>
+            <button type="button" class="tree-item ind1">▸ <i class="ico ico-folder" aria-hidden="true"></i> .papote</button>
+            <button type="button" class="tree-item ind1">▸ <i class="ico ico-folder" aria-hidden="true"></i> docs</button>
+            <button type="button" class="tree-item ind1">▾ <i class="ico ico-folder" aria-hidden="true"></i> server</button>
+            <button type="button" class="tree-item ind2">▾ <i class="ico ico-folder" aria-hidden="true"></i> src</button>
+            <button type="button" class="tree-item ind3">▸ <i class="ico ico-folder" aria-hidden="true"></i> conversations</button>
+            <button type="button" class="tree-item ind3">▾ <i class="ico ico-folder" aria-hidden="true"></i> runner</button>
+            <button type="button" class="tree-item ind3" style="padding-inline-start:3.2rem"><i class="ico ico-rust" aria-hidden="true"></i> mod.rs <span class="gs m">M</span></button>
+            <button type="button" class="tree-item ind3 cur" style="padding-inline-start:3.2rem"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs <span class="gs m">M</span></button>
+            <button type="button" class="tree-item ind3" style="padding-inline-start:3.2rem"><i class="ico ico-rust" aria-hidden="true"></i> config.rs</button>
+            <button type="button" class="tree-item ind2">▾ <i class="ico ico-folder" aria-hidden="true"></i> tests</button>
+            <button type="button" class="tree-item ind3"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs <span class="gs u">U</span></button>
+            <button type="button" class="tree-item ind1">▸ <i class="ico ico-folder" aria-hidden="true"></i> web</button>
+            <button type="button" class="tree-item ind1"><i class="ico ico-file" aria-hidden="true"></i> Cargo.toml</button>
+            <button type="button" class="tree-item ind1"><i class="ico ico-file" aria-hidden="true"></i> package.json</button>
+          </div>
+        </section>
+
+        <section class="lpane" id="lp-search" aria-label="Search" hidden>
+          <div class="lpane-head"><h2>Search</h2><span class="spacer"></span><span class="from">Files</span></div>
+          <div class="lpane-body">
+            <div class="search"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Search in files" value="spawn_again"></div>
+            <div class="lgroup">3 results in 2 files</div>
+            <button type="button" class="tree-item"><i class="ico ico-rust" aria-hidden="true"></i> runner/restart.rs <span class="gs">1</span></button>
+            <button type="button" class="tree-item"><i class="ico ico-rust" aria-hidden="true"></i> runner/mod.rs <span class="gs">2</span></button>
+          </div>
+        </section>
+
+        <!-- Git changes: open by default -->
+        <section class="lpane" id="lp-git" aria-label="Git changes">
+          <div class="lpane-head"><h2>Changes</h2><span class="spacer"></span><span class="from">lent by Git</span></div>
+          <div class="lpane-body">
+            <div class="branch"><span class="bname"><i class="ico ico-branch" aria-hidden="true"></i> <b>fix/runner-restart</b> <span>↑2</span></span><span class="bnote">worktree of <button type="button" class="tool-link" data-go="conversation-cards">Fix runner restart race</button></span></div>
+            <div class="commit-box">
+              <textarea rows="2" aria-label="Commit message">runner: wait for the old process before restarting</textarea>
+              <div class="row"><button type="button" class="btn sm primary">✓ Commit</button><span class="spacer"></span><button type="button" class="btn sm ghost" data-go="conversation-cards" title="Opens a conversation with git.engineer, an agent the Git plugin lends"><i class="ico ico-branch" aria-hidden="true"></i> Ask git.engineer</button></div>
+            </div>
+            <div class="lgroup">Staged <span class="badge">1</span></div>
+            <button type="button" class="tree-item cur"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs <span class="xs muted">server/src/runner</span><span class="gs m">M</span></button>
+            <div class="lgroup">Changes <span class="badge">3</span></div>
+            <button type="button" class="tree-item"><i class="ico ico-rust" aria-hidden="true"></i> mod.rs <span class="xs muted">server/src/runner</span><span class="gs m">M</span></button>
+            <button type="button" class="tree-item"><i class="ico ico-atom" aria-hidden="true"></i> RunPanel.tsx <span class="xs muted">web/src/…</span><span class="gs m">M</span></button>
+            <button type="button" class="tree-item"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs <span class="xs muted">server/tests</span><span class="gs u">U</span></button>
+          </div>
+        </section>
+
+        <section class="lpane" id="lp-problems" aria-label="Problems" hidden>
+          <div class="lpane-head"><h2>Problems</h2><span class="spacer"></span><span class="from">lent by Rust, TypeScript</span></div>
+          <div class="lpane-body">
+            <div class="lgroup"><i class="ico ico-rust" aria-hidden="true"></i> rust-analyzer · 1</div>
+            <button type="button" class="tree-item" style="white-space:normal"><i class="ico ico-warning" aria-hidden="true"></i> restart.rs:16 · <span class="muted">kill() already waits on Unix; the wait below can block</span></button>
+            <div class="lgroup"><i class="ico ico-atom" aria-hidden="true"></i> TypeScript · 1</div>
+            <button type="button" class="tree-item" style="white-space:normal">✕ RunPanel.tsx:88 · <span class="muted">Property 'exitCode' does not exist on type 'RunView'</span></button>
+          </div>
+        </section>
+
+        <!-- ============ The open file (Files plugin's editor; Rust language server lends diagnostics and inlay hints; Git lends the gutter) ============ -->
+        <div class="content">
+          <div class="edtabs" role="tablist" aria-label="Open files">
+            <button type="button" class="edtab"><i class="ico ico-rust" aria-hidden="true"></i> mod.rs</button>
+            <button type="button" class="edtab" aria-current="true"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs <span class="mod"></span></button>
+            <button type="button" class="edtab"><i class="ico ico-atom" aria-hidden="true"></i> RunPanel.tsx</button>
+            <button type="button" class="edtab" data-go="plugin-links"><i class="ico ico-book" aria-hidden="true"></i> Runner.md</button>
+          </div>
+          <div class="edcrumb">server › src › runner › <b style="color:var(--text)">restart.rs</b> › <span class="mono">fn restart</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-go="conversation-cards" title="The diff, as a card in the conversation that made it"><i class="ico ico-branch" aria-hidden="true"></i> Diff</button><button type="button" class="btn sm ghost" data-go="conversation-cards">✦ Ask about this file</button></div>
+          <div class="ed" aria-label="restart.rs">
+            <div class="l"><i>1</i><b></b><span><span class="k">use</span> std::time::<span class="ty">Duration</span>;</span></div>
+            <div class="l"><i>2</i><b></b><span><span class="k">use</span> tokio::sync::<span class="ty">Mutex</span>;</span></div>
+            <div class="l"><i>3</i><b></b><span></span></div>
+            <div class="l"><i>4</i><b></b><span><span class="k">use crate</span>::runner::{<span class="ty">Run</span>, <span class="ty">RunError</span>, <span class="ty">RunId</span>, <span class="ty">RunState</span>, <span class="ty">Runs</span>};</span></div>
+            <div class="l"><i>5</i><b></b><span></span></div>
+            <div class="l"><i>6</i><b></b><span><span class="c">/// Restarts a run once its old process has exited.</span></span></div>
+            <div class="l mod"><i>7</i><b></b><span><span class="c">/// The states are in </span><button type="button" class="plink" data-go="plugin-links"><span class="k2">wiki</span>Runner › Restarts</button></span></div>
+            <div class="codelens"><button type="button" data-show="#pane-runs, #f-convo" data-hide="#f-collapsed, .xpane:not(#pane-runs)">▶ Run test restart_waits</button><button type="button"><i class="ico ico-layout" aria-hidden="true"></i> Drawn in a mockup</button><button type="button" data-go="conversation-cards"><i class="ico ico-bubble" aria-hidden="true"></i> Discussed in “Fix runner restart race”</button></div>
+            <div class="l"><i>8</i><b></b><span><span class="k">pub async fn</span> <span class="fn">restart</span>(runs: &amp;<span class="ty">Mutex</span>&lt;<span class="ty">Runs</span>&gt;, id: <span class="ty">RunId</span>) -&gt; <span class="ty">Result</span>&lt;<span class="ty">Run</span>, <span class="ty">RunError</span>&gt; {</span></div>
+            <div class="l"><i>9</i><b></b><span>    <span class="k">let mut</span> runs = runs.<span class="fn">lock</span>().<span class="k">await</span>;</span></div>
+            <div class="l"><i>10</i><b></b><span>    <span class="k">let</span> run<span class="inlay">: &amp;mut Run</span> = runs.<span class="fn">get_mut</span>(&amp;id).<span class="fn">ok_or</span>(<span class="ty">RunError</span>::Unknown(id))?;</span></div>
+            <div class="l"><i>11</i><b></b><span>    <span class="k">if</span> run.state == <span class="ty">RunState</span>::Stopping {</span></div>
+            <div class="l"><i>12</i><b></b><span>        <span class="k">return</span> <span class="ty">Err</span>(<span class="ty">RunError</span>::Busy(id));</span></div>
+            <div class="l"><i>13</i><b></b><span>    }</span></div>
+            <div class="l"><i>14</i><b></b><span>    run.state = <span class="ty">RunState</span>::Stopping;</span></div>
+            <div class="l delm"><i>15</i><b></b><span>    run.child.<span class="fn squig">kill</span>().<span class="k">await</span>?;</span><span class="diag"><i class="ico ico-warning" aria-hidden="true"></i> rust-analyzer: kill() already waits on Unix</span></div>
+            <div class="l add hl"><i>16</i><b></b><span>    <span class="k">let</span> status = tokio::time::<span class="fn">timeout</span>(<span class="ty">GRACE</span>, run.child.<span class="fn">wait</span>())</span></div>
+            <div class="l add hl"><i>17</i><b></b><span>        .<span class="k">await</span>.<span class="fn">map_err</span>(|_| <span class="ty">RunError</span>::Timeout(id))??;</span></div>
+            <div class="l add hl"><i>18</i><b></b><span>    tracing::<span class="fn">info!</span>(%id, ?status, <span class="s">"old process exited"</span>);</span></div>
+            <div class="l"><i>19</i><b></b><span>    <span class="k">let</span> next = run.<span class="fn">spawn_again</span>()?;</span></div>
+            <div class="l"><i>20</i><b></b><span>    run.state = <span class="ty">RunState</span>::Running;</span></div>
+            <div class="l"><i>21</i><b></b><span>    <span class="ty">Ok</span>(next)</span></div>
+            <div class="l"><i>22</i><b></b><span>}</span></div>
+            <div class="l"><i>23</i><b></b><span></span></div>
+            <div class="l add"><i>24</i><b></b><span><span class="c">/// How long a stopping process gets before the restart gives up.</span></span></div>
+            <div class="l add"><i>25</i><b></b><span><span class="k">const</span> <span class="ty">GRACE</span>: <span class="ty">Duration</span> = <span class="ty">Duration</span>::<span class="fn">from_secs</span>(<span class="n">5</span>);</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane" title="Drag to resize · click to widen or narrow"></button>
+
+    <!-- ============ Conversations (Papote core) ============ -->
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head">
+          <h2>Conversations</h2>
+          <span class="st st-work">◐ 1 working</span>
+          <span class="spacer"></span>
+          <button type="button" class="btn sm primary" data-go="conversation-cards">＋ New</button>
+          <button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button>
+        </div>
+        <div class="list-tools">
+          <div class="search"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Search conversations" placeholder="Search conversations…"></div>
+          <div class="chips"><button type="button" class="chip on"><i class="ico ico-tools" aria-hidden="true"></i> This workspace · 4</button><button type="button" class="chip">All · 7</button><button type="button" class="chip">⏸ Needs you · 1</button><button type="button" class="chip">✓ Done · 1</button></div>
+        </div>
+        <ul class="clist" aria-label="Conversations, by workspace">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 4</span></li>
+          <li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant<span class="mdl"> · Opus 4.6 · calls runner.engineer</span></span><span class="crow-last">◐ runner.engineer is writing the restart test…</span></span><span class="crow-side"><span class="st st-work">◐<span class="st-l"> Working</span></span><span class="cost">$0.84</span></span></button></li>
+          <li><button type="button" class="crow" data-go="plugin-links"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Document the plugin slots</span><span class="crow-when">20 min</span></span><span class="crow-meta">wiki.writer<span class="mdl"> · from the Wiki plugin · Sonnet 4.6</span></span><span class="crow-last">Page “Plugin slots” written, 8 sections, linked from Runner.</span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.21</span></span></button></li>
+          <li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm blue"><i class="ico ico-branch" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Commit and open the PR</span><span class="crow-when">5 min</span></span><span class="crow-meta">git.engineer<span class="mdl"> · from the Git plugin · GPT-5</span></span><span class="crow-last">Proposed by the Assistant.</span></span><span class="crow-side"><span class="st st-review">✎<span class="st-l"> Awaiting review</span></span><span class="cost">—</span></span></button></li>
+          <li><button type="button" class="crow" data-go="overview"><span class="agent-face sm pink"><i class="ico ico-layout" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Mockup: Papote</span><span class="crow-when">1 h</span></span><span class="crow-meta">mockups.designer<span class="mdl"> · from the Mockups plugin</span></span><span class="crow-last">Pages checked.</span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.47</span></span></button></li>
+          <li class="clist-group"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing <span class="n">· 2</span></li>
+          <li><button type="button" class="crow" data-go="glue-inside"><span class="agent-face sm blue"><i class="ico ico-chart" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Weekly report · week 45</span><span class="unread"></span><span class="crow-when">08:00</span></span><span class="crow-meta">weekly-report ✦<span class="mdl"> · llama3.3 local</span></span><span class="crow-last">Sessions +12%, newsletter 38% of sign-ups.</span></span><span class="crow-side"><span class="st st-done">✓<span class="st-l"> Done</span></span><span class="cost">free</span></span></button></li>
+          <li><button type="button" class="crow" data-go="glue-inside"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Assistant · Campaign board</span><span class="crow-when">yesterday</span></span><span class="crow-meta">Assistant<span class="mdl"> · Sonnet 4.6</span></span><span class="crow-last">✦ Step 4 kept: the board flags posts below last week's reach.</span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.33</span></span></button></li>
+          <li class="clist-group"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan <span class="n">· 1</span></li>
+          <li><button type="button" class="crow" data-go="app-shell-workspace"><span class="agent-face sm warm"><i class="ico ico-cart" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Shopping helper</span><span class="crow-when">1 h</span></span><span class="crow-meta">Assistant<span class="mdl"> · llama3.3 local</span></span><span class="crow-last"><i class="ico ico-help" aria-hidden="true"></i> Where do you pick up your groceries?</span></span><span class="crow-side"><span class="st st-need">⏸<span class="st-l"> Needs you</span></span><span class="cost">free</span></span></button></li>
+        </ul>
+        <div class="clist-foot"><span class="xs muted">6 open · 1 done · any provider</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-go="backbone-vs-plugins">Same list in every workspace ›</button></div>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+    </aside>
+
+    <!-- ============ Activity pane (Papote core; Runner and schedules post into it) ============ -->
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="st st-work">◐ 2 running</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <p class="pane-src">Agents (Papote) · runs (Runner) · schedules of your customisations</p>
+      <div class="pane-body">
+        <div class="pgroup">Running now</div>
+        <div class="ritem"><div class="ritem-top"><span class="agent-face sm">✦</span><div class="nmain"><b>Fix runner restart race</b><span class="nmeta">Assistant → runner.engineer · 4 min</span></div><span class="st st-work">◐</span></div><div class="prog ind"><i></i></div><div class="row"><button type="button" class="btn sm" data-go="conversation-cards">Open conversation</button></div></div>
+        <div class="ritem"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>dev</b><span class="nmeta">Runner · <span class="mono">pnpm dev</span> · :5173 · 2 h 10 min</span></div><span class="dot-run"></span></div><div class="row"><button type="button" class="btn sm">Logs</button></div></div>
+        <div class="pgroup">Scheduled</div>
+        <div>
+          <div class="srow"><span class="agent-face sm red"><i class="ico ico-shield" aria-hidden="true"></i></span><div class="nmain"><b>Security scan</b><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Security plugin</span></div><span class="when">nightly 02:00</span></div>
+          <div class="srow"><span class="agent-face sm blue"><i class="ico ico-chart" aria-hidden="true"></i></span><div class="nmain"><b>weekly-report ✦</b><span class="nmeta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing · your customisation</span></div><span class="when">Mon 8:00</span></div>
+          <div class="srow"><span class="agent-face sm warm"><i class="ico ico-cart" aria-hidden="true"></i></span><div class="nmain"><b>Saturday list ✦</b><span class="nmeta"><i class="ico ico-salad" aria-hidden="true"></i> Diet plan · paused, needs you</span></div><span class="when">Sat 9:00</span></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ============ Usage pane (Papote core) ============ -->
+    <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+      <div class="dock-head"><h2>Usage</h2><span class="badge">November</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <p class="pane-src">From each provider's bill and your local runs</p>
+      <div class="pane-body">
+        <div class="ucard"><div class="row"><span class="big">$7.44</span><span class="muted small">of $20</span><span class="spacer"></span><span class="badge ok">on track</span></div><div class="ubar"><i style="inline-size:37%"></i></div></div>
+        <div class="pgroup">By workspace</div>
+        <div class="urow"><span><i class="ico ico-tools" aria-hidden="true"></i> Dev</span><span class="ubar"><i style="inline-size:88%"></i></span><b>$6.49</b></div>
+        <div class="urow"><span><i class="ico ico-salad" aria-hidden="true"></i> Diet plan</span><span class="ubar"><i style="inline-size:9%"></i></span><b>$0.62</b></div>
+        <div class="urow"><span><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing</span><span class="ubar"><i style="inline-size:4%"></i></span><b>$0.33</b></div>
+        <div class="pgroup">By provider</div>
+        <div class="urow"><span><span class="prov-dot p-anthropic"></span>Anthropic</span><span class="ubar"><i style="inline-size:70%;background:#d97757"></i></span><b>$5.21</b></div>
+        <div class="urow"><span><span class="prov-dot p-openai"></span>OpenAI</span><span class="ubar"><i style="inline-size:30%;background:#10a37f"></i></span><b>$2.23</b></div>
+        <div class="urow"><span><span class="prov-dot p-ollama"></span>Ollama</span><span class="ubar"><i style="inline-size:0"></i></span><b class="muted">free</b></div>
+      </div>
+    </aside>
+
+    <!-- ============ A right pane lent by a plugin (slot b, right side): Security findings ============ -->
+    <aside class="dock xpane" id="pane-plug" aria-label="Security findings" hidden>
+      <div class="dock-head"><h2><i class="ico ico-shield" aria-hidden="true"></i> Findings</h2><span class="badge bad">1 new</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <p class="pane-src">Lent by the Security plugin · scanned 07:40</p>
+      <div class="pane-body">
+        <div class="ritem"><div class="ritem-top"><span class="agent-face sm red"><i class="ico ico-key" aria-hidden="true"></i></span><div class="nmain"><b>GitHub token</b><span class="nmeta mono">.env.example:4</span></div><span class="badge bad">secret</span></div><div class="row"><button type="button" class="btn sm">Mark safe</button><button type="button" class="btn sm ghost" data-go="conversation-cards">Ask the agent to fix</button></div></div>
+        <div class="ritem"><div class="ritem-top"><span class="agent-face sm warm"><i class="ico ico-package" aria-hidden="true"></i></span><div class="nmain"><b>tokio 1.38.0</b><span class="nmeta">RUSTSEC-2025-0023 · fixed in 1.38.2</span></div><span class="badge">low</span></div></div>
+      </div>
+    </aside>
+
+    <!-- ============ Right vertical toolbar: Papote's three panes, then the ones plugins lend ============ -->
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane, .cv:not(#cv-list), .dock-pop" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge need">1</span><span class="rtip"><b>Conversations</b><span class="rtip-d">1 needs you · Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge need">1</span><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rbadge run">2</span><span class="rtip"><b>Activity</b><span class="rtip-d">2 running · Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rbadge run">2</span><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-label="Usage"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:37%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$7.44 of $20 · Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:37%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <span class="rail-sep"></span>
+      <button type="button" class="pb pb-open from-plug" data-pane="plug" data-show="#pane-plug" data-hide="#f-collapsed, .xpane:not(#pane-plug)" aria-label="Security findings"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg><span class="rbadge plug">1</span><span class="rtip"><b>Findings</b><span class="rtip-d">lent by Security</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="plug" data-show="#f-collapsed" aria-pressed="true" aria-label="Security findings (shown): collapse"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg><span class="rbadge plug">1</span><span class="rtip"><b>Findings</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <!-- ============ Bottom panel: terminals (Papote core) ============ -->
+  <section class="bottom" id="bottom" aria-label="Terminals" hidden>
+    <div class="bottom-tabs"><button type="button" aria-current="true">pwsh · server</button><button type="button">cargo test</button><span class="spacer"></span><button type="button" data-hide="#bottom" aria-label="Close terminals">✕</button></div>
+    <pre>PS C:\projects\papote\server&gt; cargo test -p server restart
+   Compiling server v0.4.0
+    Finished test [unoptimized + debuginfo] target(s) in 6.21s
+     Running tests/restart.rs
+test restart_waits_for_old_process ... ok
+test restart_times_out_after_grace ... ok
+test result: ok. 2 passed; 0 failed</pre>
+  </section>
+
+  <!-- ============ Status bar: Papote core items, then items plugins lend (slot c) ============ -->
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb" data-toggle="#bottom" data-from="Papote: terminals"><svg viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></svg>Terminal</button>
+    <button type="button" class="sb plug" data-show="#lp-git" data-hide=".lpane:not(#lp-git)" data-from="Lent by Git"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>fix/runner-restart ↑2</button>
+    <button type="button" class="sb plug" data-show="#pane-runs, #f-convo" data-hide="#f-collapsed, .xpane:not(#pane-runs)" data-from="Lent by Runner"><span class="dot-run"></span> dev</button>
+    <button type="button" class="sb plug bad hide-phone" data-show="#pane-plug, #f-convo" data-hide="#f-collapsed, .xpane:not(#pane-plug)" data-from="Lent by Security"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>1</button>
+    <span class="sb hide-phone" data-from="Papote: the open file">server/src/runner/restart.rs</span>
+    <span class="sb end hide-phone" data-from="Papote: the editor">Ln 16, Col 9</span>
+    <button type="button" class="sb plug" data-show="#lp-problems" data-hide=".lpane:not(#lp-problems)" data-from="Lent by Rust"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg>rust-analyzer ✓ · <i class="ico ico-warning" aria-hidden="true"></i> 1</button>
+    <span class="sb plug idle hide-phone" data-from="Lent by TypeScript" title="Not running: stopped after 10 idle minutes. Greyed until it runs again."><span class="sx-dot-idle" aria-hidden="true"></span><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4c-2 0-3 1-3 3v3c0 1-1 2-2 2 1 0 2 1 2 2v3c0 2 1 3 3 3M16 4c2 0 3 1 3 3v3c0 1 1 2 2 2-1 0-2 1-2 2v3c0 2-1 3-3 3"/></svg>TS 5.7 · ✕ 1</span>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane, .cv:not(#cv-list), .dock-pop"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg><span class="rbadge need">1</span></span>Conversations</button>
+  </nav>
+
+  <!-- ============ Command palette (Papote core; commands come from plugins and glue — slot g) ============ -->
+  <div class="scrim top" id="palette" hidden>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <div class="palette-in"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Command" value="wiki"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+      <div class="palette-list">
+        <div class="lgroup">Wiki</div>
+        <button type="button" class="cmd sel" data-go="plugin-links"><span class="plug-ico"><i class="ico ico-book" aria-hidden="true"></i></span><span class="t"><b>Wiki:</b> New page</span><span class="from">Wiki</span></button>
+        <button type="button" class="cmd" data-go="plugin-links"><span class="plug-ico"><i class="ico ico-book" aria-hidden="true"></i></span><span class="t"><b>Wiki:</b> Open “Runner › Restarts”</span><span class="from">Wiki</span></button>
+        <div class="lgroup">Other plugins</div>
+        <button type="button" class="cmd" data-show="#pane-runs, #f-convo" data-hide="#f-collapsed, .xpane:not(#pane-runs), #palette"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><span class="t"><b>Runner:</b> Restart dev</span><span class="kbd">Ctrl ⇧ R</span></button>
+        <button type="button" class="cmd" data-show="#lp-git" data-hide=".lpane:not(#lp-git), #palette"><span class="plug-ico"><i class="ico ico-branch" aria-hidden="true"></i></span><span class="t"><b>Git:</b> Commit staged</span><span class="from">Git</span></button>
+        <div class="lgroup">Papote</div>
+        <button type="button" class="cmd" data-go="glue-inside"><span class="plug-ico">⇄</span><span class="t">Switch workspace: <b>Marketing</b></span><span class="from core">Papote</span></button>
+        <button type="button" class="cmd" data-go="plugin-settings"><span class="plug-ico"><i class="ico ico-gear" aria-hidden="true"></i></span><span class="t">Settings › Plugins › Wiki</span><span class="from core">Papote</span></button>
+      </div>
+      <div class="palette-foot"><span>↑↓ choose · ↵ run</span><span>Commands come from Papote, each plugin, and your customisations</span></div>
+    </div>
+  </div>
+
+  <div class="scrim" id="nopage" hidden>
+    <div class="palette" role="dialog" aria-label="Not drawn" style="padding:var(--space-4);gap:var(--space-3)">
+      <b>Not drawn in this mockup</b>
+      <p class="small muted">This tab works like Files.</p>
+      <div class="row"><span class="spacer"></span><button type="button" class="btn" data-hide="#nopage">Close</button><button type="button" class="btn primary" data-go="plugin-slots">Plugin anatomy</button></div>
+    </div>
+  </div>
+</div>

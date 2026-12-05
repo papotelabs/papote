@@ -1,0 +1,279 @@
+//! `wasi:http` for the component (wiki: Plugin sandbox › `wasi:http`): every outgoing request,
+//! each redirect included (the SDK follows them, so each hop comes here), is checked against
+//! `permissions.network`; the name is resolved once and an internal address refused unless the
+//! grant names it; the connection goes to the address checked ([`papote_proxy::dial`]), never
+//! to a name resolved again by a client library. `secret:` header values are resolved here, so
+//! the component never holds them. Each request is reported (`activity`) with the bytes of
+//! its response.
+//!
+//! A refusal reaches the component as `internal-error` with a message it can read (`refused
+//! by the Papote sandbox: …`): `http-request-denied` carries no text, and the prototype showed
+//! a JavaScript plugin then only sees a generic host error.
+
+use std::pin::Pin;
+use std::sync::{Arc, OnceLock};
+use std::task::{Context, Poll};
+
+use http_body_util::BodyExt;
+use hyper::body::{Body, Bytes, Frame};
+use papote_core::plugin::activity::{ActivityInterface, ActivityOutcome};
+use papote_core::plugin::network::{Reach, granting};
+use papote_core::plugin::sandbox::NetworkScheme;
+use papote_proxy::dial::{DialError, dial};
+use tokio::time::timeout;
+use wasmtime_wasi_http::bindings::http::types::ErrorCode;
+use wasmtime_wasi_http::body::{HyperIncomingBody, HyperOutgoingBody};
+use wasmtime_wasi_http::io::TokioIo;
+use wasmtime_wasi_http::types::{
+    HostFutureIncomingResponse, IncomingResponse, OutgoingRequestConfig,
+};
+
+use crate::broker::Broker;
+
+/// The prefix of a refusal's message, so a plugin (and its SDK) can tell it from a failure.
+pub const REFUSED: &str = "refused by the Papote sandbox: ";
+
+/// Sends `request` in a task of its own, as wasmtime-wasi-http expects of a send hook.
+pub fn send(
+    broker: Arc<Broker>,
+    request: hyper::Request<HyperOutgoingBody>,
+    config: OutgoingRequestConfig,
+) -> HostFutureIncomingResponse {
+    let task = tokio::spawn(async move { Ok(send_checked(&broker, request, config).await) });
+    HostFutureIncomingResponse::pending(task.into())
+}
+
+/// The target as reported: scheme, host, port and path, without the query (which may hold
+/// anything).
+fn target(scheme: &str, host: &str, port: u16, uri: &hyper::Uri) -> String {
+    format!("{scheme}://{host}:{port}{}", uri.path())
+}
+
+/// Checks, resolves secrets, connects to the checked address and sends.
+pub async fn send_checked(
+    broker: &Arc<Broker>,
+    mut request: hyper::Request<HyperOutgoingBody>,
+    config: OutgoingRequestConfig,
+) -> Result<IncomingResponse, ErrorCode> {
+    let (scheme, name) = if config.use_tls {
+        (NetworkScheme::Https, "https")
+    } else {
+        (NetworkScheme::Http, "http")
+    };
+    let uri = request.uri().clone();
+    let Some(host) = uri.host().map(str::to_owned) else {
+        return Err(ErrorCode::HttpRequestUriInvalid);
+    };
+    let port = uri
+        .port_u16()
+        .unwrap_or(if config.use_tls { 443 } else { 80 });
+    let target = target(name, &host, port, &uri);
+    let refuse = |why: String| {
+        broker.report(
+            ActivityInterface::Http,
+            target.clone(),
+            ActivityOutcome::Refused,
+            0,
+            Some(why.clone()),
+        );
+        ErrorCode::InternalError(Some(format!("{REFUSED}{why}")))
+    };
+    let fail = |why: String, code: ErrorCode| {
+        broker.report(
+            ActivityInterface::Http,
+            target.clone(),
+            ActivityOutcome::Failed,
+            0,
+            Some(why),
+        );
+        code
+    };
+    let network = broker.network();
+    let Some(entry) = granting(&network, Reach::Request(scheme), &host, port) else {
+        let why = format!("{name}://{host}:{port} is not in the plugin's network grant");
+        broker.report_not_granted(ActivityInterface::Http, target.clone(), why.clone());
+        return Err(ErrorCode::InternalError(Some(format!("{REFUSED}{why}"))));
+    };
+    for value in request.headers_mut().values_mut() {
+        let Ok(text) = value.to_str() else { continue };
+        if !text.starts_with(papote_core::plugin::secrets::REFERENCE_PREFIX) {
+            continue;
+        }
+        // `resolve` reports the secret's own refusal or read.
+        let resolved = broker.resolve(text).await.map_err(refuse)?;
+        let mut header = hyper::header::HeaderValue::from_str(&resolved).map_err(|_| {
+            fail(
+                "a secret is not a valid header value".into(),
+                ErrorCode::HttpRequestHeaderSize(None),
+            )
+        })?;
+        header.set_sensitive(true);
+        *value = header;
+    }
+    let (stream, _address) =
+        match timeout(config.connect_timeout, dial(&entry.host, &host, port)).await {
+            Err(_) => {
+                return Err(fail(
+                    "connecting timed out".into(),
+                    ErrorCode::ConnectionTimeout,
+                ));
+            }
+            Ok(Err(e @ DialError::Internal { .. })) => return Err(refuse(e.to_string())),
+            Ok(Err(e @ DialError::NotFound(_))) => {
+                return Err(fail(e.to_string(), ErrorCode::DestinationNotFound));
+            }
+            Ok(Err(e)) => return Err(fail(e.to_string(), ErrorCode::ConnectionRefused)),
+            Ok(Ok(connected)) => connected,
+        };
+
+    let (mut sender, worker) = if config.use_tls {
+        let tls = tls(&host, stream)
+            .await
+            .map_err(|why| fail(why, ErrorCode::TlsProtocolError))?;
+        handshake(TokioIo::new(tls), config.connect_timeout).await
+    } else {
+        handshake(TokioIo::new(stream), config.connect_timeout).await
+    }
+    .map_err(|code| fail(format!("{code:?}"), code))?;
+
+    // The connection is to the origin: the request line holds only the path and query.
+    let path = uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
+    *request.uri_mut() = hyper::Uri::builder()
+        .path_and_query(path)
+        .build()
+        .map_err(|_| ErrorCode::HttpRequestUriInvalid)?;
+    let response = timeout(config.first_byte_timeout, sender.send_request(request))
+        .await
+        .map_err(|_| fail("no answer in time".into(), ErrorCode::ConnectionReadTimeout))?
+        .map_err(|e| {
+            let code = wasmtime_wasi_http::hyper_request_error(e);
+            fail(format!("{code:?}"), code)
+        })?;
+    let (parts, body) = response.into_parts();
+    let body = Counted {
+        inner: body
+            .map_err(wasmtime_wasi_http::hyper_response_error)
+            .boxed(),
+        bytes: 0,
+        report: Some((broker.clone(), target.clone())),
+    };
+    Ok(IncomingResponse {
+        resp: hyper::Response::from_parts(parts, body.boxed()),
+        worker: Some(worker),
+        between_bytes_timeout: config.between_bytes_timeout,
+    })
+}
+
+/// An HTTP/1 connection over `io`, its driver in a task that ends with the response.
+async fn handshake<T>(
+    io: T,
+    limit: std::time::Duration,
+) -> Result<
+    (
+        hyper::client::conn::http1::SendRequest<HyperOutgoingBody>,
+        wasmtime_wasi::runtime::AbortOnDropJoinHandle<()>,
+    ),
+    ErrorCode,
+>
+where
+    T: hyper::rt::Read + hyper::rt::Write + Unpin + Send + 'static,
+{
+    let (sender, connection) = timeout(limit, hyper::client::conn::http1::handshake(io))
+        .await
+        .map_err(|_| ErrorCode::ConnectionTimeout)?
+        .map_err(wasmtime_wasi_http::hyper_request_error)?;
+    let worker = tokio::spawn(async move {
+        if let Err(e) = connection.await {
+            eprintln!("runner: an HTTP connection ended: {e}");
+        }
+    });
+    Ok((sender, worker.into()))
+}
+
+/// TLS to `host` over `stream`, checked against the web's root certificates (those
+/// wasmtime-wasi-http's own client uses) for the name the grant allowed.
+async fn tls(
+    host: &str,
+    stream: tokio::net::TcpStream,
+) -> Result<tokio_rustls::client::TlsStream<tokio::net::TcpStream>, String> {
+    let config = tls_config()?;
+    let name = rustls::pki_types::ServerName::try_from(host.to_owned())
+        .map_err(|e| format!("{host} is not a TLS name: {e}"))?;
+    tokio_rustls::TlsConnector::from(config)
+        .connect(name, stream)
+        .await
+        .map_err(|e| format!("TLS with {host}: {e}"))
+}
+
+/// The TLS client configuration, built at the first HTTPS request and shared by every one after
+/// (redirects included): the roots and the provider never change while the runner runs, and a
+/// runner serves one plugin, so this is once per broker.
+fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
+    static CONFIG: OnceLock<Result<Arc<rustls::ClientConfig>, String>> = OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            let roots = rustls::RootCertStore {
+                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+            };
+            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let config = rustls::ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .map_err(|e| e.to_string())?
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+            Ok(Arc::new(config))
+        })
+        .clone()
+}
+
+/// A response body that counts what the component reads of it and reports the request once
+/// it is dropped (read to its end or abandoned).
+struct Counted {
+    inner: HyperIncomingBody,
+    bytes: u64,
+    report: Option<(Arc<Broker>, String)>,
+}
+
+impl Body for Counted {
+    type Data = Bytes;
+    type Error = ErrorCode;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, ErrorCode>>> {
+        let polled = Pin::new(&mut self.inner).poll_frame(cx);
+        if let Poll::Ready(Some(Ok(frame))) = &polled
+            && let Some(data) = frame.data_ref()
+        {
+            self.bytes += data.len() as u64;
+        }
+        polled
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.inner.is_end_stream()
+    }
+
+    fn size_hint(&self) -> hyper::body::SizeHint {
+        self.inner.size_hint()
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        if let Some((broker, target)) = self.report.take() {
+            broker.report(
+                ActivityInterface::Http,
+                target,
+                ActivityOutcome::Allowed,
+                self.bytes,
+                None,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "network_tests.rs"]
+mod tests;

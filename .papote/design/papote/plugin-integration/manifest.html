@@ -1,0 +1,61 @@
+<div class="deck">
+  <header class="deck-top">
+    <span class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></span>
+    <span class="deck-name">How a plugin plugs in</span>
+    <span class="spacer"></span>
+    <nav class="sdots" aria-label="Slides">
+      <button type="button" data-go="title" aria-label="Slide 1: How a plugin plugs in">1</button>
+      <button type="button" data-go="add-plugin" aria-label="Slide 2: Adding it">2</button>
+      <button type="button" data-go="manifest" aria-current="step" aria-label="Slide 3: The manifest">3</button>
+      <button type="button" data-go="slots" aria-label="Slide 4: The slots fill">4</button>
+      <button type="button" data-go="cards" aria-label="Slide 5: Cards">5</button>
+      <button type="button" data-go="plugin-to-plugin" aria-label="Slide 6: Plugins extending plugins">6</button>
+      <button type="button" data-go="permissions" aria-label="Slide 7: Permissions">7</button>
+    </nav>
+    <span class="count">3 / 7</span>
+  </header>
+  <div class="progress"><i style="--from:28.6%;--to:42.9%"></i></div>
+
+  <main class="slide manifest" aria-labelledby="s-title">
+    <div class="slide-head">
+      <span class="kicker">3 · The manifest</span>
+      <h1 id="s-title">It declares, it never draws</h1>
+      <p class="lede">Everything a plugin lends is written in one file, <span class="mono">plugin.json</span>, in strict JSON. Its <span class="mono">contribute</span> map is keyed by <b>slot id</b>, <span class="mono">&lt;owner&gt;.&lt;name&gt;</span>; the core's owners are <span class="mono">shell</span> and <span class="mono">conversation</span>. Papote reads it and places each entry.</p>
+    </div>
+
+    <div class="cols w-l">
+      <div class="stack tight">
+        <div class="row"><span class="badge plug">plugins/wiki/plugin.json</span><span class="xs muted">trimmed: <span class="mono">…</span> stands for entries left out</span></div>
+<div class="code" role="img" aria-label="The Wiki plugin's manifest, trimmed"><span class="ln type" style="--d:0">{</span><span class="ln type" style="--d:1">  <span class="k">"$schema"</span>: <span class="s">"https://papote.dev/schema/plugin/1.json"</span>,</span><span class="ln type" style="--d:2">  <span class="k">"id"</span>: <span class="s">"wiki"</span>, <span class="k">"name"</span>: <span class="s">"Wiki"</span>, <span class="k">"category"</span>: <span class="s">"Writing"</span>,</span><span class="ln type" style="--d:3">  <span class="k">"version"</span>: <span class="s">"1.0.0"</span>, <span class="k">"api"</span>: <span class="n">1</span>,</span><span class="ln type" style="--d:4">  <span class="k">"backend"</span>: { <span class="k">"kind"</span>: <span class="s">"native"</span>, <span class="k">"run"</span>: [<span class="s">"./bin/wiki"</span>], <span class="k">"windows"</span>: [<span class="s">"bin\\wiki.exe"</span>] },</span><span class="ln type" style="--d:5">  <span class="k">"permissions"</span>: {</span><span class="ln type" style="--d:6">    <span class="k">"files"</span>: { <span class="k">"read"</span>:  [<span class="s">"${workspace}/.papote/wiki"</span>],</span><span class="ln type" style="--d:7">               <span class="k">"write"</span>: [<span class="s">"${workspace}/.papote/wiki"</span>] }</span><span class="ln type" style="--d:8">  },</span><span class="ln sw" style="--d:9;--k:5">  <span class="k">"settings"</span>: { <span class="k">"folder"</span>: { <span class="k">"type"</span>: <span class="s">"string"</span>, <span class="k">"default"</span>: <span class="s">".papote/wiki"</span> }, … },</span><span class="ln type" style="--d:10">  <span class="k">"contribute"</span>: {</span><span class="ln sw" style="--d:11;--k:0">    <span class="k">"shell.tab"</span>:         [{ <span class="k">"id"</span>: <span class="s">"wiki"</span>, <span class="k">"title"</span>: <span class="s">"Wiki"</span>, <span class="k">"view"</span>: <span class="s">"views/wiki-tab.js"</span> }],</span><span class="ln sw" style="--d:12;--k:1">    <span class="k">"shell.pane"</span>:        [{ <span class="k">"id"</span>: <span class="s">"pages"</span>, <span class="k">"bar"</span>: <span class="s">"tab:wiki"</span>, … }, … ],</span><span class="ln sw" style="--d:13;--k:2">    <span class="k">"shell.status"</span>:      [{ <span class="k">"id"</span>: <span class="s">"backlinks"</span>, <span class="k">"when"</span>: { <span class="k">"file"</span>: <span class="s">"**/*.md"</span> } }],</span><span class="ln sw" style="--d:14;--k:3">    <span class="k">"conversation.card"</span>: [{ <span class="k">"kind"</span>: <span class="s">"wiki.page"</span>, <span class="k">"view"</span>: <span class="s">"cards/page-card.js"</span> }],</span><span class="ln sw" style="--d:15;--k:4">    <span class="k">"shell.widget"</span>:      [{ <span class="k">"id"</span>: <span class="s">"page"</span>, <span class="k">"props"</span>: { <span class="k">"page"</span>: <span class="s">"string"</span> } }],</span><span class="ln sw" style="--d:16;--k:6">    <span class="k">"shell.command"</span>:     [{ <span class="k">"id"</span>: <span class="s">"wiki.new"</span>, <span class="k">"title"</span>: <span class="s">"New page"</span>, <span class="k">"handler"</span>: <span class="s">"newPage"</span> }, … ],</span><span class="ln sw" style="--d:17;--k:7">    <span class="k">"shell.link"</span>:        [{ <span class="k">"scheme"</span>: <span class="s">"wiki"</span>, <span class="k">"handler"</span>: <span class="s">"resolveLink"</span> }]</span><span class="ln type" style="--d:18">  },</span><span class="ln sw" style="--d:19;--k:8">  <span class="k">"tools"</span>:  [<span class="s">"wiki_read"</span>, <span class="s">"wiki_write"</span>, <span class="s">"wiki_search"</span>],</span><span class="ln sw" style="--d:20;--k:8">  <span class="k">"agents"</span>: [<span class="s">"agents/*.md"</span>],</span><span class="ln type" style="--d:21">  <span class="k">"guide"</span>: <span class="s">"GUIDE.md"</span>, <span class="k">"note"</span>: <span class="s">"Reads and writes the pages of the workspace's wiki."</span></span><span class="ln type" style="--d:22">}</span></div>
+      </div>
+
+      <div class="stack">
+        <section class="panel" aria-label="Slot ids and where they land">
+          <div class="panel-title">Slot id → where Papote puts it</div>
+          <div class="map">
+            <div class="mrow" style="--k:0"><span class="nb">1</span><span class="mono">shell.tab</span><span>Main tab, with a header tab</span></div>
+            <div class="mrow" style="--k:1"><span class="nb">2</span><span class="mono">shell.pane</span><span>Panes: own tab, lent to another, right bar</span></div>
+            <div class="mrow" style="--k:2"><span class="nb">3</span><span class="mono">shell.status</span><span>Header or status item</span></div>
+            <div class="mrow" style="--k:3"><span class="nb">4</span><span class="mono">conversation.card</span><span>Cards in conversations, by <span class="mono">kind</span></span></div>
+            <div class="mrow" style="--k:4"><span class="nb">5</span><span class="mono">shell.widget</span><span>Embeddable widgets</span></div>
+            <div class="mrow core" style="--k:5"><span class="nb core">6</span><span class="mono">settings</span><span>Not a slot: a form Papote draws, + a toggle per contribution</span></div>
+            <div class="mrow" style="--k:6"><span class="nb">7</span><span class="mono">shell.command</span><span>Commands in the Ctrl K palette</span></div>
+            <div class="mrow" style="--k:7"><span class="nb">8</span><span class="mono">shell.link</span><span>Links: the owner of a scheme opens them</span></div>
+            <div class="mrow" style="--k:8"><span class="nb none">·</span><span class="mono">tools, agents</span><span>MCP tools, Markdown agents: no UI of their own</span></div>
+          </div>
+        </section>
+        <section class="panel in" style="--d:15" aria-label="Status">
+          <div class="note"><span class="ix">✓</span><span>Syntax, slot ids, <span class="mono">api</span> (Papote refuses a contract it does not support) <span class="tag decided">✓ decided 2026-11-10</span></span></div>
+          <div class="note"><span class="ix">◇</span><span>The field list of each slot entry <span class="tag proposed">◇ proposed</span></span></div>
+          <div class="note"><span class="ix">?</span><span>The <span class="mono">$schema</span> URL is a placeholder; the icon set <span class="tag open">? open</span></span></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="deck-foot">
+    <button type="button" class="btn" data-go="add-plugin">← Previous</button>
+    <span class="src">Source: Plugin manifest § 4, Complete example: the Wiki plugin</span>
+    <button type="button" class="btn primary" data-go="slots">Next: the slots fill →</button>
+  </footer>
+</div>

@@ -1,0 +1,115 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<div class="app">
+  <!-- Log widget 6 · Settings › General, the Logs card: the two caps of the log widget, the person's alone. App-wide
+       (every workspace), read by the shell, never by a plugin. Placement proposed by the wiki's Log widget page. -->
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <span class="crumb tb-long" style="cursor:default"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings: you are here" aria-current="page"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" aria-current="true"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="page-head ag-head">
+              <div class="row wrap">
+                <h1>General</h1>
+                <span class="badge non" title="Applies to this Papote, every workspace">every workspace</span>
+              </div>
+              <p>Papote itself: its version, how it updates, and how much output a log keeps.</p>
+            </div>
+
+            <div class="gu-mock" role="group" aria-label="Mockup state">
+              <span class="gu-mock-l">Mockup state</span>
+              <button type="button" class="chip" data-show="#ls-def" data-hide="#ls-low, #ls-bad">Defaults</button>
+              <button type="button" class="chip" data-show="#ls-low" data-hide="#ls-def, #ls-bad">Lowered to 2,000 lines</button>
+              <button type="button" class="chip" data-show="#ls-bad" data-hide="#ls-def, #ls-low">Out of range</button>
+              <span class="gu-mock-sep" aria-hidden="true"></span>
+              <button type="button" class="chip" data-go="log-runner">← Log widget pages</button>
+            </div>
+
+            <!-- Papote's own card, folded to one line here: drawn in full on Settings › General -->
+            <section class="card gu-card" aria-labelledby="gu-h">
+              <div class="gu-line"><span class="logo-mark gu-logo sm" aria-hidden="true">p</span><span class="nmain"><b id="gu-h">Papote</b><span class="nmeta">Version 0.2.0 · up to date</span></span><span class="spacer"></span><button type="button" class="btn sm" data-go="settings-general">Updates ›</button></div>
+            </section>
+
+            <section class="card" id="logs" aria-labelledby="lg-set-h">
+              <div class="row wrap"><h2 id="lg-set-h">Logs</h2><span class="badge prop">proposed</span></div>
+              <p class="xs muted" style="margin-top:calc(-1 * var(--space-2))">The output panes of Runner, Git, Tests and other plugins. Papote keeps the newest lines of each log in memory and drops the oldest past these limits; a plugin can keep the whole output on disk.</p>
+
+              <!-- 1. Defaults -->
+              <div id="ls-def">
+                <div class="lg-set">
+                  <span class="nmain"><label for="ls-lines"><b>Lines kept per log</b></label><span class="xs muted">100 to 100,000. A plugin can ask for fewer, never more.</span></span>
+                  <span class="lg-num"><input class="field" id="ls-lines" inputmode="numeric" value="10,000"><span class="u">lines</span></span>
+                </div>
+                <div class="lg-set">
+                  <span class="nmain"><label for="ls-mem"><b>Memory per log</b></label><span class="xs muted">1 to 64 MiB of text. The first limit reached drops the oldest lines.</span></span>
+                  <span class="lg-num"><select class="field" id="ls-mem"><option>1 MiB</option><option>2 MiB</option><option>4 MiB</option><option selected>8 MiB (default)</option><option>16 MiB</option><option>32 MiB</option><option>64 MiB</option></select></span>
+                </div>
+              </div>
+
+              <!-- 2. Lowered: applies at once to the logs open now -->
+              <div id="ls-low" hidden>
+                <div class="lg-set">
+                  <span class="nmain"><label for="ls-lines2"><b>Lines kept per log</b></label><span class="xs muted">100 to 100,000. A plugin can ask for fewer, never more.</span></span>
+                  <span class="lg-num"><input class="field" id="ls-lines2" inputmode="numeric" value="2,000"><span class="u">lines</span></span>
+                  <div class="lg-warn" role="status"><i class="ico ico-warning" aria-hidden="true"></i><span>Applied now: the open logs drop their oldest lines. <b>dev</b> goes from 10,000 to 2,000 lines; its log shows “8,000 earlier lines were dropped” at the top.</span></div>
+                </div>
+                <div class="lg-set">
+                  <span class="nmain"><label for="ls-mem2"><b>Memory per log</b></label><span class="xs muted">1 to 64 MiB of text. The first limit reached drops the oldest lines.</span></span>
+                  <span class="lg-num"><select class="field" id="ls-mem2"><option>1 MiB</option><option selected>8 MiB (default)</option><option>64 MiB</option></select></span>
+                </div>
+              </div>
+
+              <!-- 3. Out of range: the field says so and keeps the last valid value -->
+              <div id="ls-bad" hidden>
+                <div class="lg-set">
+                  <span class="nmain"><label for="ls-lines3"><b>Lines kept per log</b></label><span class="xs muted">100 to 100,000. A plugin can ask for fewer, never more.</span></span>
+                  <span class="lg-num"><input class="field" id="ls-lines3" inputmode="numeric" value="500,000" aria-invalid="true" aria-describedby="ls-err" style="border-color:var(--bad-border);color:var(--bad-text)"><span class="u">lines</span></span>
+                  <p class="xs" id="ls-err" style="grid-column:1/-1;color:var(--bad-text)">Enter a number from 100 to 100,000. Logs keep 10,000 lines until then.</p>
+                </div>
+                <div class="lg-set">
+                  <span class="nmain"><label for="ls-mem3"><b>Memory per log</b></label><span class="xs muted">1 to 64 MiB of text. The first limit reached drops the oldest lines.</span></span>
+                  <span class="lg-num"><select class="field" id="ls-mem3"><option selected>8 MiB (default)</option></select></span>
+                </div>
+              </div>
+
+              <div class="gu-note"><i class="ico ico-lock" aria-hidden="true"></i><span>All logs together never hold more than 64 MiB; past it the log idle longest is trimmed first. <button type="button" class="tool-link">Reset to defaults</button></span></div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Click to show</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+</div>

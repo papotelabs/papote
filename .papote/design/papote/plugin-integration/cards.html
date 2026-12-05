@@ -1,0 +1,76 @@
+<div class="deck">
+  <header class="deck-top">
+    <span class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></span>
+    <span class="deck-name">How a plugin plugs in</span>
+    <span class="spacer"></span>
+    <nav class="sdots" aria-label="Slides">
+      <button type="button" data-go="title" aria-label="Slide 1: How a plugin plugs in">1</button>
+      <button type="button" data-go="add-plugin" aria-label="Slide 2: Adding it">2</button>
+      <button type="button" data-go="manifest" aria-label="Slide 3: The manifest">3</button>
+      <button type="button" data-go="slots" aria-label="Slide 4: The slots fill">4</button>
+      <button type="button" data-go="cards" aria-current="step" aria-label="Slide 5: Cards">5</button>
+      <button type="button" data-go="plugin-to-plugin" aria-label="Slide 6: Plugins extending plugins">6</button>
+      <button type="button" data-go="permissions" aria-label="Slide 7: Permissions">7</button>
+    </nav>
+    <span class="count">5 / 7</span>
+  </header>
+  <div class="progress"><i style="--from:57.1%;--to:71.4%"></i></div>
+
+  <main class="slide" aria-labelledby="s-title" style="--step:0.55s">
+    <div class="slide-head">
+      <span class="kicker">5 · In the conversation</span>
+      <h1 id="s-title">An agent calls the tool, the result comes back as a card</h1>
+      <p class="lede">Agent tools are MCP. A tool's result keeps its text for the model and names a <b>card</b>; the plugin that returned it draws that card, live, in the conversation.</p>
+    </div>
+
+    <div class="cols">
+      <section class="convo in" style="--d:0" aria-label="The conversation">
+        <div class="convo-head"><span class="face">✦</span>Assistant · Dev<span class="spacer"></span><span class="badge">Claude Sonnet 4.6</span></div>
+        <div class="msgs">
+          <div class="msg user in" style="--d:0.5">Note in the docs how a restart waits for the old process.</div>
+          <div class="msg agent in" style="--d:1"><span class="face">✦</span><div class="body">
+            <div class="step">
+              <span class="swap" style="--d:3"><span class="was"><span class="spin" aria-hidden="true"></span></span><span class="now ok" style="animation-name:s-pop">✓</span></span>
+              Wiki · <span class="mono">wiki_write</span>  Runner › Restarts
+            </div>
+            <div class="xcard in pop" style="--d:4">
+              <div class="xcard-head"><span class="plug-ico"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span><b>Runner › Restarts</b><span class="badge ok">updated</span><span class="spacer"></span><span class="badge plug">page card · Wiki</span></div>
+              <div class="xcard-body">
+                <b>Restarts</b>
+                <p>A restart waits up to <b>5 s</b> for the old process, then fails with <span class="mono">Timeout</span>. Code: <span class="wlink">restart.rs:16</span> · Seen in <span class="wlink">dev #482</span></p>
+              </div>
+              <div class="xcard-foot"><button type="button" class="btn sm">Open in Wiki</button><span class="xs muted">+2 lines</span></div>
+            </div>
+            <p class="small in fade" style="--d:5">Done: the page explains the 5 s grace, with links to the code and the run.</p>
+          </div></div>
+          <div class="stack tight in" style="--d:7.5">
+            <span class="xs muted">The same message once Wiki is removed or switched off, the <span class="mono">fallback</span>:</span>
+            <div class="fallback"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg> Wiki page updated: Runner › Restarts (+2 lines)</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Behind the card">
+        <div class="panel-title">Behind the card</div>
+        <div class="bflow">
+          <div class="bstep in" style="--d:1.5"><span class="ix">1</span><div><span>The agent calls <span class="mono">tools/call wiki_write</span>. The core checks it and passes it to Wiki's process over its stdio.</span></div></div>
+          <div class="bstep in" style="--d:2.5"><span class="ix">2</span><div><span>Wiki answers with an MCP result: <span class="mono">content</span> for the model, and a card in <span class="mono">_meta</span>.</span>
+<div class="code"><span class="ln">{</span><span class="ln">  <span class="k">"content"</span>: [{ <span class="k">"type"</span>: <span class="s">"text"</span>, <span class="k">"text"</span>: <span class="s">"Updated Runner/Restarts, +2 lines."</span> }],</span><span class="ln">  <span class="k">"_meta"</span>: { <span class="k">"papote/card"</span>: {</span><span class="ln">    <span class="k">"kind"</span>: <span class="s">"wiki.page"</span>,</span><span class="ln">    <span class="k">"data"</span>: { <span class="k">"page"</span>: <span class="s">"Runner/Restarts"</span>, <span class="k">"added"</span>: <span class="n">2</span> },</span><span class="ln">    <span class="k">"fallback"</span>: <span class="s">"Wiki page updated: Runner › Restarts (+2 lines)"</span></span><span class="ln">  } }</span><span class="ln">}</span></div>
+          </div></div>
+          <div class="bstep in" style="--d:3.5"><span class="ix">3</span><div><span>Papote finds Wiki's <span class="mono">conversation.card</span> for <span class="mono">kind: "wiki.page"</span> → <span class="mono">cards/page-card.js</span>, runs it in a worker and draws its tree. A <span class="mono">kind</span> is resolved within the plugin that returned it, so two plugins never clash.</span></div></div>
+          <div class="bstep in" style="--d:5.5"><span class="ix">4</span><div><span>The card's <span class="mono">data</span> is saved with the conversation: it draws again when the conversation is reopened, and falls back to plain text without the plugin.</span></div></div>
+        </div>
+        <div class="row wrap in fade" style="--d:6.5">
+          <span class="tag decided">✓ card format decided 2026-11-10</span>
+          <span class="tag open">? <span class="mono">data</span> of the core's own kinds (question, add-plugin…)</span>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="deck-foot">
+    <button type="button" class="btn" data-go="slots">← Previous</button>
+    <span class="src">Source: Plugin manifest § 4, Cards: a tool result names one</span>
+    <button type="button" class="btn primary" data-go="plugin-to-plugin">Next: plugins extending plugins →</button>
+  </footer>
+</div>

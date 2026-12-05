@@ -1,0 +1,105 @@
+{
+  "width": 1440,
+  "root": { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+    { "tag": "ui-row", "props": { "gap": 2, "padInline": 4, "padBlock": 1, "justify": "between" }, "children": [
+      { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+        { "tag": "ui-avatar", "props": { "name": "Papote", "shape": "square", "size": "small" } },
+        { "tag": "ui-icon-button", "props": { "icon": "arrow-left", "label": "Back", "size": "small" } },
+        { "tag": "ui-icon-button", "props": { "icon": "arrow-right", "label": "Forward", "size": "small" } },
+        { "tag": "ui-button", "props": { "emphasis": "low", "size": "small" }, "children": ["papote ▾"] },
+        { "tag": "ui-chip", "props": { "icon": "git-branch", "size": "small", "mono": true }, "children": ["main"] },
+        { "tag": "ui-tabs", "props": { "label": "Workspace tabs" }, "children": [
+          { "tag": "ui-tab", "props": { "label": "Dashboard", "icon": "layout-dashboard" } },
+          { "tag": "ui-tab", "props": { "label": "Files", "icon": "folder", "current": true } },
+          { "tag": "ui-tab", "props": { "label": "Git", "icon": "git-branch" } },
+          { "tag": "ui-tab", "props": { "label": "Wiki", "icon": "book-open" } },
+          { "tag": "ui-tab", "props": { "label": "Mockups", "icon": "layout-template" } },
+          { "tag": "ui-tab", "props": { "label": "Security", "icon": "shield", "dot": true } },
+          { "tag": "ui-tab", "props": { "label": "Docker", "icon": "container" } }
+        ] }
+      ] },
+      { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+        { "tag": "ui-icon-button", "props": { "icon": "camera", "label": "Screenshot", "size": "small" } },
+        { "tag": "ui-text-field", "props": { "label": "Search", "labelHidden": true, "search": true, "placeholder": "Search…", "keyHint": "Ctrl K" } },
+        { "tag": "ui-icon-button", "props": { "icon": "bell", "label": "Notifications", "size": "small" } },
+        { "tag": "ui-icon-button", "props": { "icon": "settings", "label": "Settings", "size": "small" } }
+      ] }
+    ] },
+    { "tag": "ui-divider" },
+    { "tag": "ui-row", "props": { "gap": 0, "align": "start" }, "children": [
+      { "tag": "ui-splitter", "props": { "label": "Page and conversations", "value": 68 }, "children": [
+        { "tag": "ui-panel", "props": { "label": "Work area" }, "children": [
+          { "tag": "ui-stack", "props": { "gap": 2, "pad": 4 }, "children": [
+            { "tag": "ui-text", "props": { "emphasis": "low" }, "children": ["Work area: the plugin tab the address names (/w/papote/files/…). Each tab may add a pane rail on its left."] },
+            { "tag": "ui-empty", "props": { "icon": "folder", "title": "The Files tab shows here", "text": "See the mockups in current/files." } }
+          ] }
+        ] },
+        { "tag": "ui-panel", "props": { "label": "Conversations" }, "children": [
+          { "tag": "ui-stack", "props": { "gap": 2, "pad": 3 }, "children": [
+            { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+              { "tag": "ui-heading", "props": { "level": 2 }, "children": ["Conversations"] },
+              { "tag": "ui-button", "props": { "tone": "primary", "size": "small", "icon": "plus" }, "children": ["New"] }
+            ] },
+            { "tag": "ui-text-field", "props": { "label": "Filter", "labelHidden": true, "search": true, "placeholder": "Filter conversations" } },
+            { "tag": "ui-row", "props": { "gap": 1, "wrap": true }, "children": [
+              { "tag": "ui-chip", "props": { "selected": true, "size": "small" }, "children": ["All 6"] },
+              { "tag": "ui-chip", "props": { "size": "small", "tone": "warning" }, "children": ["Needs you 1"] },
+              { "tag": "ui-chip", "props": { "size": "small" }, "children": ["Running 1"] },
+              { "tag": "ui-chip", "props": { "size": "small", "caret": true }, "children": ["Recent"] }
+            ] },
+            { "tag": "ui-divider" },
+            { "tag": "ui-row", "props": { "gap": 2, "justify": "between" }, "children": [
+              { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+                { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
+                { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Mockups of the shell and Files"] },
+                  { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Claude · 2 min ago · $0.95"] }
+                ] }
+              ] },
+              { "tag": "ui-badge", "props": { "tone": "primary" }, "children": ["Running"] }
+            ] },
+            { "tag": "ui-row", "props": { "gap": 2, "justify": "between" }, "children": [
+              { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+                { "tag": "ui-avatar", "props": { "name": "Reviewer", "size": "small" } },
+                { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Auto save on focus change"] },
+                  { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Claude · 1 h ago · $2.10"] }
+                ] }
+              ] },
+              { "tag": "ui-badge", "props": { "tone": "warning" }, "children": ["Needs you"] }
+            ] },
+            { "tag": "ui-row", "props": { "gap": 2, "justify": "between" }, "children": [
+              { "tag": "ui-row", "props": { "gap": 2 }, "children": [
+                { "tag": "ui-avatar", "props": { "name": "Assistant", "size": "small" } },
+                { "tag": "ui-stack", "props": { "gap": 0 }, "children": [
+                  { "tag": "ui-text", "props": { "emphasis": "high" }, "children": ["Ripgrep fallback in search"] },
+                  { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Claude · yesterday · $4.32"] }
+                ] }
+              ] },
+              { "tag": "ui-badge", "props": { "tone": "success" }, "children": ["Done"] }
+            ] },
+            { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["3 more conversations"] }
+          ] }
+        ] }
+      ] },
+      { "tag": "ui-rail", "props": { "label": "Right panes", "side": "end", "orientation": "vertical" }, "children": [
+        { "tag": "ui-rail-item", "props": { "label": "Conversations", "icon": "message-square", "pressed": true, "badge": "1", "badgeTone": "warning" } },
+        { "tag": "ui-rail-item", "props": { "label": "Activity", "icon": "activity" } },
+        { "tag": "ui-divider" },
+        { "tag": "ui-rail-item", "props": { "label": "Browser", "icon": "globe" } }
+      ] }
+    ] },
+    { "tag": "ui-divider" },
+    { "tag": "ui-row", "props": { "gap": 4, "padInline": 3, "padBlock": 1, "justify": "between" }, "children": [
+      { "tag": "ui-row", "props": { "gap": 4 }, "children": [
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["● Connected"] },
+        { "tag": "ui-link", "children": ["Per-turn cap: 200 steps · $5.00"] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Claude · this conversation $0.95"] }
+      ] },
+      { "tag": "ui-row", "props": { "gap": 4 }, "children": [
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["main ↑2"] },
+        { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Do not disturb until 18:00"] }
+      ] }
+    ] }
+  ] }
+}

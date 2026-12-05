@@ -1,0 +1,183 @@
+/* The boot screen: the window while Papote starts, before the shell is ready (mockup papote/generic, boot.html, and
+   the "Boot" block of its styles.css). index.html links this file, with base.css and theme.css, so the screen is
+   styled from the first paint; ui/boot/BootPanel.tsx draws the live part. Light and dark: theme.css's tokens, the
+   loader's two colours its --logo-ink and --logo-acc. Departs from the mockup: the details log scrolls past 40% of
+   the window (the mockup shows six lines; the app keeps a hundred), and an action's error shows under the buttons. */
+.boot { --bt-ink: var(--logo-ink); --bt-acc: var(--logo-acc);
+  position: fixed; inset: 0; z-index: 100; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center;
+  padding: 4.5rem var(--space-4) var(--space-6); background: var(--bg); color: var(--text); }
+
+.boot-main { min-inline-size: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); inline-size: min(34rem, 100%); text-align: center; }
+.boot-loader { display: block; inline-size: 120px; block-size: 120px; overflow: visible; }
+.boot-word { display: block; inline-size: 7.5rem; block-size: auto; margin-block-start: calc(-1 * var(--space-2)); }
+.boot-word .ink { stroke: var(--bt-ink); } .boot-word .acc { stroke: var(--bt-acc); } .boot-word .acc-fill { fill: var(--bt-acc); stroke: var(--bt-acc); }
+.boot-live { display: contents; }
+
+/* The status line: the step under way; a new step fades in */
+.boot-status { position: relative; inline-size: 100%; block-size: 1.5em; margin-block-start: var(--space-2); font-size: var(--fs-sm); color: var(--muted); }
+.boot-status > span { position: absolute; inset: 0; animation: boot-in 0.3s ease-out; }
+@keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Taking longer: the step it is stuck on, a hint, Show details; couldn't start: a reason, Retry and Open logs */
+.boot-slow, .boot-fail { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); inline-size: 100%; margin-block-start: var(--space-2); }
+.boot-now { font-size: var(--fs-sm); color: var(--muted); }
+.boot-hint { font-size: var(--fs-sm); color: var(--text); }
+.boot-why { font-size: var(--fs-sm); color: var(--text); }
+.boot-why b { color: var(--bad-text); font-weight: 600; }
+.boot-acts { display: flex; gap: var(--space-2); justify-content: center; margin-block-start: var(--space-1); }
+.boot-err { font-size: var(--fs-sm); color: var(--bad-text); }
+.boot-log { margin: var(--space-1) 0 0; inline-size: 100%; max-block-size: 40vh; padding: var(--space-3); text-align: start; white-space: pre; overflow: auto;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); color: var(--muted); font: var(--fs-xs)/1.6 var(--font-mono); }
+.boot-log .warn { color: var(--text); }
+
+/* The loader: the logo mockup's card 3c, as the boot mockup draws it (boot-tg-* keyframes, 8 figures in 19.2 s,
+   pre-shuffled). CSS, not ui/brand/Loader.tsx, so it moves before the bundle has loaded. Still (reduced motion,
+   couldn't start): no animation, the attributes draw the plum-pair square. */
+.boot-loader g { stroke: var(--bg); stroke-width: var(--bt-tgw, .22px); stroke-linejoin: round; }
+.boot-loader .ink { fill: var(--bt-ink); } .boot-loader .acc { fill: var(--bt-acc); }
+.boot-loader use { transform-box: view-box; transform-origin: 0 0; animation: 19.2s cubic-bezier(.65, 0, .35, 1) infinite; }
+.boot-loader .tg-l1 { animation-name: boot-tg-l1; }
+.boot-loader .tg-l2 { animation-name: boot-tg-l2; }
+.boot-loader .tg-m { animation-name: boot-tg-m; }
+.boot-loader .tg-s1 { animation-name: boot-tg-s1; }
+.boot-loader .tg-s2 { animation-name: boot-tg-s2; }
+.boot-loader .tg-q { animation-name: boot-tg-q; }
+.boot-loader .tg-p { animation-name: boot-tg-p; }
+.boot:has(.boot-fail) .boot-loader use { animation: none; }
+@keyframes boot-tg-l1 {
+  0%, 2.6%       { transform: translate(6.5px, 6.5px) rotate(-135deg); fill: var(--bt-ink); }
+  5.73%, 9.38%   { transform: translate(11.5px, 8.5px) rotate(-225deg); fill: var(--bt-ink); }
+  12.5%, 15.1%   { transform: translate(6.5px, 6.5px) rotate(-45deg); fill: var(--bt-acc); }
+  18.23%, 21.88% { transform: translate(6.5px, 6.5px) rotate(90deg); fill: var(--bt-acc); }
+  25%, 27.6%     { transform: translate(6.5px, 6.5px) rotate(135deg); fill: var(--bt-acc); }
+  30.73%, 34.38% { transform: translate(6.5px, 6.5px) rotate(180deg); fill: var(--bt-acc); }
+  37.5%, 40.1%   { transform: translate(6.5px, 6.5px) rotate(45deg); fill: var(--bt-ink); }
+  43.23%, 46.88% { transform: translate(8.5px, 3.5px) rotate(45deg); fill: var(--bt-ink); }
+  50%, 52.6%     { transform: translate(6.5px, 6.5px) rotate(225deg); fill: var(--bt-acc); }
+  55.73%, 59.38% { transform: translate(6.5px, 6.5px) rotate(90deg); fill: var(--bt-acc); }
+  62.5%, 65.1%   { transform: translate(6.5px, 6.5px) rotate(135deg); fill: var(--bt-ink); }
+  68.23%, 71.88% { transform: translate(7.5px, 12.5px) rotate(225deg); fill: var(--bt-ink); }
+  75%, 77.6%     { transform: translate(6.5px, 6.5px) rotate(315deg); fill: var(--bt-ink); }
+  80.73%, 84.38% { transform: translate(6.5px, 7.9142px) rotate(180deg); fill: var(--bt-ink); }
+  87.5%, 90.1%   { transform: translate(6.5px, 6.5px) rotate(45deg); fill: var(--bt-acc); }
+  93.23%, 96.88% { transform: translate(0.8431px, 6.5px) rotate(0deg); fill: var(--bt-acc); }
+  100%           { transform: translate(6.5px, 6.5px) rotate(-135deg); fill: var(--bt-ink); }
+}
+@keyframes boot-tg-l2 {
+  0%, 2.6%       { transform: translate(6.5px, 6.5px) rotate(-45deg); }
+  5.73%, 9.38%   { transform: translate(3.5px, 8.5px) rotate(-45deg); }
+  12.5%, 15.1%   { transform: translate(6.5px, 6.5px) rotate(-135deg); }
+  18.23%, 21.88% { transform: translate(6.5px, 6.5px) rotate(0deg); }
+  25%, 27.6%     { transform: translate(6.5px, 6.5px) rotate(-135deg); }
+  30.73%, 34.38% { transform: translate(6.5px, 6.5px) rotate(-90deg); }
+  37.5%, 40.1%   { transform: translate(6.5px, 6.5px) rotate(-225deg); }
+  43.23%, 46.88% { transform: translate(8.5px, 11.5px) rotate(-135deg); }
+  50%, 52.6%     { transform: translate(6.5px, 6.5px) rotate(-225deg); }
+  55.73%, 59.38% { transform: translate(6.5px, 6.5px) rotate(-360deg); }
+  62.5%, 65.1%   { transform: translate(6.5px, 6.5px) rotate(-315deg); }
+  68.23%, 71.88% { transform: translate(7.5px, 4.5px) rotate(-405deg); }
+  75%, 77.6%     { transform: translate(6.5px, 6.5px) rotate(-315deg); }
+  80.73%, 84.38% { transform: translate(6.5px, 7.9142px) rotate(-450deg); }
+  87.5%, 90.1%   { transform: translate(6.5px, 6.5px) rotate(-405deg); }
+  93.23%, 96.88% { transform: translate(6.5px, 12.1569px) rotate(-540deg); }
+  100%           { transform: translate(6.5px, 6.5px) rotate(-405deg); }
+}
+@keyframes boot-tg-m {
+  0%, 2.6%       { transform: translate(2.5px, 10.5px) rotate(-90deg); fill: var(--bt-acc); }
+  5.73%, 9.38%   { transform: translate(11.5px, 12.5px) rotate(-180deg); fill: var(--bt-acc); }
+  12.5%, 15.1%   { transform: translate(2.5px, 10.5px) rotate(-90deg); fill: var(--bt-ink); }
+  18.23%, 21.88% { transform: translate(9.3284px, 3.6716px) rotate(45deg); fill: var(--bt-ink); }
+  25%, 27.6%     { transform: translate(10.5px, 10.5px) rotate(180deg); fill: var(--bt-ink); }
+  30.73%, 34.38% { transform: translate(6.5px, 9.3284px) rotate(225deg); fill: var(--bt-ink); }
+  37.5%, 40.1%   { transform: translate(10.5px, 2.5px) rotate(90deg); fill: var(--bt-acc); }
+  43.23%, 46.88% { transform: translate(0.5px, 7.5px) rotate(270deg); fill: var(--bt-acc); }
+  50%, 52.6%     { transform: translate(10.5px, 10.5px) rotate(180deg); fill: var(--bt-ink); }
+  55.73%, 59.38% { transform: translate(9.3284px, 3.6716px) rotate(45deg); fill: var(--bt-ink); }
+  62.5%, 65.1%   { transform: translate(10.5px, 2.5px) rotate(90deg); fill: var(--bt-acc); }
+  68.23%, 71.88% { transform: translate(7.5px, 8.5px) rotate(180deg); fill: var(--bt-acc); }
+  75%, 77.6%     { transform: translate(2.5px, 2.5px) rotate(0deg); fill: var(--bt-acc); }
+  80.73%, 84.38% { transform: translate(3.6716px, 10.7426px) rotate(-135deg); fill: var(--bt-acc); }
+  87.5%, 90.1%   { transform: translate(2.5px, 2.5px) rotate(0deg); fill: var(--bt-ink); }
+  93.23%, 96.88% { transform: translate(3.6716px, 6.5px) rotate(-135deg); fill: var(--bt-ink); }
+  100%           { transform: translate(2.5px, 10.5px) rotate(-90deg); fill: var(--bt-acc); }
+}
+@keyframes boot-tg-s1 {
+  0%, 2.6%       { transform: translate(4.5px, 4.5px) rotate(135deg); fill: var(--bt-acc); }
+  5.73%, 9.38%   { transform: translate(9.5px, 2.5px) rotate(135deg); fill: var(--bt-acc); }
+  12.5%, 15.1%   { transform: translate(8.5px, 8.5px) rotate(45deg); fill: var(--bt-ink); }
+  18.23%, 21.88% { transform: translate(0.8431px, 6.5px) rotate(-90deg); fill: var(--bt-ink); }
+  25%, 27.6%     { transform: translate(4.5px, 8.5px) rotate(45deg); fill: var(--bt-ink); }
+  30.73%, 34.38% { transform: translate(9.3284px, 9.3284px) rotate(180deg); fill: var(--bt-ink); }
+  37.5%, 40.1%   { transform: translate(8.5px, 8.5px) rotate(315deg); fill: var(--bt-acc); }
+  43.23%, 46.88% { transform: translate(2.5px, 9.5px) rotate(225deg); fill: var(--bt-acc); }
+  50%, 52.6%     { transform: translate(8.5px, 4.5px) rotate(315deg); fill: var(--bt-ink); }
+  55.73%, 59.38% { transform: translate(3.6716px, 6.5px) rotate(270deg); fill: var(--bt-ink); }
+  62.5%, 65.1%   { transform: translate(4.5px, 4.5px) rotate(225deg); fill: var(--bt-acc); }
+  68.23%, 71.88% { transform: translate(9.5px, 6.5px) rotate(135deg); fill: var(--bt-acc); }
+  75%, 77.6%     { transform: translate(8.5px, 4.5px) rotate(225deg); fill: var(--bt-acc); }
+  80.73%, 84.38% { transform: translate(0.8431px, 10.7426px) rotate(270deg); fill: var(--bt-acc); }
+  87.5%, 90.1%   { transform: translate(4.5px, 8.5px) rotate(135deg); fill: var(--bt-ink); }
+  93.23%, 96.88% { transform: translate(0.8431px, 3.6716px) rotate(270deg); fill: var(--bt-ink); }
+  100%           { transform: translate(4.5px, 4.5px) rotate(135deg); fill: var(--bt-acc); }
+}
+@keyframes boot-tg-s2 {
+  0%, 2.6%       { transform: translate(6.5px, 6.5px) rotate(45deg); }
+  5.73%, 9.38%   { transform: translate(9.5px, 2.5px) rotate(-45deg); }
+  12.5%, 15.1%   { transform: translate(6.5px, 6.5px) rotate(135deg); }
+  18.23%, 21.88% { transform: translate(9.3284px, 3.6716px) rotate(270deg); }
+  25%, 27.6%     { transform: translate(6.5px, 6.5px) rotate(315deg); }
+  30.73%, 34.38% { transform: translate(3.6716px, 12.1569px) rotate(270deg); }
+  37.5%, 40.1%   { transform: translate(6.5px, 6.5px) rotate(225deg); }
+  43.23%, 46.88% { transform: translate(2.5px, 9.5px) rotate(135deg); }
+  50%, 52.6%     { transform: translate(6.5px, 6.5px) rotate(45deg); }
+  55.73%, 59.38% { transform: translate(3.6716px, 3.6716px) rotate(180deg); }
+  62.5%, 65.1%   { transform: translate(6.5px, 6.5px) rotate(315deg); }
+  68.23%, 71.88% { transform: translate(9.5px, 6.5px) rotate(405deg); }
+  75%, 77.6%     { transform: translate(6.5px, 6.5px) rotate(495deg); }
+  80.73%, 84.38% { transform: translate(9.3284px, 10.7426px) rotate(540deg); }
+  87.5%, 90.1%   { transform: translate(6.5px, 6.5px) rotate(585deg); }
+  93.23%, 96.88% { transform: translate(6.5px, 3.6716px) rotate(540deg); }
+  100%           { transform: translate(6.5px, 6.5px) rotate(405deg); }
+}
+@keyframes boot-tg-q {
+  0%, 2.6%       { transform: translate(2.5px, 6.5px) rotate(-45deg); }
+  5.73%, 9.38%   { transform: translate(7.5px, 4.5px) rotate(-45deg); }
+  12.5%, 15.1%   { transform: translate(4.5px, 8.5px) rotate(-45deg); }
+  18.23%, 21.88% { transform: translate(6.5px, 0.8431px) rotate(0deg); }
+  25%, 27.6%     { transform: translate(6.5px, 6.5px) rotate(45deg); }
+  30.73%, 34.38% { transform: translate(6.5px, 9.3284px) rotate(0deg); }
+  37.5%, 40.1%   { transform: translate(6.5px, 6.5px) rotate(-45deg); }
+  43.23%, 46.88% { transform: translate(8.5px, 3.5px) rotate(-45deg); }
+  50%, 52.6%     { transform: translate(6.5px, 6.5px) rotate(-45deg); }
+  55.73%, 59.38% { transform: translate(0.8431px, 3.6716px) rotate(0deg); }
+  62.5%, 65.1%   { transform: translate(4.5px, 4.5px) rotate(-45deg); }
+  68.23%, 71.88% { transform: translate(1.5px, 2.5px) rotate(-45deg); }
+  75%, 77.6%     { transform: translate(4.5px, 4.5px) rotate(-45deg); }
+  80.73%, 84.38% { transform: translate(9.3284px, 7.9142px) rotate(0deg); }
+  87.5%, 90.1%   { transform: translate(2.5px, 6.5px) rotate(-45deg); }
+  93.23%, 96.88% { transform: translate(6.5px, 9.3284px) rotate(0deg); }
+  100%           { transform: translate(2.5px, 6.5px) rotate(-45deg); }
+}
+@keyframes boot-tg-p {
+  0%, 2.6%       { transform: translate(4.5px, 8.5px) rotate(0deg) scale(1, 1); }
+  5.73%, 9.38%   { transform: translate(1.5px, 10.5px) rotate(0deg) scale(1, 1); }
+  12.5%, 15.1%   { transform: translate(4.5px, 8.5px) rotate(90deg) scale(-1, 1); }
+  18.23%, 21.88% { transform: translate(9.3284px, 3.6716px) rotate(135deg) scale(1, 1); }
+  25%, 27.6%     { transform: translate(10.5px, 2.5px) rotate(90deg) scale(1, 1); }
+  30.73%, 34.38% { transform: translate(3.6716px, 6.5px) rotate(45deg) scale(1, 1); }
+  37.5%, 40.1%   { transform: translate(2.5px, 2.5px) rotate(0deg) scale(1, 1); }
+  43.23%, 46.88% { transform: translate(2.5px, 9.5px) rotate(0deg) scale(1, 1); }
+  50%, 52.6%     { transform: translate(8.5px, 8.5px) rotate(0deg) scale(-1, 1); }
+  55.73%, 59.38% { transform: translate(9.3284px, 0.8431px) rotate(45deg) scale(1, 1); }
+  62.5%, 65.1%   { transform: translate(10.5px, 10.5px) rotate(90deg) scale(-1, 1); }
+  68.23%, 71.88% { transform: translate(5.5px, 2.5px) rotate(90deg) scale(1, 1); }
+  75%, 77.6%     { transform: translate(4.5px, 4.5px) rotate(90deg) scale(1, 1); }
+  80.73%, 84.38% { transform: translate(9.3284px, 7.9142px) rotate(135deg) scale(1, 1); }
+  87.5%, 90.1%   { transform: translate(4.5px, 4.5px) rotate(180deg) scale(-1, 1); }
+  93.23%, 96.88% { transform: translate(12.1569px, 6.5px) rotate(135deg) scale(1, 1); }
+  100%           { transform: translate(10.5px, 10.5px) rotate(180deg) scale(1, 1); }
+}
+/* Reduced motion: the still square, the status line without its fade */
+@media (prefers-reduced-motion: reduce) {
+  .boot-loader use, .boot-status > span { animation: none !important; }
+}

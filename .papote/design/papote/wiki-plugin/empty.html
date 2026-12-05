@@ -1,0 +1,117 @@
+<div class="app">
+  <!-- 11 · The tab with nothing to show, or not yet: no pages, loading, failed, a folder no page is in, no workspace folder -->
+  <div class="specbar"><b>Wiki plugin (draft)</b>
+    <button type="button" class="chip" data-go="listing">1 · All pages</button>
+    <button type="button" class="chip" data-go="folder">2 · A folder</button>
+    <button type="button" class="chip" data-go="new-page">3 · New page</button>
+    <button type="button" class="chip" data-go="page">4 · A page</button>
+    <button type="button" class="chip" data-go="sources">5 · Sources</button>
+    <button type="button" class="chip" data-go="page-settings">6 · Rename, move</button>
+    <button type="button" class="chip" data-go="edit">7 · Edit</button>
+    <button type="button" class="chip" data-go="search">8 · Search</button>
+    <button type="button" class="chip" data-go="delete">9 · Delete</button>
+    <button type="button" class="chip" data-go="broken-link">10 · Broken links</button>
+    <button type="button" class="chip on" aria-current="page">11 · Empty, failing</button>
+    <button type="button" class="chip" data-go="card">12 · Card</button>
+    <button type="button" class="chip" data-go="settings">13 · Settings</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>11 · Empty and failing</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <ul class="small">
+      <li><b>No pages yet</b>: <i>No pages yet. Add one, or have the agent write them from the code.</i>, with <b>New page</b>. The pane says <i>No pages yet.</i> A new workspace starts here: the plugin creates <span class="mono">.papote/</span> when it is added, the index at the first page.</li>
+      <li><b>Loading</b>: <i>Loading the wiki…</i>; the pane <i>Loading…</i>.</li>
+      <li><b>Failed</b>: the reason (<span class="mono">.papote/wiki.json is not a valid doc index</span>) and <b>Try again</b>; the pane shows the same reason. Nothing is rewritten while the index is invalid: <b>Open wiki.json</b> opens it in Files <span class="prop-tag">button proposed</span>.</li>
+      <li><b>A folder no page is in</b> (an address <span class="mono">~folder/runner/old</span>): <i>No folder is named “runner/old” in Dev's wiki.</i> and <b>All pages</b>.</li>
+      <li><b>The workspace has no folder</b>: the core's strip over the tab, as over any plugin's; the Pages pane is not lent (its <span class="mono">when</span> needs the wiki's folder) and the tools answer <i>the workspace has no folder, so it has no wiki</i>.</li>
+    </ul>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-restart aria-label="Papote: back to the first page"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+    <span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="edit" title="Files plugin"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab" title="Git plugin"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+      <button type="button" class="htab" title="Runner plugin"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      <button type="button" class="htab" aria-current="page" data-go="listing" title="Wiki plugin · shell.tab wiki"><i class="ico ico-filetext" aria-hidden="true"></i>Wiki</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" data-go="settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <nav class="lbar" aria-label="Panes of the Wiki tab">
+      <button type="button" class="lb lb-pages" data-toggle="#pages" aria-controls="pages" aria-label="Pages" title="Pages · Wiki · bar tab:wiki"><i class="ico ico-folder" aria-hidden="true"></i></button>
+    </nav>
+
+    <section class="lpane" id="pages" aria-label="Pages">
+      <div class="lpane-head"><h2>Pages</h2><span class="spacer"></span>
+        <button type="button" class="icon-btn" data-go="new-page" aria-label="New page" title="New page"><i class="ico ico-plus" aria-hidden="true"></i></button>
+        <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh"><i class="ico ico-refresh" aria-hidden="true"></i></button>
+      </div>
+      <div class="lpane-body">
+        <div class="filter"><i class="ico ico-search" aria-hidden="true" style="color:var(--muted)"></i><input aria-label="Search the wiki" placeholder="Search the wiki"></div>
+        <button type="button" class="tree-item cur" aria-current="page"><span class="tw"></span><span class="nm">All pages</span></button>
+        <p class="xs muted p-none" style="padding-block:0.3rem">No pages yet.</p>
+        <p class="xs muted p-load" style="padding-block:0.3rem" hidden><span class="spin" aria-hidden="true"></span> Loading…</p>
+        <p class="xs p-fail" style="padding-block:0.3rem;color:var(--bad-text)" role="alert" hidden>.papote/wiki.json is not a valid doc index</p>
+      </div>
+      <div class="lpane-foot">0 pages · <span class="mono" style="font-size:inherit">.papote/wiki</span></div>
+    </section>
+
+    <div class="content">
+      <div class="strip core s-nofolder" role="alert" hidden><span class="from core">Papote</span><span><b>Dev has no folder.</b> Its plugins that keep files, the Wiki among them, have nothing to show until one is set.</span><span class="spacer"></span><button type="button" class="btn sm">Choose a folder…</button></div>
+      <div class="wk-scroll">
+        <section class="wk-list" aria-labelledby="wk-h">
+          <div class="mk-switch" role="group" aria-label="State drawn (mockup only)"><b>Mockup:</b>
+            <button type="button" class="chip" data-show=".s-none, .p-none, #pages, .lb-pages, .s-head" data-hide=".s-load, .s-fail, .s-dir, .s-nofolder, .p-load, .p-fail">No pages yet</button>
+            <button type="button" class="chip" data-show=".s-load, .p-load, #pages, .lb-pages, .s-head" data-hide=".s-none, .s-fail, .s-dir, .s-nofolder, .p-none, .p-fail">Loading</button>
+            <button type="button" class="chip" data-show=".s-fail, .p-fail, #pages, .lb-pages, .s-head" data-hide=".s-none, .s-load, .s-dir, .s-nofolder, .p-none, .p-load">Failed</button>
+            <button type="button" class="chip" data-show=".s-dir, .p-none, #pages, .lb-pages, .s-head" data-hide=".s-none, .s-load, .s-fail, .s-nofolder, .p-load, .p-fail">A folder no page is in</button>
+            <button type="button" class="chip" data-show=".s-nofolder" data-hide=".s-none, .s-load, .s-fail, .s-dir, #pages, .lb-pages, .s-head">No workspace folder</button>
+          </div>
+          <div class="wk-head s-head">
+            <h1 id="wk-h">Wiki</h1>
+            <div class="acts">
+              <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh"><i class="ico ico-refresh" aria-hidden="true"></i></button>
+              <button type="button" class="btn sm primary" data-go="new-page"><i class="ico ico-plus" aria-hidden="true"></i>New page</button>
+              <button type="button" class="btn sm"><i class="ico ico-wand" aria-hidden="true"></i>Update from the code <span class="prop-tag">later · gap 4</span></button>
+            </div>
+          </div>
+          <nav class="wk-crumbs s-head" aria-label="Folder"><span aria-current="page">All pages</span></nav>
+
+          <div class="empty s-none">
+            <span class="big"><i class="ico ico-filetext" aria-hidden="true"></i></span>
+            <h2>No pages yet</h2>
+            <p class="wk-muted">No pages yet. Add one, or have the agent write them from the code.</p>
+            <div class="acts-row" style="justify-content:center"><button type="button" class="btn primary" data-go="new-page"><i class="ico ico-plus" aria-hidden="true"></i>New page</button></div>
+            <p class="xs muted">Or ask in a conversation: <span class="mono">@wiki.writer document the runner</span></p>
+          </div>
+
+          <p class="wk-muted s-load" hidden><span class="spin" aria-hidden="true"></span> Loading the wiki…</p>
+
+          <div class="stack s-fail" style="align-items:flex-start" hidden>
+            <p class="wk-error" role="alert"><b>.papote/wiki.json is not a valid doc index</b> (line 14, column 3: expected <code>,</code> or <code>]</code>). Nothing is written while it is invalid.</p>
+            <div class="acts-row"><button type="button" class="btn sm">Try again</button><button type="button" class="btn sm ghost" data-go="edit">Open wiki.json <span class="prop-tag">proposed</span></button></div>
+          </div>
+
+          <p class="wk-error s-dir" role="alert" hidden>No folder is named “runner/old” in Dev's wiki. <button type="button" class="tool-link" data-go="listing">All pages</button></p>
+        </section>
+      </div>
+    </div>
+
+    <div class="rside"></div>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-convo" data-go="card" aria-label="Conversations" title="Conversations"><i class="ico ico-bubble" aria-hidden="true"></i></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb plug" title="Lent by Git"><i class="ico ico-branch" aria-hidden="true"></i> main</span>
+  </footer>
+</div>

@@ -1,0 +1,206 @@
+<div class="um-page">
+  <section class="um-intro">
+    <span class="chip" style="inline-size:fit-content">Map of the app shell</span>
+    <h1>UI map: every area, numbered</h1>
+    <p class="small muted">The Dev workspace on its Files tab, a conversation in the panel. Point at a legend row to outline its area.</p>
+  </section>
+
+  <div class="um-frame">
+    <span class="f f-collapsed" id="f-collapsed" hidden></span>
+    <span class="f f-wide" id="f-wide" hidden></span>
+    <span class="f f-convo" id="f-convo" hidden></span>
+    <span class="f f-read" id="f-read" hidden></span>
+    <div class="app">
+      <header class="topbar" data-um="1">
+        <span class="mk" title="1 · Header">1</span>
+        <button type="button" class="logo" data-go="home"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+        <button type="button" class="crumb" data-um="2" data-go="home" aria-label="Workspace: Dev. Switch workspace"><span class="mk" title="2 · Workspace switcher">2</span><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+        <div class="htabs-strip">
+        <nav class="htabs" data-um="3" aria-label="Main tabs, lent by the workspace's plugins">
+          <span class="mk" title="3 · Header tabs">3</span>
+          <button type="button" class="htab" aria-current="page" title="Files plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+          <button type="button" class="htab" title="Git plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git <span class="hb">4</span></button>
+          <button type="button" class="htab" title="Runner plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+          <button type="button" class="htab" title="Wiki plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h6"/></svg></span>Wiki</button>
+          <button type="button" class="htab" title="Mockups plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 9-9 9-9-9z"/></svg></span>Mockups</button>
+        </nav>
+        <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        </div>
+        <button type="button" class="hitem" data-um="4" title="Lent by the Runner plugin: a header item"><span class="mk" title="4 · Header item">4</span><span class="dot-run"></span>dev · :5173</button>
+        <button type="button" class="btn sm tb-more" data-um="5"><span class="mk" title="5 · Customise">5</span>✦ Customise</button>
+        <button type="button" class="icon-btn cmdk" data-um="6" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><span class="mk" title="6 · Command palette">6</span><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+        <span class="mk" title="7 · Notifications">7</span>
+        <div class="bell-wrap" data-um="7">
+          <button type="button" class="icon-btn bell" aria-label="Notifications: 4 unread"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge run">4</span></button>
+        </div>
+        <span class="mk" title="8 · Settings">8</span>
+        <span class="um-group" data-um="8">
+          <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+          <button type="button" class="icon-btn menu-btn" aria-label="Menu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+        </span>
+      </header>
+
+      <div class="shell">
+        <div class="pagecol fixed">
+          <div class="ws">
+            <nav class="lbar" data-um="9" aria-label="Panes of the Files tab">
+              <span class="mk" title="9 · Left toolbar">9</span>
+              <button type="button" class="lb" aria-label="Explorer"><svg viewBox="0 0 24 24"><path d="M4 4h6l2 2h8v13H4z"/></svg><span class="rtip"><b>Explorer</b>Files plugin</span></button>
+              <button type="button" class="lb" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span class="rtip"><b>Search</b>Files plugin</span></button>
+              <span class="lb-sep"></span>
+              <button type="button" class="lb from-plug" data-lp="git" aria-label="Git changes: 4"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg><span class="rbadge run">4</span><span class="rtip"><b>Changes</b>lent by Git</span></button>
+              <button type="button" class="lb from-plug" aria-label="Problems: 2"><svg viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span class="rbadge need">2</span><span class="rtip"><b>Problems</b>lent by Rust &amp; TypeScript</span></button>            </nav>
+
+            <section class="lpane" id="lp-git" data-um="10" aria-label="Git changes">
+              <div class="lpane-head"><span class="mk" title="10 · Left pane">10</span><h2>Changes</h2><span class="spacer"></span><span class="from">lent by Git</span></div>
+              <div class="lpane-body">
+                <div class="branch"><span class="bname"><i class="ico ico-branch" aria-hidden="true"></i> <b>fix/runner-restart</b> <span>↑2</span></span><span class="bnote">worktree of <button type="button" class="tool-link" data-go="conversation-cards">Fix runner restart race</button></span></div>
+                <div class="lgroup">Staged <span class="badge">1</span></div>
+                <button type="button" class="tree-item cur"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs <span class="xs muted">server/src/runner</span><span class="gs m">M</span></button>
+                <div class="lgroup">Changes <span class="badge">3</span></div>
+                <button type="button" class="tree-item"><i class="ico ico-rust" aria-hidden="true"></i> mod.rs <span class="xs muted">server/src/runner</span><span class="gs m">M</span></button>
+                <button type="button" class="tree-item"><i class="ico ico-atom" aria-hidden="true"></i> RunPanel.tsx <span class="xs muted">web/src/…</span><span class="gs m">M</span></button>
+                <button type="button" class="tree-item"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs <span class="xs muted">server/tests</span><span class="gs u">U</span></button>
+              </div>
+            </section>
+
+            <div class="content" data-um="11">
+              <div class="edtabs" role="tablist" aria-label="Open files">
+                <span class="mk um-pad" title="11 · Tab content">11</span>
+                <button type="button" class="edtab"><i class="ico ico-rust" aria-hidden="true"></i> mod.rs</button>
+                <button type="button" class="edtab" aria-current="true"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs <span class="mod"></span></button>
+                <button type="button" class="edtab"><i class="ico ico-book" aria-hidden="true"></i> Runner.md</button>
+              </div>
+              <div class="edcrumb">server › src › runner › <b style="color:var(--text)">restart.rs</b> › <span class="mono">fn restart</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-go="conversation-cards">✦ Ask about this file</button></div>
+              <div class="ed" aria-label="restart.rs">
+                <div class="l"><i>6</i><b></b><span><span class="c">/// Restarts a run once its old process has exited.</span></span></div>
+                <div class="l mod"><i>7</i><b></b><span><span class="c">/// The states are in </span><button type="button" class="plink" data-go="plugin-links"><span class="k2">wiki</span>Runner › Restarts</button></span></div>
+                <div class="codelens" data-um="12"><span class="mk" title="12 · Plugin hints in the editor">12</span><button type="button">▶ Run test restart_waits</button><button type="button"><i class="ico ico-layout" aria-hidden="true"></i> Drawn in a mockup</button><button type="button" data-go="conversation-cards"><i class="ico ico-bubble" aria-hidden="true"></i> Discussed in “Fix runner restart race”</button></div>
+                <div class="l"><i>8</i><b></b><span><span class="k">pub async fn</span> <span class="fn">restart</span>(runs: &amp;<span class="ty">Mutex</span>&lt;<span class="ty">Runs</span>&gt;, id: <span class="ty">RunId</span>) -&gt; <span class="ty">Result</span>&lt;<span class="ty">Run</span>, <span class="ty">RunError</span>&gt; {</span></div>
+                <div class="l"><i>9</i><b></b><span>    <span class="k">let mut</span> runs = runs.<span class="fn">lock</span>().<span class="k">await</span>;</span></div>
+                <div class="l"><i>10</i><b></b><span>    <span class="k">let</span> run<span class="inlay">: &amp;mut Run</span> = runs.<span class="fn">get_mut</span>(&amp;id).<span class="fn">ok_or</span>(<span class="ty">RunError</span>::Unknown(id))?;</span></div>
+                <div class="l"><i>11</i><b></b><span>    <span class="k">if</span> run.state == <span class="ty">RunState</span>::Stopping {</span></div>
+                <div class="l"><i>12</i><b></b><span>        <span class="k">return</span> <span class="ty">Err</span>(<span class="ty">RunError</span>::Busy(id));</span></div>
+                <div class="l"><i>13</i><b></b><span>    }</span></div>
+                <div class="l"><i>14</i><b></b><span>    run.state = <span class="ty">RunState</span>::Stopping;</span></div>
+                <div class="l delm"><i>15</i><b></b><span>    run.child.<span class="fn squig">kill</span>().<span class="k">await</span>?;</span><span class="diag"><i class="ico ico-warning" aria-hidden="true"></i> rust-analyzer: kill() already waits on Unix</span></div>
+                <div class="l add hl"><i>16</i><b></b><span>    <span class="k">let</span> status = tokio::time::<span class="fn">timeout</span>(<span class="ty">GRACE</span>, run.child.<span class="fn">wait</span>())</span></div>
+                <div class="l add hl"><i>17</i><b></b><span>        .<span class="k">await</span>.<span class="fn">map_err</span>(|_| <span class="ty">RunError</span>::Timeout(id))??;</span></div>
+                <div class="l"><i>18</i><b></b><span>    <span class="k">let</span> next = run.<span class="fn">spawn_again</span>()?;</span></div>
+                <div class="l"><i>19</i><b></b><span>    run.state = <span class="ty">RunState</span>::Running;</span></div>
+                <div class="l"><i>20</i><b></b><span>    <span class="ty">Ok</span>(next)</span></div>
+                <div class="l"><i>21</i><b></b><span>}</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="splitter" data-um="13" aria-label="Resize the conversations" title="13 · Splitter: drag to resize, click to widen or narrow"><span class="mk um-split">13</span></button>
+
+        <aside class="dock" data-um="14" aria-label="Conversations">
+          <section class="cv" id="cv-fix" aria-label="Fix runner restart race">
+            <div class="convo-head">
+              <span class="mk" title="14 · Conversations panel">14</span>
+              <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-go="conversations-list">←</button>
+              <span class="agent-face sm">✦</span>
+              <div class="cv-id"><span class="convo-title">Fix runner restart race</span><div class="cv-sub"><span class="mk" title="15 · Agent, provider, model and effort">15</span><div class="pk um-group" data-um="15"><button type="button" class="ag-pick pame" data-toggle="#pame-fix" aria-haspopup="dialog" aria-controls="pame-fix" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Opus 4.6 · high"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="caret">▾</span></button>
+                <div class="dock-pop pame-pop" id="pame-fix" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+                  <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                    <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs">✦</span>Assistant</button>
+                    <button type="button" class="pp-agent"><span class="agent-face xs blue"><i class="ico ico-search" aria-hidden="true"></i></span>reviewer</button>
+                    <button type="button" class="pp-agent"><span class="agent-face xs warm">✎</span>release-notes</button>
+                    <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+                    <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+                    <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-book" aria-hidden="true"></i></span>wiki.writer</button>
+                  </div></div>
+                  <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+                  <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                    <button type="button" class="pop-item" aria-current="true"><span class="t">Opus 4.6</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                    <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                    <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+                  </div></div>
+                  <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" aria-pressed="false">low</button><button type="button" aria-pressed="false">medium</button><button type="button" class="on" aria-pressed="true">high</button></div></div>
+                  <span class="pop-sep"></span>
+                  <button type="button" class="pop-item" data-go="settings-agents"><span class="t">Defaults in Settings › Agents</span><span class="k">→</span></button>
+                </div></div><span class="cv-meta">· <i class="ico ico-tools" aria-hidden="true"></i> Dev · $0.91</span></div></div>
+            </div>
+            <div class="messages">
+              <div class="msg user">The server panics when I restart a run twice quickly. Fix it, with a test, and note it in the docs.</div>
+              <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+                <div class="step"><span class="ok">✓</span> Files · read server/src/runner/restart.rs</div>
+                <div class="xcard" data-um="16">
+                  <div class="xcard-head"><span class="mk" title="16 · Plugin card">16</span><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><b>server · dev #482</b><span class="badge bad">exit 101</span><span class="spacer"></span><span class="badge plug">run card · Runner</span></div>
+                  <div class="xcard-body"><div class="log">11:51:40 WARN run 7 still stopping, restart refused
+11:51:40 ERROR panicked at restart.rs:16:24</div></div>
+                </div>
+                <p>The restart reads the old process's exit before it is done stopping. I'll make it wait with a grace period, and have <b>runner.engineer</b> write the test.</p>
+              </div></div>
+            </div>
+            <div class="composer ag-foot" data-um="17">
+              <div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply to the Assistant…"></textarea><div class="composer-tools"><span class="mk" title="17 · Composer">17</span><button type="button" class="chip" aria-label="Attach" title="Attach an image"><i class="ico ico-paperclip" aria-hidden="true"></i></button><span class="spacer"></span><button type="button" class="btn sm primary">Send ↵</button></div></div></div>
+          </section>
+        </aside>
+
+        <nav class="rail" data-um="18" aria-label="Right panes">
+          <span class="mk" title="18 · Right toolbar">18</span>
+          <button type="button" class="pb pb-close" data-pane="convs" aria-pressed="true" aria-label="Conversations (shown)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge need">1</span><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · Papote</span></span></button>
+          <button type="button" class="pb pb-open" data-pane="runs" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rbadge run">2</span><span class="rtip"><b>Activity</b><span class="rtip-d">2 running · Papote</span></span></button>
+          <button type="button" class="pb pb-open" data-pane="usage" aria-label="Usage"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:37%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$7.44 of $20 · Papote</span></span></button>
+          <span class="rail-sep"></span>
+          <button type="button" class="pb pb-open from-plug" data-pane="plug" aria-label="Security findings"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg><span class="rbadge plug">1</span><span class="rtip"><b>Findings</b><span class="rtip-d">lent by Security</span></span></button>
+        </nav>
+      </div>
+
+      <footer class="statusbar" data-um="19" aria-label="Status bar">
+        <span class="mk um-sb" title="19 · Status bar">19</span>
+        <span class="sb" data-from="Papote: terminals"><svg viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></svg>Terminal</span>
+        <span class="sb plug" data-from="Lent by Git"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>fix/runner-restart ↑2</span>
+        <span class="sb plug" data-from="Lent by Runner"><span class="dot-run"></span> dev</span>
+        <span class="sb plug bad hide-phone" data-from="Lent by Security"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>1</span>
+        <span class="sb end hide-phone" data-from="Papote: the editor">Ln 16, Col 9</span>
+        <span class="sb plug" data-from="Lent by Rust"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg>rust-analyzer ✓ · <i class="ico ico-warning" aria-hidden="true"></i> 1</span>
+      </footer>
+
+      <nav class="tabbar" aria-label="Switch view">
+        <button type="button" class="tab-page"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+        <button type="button" class="tab-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg><span class="rbadge need">1</span></span>Conversations</button>
+      </nav>
+
+      <div class="scrim top" id="palette" hidden>
+        <div class="palette" role="dialog" aria-label="Command palette">
+          <div class="palette-in"><span class="mk" title="6 · Command palette">6</span><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Command" value="wiki"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+          <div class="palette-list">
+            <button type="button" class="cmd"><span class="plug-ico"><i class="ico ico-play" aria-hidden="true"></i></span><span class="t"><b>Runner:</b> Restart dev</span><span class="kbd">Ctrl ⇧ R</span></button>
+            <button type="button" class="cmd"><span class="plug-ico">⇄</span><span class="t">Switch workspace: <b>Marketing</b></span><span class="from core">Papote</span></button>
+          </div>
+          <div class="palette-foot"><span>↑↓ choose · ↵ run · Esc closes</span><span>Commands come from Papote, each plugin, and your customisations</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="um-legend" aria-label="Legend">
+    <h2>Legend</h2>
+    <ol class="um-list">
+      <li class="um-row" data-n="1"><span class="mk">1</span><div><b>Header</b><p>Papote's own bar, the same in every workspace. It opens on the logo, which goes Home, then ‹ › Back and Forward through the pages you have been on, as in a browser (Alt+← / Alt+→; hidden on a phone, whose own back does it).</p></div></li>
+      <li class="um-row" data-n="2"><span class="mk">2</span><div><b>Workspace switcher</b><p>The open workspace; opens the list of workspaces.</p></div><button type="button" class="btn sm ghost" data-go="home">Home ›</button></li>
+      <li class="um-row" data-n="3"><span class="mk">3</span><div><b>Header tabs</b><p>Lent by plugins and customisations ✦, each tagged with its origin.</p></div><button type="button" class="btn sm ghost" data-go="app-shell-workspace">See it ›</button></li>
+      <li class="um-row" data-n="4"><span class="mk">4</span><div><b>Header item</b><p>A small live item a plugin lends.</p></div><button type="button" class="btn sm ghost" data-go="plugin-slots">Slots ›</button></li>
+      <li class="um-row" data-n="5"><span class="mk">5</span><div><b>✦ Customise</b><p>Ask for one small change.</p></div><button type="button" class="btn sm ghost">See it ›</button></li>
+      <li class="um-row" data-n="6"><span class="mk">6</span><div><b>Command palette (Ctrl K)</b><p>Commands from Papote, plugins and customisations.</p></div><button type="button" class="btn sm ghost" data-show="#palette">Show it</button></li>
+      <li class="um-row" data-n="7"><span class="mk">7</span><div><b>Notifications</b><p>News from every workspace.</p></div></li>
+      <li class="um-row" data-n="8"><span class="mk">8</span><div><b>Settings</b><p>Providers, agents, plugins, notifications.</p></div><button type="button" class="btn sm ghost" data-go="plugin-settings">Settings ›</button><button type="button" class="btn sm ghost" data-go="settings-agents">Agents ›</button></li>
+      <li class="um-row" data-n="9"><span class="mk">9</span><div><b>Left toolbar</b><p>The tab's own panes, then those other plugins lend it.</p></div><button type="button" class="btn sm ghost" data-go="app-shell-panes">See it ›</button></li>
+      <li class="um-row" data-n="10"><span class="mk">10</span><div><b>Left pane</b><p>Here Git's Changes, of the conversation's worktree; its header names the plugin.</p></div><button type="button" class="btn sm ghost">Worktree ›</button></li>
+      <li class="um-row" data-n="11"><span class="mk">11</span><div><b>Tab content</b><p>The work area the tab's plugin draws, an iframe included (Runner's preview).</p></div><button type="button" class="btn sm ghost">Runner ›</button></li>
+      <li class="um-row" data-n="12"><span class="mk">12</span><div><b>Plugin hints</b><p>Other plugins' hints on the content: a test to run, pages and conversations that link here.</p></div><button type="button" class="btn sm ghost" data-go="plugin-links">Links ›</button></li>
+      <li class="um-row" data-n="13"><span class="mk">13</span><div><b>Splitter</b><p>Shares the width between work and conversations.</p></div></li>
+      <li class="um-row" data-n="14"><span class="mk">14</span><div><b>Conversations panel</b><p>The list, or one conversation.</p></div><button type="button" class="btn sm ghost" data-go="conversations-list">List ›</button></li>
+      <li class="um-row" data-n="15"><span class="mk">15</span><div><b>Agent, provider, model and effort</b><p>Chosen per conversation, with one chip in the conversation's header that opens one panel; the defaults are in Settings › Agents.</p></div><button type="button" class="btn sm ghost" data-go="settings-agents">Agents ›</button><button type="button" class="btn sm ghost" data-go="providers">Providers ›</button></li>
+      <li class="um-row" data-n="16"><span class="mk">16</span><div><b>Plugin card</b><p>A plugin's tool result in the conversation.</p></div><button type="button" class="btn sm ghost" data-go="conversation-cards">Cards ›</button><button type="button" class="btn sm ghost" data-go="core-cards">The core's ›</button><button type="button" class="btn sm ghost" data-go="compaction">Compaction ›</button></li>
+      <li class="um-row" data-n="17"><span class="mk">17</span><div><b>Composer</b><p>Write, attach an image, send.</p></div></li>
+      <li class="um-row" data-n="18"><span class="mk">18</span><div><b>Right toolbar</b><p>Conversations, Activity, Usage, then panes plugins lend.</p></div><button type="button" class="btn sm ghost" data-go="app-shell-panes">See it ›</button></li>
+      <li class="um-row" data-n="19"><span class="mk">19</span><div><b>Status bar</b><p>Papote's items, then those plugins lend.</p></div><button type="button" class="btn sm ghost" data-go="app-shell-panes">See it ›</button></li>
+    </ol>
+  </section>
+</div>

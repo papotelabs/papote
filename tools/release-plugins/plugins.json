@@ -1,0 +1,20 @@
+{
+  "description": "The plugins the desktop release carries, as an offline export inside the installer (tools/release-plugins/build.mjs). The one place that lists them: a plugin not here is not bundled. demo and dice-faces are test plugins and must never be listed.",
+  "plugins": [
+    "files",
+    "git",
+    "wiki",
+    "claude",
+    "diagrams",
+    "mockups",
+    "screenshot",
+    "dashboard",
+    "browser",
+    "security",
+    "rust",
+    "typescript",
+    "docker",
+    "terminal",
+    "monitor"
+  ]
+}

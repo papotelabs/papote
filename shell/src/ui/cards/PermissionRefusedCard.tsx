@@ -1,0 +1,229 @@
+// The `permission-refused` card, as core-cards.html's #k-permission-refused draws it: "<plugin> was
+// refused <a connection>", the target (with its access for a file) and the tool call that hit
+// it, then Allow once (not for a file), Always allow, Keep refused. The turn does not wait: the
+// call has already failed, so the card stays answerable while the conversation is working.
+//
+// The core's own refusals (owner `papote`, its command tool `papote.run_trimmed`) name Papote, not a
+// plugin, and point at the core's grant on Settings › This workspace, which Always allow writes.
+//
+// Once answered it collapses to one line. Always allow on a file card says the grant applies
+// when the plugin next starts and offers Reload (`choice: "reload"`), after which it says so. A
+// right-click on the waiting card offers Copy text first, then its three buttons (cardMenus.ts):
+// the Menu key or Shift+F10 focuses the first item, so an habitual Enter there must not grant.
+
+import type { Card } from "@bindings/Card";
+import type { PermissionChoice } from "@bindings/PermissionChoice";
+import { cx } from "../lib/native";
+import { Match, Show, Switch, createUniqueId } from "solid-js";
+import { messageOf } from "../../state/client";
+import { nameIn } from "../../state/pluginAdmin";
+import { usePlugins } from "../../state/plugins";
+import { RESOURCE, isCoreRefusal, ownerName, refusedErrorText, refusedLargeOf, refusedOutcomeOf } from "../../state/refused";
+import { pluginGrantsHref } from "../../state/pluginPage";
+import { followLink, settingsHref } from "../../state/router";
+import { LARGE_WORDS, RUNS_AS_YOU } from "../../state/sandboxLines";
+import { ACTIONS, LINE, LINE_MUTED, REQ_BAD } from "./look";
+import { AnswerError, CardTitle, Settled, createAnswer } from "./parts";
+import { Button, Glyph } from "../lib";
+import { TOOL_LINK } from "../dock/look";
+import { PCHIP, PCHIP_BIG, PERMS, PLABEL, PLABEL_BIG } from "../plugins/grantLook";
+import { SEPARATOR, contextMenu } from "../lib/contextMenu";
+import { copyText } from "../lib/textMenu";
+import { cardCopyEntries, refusedEntries } from "./cardMenus";
+
+type RefusedRecord = Extract<Card, { kind: "permission-refused" }>;
+
+interface Props {
+  card: RefusedRecord;
+  workspace: string | null;
+  workspaceName: string;
+}
+
+export function PermissionRefusedCard(props: Props) {
+  const data = () => props.card.data;
+  const outcome = () => refusedOutcomeOf(props.card.outcome);
+  const plugins = usePlugins(() => props.workspace);
+  const name = () => ownerName(data().plugin, (id) => nameIn(plugins().data, id));
+  return (
+    <Switch>
+      <Match when={props.card.status === "pending"}>
+        <Pending {...props} name={name()} />
+      </Match>
+      <Match when={props.card.status === "expired"}>
+        <Settled tone="no">
+          <span>Expired: the turn ended before an answer · <b>{data().target}</b> stays refused</span>
+        </Settled>
+      </Match>
+      <Match when={outcome()?.choice === "allowed-once"}>
+        <Settled tone="ok"><span>✓ Allowed once for this turn: <b>{data().target}</b></span></Settled>
+      </Match>
+      <Match when={outcome()?.choice === "allowed-always"}>
+        <Settled tone="ok">
+          <span>
+            ✓ Always allowed for {isCoreRefusal(data().plugin) ? "commands" : name()} in {props.workspaceName}: <b>{data().target}</b>
+            <Show when={outcome()?.reload === "done"}> · {name()} reloaded, so it applies now</Show>
+          </span>
+        </Settled>
+        <Show when={outcome()?.reload === "pending"}>
+          <ReloadLine card={props.card} name={name()} />
+        </Show>
+      </Match>
+      <Match when={outcome()?.choice === "refused"}>
+        <Settled tone="no"><span>✕ Kept refused: <b>{data().target}</b></span></Settled>
+      </Match>
+      <Match when={true}>
+        {/* Answered without an outcome this shell can read: say so rather than nothing. */}
+        <Settled tone="no">{props.card.fallback || `${data().plugin}: answered`}</Settled>
+      </Match>
+    </Switch>
+  );
+}
+
+/** After Always allow on a file card: the grant waits for the plugin's next start. */
+function ReloadLine(props: { card: RefusedRecord; name: string }) {
+  const answer = createAnswer(
+    () => props.card.id,
+    (err) => refusedErrorText(err, "reload", true, messageOf),
+  );
+  return (
+    <div class="flex flex-wrap items-center gap-2" data-reload="pending">
+      <span class={LINE}>Applies when the plugin next starts.</span>
+      <Button
+        disabled={answer.busy()}
+        data-action="reload"
+        title={`Restarts ${props.name} in this workspace`}
+        onPress={() => void answer.send({ kind: "permission-refused", choice: "reload" })}
+      >
+        Reload
+      </Button>
+      <AnswerError error={answer.error()} />
+    </div>
+  );
+}
+
+function Pending(props: Props & { name: string }) {
+  const data = () => props.card.data;
+  const res = () => RESOURCE[data().resource];
+  const titleId = createUniqueId();
+  // The words of a failure name the button pressed: the last one sent.
+  let last: PermissionChoice = "keep-refused";
+  const answer = createAnswer(
+    () => props.card.id,
+    (err) => refusedErrorText(err, last, data().resource === "file", messageOf),
+  );
+  const press = (choice: PermissionChoice) => {
+    if (answer.busy()) return;
+    last = choice;
+    void answer.send({ kind: "permission-refused", choice });
+  };
+  const grants = () => pluginGrantsHref(data().plugin, props.workspace);
+  const core = () => isCoreRefusal(data().plugin);
+  const grantHref = () => `${settingsHref("this-workspace", props.workspace)}#core-grant`;
+  return (
+    <fieldset
+      ref={(el) => {
+        // Copy text first, as on a confirmation: a focused first item must not grant on an habitual Enter.
+        contextMenu(el, () => [
+          ...cardCopyEntries(props.card, (t) => { void copyText(t); }),
+          SEPARATOR,
+          ...refusedEntries({ answered: props.card.status !== "pending", busy: answer.busy(), allowOnce: data().allowOnce }, press),
+        ]);
+      }}
+      class={cx(REQ_BAD, "min-inline-0")}
+      aria-labelledby={titleId}
+      data-plugin={data().plugin}
+      data-resource={data().resource}
+    >
+      <CardTitle icon={<Glyph name="lock" />} kind="permission-refused">
+        <span id={titleId}>{props.name} was refused {res().noun}</span>
+      </CardTitle>
+      <dl class={PERMS}>
+        <dt data-perm={data().resource}>
+          <Glyph name={res().icon} /> {res().label}
+        </dt>
+        <dd>
+          <span class={PCHIP_BIG} data-target="">
+            {data().target}
+            <Show when={data().access}>{(a) => <i>{a()}</i>}</Show>
+          </span>
+          <Show when={data().resource === "program"}>
+            <span class={PLABEL}>{RUNS_AS_YOU}</span>
+          </Show>
+          <Show when={refusedLargeOf(data())}>
+            {(large) => <span class={PLABEL_BIG} data-large={large()}>{LARGE_WORDS[large()]}</span>}
+          </Show>
+        </dd>
+        <Show when={data().tool}>
+          {(tool) => (
+            <>
+              <dt><Glyph name="tools" /> During</dt>
+              <dd><span class={PCHIP}>{tool()} <i>the tool call that hit it</i></span></dd>
+            </>
+          )}
+        </Show>
+      </dl>
+      <p class={LINE}>
+        <Show when={core()} fallback={<>{props.name}'s permissions in {props.workspaceName} don't list this.</>}>
+          The commands Papote may run in {props.workspaceName} don't include this{data().resource === "network" ? " host" : ""}.
+        </Show>{" "}
+        The call has already failed; the Assistant goes on and is told your answer at its next step.
+      </p>
+      <Show when={!data().allowOnce}>
+        <p class={LINE_MUTED}>
+          A plugin reaches a new file only when it next starts, so there is no Allow once here: Always allow, then
+          Reload.
+        </p>
+      </Show>
+      <div class={ACTIONS}>
+        <Show when={data().allowOnce}>
+          <Button
+            tone="primary"
+            disabled={answer.busy()}
+            data-action="allow-once"
+            onPress={() => { press("allow-once"); }}
+          >
+            Allow once
+          </Button>
+        </Show>
+        <Button
+          disabled={answer.busy()}
+          data-action="always-allow"
+          onPress={() => { press("always-allow"); }}
+        >
+          Always allow
+        </Button>
+        <Button
+          emphasis="low"
+          disabled={answer.busy()}
+          data-action="keep-refused"
+          onPress={() => { press("keep-refused"); }}
+        >
+          Keep refused
+        </Button>
+      </div>
+      <Show
+        when={core()}
+        fallback={
+          <p class={LINE_MUTED}>
+            <Show when={data().allowOnce}><b>Allow once</b>: for the rest of this turn. </Show>
+            <b>Always allow</b>: added to {props.name}'s granted permissions in {props.workspaceName} (its manifest is not
+            changed), listed under{" "}
+            <a class={TOOL_LINK} href={grants()} data-link="plugin-grants" onClick={(e) => { followLink(e, grants()); }}>
+              What it may touch
+            </a>{" "}
+            on its settings page.
+          </p>
+        }
+      >
+        <p class={LINE_MUTED} data-core-grant="">
+          <Show when={data().allowOnce}><b>Allow once</b>: for the rest of this turn. </Show>
+          <b>Always allow</b>: added to what Papote's commands may use in {props.workspaceName}, listed in{" "}
+          <a class={TOOL_LINK} href={grantHref()} data-link="core-grant" onClick={(e) => { followLink(e, grantHref()); }}>
+            Settings › This workspace
+          </a>, where you can remove it.
+        </p>
+      </Show>
+      <AnswerError error={answer.error()} />
+    </fieldset>
+  );
+}

@@ -1,0 +1,50 @@
+// What a view's worker can no longer reach. A view's worker runs from a Blob URL and so inherits
+// the shell page's Content-Security-Policy, which must let the shell reach its sidecar
+// (`ws://127.0.0.1:*`) and the app (`ipc:`): left alone, a view could scan the person's local
+// ports, talk to their local services, or try the app's command channel. A view needs none of it:
+// its only way out is `call`, relayed by the shell.
+//
+// The prelude is a module of its own, `public/view-prelude.js`, served by the app (`'self'`, which
+// the page's `script-src` allows). The view's Blob module imports it on its first line: an imported
+// module runs before the body that imports it, and in its own scope, so nothing the view declares
+// (a top-level `function globalThis(){}`) can shadow what the prelude works on. It removes, from
+// the worker's global object and every prototype it inherits from:
+// - every way to open a connection: fetch, XMLHttpRequest, WebSocket, EventSource, WebTransport,
+//   RTCPeerConnection, and the Cache API (whose `add` fetches);
+// - every way to start a fresh realm that would have them back: Worker, SharedWorker;
+// - the storage and channels every view shares, since all of them have the shell's origin:
+//   indexedDB, BroadcastChannel, and of `navigator` the origin's file system (`storage`), `locks`
+//   and `serviceWorker`, so a view reads neither another plugin's data nor the shell's.
+// It then checks each is gone and throws if one is not: the import fails, the worker with it, and
+// the shell shows the view as failed, rather than running a plugin with its network back. A
+// prelude that does not load fails the view the same way.
+//
+// Script loading needs no removal: the page's `script-src 'self'` already refuses a module or an
+// `import()` from anywhere but the app. This is a wall inside the realm, not a second origin: the
+// sandboxed frame of Remote rendering would be one, and is not built.
+
+/** The worker globals a view loses (as `public/view-prelude.js` lists them; the tests hold the two equal). */
+export const REMOVED_GLOBALS = [
+  "fetch", "XMLHttpRequest", "WebSocket", "EventSource", "WebTransport", "RTCPeerConnection",
+  "webkitRTCPeerConnection", "caches", "Worker", "SharedWorker", "indexedDB", "BroadcastChannel",
+  "importScripts",
+] as const;
+
+/** What a view loses of `navigator`. */
+export const REMOVED_NAVIGATOR = ["storage", "locks", "serviceWorker"] as const;
+
+/** The prelude's file, under the app's root (`public/` in the sources, the bundle's root once built). */
+export const PRELUDE_FILE = "view-prelude.js";
+
+/**
+ * The prelude's absolute URL on the page at `pageUrl`: a Blob module resolves nothing relative, and
+ * the page's own path (`/w/<slug>/…`) is not the app's root.
+ */
+export function preludeUrl(pageUrl: string, base = "/"): string {
+  return new URL(`${base}${PRELUDE_FILE}`, pageUrl).href;
+}
+
+/** A view's module source, importing the prelude on its first line (a view's own line numbers move by one). */
+export function withPrelude(source: string, prelude: string): string {
+  return `import ${JSON.stringify(prelude)};\n${source}`;
+}

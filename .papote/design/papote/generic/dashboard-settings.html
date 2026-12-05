@@ -1,0 +1,128 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-go="dashboard-wide" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</button>
+    <span class="crumb tb-long"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost tb-more" data-go="dashboard-wide">← <span class="tb-label">Back to the Dashboard</span></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings: you are here" aria-current="page"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" data-go="settings-general"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button" data-go="plugin-settings"><i class="ico ico-book" aria-hidden="true"></i> Wiki</button>
+            <button type="button"><i class="ico ico-shield" aria-hidden="true"></i> Security</button>
+            <button type="button" aria-current="true"><i class="ico ico-dashboard" aria-hidden="true"></i> Dashboard</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="page-head row">
+              <span class="tool-ico plug-logo" style="--c:#7a5af8"><i class="ico ico-dashboard" aria-hidden="true"></i></span>
+              <div><h1>Dashboard</h1><p>v0.1.0 · from the Papote catalogue · Tools · in 1 workspace: Dev. A page of panels: notes, todos and views other plugins lend.</p></div>
+              <span class="spacer"></span>
+              <span class="row xs muted">On in Dev <button type="button" class="toggle" aria-pressed="true" aria-label="Dashboard is on in Dev"></button></span>
+            </div>
+
+            <div class="card">
+              <h2>Its settings</h2>
+              <p class="xs muted">Every limit is a setting; these are the defaults.</p>
+              <div>
+                <div class="setrow"><div class="nmain"><b>Most dashboards in a workspace</b><span class="nmeta">Dev has 3. New dashboard is off once the limit is reached.</span></div><span class="db-num"><input class="field" value="9" aria-label="Most dashboards in a workspace"></span></div>
+                <div class="setrow"><div class="nmain"><b>Most panels on a dashboard</b><span class="nmeta">Each lent panel runs in a worker of its own while its dashboard is shown; notes and todos share the Dashboard's one. A phone feels the cost first.</span></div><span class="db-num"><input class="field" value="12" aria-label="Most panels on a dashboard"></span></div>
+                <div class="setrow"><div class="nmain"><b>Largest saved setting of one panel</b><span class="nmeta">What a panel keeps with the layout: a note's text, a lent panel's own settings. A save over it is refused, naming the limit.</span></div><span class="db-num"><input class="field" value="16" aria-label="Largest saved setting of one panel, in KB"><span class="xs muted">KB</span></span></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>Where it keeps the dashboards</h2>
+              <dl class="db-kv" style="grid-template-columns:auto minmax(0,1fr)">
+                <dt>Dashboards</dt><dd class="mono">C:\projects\dev\.papote\dashboard\dashboards.json</dd>
+              </dl>
+              <p class="xs muted">One file for the layouts, the notes and the todo lists: each Todos panel's list and each Note's text are kept in that panel's settings, and go with it. In Dev's folder, beside <span class="mono">.papote/settings/</span>: commit <span class="mono">.papote/dashboard/</span> and the team sees the same dashboards, notes and todos, or add it to <span class="mono">.gitignore</span> to keep them yours. A change made by an agent's tool shows at once in an open dashboard; a change from a git pull is read when the tab is shown. A workspace with no folder has no dashboards.</p>
+              <div class="row"><button type="button" class="btn sm ghost"><i class="ico ico-folder" aria-hidden="true"></i> Open the folder</button></div>
+            </div>
+
+            <div class="card">
+              <h2>What it lends Dev</h2>
+              <div>
+                <div class="contrib"><span class="co-n">1</span><span><b>Main tab</b> “Dashboard”</span><span class="badge plug">header</span><button type="button" class="toggle" aria-pressed="true" aria-label="On"></button></div>
+                <div class="contrib"><span class="co-n core">7</span><span><b>3 commands</b> · Add a panel, New dashboard, Rename this dashboard…</span><span class="badge core">palette</span><button type="button" class="toggle" aria-pressed="true" aria-label="On"></button></div>
+                <div class="contrib"><span class="plug-ico"><i class="ico ico-search" aria-hidden="true"></i></span><span><b>Search</b> “Dashboards”, by name, in <span class="kbd">Ctrl K</span></span><span class="badge core">search</span><button type="button" class="toggle" aria-pressed="true" aria-label="On"></button></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="row"><h2>Tools it lends agents</h2><span class="spacer"></span><span class="xs muted">13 tools · 11 ask you first</span></div>
+              <p class="xs muted">Agents in Dev's conversations can read and arrange its dashboards. Every tool that changes something shows you a card first, whoever calls it; declined, it does not run.</p>
+              <div>
+                <div class="contrib"><span class="plug-ico"><i class="ico ico-search" aria-hidden="true"></i></span><span><b>2 that read</b> · <span class="mono xs">list_dashboards</span>, <span class="mono xs">get_dashboard</span></span><span class="badge ok">no card</span><span></span></div>
+                <div class="contrib"><span class="plug-ico"><i class="ico ico-pencil" aria-hidden="true"></i></span><span><b>8 that change, and can be changed back</b> · <span class="mono xs">create_dashboard</span>, <span class="mono xs">rename_dashboard</span>, <span class="mono xs">add_panel</span>, <span class="mono xs">move_panel</span>, <span class="mono xs">resize_panel</span>, <span class="mono xs">write_note</span>, <span class="mono xs">add_todo</span>, <span class="mono xs">check_todo</span></span><span class="badge db-ask">asks · changes-workspace</span><span></span></div>
+                <div class="contrib"><span class="plug-ico"><i class="ico ico-trash" aria-hidden="true"></i></span><span><b>3 that remove</b> · <span class="mono xs">delete_dashboard</span>, <span class="mono xs">remove_panel</span>, <span class="mono xs">remove_todo</span></span><span class="badge bad">asks · hard-to-undo</span><span></span></div>
+              </div>
+              <div class="row"><button type="button" class="btn sm ghost" data-go="dashboard-tools">See the cards they raise</button></div>
+            </div>
+
+            <div class="card">
+              <div class="row"><h2>The slot it offers other plugins</h2><span class="spacer"></span><span class="mono xs">dashboard.panel · many · views</span></div>
+              <p class="xs muted">Plugins lend panels here. Each panel's switch is in the settings of the plugin that lends it.</p>
+              <div>
+                <div class="contrib"><span class="plug-ico plug-logo lg-runner"><i class="ico ico-play" aria-hidden="true"></i></span><span><b>Runner</b> · Runs, Run status</span><span class="badge plug">2 panels</span><button type="button" class="btn sm ghost" data-go="app-shell-panes">Its settings</button></div>
+                <div class="contrib"><span class="plug-ico plug-logo lg-git"><i class="ico ico-branch" aria-hidden="true"></i></span><span><b>Git</b> · Branch, Recent commits</span><span class="badge plug">2 panels</span><button type="button" class="btn sm ghost" data-go="app-shell-panes">Its settings</button></div>
+                <div class="contrib"><span class="plug-ico plug-logo lg-wiki"><i class="ico ico-book" aria-hidden="true"></i></span><span><b>Wiki</b> · Recent pages <span class="xs muted">(switched off)</span>, Release checklist</span><span class="badge plug">2 panels</span><button type="button" class="btn sm ghost" data-go="plugin-settings">Its settings</button></div>
+                <div class="contrib"><span class="plug-ico plug-logo lg-security"><i class="ico ico-shield" aria-hidden="true"></i></span><span><b>Security</b> · <span style="color:var(--bad-text)">did not load: its backend stopped while starting</span></span><span class="badge bad">failed</span><span></span></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>What it may touch</h2>
+              <div class="flow row wrap"><span class="chip">reads and writes <span class="mono">.papote/dashboard</span> in Dev's folder · not large</span><span class="chip">lists who lends panels</span><span class="chip">13 tools for agents · 11 ask first</span><span class="chip">no network</span><span class="chip">no programs</span><span class="chip">no secrets</span></div>
+              <p class="xs muted">It never sees what a lent panel shows; a lent panel runs with its own plugin's permissions, not the Dashboard's.</p>
+            </div>
+          </div>
+        </div>
+        <nav class="db-pager" aria-label="Pages of the Dashboard plugin mockup"><span>Dashboard plugin (draft):</span>
+          <button type="button" data-go="dashboard-wide">1 Wide</button><button type="button" data-go="dashboard-edit">2 Editing</button><button type="button" data-go="dashboard-add">3 Add a panel</button><button type="button" data-go="dashboard-empty">4 No panels</button><button type="button" data-go="dashboard-manage">5 Dashboards</button><button type="button" data-go="dashboard-states">6 States</button><button type="button" data-go="dashboard-note-todos">7 Note, Todos</button><button type="button" data-go="dashboard-phone">8 Phone</button><button type="button" aria-current="page" data-go="dashboard-settings">9 Settings</button><button type="button" data-go="dashboard-cards">10 Add card, store</button><button type="button" data-go="dashboard-tools">11 Agents' tools</button>
+        </nav>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations"><li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant</span></span></button></li></ul>
+      </section>
+      <div class="dock-empty"><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list">Show the list</button></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .cv:not(#cv-list)" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><i class="ico ico-gear" aria-hidden="true"></i></span>Settings</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list"><span class="ti"><i class="ico ico-bubble" aria-hidden="true"></i></span>Conversations</button>
+  </nav>
+</div>

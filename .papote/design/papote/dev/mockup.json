@@ -1,0 +1,20 @@
+{
+  "name": "Papote: Dev",
+  "description": "The Dev workspace: a repository, editing a file with the agent, blame and the terminal, a conversation's worktree, Finish and its conflicts, the Runner and its setup, debugging, tests, mockups.",
+  "viewport": "fill",
+  "start": "dev-start",
+  "pages": [
+    { "id": "dev-start", "title": "Dev: starting on a repository" },
+    { "id": "dev-editor", "title": "Dev: editing a file, with the agent" },
+    { "id": "dev-terminal-blame", "title": "Dev: blame in the editor, and the terminal" },
+    { "id": "dev-changes", "title": "Dev: the Git tab: a conversation's worktree, its changes, Finish" },
+    { "id": "dev-branch", "title": "Dev: the branch switcher in the top bar" },
+    { "id": "dev-conflicts", "title": "Dev: merging main into the branch at Finish, and its conflicts" },
+    { "id": "dev-runner", "title": "Dev: Runner, logs and the app's preview" },
+    { "id": "dev-runner-setup", "title": "Dev: setting up a run configuration" },
+    { "id": "dev-debugger", "title": "Dev: debugging server, with the agent" },
+    { "id": "dev-tests", "title": "Dev: a failing test, to the code, to the fix" },
+    { "id": "dev-mockups", "title": "Dev: the Mockups tab and mockups.designer" },
+    { "id": "dev-security", "title": "Dev: the Security tab: scanners, findings, marking safe" }
+  ]
+}

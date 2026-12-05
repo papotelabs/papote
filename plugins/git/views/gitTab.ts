@@ -1,0 +1,235 @@
+// The Git tab's work area (wiki: Git plugin › The tab and the panes): the overview, or one file's
+// diff, which a row of the Changes pane opens (`/w/<ws>/git/<path>?side=…`). The diff is a
+// `ui-diff` that reads its two sides itself through the backend's `side.open` and `side.read`;
+// above it: the file's counts and letter, which of its changes (staged or not), Unified | Split,
+// the whitespace option (the `whitespace` setting until the person picks one), Open in editor
+// (Files' tab on that file) and Refresh. Binary, submodule, too large (`maxDiffKB`, with Load the
+// diff) and whitespace-only are said in place of the diff. Read-only (slice G1).
+
+import { ROOT_ID, el, insert, remove, send, setProp, type DiffLayout, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import type { Changes, ChangesOk, DiffSideName, FileDiff } from "../shared/types.ts";
+import { Backend, type Outcome } from "./data.ts";
+import { WHITESPACE, changesOf, defaultLayout, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, type Place } from "./model.ts";
+import { branchLine, letterBadge, letterMeaning, stateNotice } from "./parts.ts";
+import { words, type Words } from "./strings.ts";
+
+export class GitTab {
+  private w: Words;
+  private backend: Backend;
+  private size: ViewSize;
+  private place: Place = { path: "", side: null };
+  private changes: Changes | null = null;
+  private loadError: string | null = null;
+  private file: Outcome<FileDiff> | null = null;
+  /** The person's choices, kept across files; null: the default (the setting, the view's width). */
+  private whitespace: string | null = null;
+  private layout: DiffLayout | null = null;
+  /** Files over `maxDiffKB` whose diff the person asked for anyway. */
+  private readonly forced = new Set<string>();
+  private root: ElementNode<"ui-stack"> | null = null;
+  private diff: ElementNode<"ui-diff"> | null = null;
+  private asked = 0;
+  /** Reads under way: a notice that comes meanwhile is about one of them, and is not followed. */
+  reading = 0;
+
+  constructor(locale: string, size: ViewSize) {
+    this.w = words(locale);
+    this.backend = new Backend(this.w.t("answerUnreadable"));
+    this.size = size;
+  }
+
+  setLocale(locale: string): void {
+    this.w = words(locale);
+    this.backend = new Backend(this.w.t("answerUnreadable"));
+    this.render();
+  }
+
+  setSize(size: ViewSize): void {
+    this.size = size;
+    if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(size)));
+  }
+
+  setPlace(place: Place): boolean {
+    const moved = place.path !== this.place.path || place.side !== this.place.side;
+    this.place = place;
+    return moved;
+  }
+
+  get fingerprint(): string | null {
+    return this.changes?.state === "ok" ? this.changes.fingerprint : null;
+  }
+
+  /** Reads the repository's changes, then the file the address names, then draws. */
+  async load(): Promise<void> {
+    const seq = ++this.asked;
+    this.reading += 1;
+    const read = await this.backend.changes().finally(() => (this.reading -= 1));
+    if (seq !== this.asked) return;
+    this.changes = read.ok ? read.value : this.changes;
+    this.loadError = read.ok ? null : read.reason;
+    await this.loadFile(seq);
+  }
+
+  private async loadFile(seq: number): Promise<void> {
+    const change = this.current();
+    if (change === null || this.changes?.state !== "ok") {
+      this.file = null;
+    } else {
+      const read = await this.backend.file(this.place.path, change.side, change.row.from, this.whitespace);
+      if (seq !== this.asked) return;
+      this.file = read;
+    }
+    this.render();
+  }
+
+  /** The change shown: the address's file, on the side asked if it has it. */
+  private current() {
+    if (this.place.path === "" || this.changes?.state !== "ok") return null;
+    return pickChange(changesOf(this.changes, this.place.path), this.place.side);
+  }
+
+  render(): void {
+    const out: MutationRecord[] = [];
+    if (this.root) out.push(remove(ROOT_ID, 0));
+    this.diff = null;
+    this.root = el("ui-stack", { gap: 3, pad: 3 }, this.draw());
+    out.push(insert(ROOT_ID, 0, this.root));
+    send(...out);
+  }
+
+  private draw(): ElementNode[] {
+    const w = this.w;
+    if (this.changes === null) {
+      if (this.loadError === null) return [el("ui-spinner", { label: w.t("loading") })];
+      return [el("ui-text", { tone: "danger" }, [w.t("loadFailed", { reason: this.loadError })]), this.refreshButton(true)];
+    }
+    if (this.changes.state !== "ok") return [el("ui-heading", { level: 1 }, [w.t("overviewTitle")]), ...stateNotice(w, this.changes), el("ui-row", {}, [this.refreshButton(true)])];
+    const notes: ElementNode[] = [];
+    if (this.loadError !== null) notes.push(el("ui-text", { tone: "danger", size: "small" }, [w.t("loadFailed", { reason: this.loadError })]));
+    if (this.changes.operation) notes.push(el("ui-text", { tone: "warning" }, [w.t("operation", { operation: this.changes.operation })]));
+    if (this.place.path === "") return [...this.overview(this.changes), ...notes];
+    return [...notes, ...this.fileView(this.changes)];
+  }
+
+  private refreshButton(withText: boolean): ElementNode {
+    const press = { press: () => void this.load() };
+    if (withText) return el("ui-button", { size: "small", icon: "refresh-cw" }, [this.w.t("refresh")], press);
+    return el("ui-icon-button", { icon: "refresh-cw", label: this.w.t("refreshLabel"), size: "small" }, [], press);
+  }
+
+  private overview(changes: ChangesOk): ElementNode[] {
+    const w = this.w;
+    return [
+      el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [el("ui-heading", { level: 1 }, [w.t("overviewTitle")]), this.refreshButton(true)]),
+      branchLine(w, changes),
+      el("ui-text", {}, [changes.files === 0 ? w.t("overviewClean") : `${w.plural("files", changes.files)}. ${w.t("overviewHint")}`]),
+      el("ui-text", { emphasis: "low", size: "small" }, [w.t("readOnlyNote")]),
+    ];
+  }
+
+  private fileView(changes: ChangesOk): ElementNode[] {
+    const w = this.w;
+    const path = this.place.path;
+    const found = changesOf(changes, path);
+    const change = pickChange(found, this.place.side);
+    if (change === null) {
+      return [el("ui-heading", { level: 2 }, [path]), el("ui-text", { emphasis: "low" }, [w.t("noSuchChange", { path })]), el("ui-row", {}, [el("ui-link", { href: overviewHref() }, [w.t("backToOverview")])])];
+    }
+    const head: ElementNode[] = [el("ui-heading", { level: 2 }, [path])];
+    const facts: ElementNode[] = [letterBadge(change.row.letter, letterTone(change.row.letter, change.side)), el("ui-text", { size: "small", emphasis: "low" }, [letterMeaning(w, change.row.letter)])];
+    if (this.file?.ok) {
+      const f = this.file.value;
+      if (!f.binary && f.added > 0) facts.push(el("ui-text", { size: "small", tone: "success" }, [w.t("added", { count: f.added })]));
+      if (!f.binary && f.removed > 0) facts.push(el("ui-text", { size: "small", tone: "danger" }, [w.t("removed", { count: f.removed })]));
+    }
+    if (change.row.from !== undefined) facts.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("renamedFrom", { from: change.row.from })]));
+    head.push(el("ui-row", { gap: 2, align: "center", wrap: true }, facts));
+    return [el("ui-stack", { gap: 1 }, head), this.toolbar(found.map((f) => f.side), change.side), ...this.body()];
+  }
+
+  private toolbar(sides: DiffSideName[], side: DiffSideName): ElementNode {
+    const w = this.w;
+    const controls: ElementNode[] = [];
+    if (sides.length > 1) {
+      controls.push(
+        el("ui-segmented", { label: w.t("sideLabel"), value: side, options: sides.map((s) => ({ value: s, label: w.t(`side.${s}`) })) }, [], {
+          change: ({ value }) => {
+            this.place = { path: this.place.path, side: value as DiffSideName };
+            void this.loadFile(++this.asked);
+          },
+        }),
+      );
+    }
+    controls.push(
+      el("ui-segmented", { label: w.t("layout"), value: this.layout ?? defaultLayout(this.size), options: [{ value: "inline", label: w.t("unified") }, { value: "split", label: w.t("split") }] }, [], {
+        change: ({ value }) => {
+          this.layout = value === "inline" ? "inline" : "split";
+          if (this.diff) send(setProp(this.diff, "layout", this.layout));
+        },
+      }),
+    );
+    const chosen = this.whitespace ?? (this.file?.ok ? this.file.value.whitespace : "all");
+    controls.push(
+      el("ui-select", { label: w.t("whitespace"), value: chosen, options: WHITESPACE.map((v) => ({ value: v, label: w.t(`ws.${v}`) })) }, [], {
+        change: ({ value }) => {
+          if (!isWhitespace(value)) return;
+          this.whitespace = value;
+          void this.loadFile(++this.asked);
+        },
+      }),
+    );
+    const end: ElementNode[] = [];
+    if (this.file?.ok && onDisk(this.file.value)) end.push(el("ui-link", { href: editorHref(this.place.path) }, [w.t("openInEditor")]));
+    end.push(this.refreshButton(false));
+    return el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [el("ui-row", { gap: 2, align: "center", wrap: true }, controls), el("ui-row", { gap: 2, align: "center" }, end)]);
+  }
+
+  private body(): ElementNode[] {
+    const w = this.w;
+    const path = this.place.path;
+    if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
+    if (!this.file.ok) return [el("ui-text", { tone: "danger" }, [w.t("fileFailed", { path, reason: this.file.reason })])];
+    const f = this.file.value;
+    const option = w.t(`ws.${isWhitespace(f.whitespace) ? f.whitespace : "all"}`);
+    if (f.submodule) return [el("ui-text", { emphasis: "low" }, [w.t("submoduleFile", { path })])];
+    if (f.binary) return [el("ui-text", { emphasis: "low" }, [w.t("binaryFile", { path })])];
+    if (f.noChange) {
+      return [
+        el("ui-text", {}, [w.t("noChangeWs", { path, option })]),
+        el("ui-row", {}, [
+          el("ui-button", { size: "small" }, [w.t("showAll")], {
+            press: () => {
+              this.whitespace = "all";
+              void this.loadFile(++this.asked);
+            },
+          }),
+        ]),
+      ];
+    }
+    if (f.tooLarge && !this.forced.has(path)) {
+      return [
+        el("ui-text", {}, [w.t("tooLarge", { path, limit: f.maxDiffKB })]),
+        el("ui-row", {}, [
+          el("ui-button", { size: "small" }, [w.t("loadDiff")], {
+            press: () => {
+              this.forced.add(path);
+              this.render();
+            },
+          }),
+        ]),
+      ];
+    }
+    const nodes: ElementNode[] = [];
+    if (f.whitespace !== "all") nodes.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("wsNote", { option })]));
+    nodes.push(this.diffNode(f));
+    return nodes;
+  }
+
+  /** The diff: ui-diff draws its own count of changes, their previous and next, and its failures. */
+  private diffNode(f: FileDiff): ElementNode<"ui-diff"> {
+    const w = this.w;
+    const { a, b } = diffSides(f, { a: w.t(`label.${f.a.ref}`), b: w.t(`label.${f.b.ref}`) });
+    this.diff = el("ui-diff", { path: f.path, layout: this.layout ?? defaultLayout(this.size), a, b, mode: "view" });
+    return this.diff;
+  }
+}

@@ -1,0 +1,137 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" aria-current="page"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+      <button type="button" class="htab"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git</button>
+      <button type="button" class="htab"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+      <button type="button" class="htab" data-go="prepared-conversations-wiki"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h6"/></svg></span>Wiki</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="prepared-conversations-settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <div class="ws">
+        <nav class="lbar" aria-label="Panes of the Files tab">
+          <button type="button" class="lb" aria-label="Explorer (closed)"><svg viewBox="0 0 24 24"><path d="M4 4h6l2 2h8v13H4z"/></svg><span class="rtip"><b>Explorer</b>Files plugin · closed here</span></button>
+          <span class="lb-sep"></span>
+          <button type="button" class="lb from-plug" aria-label="Git changes"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg><span class="rtip"><b>Changes</b>lent by Git</span></button>
+        </nav>
+
+        <div class="content">
+          <div class="edtabs" role="tablist" aria-label="Open files">
+            <button type="button" class="edtab"><i class="ico ico-file" aria-hidden="true"></i> runs.csv</button>
+            <button type="button" class="edtab" aria-current="true"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs</button>
+          </div>
+          <!-- The editor's header: the file's crumb, then the wand (20 px): the presets for this place, the selection first -->
+          <div class="edcrumb">crates › papote-server › src › runner › <b style="color:var(--text)">restart.rs</b><span class="spacer"></span>
+            <span class="pc-anchor">
+              <button type="button" class="icon-btn wand" data-toggle="#pc-file-menu" data-hide="#pc-sel-menu" aria-haspopup="menu" aria-controls="pc-file-menu" aria-label="Prepared conversations for restart.rs" title="Prepared conversations: start one about this file or the selection"><i class="ico ico-wand" aria-hidden="true"></i></button>
+              <div class="pc-menu" id="pc-file-menu" role="menu" aria-label="Prepared conversations for restart.rs" style="inset-block-start:calc(100% + 4px);inset-inline-end:0;inline-size:18rem" hidden>
+                <span class="pop-label">Open file · restart.rs</span>
+                <button type="button" class="pop-item" role="menuitem" data-go="prepared-conversations-result"><i class="ico ico-wand" aria-hidden="true"></i><span class="t pc-two">Explain this file<span class="pc-sub">Assistant · Sonnet 4.6 · medium</span></span><span class="from">Files</span></button>
+                <span class="pop-sep"></span>
+                <button type="button" class="pop-item" role="menuitem" data-go="prepared-conversations-settings"><i class="ico ico-gear pc-cfg" aria-hidden="true"></i><span class="t">Configure…</span></button>
+              </div>
+            </span>
+          </div>
+          <div class="ed" aria-label="restart.rs" style="position:relative">
+            <div class="l"><i>6</i><b></b><span><span class="c">/// Restarts a run once its old process has exited.</span></span></div>
+            <div class="l"><i>7</i><b></b><span><span class="k">pub async fn</span> <span class="fn">restart</span>(runs: &amp;<span class="ty">Mutex</span>&lt;<span class="ty">Runs</span>&gt;, id: <span class="ty">RunId</span>) -&gt; <span class="ty">Result</span>&lt;<span class="ty">Run</span>, <span class="ty">RunError</span>&gt; {</span></div>
+            <div class="l"><i>8</i><b></b><span>    <span class="k">let mut</span> runs = runs.<span class="fn">lock</span>().<span class="k">await</span>;</span></div>
+            <!-- Lines 9 to 13 selected: a right-click on them opens the editor's menu with the Prepared conversations group -->
+            <div class="l sel" data-context="#pc-ctx"><i>9</i><b></b><span>    <span class="k">let</span> run = runs.<span class="fn">get_mut</span>(&amp;id).<span class="fn">ok_or</span>(<span class="ty">RunError</span>::Unknown(id))?;</span></div>
+            <div class="l sel" data-context="#pc-ctx"><i>10</i><b></b><span>    <span class="k">if</span> run.state == <span class="ty">RunState</span>::Stopping {</span></div>
+            <div class="l sel" data-context="#pc-ctx"><i>11</i><b></b><span>        <span class="k">return</span> <span class="ty">Err</span>(<span class="ty">RunError</span>::Busy(id));</span></div>
+            <div class="l sel" data-context="#pc-ctx"><i>12</i><b></b><span>    }</span></div>
+            <div class="l sel" data-context="#pc-ctx"><i>13</i><b></b><span>    run.state = <span class="ty">RunState</span>::Stopping;</span>
+              <!-- The wand by the selection: it shows once lines are selected, at the end of the last one -->
+              <button type="button" class="pc-float" style="inset-block-start:calc(100% + 2px);inset-inline-start:calc(3.2rem + 4px + 0.7rem)" data-toggle="#pc-sel-menu" data-hide="#pc-file-menu" aria-haspopup="menu" aria-expanded="true" aria-controls="pc-sel-menu" aria-label="Prepared conversations for lines 9 to 13" title="Prepared conversations for the selection"><i class="ico ico-wand" aria-hidden="true"></i><span class="caret">▾</span></button>
+              <div class="pc-menu" id="pc-sel-menu" role="menu" aria-label="Prepared conversations for lines 9 to 13" style="inset-block-start:calc(100% + 1.9rem);inset-inline-start:calc(3.2rem + 4px + 0.7rem);font-family:var(--font-sans);white-space:normal">
+                <span class="pop-label">Prepared conversations</span>
+                <button type="button" class="pop-item" role="menuitem" data-go="prepared-conversations-result"><i class="ico ico-wand" aria-hidden="true"></i><span class="t pc-two">Explain these lines<span class="pc-sub">Assistant · Opus 4.6 · high</span></span><span class="from">Files</span></button>
+                <button type="button" class="pop-item" role="menuitem" data-go="prepared-conversations-result"><i class="ico ico-wand" aria-hidden="true"></i><span class="t pc-two">Write tests for this<span class="pc-sub">runner.engineer · Sonnet 4.6 · medium</span></span><span class="from">Files</span></button>
+                <span class="pop-sep"></span>
+                <button type="button" class="pop-item" role="menuitem" data-go="prepared-conversations-settings"><i class="ico ico-gear pc-cfg" aria-hidden="true"></i><span class="t">Configure…</span></button>
+              </div>
+            </div>
+            <div class="l"><i>14</i><b></b><span>    run.child.<span class="fn">kill</span>().<span class="k">await</span>?;</span></div>
+            <div class="l"><i>15</i><b></b><span>    <span class="k">let</span> status = run.child.<span class="fn">wait</span>().<span class="k">await</span>?;</span></div>
+            <div class="l"><i>16</i><b></b><span></span></div>
+            <div class="l"><i>17</i><b></b><span>    <span class="k">let</span> next = run.<span class="fn">spawn_again</span>()?;</span></div>
+            <div class="l"><i>18</i><b></b><span>    run.state = <span class="ty">RunState</span>::Running;</span></div>
+            <div class="l"><i>19</i><b></b><span>    <span class="ty">Ok</span>(next)</span></div>
+            <div class="l"><i>20</i><b></b><span>}</span></div>
+            <div class="l"><i>21</i><b></b><span></span></div>
+            <div class="l"><i>22</i><b></b><span><span class="c">/// How long a stopping process gets before the restart gives up.</span></span></div>
+            <div class="l"><i>23</i><b></b><span><span class="k">const</span> <span class="ty">GRACE</span>: <span class="ty">Duration</span> = <span class="ty">Duration</span>::<span class="fn">from_secs</span>(<span class="n">5</span>);</span></div>
+          </div>
+          <div class="pc-hint">
+            <div class="row wrap">
+              <span><b>Try:</b> the wand under the selection (open), the wand in the header, or <b>right-click the selected lines</b>. Any preset opens the conversation, prefilled, not sent.</span>
+              <span class="spacer"></span>
+              <button type="button" class="chip" data-go="prepared-conversations">1 · The wand</button>
+              <button type="button" class="chip on" aria-current="page">2 · Files</button>
+              <button type="button" class="chip" data-go="prepared-conversations-wiki">3 · Wiki</button>
+              <button type="button" class="chip" data-go="prepared-conversations-result">4 · Prefilled</button>
+              <button type="button" class="chip" data-go="prepared-conversations-settings">5 · Settings</button>
+              <button type="button" class="chip" data-go="prepared-conversations-start">7 · Start</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations"></button>
+    <aside class="dock" aria-label="Conversations">
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p></div>
+    </aside>
+
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-hide="#f-collapsed" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="runs" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Papote</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb"><svg viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></svg>Terminal</span>
+    <span class="sb plug"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>main</span>
+    <span class="sb end">Ln 13, Col 37 · 5 lines selected</span>
+    <span class="sb plug">rust-analyzer ✓</span>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+    <button type="button" class="tab-convo" data-show="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversation</button>
+  </nav>
+
+  <!-- The code editor's right-click menu on a selection: the editor's items, a separator, the presets of the place, a last block "Papote" for your own, then Configure… -->
+  <div class="ctx-menu" id="pc-ctx" role="menu" aria-label="Editor" style="inline-size:16rem" hidden>
+    <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg><span class="t">Undo</span><span class="k">Ctrl+Z</span></button>
+    <button type="button" class="pop-item" role="menuitem" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/></svg><span class="t">Redo</span><span class="k">Ctrl+Y</span></button>
+    <span class="pop-sep"></span>
+    <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.1 16 20 4M15.9 16 4 4"/></svg><span class="t">Cut</span><span class="k">Ctrl+X</span></button>
+    <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span class="t">Copy</span><span class="k">Ctrl+C</span></button>
+    <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/></svg><span class="t">Paste</span><span class="k">Ctrl+V</span></button>
+    <span class="pop-sep"></span>
+    <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 12h8"/></svg><span class="t">Select all</span><span class="k">Ctrl+A</span></button>
+    <span class="pop-sep"></span>
+    <button type="button" class="pop-item pc-item" role="menuitem" data-go="prepared-conversations-result"><i class="ico ico-wand" aria-hidden="true"></i><span class="t">Explain these lines</span><span class="from">Files</span></button>
+    <button type="button" class="pop-item pc-item" role="menuitem" data-go="prepared-conversations-result"><i class="ico ico-wand" aria-hidden="true"></i><span class="t">Write tests for this</span><span class="from">Files</span></button>
+    <span class="pop-label">Papote</span>
+    <button type="button" class="pop-item pc-item" role="menuitem" data-go="prepared-conversations-result"><i class="ico ico-search" aria-hidden="true"></i><span class="t">Review before commit</span><span class="from glue">you</span></button>
+    <span class="pop-sep"></span>
+    <button type="button" class="pop-item pc-item" role="menuitem" data-go="prepared-conversations-settings"><i class="ico ico-gear pc-cfg" aria-hidden="true"></i><span class="t">Configure…</span></button>
+  </div>
+</div>

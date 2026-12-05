@@ -1,0 +1,163 @@
+//! Papote-wide settings of this computer ([`papote_core::general`]), as the server keeps them:
+//! `general.json` in its data folder, written beside and renamed over as `experimental.json`
+//! is, and the value in memory that `general.get` and `papote.create_workspace` read.
+
+use papote_core::general::{
+    self, DEFAULT_FOLDER_NAME, FILE_NAME, GeneralSettings, GeneralSettingsView,
+};
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
+
+/// The settings of this server, shared by its methods and its workspace folders.
+#[derive(Debug)]
+pub struct General {
+    /// The file; `None` keeps them in memory only (tests, a server without a data folder).
+    path: Option<PathBuf>,
+    /// The person's home folder, which the default "New workspaces go in" is under.
+    home: Option<PathBuf>,
+    /// Held from writing the file to keeping the value: the last written is the one kept.
+    saving: tokio::sync::Mutex<()>,
+    settings: RwLock<GeneralSettings>,
+}
+
+impl Default for General {
+    /// The defaults, in memory, under this process's home folder.
+    fn default() -> Self {
+        Self::in_memory(GeneralSettings::default(), home_folder())
+    }
+}
+
+impl General {
+    /// `settings`, never saved, the defaults under `home`.
+    pub fn in_memory(settings: GeneralSettings, home: Option<PathBuf>) -> Self {
+        Self {
+            path: None,
+            home,
+            saving: tokio::sync::Mutex::new(()),
+            settings: RwLock::new(settings),
+        }
+    }
+
+    /// Reads `general.json` in `data_dir`. Blocking. The defaults when the file is missing;
+    /// the defaults too, with the warning returned to log, when it cannot be read.
+    pub fn load(data_dir: &Path) -> (Self, Option<String>) {
+        let path = data_dir.join(FILE_NAME);
+        let (settings, warning) = match std::fs::read_to_string(&path) {
+            Ok(text) => match general::parse(&text) {
+                Ok(s) => (s, None),
+                Err(why) => (GeneralSettings::default(), Some(why)),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                (GeneralSettings::default(), None)
+            }
+            Err(e) => (
+                GeneralSettings::default(),
+                Some(format!("{} could not be read: {e}", path.display())),
+            ),
+        };
+        let this = Self {
+            path: Some(path),
+            ..Self::in_memory(settings, home_folder())
+        };
+        (this, warning)
+    }
+
+    /// The settings now, with their defaults.
+    pub fn view(&self) -> GeneralSettingsView {
+        let saved = self
+            .settings
+            .read()
+            .map(|s| s.clone())
+            .unwrap_or_else(|poisoned| poisoned.into_inner().clone());
+        GeneralSettingsView {
+            new_workspaces_folder: saved.new_workspaces_folder,
+            default_new_workspaces_folder: self
+                .home
+                .as_ref()
+                .map(|h| h.join(DEFAULT_FOLDER_NAME).display().to_string()),
+        }
+    }
+
+    /// Saves `settings`: written to the file first, then kept. Answers the view after; nothing
+    /// changes when the file cannot be written.
+    pub async fn set(&self, settings: GeneralSettings) -> Result<GeneralSettingsView, String> {
+        let _saving = self.saving.lock().await;
+        if let Some(path) = self.path.clone() {
+            let text = general::to_text(&settings);
+            tokio::task::spawn_blocking(move || save(&path, &text))
+                .await
+                .map_err(|e| format!("{FILE_NAME} could not be written: {e}"))??;
+        }
+        match self.settings.write() {
+            Ok(mut kept) => *kept = settings,
+            Err(poisoned) => *poisoned.into_inner() = settings,
+        }
+        Ok(self.view())
+    }
+}
+
+/// The person's home folder: `USERPROFILE` on Windows, `HOME` elsewhere; `None` when unset or
+/// not absolute.
+pub fn home_folder() -> Option<PathBuf> {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+}
+
+/// Writes `text` beside `path`, then renames it over.
+fn save(path: &Path, text: &str) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("{} could not be created: {e}", dir.display()))?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, text)
+        .map_err(|e| format!("{} could not be written: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, path).map_err(|e| format!("{} could not be written: {e}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    // Test helpers panic on a broken setup: that is a failing test.
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn the_default_folder_is_papote_under_the_home_folder() {
+        let home = std::env::temp_dir();
+        let general = General::in_memory(GeneralSettings::default(), Some(home.clone()));
+        let view = general.view();
+        assert_eq!(view.new_workspaces_folder, None);
+        assert_eq!(
+            view.new_workspaces_folder_now(),
+            Some(home.join("Papote").display().to_string().as_str())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_setting_is_saved_and_read_back_and_a_damaged_file_warns() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (general, warning) = General::load(tmp.path());
+        assert_eq!(warning, None);
+        let folder = tmp.path().join("ws").display().to_string();
+        let view = general
+            .set(GeneralSettings {
+                new_workspaces_folder: Some(folder.clone()),
+            })
+            .await
+            .unwrap();
+        assert_eq!(view.new_workspaces_folder.as_deref(), Some(folder.as_str()));
+        let (again, warning) = General::load(tmp.path());
+        assert_eq!(
+            (again.view().new_workspaces_folder, warning),
+            (Some(folder), None)
+        );
+
+        std::fs::write(tmp.path().join(FILE_NAME), "{ newWorkspacesFolder").unwrap();
+        let (damaged, warning) = General::load(tmp.path());
+        assert_eq!(damaged.view().new_workspaces_folder, None);
+        assert!(warning.unwrap().contains(FILE_NAME));
+    }
+}

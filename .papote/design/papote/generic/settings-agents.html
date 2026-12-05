@@ -1,0 +1,275 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-go="app-shell-panes"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt" data-go="glue-inside"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt" data-go="app-shell-workspace"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" data-go="overview"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Overview of all workspaces</span></button>
+    </div>
+    <span class="crumb tb-long"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost tb-more" data-back>← <span class="tb-label">Back</span></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings: you are here" aria-current="page" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-back>← Back</button>
+      <button type="button" class="menu-item" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" data-go="settings-general"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" aria-current="true"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="prepared-conversations-settings"><i class="ico ico-wand" aria-hidden="true"></i> Prepared conversations</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button" data-go="settings-appearance"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button" data-go="plugin-settings"><i class="ico ico-book" aria-hidden="true"></i> Wiki</button>
+            <button type="button"><i class="ico ico-layout" aria-hidden="true"></i> Mockups</button>
+            <button type="button"><i class="ico ico-shield" aria-hidden="true"></i> Security</button>
+            <button type="button"><i class="ico ico-rust" aria-hidden="true"></i> Rust</button>
+            <button type="button"><i class="ico ico-atom" aria-hidden="true"></i> TypeScript</button>
+            <span class="label">Your customisations in Dev</span>
+            <button type="button" data-go="backbone-vs-plugins">✦ 2 · stand-up summary, runner.json</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="page-head ag-head">
+              <div class="row wrap">
+                <h1>Agents</h1>
+                <span class="ag-scope-wrap">
+                  <button type="button" class="ag-scope" data-toggle="#scope-pop" aria-haspopup="dialog" aria-controls="scope-pop" aria-label="Settings of Dev. Show another workspace's">in <span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><b>Dev</b> ▾</button>
+                  <div class="popover scope-pop" id="scope-pop" role="dialog" aria-label="Settings of" hidden>
+                    <h4>Settings of</h4>
+                    <button type="button" class="ws-opt" aria-current="true" data-hide="#scope-pop"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta">100 steps · $5.00 per turn</span></span><span class="chk" aria-hidden="true">✓</span></button>
+                    <button type="button" class="ws-opt" data-hide="#scope-pop"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta">100 steps · $5.00 per turn</span></span></button>
+                    <button type="button" class="ws-opt" data-hide="#scope-pop"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta">100 steps · $5.00 per turn</span></span></button>
+                  </div>
+                </span>
+              </div>
+              <p>Agents are Markdown files. Edit them in the Files tab; this page sets the defaults Dev uses.</p>
+            </div>
+
+            <div class="ag-order" aria-label="Which model runs">
+              <span class="ag-order-l">Which model runs:</span>
+              <span class="ag-step">the conversation's choice</span><span class="ag-gt">›</span>
+              <span class="ag-step on">this page's default</span><span class="ag-gt">›</span>
+              <span class="ag-step">the agent's file</span><span class="ag-gt">›</span>
+              <span class="ag-step">Papote's default</span>
+            </div>
+            <p class="xs muted ag-caption">↘ Change any of them for one conversation from the chip in its header. <button type="button" class="tool-link" data-show="#cv-open, #pame-open" data-hide="#f-collapsed, .xpane, #cv-list">Show me</button></p>
+
+            <section class="card ag-card" aria-label="Agents in Dev">
+              <div class="ag-cols" aria-hidden="true"><span>Agent · from its file</span><span>Default in Dev</span></div>
+
+              <!-- Papote -->
+              <div class="ag-group"><span class="ag-gname">Papote</span><span class="xs muted">Papote's own agent</span></div>
+              <div class="ag-row">
+                <div class="ag-main">
+                  <div class="ag-name"><span class="agent-face sm">✦</span><b>Assistant</b><span class="mono ag-id">papote.assistant</span></div>
+                  <p class="ag-desc">Talks with you about anything in Dev and uses every tool the workspace lends.</p>
+                  <div class="ag-meta"><span class="ag-src">Papote</span><span class="ag-kv"><span class="k">Model</span><span class="ag-inh">inherits</span></span><span class="ag-kv"><span class="k">Effort</span><span class="ag-inh">inherits</span></span><span class="ag-kv"><span class="k">Tools</span>every tool in Dev</span><span class="ag-kv"><span class="k">New conversations run on</span><span class="prov-dot p-openai"></span>OpenAI · GPT-5 · high</span></div>
+                </div>
+                <div class="ag-def">
+                  <label class="ag-lbl"><span>Provider</span><select class="field" aria-label="Default provider for Assistant in Dev"><option selected>Not set</option><option>Anthropic</option><option>OpenAI</option><option>Ollama</option></select></label>
+                  <label class="ag-lbl"><span>Model</span><select class="field" aria-label="Default model for Assistant in Dev" disabled title="Choose a provider first"><option selected>Not set</option></select></label>
+                  <label class="ag-lbl"><span>Effort</span><select class="field" aria-label="Default effort for Assistant in Dev"><option selected>Not set</option><option>low</option><option>medium</option><option>high</option><option>max (costliest)</option></select></label>
+                </div>
+              </div>
+
+              <!-- This workspace -->
+              <div class="ag-group"><span class="ag-gname">This workspace</span><span class="mono ag-path">.papote/agents/</span></div>
+              <div class="ag-row">
+                <div class="ag-main">
+                  <div class="ag-name"><span class="agent-face sm blue"><i class="ico ico-search" aria-hidden="true"></i></span><b>reviewer</b>
+                    <button type="button" class="ag-warn" data-toggle="#w-reviewer" aria-controls="w-reviewer" aria-label="3 things in its file were ignored: show them">⚠ 3 ignored ▾</button></div>
+                  <p class="ag-desc">Reviews a worktree's diff before it is finished: bugs, missing tests, naming.</p>
+                  <div class="ag-meta"><span class="ag-src mono">.papote/agents/reviewer.md</span><button type="button" class="tool-link" title="Open .papote/agents/reviewer.md in the Files tab">Show me</button><span class="ag-kv"><span class="k">Model</span><span class="ag-inh">inherits</span></span><span class="ag-kv"><span class="k">Effort</span>high</span><span class="ag-kv"><span class="k">Tools</span>files.read, git.diff · not files.write</span><span class="ag-kv"><span class="k">New conversations run on</span><span class="prov-dot p-anthropic"></span>Anthropic · Opus 4.6 · high</span></div>
+                  <ul class="ag-warns" id="w-reviewer" hidden>
+                    <li><span class="mono">color</span> ignored: not a field Papote knows.</li>
+                    <li><span class="mono">NotebookEdit</span> has no equivalent in Papote, ignored.</li>
+                    <li>model “<span class="mono">claude-opus-4-6</span>” ignored: write a tier or provider/model.</li>
+                  </ul>
+                </div>
+                <div class="ag-def">
+                  <label class="ag-lbl"><span>Provider</span><select class="field" aria-label="Default provider for reviewer in Dev"><option selected>Not set</option><option>Anthropic</option><option>OpenAI</option><option>Ollama</option></select></label>
+                  <label class="ag-lbl"><span>Model</span><select class="field" aria-label="Default model for reviewer in Dev" disabled title="Choose a provider first"><option selected>Not set</option></select></label>
+                  <label class="ag-lbl"><span>Effort</span><select class="field" aria-label="Default effort for reviewer in Dev"><option selected>Not set</option><option>low</option><option>medium</option><option>high</option><option>max (costliest)</option></select></label>
+                </div>
+              </div>
+              <div class="ag-row">
+                <div class="ag-main">
+                  <div class="ag-name"><span class="agent-face sm warm">✎</span><b>release-notes</b></div>
+                  <p class="ag-desc">Writes the release notes from the commits since the last tag.</p>
+                  <div class="ag-meta"><span class="ag-src mono">.papote/agents/release-notes.md</span><button type="button" class="tool-link" title="Open .papote/agents/release-notes.md in the Files tab">Show me</button><span class="ag-kv"><span class="k">Model</span><span class="mono">fast</span></span><span class="ag-kv"><span class="k">Effort</span>low</span><span class="ag-kv"><span class="k">Tools</span>git.log, files.* · not git.push</span><span class="ag-kv"><span class="k">New conversations run on</span><span class="prov-dot p-openai"></span>OpenAI · GPT-5 mini · low</span></div>
+                  <p class="ag-tier">asks for Fast → GPT-5 mini on OpenAI</p>
+                </div>
+                <div class="ag-def">
+                  <label class="ag-lbl"><span>Provider</span><select class="field" aria-label="Default provider for release-notes in Dev"><option selected>Not set</option><option>Anthropic</option><option>OpenAI</option><option>Ollama</option></select></label>
+                  <label class="ag-lbl"><span>Model</span><select class="field" aria-label="Default model for release-notes in Dev" disabled title="Choose a provider first"><option selected>Not set</option></select></label>
+                  <label class="ag-lbl"><span>Effort</span><select class="field" aria-label="Default effort for release-notes in Dev"><option selected>Not set</option><option>low</option><option>medium</option><option>high</option><option>max (costliest)</option></select></label>
+                </div>
+              </div>
+              <div class="ag-row bad">
+                <div class="ag-main">
+                  <div class="ag-name"><span class="agent-face sm pink"><i class="ico ico-help" aria-hidden="true"></i></span><b>triage</b></div>
+                  <p class="ag-desc">Sorts new issues by area.</p>
+                  <p class="ag-problem"><b>Not loaded (model):</b> “turbo” is not a tier, nor provider/model. Use fast, balanced, best or e.g. anthropic/opus-4.6.</p>
+                  <div class="ag-meta"><span class="ag-src mono">.papote/agents/triage.md</span><button type="button" class="tool-link" title="Open .papote/agents/triage.md in the Files tab">Show me</button></div>
+                </div>
+              </div>
+
+              <!-- Git -->
+              <div class="ag-group"><span class="ag-gname">Git</span><span class="xs muted">lent by this plugin, named <span class="mono">git.</span>&lt;name&gt;</span></div>
+              <div class="ag-row set">
+                <div class="ag-main">
+                  <div class="ag-name"><span class="agent-face sm alt"><i class="ico ico-branch" aria-hidden="true"></i></span><b>engineer</b><span class="mono ag-id">git.engineer</span></div>
+                  <p class="ag-desc">Commits, branches, rebases and resolves conflicts in a conversation's worktree.</p>
+                  <div class="ag-meta"><span class="ag-src mono">plugins/git/agents/engineer.md</span><span class="ag-src">in Git's folder</span><button type="button" class="icon-btn sm" aria-label="Copy plugins/git/agents/engineer.md" title="Copy plugins/git/agents/engineer.md"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><span class="ag-kv"><span class="k">Model</span><span class="mono">balanced</span></span><span class="ag-kv"><span class="k">Effort</span>medium</span><span class="ag-kv"><span class="k">Tools</span>git.*, files.read · not git.push</span><span class="ag-kv"><span class="k">New conversations run on</span><span class="prov-dot p-ollama"></span>Ollama · qwen3-coder 30B</span></div>
+                  <p class="ag-tier warn">no tier mapped on Ollama: the file's model is skipped <button type="button" class="tool-link" data-go="providers">Providers &amp; models › Tiers</button></p>
+                </div>
+                <div class="ag-def">
+                  <label class="ag-lbl"><span>Provider</span><select class="field" aria-label="Default provider for git.engineer in Dev"><option>Not set</option><option>Anthropic</option><option>OpenAI</option><option selected>Ollama</option></select></label>
+                  <label class="ag-lbl"><span>Model</span><select class="field" aria-label="Default model for git.engineer in Dev"><option>Not set</option><option>llama3.3 70B</option><option selected>qwen3-coder 30B</option></select></label>
+                  <label class="ag-lbl"><span>Effort</span><select class="field" aria-label="Default effort for git.engineer in Dev" disabled title="The model it runs on takes no effort"><option selected>Not set</option></select></label>
+                  <button type="button" class="tool-link ag-reset" aria-label="Reset the default for git.engineer in Dev">Reset</button>
+                </div>
+              </div>
+
+              <!-- Runner -->
+              <div class="ag-group"><span class="ag-gname">Runner</span><span class="xs muted">lent by this plugin, named <span class="mono">runner.</span>&lt;name&gt;</span></div>
+              <div class="ag-row">
+                <div class="ag-main">
+                  <div class="ag-name"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><b>engineer</b><span class="mono ag-id">runner.engineer</span></div>
+                  <p class="ag-desc">Writes and fixes run configurations, and the tests that go with them.</p>
+                  <div class="ag-meta"><span class="ag-src mono">plugins/runner/agents/engineer.md</span><span class="ag-src">in Runner's folder</span><button type="button" class="icon-btn sm" aria-label="Copy plugins/runner/agents/engineer.md" title="Copy plugins/runner/agents/engineer.md"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><span class="ag-kv"><span class="k">Model</span><span class="mono">balanced</span></span><span class="ag-kv"><span class="k">Effort</span>high</span><span class="ag-kv"><span class="k">Tools</span>runner.*, files.*, shell</span><span class="ag-kv"><span class="k">New conversations run on</span><span class="prov-dot p-openai"></span>OpenAI · GPT-5 · high</span></div>
+                  <p class="ag-tier">asks for Balanced → Sonnet 5.5 on Anthropic</p>
+                </div>
+                <div class="ag-def">
+                  <label class="ag-lbl"><span>Provider</span><select class="field" aria-label="Default provider for runner.engineer in Dev"><option selected>Not set</option><option>Anthropic</option><option>OpenAI</option><option>Ollama</option></select></label>
+                  <label class="ag-lbl"><span>Model</span><select class="field" aria-label="Default model for runner.engineer in Dev" disabled title="Choose a provider first"><option selected>Not set</option></select></label>
+                  <label class="ag-lbl"><span>Effort</span><select class="field" aria-label="Default effort for runner.engineer in Dev"><option selected>Not set</option><option>low</option><option>medium</option><option>high</option><option>max (costliest)</option></select></label>
+                </div>
+              </div>
+
+              <!-- Wiki -->
+              <div class="ag-group"><span class="ag-gname">Wiki</span><span class="xs muted">lent by this plugin, named <span class="mono">wiki.</span>&lt;name&gt;</span></div>
+              <div class="ag-row">
+                <div class="ag-main">
+                  <div class="ag-name"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><b>writer</b><span class="mono ag-id">wiki.writer</span></div>
+                  <p class="ag-desc">Writes the wiki's pages and links them to files, runs and mockups.</p>
+                  <div class="ag-meta"><span class="ag-src mono">plugins/wiki/agents/writer.md</span><span class="ag-src">in Wiki's folder</span><button type="button" class="icon-btn sm" aria-label="Copy plugins/wiki/agents/writer.md" title="Copy plugins/wiki/agents/writer.md"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><span class="ag-kv"><span class="k">Model</span><span class="mono">anthropic/sonnet-4.6</span></span><span class="ag-kv"><span class="k">Effort</span><span class="ag-inh">inherits</span></span><span class="ag-kv"><span class="k">Tools</span>wiki.*, files.read</span><span class="ag-kv"><span class="k">New conversations run on</span><span class="prov-dot p-anthropic"></span>Anthropic · Sonnet 4.6</span></div>
+                </div>
+                <div class="ag-def">
+                  <label class="ag-lbl"><span>Provider</span><select class="field" aria-label="Default provider for wiki.writer in Dev"><option selected>Not set</option><option>Anthropic</option><option>OpenAI</option><option>Ollama</option></select></label>
+                  <label class="ag-lbl"><span>Model</span><select class="field" aria-label="Default model for wiki.writer in Dev" disabled title="Choose a provider first"><option selected>Not set</option></select></label>
+                  <label class="ag-lbl"><span>Effort</span><select class="field" aria-label="Default effort for wiki.writer in Dev"><option selected>Not set</option><option>low</option><option>medium</option><option>high</option><option>max (costliest)</option></select></label>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane" title="Drag to resize · click to widen or narrow"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-toggle="#f-wide" aria-label="Widen or narrow the conversations" title="Widen / narrow">⇔</button><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar" title="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 2</span></li>
+          <li><button type="button" class="crow" data-show="#cv-open" data-hide="#cv-list"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant<span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.91</span></span></button></li>
+          <li><button type="button" class="crow" data-go="plugin-links"><span class="agent-face sm green"><i class="ico ico-book" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Document the plugin slots</span><span class="crow-when">20 min</span></span><span class="crow-meta">wiki.writer<span class="mdl"> · Sonnet 4.6</span></span></span><span class="crow-side"><span class="st st-done">✓<span class="st-l"> Done</span></span><span class="cost">$0.21</span></span></button></li>
+        </ul>
+      </section>
+
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <section class="cv" id="cv-open" aria-label="Fix runner restart race">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide="#cv-open">←</button>
+          <span class="agent-face sm">✦</span>
+          <div class="cv-id"><span class="convo-title">Fix runner restart race</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-open" aria-haspopup="dialog" aria-controls="pame-open" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Opus 4.6 · high"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-open" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs">✦</span>Assistant</button>
+                <button type="button" class="pp-agent" title="Some fields of its file are ignored"><span class="agent-face xs blue"><i class="ico ico-search" aria-hidden="true"></i></span>reviewer ⚠</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs warm">✎</span>release-notes</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-book" aria-hidden="true"></i></span>wiki.writer</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false" title="The workspace default: GPT-5 · high"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Opus 4.6</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" aria-pressed="false">low</button><button type="button" aria-pressed="false">medium</button><button type="button" class="on" aria-pressed="true">high</button></div></div>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" data-hide="#pame-open"><span class="t">Back to the default</span><span class="k"><span class="prov-dot p-openai"></span> GPT-5 · high</span></button>
+            </div></div><span class="cv-meta">· <i class="ico ico-tools" aria-hidden="true"></i> Dev · $0.91</span></div></div>
+          <span class="st st-turn">↩<span class="st-l"> Your turn</span></span>
+        </div>
+        <div class="messages">
+          <div class="msg user">The dev server sometimes starts twice after a restart. Can you find why?</div>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body"><p>Two restarts can overlap: the second starts the server before the first has stopped it. I'll make a restart wait for the stop to finish, then add a test that restarts twice in a row.</p></div></div>
+          <span class="sysline">You switched to Anthropic · Opus 4.6 · high, for this conversation</span>
+          <div class="msg user">Go ahead, and keep the fix small.</div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box">
+            <textarea rows="2" aria-label="Message" placeholder="Reply, or @ an agent…"></textarea>
+            <div class="composer-tools">
+              <span class="spacer"></span>
+              <button type="button" class="chip" aria-label="Insert a link">[[</button>
+              <button type="button" class="btn sm primary">Send</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </aside>
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body"><div class="ritem"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>dev</b><span class="nmeta">Runner · :5173</span></div><span class="dot-run"></span></div></div></div>
+    </aside>
+    <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+      <div class="dock-head"><h2>Usage</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body"><div class="ucard"><div class="row"><span class="big">$4.18</span><span class="muted small">of $10</span></div><div class="ubar"><i style="inline-size:42%"></i></div></div></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane, #cv-open" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-label="Activity"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-label="Usage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:42%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$4.18 of $10</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:42%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>Settings</button>
+    <button type="button" class="tab-convo" data-show="#f-convo" data-hide=".xpane"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+</div>

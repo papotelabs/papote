@@ -1,0 +1,244 @@
+<div class="app">
+  <!-- 4 · A page open: its tools beside the title, the Markdown with links, a diagram and a wireframe drawn, the sources folded; This page open on the right -->
+  <div class="specbar"><b>Wiki plugin (draft)</b>
+    <button type="button" class="chip" data-go="listing">1 · All pages</button>
+    <button type="button" class="chip" data-go="folder">2 · A folder</button>
+    <button type="button" class="chip" data-go="new-page">3 · New page</button>
+    <button type="button" class="chip on" aria-current="page">4 · A page</button>
+    <button type="button" class="chip" data-go="sources">5 · Sources</button>
+    <button type="button" class="chip" data-go="page-settings">6 · Rename, move</button>
+    <button type="button" class="chip" data-go="edit">7 · Edit</button>
+    <button type="button" class="chip" data-go="search">8 · Search</button>
+    <button type="button" class="chip" data-go="delete">9 · Delete</button>
+    <button type="button" class="chip" data-go="broken-link">10 · Broken links</button>
+    <button type="button" class="chip" data-go="empty">11 · Empty, failing</button>
+    <button type="button" class="chip" data-go="card">12 · Card</button>
+    <button type="button" class="chip" data-go="settings">13 · Settings</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>4 · A page</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <p>Try: the four tools beside the title, a heading in <b>This page</b>, the <b>Sources (4)</b> fold, right-click the text, a <span class="mono">wiki</span> chip.</p>
+    <ul class="small">
+      <li><b>The tools</b> beside the first heading: <b>Search</b> (page 8), <b>Edit</b> (the file in Files, page 7), <b>Settings</b> (title, excerpt, folder: page 6), <b>Delete</b> (asked in place, page 9).</li>
+      <li><b>Links:</b> <span class="mono">[[Configuration#restart_grace]]</span> is drawn as the chip links have everywhere in Papote, with its scheme (<span class="mono">wiki</span>); <span class="mono">[[file:…]]</span> is Files' link, resolved by its owner. Needs <span class="mono">ui-markdown</span>'s <span class="mono">wikiLinks</span> (spec gap 1) <span class="prop-tag">proposed</span>.</li>
+      <li><b>Diagram and wireframe:</b> a <span class="mono">mermaid</span> block drawn as a diagram, a <span class="mono">salt</span> block as a wireframe, by the shell's <span class="mono">ui-markdown</span>, which gains a Mermaid and a Salt parser for every plugin (gap 2, decided) <span class="prop-tag">proposed</span>. They are drawn on the page, as here; until that step is built they show as their source, in monospace.</li>
+      <li><b>Sources</b> are folded by default, one choice for every page of the workspace (page 5).</li>
+      <li><b>This page</b> (<span class="mono">shell.pane</span>, <span class="mono">bar: right</span>): the outline from the page's headings, each a jump. <b>Links out</b> and <b>Backlinks</b>: <span class="prop-tag">later</span>, after the outline.</li>
+      <li>The crumb above the title (<i>All pages › runner</i>) is the page's folder, a way back to its listing.</li>
+      <li>Right-click the text: <b>Edit documentation</b>, <b>Copy the documentation (Markdown)</b>, <b>Copy page link</b>; <b>Generate with AI</b> waits for gap 4.</li>
+      <li>Address: <span class="mono">/w/dev/wiki/&lt;id&gt;</span>; a heading <span class="mono">/w/dev/wiki/&lt;id&gt;/the-restart-button</span>. From anywhere: <span class="mono">wiki:Restarts#the-restart-button</span>.</li>
+    </ul>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-restart aria-label="Papote: back to the first page"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+    <span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="edit" title="Files plugin"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab" title="Git plugin"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+      <button type="button" class="htab" title="Runner plugin"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      <button type="button" class="htab" aria-current="page" data-go="listing" title="Wiki plugin · shell.tab wiki"><i class="ico ico-filetext" aria-hidden="true"></i>Wiki</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" data-go="settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <nav class="lbar" aria-label="Panes of the Wiki tab">
+      <button type="button" class="lb lb-pages" data-toggle="#pages" aria-controls="pages" aria-label="Pages" title="Pages · Wiki · bar tab:wiki"><i class="ico ico-folder" aria-hidden="true"></i></button>
+    </nav>
+
+    <section class="lpane" id="pages" aria-label="Pages">
+      <div class="lpane-head"><h2>Pages</h2><span class="spacer"></span>
+        <button type="button" class="icon-btn" data-go="new-page" aria-label="New page" title="New page"><i class="ico ico-plus" aria-hidden="true"></i></button>
+        <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh: reads the wiki again, for changes made outside this tab"><i class="ico ico-refresh" aria-hidden="true"></i></button>
+      </div>
+      <div class="lpane-body">
+        <div class="filter"><i class="ico ico-search" aria-hidden="true" style="color:var(--muted)"></i><input aria-label="Search the wiki" placeholder="Search the wiki" data-go="search"></div>
+        <button type="button" class="tree-item" data-go="listing"><span class="tw"></span><span class="nm">All pages</span><span class="n">9</span></button>
+        <button type="button" class="tree-item" data-toggle="#t-plugins" data-context="#m-folder" aria-controls="t-plugins"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">plugins</span></button>
+        <div id="t-plugins" style="display:contents" hidden>
+          <button type="button" class="tree-item ind1" data-context="#m-folder"><span class="tw">▸</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">specs</span></button>
+          <button type="button" class="tree-item ind2" data-context="#m-tree"><span class="nm">Files plugin</span></button>
+          <button type="button" class="tree-item ind2" data-context="#m-tree"><span class="nm">Plugin manifest</span></button>
+          <button type="button" class="tree-item ind2" data-context="#m-tree"><span class="nm">Plugin runtime</span></button>
+        </div>
+        <button type="button" class="tree-item" data-toggle="#t-runner" data-context="#m-folder" aria-controls="t-runner"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">runner</span></button>
+        <div id="t-runner" style="display:contents">
+          <button type="button" class="tree-item ind2" data-context="#m-tree"><span class="nm">Configuration</span></button>
+          <button type="button" class="tree-item ind2 cur" aria-current="page" data-context="#m-tree"><span class="nm">Restarts</span></button>
+        </div>
+        <button type="button" class="tree-item ind1" data-context="#m-tree"><span class="nm">Design principles</span></button>
+        <button type="button" class="tree-item ind1" data-go="broken-link" data-context="#m-tree"><span class="nm">Getting started</span></button>
+        <button type="button" class="tree-item ind1" data-context="#m-tree"><span class="nm">Release checklist</span></button>
+      </div>
+      <div class="lpane-foot">9 pages · 1 unlisted · <span class="mono" style="font-size:inherit">.papote/wiki</span></div>
+    </section>
+
+    <div class="content">
+      <div class="wk-scroll">
+        <article class="wk-page" aria-label="Wiki: Restarts">
+          <nav class="wk-crumbs" aria-label="Folder"><button type="button" data-go="listing">All pages</button> › <button type="button" data-go="new-page">runner</button></nav>
+          <div class="wk-title">
+            <h1 id="restarts">Restarts</h1>
+            <div class="wk-tools" role="toolbar" aria-label="Restarts: tools">
+              <button type="button" class="icon-btn" data-go="search" aria-label="Search" title="Search: find a page of the wiki"><i class="ico ico-search" aria-hidden="true"></i></button>
+              <button type="button" class="icon-btn" data-go="edit" aria-label="Edit Restarts" title="Edit: opens the page's Markdown file in Files' editor"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+              <button type="button" class="icon-btn" data-go="page-settings" aria-haspopup="dialog" aria-label="Settings of Restarts" title="Settings: the page's title, excerpt and folder"><i class="ico ico-gear" aria-hidden="true"></i></button>
+              <button type="button" class="icon-btn danger" data-go="delete" aria-label="Delete Restarts" title="Delete"><i class="ico ico-trash" aria-hidden="true"></i></button>
+            </div>
+          </div>
+
+          <div class="mdtext" data-context="#m-body">
+            <p>A run restarts when you press <b>Restart</b> in the Runner tab, or when <code>runner.toml</code> changes and <code>restart_on_change</code> is on. The old process gets <code>restart_grace</code> to exit before it is killed; its default and where to set it are in <button type="button" class="plink" title="wiki:Configuration#restart_grace · opens the page at that heading"><span class="k2">wiki</span>Configuration › restart_grace</button>.</p>
+
+            <h2 id="states">States</h2>
+            <p>A restart moves the run from <code>Running</code> to <code>Stopping</code> and back. A second restart while it is <code>Stopping</code> is refused with <code>Busy</code>.</p>
+            <figure class="fig" style="margin:0" aria-label="State diagram: Running, Stopping, Failed">
+              <span class="lang">mermaid</span>
+              <svg viewBox="0 0 560 170" width="560" height="170" role="img" aria-label="Running goes to Stopping on Restart; Stopping goes back to Running when the old process exits, or to Failed on timeout">
+                <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5b4fd6"/></marker></defs>
+                <g font-family="system-ui, sans-serif" font-size="12" fill="#1f1d1a">
+                  <circle cx="28" cy="85" r="7" fill="#1f1d1a"/>
+                  <line x1="36" y1="85" x2="68" y2="85" stroke="#5b4fd6" stroke-width="1.5" marker-end="url(#ah)"/>
+                  <rect x="70" y="65" width="110" height="40" rx="10" fill="#eeecfc" stroke="#5b4fd6" stroke-width="1.5"/>
+                  <text x="125" y="89" text-anchor="middle" font-weight="600">Running</text>
+                  <rect x="280" y="65" width="110" height="40" rx="10" fill="#eeecfc" stroke="#5b4fd6" stroke-width="1.5"/>
+                  <text x="335" y="89" text-anchor="middle" font-weight="600">Stopping</text>
+                  <rect x="462" y="65" width="90" height="40" rx="10" fill="#fde9df" stroke="#8f2f0c" stroke-width="1.5"/>
+                  <text x="507" y="89" text-anchor="middle" font-weight="600">Failed</text>
+                  <path d="M180 76 C215 46 245 46 278 76" fill="none" stroke="#5b4fd6" stroke-width="1.5" marker-end="url(#ah)"/>
+                  <text x="229" y="44" text-anchor="middle" fill="#3d32a8">Restart</text>
+                  <path d="M280 96 C245 128 215 128 182 96" fill="none" stroke="#5b4fd6" stroke-width="1.5" marker-end="url(#ah)"/>
+                  <text x="231" y="138" text-anchor="middle" fill="#3d32a8">old process exited</text>
+                  <line x1="390" y1="85" x2="460" y2="85" stroke="#8f2f0c" stroke-width="1.5" marker-end="url(#ah)"/>
+                  <text x="425" y="77" text-anchor="middle" fill="#8f2f0c">timeout</text>
+                  <rect x="290" y="8" width="160" height="24" rx="3" fill="#fffdf2" stroke="#c9c2b6" stroke-dasharray="4 3"/>
+                  <text x="370" y="24" text-anchor="middle" font-size="11" fill="#6b665e">Restart again: Busy</text>
+                  <line x1="335" y1="32" x2="335" y2="64" stroke="#c9c2b6" stroke-dasharray="4 3"/>
+                </g>
+              </svg>
+            </figure>
+
+            <h2 id="the-restart-button">The Restart button</h2>
+            <p>The Runner tab shows it beside each run, with Stop. While the run is <code>Stopping</code> it is disabled and says why.</p>
+            <figure class="fig" style="margin:0" aria-label="Wireframe of the run's header">
+              <span class="lang">salt</span>
+              <div class="salt" role="img" aria-label="A run's row: dev, Running, Restart and Stop buttons; a Logs dropdown and a filter field; a checkbox to restart when runner.toml changes">
+                <div class="sr"><b>dev</b><span>● Running</span><span class="sp"></span><span class="sb2">Restart</span><span class="sb2">Stop</span></div>
+                <div class="sr"><span class="dd">Logs</span><span class="tf">Filter logs</span></div>
+                <div class="grp"><span>☒ Restart when runner.toml changes</span><span>Grace period: <span class="tf" style="min-inline-size:3rem">5 s</span></span></div>
+              </div>
+            </figure>
+
+            <h2 id="errors">Errors</h2>
+            <table>
+              <thead><tr><th>Error</th><th>When</th><th>Shown as</th></tr></thead>
+              <tbody>
+                <tr><td><code>Busy</code></td><td>a restart while the run is stopping</td><td>the button disabled, its tooltip</td></tr>
+                <tr><td><code>Timeout</code></td><td>the old process outlived <code>restart_grace</code></td><td>the run marked Failed, its last lines</td></tr>
+                <tr><td><code>Unknown</code></td><td>the run was removed meanwhile</td><td>a toast</td></tr>
+              </tbody>
+            </table>
+
+            <h2 id="in-the-code">Where it is in the code</h2>
+            <p><button type="button" class="plink other" data-go="edit" title="file:server/src/runner/restart.rs#7-22 · resolved by Files"><span class="k2">file</span>restart.rs:7–22</button> holds <code>restart</code>; it reads the grace period through <code>config.restart_grace()</code>.</p>
+            <pre data-lang="rust"><code>let grace = config.restart_grace();
+let status = tokio::time::timeout(grace, run.child.wait())
+    .await.map_err(|_| RunError::Timeout(id))??;</code></pre>
+            <p>See also <button type="button" class="plink" title="wiki:Getting started"><span class="k2">wiki</span>Getting started</button> for running the tests of the runner.</p>
+          </div>
+
+          <!-- Sources: folded until asked for -->
+          <section class="sources" aria-labelledby="src-h">
+            <div class="src-h">
+              <h2 id="src-h" style="font-size:inherit"><button type="button" class="tg" data-toggle="#src-body" aria-controls="src-body"><span class="chev">▸</span>Sources (4)</button></h2>
+              <span class="spacer"></span>
+              <button type="button" class="icon-btn" data-go="sources" aria-haspopup="dialog" aria-label="Add source" title="Add a file, a URL or a text this page is written from"><i class="ico ico-plus" aria-hidden="true"></i></button>
+              <button type="button" class="icon-btn" data-go="edit" aria-label="Edit sources" title="Edit sources: opens wiki.json, where the list is kept, in Files' editor"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+            </div>
+            <div id="src-body" hidden>
+              <ul class="src-list">
+                <li class="src"><i class="ico ico-file" aria-hidden="true" title="File"></i><span class="body"><button type="button" class="lnk mono" data-go="edit">server/src/runner/restart.rs</button></span></li>
+                <li class="src"><i class="ico ico-file" aria-hidden="true" title="File"></i><span class="body"><button type="button" class="lnk mono" data-go="edit">server/src/runner/config.rs</button></span></li>
+                <li class="src"><i class="ico ico-link" aria-hidden="true" title="URL"></i><span class="body"><button type="button" class="lnk">tokio::time::timeout</button></span></li>
+                <li class="src"><i class="ico ico-quote" aria-hidden="true" title="Text"></i><span class="body"><blockquote>A restart must never leave two processes of one run alive.</blockquote></span></li>
+              </ul>
+              <p class="xs muted" style="padding:0.25rem 0.5rem"><button type="button" class="tool-link" data-go="sources">All of it on page 5</button></p>
+            </div>
+          </section>
+        </article>
+      </div>
+    </div>
+
+    <div class="rside">
+      <aside class="rpane" id="thispage" aria-label="This page">
+        <div class="lpane-head"><h2>This page</h2><span class="spacer"></span><span class="from">Wiki</span><button type="button" class="icon-btn" data-hide="#thispage" aria-label="Close This page">✕</button></div>
+        <div class="rp-body">
+          <h3 class="rp-h">Outline</h3>
+          <ul class="outline-l" aria-label="Outline of Restarts">
+            <li><a href="#restarts" class="cur">Restarts</a></li>
+            <li class="d2"><a href="#states">States</a></li>
+            <li class="d2"><a href="#the-restart-button">The Restart button</a></li>
+            <li class="d2"><a href="#errors">Errors</a></li>
+            <li class="d2"><a href="#in-the-code">Where it is in the code</a></li>
+          </ul>
+          <div class="rp-later">
+            <h3 class="rp-h" style="margin:0">Links out <span class="n">3</span><span class="spacer"></span><span class="prop-tag">later</span></h3>
+            <div class="rp-links">
+              <button type="button" class="plink"><span class="k2">wiki</span>Configuration › restart_grace</button>
+              <button type="button" class="plink"><span class="k2">wiki</span>Getting started</button>
+              <button type="button" class="plink other" data-go="edit"><span class="k2">file</span>restart.rs:7–22</button>
+            </div>
+            <h3 class="rp-h" style="margin:0">Backlinks <span class="n">2</span></h3>
+            <div class="rp-links">
+              <button type="button" class="plink"><span class="k2">wiki</span>Configuration</button>
+              <button type="button" class="plink"><span class="k2">wiki</span>Getting started</button>
+            </div>
+            <p class="xs muted">Later: they need every page's text, a <span class="mono">links</span> method the spec proposes. The outline ships first.</p>
+          </div>
+        </div>
+      </aside>
+      <aside class="dock" id="dock" aria-label="Conversations" hidden>
+        <div class="convo-head"><span class="agent-face">W</span><div class="cv-id"><span class="convo-title">Document the runner restarts</span><div class="cv-sub">wiki.writer · Balanced · main</div></div><button type="button" class="icon-btn" data-hide="#dock" aria-label="Close the conversations">✕</button></div>
+        <div class="messages">
+          <div class="msg user">Write a page on how a run restarts, from restart.rs, under runner.</div>
+          <p class="xs muted">The page cards of this conversation are on <button type="button" class="tool-link" data-go="card">page 12</button>.</p>
+        </div>
+      </aside>
+    </div>
+
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-convo" data-toggle="#dock" data-hide="#thispage" aria-controls="dock" aria-label="Conversations" title="Conversations"><i class="ico ico-bubble" aria-hidden="true"></i></button>
+      <button type="button" class="pb pb-page lent" data-toggle="#thispage" data-hide="#dock" aria-controls="thispage" aria-label="This page, lent by Wiki" title="This page · lent by Wiki · bar right"><i class="ico ico-filetext" aria-hidden="true"></i></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb plug" title="Lent by Git"><i class="ico ico-branch" aria-hidden="true"></i> main</span>
+  </footer>
+
+  <div class="menu" id="m-body" role="menu" aria-label="Restarts" hidden>
+    <div class="mg">Wiki <span class="from">the page</span></div>
+    <button type="button" class="mi" role="menuitem" data-go="edit">Edit documentation <span class="k">in Files</span></button>
+    <button type="button" class="mi" role="menuitem">Copy the documentation (Markdown)</button>
+    <button type="button" class="mi" role="menuitem" title="Copies [[Restarts]]">Copy page link</button>
+    <hr>
+    <button type="button" class="mi" role="menuitem" title="Prepares a conversation in which the agent writes this page and its sources">Generate with AI <span class="prop-tag">later</span></button>
+  </div>
+  <div class="menu" id="m-tree" role="menu" aria-label="Page in the tree" hidden>
+    <div class="mg">Wiki</div>
+    <button type="button" class="mi" role="menuitem">Open</button>
+    <button type="button" class="mi" role="menuitem">Copy page link</button>
+  </div>
+  <div class="menu" id="m-folder" role="menu" aria-label="Folder in the tree" hidden>
+    <div class="mg">Wiki</div>
+    <button type="button" class="mi" role="menuitem">Collapse</button>
+    <button type="button" class="mi" role="menuitem">Copy folder path</button>
+  </div>
+</div>

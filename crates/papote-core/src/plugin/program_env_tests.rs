@@ -1,0 +1,159 @@
+use super::*;
+
+fn base(os: HostOs) -> ProgramEnv {
+    ProgramEnv {
+        os,
+        program_dirs: vec![
+            PathBuf::from("/usr/bin"),
+            PathBuf::from("/opt/node/bin"),
+            PathBuf::from("/usr/bin"),
+        ],
+        home: Some(PathBuf::from("/data/runs/1/home")),
+        temp: PathBuf::from("/data/runs/1/tmp"),
+        proxy: Some(ProxyAccess {
+            address: "127.0.0.1:4000".into(),
+            credential: "c0ffee".into(),
+        }),
+        system_root: Some(PathBuf::from("C:/Windows")),
+        extra: vec![
+            ("CARGO_HOME".into(), "/cache/cargo".into()),
+            ("RUST_LOG".into(), "debug".into()),
+        ],
+    }
+}
+
+#[test]
+fn the_environment_is_built_from_the_grant_only() {
+    let vars = clean_environment(&base(HostOs::Unix));
+    let get = |k: &str| vars.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    assert_eq!(get("PATH"), Some("/usr/bin:/opt/node/bin"));
+    assert_eq!(get("HOME"), Some("/data/runs/1/home"));
+    assert_eq!(get("USERPROFILE"), Some("/data/runs/1/home"));
+    assert_eq!(get("TMPDIR"), Some("/data/runs/1/tmp"));
+    assert_eq!(
+        get("HTTPS_PROXY"),
+        Some("http://papote:c0ffee@127.0.0.1:4000")
+    );
+    assert_eq!(get("http_proxy"), get("HTTP_PROXY"));
+    assert_eq!(
+        get("ALL_PROXY"),
+        Some("socks5h://papote:c0ffee@127.0.0.1:4000")
+    );
+    assert_eq!(get("CARGO_HOME"), Some("/cache/cargo"));
+    assert_eq!(get("RUST_LOG"), Some("debug"));
+    assert_eq!(get("SystemRoot"), None, "Windows only");
+    let names: Vec<&str> = vars.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names.len(), 14, "{names:?}");
+}
+
+#[test]
+fn no_home_sets_neither_home_variable() {
+    let mut env = base(HostOs::Unix);
+    env.home = None;
+    let vars = clean_environment(&env);
+    let names: Vec<&str> = vars.iter().map(|(n, _)| n.as_str()).collect();
+    assert!(
+        !names.contains(&"HOME") && !names.contains(&"USERPROFILE"),
+        "{names:?}"
+    );
+    assert!(names.contains(&"TMPDIR"));
+}
+
+#[test]
+fn windows_gets_its_separator_and_system_root_and_no_lowercase_twins() {
+    let mut env = base(HostOs::Windows);
+    env.proxy = None;
+    let vars = clean_environment(&env);
+    let get = |k: &str| vars.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    assert_eq!(get("PATH"), Some("/usr/bin;/opt/node/bin"));
+    assert_eq!(get("SystemRoot"), Some("C:/Windows"));
+    assert_eq!(get("HTTPS_PROXY"), None, "no proxy, no variable");
+    assert_eq!(get("https_proxy"), None);
+}
+
+#[test]
+fn the_proxy_variables_are_the_same_for_programs_and_native_plugins() {
+    let proxy = ProxyAccess {
+        address: "127.0.0.1:4000".into(),
+        credential: "c0ffee".into(),
+    };
+    let windows = proxy_variables(HostOs::Windows, &proxy);
+    let names: Vec<&str> = windows.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"]);
+    let unix = proxy_variables(HostOs::Unix, &proxy);
+    assert_eq!(unix.len(), 6);
+    assert!(unix.contains(&(
+        "all_proxy".into(),
+        "socks5h://papote:c0ffee@127.0.0.1:4000".into()
+    )));
+}
+
+#[test]
+fn a_plugin_sets_any_variable_off_the_denylist() {
+    for good in [
+        "CARGO_HOME",
+        "npm_config_cache",
+        "RUST_LOG",
+        "GIT_TERMINAL_PROMPT",
+        "_X",
+        "XDG_CACHE_HOME",
+        "LDFLAGS",
+    ] {
+        assert!(check_name(good).is_ok(), "{good}");
+    }
+    for bad in [
+        "PATH",
+        "Path",
+        "https_proxy",
+        "no_proxy",
+        "Socks_Proxy",
+        "SystemRoot",
+        "SYSTEMROOT",
+        "windir",
+        "ComSpec",
+        "PATHEXT",
+        "HOME",
+        "TMP",
+        "temp",
+        "TMPDIR",
+        "USERPROFILE",
+        "LD_PRELOAD",
+        "ld_library_path",
+        "DYLD_INSERT_LIBRARIES",
+        "PAPOTE_PLUGIN",
+        "papote_anything",
+        "1X",
+        "A-B",
+        "",
+        "A=B",
+    ] {
+        assert!(check_name(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn values_are_secrets_folders_or_literals() {
+    assert_eq!(
+        classify("secret:demo/token"),
+        Ok(EnvValue::Secret("secret:demo/token"))
+    );
+    for folder in ["/cache/tool", "\\cache", "C:\\Users", "c:/x", "/"] {
+        assert_eq!(classify(folder), Ok(EnvValue::Folder(folder)), "{folder}");
+    }
+    for literal in [
+        "1",
+        "debug",
+        "https://example.org/x",
+        "a/b",
+        "",
+        "secret",
+        "-C",
+    ] {
+        assert_eq!(
+            classify(literal),
+            Ok(EnvValue::Literal(literal)),
+            "{literal}"
+        );
+    }
+    assert!(classify("a\0b").is_err());
+}

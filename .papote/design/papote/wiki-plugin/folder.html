@@ -1,0 +1,192 @@
+<div class="app">
+  <!-- 2 · A folder: plugins, with its subfolder specs and its pages; the breadcrumb leads back -->
+  <div class="specbar"><b>Wiki plugin (draft)</b>
+    <button type="button" class="chip" data-go="listing">1 · All pages</button>
+    <button type="button" class="chip on" aria-current="page">2 · A folder</button>
+    <button type="button" class="chip" data-go="new-page">3 · New page</button>
+    <button type="button" class="chip" data-go="page">4 · A page</button>
+    <button type="button" class="chip" data-go="sources">5 · Sources</button>
+    <button type="button" class="chip" data-go="page-settings">6 · Rename, move</button>
+    <button type="button" class="chip" data-go="edit">7 · Edit</button>
+    <button type="button" class="chip" data-go="search">8 · Search</button>
+    <button type="button" class="chip" data-go="delete">9 · Delete</button>
+    <button type="button" class="chip" data-go="broken-link">10 · Broken links</button>
+    <button type="button" class="chip" data-go="empty">11 · Empty, failing</button>
+    <button type="button" class="chip" data-go="card">12 · Card</button>
+    <button type="button" class="chip" data-go="settings">13 · Settings</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>2 · A folder</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <ul class="small">
+      <li>A folder is a name pages are filed under (<span class="mono">dir</span>), not a place on disk: it exists while a page is in it. There is no New folder: a page's Folder field makes one (pages 3 and 6).</li>
+      <li>The heading is the folder's last name; the breadcrumb <i>All pages › plugins</i> leads back, each level a link. The Pages pane hides with its rail button: the listing then takes the width.</li>
+      <li>The <b>Unlisted pages</b> section shows at every level (it is outside the folder view).</li>
+      <li>Address: <span class="mono">/w/dev/wiki/~folder/plugins</span> (each part percent-encoded). A folder no page is filed in: <i>No folder is named “X” in Dev's wiki.</i> with <b>All pages</b> (page 11).</li>
+    </ul>
+  </aside>
+
+  <header class="topbar">
+    <button type="button" class="logo" data-restart aria-label="Papote: back to the first page"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+    <span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="edit" title="Files plugin"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab" title="Git plugin"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+      <button type="button" class="htab" title="Runner plugin"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      <button type="button" class="htab" aria-current="page" data-go="listing" title="Wiki plugin · shell.tab wiki"><i class="ico ico-filetext" aria-hidden="true"></i>Wiki</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-go="search" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" data-go="settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <nav class="lbar" aria-label="Panes of the Wiki tab">
+      <button type="button" class="lb lb-pages" data-toggle="#pages" aria-controls="pages" aria-label="Pages" title="Pages · Wiki · bar tab:wiki"><i class="ico ico-folder" aria-hidden="true"></i></button>
+    </nav>
+
+    <section class="lpane" id="pages" aria-label="Pages">
+      <div class="lpane-head"><h2>Pages</h2><span class="spacer"></span>
+        <button type="button" class="icon-btn" data-go="new-page" aria-label="New page" title="New page"><i class="ico ico-plus" aria-hidden="true"></i></button>
+        <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh: reads the wiki again, for changes made outside this tab"><i class="ico ico-refresh" aria-hidden="true"></i></button>
+      </div>
+      <div class="lpane-body">
+        <div class="filter"><i class="ico ico-search" aria-hidden="true" style="color:var(--muted)"></i><input aria-label="Search the wiki" placeholder="Search the wiki" data-go="search"></div>
+        <button type="button" class="tree-item" data-go="listing"><span class="tw"></span><span class="nm">All pages</span><span class="n">9</span></button>
+        <button type="button" class="tree-item" data-toggle="#t-plugins" data-context="#m-folder" aria-controls="t-plugins"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">plugins</span></button>
+        <div id="t-plugins" style="display:contents">
+          <button type="button" class="tree-item ind1" data-toggle="#t-specs" data-context="#m-folder" aria-controls="t-specs"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">specs</span></button>
+          <div id="t-specs" style="display:contents">
+            <button type="button" class="tree-item ind3" data-context="#m-tree"><span class="nm">Wiki plugin</span></button>
+          </div>
+          <button type="button" class="tree-item ind2" data-context="#m-tree"><span class="nm">Files plugin</span></button>
+          <button type="button" class="tree-item ind2" data-context="#m-tree"><span class="nm">Plugin manifest</span></button>
+          <button type="button" class="tree-item ind2" data-context="#m-tree"><span class="nm">Plugin runtime</span></button>
+        </div>
+        <button type="button" class="tree-item" data-toggle="#t-runner" data-context="#m-folder" aria-controls="t-runner"><span class="tw">▾</span><i class="ico ico-folder" aria-hidden="true"></i><span class="nm">runner</span></button>
+        <div id="t-runner" style="display:contents">
+          <button type="button" class="tree-item ind2" data-context="#m-tree"><span class="nm">Configuration</span></button>
+          <button type="button" class="tree-item ind2" data-go="page" data-context="#m-tree"><span class="nm">Restarts</span></button>
+        </div>
+        <button type="button" class="tree-item ind1" data-context="#m-tree"><span class="nm">Design principles</span></button>
+        <button type="button" class="tree-item ind1" data-go="broken-link" data-context="#m-tree"><span class="nm">Getting started</span></button>
+        <button type="button" class="tree-item ind1" data-context="#m-tree"><span class="nm">Release checklist</span></button>
+      </div>
+      <div class="lpane-foot">9 pages · 1 unlisted · <span class="mono" style="font-size:inherit">.papote/wiki</span></div>
+    </section>
+
+    <div class="content">
+      <div class="wk-scroll" data-context="#m-listing">
+        <section class="wk-list" aria-labelledby="wk-h">
+          <div class="wk-head">
+            <h1 id="wk-h">plugins</h1>
+            <div class="acts">
+              <button type="button" class="icon-btn" aria-label="Refresh" title="Refresh: reads the wiki again, for changes made outside this tab"><i class="ico ico-refresh" aria-hidden="true"></i></button>
+              <button type="button" class="btn sm primary" data-go="new-page" title="New page, in plugins"><i class="ico ico-plus" aria-hidden="true"></i>New page</button>
+              <button type="button" class="btn sm" title="Prepares a conversation asking wiki.writer to update the wiki; you review the prompt before it is sent"><i class="ico ico-wand" aria-hidden="true"></i>Update from the code <span class="prop-tag">later · gap 4</span></button>
+            </div>
+          </div>
+          <nav class="wk-crumbs" aria-label="Folder"><button type="button" data-go="listing">All pages</button> › <span aria-current="page">plugins</span></nav>
+
+          <ul class="tiles" aria-label="Folders and pages in plugins">
+            <li><button type="button" class="ftile" aria-label="specs, 1 page"><i class="ico ico-folder" aria-hidden="true"></i><span class="t"><b>specs</b><span>1 page</span></span></button></li>
+            <li><article class="tile" data-context="#m-card" aria-labelledby="t-fp">
+              <div class="tile-h">
+                <button type="button" class="nm" id="t-fp">Files plugin</button>
+                <div class="acts">
+                  <button type="button" class="icon-btn" data-go="edit" aria-label="Edit Files plugin" title="Edit: opens the page's Markdown file in Files' editor"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn" data-go="page-settings" aria-haspopup="dialog" aria-label="Settings of Files plugin" title="Settings: the page's title, excerpt and folder"><i class="ico ico-gear" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn danger" data-go="delete" aria-label="Delete Files plugin" title="Delete"><i class="ico ico-trash" aria-hidden="true"></i></button>
+                </div>
+              </div>
+              <p class="desc">The Files tab, its editor and the agent's file tools: what the plugin lends, the slots it offers and the decisions behind them.</p>
+              <p class="meta">12 sources · written</p>
+            </article></li>
+            <li><article class="tile" data-context="#m-card" aria-labelledby="t-pm">
+              <div class="tile-h">
+                <button type="button" class="nm" id="t-pm">Plugin manifest</button>
+                <div class="acts">
+                  <button type="button" class="icon-btn" data-go="edit" aria-label="Edit Plugin manifest" title="Edit: opens the page's Markdown file in Files' editor"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn" data-go="page-settings" aria-haspopup="dialog" aria-label="Settings of Plugin manifest" title="Settings: the page's title, excerpt and folder"><i class="ico ico-gear" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn danger" data-go="delete" aria-label="Delete Plugin manifest" title="Delete"><i class="ico ico-trash" aria-hidden="true"></i></button>
+                </div>
+              </div>
+              <p class="desc">Every key of plugin.json: identity, backend, contributions, settings and permissions, with what the reader refuses.</p>
+              <p class="meta">5 sources · written</p>
+            </article></li>
+            <li><article class="tile" data-context="#m-card" aria-labelledby="t-pr">
+              <div class="tile-h">
+                <button type="button" class="nm" id="t-pr">Plugin runtime</button>
+                <div class="acts">
+                  <button type="button" class="icon-btn" data-go="edit" aria-label="Edit Plugin runtime" title="Edit: opens the page's Markdown file in Files' editor"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn" data-go="page-settings" aria-haspopup="dialog" aria-label="Settings of Plugin runtime" title="Settings: the page's title, excerpt and folder"><i class="ico ico-gear" aria-hidden="true"></i></button>
+                  <button type="button" class="icon-btn danger" data-go="delete" aria-label="Delete Plugin runtime" title="Delete"><i class="ico ico-trash" aria-hidden="true"></i></button>
+                </div>
+              </div>
+              <p class="desc">How a plugin's backend runs: the component runner, its single lane, the 15-second handler budget and Reload.</p>
+              <p class="meta">7 sources · written</p>
+            </article></li>
+          </ul>
+
+          <section class="unlisted" aria-labelledby="ul-h">
+            <h2 id="ul-h"><i class="ico ico-alert" aria-hidden="true" style="color:var(--pending-text)"></i>Unlisted pages</h2>
+            <p class="wk-muted">Pages in <code>.papote/wiki/</code> that no entry lists in <code>wiki.json</code>, so they show nowhere else. Add one to the wiki as it is, or delete it.</p>
+            <div class="orphan" data-context="#m-orphan">
+              <span class="t"><b>Onboarding draft</b><code>wiki/notes/onboarding-draft.md</code></span>
+              <span class="row" style="gap:0">
+                <button type="button" class="icon-btn" aria-label="Add Onboarding draft to the wiki" title="Add to the wiki: lists the page, named for its title and filed in its folder; the file stays where it is"><i class="ico ico-plus" aria-hidden="true"></i></button>
+                <button type="button" class="icon-btn danger" data-go="listing" aria-label="Delete wiki/notes/onboarding-draft.md" title="Delete (try it on page 1)"><i class="ico ico-trash" aria-hidden="true"></i></button>
+              </span>
+            </div>
+          </section>
+        </section>
+      </div>
+    </div>
+
+    <div class="rside"></div>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-convo" data-go="card" aria-label="Conversations" title="Conversations"><i class="ico ico-bubble" aria-hidden="true"></i></button>
+      <button type="button" class="pb pb-page lent" data-go="page" aria-label="This page, lent by Wiki" title="This page · lent by Wiki · bar right: shows with a page open"><i class="ico ico-filetext" aria-hidden="true"></i></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb plug" title="Lent by Git"><i class="ico ico-branch" aria-hidden="true"></i> main</span>
+  </footer>
+
+  <div class="menu" id="m-card" role="menu" aria-label="Page" hidden>
+    <div class="mg">Wiki <span class="from">page card</span></div>
+    <button type="button" class="mi" role="menuitem">Open</button>
+    <button type="button" class="mi" role="menuitem" data-go="edit">Edit <span class="k">in Files</span></button>
+    <button type="button" class="mi" role="menuitem" data-go="page-settings">Settings…</button>
+    <button type="button" class="mi" role="menuitem">Copy page link</button>
+    <hr>
+    <button type="button" class="mi bad" role="menuitem" data-go="delete">Delete</button>
+  </div>
+  <div class="menu" id="m-listing" role="menu" aria-label="Wiki" hidden>
+    <div class="mg">Wiki</div>
+    <button type="button" class="mi" role="menuitem" data-go="new-page">New page</button>
+    <button type="button" class="mi" role="menuitem">Update from the code <span class="prop-tag">later</span></button>
+    <button type="button" class="mi" role="menuitem">Refresh</button>
+  </div>
+  <div class="menu" id="m-tree" role="menu" aria-label="Page in the tree" hidden>
+    <div class="mg">Wiki</div>
+    <button type="button" class="mi" role="menuitem" data-go="page">Open</button>
+    <button type="button" class="mi" role="menuitem">Copy page link</button>
+  </div>
+  <div class="menu" id="m-folder" role="menu" aria-label="Folder in the tree" hidden>
+    <div class="mg">Wiki</div>
+    <button type="button" class="mi" role="menuitem">Collapse</button>
+    <button type="button" class="mi" role="menuitem">Copy folder path</button>
+  </div>
+  <div class="menu" id="m-orphan" role="menu" aria-label="Unlisted page" hidden>
+    <div class="mg">Wiki</div>
+    <button type="button" class="mi" role="menuitem">Add to the wiki</button>
+    <button type="button" class="mi" role="menuitem">Copy path</button>
+    <hr>
+    <button type="button" class="mi bad" role="menuitem" data-go="listing">Delete</button>
+  </div>
+</div>

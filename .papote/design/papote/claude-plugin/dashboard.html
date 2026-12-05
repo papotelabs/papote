@@ -1,0 +1,284 @@
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-restart aria-label="Papote: back to the first page"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+    <span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" aria-label="Workspace: Dev"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</button>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" title="Files plugin"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab" title="Git plugin"><i class="ico ico-branch" aria-hidden="true"></i>Git</button>
+      <button type="button" class="htab" title="Runner plugin"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+      <button type="button" class="htab" title="Wiki plugin"><i class="ico ico-book" aria-hidden="true"></i>Wiki</button>
+      <button type="button" class="htab" aria-current="page" data-go="dashboard" title="Dashboard plugin"><i class="ico ico-dashboard" aria-hidden="true"></i>Dashboard</button>
+      <button type="button" class="htab" data-go="tab" title="Claude plugin"><i class="ico ico-claude" aria-hidden="true"></i>Claude</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="db" aria-label="Dashboard: Today">
+        <div class="db-bar">
+          <nav class="db-tabs" aria-label="Dashboards of Dev">
+            <button type="button" class="db-tab" aria-current="page" data-go="dashboard"><i class="ico ico-dashboard" aria-hidden="true"></i>Today</button>
+            <button type="button" class="db-tab"><i class="ico ico-flag" aria-hidden="true"></i>Release 0.9</button>
+          </nav>
+          <button type="button" class="btn sm ghost" aria-label="New dashboard"><i class="ico ico-plus" aria-hidden="true"></i>New dashboard</button>
+          <span class="spacer"></span>
+          <span class="xs muted">The Claude panel six times, to show its two widths and its states. A real dashboard would hold it once.</span>
+        </div>
+
+        <ul class="db-grid" aria-label="Panels of Today">
+          <!-- Claude, 1 column: signed in, all well -->
+          <li class="db-cell fixed" style="--c:1;--r:1;--w:1;--h:3">
+            <span class="db-cap">1 column · signed in</span>
+            <section class="db-frame lent" aria-label="Status, lent by Claude">
+              <div class="db-head">
+                <h3 class="db-title">Status</h3>
+                <span class="db-from" title="This panel is lent by the Claude plugin"><i class="ico ico-claude" aria-hidden="true"></i>Claude</span>
+                <span class="spacer"></span>
+                <button type="button" class="db-link" data-go="tab">Open Claude</button>
+                <button type="button" class="db-ib" aria-label="Edit Status: size, place, removal" title="Size, place and removal of this panel"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+              </div>
+              <div class="db-body" role="group" tabindex="0" aria-label="Status, scrollable">
+                <div class="clp">
+                  <div class="cl-overall" role="status"><span class="mk" aria-hidden="true">✓</span>All systems operational</div>
+                  <div class="clp-sec">
+                    <div class="clp-h">Plan quota <span class="plan">· Max</span></div>
+                    <ul class="cl-meters" aria-label="Limits">
+                      <li class="cl-meter"><div class="top"><span class="nm">Five hours</span><span class="pc">34%</span></div>
+                        <div class="cl-bar" role="meter" aria-label="Five-hour window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="34"><i style="--p:34%"></i></div>
+                        <div class="rs"><span>Resets in 2h 10m</span></div></li>
+                      <li class="cl-meter"><div class="top"><span class="nm">Seven days</span><span class="pc">41%</span></div>
+                        <div class="cl-bar" role="meter" aria-label="Seven-day window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="41"><i style="--p:41%"></i></div>
+                        <div class="rs"><span>Resets in 2d 18h</span></div></li>
+                    </ul>
+                  </div>
+                  <div class="clp-foot"><span>As of the last Claude Code turn, 3 min ago</span></div>
+                </div>
+              </div>
+              <button type="button" class="db-grip" aria-label="Resize Status: drag, or press Space then the arrows" title="Drag to resize"></button>
+            </section>
+          </li>
+
+          <!-- Claude, 2 columns: signed in, all well -->
+          <li class="db-cell fixed" style="--c:2;--r:1;--w:2;--h:3">
+            <span class="db-cap">2 columns · signed in</span>
+            <section class="db-frame lent" aria-label="Status, lent by Claude">
+              <div class="db-head">
+                <h3 class="db-title">Status</h3>
+                <span class="db-from" title="This panel is lent by the Claude plugin"><i class="ico ico-claude" aria-hidden="true"></i>Claude</span>
+                <span class="spacer"></span>
+                <button type="button" class="db-link" data-go="tab">Open Claude</button>
+                <button type="button" class="db-ib" aria-label="Edit Status: size, place, removal" title="Size, place and removal of this panel"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+              </div>
+              <div class="db-body" role="group" tabindex="0" aria-label="Status, scrollable">
+                <div class="clp w2">
+                  <div class="clp-sec">
+                    <div class="clp-h">Services</div>
+                    <div class="cl-overall" role="status"><span class="mk" aria-hidden="true">✓</span>All systems operational</div>
+                    <span class="xs muted">claude.ai, Claude API, Claude Code and platform.claude.com · updated 14:28</span>
+                    <div class="clp-h" style="margin-block-start:var(--space-2)">Claude Code</div>
+                    <span class="xs"><b>2.4.12</b> · signed in · Max plan</span>
+                  </div>
+                  <div class="clp-sec">
+                    <div class="clp-h">Plan quota <span class="plan">· Max</span></div>
+                    <ul class="cl-meters" aria-label="Limits">
+                      <li class="cl-meter"><div class="top"><span class="nm">Five hours</span><span class="pc">34% used</span></div>
+                        <div class="cl-bar" role="meter" aria-label="Five-hour window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="34"><i style="--p:34%"></i></div>
+                        <div class="rs"><span>Resets in 2h 10m · 16:40</span></div></li>
+                      <li class="cl-meter"><div class="top"><span class="nm">Seven days, all models</span><span class="pc">41% used</span></div>
+                        <div class="cl-bar" role="meter" aria-label="Seven-day window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="41"><i style="--p:41%"></i></div>
+                        <div class="rs"><span>Resets in 2d 18h · Mon 09:00</span></div></li>
+                    </ul>
+                    <div class="clp-foot"><span>As of the last Claude Code turn, 3 min ago</span></div>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="db-grip" aria-label="Resize Status: drag, or press Space then the arrows" title="Drag to resize"></button>
+            </section>
+          </li>
+
+          <!-- Lent by Runner, for context -->
+          <li class="db-cell fixed" style="--c:4;--r:1;--w:1;--h:3">
+            <section class="db-frame lent" aria-label="Runs, lent by Runner">
+              <div class="db-head">
+                <h3 class="db-title">Runs</h3>
+                <span class="db-from" title="This panel is lent by the Runner plugin"><i class="ico ico-play" aria-hidden="true"></i>Runner</span>
+                <span class="spacer"></span>
+                <button type="button" class="db-ib" aria-label="Edit Runs: size, place, removal" title="Size, place and removal of this panel"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+              </div>
+              <div class="db-body" role="group" tabindex="0" aria-label="Runs, scrollable">
+                <div class="db-runs">
+                  <div class="db-run"><span class="dot-run"></span><span class="t"><b>dev</b> · :5173</span><span class="badge ok">running</span></div>
+                  <div class="db-run"><span class="dot-stop"></span><span class="t"><b>test</b> · 214 passed</span><span class="badge">✓ passed</span></div>
+                  <div class="db-run"><span class="dot-fail"></span><span class="t"><b>lint</b> · 3 errors</span><span class="badge bad">✕ failed</span></div>
+                </div>
+              </div>
+              <button type="button" class="db-grip" aria-label="Resize Runs: drag, or press Space then the arrows" title="Drag to resize"></button>
+            </section>
+          </li>
+
+          <!-- Claude, 2 columns: a degraded service, the quota near its limits -->
+          <li class="db-cell fixed" style="--c:1;--r:4;--w:2;--h:3">
+            <span class="db-cap">2 columns · degraded, near the limit</span>
+            <section class="db-frame lent" aria-label="Status, lent by Claude">
+              <div class="db-head">
+                <h3 class="db-title">Status</h3>
+                <span class="db-from" title="This panel is lent by the Claude plugin"><i class="ico ico-claude" aria-hidden="true"></i>Claude</span>
+                <span class="spacer"></span>
+                <button type="button" class="db-link" data-go="degraded">Open Claude</button>
+                <button type="button" class="db-ib" aria-label="Edit Status: size, place, removal" title="Size, place and removal of this panel"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+              </div>
+              <div class="db-body" role="group" tabindex="0" aria-label="Status, scrollable">
+                <div class="clp w2">
+                  <div class="clp-sec">
+                    <div class="clp-h">Services</div>
+                    <div class="cl-overall warn" role="status"><span class="mk" aria-hidden="true">!</span>Partially degraded service</div>
+                    <ul class="clp-trouble" aria-label="Services not operational and incidents">
+                      <li><span class="nm">Claude API</span><span class="st">! Degraded</span></li>
+                      <li><span class="nm">Claude Code</span><span class="st">! Degraded</span></li>
+                      <li><button type="button" class="tool-link inc" data-go="degraded">Elevated error rates on Claude Opus and Sonnet</button></li>
+                      <li><span class="xs muted">Identified · updated 14:31</span></li>
+                    </ul>
+                  </div>
+                  <div class="clp-sec">
+                    <div class="clp-h">Plan quota <span class="plan">· Max</span></div>
+                    <ul class="cl-meters" aria-label="Limits">
+                      <li class="cl-meter bad"><div class="top"><span class="nm">Five hours</span><span class="pc">! 92% used</span></div>
+                        <div class="cl-bar" role="meter" aria-label="Five-hour window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="92"><i style="--p:92%"></i></div>
+                        <div class="rs"><span>Near the limit · resets in 48m</span></div></li>
+                      <li class="cl-meter warn"><div class="top"><span class="nm">Seven days, all models</span><span class="pc">78% used</span></div>
+                        <div class="cl-bar" role="meter" aria-label="Seven-day window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="78"><i style="--p:78%"></i></div>
+                        <div class="rs"><span>Resets in 2d 18h</span></div></li>
+                    </ul>
+                    <div class="clp-foot"><span>As of the last Claude Code turn, just now</span></div>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="db-grip" aria-label="Resize Status: drag, or press Space then the arrows" title="Drag to resize"></button>
+            </section>
+          </li>
+
+          <!-- Claude, 1 column: signed out -->
+          <li class="db-cell fixed" style="--c:3;--r:4;--w:1;--h:3">
+            <span class="db-cap">1 column · signed out</span>
+            <section class="db-frame lent" aria-label="Status, lent by Claude">
+              <div class="db-head">
+                <h3 class="db-title">Status</h3>
+                <span class="db-from" title="This panel is lent by the Claude plugin"><i class="ico ico-claude" aria-hidden="true"></i>Claude</span>
+                <span class="spacer"></span>
+                <button type="button" class="db-link" data-go="signed-out">Open Claude</button>
+                <button type="button" class="db-ib" aria-label="Edit Status: size, place, removal" title="Size, place and removal of this panel"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+              </div>
+              <div class="db-body" role="group" tabindex="0" aria-label="Status, scrollable">
+                <div class="clp">
+                  <div class="cl-overall" role="status"><span class="mk" aria-hidden="true">✓</span>All systems operational</div>
+                  <div class="clp-out" role="alert">
+                    <span class="w"><i class="ico ico-lock" aria-hidden="true"></i>Not signed in</span>
+                    <span>Claude Code is not signed in on this computer, so no turn runs and there is no quota to show.</span>
+                    <div><button type="button" class="btn sm primary" data-go="signed-out">Sign in…</button></div>
+                    <span>Signing in opens the Claude tab, where the code is pasted.</span>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="db-grip" aria-label="Resize Status: drag, or press Space then the arrows" title="Drag to resize"></button>
+            </section>
+          </li>
+
+          <!-- Claude, 1 column: degraded, near the limit -->
+          <li class="db-cell fixed" style="--c:4;--r:4;--w:1;--h:3">
+            <span class="db-cap">1 column · degraded</span>
+            <section class="db-frame lent" aria-label="Status, lent by Claude">
+              <div class="db-head">
+                <h3 class="db-title">Status</h3>
+                <span class="db-from" title="This panel is lent by the Claude plugin"><i class="ico ico-claude" aria-hidden="true"></i>Claude</span>
+                <span class="spacer"></span>
+                <button type="button" class="db-link" data-go="degraded">Open Claude</button>
+                <button type="button" class="db-ib" aria-label="Edit Status: size, place, removal" title="Size, place and removal of this panel"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+              </div>
+              <div class="db-body" role="group" tabindex="0" aria-label="Status, scrollable">
+                <div class="clp">
+                  <div class="clp-sec">
+                    <div class="cl-overall warn" role="status"><span class="mk" aria-hidden="true">!</span>Partially degraded</div>
+                    <ul class="clp-trouble" aria-label="Services not operational">
+                      <li><span class="nm">Claude API</span><span class="st">! Degraded</span></li>
+                      <li><span class="nm">Claude Code</span><span class="st">! Degraded</span></li>
+                    </ul>
+                  </div>
+                  <div class="clp-sec">
+                    <ul class="cl-meters" aria-label="Limits">
+                      <li class="cl-meter bad"><div class="top"><span class="nm">Five hours</span><span class="pc">! 92%</span></div>
+                        <div class="cl-bar" role="meter" aria-label="Five-hour window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="92"><i style="--p:92%"></i></div>
+                        <div class="rs"><span>Resets in 48m</span></div></li>
+                      <li class="cl-meter warn"><div class="top"><span class="nm">Seven days</span><span class="pc">78%</span></div>
+                        <div class="cl-bar" role="meter" aria-label="Seven-day window" aria-valuemin="0" aria-valuemax="100" aria-valuenow="78"><i style="--p:78%"></i></div>
+                        <div class="rs"><span>Resets in 2d 18h</span></div></li>
+                    </ul>
+                  </div>
+                  <div class="clp-foot"><span>As of the last turn, just now</span></div>
+                </div>
+              </div>
+              <button type="button" class="db-grip" aria-label="Resize Status: drag, or press Space then the arrows" title="Drag to resize"></button>
+            </section>
+          </li>
+
+          <!-- Claude, 1 column: no Claude Code turn yet -->
+          <li class="db-cell fixed" style="--c:1;--r:7;--w:1;--h:3">
+            <span class="db-cap">1 column · no turn yet</span>
+            <section class="db-frame lent" aria-label="Status, lent by Claude">
+              <div class="db-head">
+                <h3 class="db-title">Status</h3>
+                <span class="db-from" title="This panel is lent by the Claude plugin"><i class="ico ico-claude" aria-hidden="true"></i>Claude</span>
+                <span class="spacer"></span>
+                <button type="button" class="db-link" data-go="tab">Open Claude</button>
+                <button type="button" class="db-ib" aria-label="Edit Status: size, place, removal" title="Size, place and removal of this panel"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+              </div>
+              <div class="db-body" role="group" tabindex="0" aria-label="Status, scrollable">
+                <div class="clp">
+                  <div class="cl-overall" role="status"><span class="mk" aria-hidden="true">✓</span>All systems operational</div>
+                  <div class="clp-sec">
+                    <div class="clp-h">Plan quota <span class="plan">· Max</span></div>
+                    <div class="cl-none sm">
+                      <b>No Claude Code turn yet: the quota shows after your first one.</b>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="db-grip" aria-label="Resize Status: drag, or press Space then the arrows" title="Drag to resize"></button>
+            </section>
+          </li>
+
+          <li class="db-cell" style="--c:2;--r:7;--w:3;--h:1">
+            <button type="button" class="db-slot"><i class="ico ico-plus" aria-hidden="true"></i><b>Add a panel</b><span class="xs">3 columns free</span></button>
+          </li>
+        </ul>
+
+        <p class="xs muted">Lent through <code>dashboard.panel</code> as <code>claude.status</code>. It reads <code>context.columns</code>: one column stacks, two or more put the services beside the quota. The quota is the five-hour and seven-day windows of the last Claude Code turn's rate-limit report; a model's week shows as a third meter only when a turn reports one. It shows only what is wrong with the services, and links to the tab to sign in. No <code>config</code>.</p>
+
+        <nav class="cl-pager" aria-label="Pages of the Claude plugin mockup"><span>Claude plugin (draft):</span>
+          <button type="button" data-go="tab">1 Signed in</button><button type="button" data-go="signed-out">2 Signed out</button><button type="button" data-go="degraded">3 Degraded, near the limit</button><button type="button" aria-current="page" data-go="dashboard">4 Dashboard panel</button>
+        </nav>
+      </main>
+    </div>
+
+    <aside class="dock" id="dock" aria-label="Conversations" hidden>
+      <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#dock" aria-label="Close the conversations">✕</button></div>
+      <ul class="dock-list">
+        <li><button type="button" class="dock-row"><b>Fix runner restart race</b><span class="m">rust-engineer · Claude Opus · working</span></button></li>
+      </ul>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-convo" data-toggle="#dock" aria-label="Conversations"><i class="ico ico-bubble" aria-hidden="true"></i><span class="rbadge">1</span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb"><i class="ico ico-terminal" aria-hidden="true"></i>Terminal</button>
+    <button type="button" class="sb plug"><i class="ico ico-branch" aria-hidden="true"></i>fix/runner-restart ↑2</button>
+    <button type="button" class="sb plug"><span class="dot-run"></span> dev</button>
+  </footer>
+</div>

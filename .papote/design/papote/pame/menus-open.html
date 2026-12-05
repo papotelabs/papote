@@ -1,0 +1,142 @@
+<div class="sheet">
+  <header class="sheet-head">
+    <h1>All menus open</h1>
+    <p class="muted small">Every menu laid out flat, each under the chip that opens it, to discuss their contents side by side.</p>
+    <nav class="sheet-nav" aria-label="Pages of this sheet">
+      <button type="button" class="nav-b" data-go="selectors">The four selectors</button>
+      <button type="button" class="nav-b" data-go="forms">Compact forms compared</button>
+      <button type="button" class="nav-b" aria-current="page">All menus open</button>
+    </nav>
+  </header>
+
+  <div class="grid-4">
+    <section class="spec" aria-label="Agent menu">
+      <div class="spec-h"><h2>Agent</h2></div>
+      <div class="pks"><button type="button" class="ag-pick"><span class="ag-pk-k">Agent</span><span class="agent-face xs">✦</span>Assistant <span class="caret">▾</span></button></div>
+      <div class="dock-pop static" role="menu" aria-label="Agent">
+        <span class="pop-label">Papote</span>
+        <button type="button" class="pop-item" role="menuitem" aria-current="true"><span class="agent-face xs">✦</span><span class="t">Assistant</span><span class="ok">✓</span></button>
+        <span class="pop-label">This workspace</span>
+        <button type="button" class="pop-item" role="menuitem"><span class="agent-face xs blue"><i class="ico ico-search" aria-hidden="true"></i></span><span class="t">reviewer</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="agent-face xs warm">✎</span><span class="t">release-notes</span></button>
+        <span class="pop-label">From plugins</span>
+        <button type="button" class="pop-item" role="menuitem"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span><span class="t">git.engineer</span><span class="k">Git</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span><span class="t">runner.engineer</span><span class="k">Runner</span></button>
+      </div>
+    </section>
+
+    <section class="spec" aria-label="Provider menu">
+      <div class="spec-h"><h2>Provider</h2></div>
+      <div class="pks"><button type="button" class="ag-pick"><span class="ag-pk-k">Provider</span><span class="prov-dot p-anthropic"></span>Anthropic <span class="caret">▾</span></button></div>
+      <div class="dock-pop static" role="menu" aria-label="Provider">
+        <button type="button" class="pop-item" role="menuitem" aria-current="true"><span class="prov-dot p-anthropic"></span><span class="t">Anthropic</span><span class="ok">✓</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="prov-dot p-openai"></span><span class="t">OpenAI</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="prov-dot p-ollama"></span><span class="t">Ollama</span><span class="k">this computer</span></button>
+      </div>
+    </section>
+
+    <section class="spec" aria-label="Model menu, Anthropic">
+      <div class="spec-h"><h2>Model</h2><span class="xs muted">Anthropic chosen</span></div>
+      <div class="pks"><button type="button" class="ag-pick"><span class="ag-pk-k">Model</span>Haiku 4.5 <span class="caret">▾</span></button></div>
+      <div class="dock-pop static" role="menu" aria-label="Model, Anthropic's">
+        <span class="pop-label">Anthropic</span>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">Opus 4.6</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">Sonnet 4.6</span></button>
+        <button type="button" class="pop-item" role="menuitem" aria-current="true"><span class="t">Haiku 4.5</span><span class="ok">✓</span></button>
+        <span class="pop-label">Tiers</span>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">Fast</span><span class="k">Haiku 4.5</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">Balanced</span><span class="k">Sonnet 4.6</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">Best</span><span class="k">Opus 4.6</span></button>
+      </div>
+    </section>
+
+    <section class="spec" aria-label="Effort menu">
+      <div class="spec-h"><h2>Effort</h2></div>
+      <div class="pks"><button type="button" class="ag-pick"><span class="ag-pk-k">Effort</span>low <span class="caret">▾</span></button></div>
+      <div class="dock-pop static" role="menu" aria-label="Effort">
+        <button type="button" class="pop-item" role="menuitem" aria-current="true"><span class="t">low</span><span class="ok">✓</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">medium</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">high</span></button>
+      </div>
+    </section>
+
+    <section class="spec" aria-label="Model menu, OpenAI">
+      <div class="spec-h"><h2>Model</h2><span class="xs muted">OpenAI chosen</span></div>
+      <div class="pks"><button type="button" class="ag-pick"><span class="ag-pk-k">Model</span>GPT-5 <span class="caret">▾</span></button></div>
+      <div class="dock-pop static" role="menu" aria-label="Model, OpenAI's">
+        <span class="pop-label">OpenAI</span>
+        <button type="button" class="pop-item" role="menuitem" aria-current="true"><span class="t">GPT-5</span><span class="ok">✓</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">GPT-5 mini</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">o4</span></button>
+        <span class="pop-label">Tiers</span>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">Fast</span><span class="k">GPT-5 mini</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">Balanced</span><span class="k">GPT-5</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">Best</span><span class="k">o4</span></button>
+      </div>
+    </section>
+
+    <section class="spec" aria-label="Model menu, Ollama">
+      <div class="spec-h"><h2>Model</h2><span class="xs muted">Ollama chosen</span></div>
+      <div class="pks">
+        <button type="button" class="ag-pick"><span class="ag-pk-k">Model</span>llama3.3 70B <span class="caret">▾</span></button>
+        <button type="button" class="ag-pick" disabled title="llama3.3 70B takes no effort setting"><span class="ag-pk-k">Effort</span>—</button>
+      </div>
+      <div class="dock-pop static" role="menu" aria-label="Model, Ollama's">
+        <span class="pop-label">Ollama · this computer</span>
+        <button type="button" class="pop-item" role="menuitem" aria-current="true"><span class="t">llama3.3 70B</span><span class="ok">✓</span></button>
+        <button type="button" class="pop-item" role="menuitem"><span class="t">qwen3-coder 30B</span></button>
+        <span class="pop-note">Neither takes an effort, so Effort shows —.</span>
+      </div>
+    </section>
+
+    <section class="spec" aria-label="Agent chip outside a workspace">
+      <div class="spec-h"><h2>Agent</h2><span class="xs muted">outside a workspace</span></div>
+      <div class="pks"><button type="button" class="ag-pick" disabled title="Open a workspace to choose another agent"><span class="ag-pk-k">Agent</span><span class="agent-face xs">✦</span>Assistant</button></div>
+      <p class="cap">Disabled, no menu: only the Assistant is there outside a workspace.</p>
+    </section>
+
+    <section class="spec" aria-label="Combined panel">
+      <div class="spec-h"><h2>Combined panel</h2><span class="xs muted">form (b)</span></div>
+      <div class="pks"><button type="button" class="ag-pick"><span class="agent-face xs">✦</span>Assistant <span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span>Anthropic Haiku 4.5 <span class="ag-pk-k">·</span>low <span class="caret">▾</span></button></div>
+      <div class="dock-pop static" role="dialog" aria-label="Agent, provider, model and effort">
+        <div class="pp-sec">
+          <span class="pop-label">Agent</span>
+          <div class="pp-agents">
+            <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs">✦</span>Assistant</button>
+            <button type="button" class="pp-agent"><span class="agent-face xs blue"><i class="ico ico-search" aria-hidden="true"></i></span>reviewer</button>
+            <button type="button" class="pp-agent"><span class="agent-face xs warm">✎</span>release-notes</button>
+            <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+            <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+          </div>
+        </div>
+        <div class="pp-sec">
+          <span class="pop-label">Provider</span>
+          <div class="seg" role="group" aria-label="Provider">
+            <button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button>
+            <button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button>
+            <button type="button" aria-pressed="false"><span class="prov-dot p-ollama"></span>Ollama</button>
+          </div>
+        </div>
+        <div class="pp-sec">
+          <span class="pop-label">Model</span>
+          <div class="pp-models">
+            <button type="button" class="pop-item"><span class="t">Opus 4.6</span></button>
+            <button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+            <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button>
+            <button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+            <button type="button" class="pop-item" aria-current="true"><span class="t">Haiku 4.5</span><span class="ok">✓</span></button>
+            <button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+          </div>
+        </div>
+        <div class="pp-sec">
+          <span class="pop-label">Effort</span>
+          <div class="seg" role="group" aria-label="Effort">
+            <button type="button" class="on" aria-pressed="true">low</button>
+            <button type="button" aria-pressed="false">medium</button>
+            <button type="button" aria-pressed="false">high</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>

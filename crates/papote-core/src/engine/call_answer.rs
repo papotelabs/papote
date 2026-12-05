@@ -1,0 +1,119 @@
+//! A tool call that has a card of this turn: the gate's card lets it run (or declines it), any
+//! other card's answer is the call's result.
+
+use super::Engine;
+use super::drive::Run;
+use super::tools::{ToolStep, plugin_tool, unknown};
+use crate::ask::answer_text;
+use crate::card::{Card, CardBody, CardOutcome, CardStatus};
+use crate::confirm;
+use crate::history::CUT_OFF;
+use crate::ids::ToolCallId;
+use crate::plugin::terminal::TERMINAL_CREATE;
+use crate::propose::result_text;
+use serde_json::Value;
+
+impl Engine {
+    /// The step of a call whose card is `card`.
+    pub(super) async fn answered_call(
+        &self,
+        run: &Run,
+        cards: &[Card],
+        card: &Card,
+        id: &ToolCallId,
+        name: &str,
+        input: &Value,
+    ) -> ToolStep {
+        match super::gate::gate_answer(card) {
+            Some(_) if !card_holds(card, name) => ToolStep::error(reused_id(id)),
+            Some(Ok(())) => self.allowed_call(run, cards, id, name, input).await,
+            Some(Err(declined)) => ToolStep::error(declined),
+            None => card_result(card),
+        }
+    }
+
+    /// A call the gate let through runs now, unless a restart cut it off mid-run: it may have
+    /// partly run, so not again.
+    async fn allowed_call(
+        &self,
+        run: &Run,
+        cards: &[Card],
+        id: &ToolCallId,
+        name: &str,
+        input: &Value,
+    ) -> ToolStep {
+        if run.turn.interrupted {
+            return ToolStep::error(CUT_OFF);
+        }
+        if super::command::is_command_tool(name) {
+            return self.command_tool(run, cards, id, name, input, true).await;
+        }
+        match name {
+            crate::settings_tool::SET_SETTINGS => self.apply_settings_call(run, input).await,
+            crate::delete_workspace::DELETE_WORKSPACE => {
+                self.apply_delete_workspace_call(run, input).await
+            }
+            crate::call_agent::CALL_AGENT => match crate::call_agent::parse_call(input) {
+                Ok(plan) => ToolStep::Agent(Box::new(plan)),
+                Err(e) => ToolStep::error(e),
+            },
+            _ => match plugin_tool(name) {
+                Some((plugin, tool)) => ToolStep::Plugin { plugin, tool },
+                None => unknown(name),
+            },
+        }
+    }
+}
+
+/// Whether the gate's `card` was raised for a call of the tool `name`: its `tool` is `name`,
+/// or it is the Terminal gate's card (`terminal.create`), which holds whichever plugin tool
+/// created the session. A provider that reuses a call id within a turn must not run another
+/// tool under the card the person answered for the first.
+fn card_holds(card: &Card, name: &str) -> bool {
+    let CardBody::Confirmation(data) = &card.body else {
+        return false;
+    };
+    match data.tool.as_deref() {
+        Some(TERMINAL_CREATE) => plugin_tool(name).is_some(),
+        Some(tool) => tool == name,
+        None => false,
+    }
+}
+
+/// The error result of a call whose id an earlier call of another tool used in this turn.
+pub(super) fn reused_id(id: &ToolCallId) -> String {
+    format!(
+        "the call id {} was already used in this turn by another call: not run. Give each \
+         call its own id.",
+        id.0
+    )
+}
+
+/// The result a card that is not the gate's gives its call: its answer, still waiting, or an
+/// error when it expired or holds no answer of its kind.
+fn card_result(card: &Card) -> ToolStep {
+    let done = |content: String| ToolStep::Done {
+        content,
+        is_error: false,
+    };
+    match (&card.body, card.status, &card.outcome) {
+        (_, Some(CardStatus::Pending), _) => ToolStep::StillWaiting,
+        (CardBody::Question(data), _, Some(CardOutcome::Question(o))) => {
+            done(answer_text(data, &o.answers))
+        }
+        (CardBody::Confirmation(_), _, Some(CardOutcome::Confirmation(o))) => {
+            done(confirm::result_text(o))
+        }
+        (CardBody::AddPlugin(data), _, Some(CardOutcome::AddPlugin(o))) => {
+            let (content, is_error) = result_text(data, o);
+            ToolStep::Done { content, is_error }
+        }
+        (CardBody::Lessons(data), _, Some(CardOutcome::Lessons(o))) => {
+            done(crate::learn::lesson::result_text(data, o))
+        }
+        (_, Some(CardStatus::Expired), _) => {
+            ToolStep::error("the turn expired before the person answered")
+        }
+        _ => ToolStep::error("the card of this call has no answer"),
+    }
+}

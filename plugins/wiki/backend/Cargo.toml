@@ -1,0 +1,31 @@
+# The Wiki plugin's backend: a WebAssembly component of the `papote:plugin@0.1.0` world
+# (crates/papote-plugin-runner/wit/plugin.wit), built for wasm32-wasip2 by `pnpm build`
+# (scripts/build-backend.mjs) into dist/backend/wiki.wasm, which plugin.json names. Its own
+# workspace, not part of Papote's. built on papote-plugin-sdk. `cargo test` runs its logic natively.
+[package]
+name = "papote-plugin-wiki"
+version = "0.3.1"
+edition = "2024"
+rust-version = "1.88"
+license = "BUSL-1.1"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The protocol, the component entry and the bindings (crates/papote-plugin-sdk).
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
+# The index and the sources, read and written in the wiki's file format (tagged by kind, `title` left
+# out when empty, pretty-printed with two spaces).
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

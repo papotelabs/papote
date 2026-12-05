@@ -1,0 +1,178 @@
+<!-- Settings › Marketplace › Advanced › Sources: the source row's Reload and the new-permissions dialog it opens
+     (wiki "Plugin runtime", As built: Reload, shell side; shell/src/ui/settings/GrantNewDialog.tsx, sourceReload.ts,
+     words from shell/src/state/pluginReloadStrings.ts). Cropped: the Sources section alone, with the page's key beside it.
+     The chips above the row switch its state; the flags (#st-*) light the chip of the state drawn. -->
+<style>
+  .rl-src { flex: 0 1 44rem; min-inline-size: 0; }
+  .rl-src .adv-body { border-block-start: 0; }
+  .rl-lines { display: flex; flex-direction: column; gap: 0.3rem; }
+  .rl-wait { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); }
+  .rl-bad { font-size: var(--fs-xs); color: var(--bad-text); }
+  .mk-acts .btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+  .mk-src { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; }
+  .mk-rank { inline-size: 1.6rem; block-size: 1.6rem; border-radius: 50%; display: inline-grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
+  .mk-main { display: flex; flex-direction: column; gap: 0.3rem; min-inline-size: 0; }
+  .mk-name { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+  .mk-facts { display: flex; flex-wrap: wrap; gap: 0.3rem var(--space-4); margin: 0.2rem 0 0; font-size: var(--fs-xs); }
+  .mk-facts > div { display: flex; align-items: center; gap: 0.4rem; }
+  .mk-facts dt { color: var(--muted); }
+  .mk-facts dd { margin: 0; display: inline-flex; align-items: center; gap: 0.35rem; }
+  .mk-lock { font-size: var(--fs-xs); color: var(--muted); display: inline-flex; align-items: flex-start; gap: 0.3rem; }
+  .mk-acts { display: flex; align-items: center; gap: var(--space-1); }
+  .mk-headrow { display: flex; align-items: flex-start; gap: var(--space-2) var(--space-3); flex-wrap: wrap; }
+  .mk-headrow > div { flex: 1 1 18rem; min-inline-size: 0; }
+  .mk-headrow > .btn { flex: none; white-space: nowrap; }
+  .rl-note { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--fs-xs); color: var(--muted); padding-block-start: var(--space-2); border-block-start: 1px solid var(--border); }
+  /* The row by state: its lines after a Reload, the line after Not now, Reload or Reloading… */
+  #l-done, #l-wait, .rl-reloading { display: none; }
+  .solo:has(#st-done:not([hidden])) #l-done, .solo:has(#st-wait:not([hidden])) #l-done { display: flex; }
+  .solo:has(#st-wait:not([hidden])) #l-wait { display: flex; }
+  .solo:has(#st-busy:not([hidden])) .rl-reload { display: none; }
+  .solo:has(#st-busy:not([hidden])) .rl-reloading { display: inline-flex; }
+  .rl-notice { padding: var(--space-2) var(--space-3); border: 1px solid var(--pending-border); background: var(--pending-bg); color: var(--pending-text); border-radius: var(--radius-sm); font-size: var(--fs-xs); }
+  /* The chip of the state drawn is lit */
+  .solo:has(#st-idle:not([hidden])) .gu-mock [data-st="idle"],
+  .solo:has(#st-busy:not([hidden])) .gu-mock [data-st="busy"],
+  .solo:has(#st-done:not([hidden])) .gu-mock [data-st="done"],
+  .solo:has(#st-wait:not([hidden])) .gu-mock [data-st="wait"],
+  .solo:has(#gn:not([hidden])) .gu-mock [data-st="dlg"] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); font-weight: 600; }
+  /* The dialog */
+  .gn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); max-block-size: 60vh; overflow-y: auto; }
+  .gn-list > li { display: flex; flex-direction: column; gap: var(--space-2); }
+  .gn-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  .gn-in { font-size: var(--fs-xs); color: var(--muted); font-weight: 400; }
+  /* Not now until every entry is granted, then Done (here: Screenshot granted and Dashboard's entries gone) */
+  .gn-done { display: none; }
+  .dialog:has(#e1-granted:not([hidden])):has(#e2[hidden]) .gn-notnow { display: none; }
+  .dialog:has(#e1-granted:not([hidden])):has(#e2[hidden]) .gn-done { display: inline-flex; }
+  @media (max-width: 560px) {
+    .mk-src { grid-template-columns: auto minmax(0, 1fr); }
+    .mk-acts { grid-column: 2; }
+  }
+</style>
+<span class="f" id="st-idle"></span>
+<span class="f" id="st-busy" hidden></span>
+<span class="f" id="st-done" hidden></span>
+<span class="f" id="st-wait" hidden></span>
+<main class="solo" aria-label="Reload a source, and grant what it asks for">
+  <article class="wiki-doc solo-doc">
+    <div class="solo-top">
+      <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button>
+      <span class="spacer"></span>
+      <button type="button" class="btn sm ghost" data-go="settings-marketplace">‹ Settings › Marketplace</button>
+    </div>
+    <div class="wiki-meta"><span><b>Built 2026-11-21</b></span><span>·</span><span>Settings › Marketplace › Advanced › Sources</span></div>
+    <h1>Reload a source</h1>
+    <p class="small">The source row's <b>Reload</b> reads every plugin of the folder again, one after the other, and restarts each where it is added. A refusal does not stop the others: that plugin is kept as it was, and the row says why, in the server's words.</p>
+    <p class="small">A reload never widens a grant. When a new manifest asks for more than a workspace granted, a dialog asks, one entry per plugin and workspace, showing only what is new. Until it is granted, the plugin runs with what it had.</p>
+    <ul class="small">
+      <li><b>Not now</b> closes it; the row keeps a line with <b>Review</b>, which opens it again with what is left.</li>
+      <li>A plugin that changed again since the dialog opened is not granted: its entry offers to reload it again, and the new answer replaces its entries.</li>
+      <li><b>Not now</b> turns to <b>Done</b> once every entry is granted.</li>
+    </ul>
+    <p class="xs muted">The chips above the row switch its state. In the dialog, <b>Grant in Dev</b> grants Screenshot and <b>Reload Dashboard again</b> finds it asks for nothing new: then <b>Done</b> appears.</p>
+  </article>
+
+  <section class="adv rl-src" aria-label="Advanced › Sources">
+    <div class="adv-body">
+      <div class="gu-mock" role="group" aria-label="State drawn (mockup only)">
+        <span class="gu-mock-l">Row</span>
+        <button type="button" class="chip" data-st="idle" data-show="#st-idle" data-hide="#st-busy, #st-done, #st-wait, #gn">Before</button>
+        <button type="button" class="chip" data-st="busy" data-show="#st-busy" data-hide="#st-idle, #st-done, #st-wait, #gn">Reloading</button>
+        <button type="button" class="chip" data-st="done" data-show="#st-done" data-hide="#st-idle, #st-busy, #st-wait, #gn">Reloaded, one kept</button>
+        <button type="button" class="chip" data-st="wait" data-show="#st-wait" data-hide="#st-idle, #st-busy, #st-done, #gn">After Not now</button>
+        <span class="gu-mock-sep"></span>
+        <button type="button" class="chip" data-st="dlg" data-show="#st-done, #gn" data-hide="#st-idle, #st-busy, #st-wait">The dialog</button>
+      </div>
+
+      <section class="adv-sec" id="sources" aria-labelledby="src-h">
+        <div class="rl-notice" role="note"><b>Not built yet.</b> Sources and update settings are not saved; only a source's Reload works.</div>
+        <div class="mk-headrow">
+          <div>
+            <h3 id="src-h">Sources</h3>
+            <p class="xs muted">Looked up in this order: when two sources offer the same plugin, the higher one wins. A plugin's origin badge comes from the key that signed it, never from the plugin itself.</p>
+          </div>
+          <button type="button" class="btn primary sm" disabled title="Not built yet: adding a source needs the artifact server's catalogue">+ Add a source</button>
+        </div>
+
+        <ol class="mk-list" aria-label="Sources, in priority order" style="list-style:none;margin:0;padding:0">
+          <li class="mk-src">
+            <span class="mk-rank" aria-label="Priority 1">1</span>
+            <div class="mk-main">
+              <div class="mk-name"><b>Local folder</b><span class="badge kind">local folder</span><span class="badge non">added by the build</span></div>
+              <dl class="mk-facts">
+                <div><dt>Trust</dt><dd>unsigned · grants <span class="badge non">local</span></dd></div>
+                <div><dt>State</dt><dd>read at start · 6 plugins</dd></div>
+              </dl>
+              <span class="mk-lock"><i class="ico ico-lock" aria-hidden="true"></i><span>Added by the build: the repo's <code>plugins/</code> folder in a debug build, or <code>--plugins-dir</code>. It is read when Papote starts.</span></span>
+
+              <!-- What the last Reload did: after it, and after Not now -->
+              <div class="rl-lines" id="l-done">
+                <span class="xs" role="status">5 plugins reloaded. Kept as before: Weather.</span>
+                <span class="rl-bad" role="alert">Weather: plugin.json does not read: unknown field `permisions`, expected one of `files`, `programs`, `network`, `embed`, `host`, `secrets` at line 19 column 16</span>
+              </div>
+              <!-- After Not now: what is left to grant -->
+              <span class="rl-wait" id="l-wait">Some plugins ask for more than they were granted. <button type="button" class="btn sm" data-show="#gn, #st-done" data-hide="#st-wait">Review</button></span>
+            </div>
+            <div class="mk-acts">
+              <button type="button" class="btn sm rl-reload" title="Read each plugin's plugin.json again and restart it where it is added" aria-label="Reload Local folder" data-show="#st-busy" data-hide="#st-idle, #st-done, #st-wait">Reload</button>
+              <button type="button" class="btn sm rl-reloading" disabled aria-busy="true" aria-label="Reload Local folder">Reloading…</button>
+              <button type="button" class="btn ghost sm" disabled title="Added by the build: start Papote with another plugin folder to change it">Remove</button>
+            </div>
+          </li>
+        </ol>
+
+        <div class="rl-note"><i class="ico ico-globe" aria-hidden="true"></i><span>Papote works offline: when every source is unreachable, installed plugins keep running; only new installs and updates wait.</span></div>
+      </section>
+    </div>
+  </section>
+</main>
+
+<!-- The new-permissions dialog: opened at once by a Reload whose answers ask for more, and again by Review -->
+<div class="scrim" id="gn" hidden>
+  <div class="dialog wide stack" role="dialog" aria-labelledby="gn-t" aria-describedby="gn-d">
+    <div class="row"><h2 id="gn-t">Grant what the reloaded plugins ask for?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#gn, #st-done" data-show="#st-wait">✕</button></div>
+    <p id="gn-d" class="small">Their new manifests ask for more than they were granted. Until you grant it, each runs with what it had before, in each workspace.</p>
+    <ul class="gn-list" aria-label="Grant what the reloaded plugins ask for?">
+      <!-- 1. Screenshot in Dev: waiting -->
+      <li>
+        <div class="pgrant">
+          <div class="pgrant-head"><b>Screenshot <span class="badge non">1.1.0</span> <span class="gn-in">in Dev</span></b><span class="spacer"></span><span class="xs muted">read from its manifest by Papote</span></div>
+          <dl class="perms">
+            <dt><i class="ico ico-folder" aria-hidden="true"></i> Folders</dt><dd><span class="none">none</span></dd>
+            <dt><i class="ico ico-terminal" aria-hidden="true"></i> Runs</dt><dd><span class="none">no programs</span></dd>
+            <dt><i class="ico ico-globe" aria-hidden="true"></i> Network</dt><dd><span class="none">no network</span></dd>
+            <dt><i class="ico ico-frame" aria-hidden="true"></i> System</dt><dd><span class="pchip" style="font-family:var(--font-sans)">Can read everything on your screen when you ask for a screenshot, including what Papote cannot know is secret</span></dd>
+            <dt><i class="ico ico-key" aria-hidden="true"></i> Secrets</dt><dd><span class="none">no secrets</span></dd>
+          </dl>
+        </div>
+        <div class="gn-acts">
+          <button type="button" class="btn sm primary" id="e1-open" data-hide="#e1-open" data-show="#e1-granted">Grant in Dev</button>
+          <span class="xs" id="e1-granted" role="status" hidden>Granted in Dev.</span>
+        </div>
+      </li>
+      <!-- 2. Dashboard in Diet plan: it changed again before granting -->
+      <li id="e2">
+        <div class="pgrant">
+          <div class="pgrant-head"><b>Dashboard <span class="badge non">0.4.0</span> <span class="gn-in">in Diet plan</span></b><span class="spacer"></span><span class="xs muted">read from its manifest by Papote</span></div>
+          <dl class="perms">
+            <dt><i class="ico ico-folder" aria-hidden="true"></i> Folders</dt><dd><span class="none">none</span></dd>
+            <dt><i class="ico ico-terminal" aria-hidden="true"></i> Runs</dt><dd><span class="none">no programs</span></dd>
+            <dt><i class="ico ico-globe" aria-hidden="true"></i> Network</dt><dd><span class="pchip">https://api.open-meteo.com</span></dd>
+            <dt><i class="ico ico-key" aria-hidden="true"></i> Secrets</dt><dd><span class="none">no secrets</span></dd>
+          </dl>
+        </div>
+        <div class="gn-acts">
+          <span class="rl-bad" role="alert">Dashboard changed since this was shown, so nothing was granted. Reload it to see what it asks for now.</span>
+          <button type="button" class="btn sm" data-hide="#e2" data-show="#nothing-new">Reload Dashboard again</button>
+        </div>
+      </li>
+    </ul>
+    <p class="xs" id="nothing-new" role="status" hidden>Dashboard was reloaded and asks for nothing new now.</p>
+    <div class="row">
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost gn-notnow" data-hide="#gn, #st-done" data-show="#st-wait">Not now</button>
+      <button type="button" class="btn primary gn-done" data-hide="#gn">Done</button>
+    </div>
+  </div>
+</div>

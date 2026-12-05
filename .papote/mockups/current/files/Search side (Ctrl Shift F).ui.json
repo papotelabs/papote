@@ -1,0 +1,38 @@
+{
+  "width": 340,
+  "root": { "tag": "ui-stack", "props": { "gap": 1 }, "children": [
+    { "tag": "ui-tabs", "props": { "label": "Explorer and search" }, "children": [
+      { "tag": "ui-tab", "props": { "label": "Explorer", "icon": "folder" } },
+      { "tag": "ui-tab", "props": { "label": "Search", "icon": "search", "current": true } }
+    ] },
+    { "tag": "ui-stack", "props": { "gap": 2, "padInline": 2, "padBlock": 1 }, "children": [
+      { "tag": "ui-text-field", "props": { "label": "Search in all files", "labelHidden": true, "search": true, "value": "showSide" } },
+      { "tag": "ui-row", "props": { "gap": 3 }, "children": [
+        { "tag": "ui-checkbox", "props": { "label": "Match case" } },
+        { "tag": "ui-checkbox", "props": { "label": "Regular expression" } }
+      ] },
+      { "tag": "ui-text", "props": { "emphasis": "low", "size": "small" }, "children": ["9 matches in 3 files"] }
+    ] },
+    { "tag": "ui-stack", "props": { "gap": 0, "padInline": 2 }, "children": [
+      { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["▾ 📄 tab.ts  plugins/files/views"] },
+        { "tag": "ui-badge", "children": ["6"] }
+      ] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["      152  function showSide(next: Side): void {"] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["      171      showSide(\"search\");"] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["      188      showSide(\"explorer\");"] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["      198      showSide(\"search\");"] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["      220      showSide(\"explorer\");"] },
+      { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["      131  … select: ({ key }) => showSide(…)"] },
+      { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["▸ 📄 tabView.test.ts  plugins/files/test"] },
+        { "tag": "ui-badge", "children": ["2"] }
+      ] },
+      { "tag": "ui-row", "props": { "justify": "between" }, "children": [
+        { "tag": "ui-text", "props": { "size": "small" }, "children": ["▸ 📄 Files plugin.md  .papote/wiki"] },
+        { "tag": "ui-badge", "children": ["1"] }
+      ] }
+    ] },
+    { "tag": "ui-text", "props": { "size": "small", "emphasis": "low" }, "children": ["Excluded, .gitignored and binary files are not searched. Replace is not built."] }
+  ] }
+}

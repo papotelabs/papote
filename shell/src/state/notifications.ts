@@ -1,0 +1,140 @@
+// The bell wired to the connection (row 190): its first page when the connection is ready (and
+// after each reconnect), each `notification` into the bell and then, per the person's settings
+// (state/notificationPrefs.ts, rules in notificationRules.ts), a toast, a sound and a desktop
+// notification; `notifications.read` from any window; `notifications.settled` when a needs-you's card
+// settles anywhere: its toast leaves and the entry is marked read (the person dealt with it). Views read `bell.state` and call the
+// actions here; none of them sees the socket.
+
+import type { NotificationParams } from "@bindings/NotificationParams";
+import type { NotificationsSettledParams } from "@bindings/NotificationsSettledParams";
+import { createEffect, createRoot, createSignal, untrack } from "solid-js";
+import { appInFront, appVisible, followAppFront } from "./appFront";
+import { createBell } from "./bell";
+import { desktopText, entryHref } from "./bellLinks";
+import { connection, messageOf, workspaces } from "./client";
+import { checkDesktopPermission, showDesktop } from "./desktopNotify";
+import { dndEnd, followPrefsAcrossWindows, notificationPrefs } from "./notificationPrefs";
+import { reactionTo, seenToMark } from "./notificationRules";
+import { conversationParam, framedWorkspace, navigate } from "./router";
+import { keepTab } from "./routes";
+import { sounds, unlockSoundsOnGesture } from "./sounds";
+import { toasts } from "./toasts";
+
+export const bell = createBell(
+  {
+    list: (params) => connection.request("notifications.list", params),
+    markRead: (ids) => connection.request("notifications.markRead", { ids }),
+    markAllRead: (scope) => connection.request("notifications.markAllRead", scope),
+  },
+  messageOf,
+);
+
+/** The bell's dropdown is open: the toasts step aside (their entries are all in it). */
+export const [bellOpen, setBellOpen] = createSignal(false);
+
+/** The time, every 30 s: what Do not disturb's end and the entries' "5 min ago" follow. */
+const [clock, setClock] = createSignal(Date.now());
+export const notificationClock = clock;
+
+/** Until when Do not disturb holds now; null when off. Follows the clock and the settings. */
+export const dndUntilNow = (): number | null => dndEnd(notificationPrefs, clock());
+
+/** The conversation open in a visible window. */
+function onScreen(): string | null {
+  return appVisible() ? conversationParam() : null;
+}
+
+function workspaceName(slug: string | undefined): string | null {
+  if (slug === undefined) return null;
+  return workspaces.list.find((w) => w.slug === slug)?.name ?? slug;
+}
+
+/**
+ * Opens what the entry is about, marks it read, and takes its toast away. In the workspace whose
+ * panel the page holds (a tab, or a Settings page framed on it), in place: its bare address
+ * would show the first tab.
+ */
+export function openEntry(n: NotificationParams, href: string | null = entryHref(n)): void {
+  if (href !== null) navigate(keepTab(href, window.location, framedWorkspace()));
+  void bell.markRead([n.id]);
+  toasts.dismissEntry(n.id);
+}
+
+/** What one new entry does beyond the bell. */
+function raise(n: NotificationParams): void {
+  const prefs = notificationPrefs;
+  const r = untrack(() => reactionTo(n, prefs, { now: Date.now(), front: appInFront(), onScreen: onScreen() }));
+  if (r.markRead) void bell.markRead([n.id]);
+  if (r.toast) toasts.pushBell(n, r.toastMs);
+  if (r.sound) sounds.play(r.sound, prefs.volume);
+  if (r.desktop) {
+    const text = desktopText(n, prefs.showText, workspaceName(n.workspace));
+    showDesktop({ ...text, tag: n.id, onClick: () => { openEntry(n); } });
+  }
+}
+
+/**
+ * Needs-you entries whose card settled, here or in another window, or stopped: the bell shows how,
+ * their toasts leave, and they are marked read, for the person dealt with them. Every window sends
+ * the mark; the server answers the later ones with nothing changed.
+ */
+function settle(settled: NotificationsSettledParams): void {
+  bell.applySettled(settled);
+  for (const id of settled.ids) toasts.dismissEntry(id);
+  void bell.markRead(settled.ids);
+}
+
+let started = false;
+
+/** Starts the bell, the toasts' clock and what they follow; once, from main.tsx. */
+export function startNotifications(): void {
+  if (started) return;
+  started = true;
+  followAppFront();
+  followPrefsAcrossWindows();
+  unlockSoundsOnGesture();
+  void checkDesktopPermission();
+  connection.onReady(() => { void bell.load(); });
+  connection.onNotification((n) => {
+    bell.receive(n);
+    raise(n);
+  });
+  connection.onNotificationsRead((read) => { bell.applyRead(read); });
+  connection.onNotificationsSettled(settle);
+  setInterval(() => setClock(Date.now()), 30_000);
+  createRoot(() => {
+    // A finished turn's 6 s count only while Papote is in front.
+    createEffect(() => { toasts.setAway(!appInFront()); });
+    // The conversation seen, by whatever route it came on screen (the bell, the list, a toast, a
+    // link, the window shown again): its toasts go and its entries are read. On arrival (and again
+    // after a reconnect) one conversation-wide mark reads them all on the server, the entries the
+    // bell has not loaded (past its newest page) too; the entries the bell's list brings in later
+    // (the first page after a reload, an older page) are marked by id.
+    let seen: string | null = null;
+    let wholeSent = false;
+    let asked = new Set<string>();
+    createEffect(() => {
+      const id = onScreen();
+      const ready = connection.isReady();
+      if (id !== seen) {
+        seen = id;
+        wholeSent = false;
+        asked = new Set();
+      }
+      if (!ready) wholeSent = false;
+      const ids = seenToMark(bell.state.entries, id, asked);
+      const whole = id !== null && ready && !wholeSent;
+      if (ids.length === 0 && !whole) return;
+      untrack(() => {
+        for (const e of ids) {
+          asked.add(e);
+          toasts.dismissEntry(e);
+        }
+        if (whole) {
+          wholeSent = true;
+          void bell.markConversationRead(id);
+        } else void bell.markRead(ids);
+      });
+    });
+  });
+}

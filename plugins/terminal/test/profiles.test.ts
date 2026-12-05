@@ -1,0 +1,149 @@
+// The Terminal tab's custom profiles (step 19b): the + menu lists them after the detected ones and
+// starts them, Custom profiles… opens their dialog, whose list edits and removes them and whose
+// editor checks the core's limits before saving.
+
+import { describe, expect, it } from "vitest";
+import type { Node } from "./fakeShell.ts";
+import { backend, handlerCalls, shell, start, tabs, type Row } from "./rig.ts";
+
+const BOX: Row = { id: "custom:box", name: "build-box", program: "ssh", args: ["marc@build-box.lan"], cwd: "C:\\work\\papote", env: { TERM: "xterm" }, icon: "server" };
+
+const menuItems = (): Node[] => {
+  const menu = shell.one("ui-menu");
+  return menu.children.map((id) => shell.nodes.get(id) as Node).filter((n) => n.tag === "ui-menu-item");
+};
+const item = (label: string): Node => menuItems().find((i) => i.props.label === label) as Node;
+const dialog = (): Node => shell.one("ui-dialog", { title: shell.all("ui-dialog").some((d) => d.props.title === "Custom profile") ? "Custom profile" : "Custom profiles" });
+/** Presses the newest button reading `text`: the dialog's, drawn after the close question's. */
+const press = async (tag: string, text: string) => {
+  shell.event(shell.all(tag).filter((b) => shell.textOf(b) === text).at(-1) as Node, "press");
+  await shell.settle();
+};
+const field = (label: string): Node => shell.find("ui-text-field", (n) => n.props.label === label);
+const type = (label: string, value: string) => { shell.event(field(label), "input", { value, seq: 1 }); };
+const openDialog = async () => {
+  shell.event(item("Custom profiles…"), "select");
+  await shell.settle();
+};
+
+describe("the + menu with custom profiles", () => {
+  it("lists them after the detected ones, then Custom profiles…, and starts one by its id", async () => {
+    await start({}, (b) => { b.custom = [BOX]; });
+    expect(menuItems().map((i) => [i.props.label, i.props.icon])).toEqual([
+      ["PowerShell 7 (default)", "square-terminal"], ["Windows PowerShell", "terminal"], ["Command Prompt", "terminal"],
+      ["build-box", "server"], ["Custom profiles…", "settings"],
+    ]);
+    shell.event(item("build-box"), "select");
+    await shell.settle();
+    expect(handlerCalls("create").at(-1)?.args).toEqual({ profile: "custom:box" });
+    expect(tabs().map((t) => [t.props.label, t.props.icon])).toEqual([["build-box", "server"]]);
+  });
+
+  it("says why when the profile was removed meanwhile", async () => {
+    await start({}, (b) => { b.custom = [BOX]; });
+    shell.handlers.create = () => { throw new Error("create: its custom profile (custom:box) was removed: add it again from Custom profiles…"); };
+    shell.event(item("build-box"), "select");
+    await shell.settle();
+    expect(shell.text()).toContain("The terminal could not be started: create: its custom profile (custom:box) was removed");
+  });
+
+  it("New and the empty state never start a custom profile", async () => {
+    await start({}, (b) => {
+      b.custom = [BOX];
+      b.profiles = [];
+    });
+    expect(shell.one("ui-empty").props.text).toBe("No shell was found on this computer.");
+    expect(shell.all("ui-button").filter((b) => shell.textOf(b) === "New terminal")).toHaveLength(0);
+  });
+});
+
+describe("the custom profiles dialog", () => {
+  it("lists each profile with its command line and folder, Edit and Remove", async () => {
+    await start({}, (b) => { b.custom = [BOX, { ...BOX, id: "custom:plain", name: "plain", program: "cmd", args: [], cwd: null }]; });
+    await openDialog();
+    expect(shell.one("ui-menu").props.open).toBe(false);
+    const text = shell.textOf(dialog());
+    expect(text).toContain("build-box");
+    expect(text).toContain("ssh marc@build-box.lan · in C:\\work\\papote");
+    expect(text).toContain("cmd");
+    expect(shell.all("ui-button", { label: "Edit build-box" })).toHaveLength(1);
+    expect(shell.all("ui-button", { label: "Remove plain" })).toHaveLength(1);
+
+    shell.event(shell.one("ui-button", { label: "Remove plain" }), "press");
+    await shell.settle();
+    expect(handlerCalls("remove_profile").at(-1)?.args).toEqual({ id: "custom:plain" });
+    expect(shell.textOf(dialog())).not.toContain("plain");
+    expect(menuItems().map((i) => i.props.label)).not.toContain("plain");
+
+    await press("ui-button", "Done");
+    expect(shell.all("ui-dialog").filter((d) => d.props.title === "Custom profiles")).toHaveLength(0);
+  });
+
+  it("says there is none yet", async () => {
+    await start();
+    await openDialog();
+    expect(shell.textOf(dialog())).toContain("No custom profile yet.");
+  });
+
+  it("adds a profile through the editor, checked before it is saved", async () => {
+    await start();
+    await openDialog();
+    await press("ui-button", "Add a custom profile");
+    expect(dialog().props.title).toBe("Custom profile");
+    expect(field("Name").props).toMatchObject({ value: "", maxLength: 60, autoFocus: true });
+    expect(shell.find("ui-select").props.value).toBe("terminal");
+
+    // Nothing typed: the name is asked for, and nothing is saved.
+    await press("ui-button", "Save");
+    expect(shell.textOf(dialog())).toContain("Name: give one, at most 60 characters.");
+    expect(handlerCalls("save_profile")).toHaveLength(0);
+
+    type("Name", "build-box");
+    type("Program", "ssh");
+    type("Arguments", "-p 22 \"marc@build box\"");
+    type("Start in", "C:\\work");
+    shell.event(shell.find("ui-text-area"), "input", { value: "PAPOTE_X=1", seq: 1 });
+    await press("ui-button", "Save");
+    expect(shell.textOf(dialog())).toContain("Environment, line 1: names starting with PAPOTE_ are Papote's.");
+    expect(handlerCalls("save_profile")).toHaveLength(0);
+
+    shell.event(shell.find("ui-text-area"), "input", { value: "TERM=xterm", seq: 2 });
+    shell.event(shell.find("ui-select"), "change", { value: "cloud" });
+    await press("ui-button", "Save");
+    expect(handlerCalls("save_profile").at(-1)?.args).toEqual({
+      profile: { name: "build-box", program: "ssh", args: ["-p", "22", "marc@build box"], cwd: "C:\\work", env: { TERM: "xterm" }, icon: "cloud" },
+    });
+    // Back to the list, and the + menu reads the profiles again.
+    expect(dialog().props.title).toBe("Custom profiles");
+    expect(menuItems().map((i) => i.props.label)).toContain("build-box");
+    expect(shell.refused).toEqual([]);
+  });
+
+  it("edits a profile in place, keeping its id, and shows the backend's refusal", async () => {
+    await start({}, (b) => { b.custom = [BOX]; });
+    await openDialog();
+    shell.event(shell.one("ui-button", { label: "Edit build-box" }), "press");
+    await shell.settle();
+    expect([field("Name"), field("Program"), field("Arguments"), field("Start in")].map((f) => f.props.value)).toEqual(["build-box", "ssh", "marc@build-box.lan", "C:\\work\\papote"]);
+    expect(shell.find("ui-text-area").props.value).toBe("TERM=xterm");
+
+    backend.refuseSave = "save_profile: the custom profiles could not be saved: disk full";
+    type("Name", "box");
+    await press("ui-button", "Save");
+    expect(shell.textOf(dialog())).toContain("The profile could not be saved: save_profile: the custom profiles could not be saved: disk full");
+
+    backend.refuseSave = null;
+    await press("ui-button", "Save");
+    expect((handlerCalls("save_profile").at(-1)?.args.profile as Row).id).toBe("custom:box");
+    expect(menuItems().map((i) => i.props.label)).toContain("box");
+
+    // Cancel goes back to the list without saving.
+    shell.event(shell.one("ui-button", { label: "Edit box" }), "press");
+    await shell.settle();
+    const saves = handlerCalls("save_profile").length;
+    await press("ui-button", "Cancel");
+    expect(dialog().props.title).toBe("Custom profiles");
+    expect(handlerCalls("save_profile")).toHaveLength(saves);
+    expect(shell.refused).toEqual([]);
+  });
+});

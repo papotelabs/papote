@@ -1,0 +1,43 @@
+// The Dashboard tab (wiki: Dashboard plugin), run by the shell in a Web Worker. The tab's path is
+// the shown dashboard's id (`/w/<workspace>/dashboard/d_…`; none: the first). It reads the file when
+// it starts and again when the address changes (the tab shown again), follows the backend's
+// `changed`, `contributions` and `limits` events, and the plugin's three commands.
+
+import { onContext, onEnvironmentChange, onInit, onViewEvent } from "@papote/plugin/view";
+import { Page } from "./page.ts";
+
+let page: Page | null = null;
+
+function pathOf(context: Record<string, unknown>): string[] {
+  const path = context.path;
+  return Array.isArray(path) ? path.filter((s): s is string => typeof s === "string") : [];
+}
+
+onInit(async (context, init) => {
+  page = new Page(init.locale, init.size);
+  page.setPath(pathOf(context));
+  page.mount();
+  await page.load();
+});
+
+onContext(async (context) => {
+  if (!page) return;
+  page.setPath(pathOf(context));
+  // Decision 14: a change made outside the plugin is seen when the dashboard is shown again.
+  await page.reload();
+});
+
+onEnvironmentChange((env) => {
+  page?.setEnvironment(env.locale, env.size);
+});
+
+onViewEvent("changed", (data) => {
+  const version = typeof data === "object" && data !== null ? (data as { version?: unknown }).version : undefined;
+  if (page && version !== page.data.version) void page.reload();
+});
+
+onViewEvent("limits", () => void page?.reload());
+onViewEvent("contributions", () => void page?.relist());
+onViewEvent("add-panel", () => page?.addPanelCommand());
+onViewEvent("new-dashboard", () => void page?.create());
+onViewEvent("rename-dashboard", () => page?.openDetails());

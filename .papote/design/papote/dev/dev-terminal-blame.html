@@ -1,0 +1,306 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <!-- Dev · Terminal and blame, on one page. The Files tab on restart.rs in the worktree of "Fix runner restart race", with
+       Git's blame in the gutter: each line's commit, and the conversation that wrote it, read from the commit's
+       Papote-Conversation: trailer (lines you committed show you). Git lends no pane to this tab. Line 15's card (open) leads to the
+       commit, to the conversation, and asks it "Why is this here?". Under it, Papote's bottom panel: your own shells (as you,
+       not sandboxed), one in main and one in the worktree, and read-only tabs of the agents' commands, run in Runner's sandbox. -->
+  <header class="topbar">
+    <button type="button" class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-hide="#ws-pop"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <span class="br-wrap"><button type="button" class="br-chip" data-go="dev-branch" aria-haspopup="dialog" aria-label="Branch main, 3 ahead and 1 behind origin/main. Switch branch" title="main · tracks origin/main · 3 ahead, 1 behind · lent by Git"><i class="ico ico-branch" aria-hidden="true"></i><span class="br-name">main</span><span class="br-ab"><span>↑3</span><span>↓1</span></span><span class="br-caret" aria-hidden="true">▾</span></button></span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" aria-current="page" title="Files plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+      <button type="button" class="htab" data-go="dev-changes" title="Git plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git <span class="hb">4</span></button>
+      <button type="button" class="htab" data-go="dev-runner" title="Runner plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+      <button type="button" class="htab" data-go="dev-mockups" title="Mockups plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 9-9 9-9-9z"/></svg></span>Mockups</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="hitem" data-go="dev-runner" title="Header item lent by Runner"><span class="dot-run"></span>dev · :5173</button>
+    <button type="button" class="icon-btn cmdk" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <div class="bell-wrap">
+      <button type="button" class="icon-btn bell" data-toggle="#notif-pop" aria-haspopup="dialog" aria-controls="notif-pop" aria-label="Notifications: 1 unread"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge run">1</span><span class="tbtip"><b>Notifications</b>1 unread</span></button>
+      <section class="popover notif-pop" id="notif-pop" role="dialog" aria-label="Notifications" hidden>
+        <div class="np-head"><h3>Notifications</h3><span class="badge accent np-new">1 new</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#f-read">Mark all read</button><button type="button" class="icon-btn" aria-label="Close notifications" data-hide="#notif-pop">✕</button></div>
+        <div class="pane-body">
+          <div class="pgroup">Today</div>
+          <div class="nitem unread"><span class="agent-face sm">✦</span><div class="nmain"><p><b>Fix runner restart race</b> ran <span class="mono">cargo test -p server restart</span> in its worktree: 4 passed.</p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · conversation · 11:21</span><div class="row"><button type="button" class="btn sm primary" data-show="#tm-test" data-hide=".tpane:not(#tm-test), #notif-pop">See it in the terminal</button></div></div></div>
+        </div>
+      </section>
+    </div>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-show="#palette" data-hide="#topmenu"><i class="ico ico-search" aria-hidden="true"></i> Search or run a command</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <div class="ws">
+        <nav class="lbar" aria-label="Panes of the Files tab">
+          <button type="button" class="lb" data-lp="files" data-toggle="#lp-files" aria-label="Explorer"><svg viewBox="0 0 24 24"><path d="M4 4h6l2 2h8v13H4z"/></svg><span class="rtip"><b>Explorer</b>Files plugin</span></button>
+          <button type="button" class="lb" data-lp="search" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span class="rtip"><b>Search</b>Files plugin</span></button>
+        </nav>
+
+        <!-- The Explorer starts closed, so the blame and the code get the width. Git lends no pane here: its Changes are in the Git tab -->
+        <section class="lpane" id="lp-files" aria-label="Explorer" hidden>
+          <div class="lpane-head"><h2>Explorer</h2><span class="spacer"></span><span class="from">Files</span></div>
+          <div class="lpane-body">
+            <div class="branch"><span class="bname"><i class="ico ico-branch" aria-hidden="true"></i> <b>fix/runner-restart</b> <span>↑4 · worktree</span></span><span class="bnote">of Fix runner restart race</span></div>
+            <button type="button" class="tree-item">▾ <i class="ico ico-folder" aria-hidden="true"></i> server</button>
+            <button type="button" class="tree-item ind1">▾ <i class="ico ico-folder" aria-hidden="true"></i> src › runner</button>
+            <button type="button" class="tree-item ind2"><i class="ico ico-rust" aria-hidden="true"></i> config.rs <span class="gs m">M</span></button>
+            <button type="button" class="tree-item ind2 cur"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs <span class="gs m">M</span></button>
+            <button type="button" class="tree-item ind1">▸ <i class="ico ico-folder" aria-hidden="true"></i> tests</button>
+          </div>
+        </section>
+
+        <div class="content">
+          <div class="edtabs" role="tablist" aria-label="Open files">
+            <button type="button" class="edtab" aria-current="true"><i class="ico ico-rust" aria-hidden="true"></i> restart.rs</button>
+            <button type="button" class="edtab"><i class="ico ico-rust" aria-hidden="true"></i> config.rs</button>
+            <button type="button" class="edtab"><i class="ico ico-file" aria-hidden="true"></i> runner.toml</button>
+          </div>
+          <div class="edcrumb">server › src › runner › <b style="color:var(--text)">restart.rs</b><span class="wf"><i class="ico ico-branch" aria-hidden="true"></i>fix/runner-restart</span><span class="spacer"></span>
+            <button type="button" class="chip on" data-toggle="#blame-on, #blame-off" title="Blame, lent by Git">Blame <span id="blame-on">on</span><span id="blame-off" hidden>off</span></button>
+            <span class="xs muted">one colour per commit · ✦ the conversation, from the commit's <span class="mono">Papote-Conversation:</span> trailer · hover a line</span>
+            <button type="button" class="btn sm ghost" data-go="dev-editor">Back to editing</button>
+          </div>
+
+          <div class="ed blame" aria-label="restart.rs, with blame">
+            <div class="l"><span class="bl c-you"><span class="bh">4e1c2a9</span><span class="bw">seb · runner: restart a run</span><span class="bt">3 wk</span></span><i>1</i><b></b><span><span class="k">use</span> std::time::<span class="ty">Duration</span>;</span></div>
+            <div class="l"><span class="bl c-you"></span><i>2</i><b></b><span><span class="k">use</span> tokio::sync::<span class="ty">Mutex</span>;</span></div>
+            <div class="l"><span class="bl c-you"></span><i>3</i><b></b><span></span></div>
+            <div class="l"><span class="bl c-c9"><span class="bh">c90d5e4</span><span class="bw">✦ Fix runner restart race</span><span class="bt">10:27</span></span><i>4</i><b></b><span><span class="k">use crate</span>::runner::{config::<span class="ty">RunnerConfig</span>, <span class="ty">Run</span>, <span class="ty">RunError</span>, <span class="ty">RunId</span>, <span class="ty">RunState</span>, <span class="ty">Runs</span>};</span></div>
+            <div class="l"><span class="bl c-you"><span class="bh">4e1c2a9</span><span class="bw">seb · runner: restart a run</span><span class="bt">3 wk</span></span><i>5</i><b></b><span></span></div>
+            <div class="l"><span class="bl c-a1"><span class="bh">a1b9f03</span><span class="bw">✦ Fix runner restart race</span><span class="bt">10:12</span></span><i>6</i><b></b><span><span class="c">/// Restarts a run once its old process has exited.</span></span></div>
+            <div class="l"><span class="bl c-you"><span class="bh">4e1c2a9</span><span class="bw">seb · runner: restart a run</span><span class="bt">3 wk</span></span><i>7</i><b></b><span><span class="k">pub async fn</span> <span class="fn">restart</span>(runs: &amp;<span class="ty">Mutex</span>&lt;<span class="ty">Runs</span>&gt;, id: <span class="ty">RunId</span>, config: &amp;<span class="ty">RunnerConfig</span>) -&gt; <span class="ty">Result</span>&lt;<span class="ty">Run</span>, <span class="ty">RunError</span>&gt; {</span></div>
+            <div class="l"><span class="bl c-you"></span><i>8</i><b></b><span>    <span class="k">let mut</span> runs = runs.<span class="fn">lock</span>().<span class="k">await</span>;</span></div>
+            <div class="l"><span class="bl c-you"></span><i>9</i><b></b><span>    <span class="k">let</span> run = runs.<span class="fn">get_mut</span>(&amp;id).<span class="fn">ok_or</span>(<span class="ty">RunError</span>::Unknown(id))?;</span></div>
+            <div class="l"><span class="bl c-you"></span><i>10</i><b></b><span>    <span class="k">if</span> run.state == <span class="ty">RunState</span>::Stopping {</span></div>
+            <div class="l"><span class="bl c-you"></span><i>11</i><b></b><span>        <span class="k">return</span> <span class="ty">Err</span>(<span class="ty">RunError</span>::Busy(id));</span></div>
+            <div class="l"><span class="bl c-you"></span><i>12</i><b></b><span>    }</span></div>
+            <div class="l"><span class="bl c-you"></span><i>13</i><b></b><span>    run.state = <span class="ty">RunState</span>::Stopping;</span></div>
+            <div class="l"><span class="bl c-a1"><span class="bh">a1b9f03</span><span class="bw">✦ Fix runner restart race</span><span class="bt">10:12</span></span><i>14</i><b></b><span>    run.child.<span class="fn">start_kill</span>()?;</span></div>
+
+            <!-- Line 15: its blame card is open, as on hover -->
+            <div class="l blhl"><button type="button" class="bl c-c9 on" data-toggle="#bcard" aria-label="Blame of line 15: c90d5e4, Fix runner restart race. Show the card"><span class="bh">c90d5e4</span><span class="bw">✦ Fix runner restart race</span><span class="bt">10:27</span></button><i>15</i><b></b><span>    <span class="k">let</span> grace = config.<span class="fn">restart_grace</span>();</span>
+              <div class="blamecard" id="bcard" role="dialog" aria-label="Line 15: who wrote it">
+                <div class="hc-sec">
+                  <div class="row"><b class="mono">c90d5e4</b><b>runner: GRACE from runner.toml</b><span class="spacer"></span><span class="from">Git · blame</span></div>
+                  <span class="muted">Assistant, in the worktree fix/runner-restart · today 10:27 · not in main yet</span>
+                </div>
+                <div class="hc-sec">
+                  <span class="muted">Written in the conversation, named by the commit's trailer <span class="mono">Papote-Conversation: fix-runner-restart</span></span>
+                  <div class="row"><button type="button" class="plink" data-show="#cv-fix" data-hide=".cv:not(#cv-fix), #f-collapsed, .xpane"><span class="k2">conv</span>Fix runner restart race · message 14</button></div>
+                  <span>From your review comment on line 16 of the diff: “Why 5 s? Our CI machines are slow to stop the server. Make it a setting.”</span>
+                  <span class="pchip">[[conversation:fix-runner-restart#14]]</span>
+                </div>
+                <div class="hc-actions">
+                  <button type="button" class="btn sm primary" data-show="#cv-fix, #m-why, #m-whya" data-hide=".cv:not(#cv-fix), #f-collapsed, .xpane, #bcard">✦ Why is this here?</button>
+                  <button type="button" class="btn sm" data-go="dev-changes">Open the commit</button>
+                  <button type="button" class="btn sm" data-show="#cv-fix" data-hide=".cv:not(#cv-fix), #f-collapsed, .xpane">Open the conversation</button>
+                  <button type="button" class="btn sm ghost" data-hide="#bcard" aria-label="Close the card">✕</button>
+                </div>
+              </div>
+            </div>
+            <div class="l"><span class="bl c-a1"><span class="bh">e2d4b7a</span><span class="bw">✦ Fix runner restart race</span><span class="bt">11:16</span></span><i>16</i><b></b><span>    <span class="k">let</span> status = <span class="k">match</span> tokio::time::<span class="fn">timeout</span>(grace, run.child.<span class="fn">wait</span>()).<span class="k">await</span> {</span></div>
+            <div class="l"><span class="bl c-a1"></span><i>17</i><b></b><span>        <span class="ty">Ok</span>(status) =&gt; status?,</span></div>
+            <div class="l"><span class="bl c-a1"></span><i>18</i><b></b><span>        <span class="ty">Err</span>(_) =&gt; {</span></div>
+            <div class="l"><span class="bl c-a1"></span><i>19</i><b></b><span>            run.child.<span class="fn">kill</span>().<span class="k">await</span>?; <span class="c">// don't leak the old process</span></span></div>
+            <div class="l"><span class="bl c-a1"></span><i>20</i><b></b><span>            <span class="k">return</span> <span class="ty">Err</span>(<span class="ty">RunError</span>::Timeout(id));</span></div>
+            <div class="l"><span class="bl c-a1"></span><i>21</i><b></b><span>        }</span></div>
+            <div class="l"><span class="bl c-a1"></span><i>22</i><b></b><span>    };</span></div>
+            <div class="l"><span class="bl c-a1"><span class="bh">a1b9f03</span><span class="bw">✦ Fix runner restart race</span><span class="bt">10:12</span></span><i>23</i><b></b><span>    tracing::<span class="fn">info!</span>(%id, ?status, <span class="s">"old process exited"</span>);</span></div>
+            <div class="l"><span class="bl c-you"><span class="bh">4e1c2a9</span><span class="bw">seb · runner: restart a run</span><span class="bt">3 wk</span></span><i>24</i><b></b><span>    <span class="k">let</span> next = run.<span class="fn">spawn_again</span>()?;</span></div>
+            <div class="l"><span class="bl c-you"></span><i>25</i><b></b><span>    run.state = <span class="ty">RunState</span>::Running;</span></div>
+            <div class="l"><span class="bl c-you"></span><i>26</i><b></b><span>    <span class="ty">Ok</span>(next)</span></div>
+            <div class="l"><span class="bl c-you"></span><i>27</i><b></b><span>}</span></div>
+          </div>
+
+          <!-- The bottom panel: Papote's. Your shells on the left of the tab row, the agents' commands after the line -->
+          <section class="bottom term" aria-label="Terminal">
+            <div class="bottom-tabs" role="tablist" aria-label="Terminals">
+              <span class="tlabel">Yours</span>
+              <button type="button" class="ttab" data-tm="main" data-show="#tm-main" data-hide=".tpane:not(#tm-main), #tnew"><i class="ico ico-terminal" aria-hidden="true"></i> pwsh <span class="tf">main</span></button>
+              <button type="button" class="ttab" data-tm="wt" data-show="#tm-wt" data-hide=".tpane:not(#tm-wt), #tnew"><i class="ico ico-terminal" aria-hidden="true"></i> pwsh <span class="tf wt">fix/runner-restart</span></button>
+              <button type="button" aria-label="New terminal" data-toggle="#tnew">＋</button>
+              <span class="tsep"></span>
+              <span class="tlabel">Agents'</span>
+              <button type="button" class="ttab" data-tm="test" data-show="#tm-test" data-hide=".tpane:not(#tm-test), #tnew"><span class="ag">✦</span> cargo test <span class="tf wt">fix/runner-restart</span> <span class="ro">ro</span></button>
+              <button type="button" class="ttab" data-tm="log" data-show="#tm-log" data-hide=".tpane:not(#tm-log), #tnew"><span class="ag">✦</span> git log <span class="tf">main</span> <span class="ro">ro</span></button>
+            </div>
+            <div class="tnew-pop" id="tnew" role="menu" aria-label="New terminal" hidden>
+              <span class="pop-label">New shell, as you · not sandboxed</span>
+              <button type="button" class="pop-item" data-show="#tm-main" data-hide=".tpane:not(#tm-main), #tnew"><i class="ico ico-folder" aria-hidden="true"></i> <span class="t">In main · C:\projects\papote</span></button>
+              <button type="button" class="pop-item" data-show="#tm-wt" data-hide=".tpane:not(#tm-wt), #tnew"><i class="ico ico-branch" aria-hidden="true"></i> <span class="t">In fix/runner-restart · its worktree</span></button>
+              <button type="button" class="pop-item" data-hide="#tnew"><i class="ico ico-branch" aria-hidden="true"></i> <span class="t">In feat/preview-width · its worktree</span></button>
+            </div>
+
+            <div class="tpane" id="tm-main">
+              <div class="term-meta"><span class="mono">C:\projects\papote</span><span>main</span><span class="nosbx">● your shell · runs as you, not sandboxed</span><span class="spacer"></span><button type="button" data-show="#tm-wt" data-hide=".tpane:not(#tm-wt)">Open one in the worktree</button></div>
+<pre aria-label="pwsh in main"><span class="p">PS C:\projects\papote&gt;</span> git status -sb
+## main...origin/main
+<span class="p">PS C:\projects\papote&gt;</span> git worktree list
+C:/projects/papote                                          4e1c2a9 [main]
+C:/projects/papote/.git/papote-worktrees/fix-runner-restart  e2d4b7a [fix/runner-restart]
+C:/projects/papote/.git/papote-worktrees/feat-preview-width  9a0c3f1 [feat/preview-width]
+<span class="p">PS C:\projects\papote&gt;</span> <span class="cur"></span></pre>
+            </div>
+            <div class="tpane" id="tm-wt" hidden>
+              <div class="term-meta"><span class="mono">C:\projects\papote\.git\papote-worktrees\fix-runner-restart</span><span class="nosbx">● your shell · runs as you, not sandboxed</span><span class="spacer"></span><span>shared with Fix runner restart race</span></div>
+<pre aria-label="pwsh in fix/runner-restart"><span class="p">PS ...\fix-runner-restart&gt;</span> cargo clippy -p server -- -D warnings
+    Checking server v0.4.0 (C:\projects\papote\.git\papote-worktrees\fix-runner-restart\server)
+    <span class="ok">Finished</span> dev [unoptimized + debuginfo] target(s) in 6.12s
+<span class="p">PS ...\fix-runner-restart&gt;</span> <span class="cur"></span></pre>
+            </div>
+            <div class="tpane" id="tm-test" hidden>
+              <div class="term-meta"><span class="mono">…\papote-worktrees\fix-runner-restart</span><span class="sbx"><i class="ico ico-lock" aria-hidden="true"></i> Runner's sandbox: cargo, this folder, crates.io</span><span>read-only · 11:21 · by</span><button type="button" data-show="#cv-fix" data-hide=".cv:not(#cv-fix), #f-collapsed, .xpane">✦ Fix runner restart race</button><span class="spacer"></span><button type="button" data-show="#tm-wt" data-hide=".tpane:not(#tm-wt)">Run it again in my shell</button></div>
+<pre aria-label="cargo test, run by the Assistant"><span class="p">$ cargo test -p server restart</span>   <span class="t"># the Assistant, through Runner</span>
+   Compiling server v0.4.0
+    Finished test [unoptimized + debuginfo] target(s) in 9.40s
+     Running tests\restart.rs
+running 4 tests
+test restart_waits_for_old_process ... <span class="ok">ok</span>
+test restart_times_out_after_grace ... <span class="ok">ok</span>
+test second_restart_is_busy ... <span class="ok">ok</span>
+test grace_comes_from_config ... <span class="ok">ok</span>
+<span class="ok">test result: ok. 4 passed; 0 failed</span> · exit 0</pre>
+            </div>
+            <div class="tpane" id="tm-log" hidden>
+              <div class="term-meta"><span class="mono">C:\projects\papote</span><span>main</span><span class="sbx"><i class="ico ico-branch" aria-hidden="true"></i> Git's <span class="mono">git.run</span> · read-only, no card</span><span>read-only · 11:02 · by</span><button type="button" data-go="dev-runner">✦ Assistant · Dev</button></div>
+<pre aria-label="git log, run by the Assistant"><span class="p">$ git log --oneline -4 -- server/src/runner/restart.rs</span>
+<span class="w">4e1c2a9</span> runner: restart a run
+<span class="w">8b3e1d0</span> runner: RunState::Stopping
+<span class="w">f02a7c6</span> runner: a run per configuration
+<span class="w">19ce4b2</span> server: first runner</pre>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations" title="Drag to resize · click to widen or narrow"></button>
+
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="btn sm primary" data-go="dev-start">＋ New</button><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 3</span></li>
+          <li><button type="button" class="crow" data-show="#cv-fix" data-hide=".cv:not(#cv-fix)"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta"><span class="wf"><i class="ico ico-branch" aria-hidden="true"></i>fix/runner-restart</span><span class="mdl"> · Opus 4.6</span></span><span class="crow-last">cargo test -p server restart: 4 passed</span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$1.12</span></span></button></li>
+          <li><button type="button" class="crow" data-go="dev-runner"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Assistant · Dev</span><span class="crow-when">11:02</span></span><span class="crow-meta"><span class="wf main">main</span><span class="mdl"> · Sonnet 4.6</span></span></span><span class="crow-side"><span class="st st-done">✓<span class="st-l"> Done</span></span><span class="cost">$0.05</span></span></button></li>
+          <li><button type="button" class="crow" data-go="dev-mockups"><span class="agent-face sm pink"><i class="ico ico-layout" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Mockup: restarting state</span><span class="crow-when">11:32</span></span><span class="crow-meta">mockups.designer<span class="mdl"> · Sonnet 4.6</span></span></span><span class="crow-side"><span class="st st-done">✓<span class="st-l"> Done</span></span><span class="cost">$0.18</span></span></button></li>
+        </ul>
+        <div class="clist-foot"><span class="xs muted">3 open</span><span class="spacer"></span><button type="button" class="btn sm ghost">Open full view ⤢</button></div>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <section class="cv" id="cv-fix" aria-label="Fix runner restart race">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide=".cv:not(#cv-list)">←</button>
+          <span class="agent-face sm">✦</span>
+          <div class="cv-id"><span class="convo-title">Fix runner restart race</span><div class="cv-sub"><div class="pk"><button type="button" class="ag-pick pame" data-toggle="#pame-fix" aria-haspopup="dialog" aria-controls="pame-fix" title="Agent, provider, model and effort, for this conversation: Assistant · Anthropic Opus 4.6 · high"><span class="agent-face xs">✦</span><span>Assistant</span><span class="ag-pk-k">·</span><span class="prov-dot p-anthropic"></span><span class="pm">Opus 4.6</span><span class="ag-pk-k">·</span><span>high</span><span class="caret">▾</span></button>
+            <div class="dock-pop pame-pop" id="pame-fix" role="dialog" aria-label="Agent, provider, model and effort" hidden>
+              <div class="pp-sec"><span class="pop-label">Agent</span><div class="pp-agents">
+                <button type="button" class="pp-agent" aria-current="true"><span class="agent-face xs">✦</span>Assistant</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-hammer" aria-hidden="true"></i></span>plugin-writer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-branch" aria-hidden="true"></i></span>git.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-play" aria-hidden="true"></i></span>runner.engineer</button>
+                <button type="button" class="pp-agent"><span class="agent-face xs alt"><i class="ico ico-layout" aria-hidden="true"></i></span>mockups.designer</button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Provider</span><div class="seg" role="group" aria-label="Provider"><button type="button" class="on" aria-pressed="true"><span class="prov-dot p-anthropic"></span>Anthropic</button><button type="button" aria-pressed="false"><span class="prov-dot p-openai"></span>OpenAI</button><button type="button" aria-pressed="false" title="This computer"><span class="prov-dot p-ollama"></span>Ollama</button></div></div>
+              <div class="pp-sec"><span class="pop-label">Model</span><div class="pp-models">
+                <button type="button" class="pop-item" aria-current="true"><span class="t">Opus 4.6</span><span class="ok">✓</span></button><button type="button" class="pop-item"><span class="t">Fast</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Sonnet 4.6</span></button><button type="button" class="pop-item"><span class="t">Balanced</span><span class="k">tier</span></button>
+                <button type="button" class="pop-item"><span class="t">Haiku 4.5</span></button><button type="button" class="pop-item"><span class="t">Best</span><span class="k">tier</span></button>
+              </div></div>
+              <div class="pp-sec"><span class="pop-label">Effort</span><div class="seg" role="group" aria-label="Effort"><button type="button" aria-pressed="false">low</button><button type="button" aria-pressed="false">medium</button><button type="button" class="on" aria-pressed="true">high</button></div></div>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" data-hide="#pame-fix" title="Settings › Agents is drawn in the Papote mockup"><span class="t">Defaults in Settings › Agents</span><span class="k">→</span></button>
+            </div></div><span class="cv-meta">· <span class="wf"><i class="ico ico-branch" aria-hidden="true"></i>fix/runner-restart</span> · $1.12</span></div></div>
+          <span class="st st-turn">↩<span class="st-l"> Your turn</span></span>
+        </div>
+        <div class="messages">
+          <span class="sysline">… earlier: the fix, the grace setting (message 14), your accepted proposal · <button type="button" class="tool-link" data-go="dev-changes">see them</button></span>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Git · committed e2d4b7a, your accepted proposal</div>
+            <div class="step"><span class="ok">✓</span><span>Runner · <span class="mono">cargo test -p server restart</span> · 4 passed</span></div>
+            <p>Committed and tested. The command ran in Runner's sandbox, in this worktree; its output is a read-only tab of your terminal.</p>
+            <button type="button" class="btn sm" style="align-self:flex-start" data-show="#tm-test" data-hide=".tpane:not(#tm-test)"><i class="ico ico-terminal" aria-hidden="true"></i> See it in the terminal</button>
+          </div></div>
+          <div class="msg user" id="m-why" hidden><div class="ctx-chips" style="margin-block-end:0.3rem"><span class="plink"><span class="k2">file</span>restart.rs:15 · c90d5e4</span></div>Why is this here?</div>
+          <div class="msg agent" id="m-whya" hidden><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> Git · blame restart.rs:15 · c90d5e4, whose Papote-Conversation trailer names this conversation</div>
+            <p>You asked for it at 10:24, on the diff: CI machines take longer than 5 s to stop the server. So the wait reads <span class="mono">restart_grace_secs</span> from runner.toml, 5 s when it isn't set; CI sets 15.</p>
+            <p>Before it, line 15 waited a fixed 5 s, the value <span class="mono">4e1c2a9</span> had.</p>
+            <div class="row wrap"><button type="button" class="plink" data-go="dev-changes"><span class="k2">git</span>c90d5e4</button><button type="button" class="plink"><span class="k2">file</span>runner.toml</button></div>
+          </div></div>
+        </div>
+        <div class="composer ag-foot"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply, or ask about a line from its blame…"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Attach"><i class="ico ico-paperclip" aria-hidden="true"></i></button><button type="button" class="chip" aria-label="Insert a link">[[</button><span class="spacer"></span><button type="button" class="btn sm primary" data-show="#m-why, #m-whya">Send</button></div></div></div>
+      </section>
+    </aside>
+
+    <aside class="dock xpane" id="pane-runs" aria-label="Activity" hidden>
+      <div class="dock-head"><h2>Activity</h2><span class="st st-work">◐ 1 running</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <p class="pane-src">Agents (Papote) · runs (Runner)</p>
+      <div class="pane-body">
+        <div class="ritem"><div class="ritem-top"><span class="agent-face sm alt"><i class="ico ico-play" aria-hidden="true"></i></span><div class="nmain"><b>dev</b><span class="nmeta">Runner · <span class="mono">pnpm dev</span> · :5173 · main</span></div><span class="dot-run"></span></div><div class="row"><button type="button" class="btn sm" data-go="dev-runner">Logs</button></div></div>
+        <div class="ritem"><div class="ritem-top"><span class="agent-face sm">✦</span><div class="nmain"><b>cargo test -p server restart</b><span class="nmeta">Fix runner restart race · 11:21 · exit 0</span></div><span class="st st-done">✓</span></div><div class="row"><button type="button" class="btn sm" data-show="#tm-test" data-hide=".tpane:not(#tm-test)">In the terminal</button></div></div>
+      </div>
+    </aside>
+    <aside class="dock xpane" id="pane-usage" aria-label="Usage" hidden>
+      <div class="dock-head"><h2>Usage</h2><span class="badge">November</span><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+      <div class="pane-body">
+        <div class="ucard"><div class="row"><span class="big">$2.24</span><span class="muted small">of $20</span></div><div class="ubar"><i style="inline-size:11%"></i></div></div>
+        <div class="urow"><span><span class="prov-dot p-anthropic"></span>Fix runner restart race</span><span class="ubar"><i style="inline-size:74%"></i></span><b>$1.12</b></div>
+      </div>
+    </aside>
+
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-fix" data-hide="#f-collapsed, .xpane, .cv:not(#cv-fix), .dock-pop" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge review">1</span><span class="rtip"><b>Conversations</b><span class="rtip-d">1 your turn</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rbadge review">1</span><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="runs" data-show="#pane-runs" data-hide="#f-collapsed, .xpane:not(#pane-runs)" aria-label="Activity"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rbadge run">1</span><span class="rtip"><b>Activity</b><span class="rtip-d">1 running</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="runs" data-show="#f-collapsed" aria-pressed="true" aria-label="Activity (shown): collapse"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="rbadge run">1</span><span class="rtip"><b>Activity</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+      <button type="button" class="pb pb-open" data-pane="usage" data-show="#pane-usage" data-hide="#f-collapsed, .xpane:not(#pane-usage)" aria-label="Usage"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:11%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">$2.24 of $20</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="usage" data-show="#f-collapsed" aria-pressed="true" aria-label="Usage (shown): collapse"><svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path d="m12 14 4-4"/></svg><span class="pb-meter"><i style="inline-size:11%"></i></span><span class="rtip"><b>Usage</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb plug" data-go="dev-changes" data-from="Lent by Git: this conversation's working folder. Opens the Git tab"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>fix/runner-restart ↑4 · worktree</button>
+    <button type="button" class="sb plug" data-toggle="#bcard" data-from="Lent by Git: blame of the cursor's line">Ln 15 · c90d5e4 · ✦ Fix runner restart race</button>
+    <button type="button" class="sb" data-show="#tm-main" data-hide=".tpane:not(#tm-main)" data-from="Papote: the terminal"><i class="ico ico-terminal" aria-hidden="true"></i> 2 shells · 2 agent commands</button>
+    <button type="button" class="sb plug" data-go="dev-runner" data-from="Lent by Runner"><span class="dot-run"></span> dev</button>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane, .cv:not(#cv-list), .dock-pop"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg><span class="rbadge review">1</span></span>Conversations</button>
+  </nav>
+
+  <div class="scrim top" id="palette" hidden>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <div class="palette-in"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Search or run a command" value="term"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+      <div class="palette-list">
+        <button type="button" class="cmd sel" data-show="#tm-main" data-hide=".tpane:not(#tm-main), #palette"><span class="plug-ico"><i class="ico ico-terminal" aria-hidden="true"></i></span><span class="t"><b>Terminal:</b> New shell in main</span><span class="kbd">Ctrl `</span></button>
+        <button type="button" class="cmd" data-show="#tm-wt" data-hide=".tpane:not(#tm-wt), #palette"><span class="plug-ico"><i class="ico ico-terminal" aria-hidden="true"></i></span><span class="t"><b>Terminal:</b> New shell in this conversation's worktree</span><span class="from core">Papote</span></button>
+        <button type="button" class="cmd" data-toggle="#blame-on, #blame-off" data-hide="#palette"><span class="plug-ico"><i class="ico ico-branch" aria-hidden="true"></i></span><span class="t"><b>Git:</b> Toggle blame</span><span class="from">Git</span></button>
+      </div>
+      <div class="palette-foot"><span>↑↓ choose · ↵ run</span><span>Commands come from Papote and each plugin</span></div>
+    </div>
+  </div>
+</div>

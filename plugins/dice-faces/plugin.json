@@ -1,0 +1,18 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "dice-faces",
+  "name": "Dice faces",
+  "description": "An example plugin that lends the demo plugin the faces of its dice, through the demo's slot demo.face. A backend and no views.",
+  "category": "Examples",
+  "icon": "dice-5",
+  "version": "1.3.0",
+  "api": 1,
+  "publisher": { "name": "Papote", "url": "https://papote.dev" },
+  "keywords": ["example", "dice"],
+  "license": "MIT",
+  "releaseNotes": "1.3.0: it now does something. It fills the demo plugin's slot demo.face with the picture of each die of a d6 (⚀ to ⚅), which the demo draws in its tab, its card and its Dashboard panel. It needs no permission.",
+  "backend": { "kind": "wasm", "component": "dist/backend/dice-faces.wasm" },
+  "contribute": {
+    "demo.face": [{ "handler": "face" }]
+  }
+}

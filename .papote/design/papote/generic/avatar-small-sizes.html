@@ -1,0 +1,223 @@
+<style>
+  /* A comparison page, dark theme only: the shell's theme.css tokens. */
+  .avs { color-scheme: dark; min-block-size: 100vh;
+    --bg: #181715; --surface: #211f1c; --surface-2: #2a2824; --border: #37342f; --border-strong: #4f4b44;
+    --text: #ece8e1; --muted: #a39d93; --accent: #e4dbf0; --accent-soft: #332c40; --accent-text: #e4dbf0;
+    background: var(--bg); color: var(--text); padding: var(--space-5) var(--space-5) var(--space-6); }
+  .avs h1 { font-size: var(--fs-lg); margin-block-end: var(--space-1); }
+  .avs h2 { font-size: var(--fs-md); margin-block: var(--space-6) var(--space-2); }
+  .avs .lede { color: var(--muted); font-size: var(--fs-sm); max-inline-size: 52rem; }
+  .avs .lede b { color: var(--text); }
+
+  /* A workspace's avatar, as Avatar.tsx draws it: a figure on its tile, 13 units in a 16-unit box.
+     --s the size; --tile, --fp (pair: the large triangles), --fs (the other pieces); --sw the own-colour seam stroke. */
+  .av { display: inline-grid; place-items: center; inline-size: var(--s); block-size: var(--s); flex: none;
+    border-radius: 28%; background: var(--tile); vertical-align: -0.3em; }
+  .av svg { inline-size: 100%; block-size: 100%; display: block; }
+  .av.s16 { --s: 16px; --sw: .5px; }
+  .av.s20 { --s: 20px; --sw: .4px; }
+  .av.s24 { --s: 24px; --sw: .3333px; }
+  .av.sil { --fs: var(--fp); }                       /* today at 16 px: every piece in the pair colour */
+  .av.edge { box-shadow: inset 0 0 0 1px #4f4b44; }  /* option: a 1 px edge in --border-strong */
+  .k-papote { --tile: #211f1c; --fp: #fff8f1; --fs: #ff7043; }
+  .k-fig    { --tile: #3a2434; --fp: #f3c6de; --fs: #f59e5b; }
+  .k-lagoon { --tile: #1b3437; --fp: #9fd8dd; --fs: #ff8a65; }
+
+  /* The grid: one row a place, one column a size. */
+  .cmp { display: grid; grid-template-columns: 10rem repeat(3, minmax(13rem, 1fr)); gap: var(--space-2); align-items: stretch; overflow-x: auto; }
+  .cmp.two { grid-template-columns: 10rem repeat(2, minmax(13rem, 1fr)); }
+  .cmp .hd { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding: 0 var(--space-2); }
+  .cmp .hd small { display: block; font-weight: 400; text-transform: none; letter-spacing: 0; }
+  .cmp .place { font-size: var(--fs-sm); font-weight: 600; padding: var(--space-2); }
+  .cmp .place small { display: block; font-weight: 400; color: var(--muted); font-size: var(--fs-xs); }
+  .cell { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3);
+    display: flex; flex-direction: column; gap: var(--space-2); min-inline-size: 0; }
+  .cell.before { opacity: .9; border-style: dashed; }
+
+  /* The three places, after the mockup's own rules */
+  .cell .clist-group { padding: var(--space-1) 0; }
+  .meta-line { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; display: flex; align-items: center; gap: .3em; }
+  .meta-line b { color: var(--text); font-weight: 600; }
+  .cell .chip { align-self: flex-start; font-size: var(--fs-sm); padding: 0.25rem 0.7rem 0.25rem 0.35rem; gap: var(--space-2); color: var(--text); }
+  .cell .chip .caret { color: var(--muted); font-size: var(--fs-xs); }
+
+  .note { margin-block-start: var(--space-3); font-size: var(--fs-sm); color: var(--muted); max-inline-size: 52rem; }
+  .note b { color: var(--text); }
+  .opt { display: inline-block; font-size: var(--fs-xs); font-weight: 700; padding: 0.05rem 0.45rem; border-radius: var(--radius-pill);
+    background: var(--accent-soft); color: var(--accent-text); margin-inline-end: var(--space-1); }
+
+  /* Close-up: the same avatars at 4× so the drawing itself can be judged */
+  .zoom { display: flex; flex-wrap: wrap; gap: var(--space-5); align-items: flex-end; }
+  .zoom figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+  .zoom figcaption { font-size: var(--fs-xs); color: var(--muted); }
+  .zoom .trio { display: flex; gap: var(--space-2); align-items: flex-end; padding: var(--space-3); background: var(--surface); border-radius: var(--radius-md); border: 1px solid var(--border); }
+  .zoom .px { image-rendering: pixelated; }
+</style>
+
+<!-- The figures, as Avatar.tsx draws them: viewBox -1.5 -1.5 16 16, pieces L1 L2 M S1 S2 Q P (tangramFigures.ts). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="pz-l-pr"><polygon points="0,0 5.6569,0 0,5.6569" style="fill:var(--fp);stroke:var(--fp);stroke-width:var(--sw);stroke-linejoin:round"/></g>
+    <g id="pz-m"><polygon points="0,0 4,0 0,4" style="fill:var(--fs);stroke:var(--fs);stroke-width:var(--sw);stroke-linejoin:round"/></g>
+    <g id="pz-s"><polygon points="0,0 2.8284,0 0,2.8284" style="fill:var(--fs);stroke:var(--fs);stroke-width:var(--sw);stroke-linejoin:round"/></g>
+    <g id="pz-q"><polygon points="0,0 2.8284,0 2.8284,2.8284 0,2.8284" style="fill:var(--fs);stroke:var(--fs);stroke-width:var(--sw);stroke-linejoin:round"/></g>
+    <g id="pz-p"><polygon points="0,0 4,0 6,2 2,2" style="fill:var(--fs);stroke:var(--fs);stroke-width:var(--sw);stroke-linejoin:round"/></g>
+    <!-- Papote's square (LOADER_SQUARE) -->
+    <g id="f-square">
+      <use href="#pz-l-pr" transform="translate(6.5 6.5) rotate(-135)"/>
+      <use href="#pz-l-pr" transform="translate(6.5 6.5) rotate(-45)"/>
+      <use href="#pz-m" transform="translate(2.5 10.5) rotate(-90)"/>
+      <use href="#pz-s" transform="translate(4.5 4.5) rotate(135)"/>
+      <use href="#pz-s" transform="translate(6.5 6.5) rotate(45)"/>
+      <use href="#pz-q" transform="translate(2.5 6.5) rotate(-45)"/>
+      <use href="#pz-p" transform="translate(4.5 8.5) rotate(0)"/>
+    </g>
+    <!-- a sitting cat -->
+    <g id="f-cat">
+      <use href="#pz-l-pr" transform="translate(11.5 8.5) rotate(135)"/>
+      <use href="#pz-l-pr" transform="translate(3.5 8.5) rotate(-45)"/>
+      <use href="#pz-m" transform="translate(11.5 12.5) rotate(180)"/>
+      <use href="#pz-s" transform="translate(9.5 2.5) rotate(135)"/>
+      <use href="#pz-s" transform="translate(9.5 2.5) rotate(-45)"/>
+      <use href="#pz-q" transform="translate(7.5 4.5) rotate(-45)"/>
+      <use href="#pz-p" transform="translate(1.5 10.5) rotate(0)"/>
+    </g>
+    <!-- a fish -->
+    <g id="f-fish">
+      <use href="#pz-l-pr" transform="translate(8.5 3.5) rotate(45)"/>
+      <use href="#pz-l-pr" transform="translate(8.5 11.5) rotate(-135)"/>
+      <use href="#pz-m" transform="translate(0.5 7.5) rotate(-90)"/>
+      <use href="#pz-s" transform="translate(2.5 9.5) rotate(-135)"/>
+      <use href="#pz-s" transform="translate(2.5 9.5) rotate(135)"/>
+      <use href="#pz-q" transform="translate(8.5 3.5) rotate(-45)"/>
+      <use href="#pz-p" transform="translate(2.5 9.5) rotate(0)"/>
+    </g>
+  </defs>
+</svg>
+
+<div class="avs">
+  <h1>Workspace avatars where they are small: 16, 20 or 24 px?</h1>
+  <p class="note"><b>Chosen (2026-11-27):</b> 20 px in full colour, with the 1 px inset edge in --border-strong (#4f4b44) on the papote colouring.</p>
+  <p class="lede">At 16 px the shell draws a tangram figure as a one-colour silhouette, so Papote's square becomes a plain cream square. Below, the three places that use 16 px today, each with three workspaces: <b>Papote</b> (the square, papote colouring), <b>Marketing</b> (cat, fig) and <b>Diet plan</b> (fish, lagoon). From 20 px the figure keeps its two colours, each piece stroked in its own colour as the larger sizes are. Dark theme; every place sits on the panel colour #211f1c.</p>
+
+  <h2>The three places</h2>
+  <div class="cmp" role="table" aria-label="Avatar sizes compared">
+    <div></div>
+    <div class="hd">Before · 16 px<small>today: one-colour silhouette</small></div>
+    <div class="hd">20 px<small>full colour</small></div>
+    <div class="hd">24 px<small>full colour</small></div>
+
+    <!-- 1 · group headers -->
+    <div class="place">Conversation list<small>group headers (Dock.tsx, WorkspaceMark)</small></div>
+    <div class="cell before">
+      <div class="clist-group"><span class="av s16 sil k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> Papote <span class="n">· 3</span></div>
+      <div class="clist-group"><span class="av s16 sil k-fig"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-cat"/></svg></span> Marketing <span class="n">· 2</span></div>
+      <div class="clist-group"><span class="av s16 sil k-lagoon"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-fish"/></svg></span> Diet plan <span class="n">· 5</span></div>
+    </div>
+    <div class="cell">
+      <div class="clist-group"><span class="av s20 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> Papote <span class="n">· 3</span></div>
+      <div class="clist-group"><span class="av s20 k-fig"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-cat"/></svg></span> Marketing <span class="n">· 2</span></div>
+      <div class="clist-group"><span class="av s20 k-lagoon"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-fish"/></svg></span> Diet plan <span class="n">· 5</span></div>
+    </div>
+    <div class="cell">
+      <div class="clist-group"><span class="av s24 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> Papote <span class="n">· 3</span></div>
+      <div class="clist-group"><span class="av s24 k-fig"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-cat"/></svg></span> Marketing <span class="n">· 2</span></div>
+      <div class="clist-group"><span class="av s24 k-lagoon"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-fish"/></svg></span> Diet plan <span class="n">· 5</span></div>
+    </div>
+
+    <!-- 2 · the conversation's meta line -->
+    <div class="place">A conversation's meta line<small>"· workspace · cost" (ConversationView.tsx)</small></div>
+    <div class="cell before">
+      <div class="meta-line">Assistant · 14:02 · <span class="av s16 sil k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> <b>Papote</b> · $0.42</div>
+      <div class="meta-line">weekly-report · 08:00 · <span class="av s16 sil k-fig"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-cat"/></svg></span> <b>Marketing</b> · free</div>
+      <div class="meta-line">Assistant · yesterday · <span class="av s16 sil k-lagoon"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-fish"/></svg></span> <b>Diet plan</b> · $0.07</div>
+    </div>
+    <div class="cell">
+      <div class="meta-line">Assistant · 14:02 · <span class="av s20 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> <b>Papote</b> · $0.42</div>
+      <div class="meta-line">weekly-report · 08:00 · <span class="av s20 k-fig"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-cat"/></svg></span> <b>Marketing</b> · free</div>
+      <div class="meta-line">Assistant · yesterday · <span class="av s20 k-lagoon"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-fish"/></svg></span> <b>Diet plan</b> · $0.07</div>
+    </div>
+    <div class="cell">
+      <div class="meta-line">Assistant · 14:02 · <span class="av s24 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> <b>Papote</b> · $0.42</div>
+      <div class="meta-line">weekly-report · 08:00 · <span class="av s24 k-fig"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-cat"/></svg></span> <b>Marketing</b> · free</div>
+      <div class="meta-line">Assistant · yesterday · <span class="av s24 k-lagoon"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-fish"/></svg></span> <b>Diet plan</b> · $0.07</div>
+    </div>
+
+    <!-- 3 · home prompt's In chip -->
+    <div class="place">Home prompt<small>the "In" chip (HomePrompt.tsx)</small></div>
+    <div class="cell before">
+      <button type="button" class="chip"><span class="av s16 sil k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span>In Papote <span class="caret">▾</span></button>
+      <button type="button" class="chip"><span class="av s16 sil k-fig"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-cat"/></svg></span>In Marketing <span class="caret">▾</span></button>
+      <button type="button" class="chip"><span class="av s16 sil k-lagoon"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-fish"/></svg></span>In Diet plan <span class="caret">▾</span></button>
+    </div>
+    <div class="cell">
+      <button type="button" class="chip"><span class="av s20 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span>In Papote <span class="caret">▾</span></button>
+      <button type="button" class="chip"><span class="av s20 k-fig"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-cat"/></svg></span>In Marketing <span class="caret">▾</span></button>
+      <button type="button" class="chip"><span class="av s20 k-lagoon"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-fish"/></svg></span>In Diet plan <span class="caret">▾</span></button>
+    </div>
+    <div class="cell">
+      <button type="button" class="chip"><span class="av s24 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span>In Papote <span class="caret">▾</span></button>
+      <button type="button" class="chip"><span class="av s24 k-fig"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-cat"/></svg></span>In Marketing <span class="caret">▾</span></button>
+      <button type="button" class="chip"><span class="av s24 k-lagoon"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-fish"/></svg></span>In Diet plan <span class="caret">▾</span></button>
+    </div>
+  </div>
+  <p class="note">The home prompt's chip is drawn at 20 px in the shell already (HomePrompt.tsx line 42); only its picker's rows and the other two places are 16 px. A 24 px avatar makes the meta line and the group header taller than their text (an 11 px line); 20 px fits the line's height with little growth.</p>
+
+  <h2>Papote's tile against the panel</h2>
+  <p class="lede">The papote tile is <b>#211f1c, the panel's own colour</b>: in every place above its rounded square disappears, and the cream-and-tangerine square floats on the panel with no frame. Whether that is wanted is a choice; here is the option that gives it an edge.</p>
+  <div class="cmp two" role="table" aria-label="Papote's tile, with and without an edge" style="margin-block-start: var(--space-3)">
+    <div></div>
+    <div class="hd">20 px<small>as above · then <span class="opt">Option</span> 1 px edge</small></div>
+    <div class="hd">24 px<small>as above · then <span class="opt">Option</span> 1 px edge</small></div>
+
+    <div class="place">Conversation list</div>
+    <div class="cell">
+      <div class="clist-group"><span class="av s20 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> Papote <span class="n">· 3</span></div>
+      <div class="clist-group"><span class="av s20 edge k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> Papote <span class="n">· 3</span> <span class="opt">Option</span></div>
+    </div>
+    <div class="cell">
+      <div class="clist-group"><span class="av s24 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> Papote <span class="n">· 3</span></div>
+      <div class="clist-group"><span class="av s24 edge k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> Papote <span class="n">· 3</span> <span class="opt">Option</span></div>
+    </div>
+
+    <div class="place">Meta line</div>
+    <div class="cell">
+      <div class="meta-line">Assistant · 14:02 · <span class="av s20 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> <b>Papote</b> · $0.42</div>
+      <div class="meta-line">Assistant · 14:02 · <span class="av s20 edge k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> <b>Papote</b> · $0.42 <span class="opt">Option</span></div>
+    </div>
+    <div class="cell">
+      <div class="meta-line">Assistant · 14:02 · <span class="av s24 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> <b>Papote</b> · $0.42</div>
+      <div class="meta-line">Assistant · 14:02 · <span class="av s24 edge k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span> <b>Papote</b> · $0.42 <span class="opt">Option</span></div>
+    </div>
+
+    <div class="place">Home prompt</div>
+    <div class="cell">
+      <button type="button" class="chip"><span class="av s20 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span>In Papote <span class="caret">▾</span></button>
+      <button type="button" class="chip"><span class="av s20 edge k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span>In Papote <span class="caret">▾</span></button>
+    </div>
+    <div class="cell">
+      <button type="button" class="chip"><span class="av s24 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span>In Papote <span class="caret">▾</span></button>
+      <button type="button" class="chip"><span class="av s24 edge k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span>In Papote <span class="caret">▾</span></button>
+    </div>
+  </div>
+  <p class="note"><span class="opt">Option</span> The edge is a 1 px inset ring in --border-strong (#4f4b44), drawn only for the papote colouring, whose tile is the panel's colour; the other colourings' tiles already stand out. It brings back the app icon's outline without changing its dark tile.</p>
+
+  <h2>Close-up, 4×</h2>
+  <div class="zoom">
+    <figure><div class="trio px" style="zoom:4">
+      <span class="av s16 sil k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span>
+      <span class="av s16 sil k-fig"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-cat"/></svg></span>
+      <span class="av s16 sil k-lagoon"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-fish"/></svg></span>
+    </div><figcaption>16 px today</figcaption></figure>
+    <figure><div class="trio px" style="zoom:4">
+      <span class="av s20 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span>
+      <span class="av s20 k-fig"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-cat"/></svg></span>
+      <span class="av s20 k-lagoon"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-fish"/></svg></span>
+    </div><figcaption>20 px</figcaption></figure>
+    <figure><div class="trio px" style="zoom:4">
+      <span class="av s24 k-papote"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-square"/></svg></span>
+      <span class="av s24 k-fig"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-cat"/></svg></span>
+      <span class="av s24 k-lagoon"><svg viewBox="-1.5 -1.5 16 16"><use href="#f-fish"/></svg></span>
+    </div><figcaption>24 px</figcaption></figure>
+  </div>
+</div>

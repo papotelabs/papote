@@ -1,0 +1,109 @@
+// The agent chip: a conversation's agent, provider, model and effort as one chip on the header's
+// second line, opening one panel below it (wiki: Agent protocol, The agent chip; mockups:
+// pame/forms.html variant b, dev/dev-editor.html #pame-fix). The open conversation, the
+// New-conversation form and Home's prompt use it; `onChoose` is what a change does in each. A
+// right-click on the chip or its panel offers Copy name (dockMenus.ts).
+
+import type { ChoicePatch } from "@bindings/ChoicePatch";
+import type { PlanUsage } from "@bindings/PlanUsage";
+import { Show, createEffect, createSignal, on } from "solid-js";
+import { agentsOf, choices, loadWorkspaceAgents } from "../../state/choices";
+import { agentLabel, chipApproval, chipEffort, chipTitle, modelLabel, providerDot, providerLabel, type Pame } from "../../state/pame";
+import { AgentAvatar } from "../brand/Avatar";
+import { Chip, Popover } from "../lib";
+import { AgentPanel } from "./AgentPanel";
+import { demoNotice } from "../../state/outside";
+import { pt } from "../../state/providerStrings";
+import * as L from "./look";
+import { agentMenu } from "./dockMenuDecls";
+
+export function AgentChip(props: {
+  value: Pame;
+  /** The workspace the conversation lives (or will live) in; null outside any: the Assistant only. */
+  workspace: string | null;
+  /** The panel's id, unique on the page. */
+  panelId: string;
+  /** Leave out the agent's avatar: the conversation's header shows it already, beside the chip. */
+  noAvatar?: boolean;
+  /** An open conversation that has messages: a change makes the next turn reread it in full. */
+  hasMessages?: boolean;
+  /**
+   * The plan's usage, shown in the panel, for a conversation on an outside agent (null: none
+   * reported yet); left out where it does not apply.
+   */
+  plan?: PlanUsage | null;
+  /** Applies a change; a throw is shown in the panel. */
+  onChoose: (patch: ChoicePatch) => Promise<void>;
+}) {
+  const [open, setOpen] = createSignal(false);
+  const [chip, setChip] = createSignal<HTMLElement>();
+  const options = () => choices.options;
+  // The workspace's agent files are offered too: listed when the chip is shown there, and again
+  // each time its panel opens, so a file added since is there.
+  createEffect(on([() => props.workspace, open], ([workspace, isOpen], before) => {
+    if (workspace === null) return;
+    if (before === undefined || before[0] !== workspace || isOpen) loadWorkspaceAgents(workspace);
+  }));
+  const effort = () => chipEffort(options(), props.value);
+  const demo = () => demoNotice(options(), props.value.provider) !== null;
+  const provider = () => providerLabel(options(), props.value.provider);
+  const model = () => modelLabel(options(), props.value.provider, props.value.model);
+  // The approval mode, only when it is not the default (wiki: The agent chip, Approval).
+  const approval = () => chipApproval(props.value);
+  const approvalSuffix = () => {
+    const mode = approval();
+    return mode ? ` · ${mode}` : "";
+  };
+  return (
+    <span class={L.PK} ref={(el) => { agentMenu(el, () => props.value.agent); }}>
+      <Chip
+        ref={setChip}
+        caret
+        aria-controls={props.panelId}
+        title={`Agent, provider, model and effort: ${chipTitle(options(), props.value)} (${props.value.model})${approvalSuffix()}`}
+        data-action="agent-chip"
+        onPress={() => setOpen(!open())}
+      >
+        <Show when={!props.noAvatar}><AgentAvatar name={props.value.agent} workspace={props.workspace} size={16} /></Show>
+        <span class={L.PK_AGENT} data-chip="agent">{agentLabel(props.value.agent, agentsOf(props.workspace))}</span>
+        <span class={L.PK_SEP} aria-hidden="true">·</span>
+        <span class={L.provDot(providerDot(props.value.provider))} aria-hidden="true" />
+        {/* The demo's name is written beside its dot; another provider's is for screen readers. */}
+        <Show when={demo()} fallback={<span class="sr-only">{provider()}</span>}>
+          <span class={L.PK_DEMO} data-chip="demo">{pt("demo.chip")}</span>
+        </Show>
+        {/* The demo's one model bears its name: written once. */}
+        <Show when={!demo() || model() !== provider()}>
+          <span class={L.PK_MODEL} data-chip="model" data-model-id={props.value.model}>{model()}</span>
+        </Show>
+        <Show when={effort()}>
+          {(e) => (
+            <>
+              <span class={L.PK_SEP} aria-hidden="true">·</span>
+              <span class={L.PK_EFFORT} data-chip="effort">{e()}</span>
+            </>
+          )}
+        </Show>
+        <Show when={approval()}>
+          {(a) => (
+            <>
+              <span class={L.PK_SEP} aria-hidden="true">·</span>
+              <span class={L.PK_APPROVAL} data-chip="approval">{a()}</span>
+            </>
+          )}
+        </Show>
+      </Chip>
+      <Popover open={open()} anchor={chip()} placement="bottom-start" label="Agent, provider, model and effort" id={props.panelId} onClose={() => setOpen(false)}>
+        <AgentPanel
+          id={props.panelId}
+          value={props.value}
+          workspace={props.workspace}
+          hasMessages={props.hasMessages ?? false}
+          plan={props.plan}
+          onChoose={props.onChoose}
+          onLeave={() => setOpen(false)}
+        />
+      </Popover>
+    </span>
+  );
+}

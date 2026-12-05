@@ -1,0 +1,128 @@
+<style>
+  .cm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(26rem, 1fr)); gap: var(--space-4); }
+  .cm-fig { display: flex; flex-direction: column; gap: var(--space-2); }
+  .cm-fig > h3 { font-size: var(--fs-sm); margin: 0; }
+  .cm-fig > p { font-size: var(--fs-xs); color: var(--muted); margin: 0; }
+  .cm-box { position: relative; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: var(--space-3); block-size: 26rem; overflow: hidden; }
+  .cm-box .ctx-menu { position: absolute; }
+  .cm-box .ctx-menu .pop-item .k { margin-inline-start: auto; }
+  .cm-box .ctx-menu .pop-item.on { background: var(--surface-2); }
+  .cm-check { inline-size: 1rem; flex: none; text-align: center; color: var(--accent-text); font-weight: 700; }
+  .cm-sub { margin-inline-start: auto; color: var(--muted); }
+  .cm-msgs { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cm-act { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); }
+  .cm-act .r { display: grid; grid-template-columns: 3.2rem 4.5rem minmax(0, 1fr) 4.2rem; gap: var(--space-2); align-items: center; padding: 0.35rem 0.45rem; border-radius: var(--radius-sm); }
+  .cm-act .r.hd { color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.6rem; }
+  .cm-act .r.on { background: var(--surface-2); }
+  .cm-act .tg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cm-act .o-ok { color: var(--muted); }
+  .cm-act .o-bad { color: var(--bad-text); font-weight: 600; }
+</style>
+<div class="tb-stage">
+  <p class="cap"><b>Right-click menus, everywhere.</b> The WebView's own menu (Back, Reload, Inspect) never shows: every right-click in Papote opens Papote's menu, in the one look of the tab menu: actions grouped by lines, keys right-aligned, an item that cannot run greyed, a submenu opened with ▸ that turns to the left when there is no room on the right. The Menu key and Shift+F10 open the same menu on what has the focus. Each one below is drawn open, as just right-clicked.</p>
+
+  <div class="cm-grid">
+    <!-- 1. A message of a conversation -->
+    <section class="cm-fig" aria-label="A message's menu">
+      <h3>A conversation message</h3>
+      <p>Right-click on an agent's message (or on yours). Copy text takes it as read; Copy as Markdown keeps its formatting; Copy link gives the <span class="mono">[[conversation:…#12]]</span> link to this message.</p>
+      <div class="cm-box">
+        <div class="cm-msgs">
+          <div class="msg user">Why does the second restart panic?</div>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body"><p>The run is still <code>Stopping</code> when the second restart arrives, and <code>take()</code> finds no child left. I made a restart during <code>Stopping</code> answer <code>Busy</code> instead.</p></div></div>
+        </div>
+        <div class="ctx-menu" role="menu" aria-label="Message" style="inset-block-start:7.2rem;inset-inline-start:9rem">
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span class="t">Copy text</span></button>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 15V9l2.5 3L12 9v6M16 9v6m-2-2 2 2 2-2"/></svg><span class="t">Copy as Markdown</span></button>
+          <span class="pop-sep"></span>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span class="t">Copy link to message</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. A text field -->
+    <section class="cm-fig" aria-label="A text field's menu">
+      <h3>A text field</h3>
+      <p>Every input, text area and editor gets the edit menu. Nothing is selected here, so Cut and Copy are greyed; Paste stays, as there is text on the clipboard.</p>
+      <div class="cm-box">
+        <div class="composer-box" style="display:flex;flex-direction:column;gap:var(--space-2)">
+          <textarea rows="3" aria-label="Message">Add a test for two restarts in a row, then note the Busy answer in the runner page</textarea>
+        </div>
+        <div class="ctx-menu" role="menu" aria-label="Edit" style="inset-block-start:4.6rem;inset-inline-start:7rem">
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg><span class="t">Undo</span><span class="k">Ctrl+Z</span></button>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/></svg><span class="t">Redo</span><span class="k">Ctrl+Y</span></button>
+          <span class="pop-sep"></span>
+          <button type="button" class="pop-item" role="menuitem" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.1 16 20 4M15.9 16 4 4"/></svg><span class="t">Cut</span><span class="k">Ctrl+X</span></button>
+          <button type="button" class="pop-item" role="menuitem" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span class="t">Copy</span><span class="k">Ctrl+C</span></button>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/></svg><span class="t">Paste</span><span class="k">Ctrl+V</span></button>
+          <span class="pop-sep"></span>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M8 12h8"/></svg><span class="t">Select all</span><span class="k">Ctrl+A</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. An Activity row, submenu flipped to the left -->
+    <section class="cm-fig" aria-label="An Activity row's menu">
+      <h3>An Activity row, with its Filter submenu</h3>
+      <p>Right-clicked near the window's right edge: the menu is kept inside, and Filter's submenu, with no room on the right, opens to the left of it. Each group of the submenu has one ✓: its current filter.</p>
+      <div class="cm-box">
+        <div class="cm-act" role="table" aria-label="Activity">
+          <div class="r hd" role="row"><span>When</span><span>Plugin</span><span>Target</span><span>Outcome</span></div>
+          <div class="r" role="row"><span>10:42</span><span>Files</span><span class="tg mono">crates/papote-server/src/runner.rs</span><span class="o-ok">Done</span></div>
+          <div class="r" role="row"><span>10:41</span><span>Runner</span><span class="tg mono">cargo test -p papote-server</span><span class="o-bad">Failed</span></div>
+          <div class="r on" role="row"><span>10:39</span><span>Wiki</span><span class="tg mono">wiki.delete “Old runner notes”</span><span class="o-bad">Refused</span></div>
+          <div class="r" role="row"><span>10:37</span><span>Git</span><span class="tg mono">git status</span><span class="o-ok">Done</span></div>
+          <div class="r" role="row"><span>10:35</span><span>Files</span><span class="tg mono">.papote/wiki/runner.md</span><span class="o-ok">Done</span></div>
+        </div>
+        <!-- Main menu, against the right edge -->
+        <div class="ctx-menu" role="menu" aria-label="Activity row" style="inset-block-start:6.2rem;inset-inline-end:0.6rem;inline-size:11.5rem">
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span class="t">Copy target</span></button>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span class="t">Copy reason</span></button>
+          <span class="pop-sep"></span>
+          <button type="button" class="pop-item on" role="menuitem" aria-haspopup="menu" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg><span class="t">Filter</span><span class="cm-sub" aria-hidden="true">▸</span></button>
+        </div>
+        <!-- Submenu, flipped to the left of the menu -->
+        <div class="ctx-menu" role="menu" aria-label="Filter" style="inset-block-start:7.6rem;inset-inline-end:12.2rem;inline-size:10.5rem">
+          <button type="button" class="pop-item" role="menuitemradio" aria-checked="true"><span class="cm-check">✓</span><span class="t">All outcomes</span></button>
+          <button type="button" class="pop-item" role="menuitemradio" aria-checked="false"><span class="cm-check"></span><span class="t">Refused</span></button>
+          <button type="button" class="pop-item" role="menuitemradio" aria-checked="false"><span class="cm-check"></span><span class="t">Failed</span></button>
+          <span class="pop-sep"></span>
+          <button type="button" class="pop-item" role="menuitemradio" aria-checked="true"><span class="cm-check">✓</span><span class="t">All plugins</span></button>
+          <button type="button" class="pop-item" role="menuitemradio" aria-checked="false"><span class="cm-check"></span><span class="t">Files</span></button>
+          <button type="button" class="pop-item" role="menuitemradio" aria-checked="false"><span class="cm-check"></span><span class="t">Git</span></button>
+          <button type="button" class="pop-item" role="menuitemradio" aria-checked="false"><span class="cm-check"></span><span class="t">Runner</span></button>
+          <button type="button" class="pop-item" role="menuitemradio" aria-checked="false"><span class="cm-check"></span><span class="t">Wiki</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. A row of the conversation list -->
+    <section class="cm-fig" aria-label="A conversation row's menu">
+      <h3>A row of the conversation list</h3>
+      <p>Open opens it in the side panel; Open in full view in the main area. Move to a workspace… and Delete… ask first, hence the dots. End stops its agent, Mark done files it as done.</p>
+      <div class="cm-box">
+        <ul class="clist" aria-label="Conversations" style="padding:0">
+          <li><button type="button" class="crow" style="background:var(--surface-2)"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant · Dev</span></span></button></li>
+          <li><button type="button" class="crow"><span class="agent-face sm pink"><i class="ico ico-layout" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Mockup: right-click menus</span><span class="crow-when">12 min</span></span><span class="crow-meta">mockups.designer</span></span></button></li>
+          <li><button type="button" class="crow"><span class="agent-face sm blue"><i class="ico ico-chart" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Weekly report · week 47</span><span class="crow-when">08:00</span></span><span class="crow-meta"><i class="ico ico-megaphone" aria-hidden="true"></i> Marketing</span></span></button></li>
+        </ul>
+        <div class="ctx-menu" role="menu" aria-label="Conversation" style="inset-block-start:2.4rem;inset-inline-start:8rem">
+          <button type="button" class="pop-item" role="menuitem" data-go="conversation-cards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="t">Open</span></button>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span class="t">Open in full view</span></button>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M12 14h5m-2-2 2 2-2 2"/></svg><span class="t">Move to a workspace…</span></button>
+          <span class="pop-sep"></span>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="t">Mark done</span></button>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg><span class="t">End</span></button>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg><span class="t">Export conversation</span></button>
+          <span class="pop-sep"></span>
+          <button type="button" class="pop-item danger" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg><span class="t">Delete…</span></button>
+          <span class="pop-sep"></span>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span class="t">Copy link</span></button>
+          <button type="button" class="pop-item" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg><span class="t">Copy id</span></button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="row"><button type="button" class="btn sm" data-go="app-shell-tab-menu">A tab's context menu ›</button><button type="button" class="btn sm ghost" data-go="conversations-list">All conversations</button><button type="button" class="btn sm ghost" data-go="app-shell-workspace">Back to the app shell</button></div>
+</div>

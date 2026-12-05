@@ -1,0 +1,27 @@
+<!doctype html>
+<!--
+  A manual check of the render frame's pictures, outside the app, in a real browser (the picture
+  needs layout, which vitest's Node has not). The shell's dev server (Vite, port 1420) serves only
+  shell/, so copy this folder there with the built frame, then open it:
+
+    pnpm --dir plugins/mockups build:frame
+    copy this folder to shell/mockups-harness/, and dist/frame/draw.js into it
+    open http://localhost:1420/mockups-harness/index.html, and delete the copy afterwards
+
+  Each sample is drawn by the built frame, cleaned by the shell's own cleaner, and shown under a
+  reset like the app's Tailwind preflight, so what is seen here is what the app would show. The dev
+  server keeps its first transform of a file (no watcher): use a new folder name to see a change.
+-->
+<meta charset="utf-8">
+<title>Mockups: frame harness</title>
+<style>
+  *, ::before, ::after { box-sizing: border-box; border: 0 solid #ddd; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f6f4f0; color: #222; padding: 16px; }
+  h2 { font-size: 14px; margin: 16px 0 6px; }
+  .shot { background: #fff; border: 1px solid #ccc; display: inline-block; max-width: 100%; overflow: auto; }
+  .error { color: #b3261e; white-space: pre-wrap; font-family: monospace; }
+</style>
+<body>
+<div id="out"></div>
+<script type="module" src="./harness.ts"></script>
+</body>

@@ -1,0 +1,24 @@
+# Files Semgrep's scan (the Security plugin's Code section) skips.
+# A project .semgrepignore replaces Semgrep's default list, so it is repeated here.
+
+# Everything git ignores: target/, node_modules/, coverage/, dist/, gen/ ...
+:include .gitignore
+
+# Build output and installed packages, wherever they are
+target/
+node_modules/
+dist/
+build/
+coverage/
+*.min.js
+*.wasm
+
+# Third-party code copied in, not ours to fix
+vendor/
+
+# Design mockups: hundreds of large static HTML/CSS pages, not shipped code
+.papote/design/
+
+# Recorded test inputs (stream captures, binaries)
+**/tests/fixtures/
+plugins/wiki/backend/fixtures/

@@ -1,0 +1,15 @@
+{
+  "name": "How a plugin plugs in",
+  "description": "An animated slide deck: how a plugin is added, declared, placed in the app shell's slots, shown in conversations, extended by other plugins and kept in its sandbox. Uses the Wiki plugin as the example, as the wiki does.",
+  "viewport": "fill",
+  "start": "title",
+  "pages": [
+    { "id": "title", "title": "1 · How a plugin plugs in" },
+    { "id": "add-plugin", "title": "2 · Adding it from a conversation" },
+    { "id": "manifest", "title": "3 · The manifest" },
+    { "id": "slots", "title": "4 · The slots fill" },
+    { "id": "cards", "title": "5 · A tool result becomes a card" },
+    { "id": "plugin-to-plugin", "title": "6 · Plugins extending plugins" },
+    { "id": "permissions", "title": "7 · Permissions and isolation" }
+  ]
+}

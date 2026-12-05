@@ -1,0 +1,30 @@
+# The Terminal plugin's backend (wiki: Terminal plugin, build step 16): a WebAssembly component of
+# the `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built for
+# wasm32-wasip2 by `pnpm build` (scripts/build-backend.mjs) into dist/backend/terminal.wasm, which
+# plugin.json names. Its own workspace, not part of Papote's; built on papote-plugin-sdk. A thin
+# backend: the sessions are the core's, reached through the SDK's `terminal` import. `cargo test`
+# runs its logic natively against a stand-in core.
+[package]
+name = "papote-plugin-terminal"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "BUSL-1.1"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The protocol, the component entry and the `terminal` import.
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

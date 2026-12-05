@@ -1,0 +1,339 @@
+<!-- Settings › Marketplace › a plugin not installed yet, from a source: /settings/marketplace/install/<source>/<plugin>?ws=<ws>
+     (wiki "Updates and distribution" › Installing from a source; designed 2026-11-25, built).
+     The install view of a file (marketplace-install-file), fed by a plan made from the downloaded, verified package.
+     The card was a preview: this page reads the package's own plugin.json.
+     The chips under the breadcrumb switch the state: package ready, downloading, refused (source unreachable). -->
+<style>
+  /* Store-page layout, as in marketplace-install-file */
+  .mp { gap: var(--space-4); min-inline-size: 0; }
+  .mp-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); font-size: var(--fs-sm); }
+  .mp-nav .tool-link { text-decoration: none; font-weight: 600; }
+  .mp-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; color: var(--muted); font-size: var(--fs-xs); list-style: none; margin: 0; padding: 0; }
+  .mp-crumbs li + li::before { content: "›"; margin-inline-end: 0.3rem; }
+  .mp-crumbs [aria-current] { color: var(--text); font-weight: 600; }
+  .mp-hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-3) var(--space-4); align-items: start; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+  .mp-logo.plug-ico { inline-size: 4.5rem; block-size: 4.5rem; border-radius: 1.1rem; font-size: 2.2rem; }
+  .mp-id { display: flex; flex-direction: column; gap: 0.35rem; min-inline-size: 0; }
+  .mp-id h1 { font-size: var(--fs-xl); letter-spacing: -0.01em; line-height: 1.15; }
+  .mp-by { font-size: var(--fs-sm); color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+  .mp-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem var(--space-2); font-size: var(--fs-xs); color: var(--muted); }
+  .mp-facts .sep { color: var(--border-strong); }
+  .mp-short { margin: 0; font-size: var(--fs-sm); max-inline-size: 40rem; grid-column: 2 / -1; }
+  .mp-act { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
+  .mp-act .btn { white-space: nowrap; }
+  .mp-stateline { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.35rem; font-size: var(--fs-xs); color: var(--muted); text-align: end; }
+  .mp-cols { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: var(--space-4); align-items: start; }
+  .mp-main, .mp-side { display: flex; flex-direction: column; gap: var(--space-4); min-inline-size: 0; }
+  .mp-sec h2 { font-size: var(--fs-md); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+  .mp-sec h2 .xs { font-weight: 400; }
+  .mp-sec h3 { font-size: var(--fs-sm); }
+  .mp-deps { display: flex; flex-direction: column; }
+  .mp-dgroup { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding: var(--space-3) 0; border-block-start: 1px solid var(--border); align-items: start; }
+  .mp-dgroup:first-child { border-block-start: 0; padding-block-start: 0; }
+  .mp-dgroup > h3 { padding-block-start: 0.35rem; }
+  .mp-dlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .mp-dep { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--fs-sm); }
+  .mp-dep .plug-ico { inline-size: 1.7rem; block-size: 1.7rem; font-size: 0.9rem; }
+  .mp-dep .nmain b { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; }
+  .mp-dep .mono { font-size: var(--fs-xs); }
+  .mp-dep.adds { border-style: dashed; border-color: #b07a12; background: var(--pending-bg); }
+  .mp-dep.adds .nmeta { color: var(--pending-text); }
+  .mp-ver { font-family: var(--font-mono); font-size: var(--fs-xs); padding: 0 0.35rem; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); font-weight: 500; }
+  .mp-none { font-size: var(--fs-sm); color: var(--muted); padding-block-start: 0.35rem; margin: 0; }
+  .mp-adds { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--space-2); }
+  .mp-add { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr); gap: var(--space-2); align-items: start; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--fs-sm); background: var(--surface); }
+  .mp-add .k { inline-size: 1.8rem; block-size: 1.8rem; border-radius: 0.45rem; display: inline-grid; place-items: center; background: var(--alt-bg); color: var(--alt-text); font-size: 0.95rem; }
+  .mp-add .slot { font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted); }
+  .mp-perm-ask { border: 1px solid #b07a12; background: var(--pending-bg); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+  .mp-perm-ask > h3 { color: var(--pending-text); display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+  .mp-perm-ask > h3 .xs { font-weight: 400; }
+  .mp-perms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .mp-perm { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr); gap: var(--space-2); align-items: start; font-size: var(--fs-sm); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); }
+  .mp-perm > .ico { inline-size: 1.15rem; block-size: 1.15rem; margin: 0.15rem auto 0; color: var(--muted); }
+  .mp-perm .mono { font-size: var(--fs-xs); }
+  .mp-dl { display: flex; flex-direction: column; margin: 0; font-size: var(--fs-sm); }
+  .mp-dl > div { display: flex; flex-direction: column; gap: 0.15rem; padding: var(--space-2) 0; border-block-start: 1px solid var(--border); }
+  .mp-dl > div:first-child { border-block-start: 0; padding-block-start: 0; }
+  .mp-dl dt { font-size: var(--fs-xs); color: var(--muted); }
+  .mp-dl dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; min-inline-size: 0; overflow-wrap: anywhere; }
+
+  /* From a source: where it came from, the download, the refusal, the confirmation */
+  .is-from { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem var(--space-2); font-size: var(--fs-xs); color: var(--muted); }
+  .is-fp { font-family: var(--font-mono); font-size: 0.72rem; color: var(--text); }
+  .is-addr { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
+  .is-dl { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); font-size: var(--fs-sm); }
+  .is-err { border: 1px solid var(--bad-border); background: var(--bad-bg); border-radius: var(--radius-md); padding: var(--space-5, 1.5rem) var(--space-4); display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
+  .is-err .big-ico { font-size: 1.8rem; color: var(--bad-text); }
+  .is-err h2 { font-size: var(--fs-md); color: var(--bad-text); }
+  .is-err p { margin: 0; max-inline-size: 36rem; }
+  .is-signed { color: var(--ok-text); display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; font-size: var(--fs-sm); font-weight: 600; }
+  .is-confirm ul { margin: 0; padding-inline-start: 1.2rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--fs-sm); }
+  .is-confirm .row { flex-wrap: wrap; }
+
+  @container page (width < 64rem) { .mp-cols { grid-template-columns: minmax(0, 1fr) 15rem; } }
+  @container page (width < 56rem) { .mp-cols { grid-template-columns: minmax(0, 1fr); } }
+  @container page (width < 44rem) {
+    .mp-hero { grid-template-columns: auto minmax(0, 1fr); padding: var(--space-3); gap: var(--space-3); }
+    .mp-logo.plug-ico { inline-size: 3.5rem; block-size: 3.5rem; font-size: 1.7rem; border-radius: 0.9rem; }
+    .mp-id h1 { font-size: var(--fs-lg); }
+    .mp-act { grid-column: 1 / -1; grid-row: 2; align-items: stretch; }
+    .mp-act .btn { justify-content: center; min-block-size: 44px; }
+    .mp-stateline { justify-content: flex-start; text-align: start; }
+    .mp-short, .is-from { grid-column: 1 / -1; }
+    .mp-dgroup { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+    .mp-dgroup > h3 { padding-block-start: 0; }
+  }
+  @container page (width < 30rem) {
+    .mp-dep { grid-template-columns: auto minmax(0, 1fr); }
+    .mp-dep > :last-child { grid-column: 2; justify-self: start; }
+  }
+</style>
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-go="app-shell-panes"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt" data-go="glue-inside"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt" data-go="app-shell-workspace"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" data-go="overview"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <span class="crumb tb-long"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost tb-more" data-back>← <span class="tb-label">Back</span></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings: you are here" aria-current="page" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-back>← Back</button>
+      <button type="button" class="menu-item" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+      <button type="button" class="menu-item" data-go="plugin-catalogue"><i class="ico ico-puzzle" aria-hidden="true"></i> Plugins of Dev</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" data-go="settings-general"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" aria-current="true" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button" data-go="settings-appearance"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button" data-go="plugin-settings"><i class="ico ico-book" aria-hidden="true"></i> Wiki</button>
+            <button type="button"><i class="ico ico-layout" aria-hidden="true"></i> Mockups</button>
+            <button type="button"><i class="ico ico-shield" aria-hidden="true"></i> Security</button>
+            <button type="button"><i class="ico ico-rust" aria-hidden="true"></i> Rust</button>
+            <button type="button"><i class="ico ico-atom" aria-hidden="true"></i> TypeScript</button>
+            <span class="label">Your customisations in Dev</span>
+            <button type="button" data-go="backbone-vs-plugins">✦ 2 · stand-up summary, runner.json</button>
+          </nav>
+
+          <div class="stack mp">
+            <div class="mp-nav">
+              <button type="button" class="tool-link" data-go="settings-marketplace">‹ Marketplace</button>
+              <nav aria-label="Breadcrumb">
+                <ol class="mp-crumbs">
+                  <li><button type="button" class="tool-link" data-go="settings-workspace" style="color:inherit">Settings</button></li>
+                  <li><button type="button" class="tool-link" data-go="settings-marketplace" style="color:inherit">Marketplace</button></li>
+                  <li><span aria-current="page"><span class="xr">Install GitHub from Papote catalogue</span><span class="xr-off" hidden>Install from a source</span></span></li>
+                </ol>
+              </nav>
+              <span class="is-addr xr">/settings/marketplace/install/papote/github?ws=dev</span>
+              <span class="is-addr xr-off" hidden>/settings/marketplace/install</span>
+            </div>
+
+            <!-- Mockup only: Settings › Experimental › Remote marketplace. On draws the page as it is; off hides every .xr and shows every .xr-off -->
+            <div class="gu-mock" role="group" aria-label="Mockup state: remote marketplace flag">
+              <span class="gu-mock-l">Remote marketplace flag</span>
+              <button type="button" class="chip" data-show=".xr, .sv-main, .sv-ready" data-hide=".xr-off, .sv-dl, .sv-err, #is-confirm, #is-done">On</button>
+              <button type="button" class="chip" data-show=".xr-off" data-hide=".xr, #is-confirm, #is-done" title="Settings › Experimental › Remote marketplace turned off">Off</button>
+            </div>
+
+            <!-- Flag off: this page is of a network source (Papote catalogue), so it has nothing to show: one quiet line and the way out. Sources on this computer (local folders, offline exports) stay usable and are not affected. -->
+            <div class="stack xr-off" hidden style="gap:var(--space-3)">
+              <p class="xp-off"><i class="ico ico-flask" aria-hidden="true"></i><span>Remote sources are an experimental feature. Turn them on in <button type="button" class="tool-link" data-go="settings-experimental">Experimental</button>.</span></p>
+              <div><button type="button" class="btn" data-go="settings-marketplace">‹ Back to Marketplace</button></div>
+            </div>
+
+            <div class="stack mp xr">
+            <!-- Mockup only: the plan's state -->
+            <div class="gu-mock" role="group" aria-label="Mockup state">
+              <span class="gu-mock-l">Package</span>
+              <button type="button" class="chip" data-show=".sv-main, .sv-ready" data-hide=".sv-dl, .sv-err, #is-confirm, #is-done">Downloaded and checked</button>
+              <button type="button" class="chip" data-show=".sv-main, .sv-dl" data-hide=".sv-ready, .sv-err, #is-confirm, #is-done">Downloading…</button>
+              <button type="button" class="chip" data-show=".sv-err" data-hide=".sv-main, .sv-dl, .sv-ready, #is-confirm, #is-done">Refused: source unreachable</button>
+            </div>
+
+            <!-- Refused: the source has a problem, so nothing is downloaded -->
+            <section class="is-err sv-err" role="alert" aria-labelledby="err-h" hidden>
+              <span class="big-ico"><i class="ico ico-warning" aria-hidden="true"></i></span>
+              <h2 id="err-h">GitHub cannot be downloaded: Papote catalogue is unreachable since 09:12.</h2>
+              <p class="small">Nothing was installed. Plugins already installed from it keep running; installs and updates from it wait until it answers again.</p>
+              <div class="row wrap" style="justify-content:center">
+                <button type="button" class="btn" data-go="settings-marketplace">‹ Back to Marketplace</button>
+                <button type="button" class="btn primary">Try again</button>
+              </div>
+            </section>
+
+            <!-- Header: from the card while downloading, from the package's plugin.json once checked -->
+            <header class="mp-hero sv-main" aria-labelledby="mp-name">
+              <span class="plug-ico plug-logo lg-github mp-logo" aria-hidden="true"><i class="ico ico-github"></i></span>
+              <div class="mp-id">
+                <h1 id="mp-name">GitHub</h1>
+                <span class="mp-by">by Papote <span class="badge accent" title="The Papote catalogue's badge: every plugin from that source shows it, whatever its plugin.json says">Papote</span></span>
+                <div class="mp-facts">
+                  <span class="badge non"><i class="ico ico-plug" aria-hidden="true"></i>Connectors</span>
+                  <span>v1.3.0</span><span class="sep">·</span>
+                  <span class="sv-ready">MIT</span><span class="sep sv-ready">·</span>
+                  <span class="sv-ready">plugin API 1</span><span class="sep sv-ready">·</span>
+                  <span>published 9 Nov 2026</span>
+                </div>
+              </div>
+              <div class="mp-act">
+                <button type="button" class="btn primary sv-ready" data-show="#is-confirm" data-hide="#is-done" aria-controls="is-confirm">Install…</button>
+                <button type="button" class="btn primary sv-dl" disabled hidden>Downloading…</button>
+                <span class="mp-stateline"><span>Not installed</span>·<span class="badge ok">suggested for Dev</span></span>
+              </div>
+              <p class="mp-short muted">Pull requests, issues and Actions runs, with a status item and agent tools.</p>
+              <div class="is-from">
+                <span><i class="ico ico-package" aria-hidden="true"></i> From <b>Papote catalogue</b>, stable channel</span>
+                <span class="sv-ready">· package downloaded; its size and SHA-256 match the signed metadata</span>
+              </div>
+            </header>
+
+            <!-- Downloading: the card is all there is until the package is read -->
+            <div class="is-dl sv-dl" role="status" hidden>
+              <span><b>Downloading GitHub 1.3.0 from Papote catalogue…</b> checked as it arrives.</span>
+              <span class="xs muted">What it adds and the permissions it asks for are read from the package itself once it is here, not from the card.</span>
+            </div>
+
+            <div class="mp-cols sv-ready">
+              <div class="mp-main">
+                <section class="card mp-sec" aria-labelledby="mp-perm-h">
+                  <h2 id="mp-perm-h">Permissions <span class="xs muted">· from the package's plugin.json</span></h2>
+                  <div class="mp-perm-ask">
+                    <h3><i class="ico ico-lock" aria-hidden="true"></i> Asked when you add it <span class="xs">· you can say no to each, and change them later in its settings</span></h3>
+                    <ul class="mp-perms">
+                      <li class="mp-perm"><i class="ico ico-globe" aria-hidden="true"></i><div class="nmain"><b>Network</b><span class="nmeta"><span class="mono">api.github.com</span>, <span class="mono">github.com</span> only</span></div></li>
+                      <li class="mp-perm"><i class="ico ico-key" aria-hidden="true"></i><div class="nmain"><b>Secret <span class="mono">github-token</span></b><span class="nmeta">Stored by Secrets, never shown to agents: tools use it on their behalf.</span></div></li>
+                      <li class="mp-perm"><i class="ico ico-terminal" aria-hidden="true"></i><div class="nmain"><b>Runs <span class="mono">gh</span>, if present</b><span class="nmeta">Only that program; nothing else on this PC.</span></div></li>
+                    </ul>
+                  </div>
+                </section>
+
+                <section class="card mp-sec" aria-labelledby="mp-deps-h">
+                  <h2 id="mp-deps-h">Dependencies <span class="xs muted">checked against Dev</span></h2>
+                  <div class="mp-deps">
+                    <div class="mp-dgroup">
+                      <h3>Requires</h3>
+                      <ul class="mp-dlist">
+                        <li class="mp-dep">
+                          <span class="plug-ico plug-logo lg-git" aria-hidden="true"><i class="ico ico-branch"></i></span>
+                          <div class="nmain"><b>Git <span class="mono">git</span> <span class="mp-ver">&gt;=2.0.0 &lt;3.0.0</span></b><span class="nmeta">Git 2.4.1 is in Dev, which fits.</span></div>
+                          <span class="badge ok">✓ in Dev</span>
+                        </li>
+                      </ul>
+                    </div>
+                    <div class="mp-dgroup">
+                      <h3>Conflicts</h3>
+                      <p class="mp-none">None.</p>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="card mp-sec" aria-labelledby="mp-adds-h">
+                  <h2 id="mp-adds-h">What it adds</h2>
+                  <ul class="mp-adds">
+                    <li class="mp-add"><span class="k"><i class="ico ico-github" aria-hidden="true"></i></span><div class="nmain"><b>A “GitHub” tab</b><span class="slot">shell.tab</span></div></li>
+                    <li class="mp-add"><span class="k"><i class="ico ico-run" aria-hidden="true"></i></span><div class="nmain"><b>A status item: the CI state</b><span class="slot">shell.status</span></div></li>
+                    <li class="mp-add"><span class="k"><i class="ico ico-bot" aria-hidden="true"></i></span><div class="nmain"><b>An agent: <span class="mono">github-reviewer</span></b><span class="slot">agents</span></div></li>
+                    <li class="mp-add"><span class="k"><i class="ico ico-wrench" aria-hidden="true"></i></span><div class="nmain"><b>14 tools for agents</b><span class="slot">tools</span></div></li>
+                  </ul>
+                </section>
+              </div>
+
+              <aside class="mp-side" aria-label="Details">
+                <section class="card mp-sec" aria-labelledby="mp-det-h">
+                  <h2 id="mp-det-h">Details</h2>
+                  <dl class="mp-dl">
+                    <div><dt>Version</dt><dd><b>1.3.0</b><span class="xs muted">· the newest that fits Papote 1.4 on stable</span></dd></div>
+                    <div><dt>Source</dt><dd>Papote catalogue <span class="xs muted">· 3rd of your sources</span></dd></div>
+                    <div><dt>Signature</dt><dd><span class="is-fp">Papote catalogue's key · 4f9a 33c1 d7e0 … c21e</span><span class="xs muted">grants <span class="badge accent">Papote</span></span></dd></div>
+                    <div><dt>Updates</dt><dd class="xs">From the Papote catalogue only, by the policy in Marketplace › Advanced (Ask)</dd></div>
+                    <div><dt>Also in</dt><dd class="xs">Acme internal 1.2.0 <button type="button" class="tool-link">Install from Acme internal…</button></dd></div>
+                    <div><dt>License</dt><dd>MIT</dd></div>
+                  </dl>
+                </section>
+              </aside>
+            </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant · <i class="ico ico-tools" aria-hidden="true"></i> Dev</span></span></button></li>
+        </ul>
+      </section>
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .xpane" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>Settings</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+
+  <!-- The confirmation: one dialog, two actions (Install; Install and add to the workspace of ?ws=) -->
+  <div class="scrim" id="is-confirm" hidden>
+    <div class="dialog stack is-confirm" role="dialog" aria-labelledby="isc-h">
+      <div class="row"><h2 id="isc-h">Install GitHub 1.3.0?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Cancel" data-hide="#is-confirm">✕</button></div>
+      <span class="is-signed"><i class="ico ico-shield" aria-hidden="true"></i> Signed by Papote catalogue's key (<span class="is-fp">4f9a…c21e</span>)</span>
+      <ul>
+        <li>Papote installs it with the <span class="badge accent">Papote</span> badge; it updates from the Papote catalogue only.</li>
+        <li>Adding it to Dev asks for: network to <span class="mono">api.github.com</span> and <span class="mono">github.com</span>, the secret <span class="mono">github-token</span>, running <span class="mono">gh</span>.</li>
+      </ul>
+      <p class="xs muted">Install alone adds it to no workspace. Install and add asks nothing more when Dev's add needs only what is listed here; otherwise the Add dialog opens.</p>
+      <div class="row">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-hide="#is-confirm">Cancel</button>
+        <button type="button" class="btn" data-hide="#is-confirm" data-show="#is-done">Install</button>
+        <button type="button" class="btn primary" data-hide="#is-confirm" data-show="#is-done">Install and add to Dev</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="gu-toast" id="is-done" role="status" aria-labelledby="is-done-t" hidden style="border-inline-start-color:var(--ok-text)">
+    <span class="plug-ico plug-logo lg-github" aria-hidden="true"><i class="ico ico-github"></i></span>
+    <div class="nmain">
+      <b id="is-done-t">GitHub 1.3.0 installed and added to Dev</b>
+      <div class="row wrap gu-toast-acts"><button type="button" class="btn sm primary" data-go="marketplace-plugin">Open its page</button></div>
+    </div>
+    <button type="button" class="icon-btn" aria-label="Close" data-hide="#is-done">✕</button>
+  </div>
+</div>

@@ -1,0 +1,159 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-go="app-shell-panes" aria-label="Workspace: Dev"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</button>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="app-shell-panes" title="Files plugin"><span class="ti"><i class="ico ico-folder" aria-hidden="true"></i></span>Files</button>
+      <button type="button" class="htab" data-go="app-shell-panes" title="Git plugin"><span class="ti"><i class="ico ico-branch" aria-hidden="true"></i></span>Git</button>
+      <button type="button" class="htab" data-go="app-shell-panes" title="Runner plugin"><span class="ti"><i class="ico ico-play" aria-hidden="true"></i></span>Runner</button>
+      <button type="button" class="htab" data-go="plugin-links" title="Wiki plugin"><span class="ti"><i class="ico ico-book" aria-hidden="true"></i></span>Wiki</button>
+      <button type="button" class="htab" aria-current="page" data-go="dashboard-wide" title="Dashboard plugin"><span class="ti"><i class="ico ico-dashboard" aria-hidden="true"></i></span>Dashboard</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings" data-go="dashboard-settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="db" aria-label="Dashboard: Release 0.9">
+        <div class="db-switch">
+          <span>Nine dashboards, the most a workspace holds by default; the names that do not fit are in the ▾ menu. Open:</span>
+          <button type="button" class="chip" data-show="#dlg-details">Rename or change icon</button>
+          <button type="button" class="chip" data-show="#dlg-delete">Delete…</button>
+        </div>
+
+        <div class="db-bar">
+          <nav class="db-tabs" aria-label="Dashboards of Dev">
+            <button type="button" class="db-tab" data-go="dashboard-wide"><i class="ico ico-dashboard" aria-hidden="true"></i>Today</button>
+            <button type="button" class="db-tab" aria-current="page"><i class="ico ico-flag" aria-hidden="true"></i>Release 0.9</button>
+            <button type="button" class="db-tab"><i class="ico ico-book" aria-hidden="true"></i>Reading</button>
+            <button type="button" class="db-tab"><i class="ico ico-bell" aria-hidden="true"></i>On call</button>
+            <button type="button" class="db-tab"><i class="ico ico-trend" aria-hidden="true"></i>Performance</button>
+          </nav>
+          <div class="db-more">
+            <button type="button" class="btn sm" data-toggle="#db-over" aria-haspopup="menu" aria-expanded="true" aria-controls="db-over">4 more ▾</button>
+            <div class="db-pop" id="db-over" role="menu" aria-label="More dashboards" style="inset-inline-start:0">
+              <button type="button" class="pop-item" role="menuitem"><i class="ico ico-file" aria-hidden="true"></i><span class="t">Docs</span></button>
+              <button type="button" class="pop-item" role="menuitem"><i class="ico ico-user" aria-hidden="true"></i><span class="t">Onboarding Ana</span></button>
+              <button type="button" class="pop-item" role="menuitem"><i class="ico ico-package" aria-hidden="true"></i><span class="t">Dependencies</span></button>
+              <button type="button" class="pop-item" role="menuitem"><i class="ico ico-bulb" aria-hidden="true"></i><span class="t">Ideas</span></button>
+              <p class="db-hint">Reorder: <span class="kbd">Alt ←</span> <span class="kbd">Alt →</span> on a focused name, or drag a name in the bar.</p>
+              <span class="pop-sep"></span>
+              <button type="button" class="pop-item" role="menuitem" disabled><i class="ico ico-plus" aria-hidden="true"></i><span class="t">New dashboard</span><span class="k">9 of 9</span></button>
+              <p class="db-hint">A workspace holds 9 at most. Change it in <button type="button" class="tool-link" data-go="dashboard-settings">the Dashboard's settings</button>.</p>
+            </div>
+          </div>
+          <button type="button" class="btn sm ghost db-new" disabled title="9 of 9 dashboards: the most for a workspace (a setting)" aria-label="New dashboard: 9 of 9, the most for a workspace"><i class="ico ico-plus" aria-hidden="true"></i><span class="t">New dashboard</span></button>
+          <span class="spacer"></span>
+          <button type="button" class="db-ib" data-show="#dlg-details" aria-label="Rename or change icon of Release 0.9" title="Rename or change icon"><i class="ico ico-pencil" aria-hidden="true"></i></button>
+        </div>
+
+        <ul class="db-grid" aria-label="Panels of Release 0.9">
+          <li class="db-cell fixed" style="--c:1;--r:1;--w:2;--h:2">
+            <section class="db-frame" aria-label="Release notes"><div class="db-head"><h3 class="db-title">Release notes</h3><span class="spacer"></span><button type="button" class="btn sm ghost">Edit text</button><button type="button" class="db-ib" aria-label="Edit Release notes" data-go="dashboard-edit"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-md"><h4>0.9 — draft</h4><ul><li>Runner restarts wait for the old process to exit.</li><li>Files: search across the workspace is 4× faster.</li><li>New: the Dashboard plugin (preview).</li></ul></div></div></section>
+          </li>
+          <li class="db-cell fixed" style="--c:3;--r:1;--w:1;--h:2">
+            <section class="db-frame" aria-label="Todos"><div class="db-head"><h3 class="db-title">Todos</h3><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Todos" data-go="dashboard-edit"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body"><ul class="db-todos"><li class="db-todo"><label><input type="checkbox"> <span>Write the release notes for 0.9</span></label></li><li class="db-todo"><label><input type="checkbox"> <span>Fix the 3 lint errors</span></label></li></ul><div class="db-foot">3 of 5 done</div></div></section>
+          </li>
+          <li class="db-cell fixed" style="--c:4;--r:1;--w:1;--h:2">
+            <section class="db-frame lent" aria-label="Runs, lent by Runner"><div class="db-head"><h3 class="db-title">Runs</h3><span class="db-from"><i class="ico ico-play" aria-hidden="true"></i>Runner</span><span class="spacer"></span><button type="button" class="db-ib" aria-label="Edit Runs" data-go="dashboard-edit"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-runs"><div class="db-run"><span class="dot-stop"></span><span class="t"><b>build</b> release</span><span class="badge">✓</span></div><div class="db-run"><span class="dot-fail"></span><span class="t"><b>lint</b></span><span class="badge bad">✕</span></div></div></div></section>
+          </li>
+          <li class="db-cell fixed" style="--c:1;--r:3;--w:2;--h:2">
+            <section class="db-frame lent" aria-label="Recent commits, lent by Git"><div class="db-head"><h3 class="db-title">Recent commits</h3><span class="db-from"><i class="ico ico-branch" aria-hidden="true"></i>Git</span><span class="spacer"></span><button type="button" class="db-link" data-go="app-shell-panes">Open Git</button><button type="button" class="db-ib" aria-label="Edit Recent commits" data-go="dashboard-edit"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-runs"><div class="db-run"><span class="mono">a41c2e9</span><span class="t">Wait for exit before respawn</span><span class="when">12 min</span></div><div class="db-run"><span class="mono">9be0f13</span><span class="t">Add restart race test</span><span class="when">1 h</span></div><div class="db-run"><span class="mono">33d7a02</span><span class="t">Bump tokio to 1.41</span><span class="when">yesterday</span></div></div></div></section>
+          </li>
+          <li class="db-cell fixed" style="--c:3;--r:3;--w:2;--h:2">
+            <section class="db-frame lent" aria-label="Release checklist, lent by Wiki"><div class="db-head"><h3 class="db-title">Release checklist</h3><span class="db-from"><i class="ico ico-book" aria-hidden="true"></i>Wiki</span><span class="spacer"></span><button type="button" class="db-link" data-go="plugin-links">Open Wiki</button><button type="button" class="db-ib" aria-label="Edit Release checklist" data-go="dashboard-edit"><i class="ico ico-pencil" aria-hidden="true"></i></button></div>
+              <div class="db-body"><div class="db-md"><ol><li>CI green on main</li><li>Changelog reviewed</li><li>Tag and push</li><li>Announce in #releases</li></ol></div></div></section>
+          </li>
+          <li class="db-cell" style="--c:1;--r:5;--w:4;--h:1">
+            <button type="button" class="db-slot" data-go="dashboard-add"><i class="ico ico-plus" aria-hidden="true"></i><b>Add a panel</b><span class="xs">4 columns free</span></button>
+          </li>
+        </ul>
+
+        <nav class="db-pager" aria-label="Pages of the Dashboard plugin mockup"><span>Dashboard plugin (draft):</span>
+          <button type="button" data-go="dashboard-wide">1 Wide</button><button type="button" data-go="dashboard-edit">2 Editing</button><button type="button" data-go="dashboard-add">3 Add a panel</button><button type="button" data-go="dashboard-empty">4 No panels</button><button type="button" aria-current="page" data-go="dashboard-manage">5 Dashboards</button><button type="button" data-go="dashboard-states">6 States</button><button type="button" data-go="dashboard-note-todos">7 Note, Todos</button><button type="button" data-go="dashboard-phone">8 Phone</button><button type="button" data-go="dashboard-settings">9 Settings</button><button type="button" data-go="dashboard-cards">10 Add card, store</button><button type="button" data-go="dashboard-tools">11 Agents' tools</button>
+        </nav>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list">
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations"><li><button type="button" class="crow" data-go="conversation-cards"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant</span></span></button></li></ul>
+      </section>
+      <div class="dock-empty"><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list">Show the list</button></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, .cv:not(#cv-list)" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb" data-go="app-shell-panes"><svg viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8"/></svg>Terminal</button>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><i class="ico ico-dashboard" aria-hidden="true"></i></span>Dashboard</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list"><span class="ti"><i class="ico ico-bubble" aria-hidden="true"></i></span>Conversations</button>
+  </nav>
+
+  <!-- Rename or change icon -->
+  <div class="scrim" id="dlg-details" hidden>
+    <div class="dialog" role="dialog" aria-labelledby="dlg-details-h">
+      <h2 id="dlg-details-h">Rename or change icon</h2>
+      <label class="lbl">Name<input class="field" value="Release 0.9" aria-label="Name"></label>
+      <div class="lbl">Icon
+        <div class="db-icons" role="group" aria-label="Icon">
+          <button type="button" aria-pressed="false" aria-label="Dashboard"><i class="ico ico-dashboard" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="true" aria-label="Flag"><i class="ico ico-flag" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Book"><i class="ico ico-book" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Bell"><i class="ico ico-bell" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Trend"><i class="ico ico-trend" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="File"><i class="ico ico-file" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Person"><i class="ico ico-user" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Package"><i class="ico ico-package" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Bulb"><i class="ico ico-bulb" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Star"><i class="ico ico-star" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Chart"><i class="ico ico-chart" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Target"><i class="ico ico-target" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Calendar"><i class="ico ico-calendar" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Bolt"><i class="ico ico-bolt" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Shield"><i class="ico ico-shield" aria-hidden="true"></i></button>
+          <button type="button" aria-pressed="false" aria-label="Globe"><i class="ico ico-globe" aria-hidden="true"></i></button>
+        </div>
+      </div>
+      <p class="xs muted">The address keeps the dashboard's id, <span class="mono">/w/dev/dashboard/d_01JD3X9A2K</span>, so a rename breaks no link.</p>
+      <div class="row"><button type="button" class="btn danger" data-show="#dlg-delete" data-hide="#dlg-details"><i class="ico ico-trash" aria-hidden="true"></i> Delete…</button><span class="spacer"></span><button type="button" class="btn" data-hide="#dlg-details">Cancel</button><button type="button" class="btn primary" data-hide="#dlg-details">Save</button></div>
+    </div>
+  </div>
+
+  <!-- Delete: counts and names the panels that go -->
+  <div class="scrim" id="dlg-delete" hidden>
+    <div class="dialog" role="alertdialog" aria-labelledby="dlg-delete-h">
+      <h2 id="dlg-delete-h">Delete “Release 0.9”?</h2>
+      <p class="small">Its <b>5 panels</b> and <b>5 todo items</b> are deleted too:</p>
+      <ul class="db-del-list">
+        <li>Release notes <span class="xs muted">· note, its text is lost</span></li>
+        <li>Todos <span class="xs muted">· its list of 5 items, 2 open and 3 done, is lost</span></li>
+        <li>Runs <span class="xs muted">· Runner</span></li>
+        <li>Recent commits <span class="xs muted">· Git</span></li>
+        <li>Release checklist <span class="xs muted">· Wiki</span></li>
+      </ul>
+      <p class="xs muted">The other 8 dashboards stay. This cannot be undone.</p>
+      <div class="row"><span class="spacer"></span><button type="button" class="btn" data-hide="#dlg-delete">Cancel</button><button type="button" class="btn danger" data-go="dashboard-wide"><i class="ico ico-trash" aria-hidden="true"></i> Delete the dashboard, its 5 panels and 5 todo items</button></div>
+    </div>
+  </div>
+</div>

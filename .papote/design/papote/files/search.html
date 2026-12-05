@@ -1,0 +1,187 @@
+<div class="app">
+  <!-- 2 · Quick open (Ctrl P) and search across files: counts per file first, matches on demand, replace previewed -->
+  <div class="specbar"><b>Files plugin</b>
+    <button type="button" class="chip" data-go="overview">Overview</button>
+    <button type="button" class="chip" data-go="files-tab">1 · Files tab</button>
+    <button type="button" class="chip on" aria-current="page">2 · Quick open, search</button>
+    <button type="button" class="chip" data-go="editor-extensions">3 · Editor extensions</button>
+    <button type="button" class="chip" data-go="open-with">4 · Open with…</button>
+    <button type="button" class="chip" data-go="agent-files">5 · The agent on files</button>
+    <button type="button" class="chip" data-go="settings">6 · Settings</button>
+    <button type="button" class="chip" data-go="edge-states">7 · Edge states</button>
+    <button type="button" class="chip" data-go="keyboard-shortcuts">8 · Keyboard shortcuts</button>
+    <button type="button" class="chip notes-btn" data-toggle="#notes" aria-controls="notes">Notes for the spec ▾</button>
+  </div>
+  <aside class="notes" id="notes" aria-label="Notes for the spec" hidden>
+    <div class="row"><h3>2 · Quick open and search</h3><span class="spacer"></span><button type="button" class="icon-btn" data-hide="#notes" aria-label="Close the notes">✕</button></div>
+    <p>Search is the second tab of Files' own <b>Explorer | Search</b> strip, in the view (Ctrl ⇧ F opens it), not a pane of the shell's rail; the strip runs edge to edge as on page 1. Try: <b>Quick open</b> under the strip (Ctrl P, Files' picker), the top bar's <b>Search or run a command</b> (Ctrl K, files below commands), a file's row to see its matches, <b>⇄ Replace</b> to preview, then <b>Replace 9 in 3 files</b>.</p>
+    <ul class="small">
+      <li>Spec: <span class="wl">Files plugin: Quick open and search</span>, decision 11. <b>Both:</b> Ctrl P opens Files' own picker; Ctrl K also lists files, below commands, through a search provider Files fills: <span class="mono">shell.search</span>, a name still <span class="prop-tag">proposed</span> (<span class="wl">Slot gaps #8</span>).</li>
+      <li>Counts first, lines on request: the person's search has the shape of <span class="mono">files.search</span>, so what the agent sees and what you see match: open the conversation from the rail's <b>conversation</b> button, where its <span class="mono">files.search</span> finds the same 9 in 3 files.</li>
+      <li>Excluded globs and <span class="mono">.gitignore</span>d files are skipped and the result says so; a path you name in <i>Files to include</i> is searched even if excluded (decision 12). Binary files are skipped and named.</li>
+      <li>Replace: a preview first, then one Undo for a replace-all.</li>
+    </ul>
+    <p class="xs muted"><b>Still proposed:</b> <span class="mono">@</span> symbols and <span class="mono">:</span> line in Ctrl P; files with unsaved edits replaced in their buffer, not on disk; the per-file replace preview strip.</p>
+  </aside>
+
+  <header class="topbar" id="top">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <span class="crumb"><span class="ws-ico"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev</span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" aria-current="page" data-go="files-tab"><i class="ico ico-folder" aria-hidden="true"></i>Files</button>
+      <button type="button" class="htab"><i class="ico ico-branch" aria-hidden="true"></i>Git <span class="hb">2</span></button>
+      <button type="button" class="htab"><i class="ico ico-play" aria-hidden="true"></i>Runner</button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-show="#cmdk-pal" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <button type="button" class="icon-btn" data-go="settings" aria-label="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+  </header>
+
+  <div class="shell">
+    <!-- The shell's rail: only panes other plugins lend. Search is Files' own, the second tab of its in-view strip -->
+    <nav class="lbar" aria-label="Panes lent to the Files tab">
+      <button type="button" class="lb lent" aria-label="Changes, lent by Git"><i class="ico ico-branch" aria-hidden="true"></i><span class="rbadge">2</span></button>
+    </nav>
+
+    <section class="lpane" aria-label="Search">
+      <div class="vtabs" role="tablist" aria-label="Files' left side">
+        <button type="button" class="vtab" role="tab" aria-selected="false" data-go="files-tab">Explorer</button>
+        <button type="button" class="vtab" role="tab" aria-selected="true">Search</button>
+      </div>
+      <div class="ltools">
+        <span class="spacer"></span>
+        <button type="button" class="btn sm ghost" data-show="#palette" title="Find a file by name">Quick open <span class="kbd">Ctrl P</span></button>
+      </div>
+      <div class="lpane-body">
+        <div class="sfield">
+          <div class="in"><input aria-label="Search" value="restart_grace_secs"><button type="button" class="tg" title="Match case">Aa</button><button type="button" class="tg on" title="Whole word">ab</button><button type="button" class="tg" title="Regular expression">.*</button></div>
+          <div class="in" id="rep-field" hidden><input aria-label="Replace with" value="restart_grace_ms"><button type="button" class="tg" title="Preserve case">AB</button></div>
+          <div class="row"><button type="button" class="btn sm ghost" data-toggle="#rep-field, #rep-bar, .r-plain, .r-prev, #ed-plain, #ed-prev">⇄ Replace</button><span class="spacer"></span><button type="button" class="btn sm ghost" data-toggle="#scope">Files to include ▾</button></div>
+          <div id="scope" class="stack" style="gap:0.25rem" hidden>
+            <div class="in"><input aria-label="Files to include" value="server/**"></div>
+            <div class="in"><input aria-label="Files to exclude" placeholder="Files to exclude"></div>
+            <span class="xs muted">Also skipped: the excluded globs in Settings (target/, node_modules/, *.lock) and <span class="mono">.gitignore</span>d files. Name one here (<span class="mono">target/debug/**</span>) and it is searched.</span>
+          </div>
+        </div>
+
+        <div class="row xs" style="padding:0.1rem 0 0.3rem"><b>9 matches in 3 files</b><span class="spacer"></span><span class="muted">0.04 s</span></div>
+        <div class="strip info" id="rep-bar" hidden style="border-radius:var(--radius-sm);border:1px solid #d6cff8;margin-block-end:0.3rem">Preview: nothing written yet.<span class="spacer"></span><button type="button" class="btn sm primary" data-show="#rep-done" data-hide="#rep-bar">Replace 9 in 3 files</button></div>
+        <div class="strip ok" id="rep-done" hidden style="border-radius:var(--radius-sm);border:1px solid var(--ok-border);margin-block-end:0.3rem">✓ 9 replaced in 3 files: 2 saved, 1 in its open buffer (unsaved) <button type="button" class="btn sm" data-hide="#rep-done">Undo</button></div>
+
+        <button type="button" class="sres" data-toggle="#m-config"><span class="fi rs">rs</span><span class="nm">config.rs</span><span class="pth">server/src/runner</span><span class="n">4</span></button>
+        <div id="m-config" style="display:contents">
+          <button type="button" class="smatch r-plain"><span class="ln">12</span><span>pub <mark>restart_grace_secs</mark>: Option&lt;u64&gt;,</span></button>
+          <button type="button" class="smatch r-plain"><span class="ln">43</span><span>Duration::from_secs(self.<mark>restart_grace_secs</mark>.unwrap_or(5))</span></button>
+          <button type="button" class="smatch r-plain"><span class="ln">61</span><span>"<mark>restart_grace_secs</mark>" =&gt; …</span></button>
+          <button type="button" class="smatch r-plain"><span class="ln">88</span><span>assert_eq!(c.<mark>restart_grace_secs</mark>, Some(2));</span></button>
+          <button type="button" class="smatch r-prev" hidden><span class="ln">12</span><span>pub <del>restart_grace_secs</del><ins>restart_grace_ms</ins>: Option&lt;u64&gt;,</span></button>
+          <button type="button" class="smatch r-prev" hidden><span class="ln">43</span><span>from_secs(self.<del>restart_grace_secs</del><ins>restart_grace_ms</ins>…</span></button>
+          <button type="button" class="smatch r-prev" hidden><span class="ln">61</span><span>"<del>restart_grace_secs</del><ins>restart_grace_ms</ins>" =&gt; …</span></button>
+          <button type="button" class="smatch r-prev" hidden><span class="ln">88</span><span>c.<del>restart_grace_secs</del><ins>restart_grace_ms</ins>, Some(2)</span></button>
+        </div>
+        <button type="button" class="sres" data-toggle="#m-toml"><span class="fi toml">tml</span><span class="nm">runner.toml</span><span class="pth">server</span><span class="n">1</span></button>
+        <div id="m-toml" style="display:contents" hidden>
+          <button type="button" class="smatch"><span class="ln">7</span><span><mark>restart_grace_secs</mark> = 5</span></button>
+        </div>
+        <button type="button" class="sres" data-toggle="#m-test"><span class="fi rs">rs</span><span class="nm">restart.rs</span><span class="pth">server/tests</span><span class="n">4</span><span class="gs m" style="font:700 var(--fs-xs) var(--font-mono);color:#b07a12" title="Open with unsaved edits">●</span></button>
+        <div id="m-test" style="display:contents" hidden>
+          <button type="button" class="smatch"><span class="ln">9</span><span>cfg.<mark>restart_grace_secs</mark> = Some(1);</span></button>
+          <button type="button" class="smatch"><span class="ln">22</span><span>cfg.<mark>restart_grace_secs</mark> = Some(0);</span></button>
+          <button type="button" class="smatch"><span class="ln">40</span><span>// <mark>restart_grace_secs</mark> = None means 5 s</span></button>
+          <button type="button" class="smatch"><span class="ln">41</span><span>cfg.<mark>restart_grace_secs</mark> = None;</span></button>
+        </div>
+        <p class="xs muted" style="padding:0.5rem 0 0">Skipped: <span class="mono">target/</span> (excluded), 14 <span class="mono">.gitignore</span>d files, 1 binary (<span class="mono">data/dev.sqlite3</span>). Click a file for its lines.</p>
+      </div>
+    </section>
+
+    <div class="content">
+      <div class="edtabs" role="tablist" aria-label="Open files">
+        <button type="button" class="edtab" aria-current="true"><span class="fi rs">rs</span>config.rs<span class="x">✕</span></button>
+        <button type="button" class="edtab"><span class="fi rs">rs</span>restart.rs<span class="mod"></span></button>
+      </div>
+      <div class="edcrumb"><button type="button" class="cb">server</button>›<button type="button" class="cb">src</button>›<button type="button" class="cb">runner</button>›<button type="button" class="cb last">config.rs</button><span class="spacer"></span><span class="xs muted">match 2 of 4 · <span class="kbd">F4</span> next</span></div>
+      <div class="ed" id="ed-plain" aria-label="config.rs">
+        <div class="l"><em></em><i>40</i><b></b><span><span class="k">impl</span> <span class="ty">RunnerConfig</span> {</span></div>
+        <div class="l"><em></em><i>41</i><b></b><span>    <span class="c">/// How long a stopping process gets before a restart gives up.</span></span></div>
+        <div class="l"><em></em><i>42</i><b></b><span>    <span class="k">pub fn</span> <span class="fn">restart_grace</span>(&amp;<span class="k">self</span>) -&gt; <span class="ty">Duration</span> {</span></div>
+        <div class="l ring"><em></em><i>43</i><b></b><span>        <span class="ty">Duration</span>::<span class="fn">from_secs</span>(<span class="k">self</span>.<mark style="background:#fbe7a8">restart_grace_secs</mark>.<span class="fn">unwrap_or</span>(<span class="n">5</span>))</span></div>
+        <div class="l"><em></em><i>44</i><b></b><span>    }</span></div>
+        <div class="l"><em></em><i>45</i><b></b><span>}</span></div>
+      </div>
+      <div class="ed" id="ed-prev" aria-label="config.rs, replace preview" hidden>
+        <div class="strip info" style="margin:-0.5rem 0 0.5rem;font-family:var(--font-sans)">Replace preview of config.rs · 4 changes <span class="prop-tag">proposed strip</span><span class="spacer"></span><button type="button" class="btn sm ghost">Exclude this file</button></div>
+        <div class="dl"><i>42</i><b></b><span>    pub fn restart_grace(&amp;self) -&gt; Duration {</span></div>
+        <div class="dl del"><i>43</i><b>−</b><span>        Duration::from_secs(self.<span class="w-del">restart_grace_secs</span>.unwrap_or(5))</span></div>
+        <div class="dl add"><i>43</i><b>+</b><span>        Duration::from_secs(self.<span class="w-add">restart_grace_ms</span>.unwrap_or(5))</span></div>
+        <div class="dl"><i>44</i><b></b><span>    }</span></div>
+        <div class="dl hunk"><span>@@ line 88</span></div>
+        <div class="dl del"><i>88</i><b>−</b><span>    assert_eq!(c.<span class="w-del">restart_grace_secs</span>, Some(2));</span></div>
+        <div class="dl add"><i>88</i><b>+</b><span>    assert_eq!(c.<span class="w-add">restart_grace_ms</span>, Some(2));</span></div>
+        <p class="xs muted" style="font-family:var(--font-sans);padding:0.5rem 0.75rem">A text replace, not a rename: <span class="mono">from_secs</span> stays. A rename across the code would be the Rust plugin's: no slot for it yet.</p>
+      </div>
+    </div>
+
+    <!-- Closed by default: the rail's conversation button (#rail-convo) opens it -->
+    <aside class="dock" id="convo" aria-label="Conversations" hidden>
+      <div class="convo-head"><span class="agent-face sm">✦</span><div class="cv-id"><span class="convo-title">Tidy the runner module</span><div class="cv-sub">Assistant · Sonnet 4.6 · $0.21</div></div><span class="st st-turn">↩ Your turn</span></div>
+      <div class="messages">
+        <div class="msg user">Rename restart_grace_secs to restart_grace_ms everywhere?</div>
+        <div class="msg agent"><span class="agent-face sm">✦</span><div class="body">
+          <div class="tcard"><button type="button" class="tcard-head" data-go="agent-files"><span class="ok">✓</span><span class="tn">files.search</span><span class="ta">"restart_grace_secs" in server/**</span><span class="tsize">3 files · 9</span></button></div>
+          <p>Same 9 matches you see in Search. It's also a key in <span class="mono">runner.toml</span>, so people's own files would break: I'd accept both keys for a release. Want me to do it?</p>
+        </div></div>
+      </div>
+      <div class="composer"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Reply…"></textarea><div class="composer-tools"><span class="spacer"></span><button type="button" class="btn sm primary">Send</button></div></div></div>
+    </aside>
+    <nav class="rail" aria-label="Right panes"><button type="button" class="pb pb-convo" id="rail-convo" data-toggle="#convo" aria-controls="convo" aria-label="Conversations" title="Conversations · open or close"><i class="ico ico-bubble" aria-hidden="true"></i></button></nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <span class="sb plug"><i class="ico ico-branch" aria-hidden="true"></i> main</span>
+    <span class="sb">● 1 unsaved</span>
+    <span class="sb end">Ln 43, Col 39</span><span class="sb">Rust · UTF-8 · LF</span>
+  </footer>
+
+  <!-- Quick open: Files' own, by name, recent first -->
+  <div class="scrim top" id="palette" hidden>
+    <div class="palette" role="dialog" aria-label="Quick open">
+      <div class="palette-in"><i class="ico ico-search" aria-hidden="true" style="color:var(--muted)"></i><input aria-label="Go to a file" value="rstrt"><span class="badge plug">Files</span><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+      <div class="palette-list">
+        <div class="pgroup">Recently opened</div>
+        <button type="button" class="cmd sel" data-go="files-tab"><span class="fi rs">rs</span><span class="t"><mark>r</mark>e<mark>st</mark>a<mark>rt</mark>.rs <span class="xs muted">server/src/runner · open, not saved</span></span><span class="kbd">↵</span></button>
+        <div class="pgroup">Files <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">· 4 of 1,212</span></div>
+        <button type="button" class="cmd" data-hide="#palette"><span class="fi rs">rs</span><span class="t"><mark>r</mark>e<mark>st</mark>a<mark>rt</mark>.rs <span class="xs muted">server/tests</span></span></button>
+        <button type="button" class="cmd" data-hide="#palette"><span class="fi ts">tsx</span><span class="t"><mark>R</mark>e<mark>st</mark>a<mark>rt</mark>Button.tsx <span class="xs muted">shell/src/runs</span></span></button>
+        <button type="button" class="cmd" data-hide="#palette"><span class="fi md">md</span><span class="t"><mark>r</mark>unner-<mark>st</mark>a<mark>rt</mark>.md <span class="xs muted">.papote/wiki/backend</span></span></button>
+        <button type="button" class="cmd" data-hide="#palette"><span class="fi rs">rs</span><span class="t"><mark>r</mark>e<mark>st</mark>o<mark>r</mark>e_<mark>t</mark>ab.rs <span class="xs muted">server/src/conversations</span></span></button>
+        <div class="pgroup">Also</div>
+        <button type="button" class="cmd" data-hide="#palette"><span class="fi">@</span><span class="t">Type <b>@</b> for symbols in restart.rs, <b>:</b> for a line <span class="prop-tag">proposed</span></span></button>
+        <button type="button" class="cmd" data-hide="#palette"><i class="ico ico-search" aria-hidden="true"></i><span class="t">Search in files for <b>rstrt</b></span><span class="kbd">Ctrl ⇧ F</span></button>
+      </div>
+      <div class="palette-foot"><span>↑↓ choose · ↵ open · Ctrl ↵ to the side</span><span>Ctrl P: Files' own picker. Files also show in <button type="button" class="tool-link" data-show="#cmdk-pal" data-hide="#palette">Ctrl K</button>, below commands.</span></div>
+    </div>
+  </div>
+
+  <!-- Ctrl K: Papote's palette; commands first, then files, then text search (open file, all files) from Files' search provider (shell.search, name proposed) -->
+  <div class="scrim top" id="cmdk-pal" hidden>
+    <div class="palette" role="dialog" aria-label="Search or run a command">
+      <div class="palette-in"><i class="ico ico-search" aria-hidden="true" style="color:var(--muted)"></i><input aria-label="Search or run a command" value="restart"><span class="badge core">Papote</span><button type="button" class="icon-btn" aria-label="Close" data-hide="#cmdk-pal">✕</button></div>
+      <div class="palette-list">
+        <div class="pgroup">Commands</div>
+        <button type="button" class="cmd sel" data-hide="#cmdk-pal"><i class="ico ico-play" aria-hidden="true"></i><span class="t"><mark>Restart</mark> the run <span class="xs muted">· Runner</span></span><span class="kbd">↵</span></button>
+        <button type="button" class="cmd" data-hide="#cmdk-pal"><i class="ico ico-gear" aria-hidden="true"></i><span class="t"><mark>Restart</mark> Papote's server <span class="xs muted">· Papote</span></span></button>
+        <div class="pgroup">Files <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">· from Files, through <span class="mono">shell.search</span></span> <span class="prop-tag" style="text-transform:none;letter-spacing:0">name proposed</span></div>
+        <button type="button" class="cmd" data-go="files-tab"><span class="fi rs">rs</span><span class="t"><mark>restart</mark>.rs <span class="xs muted">server/src/runner · open, not saved</span></span></button>
+        <button type="button" class="cmd" data-hide="#cmdk-pal"><span class="fi rs">rs</span><span class="t"><mark>restart</mark>.rs <span class="xs muted">server/tests</span></span></button>
+        <button type="button" class="cmd" data-hide="#cmdk-pal"><span class="fi ts">tsx</span><span class="t"><mark>Restart</mark>Button.tsx <span class="xs muted">shell/src/runs</span></span></button>
+        <div class="pgroup">Search <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">· from Files, through <span class="mono">shell.search</span></span> <span class="prop-tag" style="text-transform:none;letter-spacing:0">name proposed</span></div>
+        <button type="button" class="cmd" id="cmdk-find" data-go="files-tab" title="Opens the editor's find bar filled with &quot;restart&quot; (this page has no find bar: goes to the Files tab, whose find bar is #find)"><i class="ico ico-search" aria-hidden="true"></i><span class="t">Find "<mark>restart</mark>" in config.rs <span class="xs muted">· 2 matches</span></span><span class="kbd">Ctrl F</span></button>
+        <button type="button" class="cmd" id="cmdk-search-all" data-hide="#cmdk-pal" title="Runs it in the Search pane"><i class="ico ico-search" aria-hidden="true"></i><span class="t">Search "<mark>restart</mark>" in all files <span class="xs muted">· 47 matches in 12 files</span> <span class="prop-tag">proposed: counted after a short pause</span></span><span class="kbd">Ctrl ⇧ F</span></button>
+        <button type="button" class="cmd" data-show="#palette" data-hide="#cmdk-pal"><i class="ico ico-search" aria-hidden="true"></i><span class="t">More files in Files' quick open</span><span class="kbd">Ctrl P</span></button>
+      </div>
+      <div class="palette-foot"><span>↑↓ choose · ↵ run or open</span><span>Commands first, then files, then text in the open file and in all files: Files fills Ctrl K's search, as other plugins can.</span></div>
+    </div>
+  </div>
+</div>

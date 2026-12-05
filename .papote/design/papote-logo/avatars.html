@@ -1,0 +1,481 @@
+<svg class="defs" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="fo32" viewBox="0 0 32 32">
+      <circle cx="18" cy="14" r="10.5" fill="none" stroke="var(--acc)" stroke-width="7"/>
+      <path d="M6 19 L15 27 L2.5 31 Z" fill="var(--acc)" stroke="var(--acc)" stroke-width="1.2" stroke-linejoin="round"/>
+    </symbol>
+    <!-- Papote's mark, the tangram square (8×8, as --logo-mark-img in the app mockup), and its wordmark (Proposition 1) -->
+    <symbol id="ix-mark" viewBox="0 0 8 8">
+      <g fill="var(--ink)"><polygon points="4,4 0,0 8,0"/><polygon points="4,4 8,0 8,8"/></g>
+      <g fill="var(--acc)"><polygon points="0,8 0,4 4,8"/><polygon points="2,2 0,4 0,0"/><polygon points="4,4 6,6 2,6"/><polygon points="0,4 2,2 4,4 2,6"/><polygon points="2,6 6,6 8,8 4,8"/></g>
+    </symbol>
+    <symbol id="f6a" viewBox="0 0 268 84">
+      <g fill="none" stroke="var(--ink)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 25.5 V74"/><circle cx="25.5" cy="40" r="14.5"/>
+        <circle cx="71.5" cy="40" r="14.5"/><path d="M86 25.5 V54.5"/>
+        <path d="M107 25.5 V74"/><circle cx="121.5" cy="40" r="14.5"/>
+        <path d="M203 13 V45.5 Q203 54.5 213 54.5 M194 25.5 H212"/>
+        <path d="M227.5 40 H256.5 A14.5 14.5 0 1 0 252.25 50.25"/>
+      </g>
+      <circle cx="167.5" cy="40" r="14.5" fill="none" stroke="var(--acc)" stroke-width="11"/>
+      <path d="M152.1 47.2 L160.3 55.4 L147.5 64 Z" fill="var(--acc)" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round"/>
+    </symbol>
+    <!-- the square for Papote's own agent's avatar, painted like a figure (--fp, --fs) -->
+    <symbol id="f-square" viewBox="0 0 8 8">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: calc(var(--gw, .22px) * .6)">
+        <g fill="var(--fp)"><polygon points="4,4 0,0 8,0"/><polygon points="4,4 8,0 8,8"/></g>
+        <g fill="var(--fs)"><polygon points="0,8 0,4 4,8"/><polygon points="2,2 0,4 0,0"/><polygon points="4,4 6,6 2,6"/><polygon points="0,4 2,2 4,4 2,6"/><polygon points="2,6 6,6 8,8 4,8"/></g>
+      </g>
+    </symbol>
+    <polygon id="tg-l" points="0,0 5.6569,0 0,5.6569"/>
+    <polygon id="tg-m" points="0,0 4,0 0,4"/>
+    <polygon id="tg-s" points="0,0 2.8284,0 0,2.8284"/>
+    <polygon id="tg-q" points="0,0 2.8284,0 2.8284,2.8284 0,2.8284"/>
+    <polygon id="tg-p" points="0,0 4,0 6,2 2,2"/>
+    <!-- The eight figures of the loader (shell/src/ui/brand/tangramFigures.ts), in its order, 13×13 -->
+    <symbol id="f-cat" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(11.5 8.5) rotate(135)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(3.5 8.5) rotate(-45)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(11.5 12.5) rotate(180)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.5 2.5) rotate(135)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.5 2.5) rotate(-45)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(7.5 4.5) rotate(-45)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(1.5 10.5)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-duck" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(6.5 6.5) rotate(90)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(6.5 6.5)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(9.3284 3.6716) rotate(45)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(0.8431 6.5) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.3284 3.6716) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(6.5 0.8431)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(3.6716 6.5) rotate(-45)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-arrow" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(6.5 6.5) rotate(180)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(6.5 6.5) rotate(-90)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(6.5 9.3284) rotate(-135)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.3284 9.3284) rotate(180)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(3.6716 12.1569) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(6.5 9.3284)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(3.6716 6.5) rotate(45)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-fish" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(8.5 3.5) rotate(45)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(8.5 11.5) rotate(-135)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(0.5 7.5) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(2.5 9.5) rotate(-135)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(2.5 9.5) rotate(135)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(8.5 3.5) rotate(-45)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(2.5 9.5)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-heart" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(6.5 6.5) rotate(90)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(6.5 6.5)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(9.3284 3.6716) rotate(45)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(3.6716 6.5) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(3.6716 3.6716) rotate(180)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(0.8431 3.6716)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(9.3284 0.8431) rotate(45)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-swan" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(7.5 12.5) rotate(-135)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(7.5 4.5) rotate(-45)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(7.5 8.5) rotate(180)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.5 6.5) rotate(135)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.5 6.5) rotate(45)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(1.5 2.5) rotate(-45)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(5.5 2.5) rotate(90)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-house" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(6.5 7.9142) rotate(180)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(6.5 7.9142) rotate(-90)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(3.6716 10.7426) rotate(-135)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(0.8431 10.7426) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(9.3284 10.7426) rotate(180)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(9.3284 7.9142)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(3.6716 10.7426) rotate(-45)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+    <symbol id="f-fox" viewBox="0 0 13 13">
+      <g stroke="var(--gap)" stroke-linejoin="round" style="stroke-width: var(--gw, .22px)">
+        <use href="#tg-l" transform="translate(0.8431 6.5)" fill="var(--fp)"/>
+        <use href="#tg-l" transform="translate(6.5 12.1569) rotate(180)" fill="var(--fp)"/>
+        <use href="#tg-m" transform="translate(3.6716 6.5) rotate(-135)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(0.8431 3.6716) rotate(-90)" fill="var(--fs)"/>
+        <use href="#tg-s" transform="translate(6.5 3.6716) rotate(180)" fill="var(--fs)"/>
+        <use href="#tg-q" transform="translate(6.5 9.3284)" fill="var(--fs)"/>
+        <use href="#tg-p" transform="translate(6.5 9.3284) rotate(-45)" fill="var(--fs)"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+<!-- An avatar: <span class="av c-<colouring>" style="--s:<size>"> around an svg whose viewBox leaves room round the
+     13×13 figure: -1.5 -1.5 16 16 on a workspace's rounded square, -2.5 -2.5 18 18 on an agent's circle. Add g0 to
+     close the gaps (24 px and under), sil for the one-colour silhouette (16 px). -->
+
+<header class="top">
+  <button type="button" class="brand" data-go="overview"><svg width="28" height="28" viewBox="0 0 32 32"><use href="#fo32"/></svg>Papote logo</button>
+  <nav aria-label="Propositions">
+    <button type="button" data-go="overview">Overview</button>
+    <button type="button" data-go="motion">Identity · motion</button>
+    <button type="button" data-go="empty-states">Identity · empty states</button>
+    <button type="button" aria-current="page">Identity · avatars</button>
+    <button type="button" data-go="in-app">Identity · in the app</button>
+  </nav>
+</header>
+
+<main>
+  <h1>Identity 3 · a figure and a colouring per workspace and agent</h1>
+  <p class="lead">Each workspace and each agent gets a tangram figure in one of five colourings, picked from its id, so it has a face from the moment it exists and keeps it. Workspaces wear theirs on a rounded square, agents on a circle. The square itself, in plum and tangerine, stays Papote’s alone.</p>
+
+  <!-- ===================== in the app, light ===================== -->
+  <section class="variant">
+    <header><span class="vid">In the app</span><h3>Top bar, switcher, header, tabs, list, toast</h3>
+      <p>The workspace “Diet planner” (duck, sage) is open; its switcher is open over the page (click the crumb to close it). On the right, the conversations: tabs with 16 px silhouettes, the list with 24 px agents, and a toast from another workspace.</p></header>
+    <div class="ix-app" style="position:relative">
+      <div class="ix-top">
+        <span class="ix-brand">
+          <svg width="22" height="22" viewBox="0 0 8 8" role="img" aria-label="Papote"><use href="#ix-mark"/></svg>
+          <svg width="70" height="22" viewBox="0 0 268 84" aria-hidden="true"><use href="#f6a"/></svg>
+        </span>
+        <span class="ix-sep">/</span>
+        <button type="button" class="ix-crumb" data-toggle="#ws-menu-l">
+          <span class="av c-sage g0" style="--s:20px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          Diet planner <span class="caret">▾</span>
+        </button>
+        <span class="sp"></span>
+        <span class="ix-muted">🔔</span>
+      </div>
+      <div class="ix-wsmenu" id="ws-menu-l">
+        <div class="lab">Workspaces</div>
+        <button type="button" class="ix-row on">
+          <span class="av c-sage" style="--s:28px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="tx"><b>Diet planner</b><span>Meals, shopping, the weekly budget</span></span>
+        </button>
+        <button type="button" class="ix-row">
+          <span class="av c-honey" style="--s:28px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-house" width="13" height="13"/></svg></span>
+          <span class="tx"><b>Home budget</b><span>Bills, savings, the March review</span></span>
+        </button>
+        <button type="button" class="ix-row">
+          <span class="av c-iris" style="--s:28px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fox" width="13" height="13"/></svg></span>
+          <span class="tx"><b>Papote dev</b><span>The app itself</span></span>
+        </button>
+        <button type="button" class="ix-row">
+          <span class="av c-lagoon" style="--s:28px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fish" width="13" height="13"/></svg></span>
+          <span class="tx"><b>Garden</b><span>Sowing calendar, watering</span></span>
+        </button>
+        <button type="button" class="ix-row"><span class="ix-muted" style="width:28px; text-align:center">+</span><span class="tx"><b>New workspace</b></span></button>
+      </div>
+      <div class="ix-body">
+        <div class="ix-main">
+          <div class="ix-wshead">
+            <span class="av c-sage" style="--s:56px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="Diet planner's avatar, a duck"><use href="#f-duck" width="13" height="13"/></svg></span>
+            <div><h4>Diet planner</h4><p class="ix-muted">Meals, shopping and the weekly budget · 3 plugins · 2 agents</p></div>
+          </div>
+          <div class="ix-card"><b>This week</b><p class="ix-muted">5 dinners planned · shopping list, 14 items · €62 of €80 spent</p></div>
+        </div>
+        <div class="ix-side">
+          <div class="ix-tabs">
+            <button type="button" class="ix-tab on"><span class="av round c-fig sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span><span>Dinners</span></button>
+            <button type="button" class="ix-tab"><span class="av round c-lagoon sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-swan" width="13" height="13"/></svg></span><span>Saturday shop</span></button>
+            <button type="button" class="ix-tab"><span class="av round c-tang sil" style="--s:16px"><svg viewBox="-2.5 -2.5 13 13" aria-hidden="true"><use href="#f-square" width="8" height="8"/></svg></span><span>Ask</span></button>
+          </div>
+          <div class="ix-list">
+            <button type="button" class="ix-row on">
+              <span class="av round c-fig g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" role="img" aria-label="Cook"><use href="#f-cat" width="13" height="13"/></svg></span>
+              <span class="tx"><b>Plan next week’s dinners</b><span>Cook · working</span></span>
+            </button>
+            <button type="button" class="ix-row">
+              <span class="av round c-lagoon g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" role="img" aria-label="Shopper"><use href="#f-swan" width="13" height="13"/></svg></span>
+              <span class="tx"><b>Saturday shop</b><span>Shopper · done · 10:42</span></span>
+            </button>
+            <button type="button" class="ix-row">
+              <span class="av round c-tang g0" style="--s:24px"><svg viewBox="-2.5 -2.5 13 13" role="img" aria-label="Papote"><use href="#f-square" width="8" height="8"/></svg></span>
+              <span class="tx"><b>Can I freeze cooked rice?</b><span>Papote · yesterday</span></span>
+            </button>
+            <button type="button" class="ix-row">
+              <span class="av round c-fig g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" role="img" aria-label="Cook"><use href="#f-cat" width="13" height="13"/></svg></span>
+              <span class="tx"><b>Batch-cooking Sundays</b><span>Cook · Monday</span></span>
+            </button>
+          </div>
+        </div>
+        <div class="ix-toast">
+          <span class="av c-honey g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="Home budget"><use href="#f-house" width="13" height="13"/></svg></span>
+          <div><b>Reviewer finished in Home budget</b><p>March came in 6 % under budget. Open the conversation to see where.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== in the app, dark ===================== -->
+  <section class="variant">
+    <header><span class="vid">On night</span><h3>The same, dark</h3>
+      <p>Each colouring has a dark twin: a deep tile of its own hue, the pair lightened, the pieces kept bright. The Papote mark turns cream and tangerine as everywhere else.</p></header>
+    <div class="ix-app dk" style="position:relative">
+      <div class="ix-top">
+        <span class="ix-brand">
+          <svg width="22" height="22" viewBox="0 0 8 8" role="img" aria-label="Papote"><use href="#ix-mark"/></svg>
+          <svg width="70" height="22" viewBox="0 0 268 84" aria-hidden="true"><use href="#f6a"/></svg>
+        </span>
+        <span class="ix-sep">/</span>
+        <button type="button" class="ix-crumb" data-toggle="#ws-menu-d">
+          <span class="av c-sage g0" style="--s:20px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          Diet planner <span class="caret">▾</span>
+        </button>
+        <span class="sp"></span>
+        <span class="ix-muted">🔔</span>
+      </div>
+      <div class="ix-wsmenu" id="ws-menu-d" hidden>
+        <div class="lab">Workspaces</div>
+        <button type="button" class="ix-row on">
+          <span class="av c-sage" style="--s:28px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="tx"><b>Diet planner</b><span>Meals, shopping, the weekly budget</span></span>
+        </button>
+        <button type="button" class="ix-row">
+          <span class="av c-honey" style="--s:28px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-house" width="13" height="13"/></svg></span>
+          <span class="tx"><b>Home budget</b><span>Bills, savings, the March review</span></span>
+        </button>
+        <button type="button" class="ix-row">
+          <span class="av c-iris" style="--s:28px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fox" width="13" height="13"/></svg></span>
+          <span class="tx"><b>Papote dev</b><span>The app itself</span></span>
+        </button>
+        <button type="button" class="ix-row">
+          <span class="av c-lagoon" style="--s:28px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fish" width="13" height="13"/></svg></span>
+          <span class="tx"><b>Garden</b><span>Sowing calendar, watering</span></span>
+        </button>
+      </div>
+      <div class="ix-body">
+        <div class="ix-main">
+          <div class="ix-wshead">
+            <span class="av c-sage" style="--s:56px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="Diet planner's avatar, a duck, on night"><use href="#f-duck" width="13" height="13"/></svg></span>
+            <div><h4>Diet planner</h4><p class="ix-muted">Meals, shopping and the weekly budget · 3 plugins · 2 agents</p></div>
+          </div>
+          <div class="ix-card"><b>This week</b><p class="ix-muted">5 dinners planned · shopping list, 14 items · €62 of €80 spent</p></div>
+        </div>
+        <div class="ix-side">
+          <div class="ix-tabs">
+            <button type="button" class="ix-tab on"><span class="av round c-fig sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span><span>Dinners</span></button>
+            <button type="button" class="ix-tab"><span class="av round c-lagoon sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-swan" width="13" height="13"/></svg></span><span>Saturday shop</span></button>
+            <button type="button" class="ix-tab"><span class="av round c-tang sil" style="--s:16px"><svg viewBox="-2.5 -2.5 13 13" aria-hidden="true"><use href="#f-square" width="8" height="8"/></svg></span><span>Ask</span></button>
+          </div>
+          <div class="ix-list">
+            <button type="button" class="ix-row on">
+              <span class="av round c-fig g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" role="img" aria-label="Cook"><use href="#f-cat" width="13" height="13"/></svg></span>
+              <span class="tx"><b>Plan next week’s dinners</b><span>Cook · working</span></span>
+            </button>
+            <button type="button" class="ix-row">
+              <span class="av round c-lagoon g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" role="img" aria-label="Shopper"><use href="#f-swan" width="13" height="13"/></svg></span>
+              <span class="tx"><b>Saturday shop</b><span>Shopper · done · 10:42</span></span>
+            </button>
+            <button type="button" class="ix-row">
+              <span class="av round c-tang g0" style="--s:24px"><svg viewBox="-2.5 -2.5 13 13" role="img" aria-label="Papote"><use href="#f-square" width="8" height="8"/></svg></span>
+              <span class="tx"><b>Can I freeze cooked rice?</b><span>Papote · yesterday</span></span>
+            </button>
+            <button type="button" class="ix-row">
+              <span class="av round c-fig g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" role="img" aria-label="Cook"><use href="#f-cat" width="13" height="13"/></svg></span>
+              <span class="tx"><b>Batch-cooking Sundays</b><span>Cook · Monday</span></span>
+            </button>
+          </div>
+        </div>
+        <div class="ix-toast">
+          <span class="av c-honey g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="Home budget"><use href="#f-house" width="13" height="13"/></svg></span>
+          <div><b>Reviewer finished in Home budget</b><p>March came in 6 % under budget. Open the conversation to see where.</p></div>
+        </div>
+      </div>
+    </div>
+    <p class="ix-note">Click the crumb to open the switcher on this one too.</p>
+  </section>
+
+  <!-- ===================== sizes ===================== -->
+  <section class="variant">
+    <header><span class="vid">Sizes</span><h3>Legible at 24, simplified at 16</h3>
+      <p>Two ways to draw the smallest size; from 24 px up there is only one.</p></header>
+    <div class="ix-two">
+      <div>
+        <p class="ix-vh">A · Two colours, gaps closed, at every size <span class="ix-alt">Alternative</span></p>
+        <div class="ix-strip l">
+          <span class="cap">16 · 24 · 32 · 48 · 64 · on cream</span>
+          <span class="av c-sage g0" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-sage g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-sage" style="--s:32px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-sage" style="--s:48px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-sage" style="--s:64px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="Duck, sage"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av round c-fig g0" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <span class="av round c-fig g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <span class="av round c-fig" style="--s:32px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <span class="av round c-fig" style="--s:48px"><svg viewBox="-2.5 -2.5 18 18" role="img" aria-label="Cat, fig"><use href="#f-cat" width="13" height="13"/></svg></span>
+        </div>
+        <div class="ix-strip d" style="margin-top:8px">
+          <span class="cap">on night</span>
+          <span class="av c-sage g0" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-sage g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-sage" style="--s:32px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-sage" style="--s:48px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av round c-fig g0" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <span class="av round c-fig g0" style="--s:24px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <span class="av round c-fig" style="--s:32px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <span class="av round c-fig" style="--s:48px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span>
+        </div>
+        <p class="ix-note">At 16 px the small pieces are two or three pixels each: the two colours turn into noise, the cat’s ears and the duck’s beak blur into the body.</p>
+      </div>
+      <div>
+        <p class="ix-vh">B · Silhouette at 16, two colours from 24 <span class="ix-rec">Recommended</span></p>
+        <div class="ix-strip l">
+          <span class="cap">16 silhouette · 24 · 32 · 48 · on cream</span>
+          <span class="av c-sage sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-honey sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-house" width="13" height="13"/></svg></span>
+          <span class="av c-iris sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fox" width="13" height="13"/></svg></span>
+          <span class="av c-lagoon sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fish" width="13" height="13"/></svg></span>
+          <span class="av round c-fig sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <span class="av round c-lagoon sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-swan" width="13" height="13"/></svg></span>
+          <span class="av round c-iris sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-arrow" width="13" height="13"/></svg></span>
+          <span class="av c-sage g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-sage" style="--s:32px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-sage" style="--s:48px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+        </div>
+        <div class="ix-strip d" style="margin-top:8px">
+          <span class="cap">on night</span>
+          <span class="av c-sage sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-honey sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-house" width="13" height="13"/></svg></span>
+          <span class="av c-iris sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fox" width="13" height="13"/></svg></span>
+          <span class="av c-lagoon sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fish" width="13" height="13"/></svg></span>
+          <span class="av round c-fig sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span>
+          <span class="av round c-lagoon sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-swan" width="13" height="13"/></svg></span>
+          <span class="av round c-iris sil" style="--s:16px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-arrow" width="13" height="13"/></svg></span>
+          <span class="av c-sage g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-sage" style="--s:32px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+          <span class="av c-sage" style="--s:48px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+        </div>
+        <p class="ix-note">At 16 px the figure becomes one shape in the colouring’s dark colour on its tile: the outline is what tells a duck from a house at that size, and the tile’s tint tells the colouring. Gaps close at 24 px and under, open from 32.</p>
+      </div>
+    </div>
+    <div class="ix-strip l" style="margin-top:14px">
+      <span class="cap">all eight figures at 24 px in one colouring, then at 16 as silhouettes: can you tell them apart?</span>
+      <span class="av c-iris g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="cat"><use href="#f-cat" width="13" height="13"/></svg></span>
+      <span class="av c-iris g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="duck"><use href="#f-duck" width="13" height="13"/></svg></span>
+      <span class="av c-iris g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="arrow"><use href="#f-arrow" width="13" height="13"/></svg></span>
+      <span class="av c-iris g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="fish"><use href="#f-fish" width="13" height="13"/></svg></span>
+      <span class="av c-iris g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="heart"><use href="#f-heart" width="13" height="13"/></svg></span>
+      <span class="av c-iris g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="swan"><use href="#f-swan" width="13" height="13"/></svg></span>
+      <span class="av c-iris g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="house"><use href="#f-house" width="13" height="13"/></svg></span>
+      <span class="av c-iris g0" style="--s:24px"><svg viewBox="-1.5 -1.5 16 16" role="img" aria-label="fox"><use href="#f-fox" width="13" height="13"/></svg></span>
+      <span style="width:18px"></span>
+      <span class="av c-iris sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span>
+      <span class="av c-iris sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>
+      <span class="av c-iris sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-arrow" width="13" height="13"/></svg></span>
+      <span class="av c-iris sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fish" width="13" height="13"/></svg></span>
+      <span class="av c-iris sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-heart" width="13" height="13"/></svg></span>
+      <span class="av c-iris sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-swan" width="13" height="13"/></svg></span>
+      <span class="av c-iris sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-house" width="13" height="13"/></svg></span>
+      <span class="av c-iris sil" style="--s:16px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fox" width="13" height="13"/></svg></span>
+    </div>
+  </section>
+
+  <!-- ===================== palette ===================== -->
+  <section class="variant">
+    <header><span class="vid">Palette</span><h3>Five colourings for everyone, one kept for Papote</h3>
+      <p>Each colouring is a pale tile, a dark pair and a warm accent for the five small pieces, chosen around plum and tangerine: every accent sits in the orange family, every dark is a deep hue as heavy as plum, so they belong together and never outshout the brand.</p></header>
+    <div class="ix-two">
+      <div class="ix-strip l" style="align-items:flex-start; flex-direction:column; gap:10px">
+        <span class="cap">on cream</span>
+        <span class="ix-swatch"><span class="av c-tang" style="--s:40px"><svg viewBox="-2 -2 12 12" aria-hidden="true"><use href="#f-square" width="8" height="8"/></svg></span><i style="background:#ffe6da"></i><i style="background:#2a2238"></i><i style="background:#ff7043"></i><b>Papote</b><span class="ix-muted">· plum, tangerine · reserved for Papote’s own agent, with the square</span></span>
+        <span class="ix-swatch"><span class="av c-fig" style="--s:40px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span><i style="background:#f6e4ee"></i><i style="background:#6b2d5c"></i><i style="background:#f59e5b"></i><b>Fig</b><span class="ix-muted">· #6B2D5C, honey #F59E5B</span></span>
+        <span class="ix-swatch"><span class="av c-lagoon" style="--s:40px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-swan" width="13" height="13"/></svg></span><i style="background:#dcf0f1"></i><i style="background:#0b5e66"></i><i style="background:#ff8a65"></i><b>Lagoon</b><span class="ix-muted">· #0B5E66, coral #FF8A65</span></span>
+        <span class="ix-swatch"><span class="av c-sage" style="--s:40px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span><i style="background:#e7efdb"></i><i style="background:#3f5f1d"></i><i style="background:#e9a23b"></i><b>Sage</b><span class="ix-muted">· #3F5F1D, mustard #E9A23B</span></span>
+        <span class="ix-swatch"><span class="av c-iris" style="--s:40px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fox" width="13" height="13"/></svg></span><i style="background:#e9e6fb"></i><i style="background:#3d32a8"></i><i style="background:#ff7043"></i><b>Iris</b><span class="ix-muted">· #3D32A8, tangerine</span></span>
+        <span class="ix-swatch"><span class="av c-honey" style="--s:40px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-house" width="13" height="13"/></svg></span><i style="background:#fbedc8"></i><i style="background:#6b4210"></i><i style="background:#e0572e"></i><b>Honey</b><span class="ix-muted">· #6B4210, ember #E0572E</span></span>
+      </div>
+      <div class="ix-strip d" style="align-items:flex-start; flex-direction:column; gap:10px">
+        <span class="cap">on night</span>
+        <span class="ix-swatch"><span class="av c-tang" style="--s:40px"><svg viewBox="-2 -2 12 12" aria-hidden="true"><use href="#f-square" width="8" height="8"/></svg></span><i style="background:#3b2a2c"></i><i style="background:#fff8f1"></i><i style="background:#ff7043"></i><b>Papote</b></span>
+        <span class="ix-swatch"><span class="av c-fig" style="--s:40px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span><i style="background:#3a2434"></i><i style="background:#f3c6de"></i><i style="background:#f59e5b"></i><b>Fig</b></span>
+        <span class="ix-swatch"><span class="av c-lagoon" style="--s:40px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-swan" width="13" height="13"/></svg></span><i style="background:#1b3437"></i><i style="background:#9fd8dd"></i><i style="background:#ff8a65"></i><b>Lagoon</b></span>
+        <span class="ix-swatch"><span class="av c-sage" style="--s:40px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span><i style="background:#29321f"></i><i style="background:#c8dfa8"></i><i style="background:#e9a23b"></i><b>Sage</b></span>
+        <span class="ix-swatch"><span class="av c-iris" style="--s:40px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fox" width="13" height="13"/></svg></span><i style="background:#29254a"></i><i style="background:#c9c2ff"></i><i style="background:#ff7043"></i><b>Iris</b></span>
+        <span class="ix-swatch"><span class="av c-honey" style="--s:40px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-house" width="13" height="13"/></svg></span><i style="background:#3a2f1a"></i><i style="background:#ffd98a"></i><i style="background:#ff8a5c"></i><b>Honey</b></span>
+      </div>
+    </div>
+    <p class="ix-note">Iris is the app’s current accent (#5B4FD6’s darker text tone), so one colouring echoes the interface; the others are new. No pure red (it would read as an error) and no grey (it would read as disabled).</p>
+  </section>
+
+  <!-- ===================== mapping ===================== -->
+  <section class="variant">
+    <header><span class="vid">From id to avatar</span><h3>How the id picks the figure and the colouring</h3>
+      <p>Deterministic, so every device and every screen draws the same face without storing it; from the id, never the name, so renaming keeps the face.</p></header>
+    <div class="ix-two">
+      <div>
+        <p class="ix-note" style="margin-top:0"><b>1.</b> h = FNV-1a 32-bit of the id’s bytes (a workspace’s or an agent’s stable id).<br>
+          <b>2.</b> figure = FIGURES[h mod 8], in the loader’s order: cat, duck, arrow, fish, heart, swan, house, fox.<br>
+          <b>3.</b> colouring = [fig, lagoon, sage, iris, honey][⌊h / 8⌋ mod 5]. 40 faces.<br>
+          <b>4.</b> Papote’s own agent is the exception: the square, in plum and tangerine. Nothing else may draw the square.<br>
+          <b>5.</b> Within one list (the workspaces, a workspace’s agents), if two would get the same face, the newer one moves to the next colouring, then the next figure. Rare with 40 faces and a handful of items, but it makes the list always tell them apart.<br>
+          <b>6.</b> The person can override both in the workspace’s or agent’s settings; the override is stored, the default never is.</p>
+      </div>
+      <div>
+        <table class="ix-map">
+          <thead><tr><th>Id</th><th>h (example)</th><th>h mod 8</th><th>⌊h/8⌋ mod 5</th><th>Avatar</th></tr></thead>
+          <tbody>
+            <tr><td>Diet planner<br><code>ws_01J9…</code></td><td><code>25 135 217</code></td><td>1 · duck</td><td>2 · sage</td><td><span class="av c-sage" style="--s:28px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span></td></tr>
+            <tr><td>Home budget<br><code>ws_01JA…</code></td><td><code>9 662 198</code></td><td>6 · house</td><td>4 · honey</td><td><span class="av c-honey" style="--s:28px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-house" width="13" height="13"/></svg></span></td></tr>
+            <tr><td>Papote dev<br><code>ws_01H7…</code></td><td><code>3 216 951</code></td><td>7 · fox</td><td>3 · iris</td><td><span class="av c-iris" style="--s:28px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-fox" width="13" height="13"/></svg></span></td></tr>
+            <tr><td>Cook<br><code>ag_01J9…</code></td><td><code>44 400</code></td><td>0 · cat</td><td>0 · fig</td><td><span class="av round c-fig" style="--s:28px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-cat" width="13" height="13"/></svg></span></td></tr>
+            <tr><td>Shopper<br><code>ag_01JB…</code></td><td><code>584 013</code></td><td>5 · swan</td><td>1 · lagoon</td><td><span class="av round c-lagoon" style="--s:28px"><svg viewBox="-2.5 -2.5 18 18" aria-hidden="true"><use href="#f-swan" width="13" height="13"/></svg></span></td></tr>
+            <tr><td>Papote<br><code>(built in)</code></td><td>—</td><td colspan="2">the square, reserved</td><td><span class="av round c-tang" style="--s:28px"><svg viewBox="-2.5 -2.5 13 13" aria-hidden="true"><use href="#f-square" width="8" height="8"/></svg></span></td></tr>
+          </tbody>
+        </table>
+        <p class="ix-note">The hashes are made up for the sketch; the arithmetic on them is right.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== next to the mark ===================== -->
+  <section class="variant">
+    <header><span class="vid">Next to the mark</span><h3>Not competing with Papote’s own mark</h3>
+      <p>The top bar is where they meet: Papote’s square and wordmark, then the workspace’s face.</p></header>
+    <div class="ix-two">
+      <div>
+        <p class="ix-vh">A · Figure on a tile <span class="ix-rec">Recommended</span></p>
+        <div class="ix-app"><div class="ix-top">
+          <span class="ix-brand"><svg width="22" height="22" viewBox="0 0 8 8" role="img" aria-label="Papote"><use href="#ix-mark"/></svg><svg width="70" height="22" viewBox="0 0 268 84" aria-hidden="true"><use href="#f6a"/></svg></span>
+          <span class="ix-sep">/</span>
+          <span class="ix-crumb"><span class="av c-sage g0" style="--s:20px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>Diet planner <span class="caret">▾</span></span>
+        </div></div>
+        <div class="ix-app dk" style="margin-top:8px"><div class="ix-top">
+          <span class="ix-brand"><svg width="22" height="22" viewBox="0 0 8 8" role="img" aria-label="Papote"><use href="#ix-mark"/></svg><svg width="70" height="22" viewBox="0 0 268 84" aria-hidden="true"><use href="#f6a"/></svg></span>
+          <span class="ix-sep">/</span>
+          <span class="ix-crumb"><span class="av c-sage g0" style="--s:20px"><svg viewBox="-1.5 -1.5 16 16" aria-hidden="true"><use href="#f-duck" width="13" height="13"/></svg></span>Diet planner <span class="caret">▾</span></span>
+        </div></div>
+        <p class="ix-note">The mark stands bare and larger (22 px), the avatar is smaller (20 px), enclosed in a tile and in a pill: it reads as content, a thing you picked, not as a second logo.</p>
+      </div>
+      <div>
+        <p class="ix-vh">B · Bare figure, in the brand’s colours <span class="ix-alt">Shown to avoid</span></p>
+        <div class="ix-app"><div class="ix-top">
+          <span class="ix-brand"><svg width="22" height="22" viewBox="0 0 8 8" role="img" aria-label="Papote"><use href="#ix-mark"/></svg><svg width="70" height="22" viewBox="0 0 268 84" aria-hidden="true"><use href="#f6a"/></svg></span>
+          <span class="ix-sep">/</span>
+          <span class="ix-crumb"><svg width="20" height="20" viewBox="0 0 13 13" aria-hidden="true"><use href="#f-duck"/></svg>Diet planner <span class="caret">▾</span></span>
+        </div></div>
+        <div class="ix-app dk" style="margin-top:8px"><div class="ix-top">
+          <span class="ix-brand"><svg width="22" height="22" viewBox="0 0 8 8" role="img" aria-label="Papote"><use href="#ix-mark"/></svg><svg width="70" height="22" viewBox="0 0 268 84" aria-hidden="true"><use href="#f6a"/></svg></span>
+          <span class="ix-sep">/</span>
+          <span class="ix-crumb"><svg width="20" height="20" viewBox="0 0 13 13" aria-hidden="true"><use href="#f-duck"/></svg>Diet planner <span class="caret">▾</span></span>
+        </div></div>
+        <p class="ix-note">Two tangrams in plum and tangerine side by side: the duck reads as a second version of the logo, and every workspace would look like a Papote edition.</p>
+      </div>
+    </div>
+    <p class="ix-note"><b>The rules</b>: the square is Papote’s, figures are everyone else’s. Papote’s mark is never on a tile in the app’s chrome; avatars always are. Workspaces on a rounded square, agents on a circle. Avatars never animate: the motion language (page “Identity · motion”) belongs to the agent’s state, not its face.</p>
+  </section>
+</main>

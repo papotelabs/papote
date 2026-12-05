@@ -1,0 +1,12 @@
+{
+  "name": "Papote: Diet plan",
+  "description": "The Diet plan workspace: starting it, and customising it step by step.",
+  "viewport": "fill",
+  "start": "workspace-start",
+  "pages": [
+    { "id": "workspace-start", "title": "Starting a workspace" },
+    { "id": "customise-step", "title": "A customisation, asked in a conversation" },
+    { "id": "customise-preview", "title": "Previewing a customisation" },
+    { "id": "customise-history", "title": "Customisations, step by step" }
+  ]
+}

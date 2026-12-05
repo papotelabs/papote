@@ -1,0 +1,21 @@
+{
+  "name": "Papote: Wiki plugin",
+  "description": "A draft for approval of the Wiki plugin (id wiki), in Papote's slots: the Wiki tab with its Pages pane and This page pane, a page with links, a diagram and a wireframe, its sources, creating, renaming, moving, editing, searching and deleting pages, broken links, empty and failing states, the page card in a conversation, and its settings.",
+  "viewport": "desktop",
+  "start": "listing",
+  "pages": [
+    { "id": "listing", "title": "1 · All pages: folders, pages, unlisted pages" },
+    { "id": "folder", "title": "2 · A folder" },
+    { "id": "new-page", "title": "3 · New page" },
+    { "id": "page", "title": "4 · A page: links, diagram, wireframe, This page" },
+    { "id": "sources", "title": "5 · A page's sources, Add source" },
+    { "id": "page-settings", "title": "6 · Rename and move: a page's settings" },
+    { "id": "edit", "title": "7 · Edit: the page's file in Files" },
+    { "id": "search", "title": "8 · Search: the Pages pane and Ctrl K" },
+    { "id": "delete", "title": "9 · Delete, confirmed in place" },
+    { "id": "broken-link", "title": "10 · Broken links and missing pages" },
+    { "id": "empty", "title": "11 · Empty, loading, failing, no folder" },
+    { "id": "card", "title": "12 · The page card in a conversation" },
+    { "id": "settings", "title": "13 · Settings › Plugins in Dev › Wiki" }
+  ]
+}
