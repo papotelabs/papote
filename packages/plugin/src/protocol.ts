@@ -223,9 +223,12 @@ export type ShellMessage =
   | InitMessage
   /** The person acted on `node`, which listed `name` in its events. `seq`: on `input` and `select`. */
   | { t: "event"; node: string; name: string; payload: unknown; seq?: number }
-  /** The answer to a `call`; `error` is the handler's own when it threw one. */
+  /**
+   * The answer to a `call`; `error` is the handler's own when it threw one, with its `data` when
+   * that was an object of at most 4 KiB of JSON.
+   */
   | { t: "result"; id: number; ok: true; value: unknown }
-  | { t: "result"; id: number; ok: false; error: { code: number | string; message: string } }
+  | { t: "result"; id: number; ok: false; error: { code: number | string; message: string; data?: Record<string, unknown> } }
   /** A record was refused (the others of its batch were applied), or a command or a `navigate` was. */
   | { t: "error"; code: RefusalCode; node: string | null; message: string }
   /** The watchdog: answer `pong`, or the shell stops the view after 10 s. */

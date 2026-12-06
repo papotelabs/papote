@@ -12,6 +12,7 @@
 //! no other child of this process picks them up.
 
 mod block;
+pub(crate) mod launcher;
 pub(crate) mod pty;
 pub(crate) mod pty_front;
 mod pty_host;

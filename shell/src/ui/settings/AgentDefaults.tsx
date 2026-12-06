@@ -5,12 +5,14 @@
 
 import type { AgentDefault } from "@bindings/AgentDefault";
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
+import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
 import { Show, createSignal } from "solid-js";
 import {
-  parseApproval, parseEffort, providerOffered, resolvedTakesEffort, withApproval, withEffort, withModel, withProvider,
+  generalAsDefault, parseApproval, parseEffort, providerOffered, resolvedTakesEffort, withApproval, withEffort, withModel,
+  withProvider,
 } from "../../state/agentDefaultEdit";
 import { at } from "../../state/agentStrings";
-import { choices, setAgentDefault } from "../../state/choices";
+import { choices, setAgentDefault, setGeneralAgentDefault } from "../../state/choices";
 import { messageOf } from "../../state/client";
 import { APPROVAL, APPROVAL_MODES, EFFORTS, modelOf, providerOf } from "../../state/pame";
 import { Button, Select, type Choice } from "../lib";
@@ -20,8 +22,8 @@ import { AG_DEF, AG_DEF_NOTE, AG_ERR, AG_LBL, AG_RESET } from "./look";
 const notSet = (): Choice => ({ value: "", label: at("notSet") });
 const effortChoices = (): Choice[] => [notSet(), ...EFFORTS.map((x) => ({ value: x, label: x === "max" ? at("max") : x }))];
 const unavailable = (value: string): Choice => ({ value, label: at("unavailableValue", { value }) });
-const approvalChoices = (): Choice[] => [
-  { value: "", label: at("approval.notSet") },
+const approvalChoices = (scope: "agent" | "general"): Choice[] => [
+  { value: "", label: at(scope === "general" ? "general.approval.notSet" : "approval.notSet") },
   ...APPROVAL_MODES.map((m) => ({ value: m, label: APPROVAL[m].label })),
 ];
 
@@ -31,19 +33,67 @@ export function AgentDefaults(props: {
   workspaceName: string;
   onSaved: (view: AgentDefaultView) => void;
 }) {
+  return (
+    <DefaultFields
+      scope="agent"
+      value={props.row.default}
+      takesEffort={resolvedTakesEffort(choices.options, props.row.resolved)}
+      unavailable={props.row.defaultUnavailable}
+      names={{ agent: props.row.label, workspace: props.workspaceName }}
+      save={async (next) => { props.onSaved(await setAgentDefault(props.workspace, props.row.name, next)); }}
+    />
+  );
+}
+
+/** The workspace's general default: the same four selects over `settings.setGeneralAgentDefault`. */
+export function GeneralDefault(props: {
+  view: GeneralAgentDefaultView | null;
+  workspace: string;
+  workspaceName: string;
+  onSaved: (view: GeneralAgentDefaultView) => void;
+}) {
+  const value = () => generalAsDefault(props.view);
+  // No agent resolves it alone: effort is open unless the chosen model is known to take none.
+  const takesEffort = () => {
+    const v = value();
+    if (v?.provider === undefined || v.model === undefined) return true;
+    return modelOf(choices.options, v.provider, v.model)?.takesEffort ?? true;
+  };
+  return (
+    <DefaultFields
+      scope="general"
+      value={value()}
+      takesEffort={takesEffort()}
+      unavailable={props.view?.unavailable ?? false}
+      names={{ agent: "", workspace: props.workspaceName }}
+      save={async (next) => { props.onSaved(await setGeneralAgentDefault(props.workspace, next)); }}
+    />
+  );
+}
+
+function DefaultFields(props: {
+  scope: "agent" | "general";
+  value: AgentDefault | null;
+  takesEffort: boolean;
+  unavailable: boolean;
+  names: { agent: string; workspace: string };
+  save: (next: AgentDefault | null) => Promise<void>;
+}) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   /** Where focus goes once Reset, which then hides, has done its work. */
   let providerSelect: HTMLSelectElement | undefined;
   const options = () => choices.options;
-  const current = () => props.row.default;
+  const current = () => props.value;
   const provider = () => current()?.provider ?? "";
   const model = () => current()?.model ?? "";
   const effort = () => current()?.effort ?? "";
   const approval = () => current()?.approvalMode ?? "";
   const models = () => providerOf(options(), provider())?.models ?? [];
-  const takesEffort = () => resolvedTakesEffort(options(), props.row.resolved);
-  const names = () => ({ agent: props.row.label, workspace: props.workspaceName });
+  const takesEffort = () => props.takesEffort;
+  const names = () => props.names;
+  const aria = (key: "provider" | "model" | "effort" | "approval" | "reset") =>
+    props.scope === "general" ? at(`general.${key}.aria`, names()) : at(`${key}.aria`, names());
   const providerChoices = (): Choice[] => [
     notSet(),
     ...(options()?.providers ?? []).map((p) => ({ value: p.id, label: p.label })),
@@ -60,7 +110,7 @@ export function AgentDefaults(props: {
     setBusy(true);
     setError(null);
     try {
-      props.onSaved(await setAgentDefault(props.workspace, props.row.name, next));
+      await props.save(next);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -78,7 +128,7 @@ export function AgentDefaults(props: {
         <Select
           ref={(el: HTMLSelectElement) => { providerSelect = el; }}
           data-default-field="provider"
-          aria-label={at("provider.aria", names())}
+          aria-label={aria("provider")}
           disabled={busy()}
           value={provider()}
           options={providerChoices()}
@@ -89,7 +139,7 @@ export function AgentDefaults(props: {
         <span>{at("model")}</span>
         <Select
           data-default-field="model"
-          aria-label={at("model.aria", names())}
+          aria-label={aria("model")}
           title={provider() === "" ? at("model.noProvider") : at("model.notSet")}
           disabled={busy() || provider() === ""}
           value={model()}
@@ -101,7 +151,7 @@ export function AgentDefaults(props: {
         <span>{at("effort")}</span>
         <Select
           data-default-field="effort"
-          aria-label={at("effort.aria", names())}
+          aria-label={aria("effort")}
           title={takesEffort() ? undefined : at("effort.none")}
           disabled={busy() || (!takesEffort() && effort() === "")}
           value={effort()}
@@ -113,11 +163,11 @@ export function AgentDefaults(props: {
         <span>{at("approval")}</span>
         <Select
           data-default-field="approval"
-          aria-label={at("approval.aria", names())}
+          aria-label={aria("approval")}
           title={at("approval.title")}
           disabled={busy()}
           value={approval()}
-          options={approvalChoices()}
+          options={approvalChoices(props.scope)}
           onChange={(v) => { void save(withApproval(current(), parseApproval(v))); }}
         />
       </label>
@@ -126,15 +176,17 @@ export function AgentDefaults(props: {
           emphasis="low"
           class={AG_RESET}
           data-action="reset-default"
-          label={at("reset.aria", names())}
+          label={aria("reset")}
           disabled={busy()}
           onPress={() => { void save(null); }}
         >
           {at("reset")}
         </Button>
       </Show>
-      <Show when={props.row.defaultUnavailable}>
-        <output class={`block ${AG_DEF_NOTE}`} data-default-unavailable="">{at("defaultUnavailable")}</output>
+      <Show when={props.unavailable}>
+        <output class={`block ${AG_DEF_NOTE}`} data-default-unavailable="">
+          {props.scope === "general" ? at("general.unavailable") : at("defaultUnavailable")}
+        </output>
       </Show>
       <Show when={error()}>{(m) => <p class={AG_ERR} role="alert" data-save-error="">{m()}</p>}</Show>
     </div>

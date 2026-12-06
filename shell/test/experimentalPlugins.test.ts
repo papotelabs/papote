@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { EXPERIMENTAL_FLAGS, experimentalFlagsOf } from "../src/api/experimentalWire";
 import { changedFlags } from "../src/state/experimental";
-import { withoutExperimental, type MarketItem } from "../src/state/marketplace";
+import type { RemotePlugin } from "@bindings/RemotePlugin";
+import { withoutExperimental, withRemote, type MarketItem } from "../src/state/marketplace";
 
 const item = (id: string, over: Partial<MarketItem> = {}): MarketItem => ({
   id,
@@ -57,5 +58,19 @@ describe("the Marketplace's experimental plugins", () => {
 
   it("lists them all while it is on", () => {
     expect(withoutExperimental(items, true).map((i) => i.id)).toEqual(["files", "browser", "lab"]);
+  });
+
+  it("drops a plugin only a source lists and marks experimental while the flag is off, keeps it while on", () => {
+    const listed = (id: string, experimental?: boolean): RemotePlugin => ({
+      id, version: "1.0.0", published: null, security: false, papote: null, compatible: true, source: "main", offers: [],
+      hasLogo: false, stale: false, localCopy: false, installed: null, name: id, description: null, category: null,
+      publisher: null, keywords: [], ...(experimental === undefined ? {} : { experimental }),
+    });
+    const all = withRemote([], [listed("lab-remote", true), listed("plain-remote")]);
+    expect(withoutExperimental(all, false).map((i) => i.id)).toEqual(["plain-remote"]);
+    const on = withoutExperimental(all, true);
+    expect(on.map((i) => i.id)).toEqual(["lab-remote", "plain-remote"]);
+    expect(on.find((i) => i.id === "lab-remote")?.experimental).toBe(true);
+    expect(on.find((i) => i.id === "plain-remote")?.experimental).toBe(false);
   });
 });

@@ -12,9 +12,11 @@ use crate::rpc::{
     ConversationRestoreResult, ConversationSendParams, ConversationSendResult,
     ConversationSetStateParams, ConversationSetStateResult, ConversationStopParams,
     ConversationStopResult, RpcError, SettingsAgentFileParams, SettingsAgentFileResult,
-    SettingsAgentsParams, SettingsAgentsResult, SettingsSetAgentDefaultParams, SettingsSetParams,
+    SettingsAgentsParams, SettingsAgentsResult, SettingsGeneralAgentDefaultParams,
+    SettingsSetAgentDefaultParams, SettingsSetGeneralAgentDefaultParams, SettingsSetParams,
     parse_params, to_json,
 };
+use papote_core::agent_default::AgentDefault;
 use papote_core::ids::RunId;
 use serde_json::Value;
 use std::time::Duration;
@@ -55,6 +57,8 @@ impl App {
             "settings.set" => self.settings_set_workspace(params).await,
             "settings.agents" => self.agents(params).await,
             "settings.setAgentDefault" => self.set_agent_default(params).await,
+            "settings.generalAgentDefault" => self.general_agent_default(params).await,
+            "settings.setGeneralAgentDefault" => self.set_general_agent_default(params).await,
             "settings.agentFile" => self.agent_file(params).await,
             "settings.coreGrant" => self.core_grant(params).await,
             "settings.changeCoreGrant" => self.change_core_grant(params).await,
@@ -209,6 +213,26 @@ impl App {
             .set_agent_default(&p.workspace, &p.agent, p.default)
             .await?;
         to_json(row)
+    }
+
+    async fn general_agent_default(&self, params: Value) -> Result<Value, RpcError> {
+        let p: SettingsGeneralAgentDefaultParams = parse_params(params)?;
+        to_json(self.engine.general_agent_default(&p.workspace).await?)
+    }
+
+    async fn set_general_agent_default(&self, params: Value) -> Result<Value, RpcError> {
+        let p: SettingsSetGeneralAgentDefaultParams = parse_params(params)?;
+        let default = AgentDefault {
+            provider: p.provider,
+            model: p.model,
+            effort: p.effort,
+            approval_mode: p.approval_mode,
+        };
+        let view = self
+            .engine
+            .set_general_agent_default(&p.workspace, Some(default))
+            .await?;
+        to_json(view)
     }
 
     /// Purges, once `undo_ms` have passed, every deletion whose undo window is over. A

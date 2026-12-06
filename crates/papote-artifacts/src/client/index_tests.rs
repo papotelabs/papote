@@ -173,6 +173,7 @@ fn the_card_is_checked_field_by_field_and_the_logo_must_be_beside_it() {
         logo: Some("plugins/wiki/1.0.0/logo.svg".into()),
         icon: Some("book-open".into()),
         mark: Some(good_mark().to_string()),
+        experimental: true,
     };
     r.security = true;
     r.published = Some("last tuesday".into());

@@ -201,6 +201,43 @@ fn experimental_plugins_are_found_only_while_their_setting_is_on() {
 }
 
 #[test]
+fn an_offered_only_experimental_plugin_is_neither_found_nor_proposed_while_off() {
+    let mut w = world();
+    marketplace(&mut w);
+    let mut beta = OfferedPlugin::fake("beta", "Beta", "Not ready.", "Papote catalogue");
+    beta.plugin.card.experimental = true;
+    offer(&mut w, Ok(vec![beta]));
+    let (result, _) = search(&w, json!({ "query": "beta" }));
+    assert!(ids(&result).is_empty(), "{result}");
+
+    w.provider.push_tool_call(
+        "toolu_b",
+        "papote__propose_plugin",
+        json!({ "id": "beta", "reason": "Try it." }),
+    );
+    w.provider.push_text("OK.");
+    w.send("Use beta.");
+    let messages = w.messages();
+    let tool = messages
+        .iter()
+        .rev()
+        .find(|m| m.role == Role::Tool)
+        .unwrap();
+    let Block::ToolResult {
+        content, is_error, ..
+    } = tool.blocks.last().unwrap()
+    else {
+        panic!("{tool:?}")
+    };
+    assert_eq!((content.as_str(), *is_error), (UNKNOWN_PLUGIN_ID, true));
+
+    let flags = ExperimentalFlags::default().with(ExperimentalFlag::ExperimentalPlugins, true);
+    w.engine = w.engine.with_flag_source(Arc::new(flags));
+    let (result, _) = search(&w, json!({ "query": "beta" }));
+    assert_eq!(ids(&result), ["beta"]);
+}
+
+#[test]
 fn sources_that_cannot_be_read_still_leave_the_installed_plugins() {
     let mut w = world();
     marketplace(&mut w);

@@ -15,6 +15,7 @@
 //! - **Run folders** named by their owner, so a crashed owner's leftovers can be swept
 //!   ([`run_folders`]).
 //! - **Pseudo-terminals** for programs that need one, with the same tree kill ([`pty`]).
+//! - **The `PATH` search** a shell would do, which a [`Spec`] does not ([`which`]).
 //!
 //! The guard test in `papote-guards` refuses raw process spawns anywhere else.
 
@@ -30,6 +31,7 @@ mod spec;
     reason = "openpty, ioctl and pre_exec have no safe wrapper; each block says why it holds"
 )]
 mod unix;
+pub mod which;
 #[cfg(windows)]
 #[allow(
     unsafe_code,
@@ -55,6 +57,22 @@ pub enum ProcessError {
         program: String,
         /// The OS error.
         source: std::io::Error,
+    },
+    /// A batch-file launcher (`pnpm.cmd`) was asked to start, under
+    /// [`Spec::require_plain_batch_args`], with an argument `cmd.exe` could read as part of a
+    /// command. Nothing was started. Windows only.
+    #[error(
+        "{program} is a .cmd launcher, started through cmd.exe; the argument {arg:?} holds \
+         {character:?}, which cmd.exe could read as part of a command (a launcher's arguments \
+         may hold only letters, digits, spaces and _ . : / \\ = @ , + -)"
+    )]
+    BatchArgument {
+        /// The launcher's file name (`pnpm.cmd`).
+        program: String,
+        /// The argument refused, whole.
+        arg: String,
+        /// Its first character that is not plain.
+        character: char,
     },
     /// Waiting for, reading from or killing the process failed.
     #[error("process I/O failed: {0}")]

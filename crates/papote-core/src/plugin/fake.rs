@@ -12,7 +12,7 @@ use super::mcp::ToolOutcome;
 use super::names::PluginId;
 use super::unusable::HostPlace;
 use super::view::{PluginsSnapshot, StatusValue};
-use super::{Asset, PluginError, PluginHost};
+use super::{Asset, ConversationRef, PluginError, PluginHost};
 
 type R<T> = Result<T, PluginError>;
 use crate::ids::{ConversationId, WorkspaceSlug};
@@ -39,6 +39,7 @@ pub struct FakePlugins {
     handler_answers: Mutex<BTreeMap<String, Result<Value, PluginError>>>,
     handler_timeouts: Mutex<Vec<(String, std::time::Duration)>>,
     tool_folders: Mutex<Vec<Option<PathBuf>>>,
+    tool_titles: Mutex<Vec<String>>,
     hang_next: AtomicBool,
     cancelled: AtomicUsize,
     warmed: AtomicUsize,
@@ -119,6 +120,27 @@ impl PluginHost for FakePlugins {
         lock(&self.tool_folders).push(working_folder.map(std::path::Path::to_path_buf));
         self.callers.tool(conversation, plugin, tool);
         self.call_tool(workspace, plugin, tool, input).await
+    }
+
+    async fn call_tool_titled(
+        &self,
+        conversation: ConversationRef<'_>,
+        working_folder: Option<&std::path::Path>,
+        workspace: &WorkspaceSlug,
+        plugin: &PluginId,
+        tool: &str,
+        input: &Value,
+    ) -> R<ToolOutcome> {
+        lock(&self.tool_titles).push(conversation.title.to_owned());
+        self.call_tool_for(
+            conversation.id,
+            working_folder,
+            workspace,
+            plugin,
+            tool,
+            input,
+        )
+        .await
     }
 
     async fn call_handler(

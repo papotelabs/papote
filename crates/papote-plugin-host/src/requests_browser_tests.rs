@@ -143,6 +143,10 @@ fn runner_full(
             WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,
             PluginId::parse("browser")?,
         ),
+        run: crate::requests_run::RunAccess::refusing(
+            WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,
+            PluginId::parse("browser")?,
+        ),
         ws: WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,
         plugin: PluginId::parse("browser")?,
         declared: Declared::default(),

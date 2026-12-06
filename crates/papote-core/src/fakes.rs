@@ -199,6 +199,7 @@ struct Tables {
     cards: BTreeMap<CardId, Card>,
     added_plugins: BTreeMap<WorkspaceSlug, Vec<PluginGrant>>,
     agent_defaults: BTreeMap<(WorkspaceSlug, String), AgentDefault>,
+    general_agent_defaults: BTreeMap<WorkspaceSlug, AgentDefault>,
     /// The person's prepared-conversation presets.
     presets: BTreeMap<(WorkspaceSlug, crate::presets::PresetId), crate::presets::PresetChange>,
     /// Conversations pending deletion, with when they were deleted.
@@ -394,6 +395,25 @@ impl Store for MemoryStore {
         match default {
             Some(d) => t.agent_defaults.insert(key, d),
             None => t.agent_defaults.remove(&key),
+        };
+        self.commits.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+    async fn general_agent_default(
+        &self,
+        slug: &WorkspaceSlug,
+    ) -> Result<Option<AgentDefault>, StoreError> {
+        Ok(lock(&self.tables).general_agent_defaults.get(slug).cloned())
+    }
+    async fn set_general_agent_default(
+        &self,
+        slug: &WorkspaceSlug,
+        default: Option<AgentDefault>,
+    ) -> Result<(), StoreError> {
+        let mut t = lock(&self.tables);
+        match default {
+            Some(d) => t.general_agent_defaults.insert(slug.clone(), d),
+            None => t.general_agent_defaults.remove(slug),
         };
         self.commits.fetch_add(1, Ordering::SeqCst);
         Ok(())

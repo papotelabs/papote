@@ -356,6 +356,7 @@ fn a_chain_runs_in_declared_order_and_stops_at_the_first_failure() {
                 Err(PluginError::Remote {
                     code: 7,
                     message: "parse error".into(),
+                    data: None,
                 }),
             ),
             ("prettier", append()),

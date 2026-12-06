@@ -43,6 +43,7 @@ fn host(dir: &Path, recorded: BackendKind) -> Host {
         claude: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
+        run: Default::default(),
     };
     let host = Host::with_sandbox(
         catalog,

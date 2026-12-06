@@ -4,4 +4,4 @@
  * One host capability a plugin may use: its views, or for [`HostCapability::Browser`] its
  * backend.
  */
-export type HostCapability = "capture.window" | "capture.screen" | "clipboard.write" | "globalKey" | "browser" | "browser.person" | "terminal" | "terminal.person";
+export type HostCapability = "capture.window" | "capture.screen" | "clipboard.write" | "globalKey" | "browser" | "browser.person" | "terminal" | "terminal.person" | "run" | "run.person";

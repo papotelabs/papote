@@ -11,4 +11,10 @@ code: number,
 /**
  * Its message, as the plugin gave it: display it as text, never as markup.
  */
-message: string, };
+message: string, 
+/**
+ * Its `data` (the Runner plugin's `{ reason }`), only when it is a JSON object of at most
+ * [`MAX_PLUGIN_DATA_BYTES`] serialised; otherwise absent. Untrusted, like everything a
+ * plugin sends: read the fields you know, ignore the rest.
+ */
+data?: Record<string, unknown>, };

@@ -78,6 +78,7 @@ async fn allow_once_reaches_the_running_runner_and_is_withdrawn() {
         claude: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
+        run: Default::default(),
     };
     let (host, recorded) = lab.host_in(sandbox, slow_timeouts(), |_| {});
     let call = |tool: &'static str, input: serde_json::Value| {

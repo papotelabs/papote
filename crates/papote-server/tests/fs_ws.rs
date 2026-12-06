@@ -48,6 +48,7 @@ async fn server(tmp: &Path) -> u16 {
         claude: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
+        run: Default::default(),
     };
     let store = Arc::new(SqliteStore::open_in_memory().unwrap());
     start_on_in(store, catalog, Some(sandbox)).await.port

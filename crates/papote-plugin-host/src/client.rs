@@ -357,6 +357,7 @@ fn response(msg: &Value) -> Result<Value, PluginError> {
                 .and_then(Value::as_str)
                 .unwrap_or("no message")
                 .to_owned(),
+            data: err.get("data").cloned(),
         });
     }
     msg.get("result")

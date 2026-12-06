@@ -285,7 +285,7 @@ async fn an_answer_over_the_line_limit_fails_that_call_and_not_the_plugin() {
         .await
         .unwrap_err();
     assert!(
-        matches!(&err, PluginError::Remote { code: -32005, message } if message.contains("protocol")),
+        matches!(&err, PluginError::Remote { code: -32005, message, .. } if message.contains("protocol")),
         "{err:?}"
     );
     assert_eq!(

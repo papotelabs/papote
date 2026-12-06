@@ -298,6 +298,11 @@ pub struct WorkspaceSnapshot {
     /// absent. Patched at `["agentDefaults", agent]`, `null` when one is cleared.
     #[serde(default)]
     pub agent_defaults: BTreeMap<String, Option<AgentDefault>>,
+    /// The workspace's general agent default (Settings › Agents), for every agent; `null`
+    /// when none is set. Patched (`set`) at `["generalAgentDefault"]` with the whole default,
+    /// or `null` when cleared.
+    #[serde(default)]
+    pub general_agent_default: Option<AgentDefault>,
     /// What the person set for the prepared-conversation presets here (Settings › Prepared
     /// conversations), by preset id: an own preset whole, a change of a plugin's. Patched at
     /// `["prepared", id]`, `null` when one goes. The merged list is `prepared.list`'s.

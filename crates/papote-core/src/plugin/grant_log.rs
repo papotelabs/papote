@@ -60,6 +60,19 @@ pub fn allowed(workspace: &WorkspaceSlug, owner: &GrantOwner, addition: &Additio
     )
 }
 
+/// The entry of a program lent to a conversation that never asks (nothing is written to the
+/// grant): `allowed`, reason `programs.never-ask`.
+pub fn never_ask(workspace: &WorkspaceSlug, owner: &GrantOwner, program: &str) -> Activity {
+    entry(
+        workspace,
+        owner,
+        ActivityOutcome::Allowed,
+        program,
+        "programs.never-ask",
+        None,
+    )
+}
+
 /// One `revoked` entry for each entry of `entries` (the grant's own shape, as `plugin.revoke`
 /// takes it), in the order of the grant's fields.
 pub fn revoked(

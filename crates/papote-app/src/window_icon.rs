@@ -5,10 +5,10 @@
 //! window's `ICON_SMALL`; `ICON_BIG` and the class icons stay empty. The taskbar then has only
 //! that 16 px bitmap and enlarges it to its 24 px button (at 100 %), which looks pixelated; a
 //! bigger first image is shrunk instead, which looks blurry. Here both icons are loaded from the
-//! exe's icon resource (the same `.ico`, which tauri-build embeds as resource 32512) at the sizes
-//! they are drawn at for the window's DPI, so Windows picks a hand-fitted image instead of
-//! scaling one: `ICON_SMALL` at the small-icon metric (16 px at 100 %, title bar) and `ICON_BIG`
-//! at the taskbar's icon size (24 px at 100 %).
+//! exe's icon resource (the bundle's `.ico`, or `icons/icon-dev.ico` in a dev build: build.rs has
+//! tauri-build embed it as resource 32512) at the sizes they are drawn at for the window's DPI,
+//! so Windows picks a hand-fitted image instead of scaling one: `ICON_SMALL` at the small-icon
+//! metric (16 px at 100 %, title bar) and `ICON_BIG` at the taskbar's icon size (24 px at 100 %).
 //!
 //! Called once the window exists and again when its DPI changes (it moved to another monitor or
 //! the scale was changed), as the sizes follow the DPI.

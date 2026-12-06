@@ -42,6 +42,62 @@ fn without_defaults_each_agent_resolves_to_the_launch_default() {
 }
 
 #[test]
+fn the_general_default_is_saved_published_and_fills_what_an_agent_default_leaves() {
+    let w = world();
+    let view = block_on(w.engine.set_general_agent_default(
+        &w.slug,
+        Some(default(
+            json!({ "provider": "fake", "model": "fake-small", "effort": "high", "approvalMode": "ask-large" }),
+        )),
+    ))
+    .unwrap();
+    assert_eq!(view.model.as_deref(), Some("fake-small"));
+    assert!(!view.unavailable);
+    let published = w.sink.ops().into_iter().any(|(t, op)| {
+        t == Topic::Workspace(w.slug.clone())
+            && matches!(op, PatchOp::Set { ref path, .. } if *path == path!["generalAgentDefault"])
+    });
+    assert!(published, "the workspace's views see the change");
+    let snapshot = block_on(w.engine.workspace_snapshot(&w.slug)).unwrap();
+    assert!(snapshot.general_agent_default.is_some());
+
+    // The row of the agent shows what a new conversation runs on now.
+    let rows = block_on(w.engine.agent_defaults(&w.slug)).unwrap();
+    assert_eq!(
+        (rows[0].resolved.model.as_str(), rows[0].resolved.effort),
+        ("fake-small", Some(Effort::High))
+    );
+    block_on(w.engine.set_agent_default(
+        &w.slug,
+        "assistant",
+        Some(default(json!({ "effort": "low", "approvalMode": "never" }))),
+    ))
+    .unwrap();
+    let c = block_on(
+        w.engine
+            .create_conversation(Some(&w.slug), &ChoicePatch::default()),
+    )
+    .unwrap();
+    assert_eq!(
+        (c.model.as_str(), c.effort),
+        ("fake-small", Some(Effort::Low))
+    );
+    assert_eq!(c.approval_mode, crate::choice::ApprovalMode::Never);
+
+    // A default naming something not offered is refused; an empty one clears.
+    let bad = block_on(
+        w.engine
+            .set_general_agent_default(&w.slug, Some(default(json!({ "provider": "gone" })))),
+    );
+    assert!(matches!(bad, Err(EngineError::Invalid(_))));
+    block_on(w.engine.set_general_agent_default(&w.slug, None)).unwrap();
+    assert_eq!(
+        block_on(w.engine.general_agent_default(&w.slug)).unwrap(),
+        Default::default()
+    );
+}
+
+#[test]
 fn a_default_is_saved_published_and_used_by_new_conversations_of_that_workspace() {
     let w = world();
     let d = default(json!({ "provider": "fake", "model": "fake-small", "effort": "max" }));

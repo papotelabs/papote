@@ -130,6 +130,7 @@ async fn the_host_answers_secrets_records_activity_and_issues_the_proxy_credenti
         claude: ClaudeSource(Arc::new(SaysRefresh)),
         browser: Default::default(),
         terminal: Default::default(),
+        run: Default::default(),
     };
     let (host, recorded) = lab.host_in(sandbox, slow_timeouts(), |g| {
         g.program_paths.insert(name.to_owned(), path.clone());

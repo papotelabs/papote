@@ -58,11 +58,25 @@ pub enum HostCapability {
     /// view only when the recorded grant holds it, never on the manifest's word.
     #[serde(rename = "terminal.person")]
     TerminalPerson,
+    /// The backend may send the core's `run.*` requests (wiki: Runner plugin, Where the
+    /// processes live; Decision 1): runs of the workspace's scripts, held by the core, each one
+    /// process tree with the person's environment. Large: a run executes any program as the
+    /// person, reaches any file they can and their network outside Papote's proxy, and is not
+    /// sandboxed.
+    #[serde(rename = "run")]
+    Run,
+    /// With [`HostCapability::Run`]: the views the manifest marks `actsForPerson` may send
+    /// `run.*` requests **as the person**: start and stop any run, an agent's included, with
+    /// no approval asked. Large. Apart from `terminal.person` and `browser.person`: each
+    /// family checks its own. The host answers a person's view only when the recorded grant
+    /// holds it, never on the manifest's word.
+    #[serde(rename = "run.person")]
+    RunPerson,
 }
 
 impl HostCapability {
     /// Every capability, in the order the add card lists them.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::CaptureWindow,
         Self::CaptureScreen,
         Self::ClipboardWrite,
@@ -71,6 +85,8 @@ impl HostCapability {
         Self::BrowserPerson,
         Self::Terminal,
         Self::TerminalPerson,
+        Self::Run,
+        Self::RunPerson,
     ];
 
     /// The value as the manifest writes it.
@@ -84,6 +100,8 @@ impl HostCapability {
             Self::BrowserPerson => "browser.person",
             Self::Terminal => "terminal",
             Self::TerminalPerson => "terminal.person",
+            Self::Run => "run",
+            Self::RunPerson => "run.person",
         }
     }
 
@@ -97,6 +115,8 @@ impl HostCapability {
                 | Self::BrowserPerson
                 | Self::Terminal
                 | Self::TerminalPerson
+                | Self::Run
+                | Self::RunPerson
         )
     }
 
@@ -130,6 +150,11 @@ impl HostCapability {
                  opens shells as you, types into every session, yours and the agents', and \
                  reads them all"
             }
+            Self::Run => {
+                "Runs your project's commands on your computer as you: any program and any file \
+                 you can reach, with your environment, and your network outside Papote's proxy"
+            }
+            Self::RunPerson => "From the Runner tab, starts, stops and reads any run as you",
         }
     }
 }
@@ -208,7 +233,10 @@ mod tests {
     fn screen_global_key_and_browser_are_large() {
         let flags = host_flags(&HostCapability::ALL);
         let large: Vec<bool> = flags.iter().map(|f| f.large).collect();
-        assert_eq!(large, [false, true, false, true, true, true, true, true]);
+        assert_eq!(
+            large,
+            [false, true, false, true, true, true, true, true, true, true]
+        );
         assert_eq!(
             serde_json::to_value(flags[6]).unwrap(),
             serde_json::json!({ "capability": "terminal", "large": true })
@@ -255,6 +283,25 @@ mod tests {
             serde_json::to_value(host_flags(&HostCapability::ALL)[7]).unwrap(),
             serde_json::json!({ "capability": "terminal.person", "large": true })
         );
+    }
+
+    #[test]
+    fn the_run_lines_are_the_runner_pages_word_for_word() {
+        assert_eq!(
+            HostCapability::Run.label(),
+            "Runs your project's commands on your computer as you: any program and any file you \
+             can reach, with your environment, and your network outside Papote's proxy"
+        );
+        assert!(!HostCapability::Run.label().contains("  "));
+        assert_eq!(
+            HostCapability::RunPerson.label(),
+            "From the Runner tab, starts, stops and reads any run as you"
+        );
+        assert_eq!(
+            serde_json::to_value(host_flags(&HostCapability::ALL)[9]).unwrap(),
+            serde_json::json!({ "capability": "run.person", "large": true })
+        );
+        assert_eq!(HostCapability::Run.as_str(), "run");
     }
 
     #[test]

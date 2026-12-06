@@ -12,7 +12,7 @@
 | Blame gutter | a mark per run of lines in Files' editor, naming the conversation that wrote it | [papote/dev#dev-terminal-blame](../../../.papote/design/papote/dev/dev-terminal-blame.html) |
 | Edge states | no repository, `.git` outside the workspace, bare repository, git missing | [papote/dev#dev-start](../../../.papote/design/papote/dev/dev-start.html) |
 
-- It is one of the Dev starter's three plugins (Files, Git, Runner) ([[Files plugin]]).
+- It is one of the Dev starter's three plugins (Files, Git, Runner) ([[Files plugin]], [[Runner plugin]]).
 - The backend is a Rust wasm component (`backend.kind: "wasm"`). It runs `git` as a program, as the person, with no OS wall and a clean environment ([[Plugin sandbox]]). The Git plugin's own code cannot reach anything but through the runner's checks.
 - Tools are `git.<tool>` for people and files, `git__<tool>` on the wire ([[Plugin manifest]]).
 - Every limit is a setting ([[Design principles]]).

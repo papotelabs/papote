@@ -163,6 +163,7 @@ fn host_asking(host: Value, pages: Arc<Pages>) -> (Lab, Host) {
         claude: Default::default(),
         browser: BrowserLink::new(pages),
         terminal: Default::default(),
+        run: Default::default(),
     };
     let (host, _) = lab.host_in(sandbox, slow_timeouts(), |_| {});
     (lab, host)

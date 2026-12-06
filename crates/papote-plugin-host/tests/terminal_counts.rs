@@ -44,6 +44,7 @@ fn host(scratch: &Path, terminals: &Arc<Terminals>, granted: bool) -> Host {
         claude: Default::default(),
         browser: Default::default(),
         terminal: TerminalLink::new(terminals.clone()),
+        run: Default::default(),
     };
     let host = Host::with_sandbox(
         catalog,

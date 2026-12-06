@@ -13,7 +13,7 @@ import { setSwitcherOpen, switcherOpen } from "../../state/layout";
 import { pluginTabs, statusItems, tabAt, usePlugins, workFacts } from "../../state/plugins";
 import { PaletteOpener } from "../keys/PaletteOpener";
 import { PluginStatusItems } from "../plugins/StatusItems";
-import { followLink, pluginSettingsHref, route, settingsHref, workspaceHref } from "../../state/router";
+import { followLink, navigate, pluginSettingsHref, route, settingsHref, workspaceHref } from "../../state/router";
 import { workspaceReturnHref } from "../../state/placeMemory";
 import { DEFAULT_CATEGORY } from "../../state/settingsCategories";
 import { updatesOn } from "../../state/experimental";
@@ -28,6 +28,7 @@ import { cx } from "../lib/native";
 import { menuTriggers } from "../lib/contextMenu";
 import { createWorkspaceMenu } from "../workspace/WorkspaceMenu";
 import { Bell } from "./Bell";
+import { DevPill } from "./DevPill";
 import { HeaderTabs } from "./HeaderTabs";
 import { HistoryNav } from "./HistoryNav";
 import { BAR, HEADER_ITEMS, TB_ICON, TOUCH, WORKSPACE_ITEMS } from "./topbarLook";
@@ -62,6 +63,8 @@ const GEAR = cx(
 const UPDATE_DOT = "absolute inset-bs-[4px] end-[4px] block-[8px] inline-[8px] rounded-[50%] border-2 border-surface bg-accent";
 /** The switcher's button: the compact button, less tall, its name at the tabs' size. */
 const SWITCH_BUTTON = "py-[0.125rem]! text-sm! font-semibold";
+/** The ▾ beside it, which alone opens the workspace list. */
+const SWITCH_ARROW = "py-[0.125rem]! px-[0.35rem]! text-sm!";
 /** The switcher's popover, under the chip; at compact width the bar's width. */
 const SWITCHER = "flex inline-[min(24rem,calc(100vw_-_1rem))] flex-col gap-[2px] border-border";
 /** The workspace list's rows, on the library's popover (its frame, padding and place). */
@@ -105,6 +108,7 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
         <Logo size={24} />
         <span class="sr-only">Papote, Home</span>
       </a>
+      <DevPill />
       <HistoryNav />
       <WorkspaceSwitcher current={props.workspace} />
       <Show when={props.workspace?.slug}>{(slug) => <WorkspaceItems slug={slug()} />}</Show>
@@ -190,28 +194,54 @@ function WorkspaceSwitcher(props: { current: Workspace | null }) {
     menu.open(slug, at, from);
     return true;
   };
+  // With a workspace, its name leads to it and the ▾ beside it opens the list; on Home the one
+  // button opens the list, having nowhere else to lead.
+  const [arrow, setArrow] = createSignal<HTMLButtonElement>();
+  const anchor = () => (props.current ? arrow() : button());
+  const onName = () => {
+    const slug = props.current?.slug;
+    if (slug === undefined) setOpen(!open());
+    else { close(); navigate(workspaceHref(slug)); }
+  };
   return (
     <>
       {/* A low-emphasis button: no outline at rest, a fill on hover; keyboard focus shows the
           global focus-visible ring (styles/base.css). The compact size keeps the bar about 40px. */}
-      <Button
-        ref={setButton}
-        emphasis="low"
-        class={SWITCH_BUTTON}
-        id="workspace-switcher"
-        aria-controls="ws-pop"
-        aria-label={props.current ? `Workspace: ${label()}. Switch workspace` : "Home. Open a workspace"}
-        onPress={() => setOpen(!open())}
-        {...menuTriggers<HTMLButtonElement>(openButtonMenu)}
-      >
-        <Show when={props.current} fallback={<HomeIcon />}>
-          {(ws) => <WorkspaceAvatar slug={ws().slug} avatar={ws().avatar} size={20} />}
+      <span class="inline-flex flex-none items-center">
+        <Button
+          ref={setButton}
+          emphasis="low"
+          class={SWITCH_BUTTON}
+          id="workspace-switcher"
+          aria-controls={props.current ? undefined : "ws-pop"}
+          aria-label={props.current ? `Workspace: ${label()}. Open it` : "Home. Open a workspace"}
+          onPress={onName}
+          {...menuTriggers<HTMLButtonElement>(openButtonMenu)}
+        >
+          <Show when={props.current} fallback={<HomeIcon />}>
+            {(ws) => <WorkspaceAvatar slug={ws().slug} avatar={ws().avatar} size={20} />}
+          </Show>
+          {label()}
+          <Show when={!props.current}>
+            <span class="text-[0.85em] text-muted" aria-hidden="true">▾</span>
+          </Show>
+        </Button>
+        <Show when={props.current}>
+          <Button
+            ref={setArrow}
+            emphasis="low"
+            class={SWITCH_ARROW}
+            id="workspace-switcher-list"
+            aria-controls="ws-pop"
+            aria-label="Switch workspace"
+            onPress={() => setOpen(!open())}
+          >
+            <span class="text-[0.85em] text-muted" aria-hidden="true">▾</span>
+          </Button>
         </Show>
-        {label()}
-        <span class="text-[0.85em] text-muted" aria-hidden="true">▾</span>
-      </Button>
-      {/* The popover sets the button's aria-haspopup and aria-expanded. */}
-      <Popover open={open()} anchor={button()} placement="bottom-start" label="Switch workspace" id="ws-pop" class={SWITCHER} onClose={close}>
+      </span>
+      {/* The popover sets its anchor's aria-haspopup and aria-expanded. */}
+      <Popover open={open()} anchor={anchor()} placement="bottom-start" label="Switch workspace" id="ws-pop" class={SWITCHER} onClose={close}>
         <h4 class="mbe-2 text-xs tracking-[0.05em] text-muted uppercase">Workspaces</h4>
         <Show when={workspaces.status !== "loading"} fallback={<output class="text-xs text-muted flex items-center gap-1"><Loader size={16} decorative /> Loading…</output>}>
           <Show when={workspaces.status === "ready"} fallback={<p class="text-xs text-bad-text">{workspaces.error}</p>}>

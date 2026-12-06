@@ -1,15 +1,17 @@
 //! Settings › Agents: each agent's default provider, model, effort and approval mode in one workspace (wiki:
 //! Agent protocol, "Which model runs an agent" and "Settings › Agents").
 //!
-//! A new conversation's choice is resolved in the order **conversation › agent › default**:
-//! the conversation's own choice ([`ChoicePatch`]), then the agent's default for the workspace
-//! ([`AgentDefault`]), then its file's `model` and `effort`
+//! A new conversation's choice is resolved in the order **conversation › agent › file ›
+//! general › launch**: the conversation's own choice ([`ChoicePatch`]), then the agent's
+//! default for the workspace ([`AgentDefault`]), then its file's `model` and `effort`
 //! ([`crate::agent_file::AgentEntry::file_choice`]; a tier is mapped on the provider the other
-//! steps leave, [`crate::tiers`]), then the launch default (`--provider`/
+//! steps leave, [`crate::tiers`]), then the workspace's general default (the same
+//! [`AgentDefault`], for every agent), then the launch default (`--provider`/
 //! `--model`, the first provider and its default model). Each step overrides the next field by
-//! field. There is no workspace-wide default yet, and outside a workspace there are no agent
-//! defaults: the launch default applies. A file's value or a default that names something not
-//! available (a provider not configured, a model not offered) is skipped whole.
+//! field. Outside a workspace there are no defaults: the launch default applies. A file's
+//! value or a default that names something not available (a provider not configured, a model
+//! not offered) is skipped whole. The approval mode follows agent default › general default ›
+//! `important-only`.
 //!
 //! A default is the person's own, kept in SQLite, never in workspace files. It is checked
 //! against the [`ChoiceOptions`] when set; one that names something gone since (a provider no
@@ -103,6 +105,33 @@ pub struct AgentDefaultView {
     pub tier: Option<TierUse>,
 }
 
+/// A workspace's general agent default as `settings.generalAgentDefault` answers it: the four
+/// fields of an [`AgentDefault`] (each absent when not set), and whether it is skipped.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct GeneralAgentDefaultView {
+    /// The provider, when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub provider: Option<String>,
+    /// The model, when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub model: Option<String>,
+    /// The effort, when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub effort: Option<Effort>,
+    /// The approval mode of a new conversation, when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub approval_mode: Option<ApprovalMode>,
+    /// It names a provider or model no longer available, so new conversations skip it (its
+    /// approval mode still applies).
+    pub unavailable: bool,
+}
+
 /// What [`ChoiceOptions::resolve_default`] found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolved {
@@ -110,6 +139,9 @@ pub struct Resolved {
     pub choice: Choice,
     /// The Settings default was skipped: it names a provider or model no longer available.
     pub default_unavailable: bool,
+    /// The workspace's general default was skipped: it names a provider or model no longer
+    /// available.
+    pub general_unavailable: bool,
     /// How the file's tier was mapped, when it applied.
     pub tier: Option<TierUse>,
     /// The file names an exact provider or model that is not available here, so it was skipped
@@ -133,20 +165,46 @@ impl ChoiceOptions {
         self.apply(&base, &default.patch()).map(|_| ())
     }
 
+    /// `default` checked as a workspace's general default: the provider configured, a model
+    /// offered by it (and given only with it). It names no agent.
+    pub fn check_general_default(&self, default: &AgentDefault) -> Result<(), ChoiceError> {
+        if default.model.is_some() && default.provider.is_none() {
+            return Err(ChoiceError::ModelWithoutProvider);
+        }
+        let base = self
+            .launch_choice(crate::choice::ASSISTANT)
+            .ok_or(ChoiceError::NoProvider)?;
+        self.apply(&base, &default.patch()).map(|_| ())
+    }
+
     /// What `agent` runs on with `default` over its file over the launch default, whether
     /// `default` had to be skipped because it names something no longer available, and how the
     /// file's tier was applied. `None` when no provider is configured. `agent` is taken as
     /// given (not checked). `file`'s exact model is skipped whole when not available here; its
     /// tier is mapped on the provider the steps leave, through `tiers`, unless the default
     /// names a model (wiki: Providers › Tiers).
+    ///
+    /// `general` is the workspace's general default, between the file and the launch default:
+    /// it is applied first (on the launch default), so the file and `default` override it field
+    /// by field. One that names something not available is skipped whole
+    /// ([`Resolved::general_unavailable`]); its approval mode still holds.
     pub fn resolve_default(
         &self,
         agent: &str,
         file: &FileChoice,
         default: Option<&AgentDefault>,
+        general: Option<&AgentDefault>,
         tiers: &TierTable,
     ) -> Option<Resolved> {
         let launch = self.launch_choice(agent)?;
+        let (launch, general_unavailable) = match general {
+            None => (launch, false),
+            Some(g) if g.model.is_some() && g.provider.is_none() => (launch, true),
+            Some(g) => match self.apply(&launch, &g.patch()) {
+                Ok(choice) => (choice, false),
+                Err(_) => (launch, true),
+            },
+        };
         let applied = self.apply(&launch, &file.patch);
         let file_skipped =
             applied.is_err() && (file.patch.model.is_some() || file.patch.provider.is_some());
@@ -164,12 +222,17 @@ impl ChoiceOptions {
             .filter(|_| !default_model)
             .map(|asked| self.apply_tier(&mut choice, asked, tiers));
         // The approval mode names nothing that can go away: it holds even when the rest is skipped.
-        if let Some(mode) = default.and_then(|d| d.approval_mode) {
+        // The agent's default first, then the general one, then `important-only`.
+        if let Some(mode) = default
+            .and_then(|d| d.approval_mode)
+            .or_else(|| general.and_then(|g| g.approval_mode))
+        {
             choice.approval_mode = mode;
         }
         Some(Resolved {
             choice,
             default_unavailable,
+            general_unavailable,
             tier,
             // A Settings default that names a model replaces the file's on purpose.
             file_skipped: file_skipped && !default_model,
@@ -177,7 +240,7 @@ impl ChoiceOptions {
     }
 
     /// The choice of a new conversation: `patch` over `agent_default` over `file` over the
-    /// launch default. `agent` is the agent `patch` names, or the Assistant; `agent_default` is
+    /// workspace's `general` default over the launch default. `agent` is the agent `patch` names, or the Assistant; `agent_default` is
     /// that agent's default in the conversation's workspace (none outside one), `file` its
     /// file's model and effort. The patch is checked; a default or file value gone stale is
     /// skipped. A patch that moves to another provider without naming a model gets the file's
@@ -186,12 +249,13 @@ impl ChoiceOptions {
         &self,
         file: &FileChoice,
         agent_default: Option<&AgentDefault>,
+        general: Option<&AgentDefault>,
         patch: &ChoicePatch,
         tiers: &TierTable,
     ) -> Result<Choice, ChoiceError> {
         let agent = patch.agent.as_deref().unwrap_or(crate::choice::ASSISTANT);
         let base = self
-            .resolve_default(agent, file, agent_default, tiers)
+            .resolve_default(agent, file, agent_default, general, tiers)
             .ok_or(ChoiceError::NoProvider)?
             .choice;
         let mut applied = patch.clone();

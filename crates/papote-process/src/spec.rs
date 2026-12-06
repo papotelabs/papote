@@ -42,6 +42,7 @@ pub struct Spec {
     pub(crate) stdout: Io,
     pub(crate) stderr: Io,
     pub(crate) pipes: Vec<(u32, Flow)>,
+    pub(crate) plain_batch_args: bool,
 }
 
 impl Spec {
@@ -57,7 +58,31 @@ impl Spec {
             stdout: Io::Null,
             stderr: Io::Null,
             pipes: Vec::new(),
+            plain_batch_args: false,
         }
+    }
+
+    /// Refuses to start a batch file (`.bat`, `.cmd`: `pnpm`, `npm` and `yarn` are such
+    /// launchers on Windows) unless every argument is made of plain characters: ASCII letters
+    /// and digits, space and `_ . : / \ = @ , + -`. A refused spawn fails with
+    /// [`crate::ProcessError::BatchArgument`], naming the argument and the character, and
+    /// starts nothing.
+    ///
+    /// Why: a batch file runs inside `cmd.exe`, the one shell a spec can reach. The standard
+    /// library quotes the line it hands `cmd.exe`, but the launcher reads its arguments again
+    /// in its own code (`%*` inside blocks, `CALL`), which that quoting does not cover; plain
+    /// characters mean nothing to any of those readings (wiki: Runner plugin, Decisions 5).
+    /// For a command the person or a project wrote, not for a plugin's own programs, whose
+    /// arguments the standard library's quoting is left to carry.
+    ///
+    /// The batch file is recognised by the program's own name, as `CreateProcessW` does: give
+    /// the path a `PATHEXT` search found (`C:\…\pnpm.cmd`); a bare `pnpm` is looked up by the
+    /// standard library as `pnpm.exe` only. No effect outside Windows, nor on a program that
+    /// is not a batch file. A spec with an extra pipe ([`Spec::pipe`]) or on a terminal refuses
+    /// a batch file whatever its arguments.
+    pub fn require_plain_batch_args(mut self) -> Self {
+        self.plain_batch_args = true;
+        self
     }
 
     /// Gives the child one more pipe, as its descriptor `fd` (3 and up), beside the standard

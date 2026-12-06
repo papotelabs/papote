@@ -25,7 +25,8 @@
 //! only the WebSocket, whose token an `<img src>` could not carry.
 
 use crate::error_data::{
-    NotFoundData, PluginErrorData, PluginUnavailableData, UnavailableReason, data,
+    NotFoundData, PluginErrorData, PluginUnavailableData, UnavailableReason, bounded_plugin_data,
+    data,
 };
 use crate::hub::ConnId;
 use crate::methods::App;
@@ -67,11 +68,16 @@ impl From<PluginError> for RpcError {
             PluginError::Unavailable(_) => unavailable(UnavailableReason::Unavailable),
             PluginError::Timeout(_) => unavailable(UnavailableReason::Timeout),
             PluginError::Protocol(_) => unavailable(UnavailableReason::Protocol),
-            PluginError::Remote { code, message } => (
+            PluginError::Remote {
+                code,
+                message,
+                data: remote,
+            } => (
                 codes::PLUGIN_ERROR,
                 data(&PluginErrorData {
                     code: *code,
                     message: message.clone(),
+                    data: bounded_plugin_data(remote.as_ref()),
                 }),
             ),
         };

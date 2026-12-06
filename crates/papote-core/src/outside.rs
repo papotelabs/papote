@@ -123,6 +123,30 @@ pub struct PlanUsage {
     pub reported_at: Option<crate::time::Timestamp>,
 }
 
+impl PlanUsage {
+    /// Takes from `older` every window this report lacks (`five_hour`, `seven_day`, each key
+    /// of `models`); windows present here win. The CLI reports one window per event, so a
+    /// report alone would lose the others. Status, limit type, reset, overage and
+    /// `reported_at` stay this report's; `models` stays `None` when neither has any.
+    pub fn fill_from(&mut self, older: &PlanUsage) {
+        if self.five_hour.is_none() {
+            self.five_hour.clone_from(&older.five_hour);
+        }
+        if self.seven_day.is_none() {
+            self.seven_day.clone_from(&older.seven_day);
+        }
+        if let Some(old_models) = &older.models {
+            let models = self.models.get_or_insert_with(Default::default);
+            for (name, window) in old_models {
+                models.entry(name.clone()).or_insert_with(|| window.clone());
+            }
+            if models.is_empty() {
+                self.models = None;
+            }
+        }
+    }
+}
+
 /// A conversation's session at an outside agent, saved on the conversation before the agent
 /// starts so a crash cannot lose the link.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

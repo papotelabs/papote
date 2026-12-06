@@ -29,6 +29,7 @@ use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::browser::BROWSER_PREFIX;
 use papote_core::plugin::claude_status::{CLAUDE_STATUS, refresh_param};
 use papote_core::plugin::names::PluginId;
+use papote_core::plugin::run::RUN_PREFIX;
 use papote_core::plugin::secrets::{SECRET_READ, SecretReadError, SecretRefusal, check_declared};
 use papote_core::plugin::settings::SETTINGS_GET;
 use papote_core::plugin::slot_call::SLOT_CALL;
@@ -128,6 +129,8 @@ pub(crate) struct RunnerSources {
     pub browser: crate::requests_browser::BrowserAccess,
     /// Where `terminal.*` is answered, its grant check and the callers it acts for.
     pub terminal: crate::requests_terminal::TerminalAccess,
+    /// Where `run.*` is answered, its grant check and the callers it acts for.
+    pub run: crate::requests_run::RunAccess,
     /// Its workspace.
     pub ws: WorkspaceSlug,
     /// Its plugin.
@@ -151,6 +154,7 @@ pub(crate) fn runner(sources: RunnerSources) -> Requests {
         claude,
         browser,
         terminal,
+        run,
         ws,
         plugin,
         declared,
@@ -174,6 +178,10 @@ pub(crate) fn runner(sources: RunnerSources) -> Requests {
         if method.starts_with(TERMINAL_PREFIX) {
             let access = terminal.clone();
             return Box::pin(crate::requests_terminal::answer(access, method, params));
+        }
+        if method.starts_with(RUN_PREFIX) {
+            let access = run.clone();
+            return Box::pin(crate::requests_run::answer(access, method, params));
         }
         let now = declared.lock().unwrap_or_else(|p| p.into_inner()).clone();
         let (secrets, ws, plugin, declared) = (secrets.clone(), ws.clone(), plugin.clone(), now);
@@ -271,6 +279,10 @@ mod tests {
             claude: ClaudeSource::default(),
             browser: Default::default(),
             terminal: crate::requests_terminal::TerminalAccess::refusing(
+                WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,
+                PluginId::parse("github")?,
+            ),
+            run: crate::requests_run::RunAccess::refusing(
                 WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,
                 PluginId::parse("github")?,
             ),

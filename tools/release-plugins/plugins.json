@@ -15,6 +15,7 @@
     "typescript",
     "docker",
     "terminal",
-    "monitor"
+    "monitor",
+    "runner"
   ]
 }

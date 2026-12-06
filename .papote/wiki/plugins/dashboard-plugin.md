@@ -96,7 +96,7 @@ In its own `plugin.json`, one entry per panel. The contributor's manifest reader
 - **A soft dependency.** The contribution is inactive while the dashboard plugin is absent or off, without error. The contributor needs nothing else of the dashboard.
 - **No handler.** A panel reaches its own backend the way any view does, with `call`; the dashboard never calls the panel's plugin.
 - **Switching a panel off** is done with the toggle every contribution has, in the contributor plugin's settings. The Dashboard's own settings do not switch lent panels.
-- **Examples:** Runner's last runs, Git's **Branch** panel, and the **Claude** panel (service status and plan quota), described on [[Claude plugin]]. The demo plugin lends **`demo.rolls`**, *Dice rolls* (`plugins/demo/views/panel.ts`): its dice setting is kept in `config` as `{ dice }`, read as untrusted, written with `saveConfig`.
+- **Examples:** the Runner plugin's last runs ([[Runner plugin#The Dashboard panel]]), Git's **Branch** panel, and the **Claude** panel (service status and plan quota), described on [[Claude plugin]]. The demo plugin lends **`demo.rolls`**, *Dice rolls* (`plugins/demo/views/panel.ts`): its dice setting is kept in `config` as `{ dice }`, read as untrusted, written with `saveConfig`.
 
 ### How the dashboard learns the list
 A wasm backend calls the WIT import **`papote:plugin/slots`.`contributions`** (`list` is a WIT keyword), `contributions(params: string) -> result<string, string>`, the params and the answer as JSON text. It is answered for the slot's **owner only** (as `slot.call` is):
@@ -275,6 +275,7 @@ The backend serves 13 MCP tools ([[Agent protocol]]); outside the plugin they ar
 - **A tool changes the same file the view shows.** The backend applies it (it is the only writer) and then sends the `changed` `{ version }` event to every running view, which reads the file again; an open dashboard shows the change without a reload.
 - **The Files plugin's tools can reach the file too**, as an ordinary file in the workspace. They do not go through these tools' confirm gate and the Dashboard does not see them: their effect is an outside change ([Storage](#storage)). A hand-written or agent-written file is untrusted input: invalid content makes the file unreadable and is never repaired. The Dashboard's tools are the way that keeps the validation, the limits and the live update.
 - **Todo tools use the todo operations** of [Todos](#todos), so ticking an item by tool and by hand in another window do not refuse each other.
+- **Proposed when a workspace is created, and set up by the Assistant** (decided 2026-12-06, being built). When the Assistant creates a workspace from Home (`papote.create_workspace`, [[Core tools and cards#`papote.create_workspace`]]) it proposes this plugin with `papote.propose_plugin` even if the request did not mention one, once; a decline is final. After the person adds it, the Assistant uses the tools above (`create_dashboard`, `add_panel`, `write_note`, `add_todo`) to make a first dashboard whose panels fit what the workspace is for. Each write still goes through the `confirm` gate.
 
 ## Manifest
 `plugins/dashboard/plugin.json` (abridged). The view is `dist/views/dashboard.js` and the component `dist/backend/dashboard.wasm` once built (`"kind": "wasm"`), and the manifest also carries store-page keys and the commands' icons:

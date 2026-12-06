@@ -161,12 +161,12 @@ export function createView(port: Port): View {
   }
 
   function onResultMessage(data: Incoming): void {
-    const result = data as { id: number; ok: boolean; value?: unknown; error?: { code?: number | string; message?: string } };
+    const result = data as { id: number; ok: boolean; value?: unknown; error?: { code?: number | string; message?: string; data?: unknown } };
     const w = waiting.get(result.id);
     waiting.delete(result.id);
     if (!w) return;
     if (result.ok) w.resolve(result.value);
-    else w.reject(new CallError(result.error?.code ?? "error", result.error?.message ?? "The call failed."));
+    else w.reject(new CallError(result.error?.code ?? "error", result.error?.message ?? "The call failed.", errorData(result.error?.data)));
   }
 
   /** "notice" is the old tag of a view event: an older shell still sends it. */
@@ -416,3 +416,8 @@ function sameTheme(a: ThemeInfo, b: ThemeInfo): boolean {
 }
 
 const environmentOf = (init: InitMessage): ViewEnvironment => ({ size: init.size, theme: init.theme, locale: init.locale });
+
+/** A call error's `data` when it is a plain object; the shell already capped its size. */
+function errorData(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+}

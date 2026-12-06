@@ -163,6 +163,8 @@ pub fn app(
     // Where the host holds an agent's `terminal.create` for the person when the approval mode
     // asks, and the engine finds it to raise the gate's card (Terminal plugin, Decision 3).
     let creates = Arc::new(papote_core::plugin::terminal::CreateDesk::default());
+    // The same for an agent's `run.start` and `run.stop` (Runner plugin, Agent tools).
+    let run_desk = Arc::new(papote_core::plugin::run::RunDesk::default());
     let mut terminals = None;
     // The streams of its pages' frames to the shell (piece 9), from the same browser.
     let mut screencasts = screencast_methods::Streams::new(stores.screencasts.clone());
@@ -192,6 +194,12 @@ pub fn app(
         let titles = Arc::new(papote_plugin_host::StoreTitles(stores.store.clone()));
         s.terminal = papote_plugin_host::TerminalLink::new(t.clone())
             .with_creates(creates.clone())
+            .with_titles(titles.clone());
+        // A runner's `run.*`: one table of runs per workspace and plugin, ended with the
+        // plugin's removal and the host's shutdown.
+        let runs = papote_plugin_host::RunTables::new(ids.clone(), clock.clone());
+        s.run = papote_plugin_host::RunLink::new(Arc::new(runs))
+            .with_desk(run_desk.clone())
             .with_titles(titles);
         terminals = Some(t);
     }
@@ -265,6 +273,7 @@ pub fn app(
     .with_refusal_desk(refusals)
     .with_origin_desk(origins)
     .with_terminal_desk(creates)
+    .with_run_desk(run_desk)
     .with_settings(settings.clone())
     .with_activity_sink(grant_sink)
     .with_notifications(bell.clone())

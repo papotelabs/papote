@@ -1,0 +1,25 @@
+{
+  "name": "papote-plugin-runner",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Papote's Runner plugin: the workspace's scripts in .papote/runner/runner.json, the person's approval of each, and their runs in the core (wiki: Runner plugin); its backend a WebAssembly component in Rust.",
+  "license": "BUSL-1.1",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm run build:views && pnpm run build:backend",
+    "build:views": "esbuild views/tab.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning && esbuild views/panel/runs.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/panels/runs.js --log-level=warning",
+    "build:backend": "node scripts/build-backend.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run && cargo fmt --check --manifest-path backend/Cargo.toml && cargo test --manifest-path backend/Cargo.toml",
+    "lint": "cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings"
+  },
+  "dependencies": {
+    "@papote/plugin": "workspace:*"
+  },
+  "devDependencies": {
+    "@papote/plugin-common": "workspace:*",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  }
+}

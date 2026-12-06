@@ -16,8 +16,25 @@ What comes after the first release ([[MVP scope]]). Roughly in order: the first 
 
 ## 2. The Runner
 
-- Run and preview the workspace's apps: the third plugin of the Dev starter, after Files and Git. Still to specify. It will use `ui-browser` for a preview ([[Browser plugin]]) and the log widget's stored logs ([[Log widget]]).
-- Two runs of one app (main and a working copy): which gets the port.
+- Run the workspace's scripts: the third plugin of the Dev starter, after Files and Git. **Specified 2026-12-05 (simplified the same day), built 2026-12-05/06:** [[Runner plugin]], a list of scripts, a Run and History view, a Dashboard panel, MCP tools and an agent. It uses the log widget's lines ([[Log widget]]) and the core's `run` host capability for the processes ([[Runner plugin#Where the processes live]]).
+- **Left after the build:**
+  - A plugin answering view calls while a tool call waits: today a wait holds the plugin (one call at a time), so tool waits are capped at 10 s.
+  - Hosted slot views following a `navigate`, or an `href` on `ui-list-item`, and a list that grows in a panel, so the Dashboard's rows can be whole links.
+  - A Dashboard entry field for a head link (**Open Runner** in the frame's head).
+  - Widening the `.cmd` launcher character set (`~ # $ [ ] { } * ? '` and non-ASCII), the person's decision.
+  - Whether a plugin's own gated tools should skip the core's first-use card.
+  - The fixture stamp in `crates/papote-plugin-runner` should cover `test-plugin/src/fetch.rs`.
+  - A test that compares the shell's `HOST_WORDS` with the core's labels (`HostCapability::label()`).
+- **Later** (cut from the first release on 2026-12-05, Person: "simplify a lots"; the decisions already taken stay):
+  - **Preview** of the running app. **Decided 2026-12-05:** a `browser:` link first, then an embedded `ui-browser` beside the log, under a narrow, loopback-only `browser.preview` permission (not `browser` or `browser.person`, both able to reach the person's signed-in page). It needs the Browser plugin to lend `ui-browser` a `url` and a `chrome` prop that open a page of the view's own ([[Browser plugin]]).
+  - **Ports.** A preferred or `"auto"` port, loopback-only probes, the URL read from the output (the first `http://localhost:N` it prints). **Decided 2026-12-05: first come keeps the port**: a later run of the same app takes the next free port, or is refused when its script fixes the port and cannot move, offering **Stop it and start here**, **Start anyway** and **Cancel**.
+  - **Detection** of scripts from `package.json`, `Cargo.toml`, `manage.py`, `pyproject.toml`, `go.mod`, `Makefile`, `justfile`, `deno.json` and `Procfile`: reads files, runs nothing, the person adds a suggestion; the runner picked from the lockfile. A compose file gets none (the [[Docker plugin]]'s).
+  - **Files gutter ▶ marks** on `package.json` scripts, `Cargo.toml` targets and `Makefile` targets, as a link action to the tab (the editor does not run `handler` actions). Needs the Runner back among the `files.editor.gutter` contributors of [[Files plugin]].
+  - **Status item and palette commands:** a status item for live runs (fed by a core push, since a status handler may not ask the core), **Run…**, **Stop all runs**, **Restart last run**, **Go to run…**, and `runner:` links.
+  - **Runs in:** a run in a conversation's working copy, with the scope switch.
+  - **Build steps** inside a script, `kind` (service or task), `ready` (port, log pattern or delay), `stop.command` and `after` ordering.
+  - **Debug with agent:** a prepared conversation with `runner.engineer`, the run's last lines fenced as untrusted, capped at 700 characters.
+  - Also: tests pane, debugger, a run in a terminal, restart on crash or file change, `secret:` references in `env`, a process count (`papote-process` does not list a Job's members).
 
 ## 3. Plugin updates and the catalogue
 
@@ -67,7 +84,7 @@ The first release ships Papote's own update and the built-in plugin source only;
 - **Manifest and settings** ([[Plugin manifest]]): core menu items **Copy link** and **Add to the conversation** for a menu place with a `link` field; the add card's conflict card for a key two plugins claim; node keys of views listed read-only in Settings › Keyboard shortcuts; an optional `settings.view` for sign-in or list editors; **Browse…** on `format: "glob"` settings; a workspace with no folder keeping its settings in its record; a note under plain-text settings that the file may be committed; one Lucide version pinned per `api`, with an alias table and a placeholder for an unknown icon name; who hosts the `$schema` URL (a placeholder today); how the add card renders unknown permissions.
 - **Plugin runtime** ([[Plugin runtime]]):
   - Slots: the contribution toggles (`disabled`) and the person's choices on `one` and `chain` slots (every contribution is on today and a `one` slot takes the first by priority); conflicts between contributions found at add or update; cancelling a contributor still running at the `slot.call` deadline; the add card's line for a `live` contribution; `conflicts`, `before` and `after` read on a view slot.
-  - Protocol additions not in the code: `_meta` on `tools/call` beyond `papote/workingFolder` (`papote/conversation`, `papote/step`, with `ctx.conversation` and `ctx.step` in the SDK, so a refusal can say "at step 4, by <title>"), `card.raise` and `card.update` (cards that change after they are shown, with `ref` and `status: "pending"`), `badge.changed`, `search.update`, `fs.events` into `rpc.handle`.
+  - Protocol additions not in the code: `_meta` on `tools/call` beyond `papote/workingFolder` and `papote/conversation` (built 2026-12-06): `papote/step`, with `ctx.step` in the SDK, so a refusal can say "at step 4, by <title>", `card.raise` and `card.update` (cards that change after they are shown, with `ref` and `status: "pending"`), `badge.changed`, `search.update`, `fs.events` into `rpc.handle`.
   - Reload: finding new plugin folders without a restart; a reload when the backend kind changed starts nothing ("add it again"); a file watcher on local folders; the confirmation dialog lacks the large-permission lines.
   - The settings page does not draw a plugin's start time, last use, exit code or dev-copy line.
   - A canvas view (an `OffscreenCanvas` the shell places in a slot); a second component instance for handler calls if the single lane proves too slow.
@@ -206,7 +223,7 @@ The first release ships Papote's own update and the built-in plugin source only;
 **Browser plugin** ([[Browser plugin]])
 
 - Page tabs in the Browser tab (at most 8, only the visible one streaming). To decide: is a page slot a number or an id, who opens and closes pages, what `page.agents` lists.
-- Lending: `ui-browser` has no `url`, `chrome` or `embed` yet; does a lending view's `url` open the person's page or a separate one. The Runner's preview needs it.
+- Lending: `ui-browser` has no `url`, `chrome` or `embed` yet; does a lending view's `url` open the person's page or a separate one. The Runner's later preview needs it ([[Roadmap#2. The Runner]]).
 - Close an agent's page when its conversation ends, give a page its own idle time, delete a conversation's screenshots with it; guard WebSocket connections and service workers of an agent's page.
 - Run the backend's `pnpm test` where MSVC exists; run the engine on Chrome, macOS and Linux; check `Uint8Array.fromBase64` in WebKit webviews; check whether the shell draws the images of a tool result.
 - Later: Firefox through WebDriver BiDi once it has a screencast; binary frames for a remote backend.

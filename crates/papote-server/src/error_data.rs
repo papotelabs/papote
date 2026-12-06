@@ -59,6 +59,26 @@ pub struct PluginErrorData {
     pub code: i64,
     /// Its message, as the plugin gave it: display it as text, never as markup.
     pub message: String,
+    /// Its `data` (the Runner plugin's `{ reason }`), only when it is a JSON object of at most
+    /// [`MAX_PLUGIN_DATA_BYTES`] serialised; otherwise absent. Untrusted, like everything a
+    /// plugin sends: read the fields you know, ignore the rest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "Record<string, unknown>", optional)]
+    pub data: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+/// Largest `data` of a plugin's error that reaches the shell, serialised. A hostile plugin
+/// could otherwise push megabytes through every failed call.
+pub const MAX_PLUGIN_DATA_BYTES: usize = 4096;
+
+/// A plugin error's `data` as the shell may receive it: an object within
+/// [`MAX_PLUGIN_DATA_BYTES`], else `None` (dropped, the error still goes through).
+pub(crate) fn bounded_plugin_data(
+    data: Option<&serde_json::Value>,
+) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let object = data?.as_object()?;
+    let size = serde_json::to_vec(object).ok()?.len();
+    (size <= MAX_PLUGIN_DATA_BYTES).then(|| object.clone())
 }
 
 /// `data` of a `-32002` error of `workspace.delete`: why the workspace was not deleted. Tagged
@@ -94,4 +114,60 @@ pub struct FeatureDisabledData {
 /// `value` as an error's `data`; `None` if it cannot be serialized (never, for these types).
 pub(crate) fn data(value: &impl Serialize) -> Option<serde_json::Value> {
     serde_json::to_value(value).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rpc::RpcError;
+    use papote_core::plugin::PluginError;
+    use serde_json::json;
+
+    fn remote(data: Option<serde_json::Value>) -> serde_json::Value {
+        let error = RpcError::from(PluginError::Remote {
+            code: -32000,
+            message: "needs ok".into(),
+            data,
+        });
+        error.data.expect("a -32006 error carries data")
+    }
+
+    #[test]
+    fn a_handlers_data_object_reaches_the_shell() {
+        let sent = remote(Some(json!({ "reason": "needs-ok" })));
+        assert_eq!(
+            sent,
+            json!({ "code": -32000, "message": "needs ok", "data": { "reason": "needs-ok" } })
+        );
+    }
+
+    #[test]
+    fn no_data_is_left_out() {
+        let sent = remote(None);
+        assert_eq!(sent, json!({ "code": -32000, "message": "needs ok" }));
+    }
+
+    #[test]
+    fn data_that_is_not_an_object_is_dropped() {
+        for hostile in [json!("text"), json!([1]), json!(7), json!(null)] {
+            assert!(remote(Some(hostile)).get("data").is_none());
+        }
+    }
+
+    #[test]
+    fn data_over_the_bound_is_dropped_and_the_error_survives() {
+        let at = |len: usize| json!({ "k": "x".repeat(len) });
+        // `{"k":""}` is 8 bytes of framing.
+        let fits = at(MAX_PLUGIN_DATA_BYTES - 8);
+        assert_eq!(
+            serde_json::to_vec(&fits).map(|v| v.len()).ok(),
+            Some(MAX_PLUGIN_DATA_BYTES)
+        );
+        assert_eq!(remote(Some(fits.clone()))["data"], fits);
+
+        let sent = remote(Some(at(MAX_PLUGIN_DATA_BYTES - 7)));
+        assert!(sent.get("data").is_none());
+        assert_eq!(sent["code"], -32000);
+        assert_eq!(sent["message"], "needs ok");
+    }
 }

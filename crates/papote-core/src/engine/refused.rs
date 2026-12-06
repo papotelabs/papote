@@ -38,6 +38,9 @@ use std::sync::{Arc, MutexGuard};
 #[derive(Default)]
 pub(super) struct Permits {
     lent: HashMap<RunId, Vec<Lent>>,
+    /// Programs lent to a whole conversation set to never ask (the same lend as **Allow once**,
+    /// kept for the conversation instead of the turn); read only while it still never asks.
+    conversation_lent: HashMap<ConversationId, Vec<Lent>>,
     notes: HashMap<ConversationId, Vec<String>>,
     answering: HashSet<CardId>,
 }
@@ -59,6 +62,48 @@ impl Permits {
             }
         }
         out
+    }
+
+    /// What the turns still running lend `plugin` in `workspace`, and what never-ask lent it
+    /// to `conversation`.
+    fn lent_for_call(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &GrantOwner,
+        conversation: &ConversationId,
+    ) -> Option<Allowances> {
+        let mut out = self.lent_to(workspace, plugin);
+        let mut any = false;
+        let kept = self
+            .conversation_lent
+            .get(conversation)
+            .into_iter()
+            .flatten();
+        for lent in kept {
+            if &lent.workspace == workspace && &lent.plugin == plugin {
+                out.lend(&lent.addition, lent.path.clone());
+                any = true;
+            }
+        }
+        any.then_some(out)
+    }
+
+    /// The programs never-ask lent the core's command tool to `conversation`, with where each
+    /// was found.
+    pub(super) fn core_conversation_programs(
+        &self,
+        conversation: &ConversationId,
+    ) -> Vec<(String, Option<PathBuf>)> {
+        self.conversation_lent
+            .get(conversation)
+            .into_iter()
+            .flatten()
+            .filter(|l| l.plugin.is_core())
+            .filter_map(|l| match &l.addition {
+                Addition::Program(name) => Some((name.clone(), l.path.clone())),
+                _ => None,
+            })
+            .collect()
     }
 
     /// What **Allow once** lent the core's command tool in `turn`, with where each program
@@ -198,6 +243,64 @@ impl Engine {
         };
         for (workspace, plugin, now) in lent {
             self.gateway.set_allowed_once(&workspace, &plugin, now);
+        }
+    }
+
+    /// Never ask: finds `program` on the machine (as **Allow once** does) and lends it to the
+    /// run's conversation for `owner` in `workspace`, never writing a grant. `None` when it is
+    /// not found.
+    pub(super) async fn never_ask_lend(
+        &self,
+        run: &Run,
+        workspace: &WorkspaceSlug,
+        owner: &GrantOwner,
+        program: &str,
+    ) -> Option<PathBuf> {
+        let path = self.gateway.locate_program(program).await?;
+        let mut permits = self.permits();
+        let kept = permits
+            .conversation_lent
+            .entry(run.conv.id.clone())
+            .or_default();
+        kept.retain(|l| {
+            !(&l.plugin == owner && matches!(&l.addition, Addition::Program(n) if n == program))
+        });
+        kept.push(Lent {
+            workspace: workspace.clone(),
+            plugin: owner.clone(),
+            addition: Addition::Program(program.to_owned()),
+            path: Some(path.clone()),
+        });
+        Some(path)
+    }
+
+    /// Before a call of `plugin` in a never-ask conversation: the runner is told what the
+    /// conversation lent it on top of the turn's. Nothing is sent when it lent nothing.
+    pub(super) fn lend_for_call(&self, run: &Run, workspace: &WorkspaceSlug, plugin: &PluginId) {
+        let now = self
+            .permits()
+            .lent_for_call(workspace, &GrantOwner::from(plugin), &run.conv.id);
+        if let Some(now) = now {
+            self.gateway.set_allowed_once(workspace, plugin, now);
+        }
+    }
+
+    /// After that call: the runner has the turns' lends only again.
+    pub(super) fn withdraw_for_call(
+        &self,
+        run: &Run,
+        workspace: &WorkspaceSlug,
+        plugin: &PluginId,
+    ) {
+        let owner = GrantOwner::from(plugin);
+        let permits = self.permits();
+        if permits
+            .lent_for_call(workspace, &owner, &run.conv.id)
+            .is_some()
+        {
+            let now = permits.lent_to(workspace, &owner);
+            drop(permits);
+            self.gateway.set_allowed_once(workspace, plugin, now);
         }
     }
 

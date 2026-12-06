@@ -39,7 +39,7 @@ pub struct TabEntry {
     pub view: String,
     /// The view acts for the person: what the plugin asks of the core while serving its
     /// `plugin.call` may act on their behalf (their browser page with `browser.person`, their
-    /// terminals with `terminal.person`). `false` when absent.
+    /// terminals with `terminal.person`, their runs with `run.person`). `false` when absent.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub acts_for_person: bool,

@@ -44,6 +44,8 @@ pub(super) struct CommandPlan {
     pub raw: bool,
     /// The workspace's limits as they were when the call was checked.
     pub limits: CommandLimits,
+    /// The program is not granted: it runs because the conversation never asks.
+    pub never_ask: bool,
 }
 
 /// Whether `name` is one of the three command tools.
@@ -144,8 +146,35 @@ impl Engine {
             .core_grant(slug)
             .await
             .map_err(|e| failed(format!("the core's grant could not be read: {e}")))?;
-        let lent = self.core_lent(&run.turn.id);
+        let mut lent = self.core_lent(&run.turn.id);
         let program = call.argv[0].clone();
+        // Never ask: a program not granted runs as if **Allow once** were pressed, for the
+        // whole conversation, and the grant stays as it is.
+        let never_asks = !run.choice.approval_mode.asks_important();
+        let mut never_ask = false;
+        if never_asks
+            && !grant.grants_program(&program)
+            && !lent.programs.iter().any(|(n, _)| *n == program)
+        {
+            let owner = GrantOwner::core();
+            let bare = Refusal {
+                plugin: owner.clone(),
+                resource: RefusedResource::Program,
+                target: program.clone(),
+                access: None,
+            };
+            if bare.addition().is_ok() {
+                never_ask = true;
+                let kept = self.permits().core_conversation_programs(&run.conv.id);
+                match kept.into_iter().find(|(n, _)| *n == program) {
+                    Some(found) => lent.programs.push(found),
+                    None => match self.never_ask_lend(run, slug, &owner, &program).await {
+                        Some(path) => lent.programs.push((program.clone(), Some(path))),
+                        None => return Err(failed(format!("program not found: {program}"))),
+                    },
+                }
+            }
+        }
         let lent_path = lent.programs.iter().find(|(n, _)| *n == program);
         if !grant.grants_program(&program) && lent_path.is_none() {
             return Err(self.refuse_program(ports, run, id, slug, &program).await);
@@ -196,6 +225,7 @@ impl Engine {
             argv: call.argv,
             raw: call.raw,
             limits,
+            never_ask,
         })))
     }
 

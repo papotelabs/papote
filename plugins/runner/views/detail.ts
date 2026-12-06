@@ -1,0 +1,251 @@
+// The right side of the Runner tab for the selected script (wiki: Runner plugin, The Runner tab):
+// its head (name, state, Start / Stop / Restart, Edit, Delete, then the command, folder and run),
+// the Run and History tabs, a failed run's banner (the mockup's `failed` page), and what Run or
+// History holds: **Needs your OK** (the exact command, folder and environment, or the old and new
+// lines, with **Allow** and **Edit first**), a script that cannot run, one never run, or the run's
+// log, which the tab places itself (runLog.ts) so a redraw of the head never draws it again. Each
+// builder takes what it shows and its actions.
+
+import { el, type Child, type ElementNode } from "@papote/plugin/view";
+import { findQuery, type TailLine } from "./logModel.ts";
+import { changes, isLive, shownOf, type Approved, type Change, type Entry, type Run, type SavedBy, type ValidScript } from "./model.ts";
+import { stateBadge } from "./rows.ts";
+import type { Strings } from "./strings.ts";
+
+export type ScriptView = "run" | "history";
+
+/** A note shown once under the head, after an action. */
+export type Note = { kind: "allowed" } | { kind: "saved-running" };
+
+export interface DetailState {
+  entry: Entry;
+  path: string;
+  view: ScriptView;
+  busy: boolean;
+  note: Note | null;
+  runsProblem: string | null;
+  /** The last error lines of the run when it failed; null until read. */
+  tail: TailLine[] | null;
+  /** Why the log could not be read, or null. */
+  logProblem: string | null;
+}
+
+export interface DetailActions {
+  start(name: string): void;
+  stop(runId: string, name: string): void;
+  restart(name: string): void;
+  edit(entry: Entry): void;
+  askDelete(entry: Entry): void;
+  cancelDelete(): void;
+  confirmDelete(name: string): void;
+  allow(script: ValidScript): void;
+  view(view: ScriptView): void;
+  dismissNote(): void;
+  /** Shows the line that starts with `query` in the log. */
+  find(query: string): void;
+}
+
+function runButtons(e: Entry, s: DetailState, a: DetailActions, w: Strings): Child[] {
+  if (!e.valid) return [];
+  const name = e.name;
+  if (isLive(e.run)) {
+    const id = e.run?.id ?? "";
+    const stopping = e.run?.state === "stopping";
+    const restart = el("ui-button", { size: "small", icon: "rotate-cw", disabled: s.busy || stopping }, [w.t("restart")], { press: () => a.restart(name) });
+    const stop = el("ui-button", { size: "small", icon: "square", disabled: s.busy || stopping }, [w.t("stop")], { press: () => a.stop(id, name) });
+    return [restart, el("ui-tooltip", { for: restart.id, text: w.t("restart.hint") }), stop, el("ui-tooltip", { for: stop.id, text: w.t("stop.hint") })];
+  }
+  const start = el("ui-button", { size: "small", icon: "play", tone: e.needsOk ? "neutral" : "primary", disabled: s.busy || e.needsOk }, [w.t("start")], { press: () => a.start(name) });
+  return e.needsOk ? [start, el("ui-tooltip", { for: start.id, text: w.t("start.needsOk") })] : [start];
+}
+
+function head(s: DetailState, a: DetailActions, w: Strings, now: number): ElementNode {
+  const e = s.entry;
+  const name = e.name ?? w.t("invalid.unnamed");
+  const editable = e.name !== null;
+  return el("ui-row", { justify: "between", align: "center", wrap: true, gap: 2 }, [
+    el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-heading", { level: 2 }, [name]), stateBadge(e, w, now)]),
+    el("ui-row", { gap: 2, align: "center", wrap: true }, [
+      ...runButtons(e, s, a, w),
+      ...(editable
+        ? [
+            el("ui-icon-button", { icon: "pencil", label: w.t("edit.named", { name }), size: "small", disabled: s.busy }, [], { press: () => a.edit(e) }),
+            el("ui-icon-button", { icon: "trash-2", label: w.t("delete.named", { name }), size: "small", tone: "danger", disabled: s.busy }, [], { press: () => a.askDelete(e) }),
+          ]
+        : []),
+    ]),
+  ]);
+}
+
+/** The facts under the name: the command, its folder, and the live or last run. */
+function meta(s: DetailState, w: Strings, now: number): ElementNode {
+  const e = s.entry;
+  const facts: Child[] = [];
+  if (e.valid) {
+    facts.push(el("ui-code", {}, [e.line]), el("ui-text", { size: "small" }, [w.t("meta.folder", { folder: e.cwd ?? w.t("meta.workspace") })]));
+  }
+  const run = e.run;
+  if (e.valid && e.needsOk) {
+    facts.push(el("ui-text", { size: "small", emphasis: "low" }, [e.savedBy ? savedByText(e.savedBy, w, now) : e.allowed ? w.t("meta.changed", { path: s.path }) : w.t("meta.notWritten")]));
+  } else if (run) {
+    facts.push(el("ui-text", { size: "small" }, [w.t("meta.run", { id: run.id })]));
+    if (run.pid !== null) facts.push(el("ui-text", { size: "small" }, [w.t("meta.pid", { pid: String(run.pid) })]));
+    facts.push(el("ui-text", { size: "small" }, [isLive(run) ? w.t("meta.runningFor", { duration: w.age(now - run.startedAt) }) : w.t("meta.took", { duration: w.duration((run.endedAt ?? now) - run.startedAt) })]));
+    if (run.exitCode !== null) facts.push(el("ui-text", { size: "small" }, [w.t("meta.exit", { code: String(run.exitCode) })]));
+    const when = w.when(run.startedAt, now);
+    facts.push(el("ui-text", { size: "small", emphasis: "low" }, [run.owner === "agent" ? (run.title ? w.t("meta.byAgentTitled", { when, title: run.title }) : w.t("meta.byAgent", { when })) : w.t("meta.byYou", { when })]));
+  }
+  return el("ui-row", { gap: 3, align: "center", wrap: true }, facts);
+}
+
+/** "saved by an agent: <conversation>, <when>", each part when known. */
+function savedByText(by: SavedBy, w: Strings, now: number): string {
+  const who = by.title ? w.t("meta.savedByAgentTitled", { title: by.title }) : w.t("meta.savedByAgent");
+  return by.at === null ? who : w.t("meta.savedWhen", { who, when: w.when(by.at, now) });
+}
+
+function viewTabs(s: DetailState, a: DetailActions, w: Strings): ElementNode {
+  return el("ui-tabs", { label: w.t("views.label") }, [
+    el("ui-tab", { key: "run", label: w.t("views.run"), icon: "play", current: s.view === "run" }),
+    el("ui-tab", { key: "history", label: w.t("views.history"), icon: "clock", current: s.view === "history" }),
+  ], { select: ({ key }) => a.view(key === "history" ? "history" : "run") });
+}
+
+function envText(env: [string, string][], w: Strings): string {
+  return env.length === 0 ? w.t("ok.none") : env.map(([n, v]) => `${n}=${v}`).join("\n");
+}
+
+/** The exact command, folder and environment of a script never approved. */
+function exactLines(e: ValidScript, w: Strings): ElementNode {
+  const row = (field: string, value: Child, note?: string) =>
+    el("ui-table-row", {}, [field, el("ui-stack", { gap: 1 }, [value, ...(note ? [el("ui-text", { size: "small", emphasis: "low" }, [note])] : [])])]);
+  return el("ui-table", { label: w.t("ok.diff"), columns: [{ label: w.t("ok.field") }, { label: w.t("ok.value") }] }, [
+    row(w.t("ok.command"), el("ui-code", {}, [e.line]), w.t("ok.commandNote")),
+    row(w.t("ok.folder"), el("ui-code", {}, [e.cwd ?? w.t("meta.workspace")])),
+    row(w.t("ok.env"), el("ui-code", {}, [envText(e.env, w)]), e.env.length > 0 ? w.t("ok.envNote") : undefined),
+  ]);
+}
+
+const FIELD = { command: "ok.command", folder: "ok.folder", env: "ok.env" } as const;
+
+/** The old and new lines of a script changed since the person approved it. */
+function changedLines(before: Approved, e: ValidScript, w: Strings): ElementNode {
+  const mark = (c: Change) => {
+    if (c.kind === "same") return el("ui-text", {}, [" "]);
+    const removed = c.kind === "removed";
+    return el("ui-text", { tone: removed ? "danger" : "success", emphasis: "high" }, [w.t(removed ? "ok.removed" : "ok.added")]);
+  };
+  const rows = changes(before, e).map((c) =>
+    el("ui-table-row", {}, [mark(c), w.t(FIELD[c.field]), el("ui-code", {}, [c.value])]),
+  );
+  return el("ui-table", { label: w.t("ok.diff"), columns: [{ label: w.t("ok.change") }, { label: w.t("ok.field") }, { label: w.t("ok.value") }] }, rows);
+}
+
+/** **Needs your OK**: what would run, what Allow does not cover, **Allow** and **Edit first**. */
+function needsOk(e: ValidScript, s: DetailState, a: DetailActions, w: Strings): ElementNode {
+  const title = e.allowed ? w.t("ok.changedTitle", { name: e.name }) : w.t("ok.newTitle", { name: e.name });
+  const byAgent = e.savedBy && (e.savedBy.title ? w.t("ok.agentTextTitled", { title: e.savedBy.title }) : w.t("ok.agentText"));
+  const text = byAgent || (e.allowed ? w.t("ok.changedText", { path: s.path }) : w.t("ok.newText"));
+  return el("ui-stack", { gap: 3 }, [
+    el("ui-heading", { level: 3 }, [title]),
+    el("ui-text", { size: "small" }, [text]),
+    e.allowed ? changedLines(e.allowed, e, w) : exactLines(e, w),
+    el("ui-panel", { tone: "warning" }, [el("ui-text", { size: "small" }, [w.t("ok.notCovered", { command: e.line })])]),
+    el("ui-row", { gap: 2, wrap: true }, [
+      el("ui-button", { tone: "primary", icon: "lock", disabled: s.busy }, [w.t("allow")], { press: () => a.allow(e) }),
+      el("ui-button", { emphasis: "low", disabled: s.busy }, [w.t("editFirst")], { press: () => a.edit(e) }),
+    ]),
+  ]);
+}
+
+function invalid(s: DetailState, w: Strings): ElementNode {
+  const e = s.entry;
+  const name = e.name ?? w.t("invalid.unnamed");
+  const problem = e.valid ? "" : e.problem;
+  return el("ui-panel", { tone: "danger" }, [
+    el("ui-text", { emphasis: "high" }, [w.t("invalid.title", { name })]),
+    el("ui-text", { size: "small" }, [w.t("invalid.text", { problem })]),
+    el("ui-text", { size: "small" }, [w.t("invalid.fix", { path: s.path })]),
+  ]);
+}
+
+function noteView(s: DetailState, a: DetailActions, w: Strings): Child[] {
+  const n = s.note;
+  const e = s.entry;
+  if (!n || e.name === null) return [];
+  const name = e.name;
+  const close = el("ui-icon-button", { icon: "x", label: w.t("dismiss"), size: "small" }, [], { press: () => a.dismissNote() });
+  if (n.kind === "allowed") {
+    return [el("ui-panel", { tone: "success" }, [el("ui-row", { gap: 2, align: "center", justify: "between" }, [el("ui-text", { size: "small" }, [w.t("ok.allowed", { name })]), close])])];
+  }
+  if (!isLive(e.run)) return [];
+  return [el("ui-panel", { tone: "primary" }, [
+    el("ui-row", { gap: 2, align: "center", justify: "between" }, [el("ui-text", { size: "small" }, [w.t("saved.running", { name })]), close]),
+    el("ui-row", {}, [el("ui-button", { size: "small", icon: "rotate-cw", disabled: s.busy }, [w.t("restart")], { press: () => a.restart(name) })]),
+  ])];
+}
+
+/** The run whose log the Run tab shows, or null when it shows something else. */
+export function loggedRun(s: Pick<DetailState, "entry" | "view">): Run | null {
+  const e = s.entry;
+  return s.view === "run" && e.valid && !e.needsOk ? e.run : null;
+}
+
+/**
+ * What the Run tab holds when it is not a log: why the script cannot run, Needs your OK, or a
+ * script never run. History is history.ts's.
+ */
+export function body(s: DetailState, a: DetailActions, w: Strings): ElementNode {
+  const e = s.entry;
+  if (!e.valid) return invalid(s, w);
+  if (e.needsOk) return needsOk(e, s, a, w);
+  return el("ui-empty", { title: w.t("run.neverTitle"), text: w.t("run.neverText", { line: e.line, folder: e.cwd ?? w.t("meta.workspace") }), icon: "play" });
+}
+
+/** A failed run in words, above its log, with its last error lines: each finds its line in the log. */
+function failure(s: DetailState, run: Run, a: DetailActions, w: Strings): ElementNode {
+  const name = s.entry.name ?? "";
+  const title = run.exitCode !== null ? w.t("failure.title", { name, code: String(run.exitCode) }) : w.t("failure.titleNoCode", { name });
+  const ended = run.endedAt ?? run.startedAt;
+  const lines = (s.tail ?? []).map((l) =>
+    el("ui-row", { gap: 2, align: "center" }, [
+      el("ui-icon-button", { icon: "search", label: w.t("failure.find"), size: "small" }, [], { press: () => a.find(findQuery(l.text)) }),
+      el("ui-text", { size: "small" }, [l.text]),
+    ]),
+  );
+  return el("ui-panel", { tone: "danger" }, [
+    el("ui-text", { emphasis: "high" }, [title]),
+    el("ui-text", { size: "small" }, [w.t("failure.when", { time: w.clock(ended), duration: w.duration(ended - run.startedAt) })]),
+    ...(lines.length > 0 ? [el("ui-stack", { gap: 1 }, [el("ui-text", { size: "small", emphasis: "low" }, [w.t("failure.lines")]), ...lines])] : []),
+  ]);
+}
+
+/** Delete's confirmation: what goes, and that a running script is stopped first. */
+export function deleteDialog(entry: Entry, path: string, a: Pick<DetailActions, "cancelDelete" | "confirmDelete">, w: Strings): ElementNode {
+  const name = entry.name ?? "";
+  const running = isLive(entry.run);
+  return el("ui-dialog", { open: true, title: w.t("delete.title", { name }), size: "small" }, [
+    el("ui-text", {}, [w.t("delete.text", { name, path })]),
+    el("ui-text", { size: "small", emphasis: "low" }, [w.t(running ? "delete.running" : "delete.idle")]),
+    el("ui-row", { gap: 2, justify: "end" }, [
+      el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => a.cancelDelete() }),
+      el("ui-button", { tone: "danger" }, [w.t(running ? "delete.confirmRunning" : "delete.confirm")], { press: () => a.confirmDelete(name) }),
+    ]),
+  ], { close: () => a.cancelDelete() });
+}
+
+/** The selected script's right side above what Run or History holds: the head, the tabs, a failure. */
+export function detail(s: DetailState, a: DetailActions, w: Strings, now: number): ElementNode {
+  const shown = shownOf(s.entry);
+  const run = loggedRun(s);
+  const warn = (text: string) => el("ui-text", { size: "small", tone: "warning" }, [text]);
+  return el("ui-stack", { gap: 3, pad: 4 }, [
+    head(s, a, w, now),
+    meta(s, w, now),
+    ...noteView(s, a, w),
+    ...(s.runsProblem ? [warn(w.t("runsProblem", { reason: s.runsProblem }))] : []),
+    ...(shown === "invalid" ? [] : [viewTabs(s, a, w)]),
+    ...(run?.state === "failed" ? [failure(s, run, a, w)] : []),
+    ...(run && s.logProblem ? [warn(s.logProblem)] : []),
+  ]);
+}

@@ -62,6 +62,11 @@ impl FakePlugins {
         lock(&self.handler_calls).clone()
     }
 
+    /// The conversation title each [`PluginHost::call_tool_titled`] was given, in order.
+    pub fn tool_titles(&self) -> Vec<String> {
+        lock(&self.tool_titles).clone()
+    }
+
     /// The working folder each [`PluginHost::call_tool_for`] was given, in order.
     pub fn tool_folders(&self) -> Vec<Option<PathBuf>> {
         lock(&self.tool_folders).clone()

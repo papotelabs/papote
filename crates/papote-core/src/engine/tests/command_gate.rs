@@ -81,7 +81,7 @@ fn a_declined_gate_ends_the_call_with_an_error_and_runs_nothing() {
 }
 
 #[test]
-fn never_asks_nothing_but_the_grant_still_applies() {
+fn never_asks_nothing_and_a_program_not_found_still_fails() {
     let c = cmd_world();
     c.grant(&["bash"], &[]);
     c.mode(ApprovalMode::Never);
@@ -91,8 +91,12 @@ fn never_asks_nothing_but_the_grant_still_applies() {
     c.w.send("Go.");
     assert!(c.cards_of("confirmation").is_empty());
     assert!(!result_of(&c.w, "t1").1);
-    assert!(result_of(&c.w, "t2").1);
-    assert_eq!(c.cards_of("permission-refused").len(), 1);
+    // Not granted and not on the machine: a plain error, no card (a found one would run).
+    assert_eq!(
+        result_of(&c.w, "t2"),
+        ("program not found: node".to_owned(), true)
+    );
+    assert!(c.cards_of("permission-refused").is_empty());
 }
 
 #[test]

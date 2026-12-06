@@ -55,6 +55,7 @@ fn host(dir: &Path) -> (Host, Arc<RecordingSink>) {
         claude: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
+        run: Default::default(),
     };
     let sink = Arc::new(RecordingSink::default());
     let host = Host::with_sandbox(

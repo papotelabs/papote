@@ -434,6 +434,48 @@ impl Store for SqliteStore {
         .await
     }
 
+    async fn general_agent_default(
+        &self,
+        slug: &WorkspaceSlug,
+    ) -> Result<Option<AgentDefault>, StoreError> {
+        let slug = slug.to_string();
+        self.run(move |conn| {
+            let body: Option<String> = conn
+                .query_row(
+                    "SELECT body FROM general_agent_defaults WHERE workspace = ?1",
+                    [slug],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(backend)?;
+            body.map(|b| decode(&b)).transpose()
+        })
+        .await
+    }
+
+    async fn set_general_agent_default(
+        &self,
+        slug: &WorkspaceSlug,
+        default: Option<AgentDefault>,
+    ) -> Result<(), StoreError> {
+        let slug = slug.to_string();
+        self.run(move |conn| {
+            match default {
+                Some(d) => conn.execute(
+                    "INSERT INTO general_agent_defaults (workspace, body) VALUES (?1, ?2) ON CONFLICT (workspace) DO UPDATE SET body = excluded.body",
+                    params![slug, encode(&d)?],
+                ),
+                None => conn.execute(
+                    "DELETE FROM general_agent_defaults WHERE workspace = ?1",
+                    params![slug],
+                ),
+            }
+            .map_err(backend)?;
+            Ok(())
+        })
+        .await
+    }
+
     async fn prepared_presets(
         &self,
         slug: &WorkspaceSlug,

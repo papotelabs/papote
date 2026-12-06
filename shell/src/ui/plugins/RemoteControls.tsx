@@ -3,12 +3,14 @@
 // choice the person makes is shown at once (the shell sets the prop in the tree) and sent as
 // `change`; the view may set it back. Clicks go through the runtime, never to the worker directly.
 
+import { useContext } from "solid-js";
 import type { Emphasis, Size } from "@papote/plugin";
 import { isRecord } from "../../api/patch";
 import { textOf, toneOf } from "../../plugins/components";
 import { Button as LibButton, IconButton as LibIconButton } from "../lib/Button";
 import { Checkbox as LibCheckbox, Segmented as LibSegmented, Select as LibSelect, SwitchControl as LibSwitch, TextArea as LibTextArea, type Choice } from "../lib/fields";
 import { Link as LibLink } from "../lib/Link";
+import { RowContext } from "../lib/VirtualList";
 import { bind, flag, type Part } from "./remoteCtx";
 import { RemoteChildren } from "./RemoteNodes";
 
@@ -38,19 +40,26 @@ export const Button: Part = (props) => (
   </LibButton>
 );
 
-export const IconButton: Part = (props) => (
-  <LibIconButton
-    ref={(el) => { bind(el, props.node.id, props.ctx); }}
-    icon={textOf(props.node.props.icon)}
-    // `label` is required; a view that forgot it still gets a name: the icon's.
-    label={textOf(props.node.props.label) || textOf(props.node.props.icon) || "Button"}
-    tone={toneOf(props.node.props.tone)}
-    size={sizeOf(props.node.props.size)}
-    disabled={flag(props.node.props.disabled)}
-    data-node={props.node.id}
-    onPress={() => { props.ctx.rt.event(props.node.id, "press"); }}
-  />
-);
+/** In a list row (VirtualList's RowContext) it is a tab stop on the focused row only, and a press keeps focus put. */
+export const IconButton: Part = (props) => {
+  const row = useContext(RowContext);
+  return (
+    <LibIconButton
+      ref={(el) => { bind(el, props.node.id, props.ctx); }}
+      icon={textOf(props.node.props.icon)}
+      // `label` is required; a view that forgot it still gets a name: the icon's.
+      label={textOf(props.node.props.label) || textOf(props.node.props.icon) || "Button"}
+      tone={toneOf(props.node.props.tone)}
+      size={sizeOf(props.node.props.size)}
+      disabled={flag(props.node.props.disabled)}
+      data-node={props.node.id}
+      data-row-button={row ? "" : undefined}
+      tabIndex={row ? (row.focused() ? 0 : -1) : undefined}
+      onMouseDown={row ? (e) => { e.preventDefault(); } : undefined}
+      onPress={() => { props.ctx.rt.event(props.node.id, "press"); }}
+    />
+  );
+};
 
 /** `ui-text-field`, with the view's suggestions: RemoteTextField.tsx. */
 export { TextField } from "./RemoteTextField";

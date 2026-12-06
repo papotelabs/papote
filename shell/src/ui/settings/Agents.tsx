@@ -10,17 +10,19 @@
 // (Providers & models › Tiers: each row's `tier` use is what that mapping gave).
 
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
+import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { groupAgents, type AgentGroup } from "../../state/agentEntries";
 import { useAgents } from "../../state/agentList";
 import { at } from "../../state/agentStrings";
-import { listAgentDefaults } from "../../state/choices";
+import { getGeneralAgentDefault, listAgentDefaults } from "../../state/choices";
 import { messageOf } from "../../state/client";
 import { tiersVersion } from "../../state/tiers";
 import { usePlugins } from "../../state/plugins";
 import { pluginList } from "../../plugins/slots";
+import { GeneralDefault } from "./AgentDefaults";
 import { AgentRow } from "./AgentRow";
 import { WorkspaceScope } from "./WorkspaceScope";
 import { Button } from "../lib";
@@ -46,8 +48,9 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
   const [reload, setReload] = createSignal(0);
   // The defaults as the topic has them, and which agents are loaded: a change lists the rows again.
   const topicDefaults = () => JSON.stringify(props.snapshot.agentDefaults);
+  const topicGeneralKey = () => JSON.stringify(props.snapshot.generalAgentDefault);
   const loaded = () => list().filter((a) => a.problem === undefined).map((a) => a.name).join("\n");
-  createEffect(on([() => ws().slug, topicDefaults, loaded, reload, tiersVersion], ([slug]) => {
+  createEffect(on([() => ws().slug, topicDefaults, topicGeneralKey, loaded, reload, tiersVersion], ([slug]) => {
     let live = true;
     onCleanup(() => { live = false; });
     listAgentDefaults(slug).then(
@@ -59,6 +62,27 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
       (err: unknown) => { if (live) setDefaultsError(messageOf(err)); },
     );
   }));
+  // The general default, fetched again when the topic's `generalAgentDefault` changes; that also
+  // lists the rows again, as their "runs on now" value depends on it.
+  const [general, setGeneral] = createSignal<GeneralAgentDefaultView | null>(null);
+  const [generalError, setGeneralError] = createSignal<string | null>(null);
+  const topicGeneral = () => JSON.stringify(props.snapshot.generalAgentDefault);
+  createEffect(on([() => ws().slug, topicGeneral, reload], ([slug]) => {
+    let live = true;
+    onCleanup(() => { live = false; });
+    getGeneralAgentDefault(slug).then(
+      (view) => {
+        if (!live) return;
+        setGeneral(view);
+        setGeneralError(null);
+      },
+      (err: unknown) => { if (live) setGeneralError(messageOf(err)); },
+    );
+  }));
+  const generalSaved = (view: GeneralAgentDefaultView) => {
+    setGeneral(view);
+    setReload(reload() + 1);
+  };
   const defaultOf = (name: string) => rows.find((r) => r.name === name);
   const replace = (view: AgentDefaultView) => {
     const index = rows.findIndex((r) => r.name === view.name);
@@ -80,9 +104,33 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
         <span class={AG_STEP}>{at("order.conversation")}</span><span class={AG_GT} aria-hidden="true">›</span>
         <span class={AG_STEP_ON}>{at("order.page")}</span><span class={AG_GT} aria-hidden="true">›</span>
         <span class={AG_STEP}>{at("order.file")}</span><span class={AG_GT} aria-hidden="true">›</span>
+        <span class={AG_STEP}>{at("order.general")}</span><span class={AG_GT} aria-hidden="true">›</span>
         <span class={AG_STEP}>{at("order.launch")}</span>
       </div>
+      <div class={AG_ORDER} aria-label={at("order.approval.label")} data-approval-order="">
+        <span class={AG_ORDER_L}>{at("order.approval.lead")}</span>
+        <span class={AG_STEP}>{at("order.conversation")}</span><span class={AG_GT} aria-hidden="true">›</span>
+        <span class={AG_STEP_ON}>{at("order.page")}</span><span class={AG_GT} aria-hidden="true">›</span>
+        <span class={AG_STEP}>{at("order.general")}</span><span class={AG_GT} aria-hidden="true">›</span>
+        <span class={AG_STEP}>{at("order.approval.launch")}</span>
+      </div>
       <p class={AG_CAPTION}>{at("caption")}</p>
+
+      <section class={AG_CARD} aria-label={at("general.label", { workspace: ws().name })} data-general-default="">
+        <div class={AG_GROUP}>
+          <h2 class={AG_GNAME}>{at("general.title")}</h2>
+          <span class={AG_GNOTE}>{at("general.note")}</span>
+        </div>
+        <Show when={generalError()}>
+          {(message) => (
+            <div class={NOTICE_BAD} role="alert" data-view-error="general-default">
+              {at("error", { message: message() })}{" "}
+              <Button onPress={() => { setReload(reload() + 1); }}>{at("retry")}</Button>
+            </div>
+          )}
+        </Show>
+        <GeneralDefault view={general()} workspace={ws().slug} workspaceName={ws().name} onSaved={generalSaved} />
+      </section>
 
       <section class={AG_CARD} aria-label={at("card.label", { workspace: ws().name })}>
         <Show when={defaultsError()}>

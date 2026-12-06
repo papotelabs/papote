@@ -180,14 +180,18 @@ pub(super) fn check_contribute_needs(
     if host.contains(&HostCapability::TerminalPerson) && !host.contains(&HostCapability::Terminal) {
         return Err("permissions.host: \"terminal.person\" needs \"terminal\" too".into());
     }
+    if host.contains(&HostCapability::RunPerson) && !host.contains(&HostCapability::Run) {
+        return Err("permissions.host: \"run.person\" needs \"run\" too".into());
+    }
     // Which family a view acts in for the person is checked at each request, on the grant.
     if let Some(view) = contribute.first_acting_for_person()
         && !host.contains(&HostCapability::BrowserPerson)
         && !host.contains(&HostCapability::TerminalPerson)
+        && !host.contains(&HostCapability::RunPerson)
     {
         return Err(format!(
             "contribute: {view} is `actsForPerson`, which needs permissions.host \
-             \"browser.person\" or \"terminal.person\""
+             \"browser.person\", \"terminal.person\" or \"run.person\""
         ));
     }
     if let Some(key) = contribute

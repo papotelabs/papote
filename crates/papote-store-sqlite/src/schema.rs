@@ -240,6 +240,14 @@ pub(crate) const MIGRATIONS: &[&str] = &[
      ALTER TABLE command_outputs ADD COLUMN removed INTEGER NOT NULL DEFAULT 0;
      UPDATE command_outputs SET created_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000;
      CREATE INDEX command_outputs_by_time ON command_outputs (created_at);",
+    // 21: the general agent default of each workspace (Settings › Agents): the provider, model,
+    // effort and approval mode every agent of the workspace takes where nothing more specific
+    // sets them, the `AgentDefault` JSON as `body`. The person's own, never in the workspace
+    // folder; removed with the workspace. No row: none set.
+    "CREATE TABLE general_agent_defaults (
+         workspace TEXT PRIMARY KEY,
+         body TEXT NOT NULL
+     ) WITHOUT ROWID;",
 ];
 
 /// The data version this build writes: the number of [`MIGRATIONS`].

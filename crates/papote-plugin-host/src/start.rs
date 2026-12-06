@@ -100,36 +100,31 @@ impl Inner {
                     .iter()
                     .map(|s| s.id.clone())
                     .collect();
+                let (me, ws, plugin) = (&self.me, &slot.ws, &grant.plugin);
+                use crate::requests_browser as browser;
                 crate::requests::runner(crate::requests::RunnerSources {
                     secrets: sandbox.secrets.clone(),
                     claude: sandbox.claude.clone(),
-                    browser: crate::requests_browser::BrowserAccess {
+                    browser: browser::BrowserAccess {
                         link: sandbox.browser.clone(),
-                        granted: crate::requests_browser::granted(
-                            self.me.clone(),
-                            slot.ws.clone(),
-                            grant.plugin.clone(),
-                        ),
-                        person_granted: crate::requests_browser::person_granted(
-                            self.me.clone(),
-                            slot.ws.clone(),
-                            grant.plugin.clone(),
+                        granted: browser::granted(me.clone(), ws.clone(), plugin.clone()),
+                        person_granted: browser::person_granted(
+                            me.clone(),
+                            ws.clone(),
+                            plugin.clone(),
                         ),
                         callers: callers.clone(),
-                        program: crate::requests_browser::program(
-                            self.me.clone(),
-                            slot.ws.clone(),
-                            grant.plugin.clone(),
-                        ),
-                        rules: crate::requests_browser::rules(
-                            self.me.clone(),
-                            slot.ws.clone(),
-                            grant.plugin.clone(),
+                        program: browser::program(me.clone(), ws.clone(), plugin.clone()),
+                        rules: browser::rules(
+                            me.clone(),
+                            ws.clone(),
+                            plugin.clone(),
                             &sandbox.browser,
                         ),
                         served: Default::default(),
                     },
                     terminal: self.terminal_access(&slot.ws, &grant.plugin, &callers),
+                    run: self.run_access(&slot.ws, &grant.plugin, &callers),
                     ws: slot.ws.clone(),
                     plugin: grant.plugin.clone(),
                     declared: slot.declared.clone(),

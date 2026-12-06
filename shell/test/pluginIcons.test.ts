@@ -36,3 +36,9 @@ describe("pluginIconName", () => {
     expect(pluginIconName("icon.SVG")).toBe("puzzle");
   });
 });
+
+describe("the state icons (a run's state: running, succeeded, failed, stopped)", () => {
+  it.each(["loader", "circle-check", "circle-x", "circle-stop"])("%s is drawn, not the placeholder", (name) => {
+    expect(iconFor(name)).not.toBe(iconFor("no-such-icon"));
+  });
+});

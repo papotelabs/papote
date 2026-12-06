@@ -31,6 +31,7 @@ mod dev_loop;
 mod download_guard;
 mod error_chain;
 mod experimental_flag;
+mod flavour;
 mod frame_protocol;
 mod global_keys;
 mod log_file;
@@ -115,9 +116,9 @@ async fn launch(
 }
 
 fn main() -> anyhow::Result<()> {
-    let app = builder()
-        .build(tauri::generate_context!())
-        .context("building the Tauri app")?;
+    let mut context = tauri::generate_context!();
+    flavour::prepare(context.config_mut());
+    let app = builder().build(context).context("building the Tauri app")?;
     let mut exit_requested = false;
     app.run(move |app, event| on_event(app, event, &mut exit_requested));
     Ok(())
@@ -129,6 +130,8 @@ fn builder() -> tauri::Builder<tauri::Wry> {
         // Must come first: a second launch is turned away before any other plugin or window
         // exists. It exits at once and this instance's window comes forward; the server holds
         // an exclusive lock on the data folder, so a second instance could only fail to boot.
+        // Keyed on the identifier, which a dev build has of its own (`flavour`): an installed
+        // Papote and a dev build run side by side, each still single.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             screenshot_commands::bring_to_front(app);
         }))
@@ -180,6 +183,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             dev_loop::dev_open_build_log,
             native_menu::native_menu_ready,
             native_menu::native_menu_pick,
+            flavour::app_flavour,
         ])
         .setup(|app| {
             setup(app)?;
@@ -276,10 +280,11 @@ fn flush_log(app: &tauri::AppHandle) {
 }
 
 fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
-    let mut data_dir = app
-        .path()
-        .app_data_dir()
-        .context("finding the app data folder")?;
+    let mut data_dir = flavour::release_folder(
+        app.path()
+            .app_data_dir()
+            .context("finding the app data folder")?,
+    );
     if cfg!(debug_assertions) {
         // Development builds keep their conversations apart from the installed app's.
         data_dir.push("dev");
@@ -366,7 +371,7 @@ fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
     #[cfg(windows)]
     let in_front = quiet_open::foreground();
     let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
-        .title("Papote")
+        .title(flavour::Flavour::current().title())
         .inner_size(1280.0, 800.0)
         .min_inner_size(720.0, 480.0)
         .maximized(true)
@@ -408,10 +413,11 @@ fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
 /// Opens `papote.log` in the app's log folder (a `dev` subfolder in a debug build, as for
 /// the data), or says why it could not.
 fn open_log(app: &tauri::App) -> boot_commands::Logs {
-    let mut dir = app
-        .path()
-        .app_log_dir()
-        .map_err(|e| format!("Papote's log folder could not be found ({e})."))?;
+    let mut dir = flavour::release_folder(
+        app.path()
+            .app_log_dir()
+            .map_err(|e| format!("Papote's log folder could not be found ({e})."))?,
+    );
     if cfg!(debug_assertions) {
         dir.push("dev");
     }

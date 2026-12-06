@@ -51,7 +51,7 @@ pub(crate) fn command_line(program: &OsStr, args: &[OsString]) -> io::Result<Vec
 /// appends `.exe` to a name with no extension, so only a name that ends in `.bat` or `.cmd`
 /// (in any case) is one; Windows drops trailing dots and spaces from a file name, so
 /// `run.cmd.` and `run.cmd ` are `run.cmd` too.
-fn is_batch_file(program: &[u16]) -> bool {
+pub(crate) fn is_batch_file(program: &[u16]) -> bool {
     let end = program
         .iter()
         .rposition(|&c| c != u16::from(b'.') && c != u16::from(b' '))

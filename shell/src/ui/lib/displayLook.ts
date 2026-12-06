@@ -70,8 +70,8 @@ export const GRID_CELL_FIXED = "block-[calc(var(--cell-h)*var(--grid-row)+(var(-
 export const GRID_CELL_FIT = "[&>*]:flex-1";
 
 /**
- * A box that scrolls both ways: it shrinks to the room its parent gives (a pane, a filling tab:
- * `--scroll-max` none there) and is otherwise at most 24rem tall. Focusable, so the keyboard
+ * A box that scrolls both ways: it shrinks to the room its parent gives (a filling tab, a
+ * splitter's region: `--scroll-max` none there) and is otherwise at most 24rem tall, a pane too. Focusable, so the keyboard
  * scrolls it; its ring inside, as the box clips.
  */
 export const SCROLL = cx("ui-scroll min-block-0 min-inline-0 overflow-auto max-block-[var(--scroll-max,24rem)]", FOCUS_INSET);

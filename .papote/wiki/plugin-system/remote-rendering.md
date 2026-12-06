@@ -140,14 +140,14 @@ A tab's context changes when the address under it does (a link, Back, Forward, i
 
 ### Calls and errors
 - **Calls:** only `call` leaves the worker; the shell relays it as `plugin.call` ([[Backend design]]). The worker never sees the socket or the token. The core checks permissions; `id` pairs the answer.
-  `{ "t": "call", "id": 5, "handler": "listPages", "args": {…} }` → `{ "t": "result", "id": 5, "ok": true, "value": … }` or `"ok": false, "error": { "code", "message" }`. The code is a number or a string; a handler's own error keeps its code.
+  `{ "t": "call", "id": 5, "handler": "listPages", "args": {…} }` → `{ "t": "result", "id": 5, "ok": true, "value": … }` or `"ok": false, "error": { "code", "message", "data"? }`. The code is a number or a string; a handler's own error keeps its code. `data` is the handler's own error `data` (`PluginErrorData.data` of a `-32006`), passed on only when it is an object of at most **4 KiB** of JSON; anything else is dropped, and another error's `data` (a `-32005`'s `reason`) is never passed. The SDK rejects with a `CallError { code, message, data? }`, so a view acts on why (`e.data?.reason === "needs-approval"`). Code: `shell/src/plugins/runtimeErrors.ts`, `packages/plugin/src/view/view.ts`.
 - **Errors** `{ "t": "error", "code", "node", "message" }`. Shell → worker: a record or message was refused (the shell ignores it and keeps the rest). Worker → shell: an uncaught error, `{ code, message }`, which stops the view ([[Remote rendering#Watchdog]]).
 
 | Code | Refused |
 |---|---|
 | `bad-tag` | An unknown tag |
 | `bad-prop` | A prop the tag does not have |
-| `bad-node` | A missing parent or index, a child the parent does not take (see `only` and `within` in `COMPONENTS`), more than 20,000 nodes in the view, a tree deeper than 64 |
+| `bad-node` | A missing parent or index, a child the parent does not take (see `only`, `within` and `most` in `COMPONENTS`), more than 20,000 nodes in the view, a tree deeper than 64 |
 | `bad-record` | A record that is not a mutation |
 | `bad-command` | A `command` to a node that is not a widget, or a name the widget does not take |
 | `bad-navigate` | A `navigate` that breaks the rules below |
@@ -201,7 +201,7 @@ A **virtual list** never receives all its rows. It declares a `count`; the shell
 | `depth`, `expandable`, `expanded` | Tree rows; `expanded` null for a leaf |
 | `icon`, `label`, `dim` | `dim` draws an excluded file muted |
 | `menuContext` | JSON for the menu this row opens (≤ 1 KB) |
-| children | `ui-badge`, `ui-text`, a `ui-text-field` for an inline rename or "new file" row (`autoFocus`) |
+| children | `ui-badge`, `ui-text`, a `ui-text-field` for an inline rename or "new file" row (`autoFocus`), and at most **two** `ui-icon-button`s, drawn at the row's end (a script's Start or Stop); a third is refused (`bad-node`, `most` in `COMPONENTS`) |
 
 **The flow.** The shell draws the rows that exist, each at `index × row height`; **a visible index with no row is a skeleton row**.
 1. On mount and on every scroll that moves the range by a row or more, **at most once per frame**, the shell sends the event `range` `{ from, to, seq }`: the rows in view plus one screen on each side; `seq` rises per list. The shell draws the rows in view plus 6 on each side.
@@ -215,6 +215,8 @@ A **virtual list** never receives all its rows. It declares a `count`; the shell
 - **`activate`** (Enter, double-click), **`toggle`** (`expanded`; the chevron, → and ←).
 - **`typeahead { text, from }`**: letters within 700 ms make one search of the held rows after focus (case and accents aside; a repeated letter cycles); a miss is sent, `from` being the row after focus.
 - Send `focusKey` and a new `scrollTo` together to bring a row into view.
+
+**Buttons in a row.** A row's `ui-icon-button` sends its own `press`; its click, double-click and Enter never select or activate the row. A mouse press leaves the focus where it was (on the list). The buttons of the **focused row** alone are tab stops: Tab goes from the list to them and Shift+Tab back, so the list stays one stop. Each is sized to the row (2 px short of its height) and needs its `label` naming the row (`Stop dev`), since several rows hold the same icon. Code: `RowContext` in `shell/src/ui/lib/VirtualList.tsx`, `IconButton` in `shell/src/ui/plugins/RemoteControls.tsx`.
 
 **Focus and keys.** Focus stays on the list element (one tab stop, `aria-activedescendant`); its first focus takes the top row in view. ↑ ↓ Home End Page Up/Down move without wrapping; a key to a row not held yet moves focus and selects that row once it comes. In a `multiselect` list, Shift extends from the anchor, Ctrl+arrows move focus alone, Ctrl+click toggles, Space selects. In a tree, → opens a closed folder or goes to its first child, ← closes an open one or climbs to its folder (mirrored right to left). Roles `tree`/`treeitem` (or `listbox`/`option`), `aria-level` from `depth`, `aria-setsize` from `count`, `aria-posinset` from `index`.
 
@@ -278,7 +280,7 @@ Code: `packages/plugin/src/{components,choices}.ts`, `shell/src/ui/lib/{RadioGro
 ### The rest of the first component set
 Code: `packages/plugin/src/display.ts` (props and limits), `shell/src/plugins/components.ts`, `shell/src/ui/lib/{display.tsx,displayLook.ts}`, `shell/src/ui/plugins/RemoteDisplay.tsx`. None sends an event.
 - **`ui-grid`** `{ columns, gap? }`: `columns` equal columns, 1 to 12 (anything else is 1), `gap` on the spacing scale (2 when absent). Each child takes one cell in order, or where a **`ui-grid-cell`** `{ column?, row?, columns?, rows? }` says: a column past the last is the last, a span is cut at the grid's edge, a row is at most 1,000 and spans at most 12. **Under 48rem of its own box (a container query) the grid draws one column**, in reading order, unless `fold: false`. The numbers reach the CSS as variables (`--grid-cols`, `--cell-col`, `--cell-row`), never as a class built from a prop. The editable mode, `move`/`resize` events and handles: [[Grid widget]].
-- **`ui-scroll`** `{ label }`: a box whose content scrolls both ways; `label` names it as a focusable region (`role="region"`, `tabindex="0"`). It is at most 24rem tall, unless its tab fills for another reason (then it grows into the room left). It does not make a tab fill the page.
+- **`ui-scroll`** `{ label }`: a box whose content scrolls both ways; `label` names it as a focusable region (`role="region"`, `tabindex="0"`). It is at most 24rem tall, unless its tab fills for another reason (then it grows into the room left) or it stands in a `ui-splitter`'s region, which gives it its height and scrolls: there it fills the region, uncapped (`shell/src/ui/lib/Splitter.tsx`). It does not make a tab fill the page.
 - **`ui-table`** `{ label, columns: { label, align?: "start" | "end" }[] }` holds only **`ui-table-row`**s. Each child of a row (a text or one node) is one cell, in the columns' order; extra children are not drawn. At most 64 columns. `end` aligns a column in tabular figures. A table wider than its box scrolls sideways. **Not virtual**, no sorting, selection or row events: a long or interactive list is a `ui-list`.
 - **`ui-progress`** `{ label, value?, max?, tone? }`: `role="progressbar"` named by `label`; `value` out of `max` (100 when absent or not above 0), kept within 0 and `max`; without a `value` the progress is unknown and a bar slides along (still under reduced motion). The label is not shown: a view writes the words beside it.
 - **`ui-empty`** `{ title, text?, icon? }`, children: its action (a `ui-button`, two at most). The core's empty state with a Lucide `icon` above; heading level 2 in a tab, 4 in a card.

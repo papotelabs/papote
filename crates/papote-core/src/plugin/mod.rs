@@ -14,11 +14,13 @@ pub mod auto_update;
 pub mod browser;
 pub mod claude_status;
 pub mod contribute;
+mod conversation_ref;
 pub mod details;
 pub mod event;
 pub mod gateway;
 pub mod grant_log;
 pub mod granted_roots;
+pub mod hold_desk;
 pub mod host;
 pub mod install;
 pub mod install_package;
@@ -56,6 +58,7 @@ mod sandbox_roots;
 
 pub use no_plugins::NoPlugins;
 pub mod remote;
+pub mod run;
 pub mod secrets;
 pub mod semver;
 pub mod settings;
@@ -131,6 +134,8 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use view::{PluginsSnapshot, StatusValue};
+
+pub use conversation_ref::ConversationRef;
 
 /// The core's port to plugins: every call the engine or the server makes on a plugin goes
 /// through it. Implemented by `papote-plugin-host`; faked in tests ([`fake::FakePlugins`]).
@@ -215,6 +220,24 @@ pub trait PluginHost: Send + Sync {
     ) -> Result<ToolOutcome, PluginError> {
         let _ = (conversation, working_folder);
         self.call_tool(workspace, plugin, tool, input).await
+    }
+
+    /// [`PluginHost::call_tool_for`] that also tells the plugin which conversation calls: a host
+    /// that speaks MCP sets `params._meta["papote/conversation"] = { id, title }` (`title` is
+    /// the conversation's title as it is at the call, `""` when it has none). The plugin shows
+    /// it and trusts nothing of it. The engine calls this one; the default drops the title.
+    async fn call_tool_titled(
+        &self,
+        conversation: ConversationRef<'_>,
+        working_folder: Option<&std::path::Path>,
+        workspace: &WorkspaceSlug,
+        plugin: &PluginId,
+        tool: &str,
+        input: &Value,
+    ) -> Result<ToolOutcome, PluginError> {
+        let id = conversation.id;
+        self.call_tool_for(id, working_folder, workspace, plugin, tool, input)
+            .await
     }
 
     /// [`PluginHost::call_handler`] for a plugin's **view**, the person acting in the shell

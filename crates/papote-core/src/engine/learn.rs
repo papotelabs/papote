@@ -160,6 +160,7 @@ impl Engine {
             ..FileChoice::default()
         };
         let default = self.ports.store.agent_defaults(slug).await?.remove(TEACHER);
+        let general = self.ports.store.general_agent_default(slug).await?;
         let patch = ChoicePatch {
             agent: None,
             ..choice.clone()
@@ -167,6 +168,7 @@ impl Engine {
         let mut chosen = self.choice_options_in(Some(slug)).await?.resolve_new(
             &file,
             default.as_ref(),
+            general.as_ref(),
             &patch,
             &self.ports.providers.tiers(),
         )?;

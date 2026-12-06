@@ -89,7 +89,13 @@ impl Engine {
             }
             SegmentEvent::Plan(mut plan) => {
                 plan.reported_at = Some(self.ports.clock.now());
-                self.change_session(run, |s| s.plan = Some(plan)).await?;
+                self.change_session(run, |s| {
+                    if let Some(old) = &s.plan {
+                        plan.fill_from(old);
+                    }
+                    s.plan = Some(plan);
+                })
+                .await?;
             }
             SegmentEvent::ContextWindow(window) if run.conv.context_window != Some(window) => {
                 run.conv.context_window = Some(window);

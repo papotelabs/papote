@@ -38,6 +38,8 @@ pub enum PluginError {
         code: i64,
         /// Its message.
         message: String,
+        /// Its `data`, if it gave one: untrusted, the server bounds it before the shell sees it.
+        data: Option<serde_json::Value>,
     },
     /// The plugin's answer did not fit the protocol.
     #[error("plugin protocol: {0}")]

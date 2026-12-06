@@ -79,8 +79,8 @@ export interface MarketItem {
   tab: string | null;
   /**
    * Its manifest says `experimental`: listed, with a badge, only while Settings › Experimental's
-   * "Experimental plugins" is on ({@link withoutExperimental}). Absent: not experimental (a plugin
-   * only a source lists, an older server).
+   * "Experimental plugins" is on ({@link withoutExperimental}). For a plugin only a source lists, the
+   * source's own `experimental`. Absent: not experimental (an older server).
    */
   experimental?: boolean;
 }
@@ -162,6 +162,7 @@ function listedItem(r: RemotePlugin): MarketItem {
     requiredBy: [],
     unusable: [],
     tab: null,
+    experimental: r.experimental === true,
   };
 }
 

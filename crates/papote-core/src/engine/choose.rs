@@ -55,7 +55,8 @@ impl Engine {
     /// are, most specific first: `choice`, the agent's default in the workspace (Settings ›
     /// Agents; none outside a workspace, and skipped when gone stale), the agent file's
     /// `model` (an exact `provider/model`, or a tier mapped on the provider the other steps
-    /// leave: [`crate::tiers`]) and `effort`, the launch
+    /// leave: [`crate::tiers`]) and `effort`, the workspace's general default (same
+    /// Settings page), the launch
     /// default (the Assistant, the first provider, its default model, the provider's effort).
     /// The agent must be loaded in that workspace. A later change of a default or of the file
     /// never changes a conversation already created.
@@ -79,20 +80,22 @@ impl Engine {
         own_working_folder: Option<bool>,
     ) -> Result<Conversation, EngineError> {
         let agent = choice.agent.as_deref().unwrap_or(ASSISTANT);
-        let (file, agent_default) = match slug {
+        let (file, agent_default, general) = match slug {
             Some(slug) => {
                 self.workspace(slug).await?;
                 let file = self.file_choice(slug, agent).await?;
                 (
                     file,
                     self.ports.store.agent_defaults(slug).await?.remove(agent),
+                    self.ports.store.general_agent_default(slug).await?,
                 )
             }
-            None => (FileChoice::default(), None),
+            None => (FileChoice::default(), None, None),
         };
         let chosen = self.choice_options_in(slug).await?.resolve_new(
             &file,
             agent_default.as_ref(),
+            general.as_ref(),
             choice,
             &self.ports.providers.tiers(),
         )?;
@@ -224,15 +227,18 @@ impl Engine {
         let Some(agent) = patch.agent.as_deref().filter(|a| *a != conv.agent) else {
             return Ok(full);
         };
-        let (file, default) = match &conv.workspace {
+        let (file, default, general) = match &conv.workspace {
             Some(slug) => (
                 self.file_choice(slug, agent).await?,
                 self.ports.store.agent_defaults(slug).await?.remove(agent),
+                self.ports.store.general_agent_default(slug).await?,
             ),
-            None => (FileChoice::default(), None),
+            None => (FileChoice::default(), None, None),
         };
         let tiers = self.ports.providers.tiers();
-        let Some(resolved) = options.resolve_default(agent, &file, default.as_ref(), &tiers) else {
+        let Some(resolved) =
+            options.resolve_default(agent, &file, default.as_ref(), general.as_ref(), &tiers)
+        else {
             return Ok(full);
         };
         let resolved = resolved.choice;

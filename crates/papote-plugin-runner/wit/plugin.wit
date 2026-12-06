@@ -207,6 +207,25 @@ interface terminal {
   request: func(method: string, params: string) -> result<string, string>;
 }
 
+/// The core's runs of the workspace's scripts (wiki: Runner plugin, Where the processes live;
+/// Agent tools): the `run.*` request family, versioned (a request may carry `"v"`). The runs
+/// live in the core, not in the component, so they outlive its idle stop and a Reload. Answered
+/// only for a plugin granted `permissions.host: ["run"]` (large); any other is refused,
+/// whatever it asks. Whose request it is (an agent's conversation, or the person through a view
+/// marked `actsForPerson` with `run.person` granted) is never the plugin's to say, and an
+/// `owner` in the params is refused: the core takes it from the call the plugin is serving. A
+/// request made while serving neither (a timer's tick) is refused, except `run.list`,
+/// `run.read` and `run.forget`: they act for no one, and the backend `pump` timer reads runs
+/// with no view open to store their logs.
+interface run {
+  /// Sends the core request `method` (`run.start`, `run.stop`, `run.list`, `run.read`; a
+  /// method not starting with `run.` is refused here) with `params`, a JSON object as text.
+  /// Answers the core's answer as JSON text, or why not (no grant, no caller, bad params, a
+  /// limit, a script already running, a program not found, a start held for the person). Waits
+  /// as long as a tool call may run: a `stop` waits for the process tree to end.
+  request: func(method: string, params: string) -> result<string, string>;
+}
+
 /// The plugin's own clock (wiki: Plugin runtime › As built: timers). A component runs only
 /// inside a call; a timer has the runner call it. Each tick is the notification `papote/timer`
 /// `{ "id": … }` handed to `rpc.handle` between the core's messages, which go first; what the
@@ -248,7 +267,7 @@ interface trash {
 }
 
 /// A plugin backend: the runner gives the host interface, timers, programs, secrets, settings, slot
-/// calls, the Claude Code status, the core's browser and terminals, the system trash and WASI 0.2 (with
+/// calls, the Claude Code status, the core's browser, terminals and runs, the system trash and WASI 0.2 (with
 /// `wasi:http` and `wasi:sockets` checked against the grant), and calls `rpc`. An import added
 /// here keeps the package's version: a component built before it does not import it and still
 /// links.
@@ -262,6 +281,7 @@ world plugin {
   import claude;
   import browser;
   import terminal;
+  import run;
   import trash;
   export rpc;
 }

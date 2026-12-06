@@ -2,7 +2,7 @@
 
 A tiny plugin component for `papote-plugin-runner`'s integration tests (`../tests/runner.rs`,
 `../tests/checks.rs`). It implements the `papote:plugin@0.1.0` world of `../wit/plugin.wit` in
-Rust, with a few MCP tools (`count`, `spin`, `read`, `write`, `notify`, `env`, `alloc`, `big`, `big_notify`, `trap`, `exit`, and the broker's `fetch`, `run`, `stream`, `start`, `kill`, `secret`, `slot`, `slot_list`, `claude`, `browser`, `browser_shot`, `terminal`, and the handlers `browser` and `terminal`) and
+Rust, with a few MCP tools (`count`, `spin`, `read`, `write`, `notify`, `env`, `alloc`, `big`, `big_notify`, `trap`, `exit`, and the broker's `fetch`, `run`, `stream`, `start`, `kill`, `secret`, `slot`, `slot_list`, `claude`, `browser`, `browser_shot`, `terminal`, `runs`, and the handlers `browser`, `terminal` and `runs`) and
 methods `bad/*` that answer off the protocol. Its own workspace, not part of Papote's.
 
 The build is committed as `../tests/fixtures/test-plugin.wasm`, so the tests need no wasm

@@ -1,7 +1,7 @@
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import { describe, expect, it } from "vitest";
 import {
-  normalizeDefault, parseApproval, parseEffort, providerOffered, resolvedText, withApproval, withEffort, withModel, withProvider,
+  generalAsDefault, generalDefaultParams, normalizeDefault, parseApproval, parseEffort, providerOffered, resolvedText, withApproval, withEffort, withModel, withProvider,
 } from "../src/state/agentDefaultEdit";
 
 describe("the approval default", () => {
@@ -57,6 +57,30 @@ describe("withProvider, withModel, withEffort", () => {
     expect(withModel({ provider: "demo", model: "demo" }, null)).toEqual({ provider: "demo" });
     expect(withEffort(null, "max")).toEqual({ effort: "max" });
     expect(withEffort({ effort: "max" }, null)).toBeNull();
+  });
+});
+
+describe("the general default", () => {
+  it("sends every field the default keeps, with one changed", () => {
+    const current = { provider: "anthropic", model: "claude-opus-5-5", effort: "high", approvalMode: "never" } as const;
+    expect(generalDefaultParams("ws", withEffort(current, "low"))).toEqual({
+      workspace: "ws", provider: "anthropic", model: "claude-opus-5-5", effort: "low", approvalMode: "never",
+    });
+    expect(generalDefaultParams("ws", withApproval(current, null))).toEqual({
+      workspace: "ws", provider: "anthropic", model: "claude-opus-5-5", effort: "high",
+    });
+  });
+  it("sends only the workspace when cleared", () => {
+    expect(generalDefaultParams("ws", null)).toEqual({ workspace: "ws" });
+    expect(generalDefaultParams("ws", withApproval({ approvalMode: "never" }, null))).toEqual({ workspace: "ws" });
+  });
+  it("drops a model without its provider", () => {
+    expect(generalDefaultParams("ws", { model: "demo" })).toEqual({ workspace: "ws" });
+  });
+  it("reads the view as an agent default, without its flag", () => {
+    expect(generalAsDefault({ provider: "demo", approvalMode: "never", unavailable: true })).toEqual({ provider: "demo", approvalMode: "never" });
+    expect(generalAsDefault({ unavailable: false })).toBeNull();
+    expect(generalAsDefault(null)).toBeNull();
   });
 });
 

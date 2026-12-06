@@ -2,13 +2,24 @@
 
 import { RpcFailure } from "../api/rpc";
 
+/** A handler's `data` over this many bytes of JSON is not passed on: it is for a `reason`, not a payload. */
+export const MAX_ERROR_DATA = 4096;
+
+/** A failed relay as the worker gets it: the handler's own error when it threw one, with its `data`. */
+export interface CallFailure {
+  code: number | string;
+  message: string;
+  data?: Record<string, unknown>;
+}
+
 /** A failed relay as the worker gets it: the handler's own error when it threw one. */
-export function callError(error: unknown): { code: number | string; message: string } {
+export function callError(error: unknown): CallFailure {
   if (error instanceof RpcFailure) {
-    // -32006: the handler answered an error; `data` is its own { code, message }.
+    // -32006: the handler answered an error; `data` is its own { code, message, data? }.
     const data = error.data;
     if (typeof data === "object" && data !== null && "message" in data && typeof data.message === "string") {
-      return { code: codeOf(data, error.code), message: data.message };
+      const own = "data" in data ? smallObject(data.data) : undefined;
+      return { code: codeOf(data, error.code), message: data.message, ...(own === undefined ? {} : { data: own }) };
     }
     return { code: error.code, message: error.message };
   }
@@ -19,6 +30,17 @@ export function callError(error: unknown): { code: number | string; message: str
 function codeOf(data: object, fallback: number | string): number | string {
   if ("code" in data && (typeof data.code === "number" || typeof data.code === "string")) return data.code;
   return fallback;
+}
+
+/** A plain object of at most {@link MAX_ERROR_DATA} bytes of JSON; anything else is none. */
+function smallObject(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  try {
+    const json = JSON.stringify(value);
+    return new TextEncoder().encode(json).length <= MAX_ERROR_DATA ? (JSON.parse(json) as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** A thrown value as one line of text. */

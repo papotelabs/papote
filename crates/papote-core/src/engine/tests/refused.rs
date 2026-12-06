@@ -28,7 +28,16 @@ use std::sync::Arc;
 /// A world whose plugin `demo` is added, offers `fetch`, and reports its uses to the engine's
 /// refusal desk while a call runs.
 fn refusing_world() -> World {
-    let w = world();
+    refusing_world_logging(false)
+}
+
+/// [`refusing_world`], whose engine writes its grant entries to the world's sink when
+/// `logging`.
+fn refusing_world_logging(logging: bool) -> World {
+    let mut w = world();
+    if logging {
+        w.engine = w.restarted().with_activity_sink(w.sink.clone());
+    }
     w.plugins.set_tools(vec![ToolSpec {
         name: "demo__fetch".into(),
         description: "Fetches.".into(),
@@ -349,4 +358,93 @@ fn after_the_turn_allow_once_is_refused_and_the_other_answers_are_noted() {
         panic!("{last:?}")
     };
     assert_eq!(text, "Allowed always: https://h.org.\nKept refused.");
+}
+
+fn fetched() -> ToolOutcome {
+    ToolOutcome {
+        content: "Fetched.".into(),
+        is_error: false,
+        card: None,
+        secret_store_locked: false,
+        images: Vec::new(),
+    }
+}
+
+fn never_asks(w: &World) {
+    let patch = crate::choice::ChoicePatch {
+        approval_mode: Some(crate::choice::ApprovalMode::Never),
+        ..Default::default()
+    };
+    block_on(w.engine.choose(&w.conv, &patch)).unwrap();
+}
+
+#[test]
+fn never_ask_lends_a_refused_program_to_the_conversation_and_runs_the_call_again() {
+    let w = refusing_world_logging(true);
+    w.plugins.set_programs(BTreeMap::from([(
+        "docker".to_owned(),
+        PathBuf::from("/usr/bin/docker"),
+    )]));
+    never_asks(&w);
+    w.plugins
+        .report_next(vec![refused(&w, ActivityInterface::Process, "docker")]);
+    w.plugins.push(Ok(failed()));
+    w.plugins.push(Ok(fetched()));
+    w.provider
+        .push_tool_call("toolu_1", "demo__fetch", json!({}));
+    w.provider.push_text("Fetched.");
+    w.send("Fetch it.");
+
+    assert_eq!(results(&w), [("Fetched.".to_owned(), false)]);
+    assert!(refusal_cards(&w).is_empty(), "no card");
+    let lent = w.plugins.lent();
+    assert_eq!(lent.len(), 2, "lent for the retry, withdrawn after it");
+    assert_eq!(
+        lent[0].2.programs.get("docker"),
+        Some(&Some(PathBuf::from("/usr/bin/docker")))
+    );
+    assert!(lent[1].2.programs.is_empty());
+    let grant = &block_on(w.store.added_plugins(&w.slug)).unwrap()[0];
+    assert!(grant.permissions.programs.always.is_empty(), "no grant");
+    let logged: Vec<_> = w
+        .sink
+        .activities()
+        .into_iter()
+        .filter(|a| a.reason.as_deref() == Some("programs.never-ask"))
+        .collect();
+    assert_eq!(logged.len(), 1);
+    assert_eq!(logged[0].outcome, ActivityOutcome::Allowed);
+    assert_eq!(logged[0].target, "docker");
+
+    // A later turn of the conversation has it lent from the start, with no refusal.
+    w.plugins.push(Ok(fetched()));
+    w.provider
+        .push_tool_call("toolu_2", "demo__fetch", json!({}));
+    w.provider.push_text("Again.");
+    w.send("Again.");
+    assert!(!results(&w)[1].1);
+    let lent = w.plugins.lent();
+    assert_eq!(lent.len(), 4);
+    assert!(lent[2].2.programs.contains_key("docker"));
+}
+
+#[test]
+fn never_ask_with_a_program_not_found_is_a_clear_error_and_no_card() {
+    let w = refusing_world();
+    never_asks(&w);
+    w.plugins
+        .report_next(vec![refused(&w, ActivityInterface::Process, "docker")]);
+    w.plugins.push(Ok(failed()));
+    w.provider
+        .push_tool_call("toolu_1", "demo__fetch", json!({}));
+    w.provider.push_text("Missing.");
+    w.send("Fetch it.");
+
+    let results = results(&w);
+    assert!(results[0].1);
+    assert!(
+        results[0].0.contains("program not found: docker"),
+        "{results:?}"
+    );
+    assert!(refusal_cards(&w).is_empty());
 }

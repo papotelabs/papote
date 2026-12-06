@@ -39,6 +39,10 @@ fn runner_with(claude: ClaudeSource) -> Result<Requests, String> {
             WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,
             PluginId::parse("claude")?,
         ),
+        run: crate::requests_run::RunAccess::refusing(
+            WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,
+            PluginId::parse("claude")?,
+        ),
         ws: WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,
         plugin: PluginId::parse("claude")?,
         declared: Declared::default(),

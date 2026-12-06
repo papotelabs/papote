@@ -194,5 +194,6 @@ fn card(manifest: &Manifest, logo: Option<String>) -> Card {
             .mark
             .as_ref()
             .and_then(|m| serde_json::to_string(m).ok()),
+        experimental: manifest.experimental,
     }
 }

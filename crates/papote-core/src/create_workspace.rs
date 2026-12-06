@@ -326,7 +326,12 @@ pub fn created(name: &str, slug: &WorkspaceSlug, folder: &str, cloned: Option<&s
         "Created the workspace \"{name}\" (slug {slug}, address /w/{slug}) and moved this \
 conversation into it. {made}. From your next step you work in it: it has no plugins yet, so \
 find the ones the request needs with papote__search_plugins, then propose each with \
-papote__propose_plugin by the id the search gave; never guess an id."
+papote__propose_plugin by the id the search gave; never guess an id. Most workspaces also \
+benefit from the Dashboard, so find it the same way and propose it too, even if the request \
+did not mention one, with the reason that it gives the workspace an overview at a glance; \
+propose it only once. When the person adds it, set up its first dashboard with its own tools \
+(create it, then add the panels that suit what this workspace is for); if they decline, work \
+without it."
     )
 }
 

@@ -65,15 +65,16 @@ impl Host {
                 .collect();
             (dropped, changed, members_changed, gone)
         };
-        // Its terminals end with it (Terminal plugin, What happens to a session).
-        if let Some(terminals) = self
-            .inner
-            .sandbox
-            .as_ref()
-            .and_then(|s| s.terminal.terminals.as_ref())
-        {
+        // Its terminals end with it (Terminal plugin, What happens to a session), and its
+        // runs (Runner plugin, Where the processes live).
+        if let Some(sandbox) = self.inner.sandbox.as_ref() {
             for plugin in &gone {
-                terminals.end_soon(ws, plugin);
+                if let Some(terminals) = &sandbox.terminal.terminals {
+                    terminals.end_soon(ws, plugin);
+                }
+                if let Some(runs) = &sandbox.run.tables {
+                    runs.end_soon(ws, plugin);
+                }
             }
         }
         let required: Vec<String> = changed

@@ -7,7 +7,7 @@ use papote_core::fakes::RecordingSink;
 use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::added::PluginGrant;
 use papote_core::plugin::names::PluginId;
-use papote_core::plugin::{PluginError, PluginHost};
+use papote_core::plugin::{ConversationRef, PluginError, PluginHost};
 use papote_core::time::Timestamp;
 use papote_plugin_host::{Catalog, Host, Timeouts};
 use serde_json::{Value, json};
@@ -72,10 +72,42 @@ async fn every_tool_call_carries_the_working_folder_in_meta() {
 }
 
 #[tokio::test]
+async fn a_tool_call_carries_the_conversation_in_meta() {
+    let host = host();
+    host.tools(&ws()).await;
+    let placer = PluginId::parse("placer").unwrap();
+    let id = ConversationId::parse("c_01JD3X9A2K0000000000000000").unwrap();
+    let conversation = ConversationRef {
+        id: &id,
+        title: "Fix the runner",
+    };
+    let out = host
+        .call_tool_titled(conversation, None, &ws(), &placer, "where", &json!({}))
+        .await
+        .unwrap();
+    let seen: Value = serde_json::from_str(&out.content).unwrap();
+    assert_eq!(
+        seen["papote/conversation"],
+        json!({ "id": id.as_str(), "title": "Fix the runner" })
+    );
+}
+
+#[tokio::test]
 async fn without_a_folder_no_meta_is_set() {
     let host = host();
     host.tools(&ws()).await;
-    assert_eq!(meta_seen(&host, None).await, Value::Null);
+    let seen = meta_seen(&host, None).await;
+    assert_eq!(seen.get("papote/workingFolder"), None);
+    // A call no conversation made has no `_meta` at all.
+    let placer = PluginId::parse("placer").unwrap();
+    let out = host
+        .call_tool(&ws(), &placer, "where", &json!({}))
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&out.content).unwrap(),
+        Value::Null
+    );
 }
 
 #[tokio::test]

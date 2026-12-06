@@ -51,6 +51,8 @@ windows = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gd
 # The WebView2's own right-click menu, read for its spelling items (`native_menu`): the same
 # versions tauri's wry uses (already in the lock), so its controller is the type these take.
 webview2-com = "0.38.2"
+# Registering a dev build's AppUserModelID for its notifications (`flavour`).
+windows-registry = { workspace = true }
 windows-core-61 = { package = "windows-core", version = "0.61.2" }
 
 [dev-dependencies]

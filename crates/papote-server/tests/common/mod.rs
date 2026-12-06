@@ -69,6 +69,7 @@ pub fn sandbox(app_data: &Path) -> Sandbox {
         claude: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
+        run: Default::default(),
     }
 }
 

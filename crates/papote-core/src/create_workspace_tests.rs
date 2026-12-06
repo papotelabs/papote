@@ -157,6 +157,10 @@ fn the_schema_is_closed_and_the_result_names_the_workspace() {
         text.contains("papote__search_plugins") && text.contains("never guess"),
         "it sends the agent to the search before proposing: {text}"
     );
+    assert!(
+        text.contains("Dashboard") && text.contains("first dashboard") && text.contains("declin"),
+        "it proposes the Dashboard once and sets it up when added: {text}"
+    );
     let text = created("R", &slug("r"), &abs("r"), Some("https://h/r"));
     assert!(text.contains("Cloned https://h/r"), "{text}");
 }

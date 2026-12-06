@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-app-flavour"
+description = "Enables the app_flavour command without any pre-configured scope."
+commands.allow = ["app_flavour"]
+
+[[permission]]
+identifier = "deny-app-flavour"
+description = "Denies the app_flavour command without any pre-configured scope."
+commands.deny = ["app_flavour"]

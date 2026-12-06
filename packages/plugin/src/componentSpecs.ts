@@ -15,6 +15,8 @@ export interface ComponentSpec {
   readonly only?: readonly string[];
   /** When set, it may only be a child of these tags. */
   readonly within?: readonly string[];
+  /** When set, it holds at most this many children of each tag named. */
+  readonly most?: Readonly<Record<string, number>>;
 }
 
 const KEY_EVENTS = ["key", "focus", "blur", "contextmenu"] as const;
@@ -89,8 +91,10 @@ export const COMPONENTS = {
     props: ["index", "key", "depth", "expandable", "expanded", "icon", "label", "dim", "menuContext"],
     events: [],
     children: true,
-    only: ["ui-badge", "ui-text", "ui-text-field"],
+    // At most two trailing icon buttons (a script's Start or Stop): they never select the row.
+    only: ["ui-badge", "ui-text", "ui-text-field", "ui-icon-button"],
     within: ["ui-list", "ui-tree"],
+    most: { "ui-icon-button": 2 },
   },
   "ui-path-field": { props: ["label", "mode", "value", "placeholder", "disabled", "extensions", "writable", "start"], events: ["change"], children: false },
   "ui-file-dialog": { props: ["open", "title", "mode", "value", "extensions", "writable", "start", "confirm"], events: ["change", "close"], children: false },

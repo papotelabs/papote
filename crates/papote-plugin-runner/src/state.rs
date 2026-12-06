@@ -241,6 +241,16 @@ impl crate::plugin::bindings::papote::plugin::terminal::Host for State {
     }
 }
 
+/// The `papote:plugin/run` import: the core's runs, for the caller of the message being served
+/// ([`crate::core::Core::run`]); the core checks the grant.
+impl crate::plugin::bindings::papote::plugin::run::Host for State {
+    async fn request(&mut self, method: String, params: String) -> Result<String, String> {
+        let serving = self.broker.serving();
+        let answer = self.broker.core.run(&method, serving, &params).await?;
+        Ok(answer.to_string())
+    }
+}
+
 /// The `papote:plugin/trash` import: the system trash with an undo copy ([`crate::trash`]).
 impl crate::plugin::bindings::papote::plugin::trash::Host for State {
     async fn trash(&mut self, path: String) -> Result<Option<String>, TrashError> {

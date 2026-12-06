@@ -19,6 +19,7 @@
   --muted: #6b665e;
   --accent: #2a2238;
   --accent-soft: #efeaf4;
+  --dev: #ffd23f; --dev-ink: #1f1d1a;   /* the dev build's pill: the dev icon's yellow and ink, the same in both themes */
   --accent-text: #2a2238;
   --on-accent: #ffffff;       /* text and marks on an accent fill (a primary button, a pressed segment) */
   --pending-bg: #fdf4e3; --pending-border: #e8c987; --pending-text: #7a5410;

@@ -44,7 +44,7 @@ fn terminal_person_lets_a_view_act_for_the_person_and_needs_terminal() {
         neither
             .as_ref()
             .is_err_and(|e| e.contains("shell.tab:terminal is `actsForPerson`")
-                && e.contains("\"browser.person\" or \"terminal.person\"")),
+                && e.contains("\"browser.person\", \"terminal.person\" or \"run.person\"")),
         "{neither:?}"
     );
     let alone = manifest_asking(tab, json!(["terminal.person"]));
@@ -52,6 +52,27 @@ fn terminal_person_lets_a_view_act_for_the_person_and_needs_terminal() {
         alone
             .as_ref()
             .is_err_and(|e| e.contains("\"terminal.person\" needs \"terminal\" too")),
+        "{alone:?}"
+    );
+}
+
+#[test]
+fn run_person_lets_a_view_act_for_the_person_and_needs_run() {
+    let tab = json!({ "shell.tab": [{ "id": "runner", "title": "Runner",
+        "view": "dist/tab.js", "actsForPerson": true }] });
+    assert!(manifest_asking(tab.clone(), json!(["run", "run.person"])).is_ok());
+    let neither = manifest_asking(tab.clone(), json!(["run"]));
+    assert!(
+        neither
+            .as_ref()
+            .is_err_and(|e| e.contains("shell.tab:runner is `actsForPerson`")),
+        "{neither:?}"
+    );
+    let alone = manifest_asking(tab, json!(["run.person"]));
+    assert!(
+        alone
+            .as_ref()
+            .is_err_and(|e| e.contains("\"run.person\" needs \"run\" too")),
         "{alone:?}"
     );
 }

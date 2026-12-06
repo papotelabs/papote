@@ -18,7 +18,7 @@ export function conversation(id: string, ws: string, state: ConversationState): 
 }
 
 export function snapshot(slug: string, conversations: Conversation[]): WorkspaceSnapshot {
-  return { workspace: workspace(slug), conversations: Object.fromEntries(conversations.map((c) => [c.id, c])), agentDefaults: {}, prepared: {} };
+  return { workspace: workspace(slug), conversations: Object.fromEntries(conversations.map((c) => [c.id, c])), agentDefaults: {}, generalAgentDefault: null, prepared: {} };
 }
 
 /** The topic a `sub` or `unsub` call names. */

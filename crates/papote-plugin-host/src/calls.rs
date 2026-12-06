@@ -8,12 +8,14 @@ use crate::callers::Caller;
 use crate::host::{Host, lock};
 use crate::lifecycle::InUse;
 use papote_core::history::STOPPED;
+#[cfg(test)]
+use papote_core::ids::ConversationId;
 use papote_core::ids::WorkspaceSlug;
 use papote_core::not_found::NotFoundReason;
-use papote_core::plugin::PluginError;
 use papote_core::plugin::mcp::{ToolOutcome, tool_outcome};
 use papote_core::plugin::names::{PluginId, check_handler, tool_wire_name};
 use papote_core::plugin::view_ref::ViewRef;
+use papote_core::plugin::{ConversationRef, PluginError};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -22,12 +24,37 @@ use std::sync::atomic::Ordering;
 /// Context on every tool call).
 pub const WORKING_FOLDER_META: &str = "papote/workingFolder";
 
+/// Key of the calling conversation (`{ id, title }`) in a `tools/call`'s `_meta`.
+pub const CONVERSATION_META: &str = "papote/conversation";
+
+/// Longest title sent, in characters: the plugin only displays it, so a long one is cut.
+const TITLE_MAX_CHARS: usize = 200;
+
 /// The params of MCP `tools/call`: the bare tool name and its arguments, and `_meta` with the
-/// working folder when there is one.
-fn tool_params(tool: &str, input: &Value, folder: Option<&Path>) -> Value {
+/// working folder and the calling conversation when there are any.
+fn tool_params(
+    tool: &str,
+    input: &Value,
+    folder: Option<&Path>,
+    conversation: Option<ConversationRef<'_>>,
+) -> Value {
     let mut params = json!({ "name": tool, "arguments": input });
+    let mut meta = serde_json::Map::new();
     if let Some(folder) = folder {
-        params["_meta"] = json!({ WORKING_FOLDER_META: folder.display().to_string() });
+        meta.insert(
+            WORKING_FOLDER_META.into(),
+            folder.display().to_string().into(),
+        );
+    }
+    if let Some(conv) = conversation {
+        let title: String = conv.title.chars().take(TITLE_MAX_CHARS).collect();
+        meta.insert(
+            CONVERSATION_META.into(),
+            json!({ "id": conv.id.as_str(), "title": title }),
+        );
+    }
+    if !meta.is_empty() {
+        params["_meta"] = Value::Object(meta);
     }
     params
 }
@@ -41,7 +68,7 @@ impl Host {
     /// folder, when it has one. It is set as `params._meta["papote/workingFolder"]`.
     pub(crate) async fn tool_call(
         &self,
-        caller: Option<Caller>,
+        conversation: Option<ConversationRef<'_>>,
         folder: Option<&Path>,
         ws: &WorkspaceSlug,
         plugin: &PluginId,
@@ -62,11 +89,14 @@ impl Host {
                 format!("tool {plugin}.{tool}"),
             ));
         }
+        // The caller keeps the folder the conversation gave, not the workspace fallback below.
+        let caller =
+            conversation.map(|conv| Caller::Tool(conv.id.clone(), folder.map(Path::to_path_buf)));
         let folder = match folder {
             Some(folder) => Some(folder.to_path_buf()),
             None => lock(&self.inner.folders).get(ws).cloned(),
         };
-        let params = tool_params(tool, input, folder.as_deref());
+        let params = tool_params(tool, input, folder.as_deref(), conversation);
         let locked_before = slot.locked_reads.load(Ordering::SeqCst);
         let timeout = self.inner.timeouts.tool;
         // Dropped by the engine only when the person stops the turn.
@@ -146,17 +176,35 @@ mod tests {
     #[test]
     fn a_tool_call_carries_the_working_folder_in_meta() {
         let folder = PathBuf::from("ws").join(".papote").join("work");
-        let params = tool_params("roll", &json!({ "n": 2 }), Some(&folder));
+        let params = tool_params("roll", &json!({ "n": 2 }), Some(&folder), None);
         assert_eq!(params["name"], "roll");
         assert_eq!(params["arguments"], json!({ "n": 2 }));
         assert_eq!(
             params["_meta"],
             json!({ "papote/workingFolder": folder.display().to_string() })
         );
-        // Without a folder, no `_meta` at all.
+        // Without a folder or a conversation, no `_meta` at all.
         assert_eq!(
-            tool_params("roll", &json!({}), None),
+            tool_params("roll", &json!({}), None, None),
             json!({ "name": "roll", "arguments": {} })
         );
+    }
+
+    #[test]
+    fn a_tool_call_carries_the_conversation_id_and_a_bounded_title() {
+        let id = ConversationId::parse("c_01JD3X9A2K0000000000000000").unwrap();
+        let long = "é".repeat(500);
+        for (title, want) in [
+            ("Fix it", "Fix it".to_owned()),
+            ("", String::new()),
+            (&long, "é".repeat(200)),
+        ] {
+            let conv = ConversationRef { id: &id, title };
+            let params = tool_params("roll", &json!({}), None, Some(conv));
+            assert_eq!(
+                params["_meta"]["papote/conversation"],
+                json!({ "id": id.as_str(), "title": want })
+            );
+        }
     }
 }

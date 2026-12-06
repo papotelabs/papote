@@ -1,0 +1,35 @@
+# The Runner plugin's backend (wiki: Runner plugin, build step 4): a WebAssembly component of the
+# `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built for wasm32-wasip2
+# by `pnpm build` (scripts/build-backend.mjs) into dist/backend/runner.wasm, which plugin.json
+# names. Its own workspace, not part of Papote's; built on papote-plugin-sdk. A thin backend: the
+# runs are the core's, reached through the SDK's `run` import; the plugin keeps runner.json and
+# the person's approvals. `cargo test` runs its logic natively against a stand-in core.
+[package]
+name = "papote-plugin-runner-scripts"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "BUSL-1.1"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The protocol, the component entry, the `run` import and `version_of` (a file's version).
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["version"] }
+# `preserve_order`: an entry of runner.json is written back with its keys in the order the person
+# wrote them (name first), not sorted. Adds indexmap, which the browser plugin's backend carries too.
+serde_json = { version = "1.0", features = ["preserve_order"] }
+# A script's digest is the whole SHA-256 (the SDK's version is a 48-bit prefix, too short for a
+# security gate). The same crate and version the SDK's `version` feature already carries.
+sha2 = { version = "0.10.9", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

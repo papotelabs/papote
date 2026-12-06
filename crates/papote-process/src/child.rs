@@ -35,6 +35,10 @@ pub fn spawn(spec: &Spec) -> Result<Supervised, ProcessError> {
     };
     pipes::check(&spec.pipes).map_err(failed)?;
     #[cfg(windows)]
+    if spec.plain_batch_args {
+        crate::windows::launcher::check(&spec.program, &spec.args)?;
+    }
+    #[cfg(windows)]
     if !spec.pipes.is_empty() {
         let (child, ours) = crate::windows::spawn(spec).map_err(failed)?;
         return Ok(Supervised {

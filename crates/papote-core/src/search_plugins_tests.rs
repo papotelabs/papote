@@ -112,6 +112,29 @@ fn experimental_plugins_are_hidden_while_off_unless_added() {
 }
 
 #[test]
+fn an_offered_only_experimental_plugin_is_hidden_while_off_unless_added() {
+    let mut beta = OfferedPlugin::fake("beta", "Beta", "Not ready.", "Papote catalogue");
+    beta.plugin.card.experimental = true;
+    let (found, offered) = (Found::default(), vec![beta]);
+    let list = |experimental: bool, added: &[&str]| {
+        let added: BTreeSet<String> = added.iter().map(|s| (*s).to_owned()).collect();
+        let hits = search(
+            &SearchInput {
+                found: &found,
+                offered: &offered,
+                added: &added,
+                experimental_plugins: experimental,
+            },
+            None,
+        );
+        hits.into_iter().map(|h| h.id).collect::<Vec<_>>()
+    };
+    assert!(list(false, &[]).is_empty());
+    assert_eq!(list(true, &[]), ["beta"]);
+    assert_eq!(list(false, &["beta"]), ["beta"]);
+}
+
+#[test]
 fn the_query_matches_words_in_any_field_case_insensitively_best_first() {
     assert_eq!(ids(&run(Some("GIT"), false, &[])), ["git"]);
     // A keyword of the source's card, and one of the installed manifest.

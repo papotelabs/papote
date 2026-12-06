@@ -6,7 +6,7 @@
 // selects, Enter activates, → ← open, close and climb a tree, letters type ahead. The caller owns
 // `selected` and `focusKey`; a change calls back and the caller sets them back.
 
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, createContext, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import type { Density, Mods, RowRef, ScrollTo, SelectVia } from "@papote/plugin";
 import { Icon } from "./Icon";
 import { FOCUS_INSET } from "./look";
@@ -31,6 +31,13 @@ export interface RowInfo {
 }
 
 export type SelectMods = Omit<Mods, "meta">;
+
+/**
+ * Inside a drawn row: whether it is the list's focused row. A button in a row (RemoteControls's
+ * IconButton) is a tab stop only there, so Tab goes from the list to that row's buttons and the
+ * list stays one stop; a press keeps focus where it was and never selects the row.
+ */
+export const RowContext = createContext<{ focused: () => boolean }>();
 
 export interface VirtualListProps {
   label: string;
@@ -86,6 +93,8 @@ const ROW = cx(
   "hover:bg-surface-2 aria-selected:bg-accent-soft aria-selected:text-accent-text",
   "group-focus-visible/list:data-focused:outline-2 group-focus-visible/list:data-focused:outline-accent group-focus-visible/list:data-focused:outline-offset-[-2px]",
   "data-dim:opacity-55 [&_.ui-icon]:inline-4 [&_.ui-icon]:block-4",
+  // A trailing button fits the row: 2 px short of its height.
+  "[&_.ui-icon-button]:inline-[calc(var(--row-h)_-_2px)] [&_.ui-icon-button]:block-[calc(var(--row-h)_-_2px)]",
   FOCUS_INSET,
 );
 const CHEVRON = "flex-none inline-4 block-4 grid place-items-center text-muted rtl:-scale-x-100 data-open:rotate-90 rtl:data-open:-rotate-90";
@@ -372,6 +381,7 @@ export function VirtualList(props: VirtualListProps) {
                   style={{
                     "inset-block-start": `${String(index * rowHeight())}px`,
                     "block-size": `${String(rowHeight())}px`,
+                    "--row-h": `${String(rowHeight())}px`,
                     "padding-inline-start": `calc(${String(r().depth)} * 0.75rem + 0.25rem)`,
                   }}
                   onClick={(e) => { onRowClick(index, e); }}
@@ -397,7 +407,9 @@ export function VirtualList(props: VirtualListProps) {
                   </Show>
                   <Show when={r().icon}>{(name) => <Icon name={name()} />}</Show>
                   <span class="min-inline-0 truncate">{r().label}</span>
-                  <span class="ms-auto flex flex-none items-center gap-1 ps-2">{props.content?.(index)}</span>
+                  <span class="ms-auto flex flex-none items-center gap-1 ps-2">
+                    <RowContext.Provider value={{ focused: () => focusIndex() === index }}>{props.content?.(index)}</RowContext.Provider>
+                  </span>
                 </div>
               )}
             </Show>

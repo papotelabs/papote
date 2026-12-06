@@ -103,6 +103,11 @@ impl Engine {
             .into_iter()
             .find(|o| o.plugin.id.as_str() == id && !o.plugin.stale)
             .ok_or_else(|| done(UNKNOWN_PLUGIN_ID, true))?;
+        // As unknown as to the Marketplace while the setting is off (it is not installed here,
+        // so it cannot be added already).
+        if offer.plugin.card.experimental && !self.experimental_plugins() {
+            return Err(done(UNKNOWN_PLUGIN_ID, true));
+        }
         if !offer.plugin.compatible {
             let needs = match &offer.plugin.papote {
                 Some(range) => format!(": it needs Papote {range}"),

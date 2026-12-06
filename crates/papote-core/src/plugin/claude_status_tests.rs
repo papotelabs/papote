@@ -64,6 +64,80 @@ fn the_latest_report_wins_and_an_old_one_dates_from_its_conversation() -> Result
     Ok(())
 }
 
+fn window(utilization: f64) -> PlanWindow {
+    PlanWindow {
+        utilization,
+        resets_at: None,
+    }
+}
+
+fn only(status: &str) -> PlanUsage {
+    PlanUsage {
+        status: status.into(),
+        limit_type: None,
+        resets_at: None,
+        five_hour: None,
+        seven_day: None,
+        models: None,
+        using_overage: false,
+        reported_at: None,
+    }
+}
+
+#[test]
+fn fill_from_keeps_present_windows_and_takes_missing_ones() {
+    let mut new = only("new");
+    new.seven_day = Some(window(0.2));
+    new.models = Some([("fable".to_owned(), window(0.5))].into());
+    let mut old = only("old");
+    old.five_hour = Some(window(0.1));
+    old.seven_day = Some(window(0.9));
+    old.models = Some(
+        [
+            ("fable".to_owned(), window(0.8)),
+            ("opus".to_owned(), window(0.4)),
+        ]
+        .into(),
+    );
+    new.fill_from(&old);
+    assert_eq!(new.status, "new");
+    assert_eq!(new.five_hour, Some(window(0.1)));
+    assert_eq!(new.seven_day, Some(window(0.2)), "the newer window wins");
+    let models = new.models.as_ref().expect("models");
+    assert_eq!(models["fable"], window(0.5));
+    assert_eq!(models["opus"], window(0.4));
+
+    let mut none = only("a");
+    none.fill_from(&only("b"));
+    assert_eq!(none.models, None);
+}
+
+#[test]
+fn the_latest_report_is_filled_from_older_conversations() -> Result<(), String> {
+    let mut newest = plan("newest", Some(300));
+    newest["fiveHour"] = Value::Null;
+    newest["sevenDay"] = json!({ "utilization": 0.16, "resetsAt": 7 });
+    let mut mid = plan("mid", Some(200));
+    mid["sevenDay"] = json!({ "utilization": 0.99, "resetsAt": 8 });
+    mid["fiveHour"] = json!({ "utilization": 0.3, "resetsAt": 9 });
+    let mut old = plan("old", Some(100));
+    old["fiveHour"] = Value::Null;
+    old["models"] = json!({ "fable": { "utilization": 0.6, "resetsAt": 5 } });
+    let convs = [
+        conv(1, 1, Some(old))?,
+        conv(2, 1, Some(newest))?,
+        conv(3, 1, Some(mid))?,
+    ];
+    let got = latest_plan(&convs).ok_or("no plan")?;
+    assert_eq!(got.status, "newest");
+    assert_eq!(got.reported_at, Some(Timestamp(300)));
+    assert_eq!(got.seven_day.as_ref().map(|w| w.utilization), Some(0.16));
+    assert_eq!(got.five_hour.as_ref().map(|w| w.utilization), Some(0.3));
+    let models = got.models.ok_or("no models")?;
+    assert_eq!(models["fable"].utilization, 0.6);
+    Ok(())
+}
+
 #[test]
 fn the_answer_names_no_conversation() -> Result<(), String> {
     let status = ClaudeStatus {

@@ -111,9 +111,11 @@ impl Engine {
             return Ok(true);
         }
         let default = self.ports.store.agent_defaults(&slug).await?.remove(&agent);
+        let general = self.ports.store.general_agent_default(&slug).await?;
         let options = self.choice_options_in(Some(&slug)).await?;
         let tiers = self.ports.providers.tiers();
-        let resolved = options.resolve_default(&agent, &file, default.as_ref(), &tiers);
+        let resolved =
+            options.resolve_default(&agent, &file, default.as_ref(), general.as_ref(), &tiers);
         let Some(gap) = resolved.and_then(|r| gap_of(&file, &r)) else {
             return Ok(true);
         };

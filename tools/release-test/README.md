@@ -98,10 +98,10 @@ papote-plugin-runner and papote-app with every dependency in release, plus the s
 (Tauri downloads NSIS the first time): **expect roughly 15 to 30 minutes** (not measured).
 
 **The plugins the installer carries.** `beforeBuildCommand` also runs
-`node tools/release-plugins/build.mjs` (see its README): the 15 plugins of
+`node tools/release-plugins/build.mjs` (see its README): the 16 plugins of
 `tools/release-plugins/plugins.json`, built for release, packed and signed into an offline export,
 bundled by Tauri as `builtin-plugins/` beside the executables. `build` then checks the copy Tauri
-made in `..\papote-target\release\builtin-plugins` holds exactly those 15 (no demo, no dice-faces) and stops
+made in `..\papote-target\release\builtin-plugins` holds exactly those 16 (no demo, no dice-faces) and stops
 if not. The same check, by hand, on the export or an installed Papote:
 
 ```powershell
@@ -109,7 +109,7 @@ node tools/release-test/bundle.mjs check
 node tools/release-test/bundle.mjs check "$env:LOCALAPPDATA\Papote\builtin-plugins"
 ```
 
-After installing, Settings › Marketplace lists **Papote (built in)** and its 15 plugins, even with
+After installing, Settings › Marketplace lists **Papote (built in)** and its 16 plugins, even with
 `remoteMarketplace` off; no workspace has any of them added.
 
 Close any development Papote, then run

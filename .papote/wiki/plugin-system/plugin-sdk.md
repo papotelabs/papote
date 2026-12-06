@@ -185,3 +185,5 @@ Its `dist/` is built, not committed (`pnpm build` in the plugin: the views with 
 - Words: one `intro` key with `{tool}`; six `probe*` keys by outcome and path, so the backend's English `message` is not shown. Only an `en` catalogue exists. The backend's status text is English: status handlers get no locale.
 - `journal.rs` reads only the last 256 KiB (`MAX_TAIL`) and drops the partial first line, so the roll count in the status counts only the rolls in the tail of a longer journal.
 - `views/reason.ts` is the one `reason(error)`; `isProbe` is in `checks.ts` and checks `what`, `path`, `allowed`; `tsconfig.worker.json` (`lib: ["ES2022", "WebWorker"]`) typechecks the views, cards and shared code without node types (`typecheck` runs both configs). Tests: `tab.test.ts`, `dice.test.ts`, `strings.test.ts` and others. `backend/rustfmt.toml` has `max_width = 160`.
+
+**UI components and helpers still missing from the lib** (charts, tables, dialogs, pollers, formatters…) are listed in [[UI lib gaps]]; what only the music plugin needs is in [[Music plugin needs]].

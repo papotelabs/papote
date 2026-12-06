@@ -62,6 +62,9 @@ pub struct Sandbox {
     /// Where a runner's `terminal.*` requests are answered from (the Terminal plugin's core
     /// requests), for a plugin granted `permissions.host: ["terminal"]` only.
     pub terminal: crate::terminal_link::TerminalLink,
+    /// Where a runner's `run.*` requests are answered from (the Runner plugin's core
+    /// requests), for a plugin granted `permissions.host: ["run"]` only.
+    pub run: crate::run_link::RunLink,
 }
 
 /// The Claude Code provider's status, as the host reads it for runners (`claude.status`).
@@ -296,64 +299,29 @@ fn start_error(e: GrantError) -> String {
 }
 
 /// Where each of `names` is found on `path` (a `PATH` value), with `exts` tried after a name
-/// without extension (Windows' `PATHEXT`; empty elsewhere). The first folder that has it wins.
-/// A path that is not valid Unicode is left out: a grant records text. Blocking.
+/// without extension (Windows' `PATHEXT`; empty elsewhere), by `papote-process`'s finder: the
+/// first folder that has it wins. A path that is not valid Unicode is left out: a grant
+/// records text. Blocking.
 pub(crate) fn locate(
     names: &[String],
     path: Option<OsString>,
     exts: &[String],
 ) -> BTreeMap<String, PathBuf> {
-    let dirs: Vec<PathBuf> = path
-        .map(|p| std::env::split_paths(&p).collect())
-        .unwrap_or_default();
     names
         .iter()
         .filter_map(|name| {
-            let found = dirs
-                .iter()
-                .filter(|d| d.is_absolute())
-                .find_map(|d| candidate(d, name, exts))?;
+            let found = papote_process::which::find_in_path(name, path.as_deref(), exts)?;
             found.to_str()?;
             Some((name.clone(), found))
         })
         .collect()
 }
 
-/// `name` in `dir`, as is or with one of `exts`, when it is a file that can be run.
-fn candidate(dir: &Path, name: &str, exts: &[String]) -> Option<PathBuf> {
-    let has_ext = Path::new(name).extension().is_some();
-    let mut tries = Vec::new();
-    if exts.is_empty() || has_ext {
-        tries.push(dir.join(name));
-    }
-    if !has_ext {
-        tries.extend(exts.iter().map(|e| dir.join(format!("{name}{e}"))));
-    }
-    tries.into_iter().find(|p| runnable(p))
-}
-
-#[cfg(unix)]
-fn runnable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-}
-
-#[cfg(not(unix))]
-fn runnable(path: &Path) -> bool {
-    path.is_file()
-}
-
 /// This machine's `PATHEXT`, lowercase (`.com`, `.exe`, `.bat`, `.cmd` when unset); empty
-/// outside Windows.
+/// outside Windows. Every extension it lists, `.js` included: a granted program is found as
+/// the person's shell would find it.
 pub(crate) fn path_exts() -> Vec<String> {
-    if !cfg!(windows) {
-        return Vec::new();
-    }
-    let raw = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
-    raw.split(';')
-        .filter(|e| e.starts_with('.') && e.len() > 1)
-        .map(str::to_ascii_lowercase)
-        .collect()
+    papote_process::which::path_exts(std::env::var_os("PATHEXT").as_deref())
 }
 
 #[cfg(test)]

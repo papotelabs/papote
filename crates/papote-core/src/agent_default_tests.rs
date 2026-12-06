@@ -57,11 +57,23 @@ fn triple(c: &Choice) -> (&str, &str, Option<Effort>) {
 }
 
 fn rd(o: &ChoiceOptions, file: &FileChoice, d: Option<&AgentDefault>) -> Resolved {
-    o.resolve_default(ASSISTANT, file, d, &no_tiers()).unwrap()
+    o.resolve_default(ASSISTANT, file, d, None, &no_tiers())
+        .unwrap()
 }
 
 fn rn(o: &ChoiceOptions, file: &FileChoice, d: Option<&AgentDefault>, p: &ChoicePatch) -> Choice {
-    o.resolve_new(file, d, p, &no_tiers()).unwrap()
+    o.resolve_new(file, d, None, p, &no_tiers()).unwrap()
+}
+
+/// `resolve_default` with a workspace general default under the agent's default and file.
+fn rg(
+    o: &ChoiceOptions,
+    file: &FileChoice,
+    d: Option<&AgentDefault>,
+    general: &AgentDefault,
+) -> Resolved {
+    o.resolve_default(ASSISTANT, file, d, Some(general), &no_tiers())
+        .unwrap()
 }
 
 #[test]
@@ -237,6 +249,132 @@ fn the_agent_file_comes_between_the_default_and_the_launch_default() {
     );
 }
 
+#[test]
+fn the_general_default_fills_what_the_agent_default_and_file_leave() {
+    let o = options();
+    let general = default(json!({ "provider": "anthropic", "model": "opus", "effort": "high" }));
+    // Nothing else sets anything: the general default runs.
+    let r = rg(&o, &FileChoice::default(), None, &general);
+    assert_eq!(triple(&r.choice), ("anthropic", "opus", Some(Effort::High)));
+    assert!(!r.general_unavailable);
+    // The file sets only the effort: the general model stays.
+    let file = exact(patch(json!({ "effort": "low" })));
+    let r = rg(&o, &file, None, &general);
+    assert_eq!(triple(&r.choice), ("anthropic", "opus", Some(Effort::Low)));
+    // The agent default sets only the provider: its provider's default model runs, the
+    // general effort stays.
+    let agent = default(json!({ "provider": "demo" }));
+    let r = rg(&o, &FileChoice::default(), Some(&agent), &general);
+    assert_eq!(triple(&r.choice), ("demo", "demo", Some(Effort::High)));
+}
+
+#[test]
+fn the_files_model_and_effort_beat_the_general_default() {
+    let o = options();
+    let general = default(json!({ "provider": "anthropic", "model": "opus", "effort": "high" }));
+    let file = exact(patch(
+        json!({ "provider": "anthropic", "model": "sonnet", "effort": "low" }),
+    ));
+    let r = rg(&o, &file, None, &general);
+    assert_eq!(
+        triple(&r.choice),
+        ("anthropic", "sonnet", Some(Effort::Low))
+    );
+    // A file tier is mapped on the provider the general default leaves.
+    let tiers = TierTable::new(&o.providers, &[]);
+    let general = default(json!({ "provider": "demo" }));
+    let r = o
+        .resolve_default(
+            ASSISTANT,
+            &tier_file(Tier::Best, None),
+            None,
+            Some(&general),
+            &tiers,
+        )
+        .unwrap();
+    assert_eq!(triple(&r.choice), ("demo", "demo", None));
+    assert_eq!(r.tier, tier_use(Tier::Best, "demo", None));
+}
+
+#[test]
+fn the_agent_default_beats_the_file_and_the_general_default() {
+    let o = options();
+    let general = default(json!({ "provider": "anthropic", "model": "opus", "effort": "high" }));
+    let file = exact(patch(json!({ "provider": "demo", "model": "demo" })));
+    let agent = default(json!({ "provider": "anthropic", "model": "sonnet", "effort": "max" }));
+    let r = rg(&o, &file, Some(&agent), &general);
+    assert_eq!(
+        triple(&r.choice),
+        ("anthropic", "sonnet", Some(Effort::Max))
+    );
+    // And the conversation's own choice beats them all.
+    let c = o
+        .resolve_new(
+            &file,
+            Some(&agent),
+            Some(&general),
+            &patch(json!({ "effort": "low" })),
+            &no_tiers(),
+        )
+        .unwrap();
+    assert_eq!(triple(&c), ("anthropic", "sonnet", Some(Effort::Low)));
+}
+
+#[test]
+fn an_unavailable_general_default_is_skipped_whole_and_flagged() {
+    let o = options();
+    for stale in [
+        json!({ "provider": "gone", "model": "x", "effort": "high" }),
+        json!({ "provider": "anthropic", "model": "gone", "effort": "high" }),
+        json!({ "model": "opus", "effort": "high" }),
+    ] {
+        let general = default(stale);
+        let r = rg(&o, &FileChoice::default(), None, &general);
+        assert!(r.general_unavailable);
+        assert!(!r.default_unavailable);
+        assert_eq!(triple(&r.choice), ("anthropic", "sonnet", None));
+    }
+    // Its approval mode names nothing that can go away, so it still holds.
+    let general = default(json!({ "provider": "gone", "approvalMode": "never" }));
+    let r = rg(&o, &FileChoice::default(), None, &general);
+    assert!(r.general_unavailable);
+    assert_eq!(r.choice.approval_mode, ApprovalMode::Never);
+    assert!(o.check_general_default(&general).is_err());
+    assert!(
+        o.check_general_default(&default(json!({ "provider": "demo" })))
+            .is_ok()
+    );
+}
+
+#[test]
+fn the_approval_mode_is_the_agents_then_the_generals_then_important_only() {
+    let o = options();
+    let no_file = FileChoice::default();
+    let general = default(json!({ "approvalMode": "ask-large" }));
+    let agent = default(json!({ "approvalMode": "never" }));
+    let r = rg(&o, &no_file, None, &default(json!({ "effort": "low" })));
+    assert_eq!(r.choice.approval_mode, ApprovalMode::ImportantOnly);
+    let r = rg(&o, &no_file, None, &general);
+    assert_eq!(r.choice.approval_mode, ApprovalMode::AskLarge);
+    let r = rg(&o, &no_file, Some(&agent), &general);
+    assert_eq!(r.choice.approval_mode, ApprovalMode::Never);
+    // An agent default that sets no approval leaves the general one.
+    let effort_only = default(json!({ "effort": "low" }));
+    let r = rg(&o, &no_file, Some(&effort_only), &general);
+    assert_eq!(r.choice.approval_mode, ApprovalMode::AskLarge);
+    // The conversation's explicit choice wins over both.
+    let c = o
+        .resolve_new(
+            &no_file,
+            Some(&agent),
+            Some(&general),
+            &patch(json!({ "approvalMode": "ask-every" })),
+            &no_tiers(),
+        )
+        .unwrap();
+    assert_eq!(c.approval_mode, ApprovalMode::AskEvery);
+}
+
 fn tier_file(tier: Tier, effort: Option<Effort>) -> FileChoice {
     FileChoice {
         patch: ChoicePatch {
@@ -260,7 +398,7 @@ fn a_tier_runs_the_model_mapped_on_the_provider_the_steps_leave() {
     let o = options();
     let tiers = TierTable::new(&o.providers, &[]);
     let resolve = |file: &FileChoice, d: Option<&AgentDefault>| {
-        o.resolve_default(ASSISTANT, file, d, &tiers).unwrap()
+        o.resolve_default(ASSISTANT, file, d, None, &tiers).unwrap()
     };
     // Mapped: Papote's default for "best" on the launch provider is its opus.
     let r = resolve(&tier_file(Tier::Best, Some(Effort::High)), None);
@@ -294,7 +432,7 @@ fn a_tier_runs_the_model_mapped_on_the_provider_the_steps_leave() {
     }];
     let mine = TierTable::new(&o.providers, &saved);
     let r = o
-        .resolve_default(ASSISTANT, &tier_file(Tier::Best, None), None, &mine)
+        .resolve_default(ASSISTANT, &tier_file(Tier::Best, None), None, None, &mine)
         .unwrap();
     assert_eq!(triple(&r.choice), ("anthropic", "sonnet", None));
 }
@@ -306,7 +444,7 @@ fn a_conversation_moved_to_another_provider_gets_the_tier_mapped_there() {
     let tiers = TierTable::new(&o.providers, &[]);
     let file = tier_file(Tier::Best, None);
     let c = o
-        .resolve_new(&file, None, &ChoicePatch::default(), &tiers)
+        .resolve_new(&file, None, None, &ChoicePatch::default(), &tiers)
         .unwrap();
     assert_eq!(
         triple(&c),
@@ -316,6 +454,7 @@ fn a_conversation_moved_to_another_provider_gets_the_tier_mapped_there() {
     let c = o
         .resolve_new(
             &file,
+            None,
             None,
             &patch(json!({ "provider": "anthropic" })),
             &tiers,
@@ -330,6 +469,7 @@ fn a_conversation_moved_to_another_provider_gets_the_tier_mapped_there() {
     let c = o
         .resolve_new(
             &file,
+            None,
             None,
             &patch(json!({ "provider": "anthropic", "model": "sonnet" })),
             &tiers,

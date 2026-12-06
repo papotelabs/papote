@@ -3,6 +3,7 @@
 
 use papote_core::agent_default::{AgentDefault, AgentDefaultView};
 use papote_core::card::CardAnswer;
+use papote_core::choice::{ApprovalMode, Effort};
 use papote_core::conversation::{SettingsPatch, Workspace};
 use papote_core::ids::{CardId, RunId, WorkspaceSlug};
 use papote_core::plugin::activity_log::ActivitySnapshot;
@@ -298,6 +299,43 @@ pub struct SettingsSetAgentDefaultParams {
     #[serde(with = "required")]
     #[ts(as = "Option<AgentDefault>")]
     pub default: Option<AgentDefault>,
+}
+
+/// `settings.generalAgentDefault` params; the result is a
+/// [`papote_core::agent_default::GeneralAgentDefaultView`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SettingsGeneralAgentDefaultParams {
+    /// The workspace.
+    pub workspace: WorkspaceSlug,
+}
+
+/// `settings.setGeneralAgentDefault` params; the result is a
+/// [`papote_core::agent_default::GeneralAgentDefaultView`].
+/// Every field left out or `null` is cleared: all of them `null` removes the default.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct SettingsSetGeneralAgentDefaultParams {
+    /// The workspace.
+    pub workspace: WorkspaceSlug,
+    /// A configured provider; alone, agents run on its default model.
+    #[serde(default)]
+    #[ts(optional)]
+    pub provider: Option<String>,
+    /// A model of `provider`, which must then be given too.
+    #[serde(default)]
+    #[ts(optional)]
+    pub model: Option<String>,
+    /// The effort.
+    #[serde(default)]
+    #[ts(optional)]
+    pub effort: Option<Effort>,
+    /// The approval mode of a new conversation.
+    #[serde(default)]
+    #[ts(optional)]
+    pub approval_mode: Option<ApprovalMode>,
 }
 
 /// A field that may be `null` but not absent: serde otherwise takes a missing `Option` as

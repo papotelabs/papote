@@ -269,6 +269,10 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/plugin/refusal.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/flavour.rs"
         }
       ],
       "page": "wiki/backend/backend-design.md"
@@ -2968,6 +2972,121 @@
         }
       ],
       "page": "wiki/project/review-2026-12-05-performance-quality-and-open-decisions.md"
+    },
+    {
+      "id": "c50af8c4-11a3-4fec-8746-140674bbae46",
+      "name": "Runner plugin",
+      "description": "The Runner plugin, the third plugin of the Dev starter, built (build steps 1 to 10, 2026-12-05/06): a list of scripts kept in the project, runs held by the core, a Run and History view with stored logs, a read-only Dashboard panel, MCP tools and the agent runner.engineer. A script not written through the tab needs the person's OK. Preview, ports, detection and Files marks are Later in the roadmap.",
+      "dir": "Plugins",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-05: \"spec and mock a runner plugin\""
+        },
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-05: \"simplify a lots, the plugin has just a list of script a history / running view, with a widget to add to the dashboard, mcp, and agents\""
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/project/roadmap.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/terminal-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/docker-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/dashboard-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/files-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/browser-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/widgets/log-widget.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/plugin-sandbox.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-process/src/child.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-process/src/windows/block.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/host.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/view_ref.rs"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/browser.ts"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/dev/dev-runner.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/dev/dev-runner-setup.html"
+        }
+      ],
+      "page": "wiki/plugins/runner-plugin.md"
+    },
+    {
+      "id": "8b6fa3fb-bf7f-43c3-b79f-be3cb919a7af",
+      "name": "UI lib gaps",
+      "description": "Audit of 2026-12-06: what the UI lib, the SDK view helpers, the shell and the core lack for every plugin (the 18 under plugins/, the music app and AIDE's Docker plugin) to be built from lib components alone. Rule: every UI component lives in the lib, and a family is added whole.",
+      "dir": "Plugin system",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/components.ts"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-sdk.md"
+        }
+      ],
+      "page": "wiki/plugin-system/ui-lib-gaps.md"
+    },
+    {
+      "id": "1b74c8b7-58e0-484c-ad99-15811781568f",
+      "name": "Music plugin needs",
+      "description": "Audit of 2026-12-06: what only the music/piano plugin (C:\\projects\\music, an AIDE plugin to port) needs and Papote lacks: piano keyboard, piano roll, staff, transport components, and an audio service, Web MIDI and other shell/core features. Shared needs stay on UI lib gaps.",
+      "dir": "Plugin system",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/ui-lib-gaps.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-sdk.md"
+        }
+      ],
+      "page": "wiki/plugin-system/music-plugin-needs.md"
     }
   ]
 }

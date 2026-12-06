@@ -118,7 +118,8 @@ impl Contributions {
     }
 
     /// The first view marked `actsForPerson`, as `<slot>:<id>`; `None` when no view is. The
-    /// reader refuses one without `permissions.host` `"browser.person"` or `"terminal.person"`.
+    /// reader refuses one without `permissions.host` `"browser.person"`, `"terminal.person"` or
+    /// `"run.person"`.
     pub fn first_acting_for_person(&self) -> Option<String> {
         let tab = self.tabs.iter().find(|t| t.acts_for_person);
         let pane = self.panes.iter().find(|p| p.acts_for_person);

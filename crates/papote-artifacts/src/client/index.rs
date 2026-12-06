@@ -123,6 +123,9 @@ pub struct IndexedCard {
     /// back into a `PluginMark`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<serde_json::Value>,
+    /// Its manifest says experimental. Absent in an index written before it existed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub experimental: bool,
 }
 
 impl SourceIndex {
@@ -250,6 +253,7 @@ fn card(card: &Card) -> IndexedCard {
             .clone()
             .filter(|i| check_line(i, MAX_ICON).is_ok() && check_icon(i).is_ok()),
         mark: card.mark.as_deref().and_then(checked_mark),
+        experimental: card.experimental,
     }
 }
 

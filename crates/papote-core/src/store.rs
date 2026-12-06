@@ -154,6 +154,18 @@ pub trait Store: AttachmentStore + Send + Sync {
         agent: &str,
         default: Option<AgentDefault>,
     ) -> Result<(), StoreError>;
+    /// The workspace's general agent default (Settings › Agents): what every agent of it takes
+    /// where nothing more specific sets it. `None` when none is set.
+    async fn general_agent_default(
+        &self,
+        slug: &WorkspaceSlug,
+    ) -> Result<Option<AgentDefault>, StoreError>;
+    /// Sets the workspace's general agent default, replacing any; `None` removes it.
+    async fn set_general_agent_default(
+        &self,
+        slug: &WorkspaceSlug,
+        default: Option<AgentDefault>,
+    ) -> Result<(), StoreError>;
     /// What the person set for the prepared-conversation presets of a workspace, by id.
     async fn prepared_presets(
         &self,

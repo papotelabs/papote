@@ -1,8 +1,8 @@
 //! The runner's side of the channel to the core, beyond relaying: its own requests (a secret's
 //! value, [`SECRET_READ`]; the plugin's settings, [`SETTINGS_GET`]; its slot calls,
 //! [`SLOT_CALL`], and slot lists, [`SLOT_LIST`]; the Claude Code provider's status,
-//! [`CLAUDE_STATUS`]; the core's browser, [`BROWSER_PREFIX`], and terminals,
-//! [`TERMINAL_PREFIX`]) and its `activity` notifications.
+//! [`CLAUDE_STATUS`]; the core's browser, [`BROWSER_PREFIX`], terminals, [`TERMINAL_PREFIX`],
+//! and runs, [`RUN_PREFIX`]) and its `activity` notifications.
 //!
 //! The core's messages and the answers to the runner's requests share stdin. A reader task
 //! takes every line: an answer whose id is one of the runner's (`runner-<n>`, a string the
@@ -20,6 +20,7 @@ use papote_core::plugin::activity::{ACTIVITY, Activity};
 use papote_core::plugin::browser::{BROWSER_PREFIX, RelayedRequest};
 use papote_core::plugin::claude_status::CLAUDE_STATUS;
 use papote_core::plugin::live_grant::{GRANT_UPDATE, LiveGrant};
+use papote_core::plugin::run::RUN_PREFIX;
 use papote_core::plugin::sandbox::TOOL_CALL_MS;
 use papote_core::plugin::secrets::SECRET_READ;
 use papote_core::plugin::settings::SETTINGS_GET;
@@ -252,6 +253,23 @@ impl Core {
     ) -> Result<Value, String> {
         if !method.starts_with(TERMINAL_PREFIX) {
             return Err(format!("{method:?} is not a terminal request"));
+        }
+        self.for_caller(method, serving, params).await
+    }
+
+    /// Relays the plugin's `run.*` request `method` ([`RUN_PREFIX`]) as [`Core::terminal`]
+    /// relays the terminals': `serving` is filled by the runner, never the plugin, and the core
+    /// turns it into the agent's conversation or the person (wiki: Runner plugin, Where the
+    /// processes live). The core checks the `run` grant at each request. It may wait as long as
+    /// a tool call may run: a `stop` waits for the process tree to end.
+    pub async fn run(
+        &self,
+        method: &str,
+        serving: Option<u64>,
+        params: &str,
+    ) -> Result<Value, String> {
+        if !method.starts_with(RUN_PREFIX) {
+            return Err(format!("{method:?} is not a run request"));
         }
         self.for_caller(method, serving, params).await
     }

@@ -118,6 +118,7 @@ async fn a_native_plugin_gets_the_proxy_with_a_credential_of_its_own() {
         claude: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
+        run: Default::default(),
     };
     let host = Host::with_sandbox(
         catalog,

@@ -5,6 +5,7 @@ import { failureReason } from "./state/boot";
 import { createBoot } from "./state/bootController";
 import { startClient } from "./state/client";
 import { startDevLoop } from "./state/devLoopStart";
+import { loadFlavour } from "./state/flavour";
 import { startExperimental, updatesOn } from "./state/experimental";
 import { startNotifications } from "./state/notifications";
 import { startPanelMotion } from "./state/motion";
@@ -69,6 +70,8 @@ function startShell(host: HTMLElement) {
   // The dev loop (debug builds started by Papote's dev script): whether Rebuild and restart works,
   // and the failed rebuild's toast, once per launch. Nothing is asked in a browser.
   startDevLoop();
+  // Dev or release, for the top bar's DEV pill.
+  void loadFlavour();
   render(() => <App />, host);
 }
 

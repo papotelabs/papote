@@ -56,6 +56,7 @@ fn host_asking(host: Value) -> (Lab, Host) {
         claude: Default::default(),
         browser: Default::default(),
         terminal: TerminalLink::new(Arc::new(terminals)),
+        run: Default::default(),
     };
     let (host, _) = lab.host_in(sandbox, slow_timeouts(), |_| {});
     (lab, host)

@@ -165,7 +165,9 @@ fn entries(input: &SearchInput<'_>) -> BTreeMap<String, Entry> {
         // Not addable from a source: too new or old for this Papote, or listed only because
         // installed from a source with a problem.
         let addable = o.plugin.compatible && !o.plugin.stale;
-        if out.contains_key(id) || hidden.contains(id) || !addable {
+        let hidden_offer =
+            o.plugin.card.experimental && !input.experimental_plugins && !input.added.contains(id);
+        if out.contains_key(id) || hidden.contains(id) || hidden_offer || !addable {
             continue;
         }
         out.insert(id.to_owned(), offered_entry(o, input.added));

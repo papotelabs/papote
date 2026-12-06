@@ -82,17 +82,25 @@ impl ClaudeCli {
 /// those not pending deletion), with `reportedAt` set. A report saved before the field existed
 /// dates from its conversation's `updatedAt`, which is never earlier than the report.
 pub fn latest_plan(conversations: &[Conversation]) -> Option<PlanUsage> {
-    conversations
+    let mut plans: Vec<_> = conversations
         .iter()
         .filter_map(|c| {
             let plan = c.outside_session.as_ref()?.plan.as_ref()?;
             Some((plan.reported_at.unwrap_or(c.updated_at), plan))
         })
-        .max_by_key(|(at, _)| *at)
-        .map(|(at, plan)| PlanUsage {
-            reported_at: Some(at),
-            ..plan.clone()
-        })
+        .collect();
+    plans.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    let mut plans = plans.into_iter();
+    let (at, newest) = plans.next()?;
+    let mut plan = PlanUsage {
+        reported_at: Some(at),
+        ..newest.clone()
+    };
+    // The agent reports one window per event: windows the newest lacks come from older ones.
+    for (_, older) in plans {
+        plan.fill_from(older);
+    }
+    Some(plan)
 }
 
 /// `refresh` of the params: `false` when absent (or no params at all); an error, for

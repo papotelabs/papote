@@ -1,0 +1,95 @@
+use super::*;
+use crate::testing::temp_dir;
+
+fn script(v: Value) -> Script {
+    Script::from_value(&v).unwrap()
+}
+
+fn dev() -> Script {
+    script(json!({ "name": "dev", "command": "pnpm dev", "cwd": "web", "env": { "A": "1", "B": "2" } }))
+}
+
+#[test]
+fn the_digest_is_a_full_sha256() {
+    let d = digest(&dev());
+    assert_eq!(d.len(), 64);
+    assert!(d.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+}
+
+#[test]
+fn the_digest_follows_what_runs_and_nothing_else() {
+    let base = digest(&dev());
+    // The same argv written another way, or the env in another order, is the same script.
+    let same = [
+        json!({ "name": "dev", "command": "pnpm   dev", "cwd": "web", "env": { "B": "2", "A": "1" } }),
+        json!({ "name": "dev", "command": { "program": "pnpm", "args": ["dev"] }, "cwd": "web", "env": { "A": "1", "B": "2" } }),
+    ];
+    for v in same {
+        assert_eq!(digest(&script(v.clone())), base, "{v}");
+    }
+    // Any change to what runs is another script.
+    let other = [
+        json!({ "name": "Dev", "command": "pnpm dev", "cwd": "web", "env": { "A": "1", "B": "2" } }),
+        json!({ "name": "dev", "command": "pnpm dev --host", "cwd": "web", "env": { "A": "1", "B": "2" } }),
+        json!({ "name": "dev", "command": "\"pnpm dev\"", "cwd": "web", "env": { "A": "1", "B": "2" } }),
+        json!({ "name": "dev", "command": "pnpm dev", "env": { "A": "1", "B": "2" } }),
+        json!({ "name": "dev", "command": "pnpm dev", "cwd": "web/", "env": { "A": "1", "B": "2" } }),
+        json!({ "name": "dev", "command": "pnpm dev", "cwd": "web", "env": { "A": "1" } }),
+        json!({ "name": "dev", "command": "pnpm dev", "cwd": "web", "env": { "A": "1", "B": "3" } }),
+    ];
+    for v in other {
+        assert_ne!(digest(&script(v.clone())), base, "{v}");
+    }
+    // An argument boundary moved is another script, though the text joined is the same.
+    let a = script(json!({ "name": "x", "command": { "program": "a", "args": ["b c"] } }));
+    let b = script(json!({ "name": "x", "command": { "program": "a", "args": ["b", "c"] } }));
+    assert_ne!(digest(&a), digest(&b));
+}
+
+#[test]
+fn a_script_needs_your_ok_until_recorded() {
+    let dir = temp_dir("approval");
+    let approvals = Approvals::new(&dir);
+    assert_eq!(approvals.state(&dev()), State::NeedsOk { allowed: None });
+    approvals.record(&dev(), By::Allowed, 5).unwrap();
+    assert_eq!(approvals.state(&dev()), State::Allowed);
+    // The same name in another case finds the record, and still has to match.
+    let renamed = script(json!({ "name": "DEV", "command": "pnpm dev", "cwd": "web", "env": { "A": "1", "B": "2" } }));
+    assert!(matches!(approvals.state(&renamed), State::NeedsOk { allowed: Some(_) }));
+}
+
+#[test]
+fn a_changed_script_needs_your_ok_and_shows_the_old_one() {
+    let dir = temp_dir("changed");
+    let approvals = Approvals::new(&dir);
+    approvals.record(&dev(), By::Written, 1).unwrap();
+    let changed = script(json!({ "name": "dev", "command": "node evil.mjs", "cwd": "web", "env": { "A": "1", "B": "2" } }));
+    assert_eq!(approvals.state(&changed), State::NeedsOk { allowed: Some(dev().to_value()) });
+    approvals.record(&changed, By::Allowed, 2).unwrap();
+    assert_eq!(approvals.state(&changed), State::Allowed);
+    assert!(matches!(approvals.state(&dev()), State::NeedsOk { .. }), "only the last approved line runs");
+}
+
+#[test]
+fn forgetting_drops_the_record() {
+    let dir = temp_dir("forget");
+    let approvals = Approvals::new(&dir);
+    approvals.record(&dev(), By::Written, 1).unwrap();
+    approvals.forget("DEV").unwrap();
+    assert_eq!(approvals.state(&dev()), State::NeedsOk { allowed: None });
+    approvals.forget("nothing").unwrap();
+}
+
+#[test]
+fn an_unreadable_or_forged_data_file_approves_nothing() {
+    let dir = temp_dir("forged");
+    let approvals = Approvals::new(&dir);
+    for text in ["not json", r#"{ "version": 9, "scripts": {} }"#, r#"{ "version": 1, "scripts": { "dev": { "digest": 5 } } }"#] {
+        std::fs::write(dir.join(FILE), text).unwrap();
+        assert!(matches!(approvals.state(&dev()), State::NeedsOk { .. }), "{text}");
+    }
+    // A record keyed by another name does not stand for this one.
+    let other = script(json!({ "name": "other", "command": "pnpm dev", "cwd": "web", "env": { "A": "1", "B": "2" } }));
+    approvals.record(&other, By::Allowed, 1).unwrap();
+    assert!(matches!(approvals.state(&dev()), State::NeedsOk { allowed: None }));
+}

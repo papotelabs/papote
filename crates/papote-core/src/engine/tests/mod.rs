@@ -45,6 +45,7 @@ mod read_page_settings;
 mod refused;
 mod request_restart;
 mod restart;
+mod run_gate;
 mod search_plugins;
 mod secret_reveal;
 mod settings;

@@ -138,6 +138,9 @@ export class ViewTree {
       return bad("bad-node", record.parent, `${parent.tag} holds no children.`);
     }
     if (record.index > parent.children.length) return bad("bad-node", record.parent, `No index ${record.index}.`);
+    const held = parent.children.map((c) => { const n = nodes[c]; return n?.kind === "element" ? n.tag : ""; });
+    const over = tooMany(parent.tag, [...held, record.node.kind === "element" ? record.node.tag : ""]);
+    if (over !== null) return bad("bad-node", record.node.id, over);
     const flat: [TreeNode, number][] = [];
     const top = record.parent === ROOT_ID ? 0 : (this.depth.get(record.parent) ?? 0) + 1;
     const refusal = this.check(nodes, record.node, parent.tag, top, flat, new Set());
@@ -206,6 +209,8 @@ export class ViewTree {
     const unknown = Object.keys(node.props).find((p) => !spec.props.includes(p));
     if (unknown !== undefined) return bad("bad-prop", node.id, `${node.tag} has no prop ${unknown}.`);
     if (!spec.children && node.children.length > 0) return bad("bad-node", node.id, `${node.tag} holds no children.`);
+    const over = tooMany(node.tag, node.children.map((c) => (c.kind === "element" ? c.tag : "")));
+    if (over !== null) return bad("bad-node", node.id, over);
     out.push([{
       id: node.id,
       kind: "element",
@@ -236,4 +241,14 @@ export class ViewTree {
 
 function bad(code: RefusalCode, node: string | null, message: string): Refusal {
   return { code, node, message };
+}
+
+/** Why a `parentTag` holding children of these tags breaks its spec's `most`, or null when it does not. */
+function tooMany(parentTag: string, tags: readonly string[]): string | null {
+  const most = componentSpec(parentTag)?.most;
+  if (!most) return null;
+  for (const [tag, cap] of Object.entries(most)) {
+    if (tags.filter((t) => t === tag).length > cap) return `${parentTag} holds at most ${String(cap)} ${tag}.`;
+  }
+  return null;
 }

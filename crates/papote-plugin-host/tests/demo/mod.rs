@@ -92,6 +92,7 @@ impl Demo {
             claude: Default::default(),
             browser: Default::default(),
             terminal: Default::default(),
+            run: Default::default(),
         }
     }
 

@@ -89,4 +89,9 @@ icon?: string,
  * Its mark, the tangram tile drawn after the logo and before the icon; checked by the
  * reader, absent when the index has none or it did not hold.
  */
-mark?: PluginMark, };
+mark?: PluginMark, 
+/**
+ * Its manifest says experimental: hidden from search and proposals while
+ * `experimental_plugins` is off, unless it is added.
+ */
+experimental?: boolean, };

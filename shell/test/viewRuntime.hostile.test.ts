@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { RpcFailure, codes } from "../src/api/rpc";
 import { ViewEvents } from "../src/plugins/viewEvents";
 import { PING_MS, ViewRuntime, callError } from "../src/plugins/runtime";
+import { MAX_ERROR_DATA } from "../src/plugins/runtimeErrors";
 import { FakeWorker } from "./fakes";
 
 interface Call { handler: string; args: Record<string, unknown>; resolve: (v: unknown) => void; reject: (e: unknown) => void }
@@ -196,6 +197,19 @@ describe("callError: errors of every shape", () => {
       .toEqual({ code: codes.pluginError, message: "outer" });
     expect(callError("plain")).toEqual({ code: "exception", message: "plain" });
     expect(callError(null)).toEqual({ code: "exception", message: "unknown error" });
+  });
+
+  it("passes the handler's own data on when it is a small object, and only then", () => {
+    const failure = (data: unknown) => new RpcFailure({ code: codes.pluginError, message: "outer", data: { code: -1, message: "inner", data } });
+    expect(callError(failure({ reason: "needs-approval" })))
+      .toEqual({ code: -1, message: "inner", data: { reason: "needs-approval" } });
+    expect(callError(failure("needs-approval"))).toEqual({ code: -1, message: "inner" });
+    expect(callError(failure(["needs-approval"]))).toEqual({ code: -1, message: "inner" });
+    expect(callError(failure(null))).toEqual({ code: -1, message: "inner" });
+    expect(callError(failure({ blob: "x".repeat(MAX_ERROR_DATA) }))).toEqual({ code: -1, message: "inner" });
+    // Not the data of another error, such as -32005's { reason }: only a handler's own.
+    expect(callError(new RpcFailure({ code: codes.pluginUnavailable, message: "gone", data: { reason: "timeout" } })))
+      .toEqual({ code: codes.pluginUnavailable, message: "gone" });
   });
 });
 

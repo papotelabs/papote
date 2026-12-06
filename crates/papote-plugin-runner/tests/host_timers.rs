@@ -24,6 +24,7 @@ async fn ticks_reach_the_core_unasked_and_do_not_hold_off_the_idle_stop() {
         claude: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
+        run: Default::default(),
     };
     let (host, sink) = lab.host_in(sandbox, slow_timeouts(), |_| {});
     let ticked = || {

@@ -6,7 +6,9 @@ import type { AgentDefault } from "@bindings/AgentDefault";
 import type { ApprovalMode } from "@bindings/ApprovalMode";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { Effort } from "@bindings/Effort";
+import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
 import type { ResolvedChoice } from "@bindings/ResolvedChoice";
+import type { SettingsSetGeneralAgentDefaultParams } from "@bindings/SettingsSetGeneralAgentDefaultParams";
 import { APPROVAL_MODES, EFFORTS, modelLabel, modelOf, providerLabel, providerOf } from "./pame";
 
 /** The default without its absent fields; null when nothing is left, which clears it. */
@@ -17,6 +19,23 @@ export function normalizeDefault(value: AgentDefault): AgentDefault | null {
   if (value.effort !== undefined) out.effort = value.effort;
   if (value.approvalMode !== undefined) out.approvalMode = value.approvalMode;
   return Object.keys(out).length === 0 ? null : out;
+}
+
+/** The params that set the general default to `value`: every field it keeps, none when it is cleared. */
+export function generalDefaultParams(workspace: string, value: AgentDefault | null): SettingsSetGeneralAgentDefaultParams {
+  const params: SettingsSetGeneralAgentDefaultParams = { workspace };
+  const kept = value === null ? null : normalizeDefault(value);
+  if (kept?.provider !== undefined) params.provider = kept.provider;
+  if (kept?.model !== undefined) params.model = kept.model;
+  if (kept?.effort !== undefined) params.effort = kept.effort;
+  if (kept?.approvalMode !== undefined) params.approvalMode = kept.approvalMode;
+  return params;
+}
+
+/** The general default as an agent default (the view without its `unavailable` flag); null when nothing is set. */
+export function generalAsDefault(view: GeneralAgentDefaultView | null): AgentDefault | null {
+  if (view === null) return null;
+  return normalizeDefault({ provider: view.provider, model: view.model, effort: view.effort, approvalMode: view.approvalMode });
 }
 
 /** Sets or unsets when a new conversation's commands ask first. */

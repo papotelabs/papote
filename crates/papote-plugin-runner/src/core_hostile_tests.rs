@@ -148,6 +148,10 @@ async fn params_that_are_not_an_object_are_refused_before_the_core_is_asked() {
                 .is_err(),
             "{params}"
         );
+        assert!(
+            l.core.run("run.list", Some(1), params).await.is_err(),
+            "{params}"
+        );
     }
     let not_browser = l.core.browser("secret.read", None, "{}").await;
     assert_eq!(
@@ -159,6 +163,11 @@ async fn params_that_are_not_an_object_are_refused_before_the_core_is_asked() {
     assert_eq!(
         not_terminal,
         Err("\"browser.open\" is not a terminal request".to_owned())
+    );
+    let not_run = l.core.run("terminal.create", Some(1), "{}").await;
+    assert_eq!(
+        not_run,
+        Err("\"terminal.create\" is not a run request".to_owned())
     );
     assert!(l.captured.lines().is_empty(), "nothing reached the core");
 }

@@ -14,7 +14,7 @@ Code: `plugins/files`. The backend is a wasm component in Rust (`backend/src/`),
 | Settings and permissions | the form and the grant | [papote/files#settings](../../../.papote/design/papote/files/settings.html) |
 | Edge states | empty or missing folder, huge file, binary file, changed on disk | [papote/files#edge-states](../../../.papote/design/papote/files/edge-states.html) |
 
-Files is one of the Dev starter's three plugins (Files, Git, Runner). It owns `file:` links ([[URL format]], [[Core slot handlers]]). Agent files are edited in its tab ([[Agent protocol]]).
+Files is one of the Dev starter's three plugins (Files, Git, [[Runner plugin]]). It owns `file:` links ([[URL format]], [[Core slot handlers]]). Agent files are edited in its tab ([[Agent protocol]]).
 
 ## The tab
 - **Left:** an Explorer and a Search view (an in-view tab, **Explorer | Search**, Ctrl ⇧ F). Git lends a Changes pane into the same tab (`shell.pane`, `bar: tab:files`).
@@ -55,7 +55,7 @@ Offered through `offer` in `plugin.json` ([[Plugin manifest]]); contributors are
 
 | Slot | Kind | Accepts | Context | Filled by (Dev) |
 |---|---|---|---|---|
-| `files.editor.gutter` | many | data (a `view` only for a popover) | `path` | Runner, Wiki, Mockups |
+| `files.editor.gutter` | many | data (a `view` only for a popover) | `path` | Wiki, Mockups (the Runner's ▶ marks are Later, [[Roadmap#2. The Runner]]) |
 | `files.editor.diagnostics`, `.lens`, `.hover`, `.definition` | many | data | `path` | the Rust and TypeScript plugins |
 | `files.save.transform` | chain | data | `path`, `text`; a step takes and returns `{ path, text }` | ESLint → Prettier → rustfmt → EditorConfig |
 

@@ -9,8 +9,8 @@ through `papote.propose_plugin`, adds what is wanted.
 
 ## The set
 
-`plugins.json` is the one place that lists them (15: files, git, wiki, claude, diagrams, mockups,
-screenshot, dashboard, browser, security, rust, typescript, docker, terminal, monitor). `demo` and `dice-faces` are
+`plugins.json` is the one place that lists them (16: files, git, wiki, claude, diagrams, mockups,
+screenshot, dashboard, browser, security, rust, typescript, docker, terminal, monitor, runner). `demo` and `dice-faces` are
 test plugins: `list.mjs` refuses a list that names them, and `tools/release-test/bundle.mjs`
 fails a bundle that holds them.
 

@@ -38,6 +38,7 @@ pub mod bindings {
             "papote:plugin/claude/status": async,
             "papote:plugin/browser/request": async,
             "papote:plugin/terminal/request": async,
+            "papote:plugin/run/request": async,
             // The system trash blocks (COM on Windows): run off the async threads.
             "papote:plugin/trash": async,
         },

@@ -24,7 +24,7 @@ view: string,
 /**
  * The view acts for the person: what the plugin asks of the core while serving its
  * `plugin.call` may act on their behalf (their browser page with `browser.person`, their
- * terminals with `terminal.person`). `false` when absent.
+ * terminals with `terminal.person`, their runs with `run.person`). `false` when absent.
  */
 actsForPerson?: boolean, 
 /**

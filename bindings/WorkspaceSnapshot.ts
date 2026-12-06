@@ -30,6 +30,12 @@ conversations: { [key in ConversationId]: Conversation | null },
  */
 agentDefaults: { [key in string]: AgentDefault | null }, 
 /**
+ * The workspace's general agent default (Settings › Agents), for every agent; `null`
+ * when none is set. Patched (`set`) at `["generalAgentDefault"]` with the whole default,
+ * or `null` when cleared.
+ */
+generalAgentDefault: AgentDefault | null, 
+/**
  * What the person set for the prepared-conversation presets here (Settings › Prepared
  * conversations), by preset id: an own preset whole, a change of a plugin's. Patched at
  * `["prepared", id]`, `null` when one goes. The merged list is `prepared.list`'s.

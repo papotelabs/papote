@@ -99,6 +99,7 @@ pub(super) fn failing(message: &str) -> Result<Value, PluginError> {
     Err(PluginError::Remote {
         code: -32000,
         message: message.into(),
+        data: None,
     })
 }
 
@@ -262,6 +263,19 @@ fn tools_get_the_conversations_own_folder_on_every_call() {
     w.send("Roll twice.");
     let own = root().join(".papote").join("work").join("a");
     assert_eq!(w.plugins.tool_folders(), [Some(own.clone()), Some(own)]);
+}
+
+#[test]
+fn a_plugin_tool_call_is_told_the_conversations_title() {
+    let w = with_filler();
+    w.plugins.set_tools(vec![dice_tool()]);
+    w.plugins.push_handler(Ok(made(".papote/work/a")));
+    w.plugins.push(Ok(plain_outcome()));
+    w.provider
+        .push_tool_call("toolu_1", "demo__roll_dice", json!({}));
+    w.provider.push_text("ok");
+    w.send("Roll.");
+    assert_eq!(w.plugins.tool_titles(), [w.conversation().title]);
 }
 
 #[test]

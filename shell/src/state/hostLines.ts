@@ -17,6 +17,8 @@ export const HOST_WORDS: Record<HostCapability, string> = {
   "browser.person": "Acts as you in that browser from its own views, at any time they are shown: any site you signed in to, your local files and your private network, with no address asked",
   terminal: "Runs shells on your computer as you, in terminals you and agents can type into: any program and any file you can reach, and your network outside Papote's proxy",
   "terminal.person": "Acts as you in those terminals from its own views, at any time they are shown: opens shells as you, types into every session, yours and the agents', and reads them all",
+  run: "Runs your project's commands on your computer as you: any program and any file you can reach, with your environment, and your network outside Papote's proxy",
+  "run.person": "From the Runner tab, starts, stops and reads any run as you",
 };
 
 /** The label beside a capability the core flags large. */

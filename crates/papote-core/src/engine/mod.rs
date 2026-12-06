@@ -45,6 +45,7 @@ mod propose;
 mod recover;
 mod refused;
 mod run;
+mod run_gate;
 mod search_plugins;
 mod secret_reveal;
 mod send;
@@ -207,6 +208,9 @@ pub struct Engine {
     /// Where the plugin host holds an agent's `terminal.create` for the person when the
     /// approval mode asks ([`Engine::with_terminal_desk`]).
     terminals: Arc<crate::plugin::terminal::CreateDesk>,
+    /// The same for an agent's `run.start`, and its `run.stop` of another's run
+    /// ([`Engine::with_run_desk`]).
+    runs: Arc<crate::plugin::run::RunDesk>,
     /// Where **Always allow** saves a host into `allowedHosts` as the person's own save, so a
     /// `sensitive` setting records the approval with the value ([`Engine::with_settings`]);
     /// `None`: written to the file alone, which a `sensitive` setting refuses.
@@ -271,6 +275,7 @@ impl Engine {
             refusals: Arc::default(),
             origins: Arc::default(),
             terminals: Arc::default(),
+            runs: Arc::default(),
             settings: None,
             permits: Mutex::default(),
             secrets: Arc::new(NoSecretStore),
@@ -354,6 +359,7 @@ impl Engine {
         let workspace = self.workspace(slug).await?;
         let conversations = self.ports.store.conversations(slug).await?;
         let agent_defaults = self.ports.store.agent_defaults(slug).await?;
+        let general_agent_default = self.ports.store.general_agent_default(slug).await?;
         let prepared = self.ports.store.prepared_presets(slug).await?;
         Ok(WorkspaceSnapshot {
             workspace,
@@ -365,6 +371,7 @@ impl Engine {
                 .into_iter()
                 .map(|(agent, d)| (agent, Some(d)))
                 .collect(),
+            general_agent_default,
             prepared: prepared.into_iter().map(|(id, c)| (id, Some(c))).collect(),
         })
     }

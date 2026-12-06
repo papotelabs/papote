@@ -149,6 +149,15 @@ export interface SplitViewProps extends Native<HTMLDivElement> {
 }
 
 /**
+ * A region: a column that scrolls. A `ui-scroll` in it fills it, uncapped (not displayLook's 24rem):
+ * the region already gives it its height and scrolls, so a capped box would stop short of it.
+ */
+const REGION = cx(
+  "ui-splitter-region flex flex-col min-block-0 min-inline-0 overflow-auto",
+  "[&_.ui-scroll]:[--scroll-max:none] [&>.ui-scroll]:flex-[1_1_auto]",
+);
+
+/**
  * `ui-splitter`: two regions and the bar between them; the first region's share is shown at once
  * while it moves. Each region is a column, so a child that grows (a plugin tab's, TAB_PAGE) fills it.
  */
@@ -166,7 +175,7 @@ export function SplitView(props: SplitViewProps) {
   };
   return (
     <div {...rest} ref={box} class={classes(cx("ui-splitter flex min-block-0 min-inline-0", !row() && "flex-col"), own.class)} data-direction={row() ? "row" : "column"}>
-      <div class="ui-splitter-region flex flex-none flex-col min-block-0 min-inline-0 overflow-auto" style={{ "flex-basis": `${value()}%` }}>{own.first}</div>
+      <div class={cx(REGION, "flex-none")} style={{ "flex-basis": `${value()}%` }}>{own.first}</div>
       <Splitter
         label={own.label}
         orientation={row() ? "vertical" : "horizontal"}
@@ -182,7 +191,7 @@ export function SplitView(props: SplitViewProps) {
         }}
       />
       <Show when={own.second}>
-        <div class="ui-splitter-region flex flex-[1_1_0] flex-col min-block-0 min-inline-0 overflow-auto">{own.second}</div>
+        <div class={cx(REGION, "flex-[1_1_0]")}>{own.second}</div>
       </Show>
     </div>
   );

@@ -4,7 +4,6 @@
 //! workspace get a slot there ([`crate::added`]).
 
 use crate::assets::{agent_names, agent_texts, read as read_image};
-use crate::callers::Caller;
 use crate::calls::ViewCall;
 use crate::catalog::Entry;
 use crate::compile::{component_of, sha256_file};
@@ -25,7 +24,7 @@ use papote_core::plugin::settings::{SettingApproval, SettingsError, SettingsPage
 use papote_core::plugin::unusable::HostPlace;
 use papote_core::plugin::view::{PluginState, PluginsSnapshot, StatusValue};
 use papote_core::plugin::view_ref::ViewRef;
-use papote_core::plugin::{Asset, PluginError, PluginHost};
+use papote_core::plugin::{Asset, ConversationRef, PluginError, PluginHost};
 use papote_core::provider::ToolSpec;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -167,11 +166,24 @@ impl PluginHost for Host {
         tool: &str,
         input: &Value,
     ) -> Result<ToolOutcome, PluginError> {
-        let caller = Some(Caller::Tool(
-            conversation.clone(),
-            working_folder.map(Path::to_path_buf),
-        ));
-        self.tool_call(caller, working_folder, ws, plugin, tool, input)
+        let conversation = ConversationRef {
+            id: conversation,
+            title: "",
+        };
+        self.call_tool_titled(conversation, working_folder, ws, plugin, tool, input)
+            .await
+    }
+
+    async fn call_tool_titled(
+        &self,
+        conversation: ConversationRef<'_>,
+        working_folder: Option<&Path>,
+        ws: &WorkspaceSlug,
+        plugin: &PluginId,
+        tool: &str,
+        input: &Value,
+    ) -> Result<ToolOutcome, PluginError> {
+        self.tool_call(Some(conversation), working_folder, ws, plugin, tool, input)
             .await
     }
 

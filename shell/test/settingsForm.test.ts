@@ -153,7 +153,7 @@ describe("Settings addresses and categories", () => {
     expect(route).toEqual({ name: "settings", category: "marketplace", plugin: null });
     expect(route.name === "settings" ? categoryOf(route.category)?.id : null).toBe("marketplace");
     expect(settingsHref("marketplace", "dev")).toBe("/settings/marketplace?ws=dev");
-    expect(SETTINGS_CATEGORY_IDS).toEqual(["general", "this-workspace", "providers", "agents", "secrets", "marketplace", "notifications", "appearance", "keyboard-shortcuts", "prepared-conversations", "experimental"]);
+    expect(SETTINGS_CATEGORY_IDS).toEqual(["marketplace", "general", "this-workspace", "providers", "agents", "secrets", "notifications", "appearance", "keyboard-shortcuts", "prepared-conversations", "experimental"]);
     expect(DEFAULT_CATEGORY).toBe("this-workspace");
   });
 });

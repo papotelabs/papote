@@ -43,6 +43,10 @@ impl Inner {
         {
             stops.spawn(async move { terminals.end_all().await });
         }
+        // So are the runs.
+        if let Some(runs) = self.sandbox.as_ref().and_then(|s| s.run.tables.clone()) {
+            stops.spawn(async move { runs.end_all().await });
+        }
         let count = stops.len();
         while stops.join_next().await.is_some() {}
         if count > 0 {

@@ -1,0 +1,327 @@
+// The Runner tab (views/tab.ts) against a stand-in shell and backend: the list with each state and
+// ▶ / ■, the selected script's head, Needs your OK and Allow, the form, Delete with its
+// confirmation, the empty states, the address, and that a read of the list never redraws the form.
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FakeBackend, type FakeScript } from "./backend.ts";
+import { FakeShell, type Node } from "./fakeShell.ts";
+
+let shell: FakeShell;
+let backend: FakeBackend;
+
+const dev: FakeScript = { name: "dev", command: "pnpm dev", cwd: "web", env: { VITE_API: "http://localhost:8080" } };
+const test: FakeScript = { name: "test", command: "cargo test" };
+
+async function start(b = new FakeBackend([dev, test]), query: Record<string, string> = {}, size = "wide"): Promise<void> {
+  backend = b;
+  shell = new FakeShell(backend.handlers());
+  shell.install();
+  vi.resetModules();
+  await import("../views/tab.ts");
+  shell.init(query, size);
+  await shell.settle();
+  expect(shell.refused).toEqual([]);
+}
+
+async function send(n: Node, name = "press", payload: unknown = null): Promise<void> {
+  shell.event(n, name, payload);
+  await shell.settle();
+  expect(shell.refused).toEqual([]);
+}
+
+function button(text: string): Node {
+  return shell.byText("ui-button", text);
+}
+
+function iconButton(label: string): Node {
+  return shell.one("ui-icon-button", { label });
+}
+
+function field(label: string): Node {
+  return shell.find("ui-text-field", (n) => n.props.label === label);
+}
+
+function calls(handler: string): Record<string, unknown>[] {
+  return shell.calls.filter((c) => c.handler === handler).map((c) => c.args);
+}
+
+/** The list's rows, as the shell would ask for them. */
+async function showRows(): Promise<Node[]> {
+  const list = shell.one("ui-list");
+  await send(list, "range", { from: 0, to: 20, seq: 1 });
+  return shell.all("ui-list-item");
+}
+
+afterEach(() => {
+  shell.post({ t: "dispose" });
+});
+
+describe("the list", () => {
+  it("lists each script with its line and state, and selects the first", async () => {
+    await start();
+    const rows = await showRows();
+    expect(rows.map((r) => r.props.label)).toEqual(["dev", "test"]);
+    expect(shell.textOf(rows[0] as Node)).toBe("never run");
+    expect(shell.one("ui-list").props.selected).toEqual(["s:dev"]);
+    expect(shell.text()).toContain("Kept in .papote/runner/runner.json, shared through git.");
+  });
+
+  it("puts ▶ in a stopped row, ■ in a running one, and none in one that needs your OK", async () => {
+    const b = new FakeBackend([dev, { name: "storybook", command: "pnpm storybook --ci" }, test], ["dev", "test"]);
+    b.runs.push({ id: "x_7", script: "dev", owner: { kind: "person" }, state: "running", pid: 1, startedAt: Date.now() });
+    await start(b);
+    const rows = await showRows();
+    const buttons = rows.map((r) => r.children.map((c) => shell.nodes.get(c)).filter((n) => n?.tag === "ui-icon-button").map((n) => `${n?.props.icon}:${n?.props.label}`));
+    expect(buttons).toEqual([["square:Stop dev"], [], ["play:Start test"]]);
+    expect(shell.textOf(rows[1] as Node)).toContain("Needs your OK");
+  });
+
+  it("starts and stops from a row's button without selecting the row", async () => {
+    await start(new FakeBackend([dev, test], ["dev", "test"]), { script: "dev" });
+    await showRows();
+    await send(iconButton("Start test"));
+    expect(calls("start")).toEqual([{ name: "test" }]);
+    expect(shell.one("ui-list").props.selected).toEqual(["s:dev"]);
+    await showRows();
+    await send(iconButton("Stop test"));
+    expect(calls("stop")).toEqual([{ run: "x_1" }]);
+  });
+
+  it("draws each state with its icon", async () => {
+    const b = new FakeBackend([dev, test], ["dev", "test"]);
+    b.runs.push({ id: "x_7", script: "dev", owner: { kind: "person" }, state: "failed", pid: 1, startedAt: Date.now() - 5000, endedAt: Date.now(), exitCode: 1 });
+    await start(b);
+    expect((await showRows()).map((r) => r.props.icon)).toEqual(["circle-x", "circle"]);
+  });
+
+  it("starts from the head and stops with the run's id", async () => {
+    await start();
+    await send(button("Start"));
+    expect(calls("start")).toEqual([{ name: "dev" }]);
+    expect(shell.textOf((await showRows())[0] as Node)).toContain("running");
+    await send(button("Stop"));
+    expect(calls("stop")).toEqual([{ run: "x_1" }]);
+    expect(shell.textOf((await showRows())[0] as Node)).toContain("stopped");
+  });
+
+  it("selects a script on a click and puts it in the address", async () => {
+    await start();
+    await send(shell.one("ui-list"), "select", { key: "s:test", index: 1, via: "click", mods: { ctrl: false, shift: false, alt: false }, selected: ["s:test"] });
+    expect(shell.find("ui-heading", (n) => shell.textOf(n) === "test")).toBeTruthy();
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ query: { script: "test" } });
+  });
+});
+
+describe("the selected script", () => {
+  it("shows its command, folder and the Start, Edit and Delete buttons; Run says it never ran, History that it has no runs", async () => {
+    await start();
+    expect(shell.text()).toContain("pnpm dev");
+    expect(shell.text()).toContain("Folder web");
+    expect(button("Start").props.disabled).toBe(false);
+    expect(iconButton("Edit dev")).toBeTruthy();
+    expect(iconButton("Delete dev")).toBeTruthy();
+    expect(shell.one("ui-empty").props.title).toBe("Not run yet");
+    expect(shell.all("ui-log")).toEqual([]);
+    await send(shell.one("ui-tabs"), "select", { key: "history" });
+    expect(shell.one("ui-empty").props.title).toBe("No past runs yet");
+  });
+
+  it("offers Restart and Stop while it runs, with its run, pid and owner", async () => {
+    const b = new FakeBackend([dev, test]);
+    b.runs.push({ id: "x_7", script: "dev", owner: { kind: "person" }, state: "running", pid: 18244, startedAt: Date.now() - 12 * 60_000 });
+    await start(b);
+    expect(shell.text()).toContain("run x_7");
+    expect(shell.text()).toContain("pid 18244");
+    expect(shell.text()).toContain("running for 12 min");
+    expect(shell.text()).toContain("started by you");
+    await send(button("Restart"));
+    expect(calls("restart")).toEqual([{ name: "dev" }]);
+    expect(shell.text()).toContain("running for under a minute");
+  });
+
+  it("says why an action failed by its reason, and shows the script that needs its OK", async () => {
+    const b = new FakeBackend([dev, test], ["dev", "test"]);
+    await start(b, { script: "test" });
+    b.scripts[0] = { ...dev, command: "pnpm dev --host" };
+    await showRows();
+    await send(iconButton("Start dev"));
+    expect(shell.text()).toContain("dev did not start: it needs your OK first: choose Allow.");
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ query: { script: "dev" } });
+    expect(shell.text()).toContain("dev changed: it needs your OK again");
+  });
+});
+
+describe("Needs your OK", () => {
+  it("shows the exact command, folder and environment, and Allow records the digest shown", async () => {
+    const sb: FakeScript = { name: "storybook", command: "pnpm storybook --port 6006 --ci", cwd: "web", env: { STORYBOOK_DISABLE_TELEMETRY: "1" } };
+    await start(new FakeBackend([sb], []), { script: "storybook" });
+    expect(shell.text()).toContain("storybook needs your OK before it can run");
+    expect(shell.text()).toContain("STORYBOOK_DISABLE_TELEMETRY=1");
+    expect(shell.text()).toContain("What Allow does not cover: what pnpm storybook --port 6006 --ci does");
+    expect(button("Start").props.disabled).toBe(true);
+    await send(button("Allow"));
+    expect(calls("allow")).toEqual([{ name: "storybook", digest: JSON.stringify(["storybook", sb.command, "web", sb.env]) }]);
+    expect(shell.text()).toContain("Allowed by you. storybook can start now");
+    expect(button("Start").props.disabled).toBe(false);
+  });
+
+  it("says an agent saved it, in which conversation, and when", async () => {
+    const sb: FakeScript = { name: "storybook", command: "pnpm storybook --port 6006 --ci", cwd: "web" };
+    const b = new FakeBackend([sb], []);
+    const at = new Date(2026, 11, 6, 15, 38).getTime();
+    b.savedBy.set("storybook", { by: "agent", conversation: "c_1", title: "Storybook for the Button", at });
+    vi.useFakeTimers({ now: new Date(2026, 11, 6, 16, 0), toFake: ["Date"] });
+    try {
+      await start(b, { script: "storybook" });
+    } finally {
+      vi.useRealTimers();
+    }
+    // The locale's time: en writes 3:38 PM, its space a narrow one.
+    expect(shell.text()).toMatch(/saved by an agent: Storybook for the Button, 3:38\sPM/);
+    expect(shell.text()).toContain("An agent wrote it with save_script in the conversation Storybook for the Button.");
+    expect(button("Start").props.disabled).toBe(true);
+  });
+
+  it("says an agent saved it when the conversation is not known", async () => {
+    const b = new FakeBackend([{ name: "lint", command: "pnpm lint" }], []);
+    b.savedBy.set("lint", { by: "agent", conversation: null, title: null, at: Date.now() });
+    await start(b);
+    expect(shell.text()).toContain("saved by an agent, ");
+    expect(shell.text()).toContain("An agent wrote it with save_script. Nothing runs");
+  });
+
+  it("shows the old and new lines of a changed script", async () => {
+    const b = new FakeBackend([{ name: "lint", command: "pnpm lint", cwd: "web" }]);
+    b.scripts[0] = { name: "lint", command: "node scripts/lint-all.mjs --fix", cwd: "web" };
+    await start(b);
+    expect(shell.text()).toContain("lint changed: it needs your OK again");
+    const table = shell.one("ui-table");
+    expect(shell.textOf(table)).toContain("− Command pnpm lint");
+    expect(shell.textOf(table)).toContain("+ Command node scripts/lint-all.mjs --fix");
+  });
+
+  it("opens the form from Edit first", async () => {
+    await start(new FakeBackend([test], []));
+    await send(button("Edit first"));
+    expect(field("Command").props.value).toBe("cargo test");
+  });
+});
+
+describe("the form", () => {
+  it("saves a new script as typed, with the file's version, and selects it", async () => {
+    await start();
+    await send(button("New script"));
+    await send(field("Name"), "input", { value: "docs" });
+    await send(field("Command"), "input", { value: "mkdocs serve" });
+    await send(field("Folder"), "input", { value: "docs" });
+    await send(button("Add a variable"));
+    await send(shell.find("ui-text-field", (n) => n.props.label === "Variable name"), "input", { value: "PYTHONUNBUFFERED" });
+    await send(shell.find("ui-text-field", (n) => n.props.label === "Value"), "input", { value: "1" });
+    await send(button("Save"));
+    expect(calls("save")).toEqual([{ name: "docs", command: "mkdocs serve", cwd: "docs", env: { PYTHONUNBUFFERED: "1" }, version: "1" }]);
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ query: { script: "docs" } });
+    expect(shell.all("ui-text-field")).toHaveLength(0);
+    expect(shell.text()).toContain("mkdocs serve");
+  });
+
+  it("keeps the form and says why when the backend refuses", async () => {
+    await start();
+    await send(button("New script"));
+    await send(field("Name"), "input", { value: "TEST" });
+    await send(field("Command"), "input", { value: "x" });
+    await send(button("Save"));
+    expect(shell.text()).toContain("The script was not saved: a script already has that name");
+    expect(field("Name")).toBeTruthy();
+  });
+
+  it("edits in place of the old name and, for a running script, says to restart it", async () => {
+    const b = new FakeBackend([dev]);
+    b.runs.push({ id: "x_7", script: "dev", owner: { kind: "person" }, state: "running", pid: 1, startedAt: Date.now() });
+    await start(b);
+    await send(iconButton("Edit dev"));
+    expect(shell.text()).toContain("dev is running: the change applies from its next start");
+    await send(field("Command"), "input", { value: "pnpm dev --strictPort" });
+    await send(button("Save"));
+    expect(calls("save")[0]).toMatchObject({ name: "dev", command: "pnpm dev --strictPort", previous: "dev" });
+    expect(shell.text()).toContain("Saved. dev is still running the command it started with");
+    const inNote = shell.all("ui-button").filter((n) => shell.textOf(n) === "Restart").at(-1) as Node;
+    await send(inNote);
+    expect(shell.text()).not.toContain("Saved. dev is still running");
+  });
+
+  it("is not drawn again by a read of the list", async () => {
+    await start();
+    await send(button("New script"));
+    const before = field("Name").id;
+    shell.viewEvent("scripts.changed", {});
+    await shell.settle();
+    expect(field("Name").id).toBe(before);
+  });
+
+  it("goes back on Cancel", async () => {
+    await start();
+    await send(button("New script"));
+    await send(button("Cancel"));
+    expect(shell.all("ui-text-field")).toHaveLength(0);
+  });
+});
+
+describe("Delete", () => {
+  it("asks first, says a running script is stopped, and sends the file's version", async () => {
+    const b = new FakeBackend([dev, test]);
+    b.runs.push({ id: "x_7", script: "dev", owner: { kind: "person" }, state: "running", pid: 1, startedAt: Date.now() });
+    await start(b);
+    await send(iconButton("Delete dev"));
+    const dialog = shell.one("ui-dialog");
+    expect(dialog.props.title).toBe("Delete dev?");
+    expect(shell.textOf(dialog)).toContain("It is running: Delete stops it first.");
+    await send(shell.byText("ui-button", "Stop and delete"));
+    expect(calls("delete")).toEqual([{ name: "dev", version: "1" }]);
+    expect(shell.all("ui-dialog")).toHaveLength(0);
+    expect((await showRows()).map((r) => r.props.label)).toEqual(["test"]);
+  });
+
+  it("does nothing on Cancel", async () => {
+    await start();
+    await send(iconButton("Delete dev"));
+    await send(shell.byText("ui-button", "Cancel"));
+    expect(calls("delete")).toEqual([]);
+    expect(shell.all("ui-dialog")).toHaveLength(0);
+  });
+});
+
+describe("the empty states and the address", () => {
+  it("says there are no scripts yet, and New script opens the form alone", async () => {
+    const b = new FakeBackend([]);
+    b.missing = true;
+    await start(b);
+    expect(shell.one("ui-empty").props.title).toBe("No scripts yet");
+    await send(button("New script"));
+    expect(field("Name")).toBeTruthy();
+    expect(shell.all("ui-list")).toHaveLength(0);
+  });
+
+  it("says the workspace has no folder when the plugin cannot read one", async () => {
+    await start(Object.assign(new FakeBackend(), { handlers: () => ({ scripts: () => { throw new Error("this workspace has no folder"); } }) }));
+    expect(shell.one("ui-empty").props.title).toBe("This workspace has no folder");
+    expect(shell.one("ui-link").props.href).toBe("papote:settings/this-workspace#workspace-folder");
+  });
+
+  it("selects the script the address names, and says when there is none", async () => {
+    await start(new FakeBackend([dev, test]), { script: "TEST" });
+    expect(shell.one("ui-list").props.selected).toEqual(["s:test"]);
+    shell.address({ script: "nope" });
+    await shell.settle();
+    expect(shell.text()).toContain("There is no script named nope.");
+    expect(calls("start")).toEqual([]);
+  });
+
+  it("shows the list alone at the compact size, then the script with a way back", async () => {
+    await start(new FakeBackend([dev, test]), {}, "compact");
+    expect(shell.all("ui-splitter")).toHaveLength(0);
+    await send(shell.one("ui-list"), "activate", { key: "s:test", index: 1 });
+    expect(shell.all("ui-list")).toHaveLength(0);
+    await send(button("All scripts"));
+    expect(shell.all("ui-list")).toHaveLength(1);
+  });
+});

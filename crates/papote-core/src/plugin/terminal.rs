@@ -19,10 +19,6 @@
 //!   call on the gate's `confirmation` card (tool [`TERMINAL_CREATE`]). Once confirmed, the
 //!   call runs again under a ticket that does not ask.
 
-use crate::ids::ConversationId;
-use crate::plugin::names::PluginId;
-use std::sync::{Mutex, MutexGuard};
-
 /// The prefix of every request of the family.
 pub const TERMINAL_PREFIX: &str = "terminal.";
 /// The profiles that exist: the detected shells, the default marked.
@@ -73,116 +69,20 @@ pub struct CreateHold {
 }
 
 /// What [`CreateDesk::ask`] answers the host.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CreateVerdict {
-    /// The approval mode lets this creation go ahead.
-    Go,
-    /// Held on the call's ticket: the engine shows the card when the call returns. The host
-    /// refuses the request.
-    Held,
-    /// No call of that plugin is under way for the conversation (no engine opened one, or the
-    /// call was stopped): the host refuses, as nobody could be asked.
-    NoCall,
-}
+pub use super::hold_desk::HoldVerdict as CreateVerdict;
 
-/// The tickets of the plugin tool calls under way, shared by the engine and the plugin host.
-/// In memory: a restart cuts the calls off anyway.
-#[derive(Debug, Default)]
-pub struct CreateDesk {
-    state: Mutex<State>,
-}
-
-#[derive(Debug, Default)]
-struct State {
-    next: u64,
-    calls: Vec<Open>,
-}
-
-#[derive(Debug)]
-struct Open {
-    key: u64,
-    conversation: ConversationId,
-    plugin: PluginId,
-    asks: bool,
-    held: Option<CreateHold>,
-}
-
-impl CreateDesk {
-    fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|p| p.into_inner())
-    }
-
-    /// Opens a ticket for a tool call of `plugin` made by a turn of `conversation`; `asks` says
-    /// whether a creation during it must wait for the person. Closed when dropped.
-    pub fn begin(
-        &self,
-        conversation: &ConversationId,
-        plugin: &PluginId,
-        asks: bool,
-    ) -> CreateTicket<'_> {
-        let mut state = self.lock();
-        state.next += 1;
-        let key = state.next;
-        state.calls.push(Open {
-            key,
-            conversation: conversation.clone(),
-            plugin: plugin.clone(),
-            asks,
-            held: None,
-        });
-        CreateTicket { desk: self, key }
-    }
-
-    /// Whether an agent of `conversation` may start the session `hold` describes now, from a
-    /// call of `plugin`. The oldest call under way decides; one that asks keeps the first hold
-    /// and refuses any other creation meanwhile.
-    pub fn ask(
-        &self,
-        conversation: &ConversationId,
-        plugin: &PluginId,
-        hold: CreateHold,
-    ) -> CreateVerdict {
-        let mut state = self.lock();
-        let open = state
-            .calls
-            .iter_mut()
-            .find(|c| &c.conversation == conversation && &c.plugin == plugin);
-        match open {
-            None => CreateVerdict::NoCall,
-            Some(open) if !open.asks => CreateVerdict::Go,
-            Some(open) => {
-                open.held.get_or_insert(hold);
-                CreateVerdict::Held
-            }
-        }
-    }
-}
+/// The tickets of the plugin tool calls under way whose agent's `terminal.create` may be held,
+/// shared by the engine and the plugin host ([`super::hold_desk`]).
+pub type CreateDesk = super::hold_desk::HoldDesk<CreateHold>;
 
 /// A plugin tool call under way: the creation held during it is kept for it.
-#[derive(Debug)]
-pub struct CreateTicket<'a> {
-    desk: &'a CreateDesk,
-    key: u64,
-}
-
-impl CreateTicket<'_> {
-    /// The creation held during this call, taken.
-    pub fn take(&self) -> Option<CreateHold> {
-        let mut state = self.desk.lock();
-        let open = state.calls.iter_mut().find(|c| c.key == self.key)?;
-        open.held.take()
-    }
-}
-
-impl Drop for CreateTicket<'_> {
-    fn drop(&mut self) {
-        self.desk.lock().calls.retain(|c| c.key != self.key);
-    }
-}
+pub type CreateTicket<'a> = super::hold_desk::HoldTicket<'a, CreateHold>;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::ConversationId;
+    use crate::plugin::names::PluginId;
 
     fn conv(n: &str) -> ConversationId {
         ConversationId::parse(&format!("c_01ARZ3NDEKTSV4RRFFQ69G5FA{n}")).unwrap()

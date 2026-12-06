@@ -186,6 +186,9 @@ pub struct Card {
     /// signed metadata. Kept unchecked here: the index reader checks it with `papote_core`'s
     /// `mark::read`.
     pub mark: Option<String>,
+    /// Its manifest says experimental. Absent in older records, and read as `false` unless it is
+    /// the boolean true.
+    pub experimental: bool,
 }
 
 impl Card {
@@ -212,11 +215,12 @@ impl Card {
             logo: text("logo"),
             icon: text("icon"),
             mark: text("mark"),
+            experimental: custom.get("experimental") == Some(&Value::Bool(true)),
         }
     }
 
     /// The fields to write, `None` for those to remove.
-    fn fields(&self) -> [(&'static str, Option<Value>); 8] {
+    fn fields(&self) -> [(&'static str, Option<Value>); 9] {
         let text = |value: &Option<String>| value.as_deref().map(Value::from);
         let keywords = (!self.keywords.is_empty()).then(|| Value::from(self.keywords.clone()));
         [
@@ -228,6 +232,7 @@ impl Card {
             ("logo", text(&self.logo)),
             ("icon", text(&self.icon)),
             ("mark", text(&self.mark)),
+            ("experimental", self.experimental.then_some(Value::Bool(true))),
         ]
     }
 }
@@ -345,6 +350,7 @@ mod tests {
             logo: Some("plugins/wiki/1.0.0/logo.svg".into()),
             icon: Some("book-open".into()),
             mark: Some(r#"{"colouring":"fig","pieces":[]}"#.into()),
+            experimental: true,
         };
         r.security = true;
         r.write(&mut custom);
@@ -355,6 +361,7 @@ mod tests {
         );
         assert_eq!(custom["keywords"], serde_json::json!(["docs", "notes"]));
         assert_eq!(custom["security"], Value::Bool(true));
+        assert_eq!(custom["experimental"], Value::Bool(true));
         assert!(!custom.contains_key("category"));
         assert_eq!(Record::read(&custom).unwrap(), Some(r.clone()));
 
@@ -370,6 +377,7 @@ mod tests {
             "icon",
             "mark",
             "security",
+            "experimental",
         ] {
             assert!(!custom.contains_key(key), "{key} stayed");
         }
@@ -381,6 +389,8 @@ mod tests {
         assert_eq!(read.card.name, None);
         assert_eq!(read.card.keywords, vec!["ok".to_string()]);
         assert!(!read.security, "a security flag that is not true is false");
+        custom.insert("experimental".into(), Value::from("true"));
+        assert!(!Record::read(&custom).unwrap().unwrap().card.experimental);
     }
 
     #[test]

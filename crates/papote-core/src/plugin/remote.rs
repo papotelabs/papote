@@ -99,6 +99,11 @@ pub struct RemoteCard {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub mark: Option<PluginMark>,
+    /// Its manifest says experimental: hidden from search and proposals while
+    /// `experimental_plugins` is off, unless it is added.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub experimental: bool,
 }
 
 /// One plugin as the Marketplace lists it from the sources.

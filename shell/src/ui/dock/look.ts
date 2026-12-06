@@ -116,10 +116,9 @@ export const CONVO_HEAD = cx(
   "@max-[26rem]/dock:gap-1 @max-[26rem]/dock:px-2 @max-[26rem]/dock:py-1",
 );
 export const CV_ID = "flex min-inline-0 flex-[1_1_auto] flex-col";
-/** The title: the open conversation's is an h2 that cuts its words; the start form's a line. */
+/** The title, the open conversation's and the start form's: it cuts its words. */
 export const CONVO_TITLE = "m-0 flex min-inline-0 text-sm leading-[1.2] font-semibold";
 export const CONVO_TITLE_TEXT = "min-inline-0 truncate";
-export const NEW_TITLE = "text-sm leading-[1.2] font-semibold";
 /** The second line: the agent chip, then where and the cost, which give way first. */
 export const CV_SUB = "mbs-[2px] flex min-inline-0 items-center gap-[0.3rem] self-stretch text-xs text-muted [&_.ui-chip]:py-[0.05rem]";
 export const CV_META = "min-inline-0 flex-[0_3_auto] truncate text-xs text-muted";
@@ -132,11 +131,7 @@ export const TOOL_LINK = "tool-link border-0 bg-transparent p-0 text-[length:inh
 
 /* ---------- Faces and dots ---------- */
 
-const FACE = "inline-grid flex-none place-items-center rounded-[50%]";
-/** A round face holding a sign (the start form's ＋); agents wear their avatar (ui/brand/Avatar.tsx). */
-export const AGENT_FACE = {
-  sm: cx(FACE, "inline-[1.55rem] block-[1.55rem] text-[0.75rem] bg-accent-soft text-accent-text"),
-} as const;
+/* Agents wear their avatar (ui/brand/Avatar.tsx), in the conversation's head and the start form's. */
 
 /** The conversation head's blank avatar while the conversation loads: the size of a 24 px avatar. */
 export const FACE_PENDING = "inline-block inline-[1.5rem] block-[1.5rem] flex-none rounded-[50%] bg-surface-2";

@@ -36,6 +36,8 @@ papote-process.workspace = true
 papote-proxy.workspace = true
 # The Terminal plugin's sessions and profiles, answered as `terminal.*` (requests_terminal).
 papote-terminal.workspace = true
+# The Runner plugin's runs (`run.*`), held per workspace and plugin.
+papote-runs.workspace = true
 async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true

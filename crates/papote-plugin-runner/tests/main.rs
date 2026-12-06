@@ -20,6 +20,7 @@ mod host_allow;
 mod host_broker;
 mod host_browser;
 mod host_compile;
+mod host_run;
 mod host_terminal;
 mod host_timers;
 mod hostile;

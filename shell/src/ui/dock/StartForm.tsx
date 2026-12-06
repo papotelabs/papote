@@ -12,6 +12,7 @@ import { LIMITS, WORDS, dragHasFiles, pastedImages } from "../../state/images";
 import { startFocus } from "../../state/layout";
 import { conversationHref, navigate } from "../../state/router";
 import { createStartChoice } from "../../state/startChoice";
+import { AgentAvatar } from "../brand/Avatar";
 import { AgentChip } from "./AgentChip";
 import { IMAGE_TYPES } from "./Composer";
 import { DraftImageStrip } from "./DraftImageStrip";
@@ -157,14 +158,17 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
   };
   return (
     <section class={L.CV} id="cv-new" aria-label="New conversation">
+      {/* Drawn as the open conversation's header: the chosen agent's avatar beside the title, the chip without its own. */}
       <div class={L.CONVO_HEAD}>
         <IconButton icon="arrow-left" label="Back to the list" class="back-btn" onPress={() => { props.onCancel(); }} />
-        <span class={L.AGENT_FACE.sm} aria-hidden="true">＋</span>
+        <Show when={pame.value()} fallback={<span class={L.FACE_PENDING} aria-hidden="true" />}>
+          {(v) => <AgentAvatar name={v().agent} workspace={where()} size={24} />}
+        </Show>
         <div class={L.CV_ID}>
-          <div class={L.NEW_TITLE}>New conversation</div>
+          <div class={L.CONVO_TITLE}><span class={L.CONVO_TITLE_TEXT}>New conversation</span></div>
           <div class={L.CV_SUB}>
             <Show when={pame.value()} fallback={<span class={L.CV_META}>with the Assistant,</span>}>
-              {(v) => <AgentChip value={v()} workspace={where()} panelId="pame-new" onChoose={pame.choose} />}
+              {(v) => <AgentChip value={v()} workspace={where()} panelId="pame-new" noAvatar onChoose={pame.choose} />}
             </Show>
             <span class={L.CV_META}>{whereName()}</span>
           </div>

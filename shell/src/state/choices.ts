@@ -5,6 +5,8 @@
 
 import type { AgentDefault } from "@bindings/AgentDefault";
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
+import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
+import { generalDefaultParams } from "./agentDefaultEdit";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { AgentOption } from "@bindings/AgentOption";
@@ -65,4 +67,14 @@ export async function listAgentDefaults(workspace: string): Promise<AgentDefault
 /** Sets an agent's default in a workspace, or clears it with null; answers its new row. */
 export async function setAgentDefault(workspace: string, agent: string, value: AgentDefault | null): Promise<AgentDefaultView> {
   return connection.request("settings.setAgentDefault", { workspace, agent, default: value });
+}
+
+/** The workspace's general agent default, and whether it is skipped as unavailable. */
+export async function getGeneralAgentDefault(workspace: string): Promise<GeneralAgentDefaultView> {
+  return connection.request("settings.generalAgentDefault", { workspace });
+}
+
+/** Replaces the workspace's general agent default (null clears it); answers the new view. */
+export async function setGeneralAgentDefault(workspace: string, value: AgentDefault | null): Promise<GeneralAgentDefaultView> {
+  return connection.request("settings.setGeneralAgentDefault", generalDefaultParams(workspace, value));
 }

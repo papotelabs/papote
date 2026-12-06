@@ -7,6 +7,10 @@
 //! build reads no list: only this override gives it a repository); a change of it
 //! must rebuild the app. The list file itself is embedded with `include_str!`, which already
 //! rebuilds on its change.
+//!
+//! A debug build (the dev flavour, `Flavour::Dev` in src/flavour.rs) gets its own exe icon,
+//! [`DEV_ICON`], so the taskbar tells it from the installed Papote: Windows and
+//! `window_icon` read the window's icons from the exe's icon resource.
 
 const COMMANDS: &[&str] = &[
     "launch",
@@ -28,6 +32,7 @@ const COMMANDS: &[&str] = &[
     "dev_open_build_log",
     "native_menu_ready",
     "native_menu_pick",
+    "app_flavour",
 ];
 
 /// The Tauri resource (`bundle.resources` of tauri.conf.json): the offline export of the plugins
@@ -38,6 +43,10 @@ const COMMANDS: &[&str] = &[
 /// source (a release build only).
 const BUILTIN_PLUGINS: &str = "../../../papote-target/builtin-plugins";
 
+/// The dev build's icon (the installed one with a corner badge), drawn by
+/// `icons/make-dev-icon.mjs`. A release embeds tauri.conf.json's `icons/icon.ico`.
+const DEV_ICON: &str = "icons/icon-dev.ico";
+
 fn main() {
     println!("cargo:rerun-if-env-changed=PAPOTE_RELEASE_URL");
     // Tauri refuses a resource that does not exist, and a debug or `cargo check` build never ran
@@ -47,9 +56,15 @@ fn main() {
     if let Err(e) = std::fs::create_dir_all(BUILTIN_PLUGINS) {
         panic!("cannot make the resource folder {BUILTIN_PLUGINS}: {e}");
     }
-    tauri_build::try_build(
-        tauri_build::Attributes::new()
-            .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),
-    )
-    .unwrap_or_else(|e| panic!("tauri build step failed: {e:#}"));
+    let mut attributes = tauri_build::Attributes::new()
+        .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS));
+    // `PROFILE` is "debug" for the dev profile, whose debug_assertions make the dev flavour.
+    if std::env::var("PROFILE").as_deref() == Ok("debug") {
+        println!("cargo:rerun-if-changed={DEV_ICON}");
+        // Absolute: the resource script that embeds it is compiled in OUT_DIR.
+        let icon = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(DEV_ICON);
+        attributes = attributes
+            .windows_attributes(tauri_build::WindowsAttributes::new().window_icon_path(icon));
+    }
+    tauri_build::try_build(attributes).unwrap_or_else(|e| panic!("tauri build step failed: {e:#}"));
 }

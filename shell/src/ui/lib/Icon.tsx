@@ -11,6 +11,7 @@ import { WandGlyph } from "./wandIcon";
 import { PLUGIN_ICON_DRAWINGS } from "./pluginIcons";
 import { ROLE_ICON_DRAWINGS } from "./roleIcons";
 import { ZOOM_ICONS } from "./zoomIcons";
+import { STATUS_ICONS } from "./statusIcons";
 import { FILE_ICONS } from "./fileIcons";
 
 const ICONS: Record<string, () => JSX.Element> = {
@@ -167,13 +168,12 @@ const ICONS: Record<string, () => JSX.Element> = {
   folder: () => (
     <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
   ),
-  // The shell's own menus.
   menu: () => (
     <>
       <path d="M4 12h16" /><path d="M4 6h16" /><path d="M4 18h16" />
     </>
   ),
-  ...ZOOM_ICONS, ...FILE_ICONS, ...ROLE_ICON_DRAWINGS, ...PLUGIN_ICON_DRAWINGS, // own files, for this file's length
+  ...ZOOM_ICONS, ...STATUS_ICONS, ...FILE_ICONS, ...ROLE_ICON_DRAWINGS, ...PLUGIN_ICON_DRAWINGS, // own files, for this file's length
   "arrow-right": () => (
     <>
       <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />

@@ -18,23 +18,31 @@
 //! (`browser.screenshot` with `params`, returned as the Browser plugin's `screenshot` tool
 //! returns it: a text item and an MCP `image` item whose `_meta["papote/path"]` is the saved
 //! file), `terminal` (`papote:plugin/terminal`, as `browser`, also a handler of the same
-//! name), `timer_set` and `timer_clear` (`papote:plugin/timers`: `id` every `every_ms`; each tick, the notification `papote/timer`,
-//! pushes the `view.event` `ticked` `{ id, n }`, `n` counting this instance's ticks).
-//! Methods `bad/*` answer off the protocol (another id, not JSON,
-//! a request, nothing), for the runner's answer check.
+//! name), `runs` (`papote:plugin/run`, as `terminal`, also a handler of the same name),
+//! `timer_set` and `timer_clear` (`papote:plugin/timers`: `id` every `every_ms`; each tick pushes the
+//! `view.event` `ticked` `{ id, n }`), `tick_runs` (each tick then makes the `run.*` request `method`
+//! with `params` and pushes `tick_run` `{ n, result }`). Methods `bad/*` answer off the protocol, for
+//! the runner's answer check.
 
+mod fetch;
+
+use fetch::fetch;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 wit_bindgen::generate!({ path: "../wit", world: "plugin" });
 
 use exports::papote::plugin::rpc::Guest;
-use papote::plugin::{browser, claude, host, process, secrets, settings, slots, terminal, timers};
+use papote::plugin::{
+    browser, claude, host, process, run as runs, secrets, settings, slots, terminal, timers,
+};
 
 static COUNT: AtomicU64 = AtomicU64::new(0);
 static TICKS: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
+    /// The `run.*` request (`tick_runs`) each timer tick makes.
+    static TICK_RUNS: std::cell::RefCell<Option<Value>> = const { std::cell::RefCell::new(None) };
     /// The programs `start` kept for `kill`; dropped with the instance, which kills them.
     static CHILDREN: std::cell::RefCell<Vec<process::Child>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -49,9 +57,11 @@ impl Guest for Plugin {
         let method = request["method"].as_str().unwrap_or_default();
         if method == "papote/timer" {
             let n = TICKS.fetch_add(1, Ordering::SeqCst) + 1;
-            let event = json!({ "jsonrpc": "2.0", "method": "view.event",
-                "params": { "name": "ticked", "data": { "id": request["params"]["id"], "n": n } } });
-            host::notify(&event.to_string());
+            push("ticked", json!({ "id": request["params"]["id"], "n": n }));
+            if let Some(args) = TICK_RUNS.with(|p| p.borrow().clone()) {
+                // A `run.*` request made while serving no message, as a backend pump does.
+                push("tick_run", json!({ "n": n, "result": answer_of(ask_runs(&args)) }));
+            }
             return None;
         }
         let id = request.get("id").cloned()?;
@@ -109,8 +119,10 @@ impl Guest for Plugin {
                     "browser",
                     "browser_shot",
                     "terminal",
+                    "runs",
                     "timer_set",
                     "timer_clear",
+                    "tick_runs",
                 ]
                 .iter()
                 .map(|n| json!({ "name": n, "inputSchema": { "type": "object" } }))
@@ -118,14 +130,9 @@ impl Guest for Plugin {
                 json!({ "tools": tools })
             }
             "tools/call" => call(&request["params"]),
-            "terminal" => match ask_terminal(&request["params"]) {
-                Ok(answer) => serde_json::from_str(&answer).unwrap_or(Value::Null),
-                Err(e) => json!({ "error": e }),
-            },
-            "browser" => match ask_browser(&request["params"]) {
-                Ok(answer) => serde_json::from_str(&answer).unwrap_or(Value::Null),
-                Err(e) => json!({ "error": e }),
-            },
+            "terminal" => answer_of(ask_terminal(&request["params"])),
+            "runs" => answer_of(ask_runs(&request["params"])),
+            "browser" => answer_of(ask_browser(&request["params"])),
             _ => return Some(error(id, -32601, "method not found")),
         };
         Some(json!({ "jsonrpc": "2.0", "id": id, "result": answer }).to_string())
@@ -134,14 +141,33 @@ impl Guest for Plugin {
 
 /// The core request `args.method` with `args.params` (`{}` when absent), through `import`.
 fn ask(args: &Value, import: fn(&str, &str) -> Result<String, String>) -> Result<String, String> {
-    let params = match &args["params"] {
-        Value::Null => json!({}),
-        p => p.clone(),
-    };
     import(
         args["method"].as_str().unwrap_or_default(),
-        &params.to_string(),
+        &params_or_empty(&args["params"]).to_string(),
     )
+}
+
+/// A `view.event` pushed to the core.
+fn push(name: &str, data: Value) {
+    let event = json!({ "jsonrpc": "2.0", "method": "view.event",
+        "params": { "name": name, "data": data } });
+    host::notify(&event.to_string());
+}
+
+/// A core request's answer as JSON, or `{ "error": … }`.
+fn answer_of(result: Result<String, String>) -> Value {
+    match result {
+        Ok(answer) => serde_json::from_str(&answer).unwrap_or(Value::Null),
+        Err(e) => json!({ "error": e }),
+    }
+}
+
+/// `params`, or `{}` when absent.
+fn params_or_empty(params: &Value) -> Value {
+    match params {
+        Value::Null => json!({}),
+        p => p.clone(),
+    }
 }
 
 /// A `browser.*` request, through `papote:plugin/browser`.
@@ -152,6 +178,11 @@ fn ask_browser(args: &Value) -> Result<String, String> {
 /// A `terminal.*` request, through `papote:plugin/terminal`.
 fn ask_terminal(args: &Value) -> Result<String, String> {
     ask(args, terminal::request)
+}
+
+/// A `run.*` request, through `papote:plugin/run`.
+fn ask_runs(args: &Value) -> Result<String, String> {
+    ask(args, runs::request)
 }
 
 fn error(id: Value, code: i64, message: &str) -> String {
@@ -215,6 +246,12 @@ fn call(params: &Value) -> Value {
         "browser" => reply(ask_browser(args)),
         "browser_shot" => shot(&args["params"]),
         "terminal" => reply(ask_terminal(args)),
+        "runs" => reply(ask_runs(args)),
+        // Keeps `args` (`method`, `params`) as the `run.*` request each timer tick makes.
+        "tick_runs" => {
+            TICK_RUNS.with(|p| *p.borrow_mut() = Some(args.clone()));
+            text("kept", false)
+        }
         "timer_set" => {
             let every = u32::try_from(args["every_ms"].as_u64().unwrap_or(0)).unwrap_or(u32::MAX);
             reply(
@@ -240,10 +277,7 @@ fn reply(result: Result<String, String>) -> Value {
 
 /// A file call's answer: its text, or the error's kind and message as an error.
 fn io_reply(result: std::io::Result<String>) -> Value {
-    match result {
-        Ok(t) => text(t, false),
-        Err(e) => text(format!("{:?}: {e}", e.kind()), true),
-    }
+    reply(result.map_err(|e| format!("{:?}: {e}", e.kind())))
 }
 
 /// Never returns, to hit the epoch deadline.
@@ -365,57 +399,6 @@ fn kill() -> Value {
     )
 }
 
-/// A GET of `url` through `wasi:http`: `<status>|<body>`, or the error as the host gave it.
-fn fetch(url: &str, authorization: Option<&str>) -> Result<String, String> {
-    use wasip2::http::outgoing_handler;
-    use wasip2::http::types::{Fields, Method, OutgoingRequest, Scheme};
-    use wasip2::io::streams::StreamError;
-    let (scheme, rest) = if let Some(r) = url.strip_prefix("https://") {
-        (Scheme::Https, r)
-    } else if let Some(r) = url.strip_prefix("http://") {
-        (Scheme::Http, r)
-    } else {
-        return Err(format!("not a URL: {url}"));
-    };
-    let (authority, path) = match rest.find('/') {
-        Some(at) => (&rest[..at], &rest[at..]),
-        None => (rest, "/"),
-    };
-    let headers = Fields::new();
-    if let Some(value) = authorization {
-        headers
-            .append("authorization", value.as_bytes())
-            .map_err(|e| format!("{e:?}"))?;
-    }
-    let request = OutgoingRequest::new(headers);
-    let set = request.set_scheme(Some(&scheme)).is_ok()
-        && request.set_authority(Some(authority)).is_ok()
-        && request.set_path_with_query(Some(path)).is_ok()
-        && request.set_method(&Method::Get).is_ok();
-    if !set {
-        return Err("cannot build the request".into());
-    }
-    let future = outgoing_handler::handle(request, None).map_err(|e| format!("{e:?}"))?;
-    future.subscribe().block();
-    let response = future
-        .get()
-        .ok_or("no response")?
-        .map_err(|()| "taken twice")?
-        .map_err(|e| format!("{e:?}"))?;
-    let status = response.status();
-    let body = response.consume().map_err(|()| "no body")?;
-    let stream = body.stream().map_err(|()| "no stream")?;
-    let mut bytes = Vec::new();
-    loop {
-        match stream.blocking_read(4096) {
-            Ok(chunk) => bytes.extend(chunk),
-            Err(StreamError::Closed) => break,
-            Err(e) => return Err(format!("{e:?}")),
-        }
-    }
-    Ok(format!("{status}|{}", String::from_utf8_lossy(&bytes)))
-}
-
 fn bytes(args: &Value) -> usize {
     usize::try_from(args["bytes"].as_u64().unwrap_or(0)).unwrap_or(usize::MAX)
 }
@@ -454,10 +437,7 @@ fn command(args: &Value) -> process::Request {
 /// (piece 8): a line of text, then the image as an MCP `image` item, `data` and `mimeType` as
 /// the core gave them and the saved file as `_meta["papote/path"]`.
 fn shot(params: &Value) -> Value {
-    let params = match params {
-        Value::Null => json!({}),
-        p => p.clone(),
-    };
+    let params = params_or_empty(params);
     let answer = match browser::request("browser.screenshot", &params.to_string()) {
         Ok(answer) => answer,
         Err(e) => return text(e, true),

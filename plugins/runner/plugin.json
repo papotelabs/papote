@@ -1,0 +1,108 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "runner",
+  "name": "Runner",
+  "description": "Runs your project's scripts, a dev server, a build, a test, and keeps what they print.",
+  "category": "Development",
+  "icon": "play",
+  "version": "0.1.0",
+  "api": 1,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": ["run", "scripts", "dev server", "build", "test", "tasks"],
+  "about": "The Runner keeps the workspace's **scripts** in `.papote/runner/runner.json`, so a team shares them through git: each a name, a command, a folder and environment additions.\n\n**No shell.** A command is split at spaces, `\"…\"` grouping a word; `&&`, `|`, `>` and `$VAR` are plain text. For a pipeline, run a script (`node scripts/x.mjs`).\n\n**Needs your OK.** A script that came with a `git pull`, a hand edit or an agent cannot start until you allow it; what you save in the Runner tab can start at once. Allowing covers the line, not what it runs: what `pnpm dev` does is written in `package.json`, which a pull can change.\n\n**Runs belong to Papote, not to this plugin:** a dev server keeps running through the plugin's Reload and its idle stop. A run executes as you, with your environment, outside Papote's proxy.\n\nThis release has the scripts file, its checks and your approvals, and the Runner tab: the list with each script's state, Start, Stop and Restart, New script, Edit, Delete and Allow, and the live log of each run, with find, filter, levels, time, wrap, follow and copy, and a failed run's last error lines.\n\n**Every run's log is kept** in Papote's data for this plugin, with a **History** of each script's past runs: when it started, how long it took, how it ended and who started it, you or an agent. Open a past run to read its log; **Delete log** removes it. *Runs kept*, *Log keep days* and *Log keep MiB* bound what is kept, the oldest going first. The plugin keeps running while Papote does, so every log is written as it comes.\n\n**Agents** list the scripts and runs, read any run's log, start, stop and restart a script by its name, and save a script, which then needs your OK like any other: no agent can allow one. Starting, and stopping a run they did not start, follow the conversation's approval mode; *Agents may start runs* turns their starts off. What a program printed reaches an agent marked as untrusted. An agent can wait for a line or the end of a run, and its agent *runner.engineer* writes scripts, finds why a run failed, fixes the code and restarts.\n\n**On the Dashboard,** the *Runs* panel lists the running scripts and the last runs; each opens in the Runner tab. It only shows: starting and stopping are in the tab.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/runner.wasm",
+    "keepAlive": true
+  },
+  "permissions": {
+    "host": ["run", "run.person"],
+    "files": {
+      "write": ["${workspace}/.papote/runner"]
+    }
+  },
+  "tools": ["list_scripts", "save_script", "start", "stop", "restart", "list_runs", "read_run"],
+  "agents": ["agents/engineer.md"],
+  "guide": "GUIDE.md",
+  "note": "The workspace's scripts and their runs: runner.list_scripts, runner.list_runs, runner.read_run, runner.start, runner.stop, runner.restart, runner.save_script; agent runner.engineer. Use them to start something that keeps running or to see why a run failed; for a command that ends, papote.run_trimmed. A saved script cannot start until the person clicks Allow in the Runner tab. Call guide for runner before using them.",
+  "settings": {
+    "maxRuns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32,
+      "default": 8,
+      "unit": "runs",
+      "title": "Runs at most",
+      "description": "Live runs in this workspace at once; past it, Start says so."
+    },
+    "historyRuns": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 500,
+      "default": 50,
+      "unit": "runs",
+      "title": "Runs kept",
+      "description": "Past runs kept in the history, with their logs."
+    },
+    "logKeepDays": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365,
+      "default": 14,
+      "unit": "days",
+      "title": "Log keep days",
+      "description": "A finished run's stored log is removed after this many days; its history row stays."
+    },
+    "logKeepMiB": {
+      "type": "integer",
+      "minimum": 16,
+      "maximum": 4096,
+      "default": 256,
+      "unit": "MiB",
+      "title": "Log keep MiB",
+      "description": "The stored logs of all runs together; past it, the oldest finished run's log goes first."
+    },
+    "logRingMiB": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 64,
+      "default": 8,
+      "unit": "MiB",
+      "title": "Live log buffer",
+      "advanced": true,
+      "description": "What Papote keeps of each run's output while it runs; the oldest is dropped past it, and counted."
+    },
+    "agentsMayStart": {
+      "type": "boolean",
+      "default": true,
+      "title": "Agents may start runs",
+      "description": "Off: agents cannot start or restart a script. They still list runs and read logs."
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "runner",
+        "title": "Runner",
+        "icon": "play",
+        "view": "dist/views/tab.js",
+        "actsForPerson": true
+      }
+    ],
+    "dashboard.panel": [
+      {
+        "id": "runs",
+        "title": "Runs",
+        "icon": "play",
+        "description": "The running scripts and the last runs, each opening in the Runner tab.",
+        "view": "dist/panels/runs.js",
+        "width": 2,
+        "height": 3
+      }
+    ]
+  }
+}

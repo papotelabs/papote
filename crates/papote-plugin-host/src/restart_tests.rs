@@ -51,6 +51,7 @@ fn host(dir: &Path) -> (Host, PathBuf) {
         claude: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
+        run: Default::default(),
     };
     let host = Host::with_sandbox(
         catalog,

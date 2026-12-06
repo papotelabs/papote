@@ -116,6 +116,24 @@ fn a_models_week_is_kept_by_its_name() {
 }
 
 #[test]
+fn an_event_with_one_window_gives_only_that_window() {
+    let mut p = Parser::default();
+    let line = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796745600,"rateLimitType":"seven_day","overageStatus":"rejected","overageDisabledReason":"org_level_disabled","isUsingOverage":false,"unifiedWindows":{"seven_day":{"utilization":0.16,"resetsAt":1796745600,"status":"allowed"}}}}"#;
+    let plan = p
+        .feed(line, 0)
+        .into_iter()
+        .find_map(|x| match x {
+            Parsed::Plan(plan) => Some(plan),
+            _ => None,
+        })
+        .expect("a plan report");
+    assert_eq!(plan.limit_type.as_deref(), Some("seven_day"));
+    assert_eq!(plan.seven_day.as_ref().map(|w| w.utilization), Some(0.16));
+    assert_eq!(plan.five_hour, None);
+    assert_eq!(plan.models, None);
+}
+
+#[test]
 fn reasoning_arrives_empty_and_is_not_kept() {
     let out = all(THINKING);
     assert!(

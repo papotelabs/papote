@@ -49,6 +49,7 @@ impl Engine {
             argv,
             raw,
             limits,
+            never_ask,
         } = plan;
         let timeout = request.timeout;
         let program = request.program.clone();
@@ -78,7 +79,12 @@ impl Engine {
             } else {
                 ActivityOutcome::Allowed
             },
-            finished.timed_out.then(|| "timed out".to_owned()),
+            match (finished.timed_out, never_ask) {
+                (true, true) => Some("timed out; programs.never-ask".to_owned()),
+                (true, false) => Some("timed out".to_owned()),
+                (false, true) => Some("programs.never-ask".to_owned()),
+                (false, false) => None,
+            },
         );
         let text = saved_text(&finished, &limits);
         let output = ports

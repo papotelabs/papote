@@ -8,6 +8,7 @@
 
 
 ## Papote's own code
+- When you add a plugin, or a tab to one, decide where its tabs go and whether they are shown: place each one in the tab order next to the tabs it relates to rather than at the end, and decide whether it is visible by default or hidden until the person turns it on. Say what you chose and why when you report the work.
 - When Papote runs in its dev loop, Vite neither watches nor hot-reloads `shell/`, so a window reload keeps showing the old shell. Once a shell change is finished, call papote.request_restart, as you would for Rust or plugins, rather than asking for a reload or debugging what the window shows.
 
 

@@ -9,6 +9,7 @@ use crate::card::{Card, CardBody, CardOutcome, CardStatus};
 use crate::confirm;
 use crate::history::CUT_OFF;
 use crate::ids::ToolCallId;
+use crate::plugin::run::{RUN_START, RUN_STOP};
 use crate::plugin::terminal::TERMINAL_CREATE;
 use crate::propose::result_text;
 use serde_json::Value;
@@ -66,15 +67,16 @@ impl Engine {
 }
 
 /// Whether the gate's `card` was raised for a call of the tool `name`: its `tool` is `name`,
-/// or it is the Terminal gate's card (`terminal.create`), which holds whichever plugin tool
-/// created the session. A provider that reuses a call id within a turn must not run another
+/// or it is the Terminal gate's card (`terminal.create`) or the Runner's (`run.start`,
+/// `run.stop`), which hold whichever plugin tool created the session or started or stopped the
+/// run. A provider that reuses a call id within a turn must not run another
 /// tool under the card the person answered for the first.
 fn card_holds(card: &Card, name: &str) -> bool {
     let CardBody::Confirmation(data) = &card.body else {
         return false;
     };
     match data.tool.as_deref() {
-        Some(TERMINAL_CREATE) => plugin_tool(name).is_some(),
+        Some(TERMINAL_CREATE | RUN_START | RUN_STOP) => plugin_tool(name).is_some(),
         Some(tool) => tool == name,
         None => false,
     }

@@ -132,6 +132,7 @@ impl Lab {
             claude: Default::default(),
             browser: Default::default(),
             terminal: Default::default(),
+            run: Default::default(),
         };
         self.host_in(sandbox, timeouts, edit).0
     }

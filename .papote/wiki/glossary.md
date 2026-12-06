@@ -84,7 +84,7 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 
 **Demo plugin** — The sample plugin in `plugins/demo`, used to exercise tools, cards, status items, a tab view and the sandbox. [[Plugin SDK]]
 
-**Dev loop** — How Papote is run while it is developed with agents inside it: it rebuilds and relaunches only after a `papote.request_restart`. [[Backend design]], [[Core tools and cards]]
+**Dev loop** — How Papote is run while it is developed with agents inside it: it rebuilds and relaunches only after a `papote.request_restart`. The dev build runs beside the installed Papote ([[Backend design#Two flavours side by side]]). [[Backend design]], [[Core tools and cards]]
 
 **Design tokens** — Named values for spacing, radius, type and palette shared by shell and plugins. [[Design principles]]
 
@@ -224,7 +224,9 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 **`question` card** — Card of the `papote.ask` tool; the turn stops until the person answers. [[Core tools and cards]]
 
 ### R
-**Runner (`papote-plugin-runner`)** — The small Papote binary, one process per plugin per workspace, that embeds wasmtime and runs a plugin's **WebAssembly component**, giving it only what the plugin's recorded grant allows. [[Plugin sandbox]]
+**Runner (`papote-plugin-runner`)** — The small Papote binary, one process per plugin per workspace, that embeds wasmtime and runs a plugin's **WebAssembly component**, giving it only what the plugin's recorded grant allows. Not the **Runner plugin**. [[Plugin sandbox]]
+
+**Runner plugin** — The Dev starter's plugin (id `runner`, **built 2026-12-06**) that runs the project's own programs from a list of **scripts** kept in `.papote/runner/runner.json`, each started only once the person has allowed it, keeps each run's log and history, and lends a Runner tab, a Dashboard panel and agent tools. Its **runs** (ids `x_<ULID>`, such as `x_01JD3X9A2K0000000000000000`) are not **Runs** (`r_`, turns of an agent) and the plugin is not the **Runner** binary above; pages that say "the Runner plugin" mean this one. [[Runner plugin]]
 
 **Remote DOM** — Shopify's library, the model for the worker-to-shell format. Papote's contract is its own protocol. [[Remote rendering]]
 
@@ -234,7 +236,7 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 
 **Resume note** — For the Claude Code provider: the text at the start of a new segment's prompt that lists the tool calls of the previous segment with their results. [[Claude Code provider]]
 
-**Run (`r_`)** — The same thing as a **Turn**: `RunId` is the id of a `Turn`. [[URL format]], [[Backend design]]
+**Run (`r_`)** — The same thing as a **Turn**: `RunId` is the id of a `Turn`. Not a run of the **Runner plugin**. [[URL format]], [[Backend design]]
 
 ### S
 **Sandbox** — How a plugin's code is isolated: a **WebAssembly component** run by the **Runner**, which gives it only what was granted. The programs it runs are not inside it. [[Plugin sandbox]], [[Plugin isolation]]

@@ -179,6 +179,7 @@ fn listing_version(v: &IndexedVersion) -> ListingVersion {
             icon: v.card.icon.clone(),
             // Re-checked: the index is a file on disk, not trusted either.
             mark: v.card.mark.clone().and_then(|m| mark::read(m).ok()),
+            experimental: v.card.experimental,
         },
         has_logo: v.logo.is_some(),
     }

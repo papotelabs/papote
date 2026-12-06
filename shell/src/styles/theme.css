@@ -16,6 +16,7 @@
   --muted: #a39d93;
   --accent: #e4dbf0;
   --accent-soft: #332c40;
+  --dev: #ffd23f; --dev-ink: #1f1d1a;
   --accent-text: #e4dbf0;
   --on-accent: #211b2c;
   --pending-bg: #352a14; --pending-border: #7a6128; --pending-text: #ecc777;
@@ -73,6 +74,7 @@
   --muted: #a39d93;
   --accent: #e4dbf0;
   --accent-soft: #332c40;
+  --dev: #ffd23f; --dev-ink: #1f1d1a;
   --accent-text: #e4dbf0;
   --on-accent: #211b2c;
   --pending-bg: #352a14; --pending-border: #7a6128; --pending-text: #ecc777;

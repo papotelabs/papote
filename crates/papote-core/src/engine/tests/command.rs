@@ -250,6 +250,102 @@ fn allow_once_lends_the_program_for_the_rest_of_the_turn() {
     assert_eq!(c.fake.requests().len(), 1);
 }
 
+fn found(c: &Cmd, program: &str) {
+    c.w.plugins.set_programs(BTreeMap::from([(
+        program.to_owned(),
+        PathBuf::from(format!("/tools/{program}")),
+    )]));
+}
+
+#[test]
+fn never_ask_runs_an_ungranted_program_with_no_card_and_no_grant() {
+    let c = cmd_world();
+    found(&c, "cargo");
+    c.mode(ApprovalMode::Never);
+    c.call("t1", json!({ "argv": ["cargo", "test"] }));
+    c.w.provider.push_text("Ran.");
+    let run = c.w.send("Test it.");
+
+    assert_eq!(c.w.turn(&run).status, TurnStatus::Completed);
+    assert!(!result_of(&c.w, "t1").1);
+    let ran = c.fake.requests();
+    assert_eq!(ran.len(), 1);
+    assert_eq!(ran[0].path, PathBuf::from("/tools/cargo"));
+    assert!(c.cards_of("permission-refused").is_empty());
+    let grant = block_on(c.w.engine.core_grant(&c.w.slug)).unwrap();
+    assert!(grant.programs.is_empty(), "never written to the grant");
+    let logged = c.fake.activities();
+    assert_eq!(logged.len(), 1);
+    assert_eq!(logged[0].outcome, ActivityOutcome::Allowed);
+    assert_eq!(logged[0].target, "cargo");
+    assert_eq!(logged[0].reason.as_deref(), Some("programs.never-ask"));
+}
+
+#[test]
+fn never_ask_still_needs_the_program_to_be_found() {
+    let c = cmd_world();
+    c.mode(ApprovalMode::Never);
+    c.call("t1", json!({ "argv": ["cargo", "test"] }));
+    c.w.provider.push_text("Missing.");
+    c.w.send("Test it.");
+
+    let (text, is_error) = result_of(&c.w, "t1");
+    assert!(is_error);
+    assert_eq!(text, "program not found: cargo");
+    assert!(c.fake.requests().is_empty());
+    assert!(c.cards_of("permission-refused").is_empty());
+}
+
+#[test]
+fn the_never_ask_allowance_lasts_the_conversation_but_not_another_one() {
+    let c = cmd_world();
+    found(&c, "cargo");
+    c.mode(ApprovalMode::Never);
+    c.call("t1", json!({ "argv": ["cargo", "test"] }));
+    c.w.provider.push_text("Ran.");
+    c.w.send("Test it.");
+    assert_eq!(c.fake.requests().len(), 1);
+
+    // A later turn of the conversation runs it again, even if it can no longer be found.
+    c.w.plugins.set_programs(BTreeMap::new());
+    c.call("t2", json!({ "argv": ["cargo", "build"] }));
+    c.w.provider.push_text("Ran again.");
+    c.w.send("Again.");
+    assert!(!result_of(&c.w, "t2").1);
+    assert_eq!(c.fake.requests().len(), 2);
+    assert_eq!(c.fake.requests()[1].path, PathBuf::from("/tools/cargo"));
+
+    // Back to the default mode, the allowance is not honoured.
+    c.mode(ApprovalMode::ImportantOnly);
+    c.call("t3", json!({ "argv": ["cargo", "test"] }));
+    c.w.provider.push_text("Refused.");
+    c.w.send("Once more.");
+    assert!(result_of(&c.w, "t3").1);
+    assert_eq!(c.fake.requests().len(), 2);
+    assert_eq!(c.cards_of("permission-refused").len(), 1);
+
+    // Another conversation that never asks has nothing lent: it looks the program up itself.
+    let other = block_on(
+        c.w.engine
+            .create_conversation(Some(&c.w.slug), &Default::default()),
+    )
+    .unwrap()
+    .id;
+    let patch = ChoicePatch {
+        approval_mode: Some(ApprovalMode::Never),
+        ..Default::default()
+    };
+    block_on(c.w.engine.choose(&other, &patch)).unwrap();
+    c.w.provider
+        .push_tool_call("t4", "papote__run_trimmed", json!({ "argv": ["cargo"] }));
+    c.w.provider.push_text("Missing.");
+    let run = block_on(c.w.engine.send(&other, "Hi.")).unwrap();
+    block_on(c.w.engine.drive(&run)).unwrap();
+    assert_eq!(c.fake.requests().len(), 2, "nothing ran there");
+    let sent = serde_json::to_string(&block_on(c.w.store.messages(&other)).unwrap()).unwrap();
+    assert!(sent.contains("program not found: cargo"), "{sent}");
+}
+
 #[test]
 fn the_output_is_saved_first_then_compacted_and_read_back() {
     let c = cmd_world();

@@ -129,6 +129,9 @@ import type { SettingsAgentsResult } from "@bindings/SettingsAgentsResult";
 import type { SettingsAgentFileParams } from "@bindings/SettingsAgentFileParams";
 import type { SettingsAgentFileResult } from "@bindings/SettingsAgentFileResult";
 import type { SettingsSetAgentDefaultParams } from "@bindings/SettingsSetAgentDefaultParams";
+import type { SettingsGeneralAgentDefaultParams } from "@bindings/SettingsGeneralAgentDefaultParams";
+import type { SettingsSetGeneralAgentDefaultParams } from "@bindings/SettingsSetGeneralAgentDefaultParams";
+import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
 import type { SettingsSetParams } from "@bindings/SettingsSetParams";
 import type { SubResult } from "@bindings/SubResult";
 import type { TopicParams } from "@bindings/TopicParams";
@@ -228,6 +231,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "settings.agentFile": { params: SettingsAgentFileParams; result: SettingsAgentFileResult };
   /** Sets or clears (`null`, `{}`) one agent's default in a workspace; answers its row. */
   "settings.setAgentDefault": { params: SettingsSetAgentDefaultParams; result: AgentDefaultView };
+  "settings.generalAgentDefault": { params: SettingsGeneralAgentDefaultParams; result: GeneralAgentDefaultView };
+  "settings.setGeneralAgentDefault": { params: SettingsSetGeneralAgentDefaultParams; result: GeneralAgentDefaultView };
   "plugin.call": { params: PluginCallParams; result: PluginCallResult };
   /** Runs a `shell.command`'s handler; `route`, when it answered one, is the address to follow. */
   "plugin.runCommand": { params: PluginRunCommandParams; result: PluginRunResult };

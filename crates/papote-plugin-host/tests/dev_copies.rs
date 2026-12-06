@@ -61,6 +61,7 @@ async fn a_local_plugin_runs_from_a_copy_and_reload_makes_a_new_one() {
         claude: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
+        run: Default::default(),
     };
     let host = Host::with_sandbox(
         catalog,

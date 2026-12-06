@@ -66,6 +66,7 @@ fn host_with_home(dir: &Path, home: Option<PathBuf>) -> Host {
         claude: Default::default(),
         browser: Default::default(),
         terminal: Default::default(),
+        run: Default::default(),
     };
     let sink = Arc::new(RecordingSink::default());
     let host = Host::with_sandbox(

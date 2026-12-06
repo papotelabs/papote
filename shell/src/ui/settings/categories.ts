@@ -46,11 +46,12 @@ const ALL: Record<SettingsCategoryId, Omit<SettingsCategory, "id">> = {
   // Each agent's default provider, model and effort in this workspace, after This workspace as in the mockup.
   agents: { label: "Agents", icon: "bot", group: "Papote", page: Agents },
   // The secret store, for the whole Papote: its state, what unlocks it, the secrets kept. After
-  // Agents, before Marketplace, as in the mockup (settings-secrets.html).
+  // Agents, as in the mockup (settings-secrets.html).
   secrets: { label: "Secrets", icon: "key", group: "Papote", page: Secrets },
   // For the whole Papote, not one workspace: the snapshot only names the workspace whose plugins
-  // topic lists the catalogue, and whose tabs Open leads to.
-  marketplace: { label: "Marketplace", icon: "package", group: "Papote", page: Marketplace },
+  // topic lists the catalogue, and whose tabs Open leads to. First in the list, in a group of its
+  // own, so the plugins to add are seen before Papote's own settings.
+  marketplace: { label: "Marketplace", icon: "package", group: "Plugins", page: Marketplace },
   // What reaches the person and how (toasts, sounds, desktop, Do not disturb), kept on this
   // computer for every workspace; between Usage & budget (not built) and Appearance, as in the mockup.
   notifications: { label: "Notifications", icon: "bell", group: "Papote", page: Notifications },

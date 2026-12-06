@@ -133,6 +133,15 @@ prefixed_id!(
 );
 
 prefixed_id!(
+    /// A run of the Runner plugin (`x_…`): one start of a project's script, held by the core
+    /// (`papote-runs`) so it outlives the plugin's process. Not a [`RunId`], a turn of an
+    /// agent. In the Runner tab's address (`?run=<id>`) and kept in the plugin's history, so
+    /// it must stay unique across server restarts, which a counter would not.
+    ScriptRunId,
+    "x"
+);
+
+prefixed_id!(
     /// A plan of installing a plugin from a folder or a zip (`i_…`), as `plugin.installPlan`
     /// answered it: its unpacked package is kept under it until `plugin.install` applies it or
     /// it expires. Never stored, never in a URL.
