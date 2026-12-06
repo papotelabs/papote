@@ -16,4 +16,8 @@ text?: string,
 /**
  * Why it failed.
  */
-reason?: string, };
+reason?: string, 
+/**
+ * The person's reply, as they sent it.
+ */
+comment?: string, };

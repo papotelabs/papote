@@ -41,6 +41,8 @@ pub trait Host {
     fn root(&self) -> PathBuf;
     /// Starts a program in the background; a handle for [`Host::poll`] and [`Host::kill`].
     fn spawn(&mut self, run: &Run) -> Result<u64, RunError>;
+    /// As [`Host::spawn`], with `stdin` written to the program's input, which is then closed.
+    fn spawn_with_stdin(&mut self, run: &Run, stdin: &[u8]) -> Result<u64, RunError>;
     /// What it printed so far (stdout, stderr), without waiting.
     fn output(&mut self, handle: u64) -> (Vec<u8>, Vec<u8>);
     /// `Some` once it has ended (the handle is then forgotten), `None` while it runs.

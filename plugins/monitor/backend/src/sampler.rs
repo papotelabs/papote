@@ -8,12 +8,13 @@
 //!
 //! Each sample reads the process table once without opening any process (names, parents, start
 //! times), keeps the server's descendants, then opens only those for CPU, memory, executable
-//! and command line, so the rest of the computer is never measured.
+//! and command line, so the rest of the computer is not measured, except in all mode (a view
+//! asked for "All processes"): then the other processes are read too, for the latest list only.
 
-use crate::history::{Proc, Snapshot};
+use crate::history::{Other, Proc, Snapshot};
 use crate::kind::{Kind, Seen, classify};
 use crate::tree::{Row, descendants};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use sysinfo::{
     CpuRefreshKind, MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, RefreshKind,
     System, UpdateKind,
@@ -79,8 +80,9 @@ impl Sampler {
     }
 
     /// The tree now, at `at` (seconds since the Unix epoch). A process's first sample reads 0%
-    /// CPU: CPU is measured between two samples.
-    pub fn sample(&mut self, at: u64) -> Snapshot {
+    /// CPU: CPU is measured between two samples. With `all`, also every other process of the
+    /// computer (not Papote's tree; PID 0, the idle pseudo-process, left out), else none.
+    pub fn sample(&mut self, at: u64, all: bool) -> (Snapshot, Vec<Other>) {
         self.sys.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
@@ -107,6 +109,7 @@ impl Sampler {
                 .with_cmd(UpdateKind::OnlyIfNotSet)
                 .with_exe(UpdateKind::OnlyIfNotSet),
         );
+        let tree: HashSet<u32> = members.iter().map(|m| m.pid).collect();
         let mut kinds: HashMap<u32, Kind> = HashMap::new();
         let mut procs = Vec::with_capacity(members.len());
         for m in members {
@@ -143,6 +146,43 @@ impl Sampler {
                 rss: p.memory(),
             });
         }
-        Snapshot { at, procs }
+        let others = if all {
+            let rest: Vec<Pid> = self
+                .sys
+                .processes()
+                .keys()
+                .filter(|p| !tree.contains(&p.as_u32()) && p.as_u32() != 0)
+                .copied()
+                .collect();
+            self.sys.refresh_processes_specifics(
+                ProcessesToUpdate::Some(&rest),
+                true,
+                ProcessRefreshKind::nothing()
+                    .with_cpu()
+                    .with_memory()
+                    .with_cmd(UpdateKind::OnlyIfNotSet)
+                    .with_exe(UpdateKind::OnlyIfNotSet),
+            );
+            rest.iter()
+                .filter_map(|pid| self.sys.process(*pid))
+                .map(|p| Other {
+                    pid: p.pid().as_u32(),
+                    parent: p.parent().map(Pid::as_u32),
+                    name: p.name().to_string_lossy().into_owned(),
+                    exe: p.exe().map(|e| e.to_string_lossy().into_owned()),
+                    cmd: p
+                        .cmd()
+                        .iter()
+                        .map(|a| a.to_string_lossy().into_owned())
+                        .collect(),
+                    start: p.start_time(),
+                    cpu: p.cpu_usage() / self.cpus as f32,
+                    rss: p.memory(),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        (Snapshot { at, procs }, others)
     }
 }

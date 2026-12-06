@@ -16,8 +16,9 @@ use crate::jobs::{self, Jobs};
 use crate::leaks;
 use crate::report::{By, Issue, Report};
 use crate::scanner::Scanner;
+use crate::setup;
 
-pub const NAMES: [&str; 6] = ["scan", "run_all", "stop", "allow", "revoke", "allowlist"];
+pub const NAMES: [&str; 8] = ["scan", "run_all", "stop", "allow", "revoke", "allowlist", "setup", "prepare"];
 
 fn target_schema(reason: bool) -> Value {
     let mut properties = json!({
@@ -40,19 +41,19 @@ pub fn tools() -> Value {
     json!([
         {
             "name": "scan",
-            "description": "What in the workspace's repository could leak a secret or be attacked, as the Security tab shows it. Each finding has an `id`, a `kind` (committed, unignored, token, staged, uncommitted, history, remote, credentialStore, literal, secret, dependency, code, misconfiguration, imageVulnerability), its `path` from the repository's top, its `line` or `commit`, what it is, `foundBy`, a `severity` where there is one, and `accepted` with the reason when it was marked safe. A secret's value is never given: read the line yourself, and never repeat the value. `notes` say what could not be checked. `scans` says, per scanner, whether it is on, how it would run, its job and its last result (fresh or out of date): a scanner that is off, not run, running or out of date has not looked at the current repository. This only reads what the last scans found; pass a scanner's id in `start` to run it, then call `scan` again later.",
+            "description": "What in the workspace's repository could leak a secret or be attacked, as the Security tab shows it. Each finding has an `id`, a `kind` (committed, unignored, token, staged, uncommitted, history, remote, credentialStore, literal, secret, dependency, code, misconfiguration, imageVulnerability), its `path` from the repository's top, its `line` or `commit`, what it is, `foundBy`, a `severity` where there is one, and `accepted` with the reason when it was marked safe. A secret's value is never given: read the line yourself, and never repeat the value. `notes` say what could not be checked. `image`, when present, says the scanners image is being built (the scans wait on it) or that its last build failed. `scans` says, per scanner, whether it is on, how it would run, its job and its last result (fresh or out of date): a scanner that is off, not run, running or out of date has not looked at the current repository. This only reads what the last scans found; pass a scanner's id in `start` to run it, then call `scan` again later.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "history": { "type": "boolean", "default": true, "description": "Also read the history for tokens a past commit added and the files no longer hold (kind history, with the `commit` that added it). A long history is read in parts of about a minute per call: `notes` say how many commits are read so far, and calling scan again reads on. Later calls only read the commits added since." },
-                    "start": { "type": "array", "items": { "type": "string", "enum": ids }, "default": [], "description": "Scanners to run now, by id. Each must be on in the plugin's settings (never turn one on yourself: ask the person). Runs in the background for minutes and may pull a Docker image or use the network; the call returns at once, and a later scan reads what it found." },
+                    "start": { "type": "array", "items": { "type": "string", "enum": ids }, "default": [], "description": "Scanners to run now, by id. Each must be on in the plugin's settings (never turn one on yourself: ask the person). Runs in the background for minutes and may build the scanners Docker image (the first time only) or use the network; the call returns at once, and a later scan reads what it found." },
                 },
                 "additionalProperties": false,
             },
         },
         {
             "name": "run_all",
-            "description": "Starts every scanner that is on in the plugin's settings and not already running, in the background, then answers as `scan` does (with the built-in checks and the history). Scanners that are off are not started: ask the person to turn them on. They run for minutes, may pull Docker images and use the network; call `scan` later to read what they found.",
+            "description": "Starts every scanner that is on in the plugin's settings and not already running, in the background, then answers as `scan` does (with the built-in checks and the history). Scanners that are off are not started: ask the person to turn them on. They run for minutes, may build the scanners Docker image (the first time only) and use the network; call `scan` later to read what they found.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -85,6 +86,16 @@ pub fn tools() -> Value {
         {
             "name": "allowlist",
             "description": "The project's allowlist: each finding or path marked safe, with the reason, who marked it (person or agent) and when.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        },
+        {
+            "name": "setup",
+            "description": "What each scanner needs to run on this machine, without changing anything: per scanner, whether it is on in the plugin's settings, whether its program is found here (`programs`), and where it would run now (`runsAs`: `local`, `docker` or `cannot`, with `why`); whether the Docker plugin and the engine can be reached (`docker`, with the engine's version); the scanners image (`image`: its tag and whether it is built); and `next`, short sentences on what the person must do (turn a scanner on, add the Docker plugin, start Docker, install trivy for image scans). Call it when a scanner is `unavailable` or a scan fails, before telling the person what to install. In Docker every scanner runs from one image, built through the Docker plugin the first time it is needed.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        },
+        {
+            "name": "prepare",
+            "description": "Starts building the scanners image now, in the background, when it is not built yet (about 1.5 GB, several minutes), so the first scan does not wait for it. Answers at once; `scan` shows the build under `image` until it is done. Refuses, saying why, when Docker cannot be reached or scanners may not run in Docker. Does nothing when the image is already built or being built.",
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
         },
     ])
@@ -160,6 +171,14 @@ pub fn call(
         "allowlist" => {
             let Empty {} = parse(arguments)?;
             to_value(allowlist::listing(root)?)
+        }
+        "setup" => {
+            let Empty {} = parse(arguments)?;
+            Ok(setup::setup(git.host_mut(), jobs, settings))
+        }
+        "prepare" => {
+            let Empty {} = parse(arguments)?;
+            setup::prepare(git.host_mut(), jobs, settings)
         }
         _ => Err(format!("Unknown tool {name}.")),
     }
@@ -301,10 +320,15 @@ fn scan(
     notes.extend(scanner_notes);
     notes.push("Git runs without your global configuration, so a credential.helper store set there is not seen.".to_owned());
     notes.extend(std::mem::take(&mut report.notes));
-    Ok(json!({
+    let mut answer = json!({
         "findings": report.findings,
         "truncated": report.truncated,
         "notes": notes,
         "scans": scans,
-    }))
+    });
+    // The scanners image while it is built (or when the last build failed): the scans wait on it.
+    if let Some(image) = jobs.image_status() {
+        answer["image"] = image;
+    }
+    Ok(answer)
 }

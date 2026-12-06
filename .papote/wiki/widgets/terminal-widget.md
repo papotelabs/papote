@@ -6,6 +6,8 @@
 
 The log widget ([[Log widget]]) is **read-only** and "not a terminal (no stdin, no cursor addressing)". This is the terminal it points to; they are separate widgets with separate stores. The roadmap's line on "an interactive `ui-terminal` as a separate widget" ([[Roadmap]]) is this page.
 
+When the widget or its tab fails in the person's window but not in an agent's browser (the shell's main frame freezes `Object.prototype`, which a browser run does not), an agent reads the window's console with `papote.window_console`: [[Core tools and cards#`papote.window_console`]].
+
 ## Where the bytes live
 
 ```mermaid

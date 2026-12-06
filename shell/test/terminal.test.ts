@@ -237,6 +237,20 @@ describe("a session over the fake wire", () => {
     await session.attach("t_1", false);
     expect(session.state.phase).toBe("idle");
   });
+
+  it("attaches once the size arrives when the attach came first", async () => {
+    const q = manualQueue();
+    const wire = createFakeWire({ later: q.later, banner: "hello\r\n" });
+    const { screen } = fakeScreen();
+    const session = createTerminalSession({ wire, screen, emit: () => undefined, frame: q.frame });
+    await session.attach("t_1", false);
+    expect(session.state.phase).toBe("idle");
+    expect(wire.session.attaches).toEqual([]);
+    session.fit({ cols: 80, rows: 24 });
+    session.fit({ cols: 81, rows: 24 });
+    await q.drain();
+    expect(wire.session.attaches).toEqual([{ session: "t_1", cols: 80, rows: 24, mode: "hold" }]);
+  });
 });
 
 describe("a view's commands", () => {

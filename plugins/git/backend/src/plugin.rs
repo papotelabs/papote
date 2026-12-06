@@ -1,6 +1,6 @@
 //! The plugin's part of the protocol (wiki: Plugin runtime › Protocol), on `papote-plugin-sdk`'s
-//! [`Plugin`]: the five read-only tools, and the Git tab's handlers (`handlers.rs`), whose
-//! notices go out as `view.event` through the SDK's [`Outbox`].
+//! [`Plugin`]: the agent's tools (five that read, four that write: `tools.rs`), and the Git tab's
+//! handlers (`handlers.rs`), whose notices go out as `view.event` through the SDK's [`Outbox`].
 
 use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::Value;
@@ -28,7 +28,7 @@ impl GitPlugin {
         Self { host, limits: Limits::default(), workspace: None, handlers: State::default() }
     }
 
-    fn run_tool(&mut self, name: &str, arguments: &Value, meta: Option<&str>) -> Result<Value, String> {
+    fn run_tool(&mut self, name: &str, arguments: &Value, meta: Option<&str>, out: &mut Outbox) -> Result<Value, String> {
         tools::check(name, arguments)?;
         let timeout = self.limits.timeout_read_ms;
         let workspace = self.workspace_path(None)?;
@@ -39,7 +39,17 @@ impl GitPlugin {
         }
         let mut git = Git::new(self.host.as_mut(), &cwd, safe, timeout);
         let repo = open_repo(&mut git, &workspace, &top)?;
-        tools::call(&mut git, &repo, &self.limits, name, arguments)
+        let answer = tools::call(&mut git, &repo, &self.limits, name, arguments)?;
+        // A write that worked: the Changes pane (and, after a commit or a push, the branch
+        // switcher) read the repository again.
+        if tools::WRITES.contains(&name) {
+            git.set_timeout(timeout);
+            out.event("changes", handlers::changed(&mut git, &workspace, &top, &self.limits, &mut self.handlers));
+            if matches!(name, "commit" | "push") {
+                out.event("branch", serde_json::json!({ "method": name }));
+            }
+        }
+        Ok(answer)
     }
 
     /// The workspace folder's host path, asked of git once per start.
@@ -70,6 +80,15 @@ impl GitPlugin {
         if handlers::WRITES.contains(&method) && answer["ok"] == serde_json::json!(true) {
             out.event("branch", serde_json::json!({ "method": method, "branch": answer["list"]["branch"], "head": answer["list"]["head"] }));
         }
+        // A stage, unstage, commit or push that worked: the Changes pane reads again, and after
+        // a commit or a push so does the branch switcher.
+        if handlers::EDITS.contains(&method) && answer["ok"] == serde_json::json!(true) {
+            let data = handlers::changed(&mut git, &workspace, &workspace, &self.limits, &mut self.handlers);
+            out.event("changes", data);
+            if !answer["list"].is_null() {
+                out.event("branch", serde_json::json!({ "method": method, "branch": answer["list"]["branch"], "head": answer["list"]["head"] }));
+            }
+        }
         Ok(answer)
     }
 }
@@ -84,9 +103,9 @@ impl Plugin for GitPlugin {
     }
 
     /// A tool's failure is a result with `isError`.
-    fn call_tool(&mut self, call: ToolCall<'_>, _out: &mut Outbox) -> Result<ToolResult, String> {
+    fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
         let working = call.meta[WORKING_FOLDER].as_str();
-        self.run_tool(call.name, call.arguments, working).map(|value| ToolResult::json(&value))
+        self.run_tool(call.name, call.arguments, working, out).map(|value| ToolResult::json(&value))
     }
 
     fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {

@@ -1,5 +1,6 @@
-// The Changes pane and the Git tab against a stand-in shell and backend: the groups and their rows,
-// the cap and the filter, the edge states, and a file's diff with its controls and its states.
+// The Changes pane and the Git tab against a stand-in shell and backend: the tree of groups, folders
+// and files, Stage, Unstage, the commit box and Push, the cap and the filter, the edge states, and a
+// file's diff with its controls and its states.
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeBackend, fileDiff, ok } from "./fakeBackend.ts";
@@ -46,33 +47,93 @@ function busy(): FakeBackend {
   return b;
 }
 
-describe("the Changes pane", () => {
-  it("lists the four groups with their counts, letters and links to the diff", async () => {
+/** The shell asks the tree for its rows, as it does once the tree is drawn. */
+async function showRows(): Promise<void> {
+  await act(shell.one("ui-tree"), "range", { from: 0, to: 100, seq: 1 });
+}
+
+const rows = (): Node[] => shell.all("ui-list-item").sort((a, b) => Number(a.props.index) - Number(b.props.index));
+const keys = (): unknown[] => rows().map((n) => n.props.key);
+const rowOf = (key: string): Node => shell.one("ui-list-item", { key });
+const button = (label: string): Node => shell.one("ui-icon-button", { label });
+/** The sentences in danger tone: a write's refusal (the rows' removed counts are danger too). */
+const dangers = (): string[] => shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n)).filter((t) => !t.startsWith("−"));
+const clickRow = (key: string): Promise<void> => act(shell.one("ui-tree"), "select", { key, index: 0, via: "click", mods: {}, selected: [key] });
+
+describe("the Changes pane's tree", () => {
+  it("lists the groups with their counts, the folders and the files with letter and counts", async () => {
     await startPane(busy());
+    await showRows();
+    expect(keys()).toEqual([
+      "group:conflict",
+      "dir:conflict:src",
+      "file:conflict:src/merge.rs",
+      "group:staged",
+      "file:staged:runner.toml",
+      "group:unstaged",
+      "file:unstaged:old.txt",
+      "file:unstaged:runner.toml",
+      "group:untracked",
+      "dir:untracked:notes",
+      "file:untracked:notes/new.md",
+    ]);
+    expect(shell.one("ui-tree").props).toMatchObject({ count: 11, density: "compact" });
+    expect(rows().map((n) => [n.props.depth, n.props.label])).toEqual([
+      [0, "Conflicts"], [1, "src"], [2, "merge.rs"], [0, "Staged"], [1, "runner.toml"], [0, "Changes"], [1, "old.txt"], [1, "runner.toml"], [0, "Untracked"], [1, "notes"], [2, "new.md"],
+    ]);
+    expect(rowOf("group:unstaged").props).toMatchObject({ expandable: true, expanded: true });
+    expect(rowOf("dir:untracked:notes").props).toMatchObject({ expandable: true, expanded: true, icon: "folder-open" });
+    expect(rowOf("group:unstaged").props.menuContext).toBeUndefined();
+    expect(shell.textOf(rowOf("group:unstaged"))).toContain("2");
     const text = shell.text();
-    for (const group of ["Conflicts", "Staged", "Changes", "Untracked"]) expect(text).toContain(group);
     expect(text).toContain("4 changed files");
     expect(text).toContain("main");
     expect(text).toContain("↑2");
-    expect(shell.all("ui-link").map((n) => n.props.href)).toEqual([
-      "papote:git/src/merge.rs?side=conflict",
-      "papote:git/runner.toml?side=staged",
-      "papote:git/runner.toml?side=unstaged",
-      "papote:git/old.txt?side=unstaged",
-      "papote:git/notes/new.md?side=untracked",
-    ]);
     expect(shell.all("ui-badge", { tone: "danger" }).map((n) => shell.textOf(n))).toEqual(["UU", "D"]);
-    expect(text).toContain("+3");
-    expect(text).toContain("−4");
-    // Read-only: no stage, discard or commit.
-    expect(shell.all("ui-button").map((n) => shell.textOf(n))).not.toContain("Stage");
-    expect(shell.all("ui-text-area")).toEqual([]);
+    expect(shell.textOf(rowOf("file:unstaged:old.txt"))).toContain("−4");
+    expect(shell.textOf(rowOf("file:unstaged:runner.toml"))).toContain("+3");
+    expect(shell.all("ui-link")).toEqual([]);
   });
 
-  it("marks the row the tab shows, as text", async () => {
+  it("shows where a rename came from", async () => {
+    const b = new FakeBackend();
+    b.changes = ok({ staged: [{ path: "b.txt", from: "a.txt", letter: "R" }] });
+    await startPane(b);
+    await showRows();
+    expect(shell.textOf(rowOf("file:staged:b.txt"))).toContain("from a.txt");
+  });
+
+  it("opens a file's diff on a click or Enter, and opens and closes a folder", async () => {
+    await startPane(busy());
+    await showRows();
+    await clickRow("file:staged:runner.toml");
+    await act(shell.one("ui-tree"), "activate", { key: "file:unstaged:old.txt", index: 6 });
+    await act(shell.one("ui-tree"), "select", { key: "file:unstaged:runner.toml", index: 7, via: "key", mods: {}, selected: [] });
+    expect(shell.sent("navigate").map((m) => m.route)).toEqual(["papote:git/runner.toml?side=staged", "papote:git/old.txt?side=unstaged"]);
+    await clickRow("dir:untracked:notes");
+    expect(keys()).not.toContain("file:untracked:notes/new.md");
+    expect(shell.one("ui-tree").props.count).toBe(10);
+    // A new answer keeps it closed.
+    await act(shell.one("ui-icon-button", { label: "Read the repository again" }), "press");
+    expect(shell.one("ui-tree").props.count).toBe(10);
+    await act(shell.one("ui-tree"), "toggle", { key: "dir:untracked:notes", index: 9, expanded: true });
+    // The shell asks for the row that came with the new count.
+    await showRows();
+    expect(keys()).toContain("file:untracked:notes/new.md");
+    await clickRow("group:staged");
+    expect(keys()).not.toContain("file:staged:runner.toml");
+    expect(shell.sent("navigate")).toHaveLength(2);
+  });
+
+  it("marks the file the tab shows", async () => {
     await startPane(busy(), ["runner.toml"], { side: "unstaged" });
-    expect(shell.byText("ui-text", "runner.toml").props.emphasis).toBe("high");
-    expect(shell.all("ui-link").map((n) => n.props.href)).toContain("papote:git/runner.toml?side=staged");
+    expect(shell.one("ui-tree").props.selected).toEqual(["file:unstaged:runner.toml"]);
+    shell.paneContext(["runner.toml"], { side: "staged" });
+    await shell.settle();
+    expect(shell.one("ui-tree").props.selected).toEqual(["file:staged:runner.toml"]);
+    shell.paneContext([]);
+    await shell.settle();
+    expect(shell.one("ui-tree").props.selected).toEqual([]);
   });
 
   it("says how many files there are above the cap, and filters", async () => {
@@ -86,7 +147,163 @@ describe("the Changes pane", () => {
     await shell.settle();
     expect(b.filters.at(-1)).toBe("src");
   });
+});
 
+describe("Stage and Unstage in the Changes pane", () => {
+  const written = (b: FakeBackend, name: string): unknown[] => b.writes(name);
+
+  it("stages and unstages a file, reading the repository again after", async () => {
+    const b = busy();
+    await startPane(b);
+    await showRows();
+    const reads = b.filters.length;
+    await act(button("Stage old.txt"), "press");
+    expect(written(b, "stage")).toEqual([{ paths: ["old.txt"] }]);
+    expect(b.filters).toHaveLength(reads + 1);
+    await act(button("Unstage runner.toml"), "press");
+    expect(written(b, "unstage")).toEqual([{ paths: ["runner.toml"] }]);
+    // A conflicted file is marked resolved by staging it; its group has no Stage all.
+    await act(button("Stage merge.rs"), "press");
+    expect(written(b, "stage").at(-1)).toEqual({ paths: ["src/merge.rs"] });
+    expect(shell.all("ui-icon-button", { label: "Stage all in Conflicts" })).toEqual([]);
+  });
+
+  it("stages a folder's files, and a group's files or everything", async () => {
+    const b = busy();
+    await startPane(b);
+    await showRows();
+    await act(button("Stage all in notes"), "press");
+    expect(written(b, "stage")).toEqual([{ paths: ["notes/new.md"] }]);
+    // With a conflict and two other groups, a group names its paths: all would take the rest too.
+    await act(button("Stage all in Changes"), "press");
+    expect(written(b, "stage").at(-1)).toEqual({ paths: ["runner.toml", "old.txt"] });
+    await act(button("Unstage all in Staged"), "press");
+    expect(written(b, "unstage")).toEqual([{ paths: ["runner.toml"] }]);
+    // Nothing else to touch: all.
+    b.changes = ok({ staged: [{ path: "a.txt", letter: "M" }], unstaged: [{ path: "b.txt", letter: "M" }] });
+    await act(shell.one("ui-icon-button", { label: "Read the repository again" }), "press");
+    await act(button("Unstage all in Staged"), "press");
+    expect(written(b, "unstage").at(-1)).toEqual({ all: true });
+    await act(button("Stage all in Changes"), "press");
+    expect(written(b, "stage").at(-1)).toEqual({ all: true });
+  });
+
+  it("says why a stage was refused", async () => {
+    const b = busy();
+    b.queued.stage = [{ ok: false, reason: "locked", message: "another git is writing in this repository" }];
+    await startPane(b);
+    await showRows();
+    await act(button("Stage old.txt"), "press");
+    expect(dangers()).toEqual(["another git is writing in this repository"]);
+  });
+});
+
+describe("the commit box", () => {
+  const commitButton = (): Node => shell.byText("ui-button", "Commit");
+
+  it("is off until there is a message and something staged", async () => {
+    const b = busy();
+    await startPane(b);
+    expect(commitButton().props.disabled).toBe(true);
+    await act(shell.one("ui-text-area"), "input", { value: "Fix it" });
+    expect(commitButton().props.disabled).toBe(false);
+    await act(shell.one("ui-text-area"), "input", { value: "  " });
+    expect(commitButton().props.disabled).toBe(true);
+    b.changes = ok({ unstaged: [{ path: "a.txt", letter: "M" }] });
+    await act(shell.one("ui-icon-button", { label: "Read the repository again" }), "press");
+    await act(shell.one("ui-text-area"), "input", { value: "Fix it" });
+    expect(commitButton().props.disabled).toBe(true);
+    // Amending needs no staged file.
+    await act(shell.one("ui-checkbox", { label: "Amend the last commit" }), "change", { checked: true });
+    expect(commitButton().props.disabled).toBe(false);
+  });
+
+  it("commits, says so, and empties the box", async () => {
+    const b = busy();
+    await startPane(b);
+    await act(shell.one("ui-text-area"), "input", { value: "Fix it\n\nbecause" });
+    await act(commitButton(), "press");
+    expect(b.writes("commit")).toEqual([{ message: "Fix it\n\nbecause" }]);
+    expect(shell.all("ui-text", { tone: "success" }).map((n) => shell.textOf(n))).toEqual(["Committed 4e1c2a9"]);
+    expect(shell.one("ui-text-area").props.value).toBe("");
+    expect(commitButton().props.disabled).toBe(true);
+  });
+
+  it("commits on Ctrl+Enter, and amends", async () => {
+    const b = busy();
+    await startPane(b);
+    await act(shell.one("ui-checkbox", { label: "Amend the last commit" }), "change", { checked: true });
+    await act(shell.one("ui-text-area"), "input", { value: "Better" });
+    await act(shell.one("ui-text-area"), "submit", { value: "Better" });
+    expect(b.writes("commit")).toEqual([{ message: "Better", amend: true }]);
+    expect(shell.text()).toContain("Amended: now 4e1c2a9");
+    expect(shell.one("ui-checkbox").props.checked).toBe(false);
+  });
+
+  it("says a refusal in danger tone, and keeps the message", async () => {
+    const b = busy();
+    b.queued.commit = [{ ok: false, reason: "no-identity", message: "Git does not know who is committing", missing: ["userName"] }];
+    await startPane(b);
+    await act(shell.one("ui-text-area"), "input", { value: "Fix it" });
+    await act(commitButton(), "press");
+    const [said] = shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n));
+    expect(said).toContain("Commit author name");
+    expect(said).toContain("Git plugin's settings");
+    // The field is not emptied (the shell owns its text) and Commit is still on.
+    expect(commitButton().props.disabled).toBe(false);
+    b.queued.commit = [{ ok: false, reason: "nothing-staged", message: "nothing is staged: stage the files to commit first" }];
+    await act(commitButton(), "press");
+    expect(shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n))).toEqual(["nothing is staged: stage the files to commit first"]);
+  });
+});
+
+describe("Push in the Changes pane", () => {
+  it("pushes and says where, with the commits ahead on the button", async () => {
+    const b = busy();
+    await startPane(b);
+    await act(shell.byText("ui-button", "Push ↑2"), "press");
+    expect(b.writes("push")).toEqual([{}]);
+    expect(shell.text()).toContain("Pushed to origin/main");
+    b.queued.push = [{ ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: true, newBranch: false, upstream: "origin/main", upstreamSet: false, list: null }];
+    await act(shell.byText("ui-button", "Push ↑2"), "press");
+    expect(shell.text()).toContain("Already up to date");
+  });
+
+  it("has no Push without a branch to push", async () => {
+    const b = new FakeBackend();
+    b.changes = ok({}, { unborn: true, head: null });
+    await startPane(b);
+    expect(shell.all("ui-button").map((n) => shell.textOf(n))).not.toContain("Push ↑2");
+    expect(shell.all("ui-button").map((n) => shell.textOf(n))).not.toContain("Push");
+  });
+
+  it("offers Publish branch when there is no upstream", async () => {
+    const b = busy();
+    b.changes = ok({}, { upstream: null, ahead: null });
+    b.queued.push = [{ ok: false, reason: "no-upstream", message: "main has no upstream branch", branch: "main", remote: "origin" }];
+    await startPane(b);
+    await act(shell.byText("ui-button", "Push"), "press");
+    expect(shell.text()).toContain("main has no upstream branch yet: publish it to origin");
+    b.queued.push = [{ ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: true, upstream: "origin/main", upstreamSet: true, list: null }];
+    await act(shell.byText("ui-button", "Publish branch"), "press");
+    expect(b.writes("push")).toEqual([{}, { setUpstream: true }]);
+    expect(shell.text()).toContain("Published main to origin/main");
+    expect(shell.all("ui-button").map((n) => shell.textOf(n))).not.toContain("Publish branch");
+  });
+
+  it("tells to set the Git token when the remote asks to sign in", async () => {
+    const b = busy();
+    b.queued.push = [{ ok: false, reason: "credentials", message: "the remote asks for credentials. remote: Authentication failed", remote: "origin" }];
+    await startPane(b);
+    await act(shell.byText("ui-button", "Push ↑2"), "press");
+    expect(shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n))[0]).toContain("Git token");
+    b.queued.push = [{ ok: false, reason: "rejected", message: "the remote has commits this branch does not" }];
+    await act(shell.byText("ui-button", "Push ↑2"), "press");
+    expect(shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n))).toEqual(["the remote has commits this branch does not"]);
+  });
+});
+
+describe("the Changes pane", () => {
   it("draws the edge states with what to do and git's own sentence", async () => {
     const b = new FakeBackend();
     b.changes = { state: "not-repository", message: "C:/notes is not a Git repository: …" };
@@ -127,7 +344,7 @@ describe("the Git tab", () => {
   it("shows the overview with the branch and the count", async () => {
     await startTab(busy());
     expect(shell.text()).toContain("4 changed files. Choose a file in Changes");
-    expect(shell.text()).toContain("Read-only in this version");
+    expect(shell.text()).toContain("Stage, commit and push in Changes");
   });
 
   it("opens a file's diff with ui-diff reading both sides from the backend", async () => {

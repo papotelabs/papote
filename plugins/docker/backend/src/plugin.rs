@@ -15,6 +15,7 @@ use crate::host::Host;
 use crate::image;
 use crate::jobs::{self, Jobs};
 use crate::logs;
+use crate::security::{self, Security};
 use crate::sockets::Target;
 
 const CONFIG_TIMEOUT_MS: u32 = 14_000;
@@ -23,6 +24,8 @@ pub struct DockerPlugin {
     host: Box<dyn Host>,
     pub settings: Value,
     pub jobs: Jobs,
+    /// The scanner containers Security runs through the slot `security.container`.
+    security: Security,
     /// The containers' last `state` (`available`, `missing`, `unavailable`), to tell a change once.
     engine_state: Option<String>,
 }
@@ -82,7 +85,7 @@ fn to_value(value: impl serde::Serialize) -> Result<Value, String> {
 
 impl DockerPlugin {
     pub fn new(host: Box<dyn Host>) -> Self {
-        Self { host, settings: json!({}), jobs: Jobs::default(), engine_state: None }
+        Self { host, settings: json!({}), jobs: Jobs::default(), security: Security::default(), engine_state: None }
     }
 
     fn program(&self) -> String {
@@ -179,6 +182,10 @@ impl DockerPlugin {
             "scanStop" => {
                 let Project { project } = args(params)?;
                 to_value(self.jobs.stop_scan(self.host.as_mut(), project.as_deref())?)
+            }
+            "security_container" => {
+                let root = self.host.root();
+                self.security.call(self.host.as_mut(), &program, params, &|file| security::is_compose_file(&root, file))
             }
             _ => Err(format!("no-method:{method}")),
         }

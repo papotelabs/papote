@@ -1,5 +1,6 @@
 //! The core's tools that do not wait on the person, plus `papote.confirm`'s card:
-//! `papote.notify`, `papote.request_restart` (dev loop only) and `papote.show_secret` (a card
+//! `papote.notify`, `papote.request_restart` (dev loop only), `papote.window_console` (reads
+//! the window's console, offered always) and `papote.show_secret` (a card
 //! that waits for nobody), `papote.guide`
 //! (a plugin's guide), and the housekeeping on the conversation (`papote.tag`,
 //! `papote.rename`, `papote.close`). Also the press of a notification's button.
@@ -34,6 +35,8 @@ use crate::show_secret::{
     self, LOCKED, NOT_SET, SHOW_SECRET, SecretRef, UNKNOWN_REFERENCE, parse_show_secret,
 };
 use crate::store::ChangeSet;
+use crate::window_console::WindowConsole;
+use crate::window_console_tool::{WINDOW_CONSOLE, parse_window_console, render};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -74,6 +77,14 @@ impl Engine {
         self
     }
 
+    /// Sets the store `papote.window_console` reads: the server's, which the shell's
+    /// `windowConsole.report` feeds. By default an empty one of the engine's own, so the tool
+    /// answers that nothing was received.
+    pub fn with_window_console(mut self, console: Arc<WindowConsole>) -> Self {
+        self.window_console = console;
+        self
+    }
+
     /// Runs one of the core tools of this module; `None` for any other name. Tools that need
     /// a workspace are unknown outside one (they were not offered).
     pub(super) async fn core_tool(
@@ -87,6 +98,11 @@ impl Engine {
         Some(match name {
             CONFIRM => self.confirm_tool(run, id, input),
             NOTIFY => self.notify(run, id, input, added),
+            // Read-only: nothing is sent to the window.
+            WINDOW_CONSOLE => match parse_window_console(input) {
+                Ok(query) => done(render(&self.window_console.windows(), &query)),
+                Err(e) => failed(e),
+            },
             // Unknown outside the dev loop: it was not offered.
             REQUEST_RESTART if self.dev_loop => match parse_request_restart(input) {
                 Ok(data) => self.show_notification(run, id, data, request_restart::ASKED),

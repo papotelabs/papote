@@ -149,6 +149,7 @@ import { ptyIncomingOf, type PtyIncoming, type PtyMethods } from "./ptyWire";
 import { screencastIncomingOf, type ScreencastIncoming, type ScreencastMethods } from "./screencastWire";
 import type { SourceMethods } from "./sourcesWire";
 import type { LearnMethods } from "./learnWire";
+import type { WindowConsoleMethods } from "./windowConsoleWire";
 /** The API version this shell speaks, sent in `hello`. */
 export const API_VERSION = 1;
 
@@ -176,7 +177,7 @@ export const codes = {
 } as const;
 
 /** Every method: its params and its result (the plugin sources' in sourcesWire.ts). */
-export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods {
+export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, WindowConsoleMethods {
   hello: { params: HelloParams; result: HelloResult };
   sub: { params: TopicParams; result: SubResult };
   unsub: { params: TopicParams; result: unknown };

@@ -13,7 +13,8 @@ import { setSwitcherOpen, switcherOpen } from "../../state/layout";
 import { pluginTabs, statusItems, tabAt, usePlugins, workFacts } from "../../state/plugins";
 import { PaletteOpener } from "../keys/PaletteOpener";
 import { PluginStatusItems } from "../plugins/StatusItems";
-import { followLink, navigate, pluginSettingsHref, route, settingsHref, workspaceHref } from "../../state/router";
+import { currentSearch, followLink, navigate, pluginSettingsHref, route, settingsHref, workspaceHref } from "../../state/router";
+import { keepConversation } from "../../state/links";
 import { workspaceReturnHref } from "../../state/placeMemory";
 import { DEFAULT_CATEGORY } from "../../state/settingsCategories";
 import { updatesOn } from "../../state/experimental";
@@ -85,11 +86,14 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
     if (props.settings || r.name !== "workspace" || r.slug !== props.workspace?.slug) return null;
     return tabAt(pluginTabs(plugins().data, null), r.tab)?.plugin.id ?? null;
   });
+  // The open conversation stays open, on the Settings page the gear already shows too.
   const gearHref = () => {
     const ws = props.workspace?.slug ?? null;
-    if (update()) return settingsHref("general", ws);
     const plugin = tabPlugin();
-    return plugin !== null ? pluginSettingsHref(plugin, ws) : settingsHref(DEFAULT_CATEGORY, ws);
+    let href: string;
+    if (update()) href = settingsHref("general", ws);
+    else href = plugin !== null ? pluginSettingsHref(plugin, ws) : settingsHref(DEFAULT_CATEGORY, ws);
+    return ws === null ? href : keepConversation(href, currentSearch());
   };
   const gearLabel = () => {
     const n = update();

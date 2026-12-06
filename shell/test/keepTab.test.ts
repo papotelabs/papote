@@ -1,7 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { keepTab } from "../src/state/routes";
+import { keepConversationAcross, keepTab } from "../src/state/routes";
 
 const here = (pathname: string, search = "") => ({ pathname, search });
+
+describe("the open conversation stays open between pages framed on the same workspace", () => {
+  it("keeps it from a tab to Settings framed on the workspace, and back", () => {
+    expect(keepConversationAcross("/settings/general?ws=dev", here("/w/dev/files", "?c=c_1"))).toBe("/settings/general?ws=dev&c=c_1");
+    expect(keepConversationAcross("/settings/plugins/git?ws=dev", here("/settings/general", "?ws=dev&c=c_1"))).toBe("/settings/plugins/git?ws=dev&c=c_1");
+    expect(keepConversationAcross("/w/dev/files", here("/settings/general", "?ws=dev&c=c_1"))).toBe("/w/dev/files?c=c_1");
+  });
+
+  it("keeps the link's other parameters and fragment", () => {
+    expect(keepConversationAcross("/settings/marketplace?ws=dev&q=a%20b#x", here("/w/dev", "?c=c_1"))).toBe("/settings/marketplace?ws=dev&q=a%20b&c=c_1#x");
+  });
+
+  it("closes it for another workspace, Home, or a Settings page of none", () => {
+    expect(keepConversationAcross("/settings/general?ws=other", here("/w/dev/files", "?c=c_1"))).toBe("/settings/general?ws=other");
+    expect(keepConversationAcross("/w/other/files", here("/w/dev/files", "?c=c_1"))).toBe("/w/other/files");
+    expect(keepConversationAcross("/settings/general", here("/w/dev/files", "?c=c_1"))).toBe("/settings/general");
+    expect(keepConversationAcross("/", here("/w/dev/files", "?c=c_1"))).toBe("/");
+  });
+
+  it("leaves a link with its own c, the same path, or no open conversation as it is", () => {
+    expect(keepConversationAcross("/w/dev/git?c=c_2", here("/w/dev/files", "?c=c_1"))).toBe("/w/dev/git?c=c_2");
+    expect(keepConversationAcross("/w/dev/files", here("/w/dev/files", "?c=c_1"))).toBe("/w/dev/files");
+    expect(keepConversationAcross("/settings/general?ws=dev", here("/w/dev/files"))).toBe("/settings/general?ws=dev");
+  });
+});
 
 describe("a notification's link keeps the tab shown", () => {
   it("opens the conversation on the tab and path shown, in the workspace on screen", () => {

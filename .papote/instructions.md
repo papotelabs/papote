@@ -9,7 +9,9 @@
 
 ## Papote's own code
 - When you add a plugin, or a tab to one, decide where its tabs go and whether they are shown: place each one in the tab order next to the tabs it relates to rather than at the end, and decide whether it is visible by default or hidden until the person turns it on. Say what you chose and why when you report the work.
-- When Papote runs in its dev loop, Vite neither watches nor hot-reloads `shell/`, so a window reload keeps showing the old shell. Once a shell change is finished, call papote.request_restart, as you would for Rust or plugins, rather than asking for a reload or debugging what the window shows.
+- When Papote runs in its dev loop, Vite neither watches nor hot-reloads `shell/`, so a window reload keeps showing the old shell: once a shell change is finished, call papote.request_restart, as you would for Rust or plugins, rather than asking for a reload.
+- For a bug fix, "finished" means you saw the bug and then saw it gone. A restart on a guess costs the person a rebuild, and they asked: "make sure it works before asking for a reboot". When the bug shows only in their desktop window, read that window's console before you guess: with `papote.window_console` first; when it has nothing (a window on an older build), ask with papote__ask for its devtools console (Ctrl+Shift+I). Your browser is a different setup: it has no backend on :1420, and it lacks the app's frozen `Object.prototype`.
+- A restart only picks up a change when Papote runs from this repository's source (the dev loop). papote.request_restart is offered only there: when it is not in your tools, the person runs an installed build, and restarting it shows nothing new. Never tell them to restart or reboot then; say the change reaches their Papote only through a build from source (`pnpm dev:app` in `shell/`) or a new release (`tools/release/README.md`). When you cannot tell how Papote runs, ask with papote__ask before suggesting a restart.
 
 
 ## Your tools

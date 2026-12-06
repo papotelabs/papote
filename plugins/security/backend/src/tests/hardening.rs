@@ -3,10 +3,10 @@
 //! (`hardening.rs`), cargo-audit runs as itself, Docker gives the network only to the scanners
 //! that need it, and an audit's advisory link is https or nothing.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
-use super::{call, commit_all, github_token, plugin_with, printed, repo, sh, tick, write};
-use crate::host::Spawn;
+use super::docker::FakeDocker;
+use super::{call, commit_all, github_token, plugin_docker, plugin_with, printed, repo, sh, tick, write};
 
 #[test]
 fn a_textconv_in_the_repositorys_config_refuses_the_scan_and_starts_no_scanner() {
@@ -37,8 +37,9 @@ fn a_hooks_path_and_a_credential_helper_do_not_refuse_the_scan() {
     assert!(answer["findings"].as_array().unwrap().iter().any(|f| f["kind"] == "credentialStore"), "{answer}");
 }
 
-/// The first program a scanner started through Docker, its image missing from the PATH.
-fn docker_run(settings: serde_json::Value, scanner: &str, files: &[(&str, &str)]) -> Spawn {
+/// The first container Security asked Docker's plugin to run for a scanner whose program is
+/// missing from the PATH: the `run` call's arguments. Security starts no program of its own.
+fn docker_run(settings: Value, scanner: &str, files: &[(&str, &str)]) -> Value {
     let lab = repo();
     for (path, text) in files {
         write(&lab, path, text);
@@ -46,16 +47,27 @@ fn docker_run(settings: serde_json::Value, scanner: &str, files: &[(&str, &str)]
     if !files.is_empty() {
         commit_all(&lab);
     }
-    let (mut p, spawned) = plugin_with(&lab, settings, &[("docker", printed("{}"))]);
+    let docker = FakeDocker::ready()
+        .prints("gitleaks", printed("{}"))
+        .prints("trufflehog", printed("{}"))
+        .prints("osv-scanner", printed("{}"))
+        .prints("trivy", printed("{}"))
+        .prints("semgrep", printed("{}"));
+    let (mut p, spawned, fake) = plugin_docker(&lab, settings, &[], docker);
     call(&mut p, "scan", json!({ "start": [scanner] })).unwrap();
     tick(&mut p);
-    let first = spawned.borrow().first().cloned().unwrap_or_else(|| panic!("{scanner} started nothing"));
-    assert_eq!((first.program.as_str(), first.args[0].as_str()), ("docker", "run"));
+    assert!(spawned.borrow().is_empty(), "{scanner} started a program here");
+    let first = fake.borrow().of("run").first().map(|run| (*run).clone()).unwrap_or_else(|| panic!("{scanner} started no container"));
+    assert_eq!(first["tag"], json!(crate::container::tag()));
     first
 }
 
-fn offline(spawn: &Spawn) -> bool {
-    spawn.args.iter().any(|a| a == "--network=none")
+fn offline(run: &Value) -> bool {
+    run["network"] == json!(false)
+}
+
+fn argv(run: &Value) -> Vec<&str> {
+    run["argv"].as_array().unwrap().iter().filter_map(Value::as_str).collect()
 }
 
 #[test]
@@ -66,6 +78,67 @@ fn only_the_scanners_that_need_the_network_reach_it_in_docker() {
     assert!(!offline(&docker_run(json!({ "semgrep": true }), "semgrep", &[])), "semgrep fetches p/default");
     assert!(offline(&docker_run(json!({ "semgrep": true }), "semgrep", &[(".semgrep.yml", "rules: []\n")])), "the project's own rules");
     assert!(!offline(&docker_run(json!({ "osv": true }), "osv", &[("poetry.lock", "")])), "osv asks osv.dev");
+}
+
+#[test]
+fn semgrep_in_docker_runs_semgrep_scan_from_src() {
+    let run = docker_run(json!({ "semgrep": true }), "semgrep", &[]);
+
+    assert_eq!(argv(&run)[..2], ["semgrep", "scan"]);
+    assert_eq!(run["workdir"], "/src");
+    assert!(run.get("cache").is_none());
+}
+
+#[test]
+fn trivy_in_docker_keeps_its_checks_in_a_volume_under_the_scanner_home() {
+    let run = docker_run(json!({ "trivyConfig": true }), "trivyConfig", &[]);
+
+    assert_eq!(argv(&run)[..2], ["trivy", "config"]);
+    assert!(argv(&run).contains(&"/src"));
+    assert_eq!(run["cache"], json!({ "volume": "papote-security-trivy-cache", "target": "/home/scanner/.cache/trivy" }));
+}
+
+#[test]
+fn every_container_is_one_the_docker_plugin_accepts() {
+    // Docker refuses any other tag, program, volume or target; its rules, as the slot's callers must meet them.
+    let programs = ["gitleaks", "trufflehog", "osv-scanner", "trivy", "semgrep", "cargo-audit", "pnpm", "npm"];
+    let scanners = [
+        (json!({ "gitleaks": true }), "gitleaks", vec![]),
+        (json!({ "trufflehog": true }), "trufflehog", vec![]),
+        (json!({ "osv": true }), "osv", vec![("poetry.lock", "")]),
+        (json!({ "trivyConfig": true }), "trivyConfig", vec![]),
+        (json!({ "semgrep": true }), "semgrep", vec![]),
+        (json!({ "dependencies": true }), "dependencies", vec![("Cargo.lock", "# lock\n")]),
+    ];
+    for (settings, scanner, files) in scanners {
+        let run = docker_run(settings, scanner, &files);
+        assert!(programs.contains(&argv(&run)[0]), "{run}");
+        let tag = run["tag"].as_str().unwrap();
+        let hex = tag.strip_prefix("papote-security-scanners:").unwrap();
+        assert!((12..=64).contains(&hex.len()) && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)), "{tag}");
+        if let Some(cache) = run.get("cache") {
+            let (volume, target) = (cache["volume"].as_str().unwrap(), cache["target"].as_str().unwrap());
+            assert!(volume.starts_with("papote-security-") && volume.len() <= "papote-security-".len() + 40, "{volume}");
+            assert!(target.starts_with("/home/scanner/") && !target.contains(".."), "{target}");
+        }
+        assert!(run.get("workdir").is_none_or(|dir| dir == "/src"));
+    }
+}
+
+#[test]
+fn notes_with_one_message_for_many_files_become_one_note() {
+    use crate::jobs::group_notes;
+    let note = |file: &str| format!("{file}: cargo-audit is not granted to Security");
+    let many: Vec<String> = ["Cargo.lock", "a/Cargo.lock", "b/Cargo.lock", "c/Cargo.lock", "d/Cargo.lock"].into_iter().map(note).collect();
+
+    assert_eq!(group_notes(many), ["cargo-audit is not granted to Security (5 files: Cargo.lock, a/Cargo.lock, b/Cargo.lock and 2 more)"]);
+
+    let mixed = vec![note("Cargo.lock"), "x was not scanned: no".to_owned(), "Cargo.lock: other".to_owned(), note("a/Cargo.lock")];
+    assert_eq!(
+        group_notes(mixed),
+        ["cargo-audit is not granted to Security (2 files: Cargo.lock, a/Cargo.lock)", "x was not scanned: no", "Cargo.lock: other"]
+    );
+    assert_eq!(group_notes(vec![note("Cargo.lock")]), [note("Cargo.lock")]);
 }
 
 #[test]

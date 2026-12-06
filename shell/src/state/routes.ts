@@ -161,6 +161,33 @@ export function keepTab(to: string, here: { pathname: string; search: string }, 
   return `${here.pathname}${query}${target.hash}`;
 }
 
+/** The workspace whose panel an address holds: a workspace's tab, or a Settings page framed on it (`?ws`); null elsewhere. */
+function framedBy(pathname: string, search: string): string | null {
+  const r = parseRoute(pathname);
+  if (r.name === "workspace") return r.slug;
+  if (r.name !== "settings") return null;
+  const ws = new URLSearchParams(search).get("ws");
+  return ws !== null && SLUG.test(ws) ? ws : null;
+}
+
+/**
+ * `to`, with the conversation open in `here` kept: when `to` has no `c`, leads to another path,
+ * and both addresses hold the panel of the same workspace (a tab or a Settings page framed on it),
+ * the answer is `to` with `here`'s `c`. Any other link is `to` unchanged, so a move to another
+ * workspace or Home closes the conversation, and so does a link that keeps the path without `c`
+ * (`withConversation(null)`).
+ */
+export function keepConversationAcross(to: string, here: { pathname: string; search: string }): string {
+  const open = new URLSearchParams(here.search).get("c");
+  if (open === null) return to;
+  const target = new URL(to, "http://papote.invalid");
+  if (target.searchParams.has("c") || target.pathname === here.pathname) return to;
+  const frame = framedBy(here.pathname, here.search);
+  if (frame === null || frame !== framedBy(target.pathname, target.search)) return to;
+  target.searchParams.set("c", open);
+  return `${target.pathname}${queryString(target.searchParams)}${target.hash}`;
+}
+
 /** Home, `/`, with a conversation open in its panel (`/?c=<id>`) or none. */
 export function homeHref(conversation: string | null = null): string {
   return conversation ? `/?c=${encodeURIComponent(conversation)}` : "/";

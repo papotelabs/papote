@@ -46,6 +46,8 @@ export interface UpdatesState {
   actionError: string | null;
   /** "Install when they finish" was chosen: the install waits for the running turns. */
   installWhenClear: boolean;
+  /** The toast's Update now was pressed before the download ended: once ready, it waits to install. */
+  installAfterDownload: boolean;
   /** The version the person said Later to: the gear's dot stays off for it until the next start. */
   laterVersion: string | null;
 }
@@ -71,6 +73,7 @@ export class UpdatesController {
       command: null,
       actionError: null,
       installWhenClear: false,
+      installAfterDownload: false,
       laterVersion: null,
     });
     this.state = state;
@@ -170,6 +173,12 @@ export class UpdatesController {
     this.set("status", status);
     // The wait is for this ready update only: a new check, a failure or a cancel ends it.
     if (status.state.kind !== "ready" && this.state.installWhenClear) this.set("installWhenClear", false);
+    // Update now: the download it started is in, so the install waits for the running turns.
+    if (this.state.installAfterDownload) {
+      const kind = status.state.kind;
+      if (kind === "ready") this.set({ installAfterDownload: false, installWhenClear: true });
+      else if (kind !== "available" && kind !== "downloading") this.set("installAfterDownload", false);
+    }
     return true;
   }
 
@@ -199,6 +208,7 @@ export class UpdatesController {
   }
 
   cancel(): Promise<void> {
+    this.set("installAfterDownload", false);
     return this.run("cancel");
   }
 
@@ -221,7 +231,28 @@ export class UpdatesController {
 
   /** Ends the wait; the update stays ready. */
   cancelInstallWhenClear(): void {
-    this.set("installWhenClear", false);
+    this.set({ installWhenClear: false, installAfterDownload: false });
+  }
+
+  /**
+   * The toast's Update now: downloads the update if it is not in yet, then installs it once no
+   * turn is working (as "Install when they finish"), so a running conversation is never cut.
+   */
+  async updateNow(): Promise<void> {
+    const kind = this.state.status?.state.kind;
+    if (kind === "ready") {
+      this.installWhenClear();
+      return;
+    }
+    if (kind === "downloading") {
+      this.set({ installAfterDownload: true, actionError: null });
+      return;
+    }
+    if (kind !== "available") return;
+    this.set("installAfterDownload", true);
+    await this.download();
+    // Refused, or another command was under way: nothing is downloading, so nothing waits.
+    if (this.state.status?.state.kind === "available") this.set("installAfterDownload", false);
   }
 
   /** Later: no dot on the gear for this version until the next start. */

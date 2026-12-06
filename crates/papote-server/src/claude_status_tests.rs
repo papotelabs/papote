@@ -5,6 +5,7 @@ use super::*;
 use crate::provider_admin::{AdminConfig, BuildError, Detector, ProviderFactory};
 use papote_core::conversation::Conversation;
 use papote_core::fakes::{FakeClock, ScriptedProvider};
+use papote_core::outside::{PlanUsage, PlanWindow};
 use papote_core::provider_list::{ClaudeCheck, Decision, Detection};
 use papote_core::providers::Providers;
 use papote_core::store::ChangeSet;
@@ -46,7 +47,54 @@ impl ProviderFactory for OneProvider {
     }
 }
 
+/// A `/usage` that answers `plan` (or fails) and counts its runs.
+#[derive(Default)]
+struct FakeUsage {
+    plan: std::sync::Mutex<Option<PlanUsage>>,
+    runs: AtomicUsize,
+}
+
+#[async_trait]
+impl UsageReader for FakeUsage {
+    async fn read(&self, _: &Path) -> Option<PlanUsage> {
+        self.runs.fetch_add(1, Ordering::SeqCst);
+        self.plan.lock().unwrap().clone()
+    }
+}
+
+fn window(utilization: f64) -> PlanWindow {
+    PlanWindow {
+        utilization,
+        resets_at: Some(5),
+    }
+}
+
+fn usage_plan() -> PlanUsage {
+    PlanUsage {
+        status: "allowed".into(),
+        limit_type: None,
+        resets_at: None,
+        five_hour: None,
+        seven_day: Some(window(0.19)),
+        models: None,
+        using_overage: false,
+        reported_at: None,
+    }
+}
+
 async fn source(store: Arc<SqliteStore>) -> (ServerClaudeStatus, Arc<Counting>) {
+    let (source, detector, _) = source_with(store, None).await;
+    (source, detector)
+}
+
+async fn source_with(
+    store: Arc<SqliteStore>,
+    usage: Option<PlanUsage>,
+) -> (ServerClaudeStatus, Arc<Counting>, Arc<FakeUsage>) {
+    let reader = Arc::new(FakeUsage {
+        plan: std::sync::Mutex::new(usage),
+        ..FakeUsage::default()
+    });
     let detector = Arc::new(Counting::default());
     let config = AdminConfig {
         force: None,
@@ -62,7 +110,8 @@ async fn source(store: Arc<SqliteStore>) -> (ServerClaudeStatus, Arc<Counting>) 
     )
     .await
     .unwrap();
-    (ServerClaudeStatus::new(store, Arc::new(admin)), detector)
+    let source = ServerClaudeStatus::with_reader(store, Arc::new(admin), reader.clone());
+    (source, detector, reader)
 }
 
 fn conv(n: u8, updated: i64, plan_status: Option<&str>, reported_at: i64) -> Conversation {
@@ -86,6 +135,35 @@ async fn save(store: &SqliteStore, conversations: Vec<Conversation>) {
         ..ChangeSet::default()
     };
     store.commit(changes).await.unwrap();
+}
+
+#[tokio::test]
+async fn usage_is_read_once_per_period_and_filled_from_the_conversations() {
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    let mut reported = conv(1, 10, Some("allowed"), 100);
+    let outside = reported.outside_session.as_mut().unwrap();
+    outside.plan.as_mut().unwrap().five_hour = Some(window(0.5));
+    save(&store, vec![reported]).await;
+    let (source, _, usage) = source_with(store, Some(usage_plan())).await;
+    let plan = source.status(false).await.unwrap().plan.unwrap();
+    assert_eq!(plan.seven_day, Some(window(0.19)), "from /usage");
+    assert_eq!(plan.five_hour, Some(window(0.5)), "from the conversation");
+    assert!(plan.reported_at.is_some_and(|t| t > Timestamp(1_000_000)));
+    source.status(false).await.unwrap();
+    assert_eq!(usage.runs.load(Ordering::SeqCst), 1, "cached");
+    source.status(true).await.unwrap();
+    assert_eq!(usage.runs.load(Ordering::SeqCst), 2, "refresh reads again");
+}
+
+#[tokio::test]
+async fn a_failed_usage_falls_back_to_the_conversations() {
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    save(&store, vec![conv(1, 10, Some("from-turn"), 100)]).await;
+    let (source, _, usage) = source_with(store, None).await;
+    let plan = source.status(false).await.unwrap().plan.unwrap();
+    assert_eq!(plan.status, "from-turn");
+    source.status(false).await.unwrap();
+    assert_eq!(usage.runs.load(Ordering::SeqCst), 1, "not retried at once");
 }
 
 #[tokio::test]

@@ -221,6 +221,10 @@ export function TerminalWidget(props: TerminalWidgetProps) {
     const box = host;
     const tm = x.createTerminal({ ...options(), theme: terminalTheme(tokensOf(frame)) });
     tm.open(host);
+    // The cell is read off xterm's screen, which may take its size after this open while the box
+    // stays as it is: the observer fits again whenever the screen's size changes.
+    screen = host.querySelector(".xterm-screen");
+    if (screen) observer?.observe(screen);
     try {
       const gl = new x.WebglAddon();
       gl.onContextLoss(() => { gl.dispose(); });
@@ -276,6 +280,10 @@ export function TerminalWidget(props: TerminalWidgetProps) {
 
   let loading = false;
   let shown = true;
+  /** Watches the box and xterm's screen: either one resized, the widget opens xterm or fits again. */
+  let observer: ResizeObserver | undefined;
+  /** xterm's screen element, watched while xterm is open. */
+  let screen: Element | null = null;
   /** Opens xterm once the box has a size (xterm measures its font when it opens) and the node is in sight. */
   const ensureOpen = () => {
     if (term) { fit(); return; }
@@ -284,6 +292,11 @@ export function TerminalWidget(props: TerminalWidgetProps) {
     void import("./xtermLoad").then((x) => {
       loading = false;
       if (!disposed && shown && !term) open(x);
+    }, (err: unknown) => {
+      // A failed load (a chunk the server no longer has, a dropped connection) is tried again at
+      // the next resize or showing; until then the placeholder stays.
+      loading = false;
+      console.error("terminal: xterm could not be loaded", err);
     });
   };
   /** Out of sight long enough: the stream and the xterm go; memory follows what is on screen. */
@@ -292,13 +305,16 @@ export function TerminalWidget(props: TerminalWidgetProps) {
     find.detach();
     setLinkTip(null);
     setOpened(false);
+    if (screen) observer?.unobserve(screen);
+    screen = null;
     term?.dispose();
     term = null;
   };
 
   onMount(() => {
-    const observer = new ResizeObserver(ensureOpen);
-    if (host) observer.observe(host);
+    const watch = new ResizeObserver(ensureOpen);
+    observer = watch;
+    if (host) watch.observe(host);
     const unbindClipboard = host ? clip.bind(host) : () => undefined;
     const unbindMenu = host ? menu.bind(host) : () => undefined;
     let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
@@ -310,7 +326,8 @@ export function TerminalWidget(props: TerminalWidgetProps) {
       else hiddenTimer = setTimeout(() => { hiddenTimer = null; if (!shown) letGo(); }, HIDDEN_DETACH_MS);
     }) : () => undefined;
     onCleanup(() => {
-      observer.disconnect();
+      watch.disconnect();
+      observer = undefined;
       unbindClipboard();
       unbindMenu();
       unshown();

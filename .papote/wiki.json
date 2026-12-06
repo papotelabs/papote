@@ -796,6 +796,46 @@
         {
           "kind": "file",
           "path": "shell/src/ui/cards/AddPluginCard.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/window_console.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/window_console_tool.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/window_console_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/windowConsole.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/windowConsoleBoot.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/main.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/main.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/learn/lesson.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/learn_answer.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/LessonsCard.tsx"
         }
       ],
       "page": "wiki/backend/core-tools-and-cards.md"
@@ -1788,6 +1828,26 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/engine/outside.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/learn/lesson.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/learn_answer.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/LessonsCard.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/test/lessonsCard.test.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/tests/learn_hostile.rs"
         },
         {
           "kind": "text",

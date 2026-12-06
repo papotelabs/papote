@@ -10,8 +10,10 @@
 //! restarted: its children went with it) becomes an *interrupted* result (open question a).
 //! Neither file holds a secret: Gitleaks's values are hashed into ids and dropped (`parsers.rs`).
 //!
-//! **Docker.** A scanner whose program is missing runs as its image when the setting `docker` is
-//! `auto`: no capabilities, no new privileges, the repository mounted read-only.
+//! **Docker.** A scanner whose program is missing runs in a container of the one scanners image
+//! when the setting `docker` is `auto`, through the Docker plugin (`container.rs`): no
+//! capabilities, no new privileges, the repository mounted read-only. The first job that needs a
+//! container makes sure the image is built (one build at a time); the others wait on it.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -25,6 +27,7 @@ mod read;
 
 use plan::{Plan, Steps};
 
+use crate::container::{self, Container, Engine, Ensure, Handle, MAX_CONTAINERS};
 use crate::git::{Git, Repo};
 use crate::host::{Ended, Host, RunError, Spawn};
 use crate::parsers::{self, Manager};
@@ -41,15 +44,11 @@ pub const MAX_FINDINGS: usize = 500;
 /// What a job may take beyond its scanner's time limit: pulling an image, the other steps.
 const JOB_MARGIN: Duration = Duration::from_secs(10 * 60);
 
-/// The scanners' images, pinned by tag and by the digest of the multi-platform index : what runs is what was checked.
-pub const GITLEAKS_IMAGE: &str = "zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f";
-pub const TRUFFLEHOG_IMAGE: &str = "trufflesecurity/trufflehog:3.99.7@sha256:0d003fc3abc4e1565eca8462b992001314de51451e96e3c44de80d116794d5d1";
-pub const OSV_IMAGE: &str = "ghcr.io/google/osv-scanner:v2.7.0@sha256:4f3b7e2c64b9d38a5febc5a7e4a3dfef1d1362f726dea7a2ef4762b46469fcd0";
-pub const TRIVY_IMAGE: &str = "aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c";
-pub const SEMGREP_IMAGE: &str = "semgrep/semgrep:1.182.1@sha256:451b3d875c00dac7ed5db5293e584a07de11449a409c10b3c2d2652f429630b6";
-
-/// The Docker volume Trivy keeps its database and checks in, between runs.
+/// The Docker volume Trivy keeps its database and checks in, between runs, and where it is mounted.
 pub const TRIVY_VOLUME: &str = "papote-security-trivy-cache";
+pub const TRIVY_CACHE: (&str, &str) = (TRIVY_VOLUME, "/home/scanner/.cache/trivy");
+/// The Docker volume cargo-audit keeps its advisory database in, and where it is mounted.
+pub const CARGO_CACHE: (&str, &str) = ("papote-security-cargo", "/home/scanner/.cargo");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Kind {
@@ -98,13 +97,15 @@ struct Step {
     kind: Kind,
     spawn: Spawn,
     /// The same step as a container, when the program is missing.
-    docker: Option<Spawn>,
+    docker: Option<Container>,
 }
 
 struct Running {
     scanner: Scanner,
     steps: VecDeque<Step>,
-    current: Option<(u64, Step)>,
+    current: Option<(Handle, Step)>,
+    /// What the job waits for before its next step can start (the image's build, a free container).
+    waiting: Option<String>,
     count: usize,
     findings: Vec<Issue>,
     notes: Vec<String>,
@@ -161,8 +162,8 @@ pub struct Jobs {
     swept: bool,
     /// Scanners not started because neither their program nor Docker can run, with why.
     unavailable: Vec<(Scanner, String)>,
-    /// When Docker was last asked, and what it said: asked again after a minute.
-    docker_probe: Option<(Instant, Result<(), String>)>,
+    /// Docker and the scanners image, shared by the jobs.
+    engine: Engine,
 }
 
 /// What a scanner runs: its program, the arguments that print its version (a probe), and
@@ -179,8 +180,16 @@ fn requirement(scanner: Scanner) -> Option<(&'static str, &'static [&'static str
     }
 }
 
+/// The programs a scanner runs here, each with the arguments that print its version.
+pub fn local_programs(scanner: Scanner) -> Vec<(&'static str, &'static [&'static str])> {
+    match requirement(scanner) {
+        Some((program, version, _)) => vec![(program, version)],
+        None => vec![("cargo-audit", &["--version"]), ("pnpm", &["--version"]), ("npm", &["--version"])],
+    }
+}
+
 /// Whether `program` answers its version; why not.
-fn program_runs(host: &mut dyn Host, program: &str, version: &[&str]) -> Result<(), String> {
+pub(crate) fn program_runs(host: &mut dyn Host, program: &str, version: &[&str]) -> Result<(), String> {
     let probe = Spawn { program: program.to_owned(), args: strings(version), cwd: crate::git::WORKSPACE.to_owned(), timeout_ms: 15_000 };
     match host.run(&probe) {
         Ok(ended) if ended.exit_code == Some(0) => Ok(()),
@@ -191,30 +200,25 @@ fn program_runs(host: &mut dyn Host, program: &str, version: &[&str]) -> Result<
 }
 
 impl Jobs {
-    /// Whether Docker's engine answers, asked at most once a minute.
-    fn docker(&mut self, host: &mut dyn Host) -> Result<(), String> {
-        if let Some((at, answer)) = &self.docker_probe
-            && at.elapsed() < Duration::from_secs(60)
-        {
-            return answer.clone();
-        }
-        let probe = Spawn {
-            program: "docker".to_owned(),
-            args: strings(&["info", "--format", "{{.ServerVersion}}"]),
-            cwd: crate::git::WORKSPACE.to_owned(),
-            timeout_ms: 15_000,
-        };
-        let answer = match host.run(&probe) {
-            Ok(ended) if ended.exit_code == Some(0) => Ok(()),
-            Ok(ended) => {
-                let stderr = String::from_utf8_lossy(&ended.stderr).into_owned();
-                Err(docker_failure(&ended, &stderr).unwrap_or_else(|| format!("Docker did not answer: {}", first_line(&stderr))))
-            }
-            Err(error) if error.is_missing() => Err("Docker is not installed, or not granted".to_owned()),
-            Err(error) => Err(error.to_string()),
-        };
-        self.docker_probe = Some((Instant::now(), answer.clone()));
-        answer
+    /// Docker and the scanners image, for `setup` and `prepare`.
+    pub fn engine(&mut self) -> &mut Engine {
+        &mut self.engine
+    }
+
+    /// Whether a job runs or the image is being built: the timer must go on.
+    pub fn is_busy(&self) -> bool {
+        self.is_running() || self.engine.building()
+    }
+
+    /// What `scan` says of the scanners image: a build under way, or the last one that failed.
+    pub fn image_status(&self) -> Option<Value> {
+        self.engine.status()
+    }
+
+    /// How many containers the jobs run now, and the image's build, which Docker counts too.
+    fn containers_running(&self) -> usize {
+        let runs = self.running.iter().filter(|job| matches!(job.current, Some((Handle::Container(_), _)))).count();
+        runs + usize::from(self.engine.building())
     }
 }
 
@@ -260,47 +264,58 @@ pub enum Network {
     Needed,
 }
 
-/// `docker run` for an image: the repository read-only at `/src`, no capabilities, no new
-/// privileges, never the Docker socket, no network unless `network` says it is needed; `extra`
-/// before the image (Trivy's cache volume, a working folder).
-fn docker(name: &str, network: Network, extra: &[&str], image: &str, tool: &[String], timeout_ms: u32) -> Spawn {
-    let mut args =
-        strings(&["run", "--rm", "--name", name, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "-v", "${workspace}:/src:ro"]);
-    if network == Network::None {
-        args.push("--network=none".to_owned());
-    }
-    args.extend(strings(extra));
-    args.push(image.to_owned());
-    args.extend(tool.iter().cloned());
-    Spawn { program: "docker".to_owned(), args, cwd: crate::git::WORKSPACE.to_owned(), timeout_ms }
+/// How a scanner's container differs from the others: the network, a cache volume, whether it
+/// starts in `/src`.
+#[derive(Debug, Clone, Copy)]
+struct InDocker {
+    network: Network,
+    cache: Option<(&'static str, &'static str)>,
+    workdir: bool,
 }
 
-/// A step that runs `program` in the workspace, or, when it is missing and Docker is allowed,
-/// `image` with the repository at `/src`. `tool` gets the repository's path: `.` or `/src`.
-#[allow(clippy::too_many_arguments)]
-fn scanner_step(
-    kind: Kind,
-    program: &str,
-    image: &str,
-    network: Network,
-    extra: &[&str],
-    tool: impl Fn(&str) -> Vec<String>,
-    timeout_ms: u32,
-    docker_allowed: bool,
-    started: u64,
-) -> Step {
-    let name = format!("papote-security-{program}-{started}");
+impl InDocker {
+    const fn new(network: Network) -> Self {
+        Self { network, cache: None, workdir: false }
+    }
+}
+
+/// The container of a step: `program` and the arguments `tool` gives for the repository at `/src`,
+/// run in the scanners image, which holds the repository read-only, no capabilities, no new
+/// privileges, never the Docker socket; the network only when `how` says it is needed.
+fn container(program: &str, how: InDocker, tool: &[String], timeout_ms: u32) -> Container {
+    let mut argv = vec![program.to_owned()];
+    argv.extend(tool.iter().cloned());
+    Container { argv, network: how.network == Network::Needed, workdir: how.workdir, cache: how.cache, timeout_ms }
+}
+
+/// A step that runs `program` in the workspace, or, when it is missing and Docker is allowed, in
+/// the scanners image with the repository at `/src`. `tool` gets the repository's path: `.` or `/src`.
+fn scanner_step(kind: Kind, program: &str, how: InDocker, tool: impl Fn(&str) -> Vec<String>, timeout_ms: u32, docker_allowed: bool) -> Step {
     Step {
         spawn: Spawn { program: program.to_owned(), args: tool("."), cwd: crate::git::WORKSPACE.to_owned(), timeout_ms },
-        docker: docker_allowed.then(|| docker(&name, network, extra, image, &tool("/src"), timeout_ms)),
+        docker: docker_allowed.then(|| container(program, how, &tool("/src"), timeout_ms)),
         kind,
     }
 }
 
-/// `file:///C:/x` or `file:///home/x`: TruffleHog reads a repository by URL.
+/// `file://C:/x` or `file:///home/x`: TruffleHog reads a repository by URL. On Windows it keeps
+/// the URL's path as is and git gets `/C:/x`, which it reads as `C:/C:/x`: a drive path takes
+/// two slashes, not three (checked with TruffleHog 3.100.1).
 pub fn file_url(host_path: &str) -> String {
     let path = host_path.replace('\\', "/");
-    if path.starts_with('/') { format!("file://{path}") } else { format!("file:///{path}") }
+    format!("file://{path}")
+}
+
+#[cfg(test)]
+mod file_url_tests {
+    use super::file_url;
+
+    #[test]
+    fn a_drive_path_takes_two_slashes_and_a_unix_path_three() {
+        assert_eq!(file_url(r"C:\projects\papote"), "file://C:/projects/papote");
+        assert_eq!(file_url("C:/projects/papote"), "file://C:/projects/papote");
+        assert_eq!(file_url("/home/me/repo"), "file:///home/me/repo");
+    }
 }
 
 /// Whether a tracked file is a compose file: `compose*.y(a)ml` or `docker-compose*.y(a)ml`.
@@ -309,7 +324,7 @@ fn is_compose_file(path: &str) -> bool {
     (name.starts_with("compose") || name.starts_with("docker-compose")) && (name.ends_with(".yml") || name.ends_with(".yaml"))
 }
 
-fn gitleaks_step(kind: Kind, timeout_ms: u32, docker_allowed: bool, started: u64) -> Step {
+fn gitleaks_step(kind: Kind, timeout_ms: u32, docker_allowed: bool) -> Step {
     let run = |repository: &str| {
         let mut args = strings(&[if kind == Kind::GitleaksGit { "git" } else { "dir" }, repository]);
         if kind == Kind::GitleaksGit {
@@ -319,7 +334,7 @@ fn gitleaks_step(kind: Kind, timeout_ms: u32, docker_allowed: bool, started: u64
         args
     };
     let spawn = Spawn { program: "gitleaks".to_owned(), args: run("."), cwd: crate::git::WORKSPACE.to_owned(), timeout_ms };
-    let docker = docker_allowed.then(|| docker(&format!("papote-security-gitleaks-{started}"), Network::None, &[], GITLEAKS_IMAGE, &run("/src"), timeout_ms));
+    let docker = docker_allowed.then(|| container("gitleaks", InDocker::new(Network::None), &run("/src"), timeout_ms));
     Step { kind, spawn, docker }
 }
 
@@ -341,7 +356,7 @@ impl Jobs {
         };
         let job = self.running.remove(index);
         if let Some((handle, _)) = &job.current {
-            host.kill(*handle);
+            kill_handle(host, handle);
         }
         match self.store.clone() {
             Some(store) => finish_as(&store, job, "stopped", Some("stopped before it finished: run it again to read the repository".to_owned())),
@@ -385,19 +400,22 @@ impl Jobs {
         }
     }
 
-    /// Why `scanner` can run neither as its program nor as its image, None when it can.
+    /// Why `scanner` can run neither as its program nor in the scanners image, None when it can.
+    /// Docker is not asked for a scanner that may use it: the first job to need a container does
+    /// (and says so when Docker cannot run it); the image scan needs Docker's compose, so it asks.
     fn why_unavailable(&mut self, git: &mut Git, scanner: Scanner, docker_allowed: bool) -> Option<String> {
         let (program, version, docker_always) = requirement(scanner)?;
-        let docker = if docker_allowed || docker_always {
-            self.docker(git.host_mut())
-        } else {
-            Err("running scanners in Docker is off (the setting Run scanners in Docker)".to_owned())
-        };
         let own = program_runs(git.host_mut(), program, version);
-        match (&own, &docker, docker_always) {
-            (_, Err(d), true) => Some(format!("it needs Docker, and {d}")),
-            (Err(p), _, true) => Some(format!("it needs {program} on this machine, and {p}")),
-            (Err(p), Err(d), false) => Some(format!("neither {program} ({p}) nor Docker ({d}) can run here")),
+        if docker_always {
+            if let Err(why) = self.engine.probe(git.host_mut()) {
+                return Some(format!("it needs Docker, and {why}"));
+            }
+            return own.err().map(|why| format!("it needs {program} on this machine, and {why}"));
+        }
+        match own {
+            Err(why) if !docker_allowed => {
+                Some(format!("neither {program} ({why}) nor Docker (running scanners in Docker is off: the setting Run scanners in Docker) can run here"))
+            }
             _ => None,
         }
     }
@@ -430,13 +448,14 @@ impl Jobs {
         let limit = limit(settings, scanner);
         let timeout_ms = u32::try_from(limit.as_millis()).unwrap_or(u32::MAX);
         let started_at = now_ms();
-        let plan = Plan { repo, root, workspace, timeout_ms, docker_allowed, started_at };
+        let plan = Plan { repo, root, workspace, timeout_ms, docker_allowed };
         let Steps { steps, notes } = plan::steps_for(git, scanner, &plan)?;
         let job = Running {
             scanner,
             count: steps.len(),
             steps,
             current: None,
+            waiting: None,
             findings: Vec::new(),
             notes,
             commit: commit.clone(),
@@ -458,15 +477,16 @@ impl Jobs {
     /// Called after a start and on each tick.
     pub fn advance(&mut self, host: &mut dyn Host) {
         let Some(store) = self.store.clone() else { return };
+        let mut free = MAX_CONTAINERS.saturating_sub(self.containers_running());
         let mut finished = Vec::new();
         for (index, job) in self.running.iter_mut().enumerate() {
             if job.current.is_some() {
                 continue;
             }
-            if let Some(message) = start_next(host, job) {
-                finished.push((index, Some(message)));
-            } else if job.current.is_none() {
-                finished.push((index, None));
+            match start_next(host, job, &mut self.engine, &mut free) {
+                Next::Started | Next::Waiting => {}
+                Next::Finished => finished.push((index, None)),
+                Next::Failed(message) => finished.push((index, Some(message))),
             }
         }
         for (index, message) in finished.into_iter().rev() {
@@ -475,21 +495,35 @@ impl Jobs {
         }
     }
 
-    /// One tick: polls each job's step, reads it when it ended, starts the next.
+    /// One tick: reads the image's build, polls each job's step, reads it when it ended, starts
+    /// the next.
     pub fn tick(&mut self, host: &mut dyn Host) {
-        let Some(store) = self.store.clone() else { return };
+        self.engine.step(host);
+        let Some(store) = self.store.clone() else {
+            self.engine.settle();
+            return;
+        };
         let mut failed = Vec::new();
         for (index, job) in self.running.iter_mut().enumerate() {
-            let Some((handle, step)) = job.current.clone() else { continue };
+            let Some((mut handle, step)) = job.current.take() else { continue };
             if Instant::now() > job.deadline {
-                host.kill(handle);
-                job.current = None;
+                kill_handle(host, &handle);
                 failed.push((index, format!("it took longer than its time limit allows, and was stopped during {}", step.kind.label())));
                 continue;
             }
-            let Some(ended) = host.poll(handle) else { continue };
-            job.current = None;
-            if let Err(message) = read_step(job, &step, &ended) {
+            let ended = match poll_handle(host, &mut handle) {
+                Ok(Some(ended)) => ended,
+                Ok(None) => {
+                    job.current = Some((handle, step));
+                    continue;
+                }
+                Err(message) => {
+                    failed.push((index, format!("Docker could not be read while it ran {}: {message}", step.kind.label())));
+                    continue;
+                }
+            };
+            let in_container = matches!(handle, Handle::Container(_));
+            if let Err(message) = read_step(job, &step, &ended, in_container) {
                 failed.push((index, message));
             }
         }
@@ -498,6 +532,7 @@ impl Jobs {
             finish(&store, job, Some(message));
         }
         self.advance(host);
+        self.engine.settle();
     }
 
     /// What `scan` says of `scanner`: its state and, when it ran, its kept result.
@@ -514,7 +549,7 @@ impl Jobs {
             state["state"] = json!("running");
             state["startedAt"] = json!(job.started_at);
             let done = job.count - job.steps.len() - usize::from(job.current.is_some());
-            state["step"] = json!(job.current.as_ref().map(|(_, step)| step.kind.label()));
+            state["step"] = json!(job.current.as_ref().map(|(_, step)| step.kind.label()).or_else(|| job.waiting.clone()));
             state["says"] = json!(format!("Running ({} of {} steps done): it has not finished looking at the repository.", done, job.count));
             return (state, None);
         }
@@ -567,7 +602,8 @@ pub fn cannot_start(error: &RunError, program: &str, cwd: &str) -> String {
     }
 }
 
-/// Why a step's program could not start, as the job reports it.
+/// Why a step's program could not start here, when it has no container to fall back to (Docker is
+/// off) or the failure is not a missing program, as the job reports it.
 fn spawn_failure(step: &Step, error: &RunError) -> String {
     let program = &step.spawn.program;
     let cannot = cannot_start(error, program, &step.spawn.cwd);
@@ -575,7 +611,6 @@ fn spawn_failure(step: &Step, error: &RunError) -> String {
         Kind::TrivyImage(_) if error.is_missing() => format!(
             "Scanning built images needs trivy on this machine ({cannot}): its image could only read Docker's images through the Docker socket, which Security never mounts"
         ),
-        Kind::ComposeImages(_) if error.is_missing() => format!("Scanning built images needs Docker: {cannot}"),
         Kind::Audit(Manager::Cargo, _) if error.is_missing() => format!("{cannot}; `cargo install cargo-audit --locked` installs it"),
         Kind::Audit(..) => cannot,
         _ if error.is_missing() && step.docker.is_none() => format!("{cannot}; running it in Docker is off (the setting Run scanners in Docker)"),
@@ -583,55 +618,145 @@ fn spawn_failure(step: &Step, error: &RunError) -> String {
     }
 }
 
-/// Starts the job's next step; `Some(message)` when the job must fail.
-fn start_next(host: &mut dyn Host, job: &mut Running) -> Option<String> {
+/// Why a step that is missing here could not run in a container either. `local` is the local
+/// failure when it was seen; `why` what stopped Docker.
+fn unrunnable(step: &Step, local: Option<&RunError>, why: &str) -> String {
+    let program = &step.spawn.program;
+    let Some(local) = local else {
+        return format!("{} could not run in Docker: {why}", step.kind.tool());
+    };
+    let cause = if local.is_missing() { "it is not installed, or not granted".to_owned() } else { local.to_string() };
+    let hint = if matches!(step.kind, Kind::Audit(Manager::Cargo, _)) { "; `cargo install cargo-audit --locked` installs it" } else { "" };
+    format!("{program} is not available here ({cause}), and Docker cannot run it: {why}{hint}")
+}
+
+/// What starting a job's next step came to.
+enum Next {
+    Started,
+    /// The next step waits for the image, or for a free container.
+    Waiting,
+    Finished,
+    Failed(String),
+}
+
+/// What starting one step came to.
+enum Begin {
+    Started(Handle),
+    /// The step was done at once (a compose file read through Docker).
+    Inline,
+    Wait(String),
+    Failed(String),
+}
+
+/// Starts the job's next step; fails the job when it must.
+fn start_next(host: &mut dyn Host, job: &mut Running, engine: &mut Engine, free: &mut usize) -> Next {
+    job.waiting = None;
     while let Some(step) = job.steps.pop_front() {
-        let first = if job.via_docker { step.docker.clone().unwrap_or_else(|| step.spawn.clone()) } else { step.spawn.clone() };
-        let program = &step.spawn.program;
-        let started = match host.spawn(&first) {
-            Ok(handle) => Ok(handle),
-            Err(error) if error.is_missing() && !job.via_docker && step.docker.is_some() => {
-                let docker = step.docker.clone().unwrap_or_else(|| step.spawn.clone());
-                host.spawn(&docker).inspect(|_| job.via_docker = true).map_err(|docker_error| {
-                    format!(
-                        "{program} cannot run ({}), and neither can its Docker image ({})",
-                        cannot_start(&error, program, &step.spawn.cwd),
-                        cannot_start(&docker_error, "docker", &docker.cwd)
-                    )
-                })
-            }
-            Err(error) => Err(spawn_failure(&step, &error)),
-        };
-        match started {
-            Ok(handle) => {
+        match begin(host, job, engine, free, &step) {
+            Begin::Started(handle) => {
                 job.ran += 1;
                 job.current = Some((handle, step));
-                return None;
+                return Next::Started;
             }
-            Err(message) => match &step.kind {
+            Begin::Inline => job.ran += 1,
+            Begin::Wait(label) => {
+                job.steps.push_front(step);
+                job.waiting = Some(label);
+                return Next::Waiting;
+            }
+            Begin::Failed(message) => match &step.kind {
                 // An audit that cannot run is a note; the others still run.
                 Kind::Audit(_, lockfile) => job.notes.push(format!("{lockfile}: {message}")),
-                _ => return Some(message),
+                _ => return Next::Failed(message),
             },
         }
     }
     // Every step was tried and none could start: the job says nothing about the repository.
     if job.count > 0 && job.ran == 0 {
-        return Some(format!("none of its {} programs could start; the notes say why", job.count));
+        return Next::Failed(format!("none of its {} programs could start; the notes say why", job.count));
     }
-    None
+    Next::Finished
 }
 
-/// Reads a finished step into the job; `Err` when the job must fail.
-fn read_step(job: &mut Running, step: &Step, ended: &Ended) -> Result<(), String> {
+/// Starts `step`: its program here, or, when it is missing and the step has a container, in the
+/// scanners image (once the image is built).
+fn begin(host: &mut dyn Host, job: &mut Running, engine: &mut Engine, free: &mut usize, step: &Step) -> Begin {
+    if let Kind::ComposeImages(file) = &step.kind {
+        return compose(host, job, step, file);
+    }
+    let mut local = None;
+    if !job.via_docker || step.docker.is_none() {
+        match host.spawn(&step.spawn) {
+            Ok(handle) => return Begin::Started(Handle::Local(handle)),
+            Err(error) if error.is_missing() && step.docker.is_some() => {
+                job.via_docker = true;
+                local = Some(error);
+            }
+            Err(error) => return Begin::Failed(spawn_failure(step, &error)),
+        }
+    }
+    let Some(container) = &step.docker else {
+        return Begin::Failed(format!("{} has no container to run in", step.kind.tool()));
+    };
+    match engine.ensure(host) {
+        Ensure::Ready => {}
+        Ensure::Wait => return Begin::Wait(container::BUILDING.to_owned()),
+        Ensure::Failed(why) => return Begin::Failed(unrunnable(step, local.as_ref(), &why)),
+    }
+    if *free == 0 {
+        return Begin::Wait("waiting for a free container".to_owned());
+    }
+    match container::start_run(host, container) {
+        Ok(reading) => {
+            *free -= 1;
+            // The wait for the image is not the scanner's time.
+            job.deadline = job.deadline.max(Instant::now() + Duration::from_millis(u64::from(container.timeout_ms)) + JOB_MARGIN);
+            Begin::Started(Handle::Container(reading))
+        }
+        Err(why) if why.starts_with("at most") => Begin::Wait("waiting for a free container".to_owned()),
+        Err(why) => Begin::Failed(unrunnable(step, local.as_ref(), &why)),
+    }
+}
+
+/// Reads a compose file's images through Docker, and queues a scan for each (`read::compose`).
+fn compose(host: &mut dyn Host, job: &mut Running, step: &Step, file: &str) -> Begin {
+    let ended = match container::compose_images(host, file) {
+        Ok(images) => Ended { exit_code: Some(0), stdout: images.join("\n").into_bytes(), ..Ended::default() },
+        Err(why) => Ended { exit_code: Some(1), stderr: why.into_bytes(), ..Ended::default() },
+    };
+    match read_step(job, step, &ended, true) {
+        Ok(()) => Begin::Inline,
+        Err(message) => Begin::Failed(message),
+    }
+}
+
+/// Kills a step's program, or its container.
+fn kill_handle(host: &mut dyn Host, handle: &Handle) {
+    match handle {
+        Handle::Local(handle) => host.kill(*handle),
+        Handle::Container(reading) => reading.kill(host),
+    }
+}
+
+/// Reads what a step printed since: `Some` once it has ended.
+fn poll_handle(host: &mut dyn Host, handle: &mut Handle) -> Result<Option<Ended>, String> {
+    match handle {
+        Handle::Local(handle) => Ok(host.poll(*handle)),
+        Handle::Container(reading) => reading.poll(host),
+    }
+}
+
+/// Reads a finished step into the job; `Err` when the job must fail. `in_container`: it ran as a
+/// container, so a failure of Docker's own is told apart from the scanner's.
+fn read_step(job: &mut Running, step: &Step, ended: &Ended, in_container: bool) -> Result<(), String> {
     let stdout = String::from_utf8_lossy(&ended.stdout);
     let stderr = String::from_utf8_lossy(&ended.stderr);
     if ended.timed_out {
         return Err(format!("{} took longer than its time limit and was stopped", step.kind.label()));
     }
-    // The scanner ran as its image and Docker itself failed: say so, not that its output was odd.
-    if job.via_docker
-        && step.docker.is_some()
+    // The scanner ran in a container and Docker itself failed: say so, not that its output was odd.
+    if in_container
+        && !matches!(step.kind, Kind::ComposeImages(_))
         && let Some(why) = docker_failure(ended, &stderr)
     {
         return Err(format!("Docker could not run {}'s image: {why}", step.kind.tool()));
@@ -653,7 +778,7 @@ fn read_step(job: &mut Running, step: &Step, ended: &Ended) -> Result<(), String
 /// Docker's own failure, when the program that ended is `docker` failing before the image ran:
 /// exit 125, or its error on the first line (`docker: …`, `Cannot connect to the Docker daemon`).
 /// Its first line, and what to do when the engine is not running.
-fn docker_failure(ended: &Ended, stderr: &str) -> Option<String> {
+pub(crate) fn docker_failure(ended: &Ended, stderr: &str) -> Option<String> {
     let first = first_line(stderr);
     let engine_down = ["error during connect", "docker_engine", "Cannot connect to the Docker daemon", "Is the docker daemon running"]
         .iter()
@@ -669,7 +794,7 @@ fn docker_failure(ended: &Ended, stderr: &str) -> Option<String> {
 }
 
 /// The first line of a tool's standard error, credentials taken out, cut: never its output.
-fn first_line(stderr: &str) -> String {
+pub(crate) fn first_line(stderr: &str) -> String {
     let line = stderr.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("no message");
     crate::paths::redact(line).chars().take(300).collect()
 }
@@ -698,6 +823,44 @@ fn finish(store: &Path, job: Running, message: Option<String>) {
     finish_as(store, job, state, message);
 }
 
+/// Notes of the form `{file}: {message}` that share a message become one, naming at most three
+/// files and counting the rest; a note of one file, or without a file, stays as it is. The order
+/// is that of the first appearance.
+pub(crate) fn group_notes(notes: Vec<String>) -> Vec<String> {
+    // (message, files, the note as it was) per distinct message; a lone file keeps its note.
+    let mut groups: Vec<(Option<String>, Vec<String>, String)> = Vec::new();
+    for note in notes {
+        let split = note.split_once(": ").filter(|(file, _)| !file.is_empty() && !file.contains(char::is_whitespace));
+        match split {
+            Some((file, message)) => match groups.iter_mut().find(|(known, _, _)| known.as_deref() == Some(message)) {
+                Some((_, files, _)) => {
+                    if !files.iter().any(|known| known == file) {
+                        files.push(file.to_owned());
+                    }
+                }
+                None => groups.push((Some(message.to_owned()), vec![file.to_owned()], note.clone())),
+            },
+            None => {
+                if !groups.iter().any(|(message, _, kept)| message.is_none() && *kept == note) {
+                    groups.push((None, Vec::new(), note));
+                }
+            }
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(message, files, note)| match message {
+            Some(message) if files.len() > 1 => {
+                let shown = files.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+                let more = files.len().saturating_sub(3);
+                let rest = if more > 0 { format!(" and {more} more") } else { String::new() };
+                format!("{message} ({} files: {shown}{rest})", files.len())
+            }
+            _ => note,
+        })
+        .collect()
+}
+
 /// Keeps a job's result in `state` (`done`, `failed`, `stopped`).
 fn finish_as(store: &Path, job: Running, state: &str, message: Option<String>) {
     let mut findings: Vec<Issue> = Vec::new();
@@ -716,7 +879,7 @@ fn finish_as(store: &Path, job: Running, state: &str, message: Option<String>) {
         finished_at: now_ms(),
         findings: if message.is_some() { Vec::new() } else { findings },
         truncated,
-        notes: job.notes,
+        notes: group_notes(job.notes),
         message,
         via: job.via_docker.then(|| "docker".to_owned()),
     };

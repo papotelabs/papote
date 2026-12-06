@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { asBranches, asFetched, asRefusal, asSwitched, asWorktree } from "../shared/branches.ts";
-import { asChanges, asFileDiff } from "../shared/types.ts";
+import { asChanges, asCommitted, asEditRefusal, asFileDiff, asPushed, asStaged } from "../shared/types.ts";
 import { ago, matches, parseValue, refusalBox } from "../views/branchModel.ts";
 import { diffHref, editorHref, readPlace, routePlace, splitPath } from "../views/model.ts";
 import { words } from "../views/strings.ts";
@@ -48,7 +48,7 @@ afterEach(() => {
 describe("the checks on the backend's answers", () => {
   it("never throw, and give an object or null, for any shape", () => {
     for (const v of hostile) {
-      for (const check of [asChanges, asFileDiff, asBranches, asRefusal, asSwitched, asFetched, asWorktree]) {
+      for (const check of [asChanges, asFileDiff, asBranches, asRefusal, asSwitched, asFetched, asWorktree, asStaged, asCommitted, asPushed, asEditRefusal]) {
         const result = check(v);
         expect(result === null || typeof result === "object").toBe(true);
       }
@@ -61,6 +61,19 @@ describe("the checks on the backend's answers", () => {
       expect(asBranches({ state, message: "m" })).toBeNull();
     }
     expect(asChanges({ state: "timeout", message: "m" })).toEqual({ state: "timeout", message: "m" });
+  });
+
+  it("read the answers of the writes of the pane, and refuse what is not one", () => {
+    expect(asStaged({ ok: true, all: false, count: 2 })).toEqual({ ok: true, all: false, count: 2 });
+    expect(asStaged({ ok: true, all: true })).toEqual({ ok: true, all: true });
+    expect(asStaged({ ok: true })).toBeNull();
+    expect(asCommitted({ ok: true, commit: "4e1c2a9", branch: null, summary: "s", amended: false, list: { state: "x" } })).toEqual({ ok: true, commit: "4e1c2a9", branch: null, summary: "s", amended: false });
+    expect(asCommitted({ ok: true, commit: 5, summary: "s", amended: false })).toBeNull();
+    const pushed = { ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: true, upstream: null, upstreamSet: false };
+    expect(asPushed(pushed)).toEqual(pushed);
+    expect(asPushed({ ...pushed, upToDate: "yes" })).toBeNull();
+    expect(asEditRefusal({ ok: false, reason: "no-identity", message: "m", missing: ["userName"], files: [1], branch: 5 })).toEqual({ ok: false, reason: "no-identity", message: "m", missing: ["userName"] });
+    for (const check of [asStaged, asCommitted, asPushed]) expect(check({ ok: false, reason: "locked", message: "m" })).toEqual({ ok: false, reason: "locked", message: "m" });
   });
 
   it("refuse a ref or a side that is a property of every object", () => {

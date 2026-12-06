@@ -1,8 +1,10 @@
 # Git
 
-The workspace's Git repository, slices G1 and G1b of the wiki's [[Git plugin]] page: the
-agent's read-only tools `git.status`, `git.diff`, `git.log`, `git.show` and `git.blame`
-(`git__status`… on the wire), and the **Git tab** with its read-only **Changes** pane and diff
+The workspace's Git repository, slices G1, G1b and (backend) G2 of the wiki's [[Git plugin]] page: the
+agent's read-only tools `git.status`, `git.diff`, `git.log`, `git.show` and `git.blame`, its
+writing tools `git.stage`, `git.unstage`, `git.commit` and `git.push` (each confirmed on a card
+first; see [Staging, commit and push](#staging-commit-and-push-g2))
+(`git__status`… on the wire), and the **Git tab** with its **Changes** pane (a tree with Stage, Unstage, a commit box and Push) and diff
 view, the **blame gutter** in Files' editor, and the **branch switcher** in the top bar. All answered by running **git** through the runner's `papote:plugin/process`
 (`crates/papote-plugin-runner/wit/plugin.wit`). The backend is a WebAssembly component in Rust
 (`backend/`), as Files' and the Wiki's are; the views are TypeScript (`views/`).
@@ -28,12 +30,31 @@ view, the **blame gutter** in Files' editor, and the **branch switcher** in the 
   rail (`bar: tab:git`, `views/pane.ts`), with the rail button's `badge` (the handler `badge`: the
   number of changed files). Only a Git tab: no pane is lent into Files' tab (decision 6).
 - **Changes** groups `git status --porcelain=v2 --untracked-files=all` into Conflicts, Staged,
-  Changes and Untracked, each row with its letter and, for tracked files, its added and removed
+  Changes and Untracked, each file with its letter and, for tracked files, its added and removed
   lines (two `--numstat`s). At most `maxStatusFiles` files are listed; above it the pane says how
-  many there are and shows a filter (words of the path, read again by the backend). Read-only:
-  no Stage, Unstage, Discard or commit box (G2).
-- **The address:** `/w/<ws>/git/<path>?side=staged|unstaged|untracked|conflict`. A row is a
-  `papote:git/…` link (a pane cannot navigate within its workspace otherwise). The overview is
+  many there are and shows a filter (words of the path, read again by the backend). Above the
+  list: the branch, Refresh, the filter, the counts, the **commit box** and **Push**. The list is
+  a virtual `ui-tree` (`views/pane.ts`, rows in `changeTree.ts`): a row per non-empty group (with
+  its count), per folder and per file, folders open until closed (kept across reads). A file's
+  row shows its name, the renamed-from path, the counts and the status letter, and ends in an
+  icon button: **Stage** (Changes, Untracked, and Conflicts, where it marks the file resolved) or
+  **Unstage** (Staged). The same button on a folder acts on every file beneath it, and on a group
+  on all of it: `all: true` when the group is all there is to act on (no filter, nothing cut off,
+  no conflict, and for Changes or Untracked the other of the two empty: `git add --all` would take
+  both), else its paths. The Conflicts group has none.
+  - **Commit box:** a multi-line message (Ctrl+Enter commits), **Amend the last commit** and
+    **Commit**, on when there is a message and a staged file (or Amend, or a filter or a cut-off
+    list that may hide them). **Push** (`↑n` when ahead) shows when a branch is checked out; a
+    `no-upstream` answer offers **Publish branch** (`push { setUpstream: true }`).
+  - One write at a time: the buttons are off while it runs. Its answer is said under the box
+    ("Committed 4e1c2a9", "Pushed to origin/main", "Already up to date") or, refused, in danger
+    tone with the backend's sentence, except `no-identity` (set Commit author name and email) and
+    `credentials` (set the Git token), said in words of the settings. The pane then reads the
+    repository again; the backend's `changes` notice makes the tab and the branch switcher do too.
+  - Discard comes later.
+- **The address:** `/w/<ws>/git/<path>?side=staged|unstaged|untracked|conflict`. A click or Enter
+  on a file row `navigate`s to its `papote:git/…` link (a pane cannot know its workspace's
+  address otherwise); on a folder or a group it opens or closes it. The overview is
   `/w/<ws>/git`.
 - **The diff:** `file { path, from?, side, whitespace? }` says what the change compares (staged:
   HEAD against the index; unstaged: the index against the working folder; untracked: nothing
@@ -130,10 +151,57 @@ reads branches with `git.status`.
 - **Fetch never asks:** it clears the credential helpers (the system gitconfig of Git for Windows
   names its Credential Manager) and the askpass program, sets `GCM_INTERACTIVE=never`, runs ssh in
   batch mode, and `GIT_TERMINAL_PROMPT=0` holds for every run. So a remote that wants a password
-  answers `credentials` at once: there is no token yet (G4, the wiki's open question a). HTTPS goes
+  and has no Git token answers `credentials` at once (see below for the token). HTTPS goes
   through the core's proxy, which lets only `permissions.network` through (`https://github.com`).
 - **No lock of its own:** the runner hands the component one call at a time, and git's
   `index.lock` keeps another git out (`locked`). A fetch shares the handler's 12 s.
+
+## Staging, commit and push (G2)
+
+The Changes pane calls the first four handlers below (`views/data.ts`, answers checked by
+`shared/types.ts`). The same four are the agent's tools `git.stage`,
+`git.unstage`, `git.commit` and `git.push` (`tools.rs`), which `plugin.json` › `confirm` gates
+on a card each: `stage`, `unstage` and `commit` `changes-workspace`, `push` `outside-workspace`.
+A tool's refusal is its error, `<reason>: <message>`.
+
+- **Handlers** (`edit.rs`) answer `{ ok: true, … }` or `{ ok: false, reason, message, … }`; a bad
+  argument (neither `paths` nor `all`, both, a path outside the repository) is the handler's error.
+  - `stage { paths: string[] } | { all: true }` → `{ ok, all, count? }`: `git add`, the paths
+    taken literally (never patterns) and passed on standard input, so any number of them fits.
+  - `unstage { paths } | { all: true }` → `{ ok, all, count? }`: `git restore --staged`; before the
+    first commit `git rm --cached` (and `git read-tree --empty` for all). Files are never changed.
+    Neither is refused during a merge or rebase: it is how a conflict is resolved.
+  - `commit { message, amend? }` → `{ ok, commit, branch, summary, amended, list }`: `git commit -F -`.
+    Refused: `operation` (a merge, rebase, cherry-pick, revert or bisect is in progress),
+    `conflicts` (with `files`), `empty-message`, `invalid-message`, `nothing-staged` (not for an
+    amend), `no-commits` (amend), `no-identity` (with `missing`: `userName`, `userEmail`).
+    Hooks stay off (`core.hooksPath`) and `commit.gpgsign` is turned off.
+  - `push { remote?, branch?, setUpstream? }` → `{ ok, remote, branch, ref, upToDate, newBranch,
+    upstream, upstreamSet, list }`: the branch (default the current) to its upstream, or with
+    `setUpstream` (or a named `remote`) to the same name on the remote (default the upstream's
+    remote, else `origin`, else the only remote), `-u` with `setUpstream`. **Never forced**: the
+    refspec has no `+` whatever `remote.<n>.push` says, and `push.followTags` is off; a rejected
+    push answers `rejected`. Refused: `no-upstream` (with `branch`, `remote`), `detached`,
+    `no-commits`, `no-remote`, `not-found`, `invalid-name`, `rejected`, and fetch's network reasons
+    (`credentials`, `ssh`, `host-not-granted`, `unreachable`, `failed`, `timeout`). It shares the
+    handler's 12 s; the agent's tool gives the push 100 s.
+  - After any success the plugin sends the `view.event` `changes` `{ fingerprint }` (the same
+    notice `changes` sends, but always, even when the fingerprint is unchanged), and after a
+    `commit` or `push` also `branch` `{ method, branch, head }`. The agent's tools send the same.
+- **Identity:** Git runs with a clean home, so no `~/.gitconfig`. A commit uses the settings
+  **Commit author name** (`userName`) and **Commit author email** (`userEmail`) when set, else the
+  repository's own `user.name` and `user.email`; when neither gives one it is refused `no-identity`.
+- **The Git token:** the plugin declares the secret `token` (`permissions.secrets`) and a
+  `"type": "secret"` setting of the same id (**Git token**; set in the plugin's settings or Settings ›
+  Secrets). Fetch and push over https name it in the run's environment,
+  `GIT_PLUGIN_TOKEN=secret:git/token`, which the runner replaces: the plugin never sees the value.
+  Git reads it through a credential helper the plugin gives on the command line
+  (`credential.https://github.com.helper`, so only github.com is offered it; `credential.helper=`
+  and `core.askPass=` stay empty for everything else, a repository's config never names a helper).
+  Only a remote whose URL is https gets it. When the runner refuses the reference (no token set, the
+  secret store locked) the run is made again without it, so public and local remotes work; a
+  private one answers `credentials`, whose message says to set the Git token.
+- **Tests:** `src/tests/edit_tests.rs`, against a bare folder beside the workspace as the remote.
 
 ## The branch switcher (G1b)
 

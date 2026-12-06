@@ -5,7 +5,7 @@
 // Filtering keeps a process that matches, and what it started (a child is its parent's); in the
 // tree its ancestors stay too, greyed, so a match is seen in its place (mockup monitor-plugin#culprit).
 
-import { KINDS, isKind, type Kind, type Proc } from "../../shared/answers.ts";
+import { KINDS, isKind, type Kind, type OtherProc, type Proc, type Processes } from "../../shared/answers.ts";
 
 export type SortKey = "name" | "pid" | "kind" | "cpu" | "memory" | "uptime";
 export const SORT_KEYS: readonly SortKey[] = ["name", "pid", "kind", "cpu", "memory", "uptime"];
@@ -18,6 +18,8 @@ export interface Query {
   sort: SortKey;
   dir: Direction;
   flat: boolean;
+  /** "All processes": also list the computer's other processes (`?all=1`). */
+  all: boolean;
 }
 
 /** The order a column sorts in first: names and kinds A to Z, numbers largest first. */
@@ -29,7 +31,7 @@ export function defaultDirection(sort: SortKey): Direction {
 export function readQuery(q: Readonly<Record<string, string>>): Query {
   const sort = (SORT_KEYS as readonly string[]).includes(q.sort ?? "") ? (q.sort as SortKey) : "memory";
   const dir = q.dir === "asc" || q.dir === "desc" ? q.dir : defaultDirection(sort);
-  return { filter: q.filter ?? "", kind: isKind(q.kind) ? q.kind : null, sort, dir, flat: q.view === "flat" };
+  return { filter: q.filter ?? "", kind: isKind(q.kind) ? q.kind : null, sort, dir, flat: q.view === "flat", all: q.all === "1" };
 }
 
 /** The query as address parameters, defaults left out so a plain address stays plain. */
@@ -40,6 +42,7 @@ export function writeQuery(q: Query): Record<string, string> {
   if (q.sort !== "memory") out.sort = q.sort;
   if (q.dir !== defaultDirection(q.sort)) out.dir = q.dir;
   if (q.flat) out.view = "flat";
+  if (q.all) out.all = "1";
   return out;
 }
 
@@ -140,6 +143,34 @@ export interface Row {
   expanded: boolean;
   /** Shown only to place a match: greyed. */
   context: boolean;
+  /** One of the computer's other processes: no kind, no children, no history. */
+  other?: boolean;
+}
+
+/** The header row of the other processes' group. */
+export interface GroupRow {
+  group: true;
+  /** The other processes the filter keeps. */
+  count: number;
+  /** Those drawn: the first OTHERS_DRAWN of them, in the chosen order. */
+  drawn: number;
+  total: number;
+  cpuPercent: number;
+  rssBytes: number;
+}
+
+/**
+ * The most other processes the table draws, in the chosen order: a computer runs hundreds, and
+ * drawing them all at once goes over the 1 MB a view may send in one message (batch-too-large).
+ * The filter reaches the rest.
+ */
+export const OTHERS_DRAWN = 50;
+
+/** What the table draws: Papote's rows, then the group header and the other processes. */
+export type TableRow = Row | GroupRow;
+
+export function isGroup(r: TableRow): r is GroupRow {
+  return "group" in r;
 }
 
 export interface Shown {
@@ -147,13 +178,55 @@ export interface Shown {
   /** The processes the filter and kind keep (context rows not counted). */
   matched: number;
   total: number;
+  /** The other processes' rows (flat, sorted) and their group header; empty and null when off. */
+  others: Row[];
+  group: GroupRow | null;
+}
+
+/** An other process as a `Proc`, so the filter, the sort and the table treat it like the rest. */
+export function otherAsProc(o: OtherProc): Proc {
+  return {
+    pid: o.pid, parentPid: o.parentPid, depth: 0, name: o.name, kind: "other", counted: false,
+    cpuPercent: o.cpuPercent, rssBytes: o.rssBytes, peakCpuPercent: o.cpuPercent, peakRssBytes: o.rssBytes,
+    startedAt: o.startedAt, command: o.command, exe: o.exe,
+  };
+}
+
+/** The other processes the page shows: none unless "All processes" is on. */
+export function othersOf(p: Processes | null, all: boolean): Proc[] {
+  return all ? (p?.others ?? []).map(otherAsProc) : [];
 }
 
 /**
  * The rows to draw for `query`, with the PIDs in `collapsed` folded. A match keeps what it
  * started; in the tree its ancestors stay as greyed context.
  */
-export function visibleRows(procs: readonly Proc[], query: Query, collapsed: ReadonlySet<number>): Shown {
+export function visibleRows(procs: readonly Proc[], query: Query, collapsed: ReadonlySet<number>, others: readonly Proc[] = [], othersTotal?: { cpuPercent: number; rssBytes: number }): Shown {
+  const shown = papoteRows(procs, query, collapsed);
+  if (!query.all) return { ...shown, others: [], group: null };
+  // The other processes have no kind: a kind chosen leaves them out. They are flat, sorted and filtered like the rest.
+  const filter = parseFilter(query.filter);
+  const sign = query.dir === "asc" ? 1 : -1;
+  const narrowed = query.kind !== null || filter.kind !== "none";
+  const kept = query.kind !== null ? [] : others.filter((p) => matches(p, filter));
+  const rows = kept
+    .sort((a, b) => sign * compare(a, b, query.sort) || a.pid - b.pid)
+    .map((proc): Row => ({ proc, guides: [], parent: false, expanded: false, context: false, other: true }));
+  // The totals are the computer's while nothing narrows the list, else the rows' own.
+  const sum = (pick: (p: Proc) => number) => kept.reduce((n, p) => n + pick(p), 0);
+  const drawn = rows.slice(0, OTHERS_DRAWN);
+  const group: GroupRow | null = narrowed && rows.length === 0 ? null : {
+    group: true,
+    count: rows.length,
+    drawn: drawn.length,
+    total: others.length,
+    cpuPercent: !narrowed && othersTotal ? othersTotal.cpuPercent : sum((p) => p.cpuPercent),
+    rssBytes: !narrowed && othersTotal ? othersTotal.rssBytes : sum((p) => p.rssBytes),
+  };
+  return { ...shown, others: drawn, group };
+}
+
+function papoteRows(procs: readonly Proc[], query: Query, collapsed: ReadonlySet<number>): Omit<Shown, "others" | "group"> {
   const filter = parseFilter(query.filter);
   const roots = buildTree(procs);
   const keep = new Set<number>();

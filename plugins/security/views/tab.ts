@@ -40,11 +40,19 @@ interface ScanState {
   via?: string;
 }
 
+/** The scanners' Docker image while it is built, or when its last build failed. */
+interface ImageState {
+  state: "building" | "failed";
+  step?: string;
+  message?: string;
+}
+
 interface Answer {
   findings: Finding[];
   truncated: boolean;
   notes: string[];
   scans: ScanState[];
+  image?: ImageState;
 }
 
 type Section = "secrets" | "dependencies" | "code" | "infrastructure";
@@ -81,7 +89,8 @@ function asAnswer(v: unknown): Answer {
     .filter(isObject)
     .filter((x) => isString(x.id) && isString(x.label) && isString(x.state))
     .map((x) => ({ ...x, on: x.on === true }) as unknown as ScanState);
-  return { findings, scans, notes: list(o.notes).filter(isString), truncated: o.truncated === true };
+  const image = isObject(o.image) && (o.image.state === "building" || o.image.state === "failed") ? (o.image as unknown as ImageState) : undefined;
+  return { findings, scans, notes: list(o.notes).filter(isString), truncated: o.truncated === true, ...(image ? { image } : {}) };
 }
 
 const SETTINGS = "papote:settings/plugins/security";
@@ -99,6 +108,9 @@ let wholeFolder = false;
 let consent = false;
 let poll: ReturnType<typeof setTimeout> | null = null;
 let shown = true;
+/** The scanners whose details (full message, notes) are open. */
+const openScans = new Set<string>();
+let allNotes = false;
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -121,7 +133,7 @@ async function load(start: string[] = [], handler = "findings"): Promise<void> {
   render();
   if (poll !== null) clearTimeout(poll);
   poll = null;
-  if (shown && answer?.scans.some((s) => s.state === "running")) {
+  if (shown && (answer?.scans.some((s) => s.state === "running") || answer?.image?.state === "building")) {
     poll = setTimeout(() => void load(), POLL_MS);
   }
 }
@@ -225,17 +237,113 @@ function scannerActions(scan: ScanState): Child[] {
   return actions;
 }
 
+/** The longest a scanner's one-line summary gets. */
+const SUMMARY_MAX = 140;
+/** How many unprefixed notes show before "Show N more". */
+const NOTES_VISIBLE = 2;
+
+/** A note, or several notes with one message for different files. */
+interface NoteLine {
+  text: string;
+  files: string[];
+}
+
+/** The first sentence of a message, on one line, at most SUMMARY_MAX characters, with an ellipsis when cut. */
+function summaryOf(text: string): string {
+  const flat = text.trim().split(/\r?\n/)[0] ?? "";
+  const sentence = flat.split(/(?<=[.!?])\s/)[0] ?? flat;
+  return sentence.length > SUMMARY_MAX ? `${sentence.slice(0, SUMMARY_MAX - 1).trimEnd()}…` : sentence;
+}
+
+/** Notes of the form `<path>: <message>` with the same message become one line with the files; the others pass as they are. */
+function groupNotes(notes: string[]): NoteLine[] {
+  const lines: NoteLine[] = [];
+  const byMessage = new Map<string, { path: string; line: NoteLine }[]>();
+  const parsed = notes.map((note) => {
+    const m = /^(\S+): ([\s\S]+)$/.exec(note);
+    return m && m[1] !== undefined && m[2] !== undefined ? { path: m[1], message: m[2] } : null;
+  });
+  for (const p of parsed) {
+    if (p) byMessage.set(p.message, [...(byMessage.get(p.message) ?? []), { path: p.path, line: { text: "", files: [] } }]);
+  }
+  const done = new Set<string>();
+  notes.forEach((note, i) => {
+    const p = parsed[i];
+    const same = p ? (byMessage.get(p.message) ?? []) : [];
+    if (!p || same.length < 2) {
+      lines.push({ text: note, files: [] });
+    } else if (!done.has(p.message)) {
+      done.add(p.message);
+      const files = same.map((s) => s.path);
+      lines.push({ text: `${p.message} — ${files.length} files`, files });
+    }
+  });
+  return lines;
+}
+
+/** The notes that start with a scanner's label and ": " go to that scanner, without it; the rest are left over. */
+function splitNotes(notes: string[], scans: ScanState[]): { byScan: Map<string, string[]>; rest: string[] } {
+  const byScan = new Map<string, string[]>();
+  const rest: string[] = [];
+  const longestFirst = [...scans].sort((a, b) => b.label.length - a.label.length);
+  for (const note of notes) {
+    const owner = longestFirst.find((s) => note.startsWith(`${s.label}: `));
+    if (!owner) {
+      rest.push(note);
+      continue;
+    }
+    byScan.set(owner.id, [...(byScan.get(owner.id) ?? []), note.slice(owner.label.length + 2)]);
+  }
+  return { byScan, rest };
+}
+
 /** What a scanner row says under its name, if anything. */
 function scannerDetail(scan: ScanState): string | undefined {
   if (scan.state === "running" && scan.step) return `${scan.says ?? ""} Now: ${scan.step}.`;
   return scan.message ?? (scan.on ? scan.says : undefined);
 }
 
-function scannerRow(scan: ScanState): ElementNode {
+/** A list of note lines, small, each with its files in a code block when it groups several. */
+function noteList(lines: NoteLine[]): ElementNode {
+  const items: Child[] = [];
+  for (const line of lines) {
+    items.push(el("ui-text", { size: "small" }, [line.text]));
+    if (line.files.length > 0) items.push(el("ui-code", {}, [line.files.join("\n")]));
+  }
+  return el("ui-stack", { gap: 1 }, items);
+}
+
+function scannerRow(scan: ScanState, notes: string[]): ElementNode {
   const lines: Child[] = [el("ui-row", { gap: 2, align: "center" }, [el("ui-text", { emphasis: scan.on ? "high" : "low" }, [scan.label]), stateBadge(scan), ...scannerActions(scan)])];
   const detail = scannerDetail(scan);
-  if (detail) lines.push(el("ui-text", { size: "small", tone: scan.state === "failed" ? "danger" : "neutral" }, [detail]));
-  if (scan.via === "docker") lines.push(el("ui-text", { size: "small" }, ["Ran as its Docker image."]));
+  const failed = scan.state === "failed";
+  const noteLines = groupNotes(notes);
+  let hasMore = noteLines.length > 0;
+  if (detail) {
+    const summary = scan.message === undefined ? detail : summaryOf(detail);
+    lines.push(el("ui-text", { size: "small", tone: failed ? "danger" : "neutral" }, [summary]));
+    if (scan.message !== undefined && scan.message.trim() !== summary) hasMore = true;
+  }
+  if (scan.via === "docker") lines.push(el("ui-text", { size: "small" }, ["Ran in the scanners Docker image."]));
+  if (hasMore) {
+    const open = openScans.has(scan.id);
+    const withMessage = scan.message !== undefined && scan.message.trim() !== summaryOf(scan.message);
+    const closed = withMessage ? "Show details" : `${noteLines.length} ${noteLines.length === 1 ? "note" : "notes"}`;
+    const opened = withMessage ? "Hide details" : "Hide notes";
+    lines.push(
+      el("ui-button", { size: "small", emphasis: "low" }, [open ? opened : closed], {
+        press: () => {
+          if (open) openScans.delete(scan.id);
+          else openScans.add(scan.id);
+          render();
+        },
+      }),
+    );
+    if (open) {
+      if (withMessage && scan.message) lines.push(el("ui-code", {}, [scan.message]));
+      if (noteLines.length > 0) lines.push(noteList(noteLines));
+    }
+  }
   return el("ui-stack", { gap: 1 }, lines);
 }
 
@@ -368,16 +476,28 @@ function headRow(scans: ScanState[]): ElementNode {
   return el("ui-row", { gap: 3, align: "center", wrap: true }, headItems);
 }
 
+/** The line about the scanners image: its build under way, or why the last one failed. */
+function imageLine(image: ImageState): ElementNode {
+  if (image.state === "building") {
+    return el("ui-row", { gap: 2, align: "center" }, [
+      el("ui-spinner", { label: "Building the scanners image" }),
+      el("ui-text", { size: "small", tone: "primary" }, [`Building the scanners image… ${image.step ?? ""}`.trim()]),
+    ]);
+  }
+  return el("ui-text", { size: "small", tone: "danger" }, [`The scanners image could not be built: ${image.message ?? "see the scanner's message"}`]);
+}
+
 /** The left column: the scanners. */
-function scannersColumn(scans: ScanState[]): Child[] {
+function scannersColumn(scans: ScanState[], byScan: Map<string, string[]>, image?: ImageState): Child[] {
   const left: Child[] = [el("ui-heading", { level: 3 }, ["Scanners"]), el("ui-text", { size: "small" }, ["The leak checks and the history run at every scan."])];
-  for (const scan of scans) left.push(scannerRow(scan));
+  if (image) left.push(imageLine(image));
+  for (const scan of scans) left.push(scannerRow(scan, byScan.get(scan.id) ?? []));
   left.push(el("ui-text", { size: "small" }, ["A scanner that is off, running or out of date has not looked at the repository as it is now."]));
   return left;
 }
 
 /** The right column: the notes, the section chips and the findings of the chosen section. */
-function findingsColumn(findings: Finding[]): Child[] {
+function findingsColumn(findings: Finding[], notes: string[]): Child[] {
   const counts = new Map<Section, number>();
   for (const f of findings) if (!f.accepted) counts.set(sectionOf(f.kind), (counts.get(sectionOf(f.kind)) ?? 0) + 1);
   const chips = SECTIONS.map((s) => el("ui-chip", { selected: section === s.key, label: `${s.label} ${counts.get(s.key) ?? 0}` }, [], { press: () => { section = s.key; render(); } }));
@@ -386,7 +506,16 @@ function findingsColumn(findings: Finding[]): Child[] {
 
   const right: Child[] = [];
   if (error) right.push(el("ui-text", { tone: "danger" }, [error]));
-  for (const note of answer?.notes ?? []) right.push(el("ui-text", { size: "small", tone: "warning" }, [note]));
+  const lines = groupNotes(notes);
+  if (lines.length > 0) {
+    const visible = allNotes ? lines : lines.slice(0, NOTES_VISIBLE);
+    const block: Child[] = visible.map((l) => el("ui-text", { size: "small", emphasis: "low" }, [l.text]));
+    if (lines.length > NOTES_VISIBLE) {
+      const label = allNotes ? "Show fewer" : `Show ${lines.length - NOTES_VISIBLE} more`;
+      block.push(el("ui-button", { size: "small", emphasis: "low" }, [label], { press: () => { allNotes = !allNotes; render(); } }));
+    }
+    right.push(el("ui-stack", { gap: 1 }, block));
+  }
   right.push(el("ui-row", { gap: 2, align: "center", wrap: true }, [...chips, el("ui-checkbox", { label: `Show marked safe (${safeCount})`, checked: showSafe }, [], { change: (e) => { showSafe = e.checked; render(); } })]));
   if (answer === null && !error) {
     right.push(el("ui-spinner", { label: "Reading the repository" }));
@@ -404,8 +533,9 @@ function findingsColumn(findings: Finding[]): Child[] {
 
 function render(): void {
   const head = headRow(answer?.scans ?? []);
-  const left = scannersColumn(answer?.scans ?? []);
-  const right = findingsColumn(answer?.findings ?? []);
+  const { byScan, rest } = splitNotes(answer?.notes ?? [], answer?.scans ?? []);
+  const left = scannersColumn(answer?.scans ?? [], byScan, answer?.image);
+  const right = findingsColumn(answer?.findings ?? [], rest);
 
   const body = el("ui-splitter", { label: "Scanners and findings", value: 32, min: 20, max: 50 }, [
     el("ui-scroll", { label: "Scanners" }, [el("ui-stack", { gap: 3, pad: 3 }, left)]),

@@ -4,10 +4,8 @@
 use std::collections::VecDeque;
 use std::path::Path;
 
-use super::{
-    Kind, Network, OSV_IMAGE, SEMGREP_IMAGE, Spawn, Step, TRIVY_IMAGE, TRIVY_VOLUME, TRUFFLEHOG_IMAGE, file_url, gitleaks_step, is_compose_file, scanner_step,
-    strings,
-};
+use super::{CARGO_CACHE, InDocker, Kind, Network, Spawn, Step, TRIVY_CACHE, file_url, gitleaks_step, is_compose_file, scanner_step, strings};
+use crate::container::Container;
 use crate::git::{Git, Repo};
 use crate::parsers::{self, Manager};
 use crate::scanner::Scanner;
@@ -19,7 +17,6 @@ pub struct Plan<'a> {
     pub workspace: &'a str,
     pub timeout_ms: u32,
     pub docker_allowed: bool,
-    pub started_at: u64,
 }
 
 /// The steps of a plan, and the notes saying what it could not plan.
@@ -53,10 +50,23 @@ fn gitleaks(plan: &Plan) -> Steps {
     if plan.repo.unborn {
         out.notes.push("Gitleaks did not read the history: there is no commit yet.".to_owned());
     } else {
-        out.steps.push_back(gitleaks_step(Kind::GitleaksGit, plan.timeout_ms, plan.docker_allowed, plan.started_at));
+        out.steps.push_back(gitleaks_step(Kind::GitleaksGit, plan.timeout_ms, plan.docker_allowed));
     }
-    out.steps.push_back(gitleaks_step(Kind::GitleaksDir, plan.timeout_ms, plan.docker_allowed, plan.started_at));
+    out.steps.push_back(gitleaks_step(Kind::GitleaksDir, plan.timeout_ms, plan.docker_allowed));
     out
+}
+
+/// An audit's container: the program run on the lockfile's folder under `/src` (a container only
+/// starts in `/src`, so the folder is an argument), over the network. cargo-audit keeps its
+/// advisory database in a volume.
+fn audit_container(manager: Manager, folder: &str, timeout_ms: u32) -> Container {
+    let dir = if folder.is_empty() { "/src".to_owned() } else { format!("/src/{folder}") };
+    let argv = match manager {
+        Manager::Cargo => strings(&["cargo-audit", "audit", "--json", "--file", &format!("{dir}/Cargo.lock")]),
+        Manager::Pnpm => strings(&["pnpm", "--dir", &dir, "audit", "--json"]),
+        Manager::Npm => strings(&["npm", "--prefix", &dir, "audit", "--json"]),
+    };
+    Container { argv, network: true, workdir: false, cache: (manager == Manager::Cargo).then_some(CARGO_CACHE), timeout_ms }
 }
 
 fn dependencies(files: &[String], plan: &Plan) -> Steps {
@@ -69,7 +79,7 @@ fn dependencies(files: &[String], plan: &Plan) -> Steps {
         out.steps.push_back(Step {
             kind: Kind::Audit(manager, lockfile.clone()),
             spawn: Spawn { program: program.to_owned(), args, cwd, timeout_ms: plan.timeout_ms },
-            docker: None,
+            docker: plan.docker_allowed.then(|| audit_container(manager, folder, plan.timeout_ms)),
         });
     }
     if out.steps.is_empty() {
@@ -97,7 +107,7 @@ fn osv(files: &[String], plan: &Plan) -> Steps {
         args
     };
     // It asks osv.dev and deps.dev.
-    out.steps.push_back(scanner_step(Kind::Osv, "osv-scanner", OSV_IMAGE, Network::Needed, &[], tool, plan.timeout_ms, plan.docker_allowed, plan.started_at));
+    out.steps.push_back(scanner_step(Kind::Osv, "osv-scanner", InDocker::new(Network::Needed), tool, plan.timeout_ms, plan.docker_allowed));
     out
 }
 
@@ -113,18 +123,15 @@ fn trufflehog(plan: &Plan) -> Steps {
         strings(&["git", &url, "--json", "--results=verified", "--no-update"])
     };
     // `--results=verified`: each secret is sent to its service, which the person accepted.
-    let step =
-        scanner_step(Kind::Trufflehog, "trufflehog", TRUFFLEHOG_IMAGE, Network::Needed, &[], tool, plan.timeout_ms, plan.docker_allowed, plan.started_at);
-    out.steps.push_back(step);
+    out.steps.push_back(scanner_step(Kind::Trufflehog, "trufflehog", InDocker::new(Network::Needed), tool, plan.timeout_ms, plan.docker_allowed));
     out
 }
 
 fn trivy_config(plan: &Plan) -> Steps {
-    let volume = format!("{TRIVY_VOLUME}:/root/.cache/trivy");
     let tool = |repository: &str| strings(&["config", "--format", "sarif", "--quiet", "--skip-version-check", repository]);
-    // It downloads its checks.
-    let step =
-        scanner_step(Kind::TrivyConfig, "trivy", TRIVY_IMAGE, Network::Needed, &["-v", &volume], tool, plan.timeout_ms, plan.docker_allowed, plan.started_at);
+    // It downloads its checks, kept in a volume.
+    let how = InDocker { network: Network::Needed, cache: Some(TRIVY_CACHE), workdir: false };
+    let step = scanner_step(Kind::TrivyConfig, "trivy", how, tool, plan.timeout_ms, plan.docker_allowed);
     Steps { steps: VecDeque::from([step]), notes: Vec::new() }
 }
 
@@ -137,22 +144,22 @@ fn semgrep(plan: &Plan) -> Steps {
     } else {
         "p/default"
     };
-    let tool = |_: &str| strings(&["scan", "--config", config, "--sarif", "--metrics=off", "--quiet", "--disable-version-check", "--timeout", "30", "."]);
+    // It scans the folder it starts in: `.`, which is `/src` in the container.
+    let tool =
+        |_repository: &str| strings(&["scan", "--config", config, "--sarif", "--metrics=off", "--quiet", "--disable-version-check", "--timeout", "30", "."]);
     // Only the registry's rules are fetched; the project's own, metrics and the version check off, need none.
     let network = if config == "p/default" { Network::Needed } else { Network::None };
-    let step = scanner_step(Kind::Semgrep, "semgrep", SEMGREP_IMAGE, network, &["-w", "/src"], tool, plan.timeout_ms, plan.docker_allowed, plan.started_at);
+    let how = InDocker { network, cache: None, workdir: true };
+    let step = scanner_step(Kind::Semgrep, "semgrep", how, tool, plan.timeout_ms, plan.docker_allowed);
     Steps { steps: VecDeque::from([step]), notes: Vec::new() }
 }
 
 fn trivy_image(files: &[String]) -> Steps {
     let mut out = Steps::default();
     for file in files.iter().filter(|path| is_compose_file(path)) {
-        let spawn = Spawn {
-            program: "docker".to_owned(),
-            args: strings(&["compose", "-f", file, "config", "--images"]),
-            cwd: crate::git::WORKSPACE.to_owned(),
-            timeout_ms: 20_000,
-        };
+        // Docker's own `compose config --images`, asked through the Docker plugin: no program is
+        // started here, so the spawn is never used.
+        let spawn = Spawn { program: "docker".to_owned(), args: Vec::new(), cwd: crate::git::WORKSPACE.to_owned(), timeout_ms: 20_000 };
         out.steps.push_back(Step { kind: Kind::ComposeImages(file.clone()), spawn, docker: None });
     }
     if out.steps.is_empty() {

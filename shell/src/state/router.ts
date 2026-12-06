@@ -9,7 +9,7 @@ import { canGoBack, canGoForward, parseTop, stateWith, stepsAfterPop, stepsAfter
 import type { RightPane } from "./routes";
 import { parsePluginQuery, sameQuery } from "./pluginAddress";
 import { rememberPlace, restoreLastPlace } from "./placeMemory";
-import { CONVERSATION_ID, SLUG, entryTarget, keepTab, parseActivityPlugin, parsePane, parseRightPane, parseRoute, parseSearchQuery, parseShowAdded, safeDecode, searchWithActivityPlugin, searchWithPane, searchWithQuery, searchWithRightPane } from "./routes";
+import { CONVERSATION_ID, SLUG, entryTarget, keepConversationAcross, keepTab, parseActivityPlugin, parsePane, parseRightPane, parseRoute, parseSearchQuery, parseShowAdded, safeDecode, searchWithActivityPlugin, searchWithPane, searchWithQuery, searchWithRightPane } from "./routes";
 
 export type { RightPane, Route } from "./routes";
 export { conversationsHref, entryTarget, homeHref, installHref, marketplaceHref, sourceInstallHref, pluginSettingsHref, settingsHref, settingsRouteHref, settingsScopeHref, storeHref, workspaceHref } from "./routes";
@@ -120,10 +120,11 @@ export function currentSearch(): string {
 /**
  * Goes to `to`; pushes a history entry unless `replace` (redirects, hints). A bare address of the
  * workspace on screen (`/w/<ws>?c=<id>`) keeps the tab shown (`keepTab`), rather than fall back
- * to the first tab: to reach a tab, name it.
+ * to the first tab: to reach a tab, name it. Between pages framed on the same workspace (its tabs
+ * and its Settings pages), the open conversation stays open (`keepConversationAcross`).
  */
 export function navigate(to: string, options: { replace?: boolean } = {}): void {
-  const target = new URL(keepTab(to, window.location), window.location.href);
+  const target = new URL(keepConversationAcross(keepTab(to, window.location), window.location), window.location.href);
   const now = window.location;
   if (target.pathname === now.pathname && target.search === now.search && target.hash === now.hash) return;
   const url = target.pathname + target.search + target.hash;

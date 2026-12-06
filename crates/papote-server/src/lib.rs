@@ -79,6 +79,7 @@ pub mod sources_rpc;
 mod stream_lanes;
 pub mod system;
 pub mod updates_methods;
+pub mod window_console_methods;
 pub mod workspace_folder;
 pub mod workspace_folders;
 pub mod workspace_methods;
@@ -259,6 +260,9 @@ pub fn app(
     ));
     late_secrets.bind(secrets.clone());
     let installs = install_pending::PendingInstalls::new(clock.clone(), ids.clone());
+    let window_console = Arc::new(papote_core::window_console::WindowConsole::new(
+        clock.clone(),
+    ));
     let engine = Engine::new(
         Ports {
             store: stores.store,
@@ -278,6 +282,7 @@ pub fn app(
     .with_activity_sink(grant_sink)
     .with_notifications(bell.clone())
     .with_secret_source(secrets.clone())
+    .with_window_console(window_console.clone())
     .with_agent_files(Arc::new(agent_files::DiskAgentFiles))
     .with_dev_loop(stores.dev_loop)
     .with_flag_source(stores.experimental.clone())
@@ -322,6 +327,7 @@ pub fn app(
         screencasts,
         terminals,
         pty: Default::default(),
+        window_console,
     });
     if let Some(sources) = &app.sources {
         auto_updates::start(Arc::downgrade(&app), sources.auto.clone());

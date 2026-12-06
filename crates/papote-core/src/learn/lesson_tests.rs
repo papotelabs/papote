@@ -101,20 +101,24 @@ fn the_result_text_says_each_choice() {
                 result: LessonResult::Applied,
                 text: Some("edited".into()),
                 reason: None,
+                comment: None,
             },
             LessonOutcome {
                 result: LessonResult::Skipped,
                 text: None,
                 reason: None,
+                comment: Some("wrong".into()),
             },
             LessonOutcome {
                 result: LessonResult::Failed,
                 text: None,
                 reason: Some("gone".into()),
+                comment: None,
             },
         ],
     };
     let text = result_text(&data, &outcome);
+    assert!(text.contains("Lesson 2: skipped by the person. The person replied: wrong"));
     assert!(
         text.contains(
             "Lesson 1 (.papote/instructions.md): applied, with the person's edit: edited"

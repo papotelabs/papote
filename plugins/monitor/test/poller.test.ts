@@ -60,6 +60,28 @@ describe("the polling store", () => {
     expect(h.calls.filter((c) => c.handler === "processes")).toHaveLength(2);
   });
 
+  it("passes all: true to processes only after setAll(true), and drops the others when it goes off", async () => {
+    const h = harness({ processes: (a) => processesAnswer(String(a.range), a.all === true) });
+    h.poller.want(["processes", "alerts"]);
+    await h.flush();
+    expect(h.calls[0]?.args).toEqual({ range: "10m" });
+    h.poller.setAll(true);
+    await h.flush();
+    expect(h.calls.at(-1)).toEqual({ handler: "processes", args: { range: "10m", all: true } });
+    expect(h.poller.state.processes?.others).toHaveLength(3);
+    expect(h.calls.filter((c) => c.handler === "alerts").every((c) => !("all" in c.args))).toBe(true);
+    await h.fire();
+    expect(h.calls.at(-1)?.args).toEqual({ range: "10m", all: true });
+    h.poller.setAll(false);
+    expect(h.poller.state.processes?.others).toBeUndefined();
+    await h.flush();
+    expect(h.calls.at(-1)).toEqual({ handler: "processes", args: { range: "10m" } });
+    const before = h.calls.length;
+    h.poller.setAll(false);
+    await h.flush();
+    expect(h.calls).toHaveLength(before);
+  });
+
   it("keeps processes under 10 s even when the backend samples every 10 s, and waits for disk while it measures", () => {
     const h = harness();
     const s = h.poller.state;

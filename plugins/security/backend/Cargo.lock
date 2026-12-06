@@ -169,7 +169,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-security"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "papote-plugin-sdk",
  "regex",

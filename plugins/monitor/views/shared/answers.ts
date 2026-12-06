@@ -38,6 +38,18 @@ export interface Proc {
   exe?: string | null;
 }
 
+/** One of the computer's other processes (`others`, with `all: true`): not Papote's, so no kind. */
+export interface OtherProc {
+  pid: number;
+  parentPid: number | null;
+  name: string;
+  exe: string | null;
+  command: string[];
+  startedAt: number;
+  cpuPercent: number;
+  rssBytes: number;
+}
+
 /** `processes`: the server, the machine, the totals of the counted kinds and the tree in draw order. */
 export interface Processes {
   /** null before the first sample. */
@@ -48,6 +60,9 @@ export interface Processes {
   machine: { cpus: number; memoryBytes: number };
   totals: Usage & { byKind: Partial<Record<Kind, Usage>> };
   processes: Proc[];
+  /** The computer's other processes, largest memory first; only when asked with `all: true`. */
+  others?: OtherProc[];
+  othersTotal?: { cpuPercent: number; rssBytes: number };
 }
 
 /** A history point: `[t, cpuPercent, rssBytes, peakCpuPercent, peakRssBytes]`. */
@@ -169,6 +184,20 @@ function proc(v: unknown): Proc | null {
   return p;
 }
 
+function other(v: unknown): OtherProc | null {
+  if (!isObj(v) || !isNum(v.pid) || !isStr(v.name) || !isNum(v.rssBytes) || !isNum(v.cpuPercent)) return null;
+  return {
+    pid: v.pid,
+    parentPid: isNum(v.parentPid) ? v.parentPid : null,
+    name: v.name,
+    exe: isStr(v.exe) ? v.exe : null,
+    command: Array.isArray(v.command) ? v.command.filter(isStr) : [],
+    startedAt: numOr(v.startedAt, 0),
+    cpuPercent: v.cpuPercent,
+    rssBytes: v.rssBytes,
+  };
+}
+
 /** `processes`'s answer, or null. A malformed process row is dropped, not the whole answer. */
 export function asProcesses(v: unknown): Processes | null {
   if (!isObj(v) || !isObj(v.machine) || !isObj(v.totals) || !Array.isArray(v.processes)) return null;
@@ -183,7 +212,7 @@ export function asProcesses(v: unknown): Processes | null {
   }
   const s = v.server;
   const server = isObj(s) && isNum(s.pid) ? { pid: s.pid, startedAt: numOr(s.startedAt, 0), version: isStr(s.version) ? s.version : null } : null;
-  return {
+  const answer: Processes = {
     sampledAt: isNum(v.sampledAt) ? v.sampledAt : null,
     intervalSeconds: numOr(v.intervalSeconds, 10),
     range: isRange(v.range) ? v.range : "1h",
@@ -192,6 +221,15 @@ export function asProcesses(v: unknown): Processes | null {
     totals: { ...total, byKind },
     processes: v.processes.map(proc).filter((p): p is Proc => p !== null),
   };
+  if (Array.isArray(v.others)) {
+    const others = v.others.map(other).filter((p): p is OtherProc => p !== null);
+    answer.others = others;
+    const t = v.othersTotal;
+    answer.othersTotal = isObj(t) && isNum(t.cpuPercent) && isNum(t.rssBytes)
+      ? { cpuPercent: t.cpuPercent, rssBytes: t.rssBytes }
+      : { cpuPercent: others.reduce((n, p) => n + p.cpuPercent, 0), rssBytes: others.reduce((n, p) => n + p.rssBytes, 0) };
+  }
+  return answer;
 }
 
 function points(v: unknown): Point[] {

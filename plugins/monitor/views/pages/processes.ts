@@ -16,8 +16,8 @@ import { el, send, setProp, type MutationRecord } from "@papote/plugin/view";
 import { KINDS, type Kind } from "../shared/answers.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../shared/live.ts";
 import type { Page, PageEnv } from "../shared/page.ts";
-import { hrefTo, ownQuery, processDrawer } from "./processes/drawer.ts";
-import { SORT_KEYS, defaultDirection, kindCounts, readQuery, visibleRows, writeQuery, type Query, type Shown, type SortKey } from "./processes/model.ts";
+import { hrefTo, isOtherPid, ownQuery, processDrawer } from "./processes/drawer.ts";
+import { SORT_KEYS, defaultDirection, kindCounts, othersOf, readQuery, visibleRows, writeQuery, type Query, type Shown, type SortKey, type TableRow } from "./processes/model.ts";
 import { processesWords, type ProcessesWords } from "./processes/strings.ts";
 import { alertOfFilter } from "./alerts/model.ts";
 import { alertWords, type AlertWords } from "./alerts/strings.ts";
@@ -66,8 +66,13 @@ function toolbar(env: PageEnv, w: ProcessesWords, set: (change: Partial<Query>) 
     change: ({ value }) => { set({ flat: value === "flat" }); },
   });
   const shapeValue = new LiveProp(shape, "value");
+  const allBox = el("ui-checkbox", { label: w.t("allProcesses"), checked: q.all }, [], {
+    change: ({ checked }) => { set({ all: checked }); },
+  });
+  const allChecked = new LiveProp(allBox, "checked");
+  const allTip = el("ui-tooltip", { for: allBox.id, text: w.t("allProcessesTip") });
   const node = el("ui-stack", { gap: 2 }, [
-    el("ui-row", { gap: 3, align: "end", justify: "between", wrap: true }, [field, fieldTip, el("ui-row", { gap: 2, align: "end" }, [sort, dir, shape])]),
+    el("ui-row", { gap: 3, align: "end", justify: "between", wrap: true }, [field, fieldTip, el("ui-row", { gap: 3, align: "end", wrap: true }, [allBox, allTip, sort, dir, shape])]),
     el("ui-row", { gap: 2, align: "center", wrap: true }, [all, ...chips.map((c) => c.node)]),
   ]);
   const update = (e: PageEnv): MutationRecord[] => {
@@ -77,6 +82,7 @@ function toolbar(env: PageEnv, w: ProcessesWords, set: (change: Partial<Query>) 
     const total = e.state.processes?.processes.length ?? 0;
     return [
       ...fieldValue.set(now.filter),
+      ...allChecked.set(now.all),
       ...allLabel.set(w.t("all", { count: total })),
       ...allSelected.set(now.kind === null),
       ...chips.flatMap((c) => [
@@ -114,7 +120,9 @@ function narrowed(w: ProcessesWords, aw: AlertWords, clear: () => void): (state:
         return [
           ...fromBox.show(text === "" ? "off" : "on", (t) => ({ node: t === "" ? el("ui-stack", { gap: 0 }) : fromBadge, update: () => [] }), text),
           ...from.set(text),
-          ...count.set(w.t("matched", { matched: s.shown.matched, total: s.shown.total })),
+          ...count.set(readQuery(s.e.query).all
+            ? w.t("matchedAll", { matched: s.shown.matched, total: s.shown.total, othersMatched: s.shown.group?.count ?? 0, othersTotal: s.shown.group?.total ?? othersOf(s.e.state.processes, true).length })
+            : w.t("matched", { matched: s.shown.matched, total: s.shown.total })),
           ...buttonText.set(w.t("showAll", { count: s.shown.total })),
         ];
       },
@@ -185,7 +193,8 @@ function build(env: PageEnv): Drawn<PageEnv> {
     lastEnv = e;
     const q = readQuery(e.query);
     const procs = e.state.processes?.processes ?? [];
-    const shown = visibleRows(procs, q, collapsed);
+    const shown = visibleRows(procs, q, collapsed, othersOf(e.state.processes, q.all), e.state.processes?.othersTotal);
+    const rows: TableRow[] = [...shown.rows, ...(shown.group ? [shown.group, ...shown.others] : [])];
     const pid = selectedPid(e.path);
     const narrowing = q.filter.trim() !== "" || q.kind !== null;
     const out: MutationRecord[] = [
@@ -193,18 +202,18 @@ function build(env: PageEnv): Drawn<PageEnv> {
       ...narrow.show(narrowing ? "on" : "off", narrowing ? narrowed(w, aw, () => { set({ filter: "", kind: null }); }) : () => ({ node: el("ui-stack", { gap: 0 }), update: () => [] }), { e, shown }),
       ...tableSpan.set(pid !== null ? 5 : 7),
       ...(pid !== null
-        ? drawer.show(String(pid), (s) => processDrawer(pid, s, w, aw, { close: () => { lastEnv.go("processes", [], ownQuery(lastEnv)); }, redraw }), e)
+        ? drawer.show(`${String(pid)}${isOtherPid(e, pid) ? ":other" : ""}`, (s) => processDrawer(pid, s, w, aw, { close: () => { lastEnv.go("processes", [], ownQuery(lastEnv)); }, redraw }, isOtherPid(s, pid)), e)
         : drawer.show("closed", () => ({ node: el("ui-stack", { gap: 0 }), update: () => [] }), e)),
     ];
     out.push(
       ...table.update(e, {
-        rows: shown.rows,
+        rows,
         selected: pid,
         sort: q.sort,
         ascending: q.dir === "asc",
-        cpuScale: cpuScale(shown.rows),
+        cpuScale: cpuScale(rows),
         href: (p) => hrefTo(e, p),
-        label: w.t(narrowing ? "tableFiltered" : "table"),
+        label: w.t(q.all ? (narrowing ? "tableAllFiltered" : "tableAll") : narrowing ? "tableFiltered" : "table"),
       }),
       ...empty.show(emptyKey(e, shown), () => emptyPart(e, shown, w), e),
       ...footLeft.set(footerText(e, q, shown, w)),
@@ -215,7 +224,7 @@ function build(env: PageEnv): Drawn<PageEnv> {
 }
 
 function emptyKey(e: PageEnv, shown: Shown): string {
-  if (shown.rows.length > 0) return "rows";
+  if (shown.rows.length > 0 || shown.group !== null) return "rows";
   return e.state.processes === null || e.state.processes.processes.length === 0 ? "none" : "nomatch";
 }
 
@@ -231,7 +240,10 @@ function footerText(e: PageEnv, q: Query, shown: Shown, w: ProcessesWords): stri
   if (!e.state.processes) return "";
   const count = w.plural("footer", shown.total);
   const sort = w.t(`sort.${q.sort}`);
-  return w.t(q.flat ? "footerFlat" : "footerTree", { count, sort });
+  const text = w.t(q.flat ? "footerFlat" : "footerTree", { count, sort });
+  // Papote's number first, then the others', named as not Papote's.
+  const others = q.all && e.state.processes.others ? ` · ${w.plural("others", e.state.processes.others.length)}` : "";
+  return text + others;
 }
 
 export const processesPage: Page = { sources: ["alerts"], build };

@@ -19,13 +19,13 @@ fn paths(changes: &Value) -> Vec<String> {
 }
 
 #[test]
-fn tools_list_has_five_closed_object_schemas() {
+fn tools_list_has_nine_closed_object_schemas() {
     let lab = TempDir::new();
     let mut p = plugin(&lab);
     let answer: Value = serde_json::from_str(&p.handle(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#).unwrap()).unwrap();
     let tools = answer["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["status", "diff", "log", "show", "blame"]);
+    assert_eq!(names, ["status", "diff", "log", "show", "blame", "stage", "unstage", "commit", "push"]);
     for tool in tools {
         assert_eq!(tool["inputSchema"]["type"], "object");
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);
@@ -53,7 +53,8 @@ fn unknown_arguments_and_tools_are_refused_before_git_runs() {
     let lab = TempDir::new();
     let mut p = plugin(&lab);
     assert!(call(&mut p, "status", json!({ "path": "x" })).unwrap_err().contains("unknown argument path"));
-    assert!(call(&mut p, "push", json!({})).unwrap_err().contains("no tool push"));
+    assert!(call(&mut p, "pull", json!({})).unwrap_err().contains("no tool pull"));
+    assert!(call(&mut p, "push", json!({ "force": true })).unwrap_err().contains("unknown argument force"));
     assert!(call(&mut p, "log", json!({ "rev": "--output=/tmp/x" })).is_err());
 }
 

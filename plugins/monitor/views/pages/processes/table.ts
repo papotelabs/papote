@@ -8,7 +8,7 @@ import type { Kind, Proc } from "../../shared/answers.ts";
 import { niceMax } from "../../shared/chart.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import type { PageEnv } from "../../shared/page.ts";
-import { isActive, type Guide, type Row, type SortKey } from "./model.ts";
+import { isActive, isGroup, type GroupRow, type Guide, type Row, type SortKey, type TableRow } from "./model.ts";
 import { alertsOn } from "../alerts/model.ts";
 import type { AlertWords } from "../alerts/strings.ts";
 import type { ProcessesWords } from "./strings.ts";
@@ -41,7 +41,7 @@ export interface TableActions {
 
 /** What the table is given at each update besides the env. */
 export interface TableState {
-  rows: readonly Row[];
+  rows: readonly TableRow[];
   selected: number | null;
   sort: SortKey;
   ascending: boolean;
@@ -53,13 +53,14 @@ export interface TableState {
 }
 
 /** The CPU bars' scale: the busiest row's CPU, rounded up, at least 10%. */
-export function cpuScale(rows: readonly Row[]): number {
-  return niceMax(Math.max(10, ...rows.map((r) => r.proc.cpuPercent)));
+export function cpuScale(rows: readonly TableRow[]): number {
+  return niceMax(Math.max(10, ...rows.map((r) => (isGroup(r) ? 0 : r.proc.cpuPercent))));
 }
 
 /** What a row says under its name. */
 function subtitle(row: Row, w: ProcessesWords): string {
   const p = row.proc;
+  if (row.other) return "";
   if (row.context) return w.t("contextRow");
   const parts: string[] = [];
   if (p.kind === "server") parts.push(w.t("itself"));
@@ -116,6 +117,9 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions, wide
   const kindText = new LiveText("");
   const kind = el("ui-badge", { icon: "circle" }, [kindText.node]);
   const kindIcon = new LiveProp(kind, "icon");
+  // The other processes have no kind: the badge is not there for them.
+  const kindBox = new Holder<boolean>({ gap: 0 });
+  const kindPart = (noKind: boolean): Drawn<boolean> => ({ node: noKind ? el("ui-stack", { gap: 0 }) : kind, update: () => [] });
   const cpu = cell(new LiveText(""));
   const bar = el("ui-progress", { label: "", value: 0, max: 100 });
   const barValue = new LiveProp(bar, "value");
@@ -133,7 +137,7 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions, wide
   const cells: ElementNode[] = [
     nameCell,
     pid.node,
-    ...(wide ? [kind] : []),
+    ...(wide ? [kindBox.node] : []),
     el("ui-stack", { gap: 1 }, [cpu.node, bar]),
     memory.node,
     ...(wide ? [uptime.node] : []),
@@ -152,7 +156,8 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions, wide
       s.name = p.name;
       const look = row.context ? "low" : null;
       const active = isActive(p);
-      const over = row.context ? undefined : alertsOn(e.state.alerts, p.pid)[0];
+      const over = row.context || row.other ? undefined : alertsOn(e.state.alerts, p.pid)[0];
+      const noKind = row.other === true;
       return [
         ...exp.show(row.parent ? "parent" : "leaf", expander(slot, actions, w), { row }),
         ...guides.set(guideText(row.guides)),
@@ -162,8 +167,8 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions, wide
         ...sub.set(subtitle(row, w)),
         ...pid.live.set(String(p.pid)),
         ...pid.look.set(look),
-        ...kindText.set(e.words.t(`kind.${p.kind}`)),
-        ...kindIcon.set(KIND_ICON[p.kind]),
+        ...kindBox.show(noKind ? "none" : "kind", () => kindPart(noKind), noKind),
+        ...(noKind ? [] : [...kindText.set(e.words.t(`kind.${p.kind}`)), ...kindIcon.set(KIND_ICON[p.kind])]),
         ...cpu.live.set(f.percent(p.cpuPercent)),
         ...cpu.look.set(look),
         ...barValue.set(Math.min(p.cpuPercent, st.cpuScale)),
@@ -182,6 +187,34 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions, wide
   };
   self.slot = s;
   return s;
+}
+
+/** The header row of the other processes: the group's name and the totals under CPU and Memory. */
+function makeGroupSlot(w: ProcessesWords, wide: boolean): { node: ElementNode<"ui-table-row">; update(row: GroupRow, e: PageEnv): MutationRecord[] } {
+  const title = new LiveText("");
+  const note = new LiveText("");
+  const cpu = new LiveText("");
+  const memory = new LiveText("");
+  const blank = () => el("ui-stack", { gap: 0 });
+  const node = el("ui-table-row", {}, [
+    el("ui-stack", { gap: 0 }, [el("ui-text", { emphasis: "high" }, [title.node]), el("ui-text", { size: "small", emphasis: "low" }, [note.node])]),
+    blank(),
+    ...(wide ? [blank()] : []),
+    el("ui-text", { emphasis: "high" }, [cpu.node]),
+    el("ui-text", { emphasis: "high" }, [memory.node]),
+    ...(wide ? [blank()] : []),
+    blank(),
+    blank(),
+  ]);
+  return {
+    node,
+    update: (row, e) => [
+      ...title.set(row.count === row.total ? w.t("othersTitle", { count: String(row.total) }) : w.t("othersTitleOf", { matched: String(row.count), total: String(row.total) })),
+      ...note.set(row.drawn < row.count ? w.t("othersNoteFirst", { drawn: String(row.drawn) }) : w.t("othersNote")),
+      ...cpu.set(e.formats.percent(row.cpuPercent)),
+      ...memory.set(e.formats.bytes(row.rssBytes)),
+    ],
+  };
 }
 
 /** The columns' headings; the sorted one is marked with its arrow. */
@@ -204,7 +237,9 @@ export function processTable(w: ProcessesWords, aw: AlertWords, actions: TableAc
   const node = el("ui-table", { label: "", columns: [] }, []);
   const cols = new LiveProp(node, "columns");
   const tableLabel = new LiveProp(node, "label");
-  const slots: Slot[] = [];
+  // One slot per row, of the kind its row needs: the group header's differs from a process's, so a
+  // slot whose kind changed is replaced (only when the group's place moves).
+  const slots: { group: boolean; node: ElementNode<"ui-table-row">; update(row: TableRow, e: PageEnv, s: TableState): MutationRecord[] }[] = [];
   const update = (e: PageEnv, s: TableState): MutationRecord[] => {
     const out: MutationRecord[] = [
       ...cols.set(columns(w, wide, s.sort, s.ascending)),
@@ -214,12 +249,27 @@ export function processTable(w: ProcessesWords, aw: AlertWords, actions: TableAc
       slots.pop();
       out.push(remove(node, slots.length));
     }
-    while (slots.length < s.rows.length) {
-      const slot = makeSlot(w, aw, actions, wide);
-      out.push(insert(node, slots.length, slot.node));
-      slots.push(slot);
-    }
-    s.rows.forEach((row, i) => { out.push(...(slots[i]?.update(row, e, s) ?? [])); });
+    s.rows.forEach((row, i) => {
+      const group = isGroup(row);
+      if (slots[i] && slots[i]?.group !== group) {
+        // Everything from here on is replaced, in order.
+        for (let at = slots.length; at > i; at -= 1) out.push(remove(node, at - 1));
+        slots.splice(i);
+      }
+      let slot = slots[i];
+      if (!slot) {
+        if (group) {
+          const g = makeGroupSlot(w, wide);
+          slot = { group: true, node: g.node, update: (r, env) => (isGroup(r) ? g.update(r, env) : []) };
+        } else {
+          const p = makeSlot(w, aw, actions, wide);
+          slot = { group: false, node: p.node, update: (r, env, st) => (isGroup(r) ? [] : p.update(r, env, st)) };
+        }
+        slots.push(slot);
+        out.push(insert(node, i, slot.node));
+      }
+      out.push(...slot.update(row, e, s));
+    });
     return out;
   };
   return { node, update };

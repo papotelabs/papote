@@ -29,6 +29,9 @@ use crate::settings_tool::{
     get_settings_schema, set_settings_schema,
 };
 use crate::show_secret::{SHOW_SECRET, SHOW_SECRET_DESCRIPTION, show_secret_schema};
+use crate::window_console_tool::{
+    WINDOW_CONSOLE, WINDOW_CONSOLE_DESCRIPTION, window_console_schema,
+};
 
 /// `papote.ask` → `papote__ask`.
 pub fn wire_name(dotted: &str) -> String {
@@ -52,6 +55,11 @@ pub fn core_tools() -> Vec<ToolSpec> {
         tool(ASK, ASK_DESCRIPTION, ask_schema()),
         tool(CONFIRM, CONFIRM_DESCRIPTION, confirm_schema()),
         tool(NOTIFY, NOTIFY_DESCRIPTION, notify_schema()),
+        tool(
+            WINDOW_CONSOLE,
+            WINDOW_CONSOLE_DESCRIPTION,
+            window_console_schema(),
+        ),
         tool(SHOW_SECRET, SHOW_SECRET_DESCRIPTION, show_secret_schema()),
         tool(GUIDE, GUIDE_DESCRIPTION, guide_schema()),
         tool(
@@ -161,6 +169,7 @@ mod tests {
                 "papote__ask",
                 "papote__confirm",
                 "papote__notify",
+                "papote__window_console",
                 "papote__tag",
                 "papote__rename",
                 "papote__close",
@@ -171,8 +180,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            15,
-            "the ten, search_plugins, the two settings tools, list_agents and delete_workspace: {inside:?}"
+            16,
+            "the ten, window_console, search_plugins, the two settings tools, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);
@@ -187,6 +196,6 @@ mod tests {
             assert!(!inside.contains(&wire_name(name)), "{name}");
         }
         // Every core tool is offered on one side or the other.
-        assert_eq!(inside.len() + outside.len(), core_tools().len() + 7);
+        assert_eq!(inside.len() + outside.len(), core_tools().len() + 8);
     }
 }

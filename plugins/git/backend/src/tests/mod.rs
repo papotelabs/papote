@@ -7,6 +7,7 @@
 
 mod branch_tests;
 mod config_tests;
+mod edit_tests;
 mod gutter_tests;
 mod handler_tests;
 mod hostile_tests;

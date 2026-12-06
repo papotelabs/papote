@@ -8,6 +8,8 @@
 // - `pause()` while the tab is hidden stops every timer; `resume()` reads every wanted source at once.
 // - `setRange` reads the range-bound sources (`processes`, `history`) again at once; an answer
 //   for an older range is dropped.
+// - `setAll` makes `processes` carry `all: true` (the computer's other processes); the Dashboard's
+//   own poller (panels/health/poll.ts) never does.
 // - `alerts` (thresholds, the alerts that hold, the day's events) every 10 s, as often as the
 //   backend samples when the tab is not watched.
 // - A failed read keeps the last good answer and says why in `errors`, cleared by the next answer.
@@ -87,6 +89,7 @@ export class Poller {
   private readonly slots = new Map<Source, Slot>(SOURCES.map((s) => [s, { timer: null, busy: false, again: false, generation: 0 }]));
   private wanted = new Set<Source>();
   private paused = false;
+  private all = false;
   private disposed = false;
   private readonly deps: PollerDeps;
   private readonly onChange: (source: Source) => void;
@@ -117,6 +120,25 @@ export class Poller {
       slot.again = false;
       if (this.wanted.has(s)) this.read(s);
     }
+  }
+
+  /**
+   * Whether `processes` is read with `all: true` (the Processes page's "All processes"). Off, the
+   * call carries no `all` so the backend stops reading the rest of the computer, and the others
+   * of the last answer are dropped. A change reads `processes` again at once.
+   */
+  setAll(on: boolean): void {
+    if (on === this.all) return;
+    this.all = on;
+    const slot = this.slot("processes");
+    slot.generation += 1;
+    slot.busy = false;
+    slot.again = false;
+    if (!on && this.state.processes) {
+      const { others: _others, othersTotal: _total, ...rest } = this.state.processes;
+      this.state.processes = rest;
+    }
+    if (this.wanted.has("processes")) this.read("processes");
   }
 
   /** Stops every timer (the tab is hidden). */
@@ -174,7 +196,8 @@ export class Poller {
     }
     slot.busy = true;
     const generation = slot.generation;
-    const args = RANGE_BOUND.has(s) ? { range: this.state.range } : {};
+    const args: Record<string, unknown> = RANGE_BOUND.has(s) ? { range: this.state.range } : {};
+    if (s === "processes" && this.all) args.all = true;
     void this.deps.call(s, args).then(
       (answer) => { this.answered(s, generation, answer, null); },
       (e: unknown) => { this.answered(s, generation, null, e instanceof Error ? e.message : String(e)); },

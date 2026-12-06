@@ -185,7 +185,10 @@ export function createTerminalSession(deps: SessionDeps) {
 
   /** The box now holds `cells`: the holder's screen takes it at once, the core once it holds still. */
   const fit = (cells: Cells): void => {
+    const first = !box;
     box = { ...cells };
+    // An attach held back for lack of a size starts now.
+    if (first && !stream && wanted && wanted.session !== "" && state.phase === "idle") void start(wanted, undefined);
     if (stream && !state.holder) return;
     deps.screen.resize(cells.cols, cells.rows);
     if (stream) settler.update(cells);

@@ -11,7 +11,8 @@ Shows what Papote itself costs the computer: `papote-server` and every process i
 ## How it works
 
 - The server starts `dist/backend/papote-plugin-monitor(.exe)` from a dev copy and speaks JSON-RPC 2.0 to it, one message per line on stdio. `backend/src/main.rs` reads the lines and hands them to `papote-plugin-sdk`'s `Server`.
-- **The server is the backend's parent process.** Each sample reads the process table once, keeps the server's descendants (`tree.rs`, which refuses a stale parent PID reused by a younger process), then reads CPU, memory and command line of those processes only (`sampler.rs`).
+- **The server is the backend's parent process.** Each sample reads the process table once, keeps the server's descendants (`tree.rs`, which refuses a stale parent PID reused by a younger process), then reads CPU, memory and command line of those processes only (`sampler.rs`), unless all mode is on (below).
+- **All mode** (`all` on the handler `processes`, the Processes page's "All processes" checkbox): a call with `all: true` (even with `watch: false`) puts the sampler in all mode for 30 s. Each sample then also reads CPU, memory, name, executable and command line of every other process on the computer (PID 0 left out), kept only as the latest list (`others`) in memory: never in the history, the totals, the kinds, the alerts or the status items. The agent tool never has it. Still read-only.
 - **Kinds** (`kind.rs`): `server`, `agent`, `lsp`, `plugin`, `terminal`, `other`, from the name, the command line and the parent's kind.
 - **History** (`series.rs`, `history.rs`), in memory only: every sample for 1 hour, minute averages for 24 hours, 10-minute averages up to `retentionDays`, each with its peaks. A restart starts it empty.
 - **Pace:** `sampleSeconds` while a view called `processes` or `history` in the last 30 s, else every 10 s. A call with `watch: false` (the panel's) does not count.
@@ -30,7 +31,7 @@ Shows what Papote itself costs the computer: `papote-server` and every process i
 | | Params | Answer |
 |---|---|---|
 | tool `processes` | `kind?`, `range?` (`10m`, `1h`, `24h`; default `1h`), `top?` | the tree, JSON text, without command lines |
-| handler `processes` | the same, and `watch?` (default `true`; `false` leaves the sampler's pace alone) | the same with `command` and `exe` per process |
+| handler `processes` | the same, `watch?` (default `true`; `false` leaves the sampler's pace alone) and `all?` (default `false`) | the same with `command` and `exe` per process; with `all: true`, also `others: [{ pid, parentPid, name, exe, command, startedAt, cpuPercent, rssBytes }]` (the computer's other processes, `rssBytes` desc; CPU a share of the whole computer; empty until the first all-mode sample) and `othersTotal: { cpuPercent, rssBytes }`; both omitted without `all` |
 | handler `history` | `range?`, `pid?`, `startedAt?`, `watch?` (as above) | the total and each kind, or one process; points are `[t, cpuPercent, rssBytes, peakCpuPercent, peakRssBytes]` |
 | handler `clearHistory` | `{}` | `{}` |
 | handler `addresses` | `{}` | `{ lan: { address, interface } | null, publicIp: { state: "on" | "off" | "unavailable", address?, checkedAt?, lastGoodAt?, error? } }`; times in Unix seconds, `interface` null when the default route's adapter is not listed (a VPN's on Windows) |
@@ -45,6 +46,7 @@ Shows what Papote itself costs the computer: `papote-server` and every process i
 - **The address is the truth:** `/w/<workspace>/monitor[/<page>[/…]]?range=10m|1h|24h` (10 min when none). Choosing a page or a range navigates, so Back and Forward work and the range is kept per window.
 - **The frame** (`views/frame.ts`): the header (state, version, PID, uptime, process count, the computer, CPU and memory, LAN address, public IP in its four states, "sampled every N s"), the pages' `ui-tabs` and the range's `ui-segmented`.
 - **Polling** (`shared/poller.ts`): `processes` every `intervalSeconds` kept within 2 to 10 s, so the backend stays at `sampleSeconds`; paused while the tab is hidden.
+- **All processes** (Processes page, `?all=1`, off by default): a checkbox that makes the poller call `processes` with `all: true` (only while the address holds it; the Dashboard panel never does) and lists the computer's other processes under a group header, flat, with the same columns, filter and sort (only the first 50 in that order, `OTHERS_DRAWN`: hundreds of rows go over the 1 MB a view may send in one message; the filter reaches the rest) but no kind (a kind chip leaves them out, and the chips count only Papote's). Their details open in the drawer without history.
 - **Updates in place:** each page is built once and each answer sends only what changed (`shared/live.ts`), so the focus is never lost to a redraw.
 - **Charts** are `ui-svg` nodes (`zoom: false`) whose markup `shared/chart.ts` makes: numbers and hex colours only, no text.
 

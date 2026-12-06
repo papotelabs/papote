@@ -256,6 +256,9 @@ pub struct Engine {
     flag_source: Arc<dyn crate::experimental::FlagSource>,
     /// What the enabled sources offer, for `papote.search_plugins` ([`Engine::with_plugin_offers`]).
     offers: Arc<dyn crate::plugin::offers::PluginOffers>,
+    /// What the person's window reported to its console, for `papote.window_console`
+    /// ([`Engine::with_window_console`]). In memory; empty by default.
+    window_console: Arc<crate::window_console::WindowConsole>,
 }
 
 impl Engine {
@@ -267,6 +270,9 @@ impl Engine {
             ports.clock.clone(),
         )
         .with_sink(ports.sink.clone());
+        let window_console = Arc::new(crate::window_console::WindowConsole::new(
+            ports.clock.clone(),
+        ));
         Self {
             gateway,
             ports,
@@ -293,6 +299,7 @@ impl Engine {
             dev_loop: false,
             flag_source: Arc::new(crate::experimental::ExperimentalFlags::default()),
             offers: Arc::new(crate::plugin::offers::NoPluginOffers),
+            window_console,
         }
     }
 

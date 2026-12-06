@@ -2,7 +2,7 @@
 //! and the history. Pure: the caller holds the state.
 
 use crate::config::Config;
-use crate::history::{History, Key, Proc, Snapshot};
+use crate::history::{History, Key, Other, Proc, Snapshot};
 use crate::kind::{Kind, program, script};
 use crate::series::{Point, Range};
 use crate::tree::{Member, draw_order, with_ancestors};
@@ -151,6 +151,36 @@ fn detail(p: &Proc) -> Option<String> {
         .contains(&name.as_str())
         .then(|| script(&p.cmd))
         .flatten()
+}
+
+/// The `others` and `othersTotal` fields of a `processes` answer made with `all: true`: the
+/// computer's other processes, biggest memory first (then lowest PID), with the same field
+/// names as `processes` (`parentPid`, `command`, `exe`, `startedAt`, `cpuPercent`, `rssBytes`),
+/// and their sums.
+pub fn others(list: &[Other]) -> (Value, Value) {
+    let mut sorted: Vec<&Other> = list.iter().collect();
+    sorted.sort_by(|a, b| b.rss.cmp(&a.rss).then(a.pid.cmp(&b.pid)));
+    let rows: Vec<Value> = sorted
+        .iter()
+        .map(|o| {
+            json!({
+                "pid": o.pid,
+                "parentPid": o.parent,
+                "name": program(&o.name),
+                "exe": o.exe,
+                "command": o.cmd,
+                "startedAt": o.start,
+                "cpuPercent": percent(o.cpu),
+                "rssBytes": o.rss,
+            })
+        })
+        .collect();
+    let cpu: f32 = list.iter().map(|o| o.cpu).sum();
+    let rss = list.iter().fold(0u64, |s, o| s.saturating_add(o.rss));
+    (
+        Value::Array(rows),
+        json!({ "cpuPercent": percent(cpu), "rssBytes": rss }),
+    )
 }
 
 /// The sums over the counted kinds, and per kind.

@@ -122,6 +122,70 @@ fn a_watch_that_is_not_a_boolean_is_refused() {
     assert_eq!(v["result"]["isError"], true, "the tool takes no watch");
 }
 
+fn an_other() -> Other {
+    Other {
+        pid: 99,
+        parent: None,
+        name: "chrome.exe".into(),
+        exe: None,
+        cmd: vec![],
+        start: 5,
+        cpu: 1.0,
+        rss: 42,
+    }
+}
+
+#[test]
+fn without_all_the_answer_has_no_others() {
+    let (mut s, shared) = served();
+    shared.lock().others = vec![an_other()];
+    let v = call(&mut s, "processes", json!({}));
+    assert!(v["result"].get("others").is_none());
+    assert!(v["result"].get("othersTotal").is_none());
+    let v = call(&mut s, "processes", json!({ "all": false }));
+    assert!(v["result"].get("others").is_none());
+    assert!(shared.lock().all_until.is_none());
+}
+
+#[test]
+fn all_true_adds_others_and_opens_a_thirty_second_window_even_with_watch_false() {
+    let (mut s, shared) = served();
+    shared.lock().others = vec![an_other()];
+    let v = call(&mut s, "processes", json!({ "all": true, "watch": false }));
+    assert_eq!(v["result"]["others"][0]["pid"], 99);
+    assert_eq!(v["result"]["othersTotal"]["rssBytes"], 42);
+    let st = shared.lock();
+    let now = Instant::now();
+    assert!(st.all_mode(now));
+    assert!(!st.all_mode(now + WATCHED_FOR + Duration::from_secs(1)));
+    assert!(st.watched_until.is_none(), "watch: false still holds");
+}
+
+#[test]
+fn the_all_window_is_thirty_seconds_from_the_call() {
+    let mut st = State::default();
+    let t = Instant::now();
+    assert!(!st.all_mode(t));
+    st.all_until = Some(t + WATCHED_FOR);
+    assert!(st.all_mode(t + Duration::from_secs(29)));
+    assert!(!st.all_mode(t + Duration::from_secs(30)));
+    assert_eq!(WATCHED_FOR, Duration::from_secs(30));
+}
+
+#[test]
+fn a_bad_all_is_refused_and_the_tool_takes_none() {
+    let (mut s, shared) = served();
+    let v = call(&mut s, "processes", json!({ "all": "yes" }));
+    assert_eq!(v["error"]["code"], -32602);
+    assert!(shared.lock().all_until.is_none());
+    let v = call(
+        &mut s,
+        "tools/call",
+        json!({ "name": "processes", "arguments": { "all": true } }),
+    );
+    assert_eq!(v["result"]["isError"], true);
+}
+
 #[test]
 fn history_by_kind_by_process_and_its_errors() {
     let (mut s, _) = served();

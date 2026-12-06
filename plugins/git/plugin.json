@@ -29,7 +29,7 @@
     "history",
     "branch"
   ],
-  "about": "Git reads the workspace’s repository by running **git** itself, as you, in a clean environment, and gives the agent what it says as bounded, structured answers.\n\n**The agent’s tools (read-only):** `git.status` (branch, upstream, ahead and behind, every change with its staged and unstaged letters, conflicts, an operation in progress, branches, remotes, recent commits), `git.diff` (one file or the whole change, against HEAD or the staged change, with a whitespace option; cut at a size it says), `git.log` (commits of the branch or of one file, followed through renames, with a `-S` search), `git.show` (one commit: message, files, patch) and `git.blame` (a range of a file: commit, author and, when the commit carries a `Papote-Conversation:` trailer, the conversation that made it).\n\n**The Git tab** shows the changes: a **Changes** pane groups them into Conflicts, Staged, Changes and Untracked, each file with its status letter and its lines added and removed, and a click opens the file’s diff, **Unified** or **Split**, with a whitespace option and **Open in editor**. Binary files, files above the size you set and changes that are only whitespace are said instead of drawn. **Refresh** reads the repository again: Git does not watch the folder yet.\n\n**The branch switcher**, in the top bar right after the workspace switcher: the workspace folder’s branch with the commits to push ↑ and to pull ↓ (a detached HEAD as its short hash; a rebase or merge in progress in amber). Its dropdown, with a filter, **switches** to a local branch, **checks out a remote branch** as a new local branch tracking it, **creates a branch from here** and switches to it, and **fetches** (from github.com, and from local or public remotes; signing in to a remote comes later). A branch a conversation’s worktree has checked out is greyed with a lock. A switch that would overwrite uncommitted changes is refused, with the files and a link to Changes: Git never stashes them for you. Switching is off while a rebase, merge, cherry-pick or revert is in progress.\n\n**What it does not do yet:** staging, commits, push and pull, worktrees per conversation and Finish come in later versions. The agent’s tools only read.\n\n**Blame in Files' editor:** with Files in the workspace, the first line of each run of lines from one commit gets a mark in the gutter: grey for a commit, accent for one an agent made in a conversation (a click opens that conversation), amber for lines not committed yet; hover it for the commit, its author and date. It blames the saved file, again after each save. Switch it off with the setting **Blame in the editor**.\n\nNeeds a workspace folder that is the top of a Git repository, and git 2.38 or newer. Git runs without your `~/.gitconfig` (a clean home), so aliases and global settings do not apply.",
+  "about": "Git reads the workspace’s repository by running **git** itself, as you, in a clean environment, and gives the agent what it says as bounded, structured answers.\n\n**The agent’s tools:** `git.status` (branch, upstream, ahead and behind, every change with its staged and unstaged letters, conflicts, an operation in progress, branches, remotes, recent commits), `git.diff` (one file or the whole change, against HEAD or the staged change, with a whitespace option; cut at a size it says), `git.log` (commits of the branch or of one file, followed through renames, with a `-S` search), `git.show` (one commit: message, files, patch) and `git.blame` (a range of a file: commit, author and, when the commit carries a `Papote-Conversation:` trailer, the conversation that made it) read the repository. `git.stage` and `git.unstage` (paths, or all) move files in and out of the next commit, `git.commit` (a message, optionally amending) commits what is staged, and `git.push` sends a branch to its upstream, or with `setUpstream` to origin; **each of these four asks you first, on a card**. A push is never forced, and a commit is refused for an empty message, nothing staged, a conflict or a merge or rebase in progress, and when no author is known.\n\n**The Git tab** shows the changes: a **Changes** pane lists them as a tree: the groups Conflicts, Staged, Changes and Untracked, the folders in each, and the files, each with its status letter and its lines added and removed. A click opens the file’s diff, **Unified** or **Split**, with a whitespace option and **Open in editor**. The pane also **stages and unstages** (a button on a file, a folder or a group), has a **commit box** (a message, **Amend**, **Commit**, and Ctrl+Enter in the field) and a **Push** button with the commits ahead; when a branch has no upstream it offers **Publish branch**. A refusal is said under the box, in plain words (no author known: set the author name and email; the remote asks you to sign in: set the Git token). Binary files, files above the size you set and changes that are only whitespace are said instead of drawn. **Refresh** reads the repository again: Git does not watch the folder yet.\n\n**The branch switcher**, in the top bar right after the workspace switcher: the workspace folder’s branch with the commits to push ↑ and to pull ↓ (a detached HEAD as its short hash; a rebase or merge in progress in amber). Its dropdown, with a filter, **switches** to a local branch, **checks out a remote branch** as a new local branch tracking it, **creates a branch from here** and switches to it, and **fetches** (from github.com, and from local or public remotes; signing in to a remote comes later). A branch a conversation’s worktree has checked out is greyed with a lock. A switch that would overwrite uncommitted changes is refused, with the files and a link to Changes: Git never stashes them for you. Switching is off while a rebase, merge, cherry-pick or revert is in progress.\n\n**Signing in to push:** set the **Git token** (a personal access token, for example GitHub’s) in the plugin’s settings; Papote’s runner hands it to git for https remotes on github.com from the secret store, and the plugin never sees its value. Public and local remotes need none. Commits use the **Commit author name** and **email** settings, else the repository’s own `user.name` and `user.email`, because Git runs without your `~/.gitconfig`. Hooks and commit signing are off.\n\n**What it does not do yet:** pull, discarding changes, worktrees per conversation and Finish come in later versions.\n\n**Blame in Files' editor:** with Files in the workspace, the first line of each run of lines from one commit gets a mark in the gutter: grey for a commit, accent for one an agent made in a conversation (a click opens that conversation), amber for lines not committed yet; hover it for the commit, its author and date. It blames the saved file, again after each save. Switch it off with the setting **Blame in the editor**.\n\nNeeds a workspace folder that is the top of a Git repository, and git 2.38 or newer. Git runs without your `~/.gitconfig` (a clean home), so aliases and global settings do not apply.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/git.wasm"
@@ -56,9 +56,33 @@
       "detect": [
         "git-lfs"
       ]
-    }
+    },
+    "secrets": [
+      {
+        "id": "token",
+        "label": "Git token",
+        "description": "A personal access token (for example a GitHub one) that Git uses to sign in to an https remote for push and fetch. It is given to git by reference, so the plugin never sees it, and only to github.com."
+      }
+    ]
   },
   "settings": {
+    "token": {
+      "type": "secret",
+      "title": "Git token",
+      "description": "A personal access token (for example a GitHub one) for pushing and fetching over https. Kept in Papote's secret store, never in the settings file; it reaches git only through the runner, and only for github.com. Without it, public and local remotes still work."
+    },
+    "userName": {
+      "type": "string",
+      "default": "",
+      "title": "Commit author name",
+      "description": "The name Git commits with, ahead of the repository's own user.name (Git runs without your ~/.gitconfig). Empty: the repository's user.name; a commit is refused when neither is set."
+    },
+    "userEmail": {
+      "type": "string",
+      "default": "",
+      "title": "Commit author email",
+      "description": "The email Git commits with, ahead of the repository's own user.email. Empty: the repository's user.email; a commit is refused when neither is set."
+    },
     "blame": {
       "type": "boolean",
       "default": true,
@@ -198,8 +222,18 @@
     "diff",
     "log",
     "show",
-    "blame"
+    "blame",
+    "stage",
+    "unstage",
+    "commit",
+    "push"
   ],
+  "confirm": {
+    "stage": "changes-workspace",
+    "unstage": "changes-workspace",
+    "commit": "changes-workspace",
+    "push": "outside-workspace"
+  },
   "guide": "GUIDE.md",
-  "note": "The workspace's Git repository: git.status, git.diff, git.log, git.show and git.blame read it (read-only in this version). Call guide for git before relying on them."
+  "note": "The workspace's Git repository: git.status, git.diff, git.log, git.show and git.blame read it; git.stage, git.unstage, git.commit and git.push change it, each after the person confirms. Call guide for git before relying on them."
 }

@@ -38,6 +38,22 @@ impl Proc {
     }
 }
 
+/// A process of the computer that is not Papote's: read only in "all" mode, never stored in
+/// the history, counted in no total, kind or alert.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Other {
+    pub pid: u32,
+    pub parent: Option<u32>,
+    pub name: String,
+    pub exe: Option<String>,
+    pub cmd: Vec<String>,
+    /// Start time, seconds since the Unix epoch.
+    pub start: u64,
+    /// CPU, percent of the whole computer.
+    pub cpu: f32,
+    pub rss: u64,
+}
+
 /// A process across samples: its PID and start time.
 pub type Key = (u32, u64);
 

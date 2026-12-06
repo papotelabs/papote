@@ -20,6 +20,7 @@ fn apply(text: Option<&str>) -> LessonAnswer {
     LessonAnswer {
         choice: LessonChoice::Apply,
         text: text.map(str::to_owned),
+        comment: None,
     }
 }
 
@@ -27,7 +28,81 @@ fn skip(text: Option<&str>) -> LessonAnswer {
     LessonAnswer {
         choice: LessonChoice::Skip,
         text: text.map(str::to_owned),
+        comment: None,
     }
+}
+
+fn replying(mut answer: LessonAnswer, comment: &str) -> LessonAnswer {
+    answer.comment = Some(comment.to_owned());
+    answer
+}
+
+fn comments(w: &World, card: &Card) -> Vec<Option<String>> {
+    let card = w.cards().into_iter().find(|c| c.id == card.id).unwrap();
+    let Some(CardOutcome::Lessons(o)) = &card.outcome else {
+        panic!("{:?}", card.outcome)
+    };
+    o.lessons.iter().map(|l| l.comment.clone()).collect()
+}
+
+#[test]
+fn a_reply_reaches_the_outcome_and_the_result_on_apply_and_on_skip() {
+    let (mut w, _) = setup();
+    let card = proposed(&mut w, |s, m| {
+        vec![
+            lesson(s, m, INSTRUCTIONS_FILE, "", "One."),
+            lesson(s, m, INSTRUCTIONS_FILE, "", "Two."),
+        ]
+    });
+    let answers = vec![
+        replying(apply(None), "  apply but word it differently next time  "),
+        replying(skip(None), "this is wrong because of X"),
+    ];
+    answer(&w, &card, answers).unwrap();
+    assert_eq!(
+        comments(&w, &card),
+        [
+            Some("apply but word it differently next time".to_owned()),
+            Some("this is wrong because of X".to_owned())
+        ]
+    );
+    let (text, _) = result_of(&w, "toolu_1");
+    assert!(
+        text.contains("applied. The person replied: apply but word it differently next time"),
+        "{text}"
+    );
+    assert!(
+        text.contains("skipped by the person. The person replied: this is wrong because of X"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_blank_reply_is_dropped() {
+    let (mut w, _) = setup();
+    let card = proposed(&mut w, |s, m| {
+        vec![lesson(s, m, INSTRUCTIONS_FILE, "", "Rule.")]
+    });
+    answer(&w, &card, vec![replying(apply(None), " \n\t ")]).unwrap();
+    assert_eq!(comments(&w, &card), [None]);
+    let (text, _) = result_of(&w, "toolu_1");
+    assert!(!text.contains("The person replied"), "{text}");
+}
+
+#[test]
+fn an_over_long_reply_is_refused() {
+    let (mut w, disk) = setup();
+    let card = proposed(&mut w, |s, m| {
+        vec![lesson(s, m, INSTRUCTIONS_FILE, "", "Rule.")]
+    });
+    let long = "x".repeat(2_001);
+    for bad in [replying(apply(None), &long), replying(skip(None), &long)] {
+        let err = answer(&w, &card, vec![bad]).unwrap_err();
+        assert!(matches!(err, EngineError::Invalid(_)), "{err:?}");
+    }
+    assert_eq!(w.pending_card().id, card.id, "still waiting");
+    assert!(disk.0.lock().unwrap().get(INSTRUCTIONS_FILE).is_none());
+    answer(&w, &card, vec![replying(skip(None), &"x".repeat(2_000))]).unwrap();
 }
 
 /// Has the teacher propose `lessons` (given the source conversation and its first message)

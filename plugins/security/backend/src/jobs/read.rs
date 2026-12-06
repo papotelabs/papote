@@ -64,6 +64,7 @@ pub(super) fn compose(job: &mut Running, file: &str, ended: &Ended, stdout: &str
         queued.push(Step {
             kind: Kind::TrivyImage(image.to_owned()),
             spawn: Spawn { program: "trivy".to_owned(), args, cwd: crate::git::WORKSPACE.to_owned(), timeout_ms: job.timeout_ms },
+            // It reads Docker's images through the socket, which no container gets.
             docker: None,
         });
     }

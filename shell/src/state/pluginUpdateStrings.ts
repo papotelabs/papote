@@ -68,6 +68,7 @@ const EN = {
   "toast.undone.other": "{count} updates undone",
   "toast.undoFailed": "Undo of {name} failed: {message}",
   "toast.view": "View",
+  "toast.updateNow": "Update now",
   "notice.one": "{name} {version} is available",
   "notice.other": "{count} updates are available",
   "notice.security.one": "Security fix: {name} {version} is available",

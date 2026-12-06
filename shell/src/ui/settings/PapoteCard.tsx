@@ -184,7 +184,11 @@ function DownloadingState(props: { view: ViewOf<"downloading"> }) {
       >
         <i style={props.view.percent === null ? undefined : { "inline-size": `${props.view.percent}%` }} />
       </div>
-      <p class="text-xs text-muted">You can keep working. Papote asks before it restarts.</p>
+      <p class="text-xs text-muted">
+        {updates.state.installAfterDownload
+          ? "You can keep working. Then it installs and restarts once no conversation is running."
+          : "You can keep working. Papote asks before it restarts."}
+      </p>
     </>
   );
 }

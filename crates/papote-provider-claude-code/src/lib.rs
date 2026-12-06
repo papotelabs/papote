@@ -19,6 +19,7 @@ mod parse;
 mod segment;
 mod slots;
 pub mod tmp;
+pub mod usage;
 
 use async_trait::async_trait;
 use papote_core::choice::{ModelOption, ProviderKind};

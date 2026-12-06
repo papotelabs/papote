@@ -1,6 +1,8 @@
 // The update digest's toast (state/updateDigest.ts): "Papote 0.3.0 is available", or "3 updates are
-// available" once plugin updates join it, its one action View opening Settings › General when
-// Papote is among them, else Settings › Marketplace, where the Updates strip lists them. Papote's
+// available" once plugin updates join it. Its one action is Update now. Papote's update alone: it
+// downloads it, installs it once no turn is working (updates.updateNow) and opens Settings ›
+// General. With plugin updates: Update all on them (its confirmation in Settings › Marketplace),
+// then Papote's install. Papote's
 // own item exists inside the desktop app only: in a browser the update store stays empty and no
 // Tauri module is loaded (state/updateClient.ts). Closing the toast leaves the gear's dot: only
 // Later hides it.
@@ -41,6 +43,8 @@ export interface PluginNewsSource {
    * Papote's own item is held too, so the boot tells one digest (D21). Absent: no wait.
    */
   ready?: () => boolean;
+  /** The plugins' part of Update now: resolves once their Update all has ended. Absent: View. */
+  updateNow?: () => Promise<void>;
 }
 
 let started = false;
@@ -63,14 +67,31 @@ export function startUpdateToasts(plugins?: PluginNewsSource): void {
     papote,
     (items) => {
       const papote = items.some((i) => i.plugin === undefined);
+      const toGeneral = () => { navigate(settingsHref("general", workspaceOnScreen())); };
+      // Papote's update alone: Update now downloads it and installs it once no turn is working;
+      // Settings › General shows the progress. With plugin updates: Update all on them, confirmed
+      // in Settings › Marketplace; Papote's download starts meanwhile, and its install (which
+      // restarts Papote) waits until the plugins' run has ended, installed or cancelled.
+      const onlyPapote = papote && items.length === 1;
+      const pluginsNow = plugins?.updateNow;
+      const run = onlyPapote
+        ? () => { void updates.updateNow(); toGeneral(); }
+        : pluginsNow !== undefined
+          ? () => {
+              if (papote && updates.state.status?.state.kind === "available") void updates.download();
+              toMarketplace();
+              void pluginsNow().then(() => { if (papote) void updates.updateNow(); });
+            }
+          : papote ? toGeneral : toMarketplace;
+      const label = onlyPapote || pluginsNow !== undefined ? "toast.updateNow" : "toast.view";
       toasts.pushView(
         OWNER,
         KEY,
         "Papote",
         // The news comes about 20 s after the start, when the person may be looking elsewhere: the
         // longest time a toast stays, still held while the pointer or focus is on it.
-        { text: digestText(items), tone: "primary", action: { label: ux("toast.view") }, timeoutMs: TOAST_MAX_MS },
-        papote ? () => { navigate(settingsHref("general", workspaceOnScreen())); } : toMarketplace,
+        { text: digestText(items), tone: "primary", action: { label: ux(label) }, timeoutMs: TOAST_MAX_MS },
+        run,
       );
     },
     plugins?.digest,

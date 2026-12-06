@@ -10,4 +10,6 @@ A finding that is not a real secret, or one that cannot leak, is marked safe wit
 
 Never write a secret's value in a reply, a file, a tool argument or a commit.
 
-To look into findings, hand them to the `security.investigator` agent.
+A scanner runs its program from this machine when it is installed. Otherwise, while the setting "Run scanners in Docker" allows it, it runs in one image of all the scanners, `papote-security-scanners`, which Security builds through the Docker plugin the first time it is needed (about 1.5 GB, several minutes) and again when the plugin's Dockerfile changes. Security never runs `docker` itself, so the Docker plugin must be added to the workspace and its engine running. `security.setup` says, without changing anything, where each scanner would run now and what the person must do; `security.prepare` builds the image ahead of time. `trivyImage` never runs in the image.
+
+To look into findings, hand them to the `security.investigator` agent. To set up or run the scans, hand it to the `security.operator` agent.

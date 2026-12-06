@@ -55,12 +55,23 @@ let poller: Poller | null = null;
 let mounted: { locale: string; frame: Frame; notice: Holder<Snapshot>; page: Holder<PageEnv> } | null = null;
 let scheduled = false;
 
+/** Whether the address asks for the computer's other processes: the Processes page, `?all=1`. */
+export function wantsAll(a: Address): boolean {
+  return a.page === "processes" && a.query.all === "1";
+}
+
+/** Tells the poller what the address wants to read. */
+function syncPoller(): void {
+  poller?.setAll(wantsAll(address));
+  poller?.want([...HEADER_SOURCES, ...PAGES[address.page].sources]);
+}
+
 const now = (s: Snapshot) => s.processes?.sampledAt ?? Math.floor(Date.now() / 1000);
 
 function go(page: PageId, rest: readonly string[] = [], query: Readonly<Record<string, string>> = {}, replace = false): void {
   const range = poller?.state.range ?? address.range;
   address = { page, rest: [...rest], query: { ...query, range }, range };
-  poller?.want([...HEADER_SOURCES, ...PAGES[page].sources]);
+  syncPoller();
   navigate({ path: pagePath(page, rest), query: address.query, replace });
   draw();
 }
@@ -143,14 +154,14 @@ onInit((context, init) => {
     address.range,
     () => { draw(); },
   );
-  poller.want([...HEADER_SOURCES, ...PAGES[address.page].sources]);
+  syncPoller();
   draw();
 });
 
 onContext((context) => {
   address = addressOf(context);
   poller?.setRange(address.range);
-  poller?.want([...HEADER_SOURCES, ...PAGES[address.page].sources]);
+  syncPoller();
   draw();
 });
 

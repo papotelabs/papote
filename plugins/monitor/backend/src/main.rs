@@ -127,8 +127,10 @@ fn sample_forever(mut sampler: Sampler, shared: &Shared) {
     }
     loop {
         let started = Instant::now();
-        let snap = sampler.sample(unix_now());
+        let all = shared.lock().all_mode(Instant::now());
+        let (snap, others) = sampler.sample(unix_now(), all);
         let mut st = shared.lock();
+        st.others = others;
         let config = st.config.clone();
         st.history
             .record(&snap, |k| config.counts(k), config.retention());

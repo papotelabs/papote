@@ -3,13 +3,13 @@
 // greyed ancestors, the drawer and its history, a process over an alert).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asAlerts, type Alerts, type Proc } from "../views/shared/answers.ts";
+import { asAlerts, asProcesses, type Alerts, type Proc } from "../views/shared/answers.ts";
 import { alertOfFilter, alertsOn } from "../views/pages/alerts/model.ts";
 import { selectedPid } from "../views/pages/processes.ts";
-import { buildTree, commandLine, compare, kindCounts, matches, parseFilter, readQuery, visibleRows, writeQuery, type Query } from "../views/pages/processes/model.ts";
+import { buildTree, commandLine, compare, kindCounts, matches, otherAsProc, othersOf, parseFilter, readQuery, visibleRows, writeQuery, type Query } from "../views/pages/processes/model.ts";
 import { guideText } from "../views/pages/processes/table.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
-import { ALERTS, AT, backend, processesAnswer } from "./fixtures.ts";
+import { ALERTS, AT, OTHERS, backend, processesAnswer } from "./fixtures.ts";
 
 const MB = 1024 ** 2;
 
@@ -35,16 +35,25 @@ const pids = (rows: { proc: Proc }[]) => rows.map((r) => r.proc.pid);
 
 describe("the query", () => {
   it("defaults to memory, largest first, as a tree, and writes nothing for the defaults", () => {
-    expect(TREE).toEqual({ filter: "", kind: null, sort: "memory", dir: "desc", flat: false });
+    expect(TREE).toEqual({ filter: "", kind: null, sort: "memory", dir: "desc", flat: false, all: false });
     expect(writeQuery(TREE)).toEqual({});
   });
 
   it("reads and writes every choice, and ignores what it does not know", () => {
     const q = readQuery({ filter: "pid:17702", kind: "lsp", sort: "name", dir: "desc", view: "flat", range: "1h" });
-    expect(q).toEqual({ filter: "pid:17702", kind: "lsp", sort: "name", dir: "desc", flat: true });
+    expect(q).toEqual({ filter: "pid:17702", kind: "lsp", sort: "name", dir: "desc", flat: true, all: false });
     expect(writeQuery(q)).toEqual({ filter: "pid:17702", kind: "lsp", sort: "name", dir: "desc", view: "flat" });
     expect(readQuery({ sort: "size", kind: "daemon", dir: "up" })).toEqual(TREE);
     expect(readQuery({ sort: "name" }).dir).toBe("asc");
+  });
+
+  it("keeps All processes in the address as all=1, and reads nothing else as on", () => {
+    const q = readQuery({ all: "1", range: "1h" });
+    expect(q.all).toBe(true);
+    expect(writeQuery(q)).toEqual({ all: "1" });
+    expect(writeQuery(readQuery(writeQuery(q)))).toEqual({ all: "1" });
+    expect(readQuery({ all: "true" }).all).toBe(false);
+    expect(readQuery({ all: "0" }).all).toBe(false);
   });
 
   it("reads the selected PID from the path", () => {
@@ -139,6 +148,58 @@ describe("the tree", () => {
   });
 });
 
+describe("the other processes", () => {
+  const OTHER = OTHERS.map(otherAsProc);
+  const show = (q: Record<string, string>) => visibleRows(PROCS, readQuery({ all: "1", ...q }), new Set(), OTHER, { cpuPercent: 4.5, rssBytes: 1330 * MB });
+
+  it("are parsed as untrusted data: a bad row is dropped, the totals are summed when missing", () => {
+    const answer = asProcesses({
+      ...processesAnswer("10m", true),
+      others: [...OTHERS, { pid: "x", name: "bad" }, null, { pid: 9, name: "ok", cpuPercent: 1, rssBytes: 2, command: ["a", 5] }],
+      othersTotal: { cpuPercent: "x" },
+    });
+    expect(answer?.others?.map((o) => o.pid)).toEqual([4100, 5200, 6300, 9]);
+    expect(answer?.others?.[3]).toEqual({ pid: 9, parentPid: null, name: "ok", exe: null, command: ["a"], startedAt: 0, cpuPercent: 1, rssBytes: 2 });
+    expect(answer?.othersTotal?.rssBytes).toBe(1330 * MB + 2);
+    expect(asProcesses(processesAnswer())?.others).toBeUndefined();
+    expect(asProcesses(processesAnswer())?.othersTotal).toBeUndefined();
+  });
+
+  it("are absent unless All processes is on", () => {
+    const off = visibleRows(PROCS, TREE, new Set(), OTHER);
+    expect(off.others).toEqual([]);
+    expect(off.group).toBeNull();
+    expect(othersOf(asProcesses(processesAnswer("10m", true)), false)).toEqual([]);
+  });
+
+  it("follow Papote's rows, flat, with the computer's totals, and count apart from Papote's", () => {
+    const shown = show({});
+    expect(pids(shown.others)).toEqual([4100, 5200, 6300]);
+    expect(shown.others.every((r) => r.other === true && r.guides.length === 0 && !r.parent)).toBe(true);
+    expect(shown.group).toMatchObject({ count: 3, total: 3, cpuPercent: 4.5, rssBytes: 1330 * MB });
+    expect([shown.matched, shown.total]).toEqual([6, 6]);
+    expect(kindCounts(PROCS).other).toBe(0);
+  });
+
+  it("are sorted and filtered like the others rows", () => {
+    expect(pids(show({ sort: "name", dir: "desc" }).others)).toEqual([6300, 5200, 4100]);
+    expect(pids(show({ sort: "cpu" }).others)).toEqual([4100, 5200, 6300]);
+    expect(pids(show({ sort: "pid", dir: "asc" }).others)).toEqual([4100, 5200, 6300]);
+    const text = show({ filter: "svchost" });
+    expect(pids(text.others)).toEqual([6300]);
+    expect(text.group).toMatchObject({ count: 1, total: 3, rssBytes: 30 * MB });
+    expect(pids(show({ filter: "pid:5200" }).others)).toEqual([5200]);
+    expect(pids(show({ filter: "gpu" }).others)).toEqual([4100]);
+    expect(show({ filter: "nothing-like-it" }).group).toBeNull();
+  });
+
+  it("are left out while a kind is chosen", () => {
+    const shown = show({ kind: "lsp" });
+    expect(shown.others).toEqual([]);
+    expect(shown.group).toBeNull();
+  });
+});
+
 // The page in the tab.
 
 describe("the alerts' culprits", () => {
@@ -220,6 +281,62 @@ describe("the page", () => {
     expect(text).not.toContain("Copy PID");
     expect(shell.one("ui-panel", { label: "Details of rust-analyzer 17702" })).toBeTruthy();
     expect(shell.all("ui-svg").some((s) => String(s.props.svg).includes("<polyline"))).toBe(true);
+  });
+
+  it("asks for the others only while All processes is on, and draws them under a group header", async () => {
+    const processes = vi.fn<Handler>((args) => processesAnswer(String(args.range ?? "1h"), args.all === true));
+    await start(["processes"], {}, backend({ processes }));
+    expect(processes.mock.calls.every(([a]) => !("all" in a))).toBe(true);
+    expect(shell.all("ui-table-row")).toHaveLength(3);
+    const box = shell.one("ui-checkbox", { label: "All processes" });
+    expect(box.props.checked).toBe(false);
+    shell.event(box, "change", { checked: true });
+    await shell.settle();
+    expect(navigates().at(-1)).toMatchObject({ path: ["processes"], query: { all: "1", range: "10m" }, replace: true });
+    shell.address(["processes"], { all: "1" });
+    await shell.settle();
+    expect(processes).toHaveBeenLastCalledWith(expect.objectContaining({ all: true }));
+    const rows = shell.all("ui-table-row");
+    expect(rows).toHaveLength(7);
+    expect(shell.textOf(rows[3] as never)).toContain("Other processes (3)");
+    expect(shell.textOf(rows[4] as never)).toContain("chrome");
+    expect(shell.text()).toContain("3 other processes on the computer, not Papote's");
+    // The kind chips count only Papote's processes.
+    expect(shell.one("ui-chip", { label: "All 3" })).toBeTruthy();
+    shell.address(["processes"], {});
+    await shell.settle();
+    expect(processes.mock.calls.at(-1)?.[0]).not.toHaveProperty("all");
+    expect(shell.all("ui-table-row")).toHaveLength(3);
+  });
+
+  it("draws at most 50 other processes, so no message goes over the shell's 1 MB (batch-too-large)", async () => {
+    // A computer runs hundreds of processes, with long command lines.
+    const many = Array.from({ length: 400 }, (_, i) => ({
+      pid: 20000 + i, parentPid: 4, name: `app${i}`, exe: `C:\\Program Files\\App ${i}\\app${i}.exe`,
+      command: [`app${i}.exe`, "--flag=" + "x".repeat(400)], startedAt: AT - 100, cpuPercent: i % 7, rssBytes: (400 - i) * 1024 ** 2,
+    }));
+    const processes = vi.fn<Handler>((args) => ({ ...processesAnswer(String(args.range ?? "1h")), ...(args.all === true ? { others: many, othersTotal: { cpuPercent: 50, rssBytes: 1024 ** 3 } } : {}) }));
+    await start(["processes"], { all: "1" }, backend({ processes }));
+    const largest = Math.max(...shell.messages.map((m) => new TextEncoder().encode(JSON.stringify(m)).length));
+    expect(largest).toBeLessThan(1_000_000);
+    const rows = shell.all("ui-table-row");
+    expect(rows).toHaveLength(3 + 1 + 50);
+    expect(shell.textOf(rows[4] as never)).toContain("app0");
+    expect(shell.text()).toContain("the first 50 shown");
+    // The filter still reaches the ones not drawn.
+    shell.address(["processes"], { all: "1", filter: "app399" });
+    await shell.settle();
+    expect(shell.text()).toContain("app399");
+  });
+
+  it("opens the details of another process without history", async () => {
+    const history = vi.fn<Handler>(() => ({}));
+    await start(["processes", "4100"], { all: "1" }, backend({ history }));
+    expect(history).not.toHaveBeenCalled();
+    expect(shell.one("ui-panel", { label: "Details of chrome 4100" })).toBeTruthy();
+    expect(shell.text()).toContain("chrome.exe --type=gpu");
+    expect(shell.text()).not.toContain("See on Memory");
+    expect(shell.text()).not.toContain("Memory, last");
   });
 
   it("says a PID that is not running is gone", async () => {

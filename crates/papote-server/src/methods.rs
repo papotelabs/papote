@@ -64,6 +64,9 @@ pub struct App {
     pub terminals: Option<Arc<papote_plugin_host::Terminals>>,
     /// The terminal widgets' streams of those sessions, for the `pty.*` methods.
     pub pty: crate::pty_methods::PtyStreams,
+    /// What the person's window reported to its console, for `windowConsole.report`; the engine
+    /// reads the same for `papote.window_console`. In memory only.
+    pub window_console: Arc<papote_core::window_console::WindowConsole>,
 }
 
 impl From<EngineError> for RpcError {
@@ -145,6 +148,7 @@ impl App {
             "workspace" => self.call_workspace_method(method, p).await,
             "attachment" => self.call_attachment_method(method, p).await,
             "notifications" => self.call_notification_method(method, p).await,
+            "windowConsole" => self.call_window_console_method(method, p).await,
             "activity" => self.call_activity_method(method, p).await,
             "keys" => self.call_keys_method(method, p).await,
             "prepared" => self.call_prepared_method(method, p).await,

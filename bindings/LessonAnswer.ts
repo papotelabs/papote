@@ -12,4 +12,8 @@ choice: LessonChoice,
 /**
  * The person's own text in place of the lesson's `new`, when they edited it.
  */
-text?: string, };
+text?: string, 
+/**
+ * The person's reply to the lesson, for the teacher.
+ */
+comment?: string, };

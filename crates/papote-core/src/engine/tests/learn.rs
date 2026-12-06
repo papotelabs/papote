@@ -131,14 +131,17 @@ fn the_teacher_reads_proposes_and_writes_only_what_the_person_applies() {
         LessonAnswer {
             choice: LessonChoice::Apply,
             text: Some("Run tests with `cargo test`.".into()),
+            comment: None,
         },
         LessonAnswer {
             choice: LessonChoice::Apply,
             text: None,
+            comment: None,
         },
         LessonAnswer {
             choice: LessonChoice::Skip,
             text: None,
+            comment: None,
         },
     ];
     let resumed = block_on(
@@ -358,6 +361,7 @@ fn a_lesson_may_edit_the_teachers_override_and_seeds_it_when_missing() {
             lessons: vec![LessonAnswer {
                 choice: LessonChoice::Apply,
                 text: None,
+                comment: None,
             }],
         },
     ))

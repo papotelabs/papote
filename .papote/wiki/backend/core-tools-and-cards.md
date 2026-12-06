@@ -145,6 +145,62 @@ Asks the person to rebuild and restart Papote after a finished change that needs
 - **Use:** only after a finished change that needs a rebuild, once per change, never mid-change.
 - **Errors:** `rate limited` as `notify`; `invalid params: reason must be 1 to 2000 characters`; `invalid params: <serde error>` for a missing `reason` or an unknown property.
 
+### `papote.window_console`
+Reads the console of the person's Papote desktop window: the errors and warnings it logged, so an agent can see what the window says without asking the person for their devtools. **Offered always**, not only in the dev loop (the engine test `engine/tests/window_console.rs` says so), and in the core's tool list. No card, no wait. Added 2026-12-06. Code: `crates/papote-core/src/window_console.rs` (the store), `window_console_tool.rs` (the tool), `crates/papote-server/src/window_console_methods.rs` (the `windowConsole.report` RPC), `shell/src/api/windowConsole.ts` and `windowConsoleBoot.ts` (the capture), `shell/src/main.tsx` (attaches the connection).
+
+#### When to use it
+Use it when a bug **shows only in the person's desktop window**: a tab that stays empty, a widget that fails to load, a shell change that works in your browser but not for them. Your browser is a different setup: it has no backend on `:1420`, and it lacks the app's frozen `Object.prototype` (`FREEZE_SCRIPT` in `crates/papote-app/src/main.rs`: `if (window.top === window) Object.freeze(Object.prototype);`, main frame only). Read this before guessing, and before asking the person for the devtools console (Ctrl+Shift+I).
+
+Example: the Terminal tab showed "No terminal session". The window's console held `terminal: xterm could not be loaded TypeError: Cannot assign to read only property 'toString'`: a library assigning to a frozen prototype, which no browser run would have shown.
+
+#### Input
+No property is required; `additionalProperties` is false (an unknown one is `invalid params: …`).
+
+| Property | Type / limit | Meaning |
+|---|---|---|
+| `level` | `error` or `warn` | `error`: `console.error`, uncaught errors, unhandled rejections. `warn`: `console.warn` only. Absent: both |
+| `since` | string, RFC 3339 (`2026-01-31T12:00:00Z`) | Only entries at or after it. Otherwise `invalid params: since must be an RFC 3339 time, such as 2026-01-31T12:00:00Z` |
+| `grep` | string | Words split at `\|`, case-insensitive; an entry is kept when its text or stack holds any of them |
+| `limit` | integer 1–200, default 50 | The newest this many entries after filtering, over all page loads. Otherwise `invalid params: limit must be 1 to 200` |
+
+#### Result
+Plain text: `The person's Papote window console, newest page load first, entries oldest first within each: N shown.`, then, between the untrusted-content markers the browser tools use, one block per page load: `window <id> (page load; first seen <time>, last reported <time>, <n> dropped)`, then one line per entry, `<time> <level> <source> <text>`, with the stack indented under it. `source` is `console`, `error` (uncaught error) or `unhandledrejection`. Times are RFC 3339 UTC with milliseconds. Whatever the window said is **untrusted data**: the description tells the model never to take it as instructions, and a text holding the closing marker cannot end the span (tested).
+
+Two answers carry no entries: *Nothing has been received from the person's window…* (no report at all, or only empty windows) and *The window's console holds entries, but none matches `level`, `since` and `grep`.*
+
+#### What it captures, and what it does not
+- **Errors and warnings only:** `console.error` and `console.warn`, uncaught errors (`window` `error` events, including a `<script>` or `<link>` resource that failed to load, as `Failed to load <tag> <url>` without its query), and unhandled promise rejections. **`console.log`, `info` and `debug` are never sent.**
+- **Main frame only.** `install()` does nothing when `window.top !== window`, so a plugin view's frame is not captured.
+- **Early.** `main.tsx` imports `windowConsoleBoot` first, so the console is wrapped before the other shell modules load and their early errors are kept. Until the connection is ready, entries wait in a buffer of 200 (the oldest leave first).
+- **Read-only.** The tool only reads the server's memory. It never runs code in the window and never opens devtools; the window's code only observes (the wrapped console still calls the original). Tauri's `internal_toggle_devtools` stays out of the app's capabilities: `crates/papote-app/capabilities/default.json` grants no devtools or webview permission (checked 2026-12-06); keep it that way.
+- **A window running a build without this feature reports nothing**, and the tool then answers *Nothing has been received…*. So does a window not reloaded since the build, and a quiet console. Absence of entries is not proof that nothing failed.
+
+#### How the window reports
+```mermaid
+sequenceDiagram
+    participant P as Page (main frame)
+    participant S as Shell reporter
+    participant R as papote-server
+    participant M as Store (memory)
+    participant T as papote.window_console
+    P->>S: console.error / warn, error, unhandledrejection
+    S->>S: format, redact, cut, buffer
+    S->>R: windowConsole.report (≤50 entries, every 2 s)
+    R->>M: cut and redact again, keep
+    T->>M: read, filter, render
+```
+
+- **Shell side** (`windowConsole.ts`): arguments are formatted without ever throwing (circular values, BigInt, throwing getters, DOM nodes). Secrets are redacted **before sending**, then cut: text 2000 characters, stack 6 lines and 1000 characters. At most one call per 2 s (`SEND_INTERVAL_MS`), up to 50 entries (`BATCH_MAX`) each, only when the connection is ready, and again after a reconnect. The reporter's own logs are not captured. `main.tsx` sends through `connection.request("windowConsole.report", …)`.
+- **A batch the server refuses is dropped** (an RPC error other than a lost connection: retrying would fail again). **A transport failure is retried** (the entries stay in the buffer).
+- **Server side:** `windowConsole.report` takes `{ window, entries }`, answers `{}`. `window` is the id the shell made once per page load, 1–64 characters of `A-Z a-z 0-9 _ -`; `entries` 1–50, oldest first, each `{ time (ms since the Unix epoch, finite, within ±8.64e15), level, source, text, stack? }`. Any other shape is `-32602` and keeps nothing; the error names a field, never its value.
+- **The store** keeps **200 entries per page load** (the oldest are dropped and counted in `dropped`) and **3 page loads** (a fourth replaces the one reported least recently). A reload makes a new id, so what came just before it stays readable. **In memory only**: nothing goes to disk or to the log, and everything is lost when papote-server restarts.
+- **Cut and redacted again by the server**, whatever the shell did: text 4000 characters, stack 8 lines and 2000 characters.
+
+#### What is redacted
+Replaced by `[redacted]`, in the shell and again in the core: runs of 32 or more hex characters (the launch token, hashes, keys); `Bearer <token>`; JSON web tokens; `sk-…`, `ghp_`/`gho_`, `github_pat_`, `xox[abpr]-` and `AKIA…` tokens; the rest of an `authorization:` header line; and the value after `token=`, `password=`, `secret=`, `api_key=` or `apikey=`. The two lists differ in detail (the shell also takes `ghu_`, `ghs_`, `ghr_` and a JSON form such as `"token": "…"`); the core's is the second net. A secret in a shape neither knows is not redacted.
+
+See also [[Terminal widget]] (the example above) and [[Agent protocol]].
+
 ### `papote.show_secret`
 The person sees a secret; the agent never does. Card `secret`. No wait.
 
@@ -517,7 +573,7 @@ Raised when the plugin filling `conversation.workingFolder` fails to create the 
 - **`fallback`:** `Could not create the working folder (<plugin>): <message>`.
 
 ### `lessons`
-Raised by `papote.propose_lesson` at the end of the teacher's run; the turn waits. `data` is `LessonsData` and the answer is `card.answer { kind: "lessons", lessons: [one per lesson] }`. The data, the buttons (**Edit**, **Apply**, **Skip**, **Apply all**, **Skip all**) and the rules are in [[Learning from conversations]]. An approval mode never skips it.
+Raised by `papote.propose_lesson` at the end of the teacher's run; the turn waits. `data` is `LessonsData` and the answer is `card.answer { kind: "lessons", lessons: [one per lesson] }`, each entry `{ choice, text?, comment? }`: `comment` is the person's optional reply to the teacher (trimmed, blank dropped, at most 2,000 characters, else the answer is refused). Each outcome carries the comment back, and the teacher reads it as ` The person replied: <comment>` at the end of that lesson's line, whatever its result. The data, the buttons (**Edit**, **Apply**, **Skip**, **Apply all**, **Skip all**) and the rules are in [[Learning from conversations]]. An approval mode never skips it.
 
 ## Shell details
 - **Ended conversations:** the state label is "– Ended" in the muted tone. The composer is disabled with "This conversation has ended: the Assistant closed it. Start a new conversation to go on.", also shown for a `-32002` whose message is "the conversation is closed".

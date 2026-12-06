@@ -29,6 +29,10 @@ pub struct Git<'a> {
     pub refused: Option<Kind>,
     /// Variables added to every run's environment after the fixed ones (fetch's, `fetch.rs`).
     extra_env: Vec<(String, String)>,
+    /// Whether the last run did not start because the runner refused an `env` value (a `secret:`
+    /// reference to a secret that is not set, or the store is locked): `network.rs` then goes on
+    /// without it.
+    pub env_refused: bool,
     /// The repository's config, read for keys that name a program (`hardening.rs`): None until
     /// the first command that could run one, then kept for the call's later commands. A `Git`
     /// lives for one call, so a view's next refresh reads it again.
@@ -89,7 +93,17 @@ pub struct Repo {
 
 impl<'a> Git<'a> {
     pub fn new(host: &'a mut dyn Host, cwd: &str, safe: Vec<String>, timeout_ms: u32) -> Self {
-        Self { host, cwd: cwd.to_owned(), safe, timeout_ms, deadline: None, refused: None, extra_env: Vec::new(), config: None }
+        Self { host, cwd: cwd.to_owned(), safe, timeout_ms, deadline: None, refused: None, extra_env: Vec::new(), env_refused: false, config: None }
+    }
+
+    /// Sets how long one run may take, for a command that waits on the network.
+    pub fn set_timeout(&mut self, timeout_ms: u32) {
+        self.timeout_ms = timeout_ms;
+    }
+
+    /// Takes `key` out of the environment added by [`Git::env`].
+    pub fn remove_env(&mut self, key: &str) {
+        self.extra_env.retain(|(k, _)| k != key);
     }
 
     /// Bounds every later run by `deadline`, the end of the call's time.
@@ -167,6 +181,7 @@ impl<'a> Git<'a> {
 
     fn run_unchecked(&mut self, args: &[&str], stdin: Option<&[u8]>) -> Result<RunOutput, String> {
         let full = self.full_args(args);
+        self.env_refused = false;
         let mut env: Vec<(String, String)> =
             [("GIT_TERMINAL_PROMPT", "0"), ("GIT_OPTIONAL_LOCKS", "0"), ("LC_ALL", "C")].iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
         env.extend(self.extra_env.iter().cloned());
@@ -186,6 +201,7 @@ impl<'a> Git<'a> {
         let output = match self.host.git(&run) {
             Ok(output) => output,
             Err(error) => {
+                self.env_refused = matches!(error, crate::host::RunError::EnvRefused(_));
                 self.refused = Some(if error.is_missing() { Kind::GitMissing } else { Kind::Failed });
                 return Err(error.sentence("git", "Git", &self.cwd));
             }

@@ -4,7 +4,8 @@
 // edits and the exact change; Edit changes the text before it is applied (the link stays), Apply and
 // Skip choose. The answer goes once every lesson has a choice, or at once with Apply all / Skip all.
 // Nothing is written before: the core writes on Apply, whatever the approval mode. No Undo: the way
-// back is the workspace's own history.
+// back is the workspace's own history. Each lesson also has an optional reply box, sent to the teacher
+// as the answer's `comment` (typing never sends; type it before the last Apply or Skip) and shown after.
 
 import type { Card } from "@bindings/Card";
 import type { Lesson } from "@bindings/Lesson";
@@ -78,6 +79,7 @@ function Pending(props: { card: LessonsRecord; workspace: string | null }) {
   const answer = createAnswer(() => props.card.id);
   const [choices, setChoices] = createSignal<(LessonChoice | null)[]>(lessons().map(() => null));
   const [texts, setTexts] = createSignal<(string | null)[]>(lessons().map(() => null));
+  const [comments, setComments] = createSignal<string[]>(lessons().map(() => ""));
   const [editing, setEditing] = createSignal<number | null>(null);
 
   const send = (all: LessonChoice[]) => {
@@ -85,7 +87,12 @@ function Pending(props: { card: LessonsRecord; workspace: string | null }) {
       kind: "lessons",
       lessons: all.map((choice, i) => {
         const text = texts()[i];
-        return text !== null && text !== undefined && choice === "apply" ? { choice, text } : { choice };
+        const comment = (comments()[i] ?? "").trim();
+        return {
+          choice,
+          ...(text !== null && text !== undefined && choice === "apply" ? { text } : {}),
+          ...(comment !== "" ? { comment } : {}),
+        };
       }),
     });
   };
@@ -119,6 +126,14 @@ function Pending(props: { card: LessonsRecord; workspace: string | null }) {
                 onInput={(v) => { setText(i, v); }}
               />
             </Show>
+            <TextArea
+              aria-label={`Lesson ${String(i + 1)}'s reply`}
+              placeholder="Reply to the teacher (optional)"
+              value={comments()[i] ?? ""}
+              rows={2}
+              disabled={answer.busy()}
+              onInput={(v) => { setComments(comments().map((x, j) => (j === i ? v : x))); }}
+            />
             <div class={cx(ACTIONS, "justify-end")}>
               <Show when={choices()[i]}>
                 {(c) => <span class={LINE_MUTED} data-chosen="">{c() === "apply" ? "Will be applied" : "Will be skipped"}</span>}
@@ -181,6 +196,9 @@ function Answered(props: { card: LessonsRecord; workspace: string | null }) {
                   <Target lesson={lesson()} />
                   <Show when={o()?.result !== "skipped"} fallback={<span class={LINE_MUTED}>Nothing was written.</span>}>
                     <DiffLines old={lesson().old} text={o()?.text ?? lesson().new} />
+                  </Show>
+                  <Show when={o()?.comment}>
+                    {(c) => <span class={cx(LINE_MUTED, "[overflow-wrap:anywhere] whitespace-pre-wrap")} data-comment="">You replied: {c()}</span>}
                   </Show>
                   <Show when={o()?.reason}>{(why) => <span class="text-xs text-bad-text">{why()}</span>}</Show>
                 </div>

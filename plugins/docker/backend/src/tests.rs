@@ -17,6 +17,7 @@ use crate::sockets::{self, Target};
 
 const WS: &str = "C:\\Projects\\Shop";
 
+type Started = Arc<Mutex<Vec<(Run, Vec<u8>)>>>;
 type Answers = Arc<Mutex<BTreeMap<String, VecDeque<Result<(i32, String, String), RunError>>>>>;
 
 /// Answers a run by `program first-arg`, in order; records every run.
@@ -27,6 +28,14 @@ struct Fake {
     spawned: BTreeMap<u64, Run>,
     next: u64,
     docker_host: Arc<Mutex<Option<String>>>,
+    /// Background programs killed and not yet polled.
+    dead: Vec<u64>,
+    /// Every program started in the background, with the input given it.
+    started: Started,
+    /// While set, a background program does not end.
+    hold: Arc<Mutex<bool>>,
+    /// The output a background program ends with, when set (else the engine's answers).
+    ending: Arc<Mutex<Option<Ended>>>,
 }
 
 impl Fake {
@@ -59,7 +68,11 @@ impl Host for Fake {
         self.root.clone()
     }
     fn spawn(&mut self, run: &Run) -> Result<u64, RunError> {
+        self.spawn_with_stdin(run, &[])
+    }
+    fn spawn_with_stdin(&mut self, run: &Run, stdin: &[u8]) -> Result<u64, RunError> {
         self.next += 1;
+        self.started.lock().unwrap().push((run.clone(), stdin.to_vec()));
         self.spawned.insert(self.next, run.clone());
         Ok(self.next)
     }
@@ -67,12 +80,25 @@ impl Host for Fake {
         (Vec::new(), Vec::new())
     }
     fn poll(&mut self, handle: u64) -> Option<Ended> {
+        if let Some(at) = self.dead.iter().position(|dead| *dead == handle) {
+            self.dead.remove(at);
+            return Some(Ended { killed: true, ..Ended::default() });
+        }
+        if *self.hold.lock().unwrap() && self.spawned.contains_key(&handle) {
+            return None;
+        }
+        if let Some(ended) = self.ending.lock().unwrap().clone() {
+            self.spawned.remove(&handle)?;
+            return Some(ended);
+        }
         let run = self.spawned.remove(&handle)?;
         let output = self.answer(&run).ok()?;
         Some(Ended { exit_code: output.exit_code, stdout: output.stdout, stderr: output.stderr, ..Ended::default() })
     }
     fn kill(&mut self, handle: u64) {
-        self.spawned.remove(&handle);
+        if self.spawned.remove(&handle).is_some() {
+            self.dead.push(handle);
+        }
     }
 }
 
@@ -81,6 +107,9 @@ struct Setup {
     answers: Answers,
     runs: Arc<Mutex<Vec<Run>>>,
     docker_host: Arc<Mutex<Option<String>>>,
+    started: Started,
+    hold: Arc<Mutex<bool>>,
+    ending: Arc<Mutex<Option<Ended>>>,
     _dir: TempDir,
 }
 
@@ -93,9 +122,22 @@ impl Setup {
         let answers: Answers = Arc::default();
         let runs: Arc<Mutex<Vec<Run>>> = Arc::default();
         let docker_host: Arc<Mutex<Option<String>>> = Arc::default();
-        let fake =
-            Fake { root: dir.0.clone(), answers: answers.clone(), runs: runs.clone(), spawned: BTreeMap::new(), next: 0, docker_host: docker_host.clone() };
-        Setup { plugin: DockerPlugin::new(Box::new(fake)), answers, runs, docker_host, _dir: dir }
+        let started: Started = Arc::default();
+        let hold: Arc<Mutex<bool>> = Arc::default();
+        let ending: Arc<Mutex<Option<Ended>>> = Arc::default();
+        let fake = Fake {
+            root: dir.0.clone(),
+            answers: answers.clone(),
+            runs: runs.clone(),
+            spawned: BTreeMap::new(),
+            next: 0,
+            docker_host: docker_host.clone(),
+            dead: Vec::new(),
+            started: started.clone(),
+            hold: hold.clone(),
+            ending: ending.clone(),
+        };
+        Setup { plugin: DockerPlugin::new(Box::new(fake)), answers, runs, docker_host, started, hold, ending, _dir: dir }
     }
 
     fn on(&self, key: &str, answer: Result<(i32, &str, &str), RunError>) {
@@ -439,3 +481,4 @@ fn an_unknown_call_is_no_method() {
 }
 
 mod hostile;
+mod security;

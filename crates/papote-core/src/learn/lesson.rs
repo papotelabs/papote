@@ -90,6 +90,10 @@ pub struct LessonAnswer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub text: Option<String>,
+    /// The person's reply to the lesson, for the teacher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub comment: Option<String>,
 }
 
 /// What became of one lesson.
@@ -120,6 +124,10 @@ pub struct LessonOutcome {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub reason: Option<String>,
+    /// The person's reply, as they sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub comment: Option<String>,
 }
 
 /// `lessons` outcome: one entry per lesson, in order.
@@ -259,7 +267,7 @@ pub fn result_text(data: &LessonsData, outcome: &LessonsOutcome) -> String {
         .enumerate()
         .map(|(i, (lesson, o))| {
             let n = i + 1;
-            match o.result {
+            let line = match o.result {
                 LessonResult::Applied if o.text.is_some() => format!(
                     "Lesson {n} ({}): applied, with the person's edit: {}",
                     lesson.target,
@@ -271,6 +279,10 @@ pub fn result_text(data: &LessonsData, outcome: &LessonsOutcome) -> String {
                     "Lesson {n}: not written: {}",
                     o.reason.as_deref().unwrap_or("it no longer applies")
                 ),
+            };
+            match &o.comment {
+                Some(c) => format!("{line} The person replied: {c}"),
+                None => line,
             }
         })
         .collect();

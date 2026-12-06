@@ -1,9 +1,11 @@
+// First import: wraps the console before the rest of the shell loads (api/windowConsole.ts).
+import { windowConsole } from "./api/windowConsoleBoot";
 import { createEffect, createMemo, createRoot, on } from "solid-js";
 import { render } from "solid-js/web";
 import { bootTransport } from "./api/boot";
 import { failureReason } from "./state/boot";
 import { createBoot } from "./state/bootController";
-import { startClient } from "./state/client";
+import { connection, startClient } from "./state/client";
 import { startDevLoop } from "./state/devLoopStart";
 import { loadFlavour } from "./state/flavour";
 import { startExperimental, updatesOn } from "./state/experimental";
@@ -12,7 +14,7 @@ import { startPanelMotion } from "./state/motion";
 import { startTheme } from "./state/theme";
 import { updates } from "./state/updateClient";
 import { startUpdateToasts } from "./state/updateToast";
-import { newsReady, pluginNews, securityText, withdrawnText } from "./state/pluginUpdateNews";
+import { newsReady, pluginNews, securityText, updatePluginsNow, withdrawnText } from "./state/pluginUpdateNews";
 import { startPluginUpdates } from "./state/pluginUpdates";
 import { App } from "./ui/App";
 import { BootPanel } from "./ui/boot/BootPanel";
@@ -47,6 +49,12 @@ startPanelMotion();
 function startShell(host: HTMLElement) {
   // The bell, toasts, sounds and desktop notifications: listening before the connection opens.
   startNotifications();
+  // The window's console errors go to the server once the connection is ready (and again after a reconnect).
+  windowConsole.attach({
+    isOpen: () => connection.isReady(),
+    send: (params) => connection.request("windowConsole.report", params),
+    onOpen: (handler) => connection.onReady(handler),
+  });
   startClient();
   // Settings › Experimental's flags, before the stores they gate.
   startExperimental();
@@ -66,6 +74,7 @@ function startShell(host: HTMLElement) {
     withdrawn: () => news().withdrawn,
     withdrawnText,
     ready: newsReady,
+    updateNow: updatePluginsNow,
   });
   // The dev loop (debug builds started by Papote's dev script): whether Rebuild and restart works,
   // and the failed rebuild's toast, once per launch. Nothing is asked in a browser.

@@ -133,6 +133,88 @@ export function asChanges(v: unknown): Changes | null {
   };
 }
 
+/** A write of the pane that was refused: `reason`, the backend's sentence and what goes with it. */
+export interface EditRefusal {
+  ok: false;
+  reason: string;
+  message: string;
+  /** `commit`, conflicts: the paths. */
+  files?: string[];
+  /** `commit`, no-identity: `userName` and/or `userEmail`. */
+  missing?: string[];
+  /** `push`, no-upstream: the branch and the remote it would go to. */
+  branch?: string;
+  remote?: string;
+}
+
+/** `stage` or `unstage` that worked: `count` paths, or everything. */
+export interface Staged {
+  ok: true;
+  all: boolean;
+  count?: number;
+}
+
+/** `commit` that worked: the short hash, the branch (null when detached) and the first line. */
+export interface Committed {
+  ok: true;
+  commit: string;
+  branch: string | null;
+  summary: string;
+  amended: boolean;
+}
+
+/** `push` that worked: where it went and what came of it. */
+export interface Pushed {
+  ok: true;
+  remote: string;
+  branch: string;
+  ref: string;
+  upToDate: boolean;
+  newBranch: boolean;
+  upstream: string | null;
+  upstreamSet: boolean;
+}
+
+const strings = (v: unknown): string[] | null => (Array.isArray(v) && v.every((s): s is string => typeof s === "string") ? v : null);
+
+/** A refused write, or null when `v` is not one. */
+export function asEditRefusal(v: unknown): EditRefusal | null {
+  if (!isRec(v) || v.ok !== false || typeof v.reason !== "string" || typeof v.message !== "string") return null;
+  const refusal: EditRefusal = { ok: false, reason: v.reason, message: v.message };
+  const files = strings(v.files);
+  if (files) refusal.files = files;
+  const missing = strings(v.missing);
+  if (missing) refusal.missing = missing;
+  if (typeof v.branch === "string") refusal.branch = v.branch;
+  if (typeof v.remote === "string") refusal.remote = v.remote;
+  return refusal;
+}
+
+/** The answer of `stage` or `unstage`. */
+export function asStaged(v: unknown): Staged | EditRefusal | null {
+  if (!isRec(v)) return null;
+  if (v.ok === false) return asEditRefusal(v);
+  if (v.ok !== true || typeof v.all !== "boolean") return null;
+  return isNum(v.count) ? { ok: true, all: v.all, count: v.count } : { ok: true, all: v.all };
+}
+
+/** The answer of `commit`. */
+export function asCommitted(v: unknown): Committed | EditRefusal | null {
+  if (!isRec(v)) return null;
+  if (v.ok === false) return asEditRefusal(v);
+  if (v.ok !== true || typeof v.commit !== "string" || typeof v.summary !== "string" || typeof v.amended !== "boolean" || !strOrNull(v.branch ?? null)) return null;
+  return { ok: true, commit: v.commit, branch: (v.branch as string | null | undefined) ?? null, summary: v.summary, amended: v.amended };
+}
+
+/** The answer of `push`. */
+export function asPushed(v: unknown): Pushed | EditRefusal | null {
+  if (!isRec(v)) return null;
+  if (v.ok === false) return asEditRefusal(v);
+  if (v.ok !== true || typeof v.remote !== "string" || typeof v.branch !== "string" || typeof v.ref !== "string") return null;
+  if (typeof v.upToDate !== "boolean" || typeof v.newBranch !== "boolean" || typeof v.upstreamSet !== "boolean" || !strOrNull(v.upstream ?? null)) return null;
+  return { ok: true, remote: v.remote, branch: v.branch, ref: v.ref, upToDate: v.upToDate, newBranch: v.newBranch, upstream: (v.upstream as string | null | undefined) ?? null, upstreamSet: v.upstreamSet };
+}
+
 function asSide(v: unknown): SideRef | null {
   if (!isRec(v) || typeof v.ref !== "string" || !REFS.has(v.ref) || typeof v.path !== "string" || !numOrNull(v.size ?? null)) return null;
   return { ref: v.ref as SideRef["ref"], path: v.path, size: (v.size as number | null | undefined) ?? null };

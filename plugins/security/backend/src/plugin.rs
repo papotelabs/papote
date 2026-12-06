@@ -60,7 +60,7 @@ impl SecurityPlugin {
 
     /// Keeps the timer on while a job runs, and off once none does.
     fn timer_for_jobs(&self, out: &mut Outbox) {
-        if self.jobs.is_running() {
+        if self.jobs.is_busy() {
             out.every(jobs::TIMER, jobs::TICK_MS);
         } else {
             out.stop_timer(jobs::TIMER);
@@ -80,7 +80,7 @@ impl Plugin for SecurityPlugin {
     /// A tool's failure is a result with `isError`.
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
         let answer = self.run_tool(call.name, call.arguments).map(|value| ToolResult::json(&value));
-        if matches!(call.name, "scan" | "run_all" | "stop") {
+        if matches!(call.name, "scan" | "run_all" | "stop" | "prepare") {
             self.timer_for_jobs(out);
         }
         answer

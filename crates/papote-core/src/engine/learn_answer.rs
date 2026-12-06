@@ -15,6 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Longest text the person may put in place of a lesson's `new`, in characters.
 const MAX_EDITED: usize = 8_000;
 
+/// Longest reply the person may send with a lesson, in characters.
+const MAX_COMMENT: usize = 2_000;
+
 impl Engine {
     /// The person's answer to a `lessons` card: each lesson applied to its file as it is now
     /// (with the person's text when they edited it), checked again, and written; or skipped.
@@ -64,6 +67,12 @@ impl Engine {
             result: LessonResult::Skipped,
             text: edited.clone(),
             reason: None,
+            comment: answer
+                .comment
+                .as_deref()
+                .map(str::trim)
+                .filter(|c| !c.is_empty())
+                .map(str::to_owned),
         };
         if !apply {
             return outcome;
@@ -147,6 +156,16 @@ fn check_answers(data: &LessonsData, answers: &[LessonAnswer]) -> Result<(), Eng
     if answers.iter().any(too_long) {
         return Err(EngineError::Invalid(format!(
             "an edited lesson must be at most {MAX_EDITED} characters"
+        )));
+    }
+    let comment_too_long = |a: &LessonAnswer| {
+        a.comment
+            .as_ref()
+            .is_some_and(|c| c.trim().chars().count() > MAX_COMMENT)
+    };
+    if answers.iter().any(comment_too_long) {
+        return Err(EngineError::Invalid(format!(
+            "a reply to a lesson must be at most {MAX_COMMENT} characters"
         )));
     }
     Ok(())

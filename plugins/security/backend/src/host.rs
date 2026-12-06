@@ -5,6 +5,8 @@
 
 use std::path::PathBuf;
 
+use serde_json::Value;
+
 pub use papote_plugin_sdk::programs::{RunError, RunOutput};
 
 /// One run of git: everything after `git`, the folder by its name in the component.
@@ -17,7 +19,7 @@ pub struct Run<'a> {
     pub timeout_ms: u32,
 }
 
-/// A program to start in the background: a scanner, an audit, `docker`.
+/// A program to start in the background: a scanner or an audit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spawn {
     /// The granted name, never a path.
@@ -45,7 +47,7 @@ pub trait Host {
     fn git(&mut self, run: &Run) -> Result<RunOutput, RunError>;
     /// The folder `/workspace` is, for `std::fs`: `/workspace` itself in the component.
     fn root(&self) -> PathBuf;
-    /// Runs a program to its end (a quick probe: `docker info`, `gitleaks version`).
+    /// Runs a program to its end (a quick probe: `gitleaks version`).
     fn run(&mut self, spawn: &Spawn) -> Result<Ended, RunError>;
     /// Starts a program in the background; answers a handle for [`Host::poll`] and [`Host::kill`].
     fn spawn(&mut self, spawn: &Spawn) -> Result<u64, RunError>;
@@ -54,4 +56,8 @@ pub trait Host {
     fn poll(&mut self, handle: u64) -> Option<Ended>;
     /// Kills the program's whole tree.
     fn kill(&mut self, handle: u64);
+    /// Calls the slot `security.container` with `args` (`{ op, … }`, see `container.rs`) and answers
+    /// what the Docker plugin answered; `Err` with a sentence when it cannot be called (not added,
+    /// off) or says it failed.
+    fn container(&mut self, args: Value) -> Result<Value, String>;
 }

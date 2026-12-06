@@ -61,6 +61,7 @@ mod tool_images;
 mod turn;
 mod turn_failed;
 mod turn_watch;
+mod window_console;
 mod working_folder;
 mod working_folder_resolve;
 mod workspace_delete_folder;

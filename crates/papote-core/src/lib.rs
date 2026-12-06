@@ -56,6 +56,8 @@ pub mod tiers;
 pub mod time;
 pub mod tools;
 pub mod view;
+pub mod window_console;
+pub mod window_console_tool;
 pub mod workspace_avatar;
 pub mod workspace_entry;
 

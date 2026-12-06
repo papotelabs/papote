@@ -9,6 +9,7 @@
 //! stdout: `eprintln!` is the log.
 
 pub mod allowlist;
+pub mod container;
 pub mod git;
 pub mod hardening;
 pub mod history;
@@ -21,6 +22,7 @@ pub mod paths;
 pub mod plugin;
 pub mod report;
 pub mod scanner;
+pub mod setup;
 pub mod shapes;
 pub mod tools;
 
@@ -33,7 +35,7 @@ mod component {
     use std::path::PathBuf;
 
     use crate::host::{Ended, Host, Run, RunError, RunOutput, Spawn};
-    use papote_plugin_sdk::component::process;
+    use papote_plugin_sdk::component::{process, slots};
     use papote_plugin_sdk::programs::{self, Request};
 
     /// A scanner's output kept at most, of each stream: past it, what follows is dropped.
@@ -108,6 +110,14 @@ mod component {
         fn kill(&mut self, handle: u64) {
             if let Some((child, _, _)) = self.children.get(&handle) {
                 let _ = child.kill();
+            }
+        }
+
+        fn container(&mut self, args: serde_json::Value) -> Result<serde_json::Value, String> {
+            let params = serde_json::json!({ "slot": crate::container::SLOT, "args": args });
+            match slots::call(&params.to_string()) {
+                Ok(text) => crate::container::answer(&text),
+                Err(why) => Err(format!("the Docker plugin could not be called: {why}")),
             }
         }
 

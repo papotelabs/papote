@@ -65,6 +65,11 @@ pub struct Limits {
     pub timeout_read_ms: u32,
     /// The most local branches, and the most remote branches, the branch switcher lists.
     pub branches_listed: usize,
+    /// The setting Commit author name (`userName`): the name `commit` uses, ahead of the
+    /// repository's own `user.name`; None when empty.
+    pub user_name: Option<String>,
+    /// The setting Commit author email (`userEmail`), likewise.
+    pub user_email: Option<String>,
 }
 
 impl Default for Limits {
@@ -79,6 +84,8 @@ impl Default for Limits {
             diff_context: 3,
             timeout_read_ms: 15_000,
             branches_listed: 200,
+            user_name: None,
+            user_email: None,
         }
     }
 }
@@ -114,6 +121,14 @@ impl Limits {
         }
         if let Some(n) = count("timeoutReadS", 1) {
             self.timeout_read_ms = u32::try_from(n.min(110) * 1000).unwrap_or(110_000);
+        }
+        // An empty text clears the identity: the repository's own then applies.
+        let identity = |key: &str| settings[key].as_str().map(|text| text.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_owned());
+        if let Some(name) = identity("userName") {
+            self.user_name = Some(name).filter(|n| !n.is_empty());
+        }
+        if let Some(email) = identity("userEmail") {
+            self.user_email = Some(email).filter(|n| !n.is_empty());
         }
     }
 }

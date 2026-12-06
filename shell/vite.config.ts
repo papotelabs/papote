@@ -6,6 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 import solid from "vite-plugin-solid";
 import { expandBreakpoints } from "./src/styles/breakpoints.ts";
 import { devServerOptions } from "./scripts/dev-server-options.mjs";
+import { XTERM_PATCHED, xtermFrozenPrototype } from "./scripts/xterm-frozen-prototype.mjs";
 
 /** The dev-only seam that hands the sidecar's port and token to the page (see src/api/launch.ts). */
 const DEV_LAUNCH_ID = "virtual:papote-dev-launch";
@@ -64,7 +65,9 @@ const markdownPackage = realpathSync(fileURLToPath(new URL("./node_modules/mdast
 const entityDecoder = createRequire(markdownPackage).resolve("decode-named-character-reference");
 
 export default defineConfig({
-  plugins: [breakpointsPlugin(), tailwindcss(), solid(), papoteDevLaunch()],
+  plugins: [breakpointsPlugin(), xtermFrozenPrototype(), tailwindcss(), solid(), papoteDevLaunch()],
+  // xterm and its WebGL addon are served as they are, not pre-bundled, so the plugin above reaches them in dev too.
+  optimizeDeps: { exclude: XTERM_PATCHED },
   resolve: {
     alias: [
       { find: "@bindings", replacement: fileURLToPath(new URL("../bindings", import.meta.url)) },

@@ -76,7 +76,7 @@ fn switch_failed(stderr: &str, message: String) -> Value {
 }
 
 /// The refusals every write shares: an operation in progress.
-fn blocked(git: &Git, repo: &Repo) -> Option<Value> {
+pub fn blocked(git: &Git, repo: &Repo) -> Option<Value> {
     let operation = branches::operation(git, repo);
     let kind = operation["kind"].as_str()?;
     let mut answer = refusal("operation", format!("a {kind} is in progress: finish it or abort it first (in a terminal, git {kind} --continue or --abort)"));
@@ -127,7 +127,7 @@ fn run_switch(git: &mut Git, args: &[&str], branch: &str) -> Value {
     answer
 }
 
-fn exists(git: &mut Git, full: &str) -> Result<bool, Value> {
+pub fn exists(git: &mut Git, full: &str) -> Result<bool, Value> {
     let output = git.run(&["rev-parse", "-q", "--verify", &format!("{full}^{{commit}}")], None).map_err(|m| not_run(git, m))?;
     Ok(output.exit_code == Some(0))
 }

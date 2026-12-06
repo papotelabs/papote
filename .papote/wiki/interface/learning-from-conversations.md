@@ -14,7 +14,7 @@ Related: [[Agent protocol]] (instructions in layers, the core's tools), [[Claude
 
 **Before it runs.** Both open `LearnDialog`: the selected conversations, a model select (the teacher's default first), the **estimated cost** and **Start learning**. The teacher reads **only the conversations selected**. The default model is the `best` tier, or the teacher's default in Settings › Agents. The new conversation then opens.
 
-**What they see.** The run is a new conversation, tagged `learning`, with the teacher as its agent. It shows its steps like any agent. At the end it raises a **lessons card**: for each lesson, the one-line finding (with a link to the message it comes from), the diff of the edit, and **Apply** / **Skip**; **Apply all** / **Skip all** at the foot. The card says the lesson **applies to running conversations from their next step**. Nothing is written before the person presses **Apply**. When the teacher finds nothing, it says so and no card appears. There is no Undo button: the way back is git, if the workspace has it ([[Learning from conversations]]).
+**What they see.** The run is a new conversation, tagged `learning`, with the teacher as its agent. It shows its steps like any agent. At the end it raises a **lessons card**: for each lesson, the one-line finding (with a link to the message it comes from), the diff of the edit, an optional reply box for the teacher, and **Apply** / **Skip**; **Apply all** / **Skip all** at the foot. The card says the lesson **applies to running conversations from their next step**. Nothing is written before the person presses **Apply**. When the teacher finds nothing, it says so and no card appears. There is no Undo button: the way back is git, if the workspace has it ([[Learning from conversations]]).
 
 Mockups: `learning/Lessons card`, `learning/Lessons card answered`, `learning/Learn from conversations`.
 
@@ -90,10 +90,11 @@ Rules the teacher follows: edit rather than append (sharpen a rule, remove a mis
 - **A plugin that would help**, through `propose_plugin` and the add card ([[Core tools and cards]]).
 
 ## 3. The lessons card
-`data: { title, lessons }`. The answer is `{ kind: "lessons", lessons: [{ choice: "apply" | "skip", text? }] }`, one per lesson, `text` being the person's edit of `new`. The outcome is `{ lessons: [{ result: "applied" | "skipped" | "failed", text?, reason? }] }`, and the card is `declined` when every lesson was skipped.
+`data: { title, lessons }`. The answer is `{ kind: "lessons", lessons: [{ choice: "apply" | "skip", text?, comment? }] }`, one per lesson, `text` being the person's edit of `new` and `comment` the person's reply to the teacher about that lesson. The outcome is `{ lessons: [{ result: "applied" | "skipped" | "failed", text?, reason?, comment? }] }`, and the card is `declined` when every lesson was skipped.
 
 - On Apply, each lesson is applied again to the file as it is then, checked again, and each file is written once.
 - The shell answers once every lesson has Apply or Skip, or at once with Apply all / Skip all.
+- **Reply to the teacher.** Each lesson on the pending card has an optional two-row box, "Reply to the teacher (optional)", above Skip / Apply. Typing never sends: the card sends once every lesson has a choice, so the reply must be typed before the last Apply or Skip. Apply all / Skip all send the replies typed so far too. The core trims the comment, drops a blank one, and `check_answers` refuses one over 2,000 characters (`MAX_COMMENT`), on a skipped lesson too. The comment is copied into the outcome whatever the result, and the text the teacher gets back for that lesson ends with ` The person replied: <comment>` (applied, skipped or failed). The answered card shows "You replied: …" under a lesson with a reply.
 - The diff is drawn inline (−/+ lines): `ui-diff` is a full-height editor, too large for a card.
 - A lesson the person edits keeps its link to the source message; the diff shown is of the edited text.
 
@@ -132,9 +133,9 @@ The threat is a **prompt-injection path**: a conversation holds text the person 
 - `learn/mod.rs`: the teacher, its instructions, its tool filter and the three tools' schemas.
 - `learn/transcript.rs`: what `read_conversation` returns.
 - `learn/lesson.rs`: the lesson, the card's data, answer and outcome, and the pure checks.
-- `engine/learn.rs`: `Engine::learn` and `Engine::learn_estimate`. `engine/learn_tools.rs`: the three tools and the answer to the card.
+- `engine/learn.rs`: `Engine::learn` and `Engine::learn_estimate`. `engine/learn_tools.rs`: the three tools and the answer to the card. `engine/learn_answer.rs`: the checks on the answers and their conversion to outcomes (comment trimming and cap).
 - `engine/instructions.rs`: `system_prompt_for`, which reads `.papote/instructions.md`.
 
 **Server.** `conversation.learnEstimate` and `conversation.learn` (`learn_methods.rs`), params `{ workspace, conversations, choice? }`.
 
-**Shell.** `state/learn.ts` (the calls and the `TEACHER` name) and `ui/dock/LearnDialog.tsx`.
+**Shell.** `state/learn.ts` (the calls and the `TEACHER` name) and `ui/dock/LearnDialog.tsx`; `ui/cards/LessonsCard.tsx` draws the lessons card, with its reply boxes. Tests: `shell/test/lessonsCard.test.ts`, `crates/papote-core/src/engine/tests/learn_hostile.rs`.

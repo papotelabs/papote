@@ -25,7 +25,7 @@ use crate::alerts::Alerts;
 use crate::config::Config;
 use crate::disk::Category;
 use crate::disk_report::{self, DiskQuery, DiskState};
-use crate::history::{History, Snapshot};
+use crate::history::{History, Other, Snapshot};
 use crate::kind::Kind;
 use crate::public_ip::Lookup;
 use crate::report::{self, Context, Query};
@@ -55,6 +55,11 @@ pub struct State {
     pub context: Context,
     /// Until when a view counts as open.
     pub watched_until: Option<Instant>,
+    /// Until when the sampler also reads the computer's other processes ("All processes").
+    pub all_until: Option<Instant>,
+    /// The other processes of the last sample made in all mode; empty otherwise. Never stored in
+    /// the history nor counted anywhere.
+    pub others: Vec<Other>,
     /// Disk sizes, from the disk thread.
     pub disk: DiskState,
     /// The public IP's lookups, from the lookup thread.
@@ -74,6 +79,11 @@ impl State {
     /// Whether a view asked for data lately.
     pub fn watched(&self, now: Instant) -> bool {
         self.watched_until.is_some_and(|t| t > now)
+    }
+
+    /// Whether a view asked for the other processes lately (within [`WATCHED_FOR`]).
+    pub fn all_mode(&self, now: Instant) -> bool {
+        self.all_until.is_some_and(|t| t > now)
     }
 }
 
@@ -127,7 +137,7 @@ impl Monitor {
         let args = Args::new(params);
         // `watch` is the view handler's alone (see `watching`); the tool has no such argument.
         args.only(if commands {
-            &["kind", "range", "top", "watch"]
+            &["kind", "range", "top", "watch", "all"]
         } else {
             &["kind", "range", "top"]
         })?;
@@ -139,20 +149,29 @@ impl Monitor {
         };
         let range = range(&args)?;
         let top = args.opt_int("top", 1..=MAX_TOP)?.map(|t| t as usize);
-        let st = self.shared.lock();
+        // `all` is the view handler's alone: the tool never lists other processes.
+        let all = commands && args.opt_bool("all")?.unwrap_or(false);
+        let mut st = self.shared.lock();
         let q = Query {
             kind,
             range,
             top,
             commands,
         };
-        Ok(report::processes(
-            &st.snapshot,
-            &st.history,
-            &st.config,
-            &st.context,
-            &q,
-        ))
+        let mut answer = report::processes(&st.snapshot, &st.history, &st.config, &st.context, &q);
+        if all {
+            let now = Instant::now();
+            let was = st.all_mode(now);
+            st.all_until = Some(now + WATCHED_FOR);
+            let (rows, total) = report::others(&st.others);
+            answer["others"] = rows;
+            answer["othersTotal"] = total;
+            drop(st);
+            if !was {
+                self.shared.wake.notify_all();
+            }
+        }
+        Ok(answer)
     }
 
     fn disk(&self, params: &Value) -> Result<Value, String> {

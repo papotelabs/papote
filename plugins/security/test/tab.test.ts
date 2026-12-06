@@ -105,6 +105,28 @@ describe("the Security tab", () => {
     expect(calls.filter((c) => c.handler === "stop").at(-1)?.args).toEqual({});
   });
 
+  it("says the scanners image is being built, with its step, and nothing when it is not", async () => {
+    await start();
+    expect(shell.text()).not.toContain("Building the scanners image");
+    answer = { ...fixture(), image: { state: "building", step: "building the scanners image (the first time takes several minutes)", tag: "papote-security-scanners:abc" } };
+    await act(button("Scan again"), "press");
+    expect(shell.text()).toContain("Building the scanners image… building the scanners image (the first time takes several minutes)");
+    expect(shell.all("ui-spinner").map((n) => n.props.label)).toContain("Building the scanners image");
+    // The scanners and the findings are still there.
+    expect(shell.text()).toContain("Gitleaks");
+    expect(shell.text()).toContain("credential file");
+  });
+
+  it("says why the last build of the scanners image failed", async () => {
+    await start();
+    answer = { ...fixture(), image: { state: "failed", message: "building the scanners image failed: boom" } };
+    await act(button("Scan again"), "press");
+    expect(shell.text()).toContain("The scanners image could not be built: building the scanners image failed: boom");
+    answer = { ...fixture(), image: { state: "weird" } };
+    await act(button("Scan again"), "press");
+    expect(shell.text()).not.toContain("scanners image");
+  });
+
   it("requires a reason to mark a finding safe, then sends it", async () => {
     await start();
     await act(shell.all("ui-button").find((n) => shell.textOf(n) === "Mark safe…") as Node, "press");
@@ -145,6 +167,53 @@ describe("the Security tab", () => {
     expect(shell.text()).toContain("Those secrets leave this machine");
     await act(button("Keep it off"), "press");
     expect(shell.all("ui-dialog")).toEqual([]);
+  });
+
+  it("puts a scanner's notes under it without the prefix, and groups repeated ones", async () => {
+    const files = Array.from({ length: 21 }, (_, i) => `plugins/p${i}/Cargo.lock`);
+    answer = {
+      ...fixture(),
+      notes: [
+        ...files.map((f) => `Gitleaks: ${f}: cargo-audit is not granted to Security`),
+        "Gitleaks: already grouped (3 files: a, b, c)",
+        "Git runs without your global configuration.",
+      ],
+    };
+    await start();
+    expect(shell.text()).not.toContain("Gitleaks: ");
+    expect(shell.text()).not.toContain("cargo-audit");
+    expect(shell.text()).toContain("Git runs without your global configuration.");
+    await act(button("2 notes"), "press");
+    expect(shell.text()).toContain("cargo-audit is not granted to Security — 21 files");
+    expect(shell.text()).toContain("already grouped (3 files: a, b, c)");
+    expect(shell.text()).toContain("plugins/p20/Cargo.lock");
+    expect(shell.text().match(/cargo-audit/g)).toHaveLength(1);
+    expect(shell.all("ui-text").filter((n) => n.props.tone === "warning")).toEqual([]);
+  });
+
+  it("shortens a failed scanner's message and keeps the whole text behind Show details", async () => {
+    const full = `Docker could not run Semgrep's image: docker: Error response from daemon: failed to create task for container: exec: "scan": executable file not found in $PATH: unknown. ${"x".repeat(100)}\nsecond line`;
+    answer = { ...fixture(), scans: [scan("semgrep", "Semgrep", { on: true, state: "failed", message: full })] };
+    await start();
+    const line = shell.all("ui-text").find((n) => shell.textOf(n).startsWith("Docker could not run"));
+    expect(line?.props.tone).toBe("danger");
+    expect(shell.textOf(line as Node).length).toBeLessThanOrEqual(140);
+    expect(shell.textOf(line as Node)).toMatch(/…$/);
+    expect(shell.all("ui-code")).toEqual([]);
+    await act(button("Show details"), "press");
+    expect(shell.textOf(shell.one("ui-code"))).toBe(full);
+    await act(button("Hide details"), "press");
+    expect(shell.all("ui-code")).toEqual([]);
+  });
+
+  it("collapses unprefixed notes past two", async () => {
+    answer = { ...fixture(), notes: ["one a", "two b", "three c", "four d"] };
+    await start();
+    expect(shell.text()).toContain("two b");
+    expect(shell.text()).not.toContain("three c");
+    await act(button("Show 2 more"), "press");
+    expect(shell.text()).toContain("four d");
+    expect(shell.all("ui-text").filter((n) => n.props.tone === "warning")).toEqual([]);
   });
 
   it("says why when the read fails, and shows no value anywhere", async () => {

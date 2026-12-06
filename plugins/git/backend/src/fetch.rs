@@ -7,7 +7,8 @@
 //! the system's gitconfig still applies, and Git for Windows names its Credential Manager there,
 //! which could open a window. So every fetch clears the helpers (`credential.helper=`) and the
 //! askpass program, sets `GCM_INTERACTIVE=never` and runs ssh in batch mode; with
-//! `GIT_TERMINAL_PROMPT=0` (every run's) git never waits for an answer. A remote that needs a
+//! `GIT_TERMINAL_PROMPT=0` (every run's) git never waits for an answer (`network.rs`, which
+//! also gives an https remote the Git token when one is set). A remote that needs a
 //! credential answers `credentials` at once. HTTPS goes through the core's proxy, which lets only
 //! the hosts of the plugin's `network` grant through: another host answers `host-not-granted`.
 //! Every run allows only the https and local-folder transports (`hardening.rs`), so an ssh remote
@@ -18,7 +19,8 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::branches;
-use crate::git::{Git, failure};
+use crate::git::Git;
+use crate::network;
 use crate::switch::{not_run, refusal};
 
 /// The options of a fetch that can never stop to ask.
@@ -38,7 +40,10 @@ pub fn classify(stderr: &str) -> (&'static str, &'static str) {
         || has("returned error: 401")
         || has("returned error: 403")
     {
-        ("credentials", "this remote asks for a username and password, which Git cannot give yet (or the repository does not exist): fetch it in a terminal")
+        (
+            "credentials",
+            "this remote asks you to sign in (or the repository does not exist, or the token cannot reach it): set the Git token in the plugin's settings (a personal access token), or use a terminal",
+        )
     } else if has("Host key verification failed")
         || has("Permission denied (publickey")
         || has("ssh: ")
@@ -46,15 +51,15 @@ pub fn classify(stderr: &str) -> (&'static str, &'static str) {
         || has("ssh_askpass")
         || has("transport 'ssh' not allowed")
     {
-        ("ssh", "this remote is reached over SSH, which Git does not support yet: fetch it in a terminal")
+        ("ssh", "this remote is reached over SSH, which Git does not support yet: use a terminal")
     } else if has("transport '") && has("' not allowed") {
-        ("failed", "Git fetches only over https and from local folders: fetch this remote in a terminal")
+        ("failed", "Git reaches remotes only over https and from local folders: use a terminal for this remote")
     } else if has("Could not resolve host") || has("Could not resolve proxy") || has("Failed to connect") || has("Connection refused") || has("timed out") {
         ("unreachable", "the remote could not be reached: check the network and the remote's address")
     } else if has("index.lock") || has(".lock': File exists") {
         ("locked", "another git is writing in this repository: try again once it ends")
     } else {
-        ("failed", "git fetch failed")
+        ("failed", "git failed")
     }
 }
 
@@ -73,6 +78,11 @@ fn snapshot(git: &mut Git, remote: &str) -> Result<Snapshot, String> {
 
 /// The remote to fetch: the one asked for, else `origin`, else the only remote.
 fn pick(names: &[String], asked: Option<&str>) -> Result<String, Value> {
+    pick_for(names, asked, "fetch")
+}
+
+/// The remote to `what` (fetch, push to): the one asked for, else `origin`, else the only remote.
+pub fn pick_for(names: &[String], asked: Option<&str>, what: &str) -> Result<String, Value> {
     if let Some(asked) = asked {
         return names.iter().find(|n| *n == asked).cloned().ok_or_else(|| refusal("no-remote", format!("there is no remote named {asked}")));
     }
@@ -81,7 +91,7 @@ fn pick(names: &[String], asked: Option<&str>) -> Result<String, Value> {
     }
     match names {
         [only] => Ok(only.clone()),
-        [] => Err(refusal("no-remote", "this repository has no remote to fetch")),
+        [] => Err(refusal("no-remote", format!("this repository has no remote to {what}"))),
         _ => Err(refusal("no-remote", format!("this repository has no remote named origin: name one of {}", names.join(", ")))),
     }
 }
@@ -91,19 +101,12 @@ pub fn fetch(git: &mut Git, asked: Option<&str>) -> Result<Value, Value> {
     let names = branches::remote_names(git).map_err(|m| not_run(git, m))?;
     let remote = pick(&names, asked)?;
     let before = snapshot(git, &remote).map_err(|m| not_run(git, m))?;
-    git.env("GCM_INTERACTIVE", "never");
-    let mut args: Vec<&str> = NO_PROMPT.to_vec();
-    args.extend(["fetch", "--recurse-submodules=no", "--end-of-options", &remote]);
-    let output = match git.run(&args, None) {
+    let output = match network::run(git, &remote, false, &["fetch", "--recurse-submodules=no", "--end-of-options", &remote]) {
         Ok(output) => output,
         Err(message) => return Ok(not_run(git, message)),
     };
     if output.exit_code != Some(0) {
-        let message = failure("fetch", &output);
-        let (reason, sentence) = classify(&message);
-        let mut answer = refusal(reason, format!("{sentence}. {message}"));
-        answer["remote"] = json!(remote);
-        return Ok(answer);
+        return Ok(network::failed("fetch", &output, &remote));
     }
     let after = snapshot(git, &remote).map_err(|m| not_run(git, m))?;
     let new: Vec<&String> = after.remote.keys().filter(|k| !before.remote.contains_key(*k)).collect();

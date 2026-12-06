@@ -66,5 +66,6 @@ mod store_page_ws;
 mod tiers_ws;
 mod updates_ws;
 mod view_release_ws;
+mod window_console_ws;
 mod workspaces_ws;
 mod ws;

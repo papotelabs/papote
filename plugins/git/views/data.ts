@@ -3,7 +3,23 @@
 // sentence, shown as it is.
 
 import { call } from "@papote/plugin/view";
-import { asChanges, asFileDiff, type Changes, type DiffSideName, type FileDiff } from "../shared/types.ts";
+import {
+  asChanges,
+  asCommitted,
+  asFileDiff,
+  asPushed,
+  asStaged,
+  type Changes,
+  type Committed,
+  type DiffSideName,
+  type EditRefusal,
+  type FileDiff,
+  type Pushed,
+  type Staged,
+} from "../shared/types.ts";
+
+/** What `stage` and `unstage` act on: paths, or everything. */
+export type EditTarget = { paths: string[] } | { all: true };
 
 /** How a call ended: its checked value, or why not. */
 export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };
@@ -26,6 +42,23 @@ export class Backend {
 
   changes(filter = ""): Promise<Outcome<Changes>> {
     return ask("changes", filter === "" ? {} : { filter }, asChanges, this.unreadable);
+  }
+
+  /** `stage`: the paths, or everything. A refusal is an answer (`ok: false`), not a failed call. */
+  stage(target: EditTarget): Promise<Outcome<Staged | EditRefusal>> {
+    return ask("stage", { ...target }, asStaged, this.unreadable);
+  }
+
+  unstage(target: EditTarget): Promise<Outcome<Staged | EditRefusal>> {
+    return ask("unstage", { ...target }, asStaged, this.unreadable);
+  }
+
+  commit(message: string, amend: boolean): Promise<Outcome<Committed | EditRefusal>> {
+    return ask("commit", amend ? { message, amend } : { message }, asCommitted, this.unreadable);
+  }
+
+  push(setUpstream: boolean): Promise<Outcome<Pushed | EditRefusal>> {
+    return ask("push", setUpstream ? { setUpstream } : {}, asPushed, this.unreadable);
   }
 
   file(path: string, side: DiffSideName, from: string | undefined, whitespace: string | null): Promise<Outcome<FileDiff>> {

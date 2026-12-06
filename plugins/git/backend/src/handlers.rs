@@ -3,7 +3,8 @@
 //! `side.read` for `ui-diff`, which reads each side itself, and `gutter`, the blame markers of
 //! Files' editor (`gutter.rs`), all read-only; and the branch switcher's (slice G1b, [`WRITES`]):
 //! `branches` (`branches.rs`), the writes `branch.switch`, `branch.create`, `branch.track`
-//! (`switch.rs`) and `fetch` (`fetch.rs`). A handler has 15 s in all (wiki:
+//! (`switch.rs`) and `fetch` (`fetch.rs`), and slice G2's writes [`EDITS`]: `stage`, `unstage`,
+//! `commit` and `push` (`edit.rs`). A handler has 15 s in all (wiki:
 //! Plugin runtime), so the git commands of one call share [`HANDLER_MS`]: each gets what is left,
 //! at most `timeoutReadS`. A repository Git cannot read is an answer, not an error, for
 //! `changes` (the pane draws the edge state) and `badge` (no badge).
@@ -14,6 +15,7 @@ use papote_plugin_sdk::Args;
 
 use crate::branches;
 use crate::changes;
+use crate::edit;
 use crate::fetch;
 use crate::git::{Git, Refusal, Repo, WORKSPACE, deadline_in, open_repo};
 use crate::gutter;
@@ -25,10 +27,29 @@ use crate::switch;
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 11] =
-    ["changes", "badge", "file", "side.open", "side.read", gutter::NAME, "branches", "branch.switch", "branch.create", "branch.track", "fetch"];
+pub const NAMES: [&str; 15] = [
+    "changes",
+    "badge",
+    "file",
+    "side.open",
+    "side.read",
+    gutter::NAME,
+    "branches",
+    "branch.switch",
+    "branch.create",
+    "branch.track",
+    "fetch",
+    "stage",
+    "unstage",
+    "commit",
+    "push",
+];
 /// The handlers that write: each answers `{ ok, … }`, and on success the branch list as `list`.
 pub const WRITES: [&str; 4] = ["branch.switch", "branch.create", "branch.track", "fetch"];
+/// The handlers of slice G2 (`edit.rs`) that write too: each answers `{ ok, … }`; `commit` and
+/// `push`, which move HEAD or the remote branches, add the branch list as `list` on success. After
+/// any success the views are told, as `changes` tells them.
+pub const EDITS: [&str; 4] = ["stage", "unstage", "commit", "push"];
 
 /// A side read last, kept for `side.read`'s parts.
 pub struct Cached {
@@ -43,6 +64,8 @@ pub struct State {
     pub fingerprint: Option<String>,
     /// The last sides read, at most two (a diff's pair).
     pub sides: Vec<Cached>,
+    /// How many writes of `edit.rs` told the views: a notice with no fingerprint of its own.
+    pub edits: u64,
 }
 
 fn string<'a>(params: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
@@ -75,7 +98,7 @@ pub fn refused(method: &str, refusal: Refusal) -> Result<Value, String> {
         "badge" => Ok(json!({ "text": "" })),
         gutter::NAME => Ok(json!({ "items": [] })),
         "branches" => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
-        _ if WRITES.contains(&method) => Ok(switch::refusal(refusal.kind.name(), refusal.message)),
+        _ if WRITES.contains(&method) || EDITS.contains(&method) => Ok(switch::refusal(refusal.kind.name(), refusal.message)),
         _ => Err(refusal.message),
     }
 }
@@ -131,8 +154,59 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             Err(message) => refused(method, git.refusal(message)),
         },
         _ if WRITES.contains(&method) => Ok(write(git, &repo, workspace, limits, method, params)?),
+        _ if EDITS.contains(&method) => edit_write(git, &repo, workspace, limits, method, params),
         _ => Err(format!("no handler {method}")),
     }
+}
+
+/// Adds the branch list as it is now to a write's answer.
+fn with_list(git: &mut Git, workspace: &str, limits: &Limits, answer: &mut Value) {
+    // HEAD may have moved: open_repo's unborn flag is read again.
+    answer["list"] = match open_repo(git, workspace, workspace).map_err(String::from).and_then(|repo| branches::list(git, &repo, workspace, limits)) {
+        Ok(list) => list,
+        Err(message) => json!({ "state": git.refusal(message.clone()).kind.name(), "message": message }),
+    };
+}
+
+/// Runs `stage`, `unstage`, `commit` or `push` (`edit.rs`); a bad call is an error, a refusal an answer.
+fn edit_write(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, method: &str, params: &Value) -> Result<Value, String> {
+    let args = Args::new(params);
+    let answer = match method {
+        "stage" | "unstage" => {
+            args.only(&["paths", "all"])?;
+            let targets = edit::targets(args.get("paths"), args.opt_bool("all")?)?;
+            if method == "stage" { edit::stage(git, &targets) } else { edit::unstage(git, repo, &targets) }
+        }
+        "commit" => {
+            args.only(&["message", "amend"])?;
+            edit::commit(git, repo, limits, args.string("message")?, args.opt_bool("amend")?.unwrap_or(false))
+        }
+        _ => {
+            args.only(&["remote", "branch", "setUpstream"])?;
+            let push = edit::PushArgs {
+                remote: args.opt_string("remote")?,
+                branch: args.opt_string("branch")?,
+                set_upstream: args.opt_bool("setUpstream")?.unwrap_or(false),
+            };
+            edit::push(git, repo, &push)
+        }
+    };
+    let mut answer = answer.unwrap_or_else(|refusal| refusal);
+    if answer["ok"] == json!(true) && matches!(method, "commit" | "push") {
+        with_list(git, workspace, limits, &mut answer);
+    }
+    Ok(answer)
+}
+
+/// The `changes` notice after a write of `edit.rs` that worked, whether or not what the pane
+/// shows differs: the fingerprint of the repository as it is now (the repository at `top`), or,
+/// when git cannot be asked any more (the call ran out of time), one of its own.
+pub fn changed(git: &mut Git, workspace: &str, top: &str, limits: &Limits, state: &mut State) -> Value {
+    let read = open_repo(git, workspace, top).map_err(String::from).and_then(|repo| changes::changes(git, &repo, limits, ""));
+    state.edits += 1;
+    let fingerprint = read.ok().and_then(|answer| answer["fingerprint"].as_str().map(str::to_owned)).unwrap_or_else(|| format!("edit-{}", state.edits));
+    state.fingerprint = Some(fingerprint.clone());
+    json!({ "fingerprint": fingerprint })
 }
 
 /// Runs a write of the branch switcher; on success adds the branch list as it is now.
@@ -158,11 +232,7 @@ fn write(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, method: &
     };
     let mut answer = answer.unwrap_or_else(|refusal| refusal);
     if answer["ok"] == json!(true) {
-        // HEAD may have moved: open_repo's unborn flag is read again.
-        answer["list"] = match open_repo(git, workspace, workspace).map_err(String::from).and_then(|repo| branches::list(git, &repo, workspace, limits)) {
-            Ok(list) => list,
-            Err(message) => json!({ "state": git.refusal(message.clone()).kind.name(), "message": message }),
-        };
+        with_list(git, workspace, limits, &mut answer);
     }
     Ok(answer)
 }

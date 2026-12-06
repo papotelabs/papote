@@ -18,6 +18,8 @@ export interface KeptLayout {
   dockWidth: number | null;
   /** The composer's text box height in CSS pixels as its top line was dragged; null: its two rows. */
   composerHeight: number | null;
+  /** A tab's left pane width in CSS pixels as its splitter dragged it; null: its default 16.5rem. */
+  paneWidth: number | null;
 }
 
 /** A positive finite number, rounded; anything else null. */
@@ -33,6 +35,7 @@ export function parseLayout(value: unknown): KeptLayout {
     wide: v.wide === true,
     dockWidth: pixels(v.dockWidth),
     composerHeight: pixels(v.composerHeight),
+    paneWidth: pixels(v.paneWidth),
   };
 }
 
@@ -42,12 +45,26 @@ const [collapsedSignal, setCollapsedSignal] = createSignal(kept.collapsed);
 const [wideSignal, setWideSignal] = createSignal(kept.wide);
 const [dockWidthSignal, setDockWidthSignal] = createSignal<number | null>(kept.dockWidth);
 const [composerHeightSignal, setComposerHeightSignal] = createSignal<number | null>(kept.composerHeight);
+const [paneWidthSignal, setPaneWidthSignal] = createSignal<number | null>(kept.paneWidth);
 
 function save(): void {
   writeStored(
     LAYOUT_KEY,
-    JSON.stringify({ collapsed: collapsedSignal(), wide: wideSignal(), dockWidth: dockWidthSignal(), composerHeight: composerHeightSignal() }),
+    JSON.stringify({
+      collapsed: collapsedSignal(),
+      wide: wideSignal(),
+      dockWidth: dockWidthSignal(),
+      composerHeight: composerHeightSignal(),
+      paneWidth: paneWidthSignal(),
+    }),
   );
+}
+
+/** A tab's left pane width as its splitter dragged it (one width for every tab's pane); null: the default. */
+export const paneWidth = paneWidthSignal;
+export function setPaneWidth(value: number | null): void {
+  setPaneWidthSignal(value);
+  save();
 }
 
 /** The composer's text box height as dragged; null: its natural two rows. */

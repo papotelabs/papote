@@ -212,3 +212,47 @@ fn history_by_kind_and_by_process() {
     assert!(process_history(&h, 2, Some(999), Range::Hour, T0 + 2).is_none());
     assert!(process_history(&h, 42, None, Range::Hour, T0 + 2).is_none());
 }
+
+fn other(pid: u32, name: &str, cpu: f32, rss: u64) -> Other {
+    Other {
+        pid,
+        parent: Some(1),
+        name: name.into(),
+        exe: Some(format!(r"C:\bin\{name}")),
+        cmd: vec![name.into(), "-x".into()],
+        start: 7,
+        cpu,
+        rss,
+    }
+}
+
+#[test]
+fn others_are_sorted_by_memory_with_the_processes_field_names_and_summed() {
+    let (rows, total) = others(&[
+        other(20, "a.exe", 1.0, 10),
+        other(21, "b.exe", 2.5, 300),
+        other(19, "c.exe", 0.5, 10),
+    ]);
+    let pids: Vec<u64> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["pid"].as_u64().unwrap())
+        .collect();
+    assert_eq!(pids, [21, 19, 20], "memory first, then the lowest PID");
+    assert_eq!(
+        rows[0],
+        json!({
+            "pid": 21, "parentPid": 1, "name": "b", "exe": r"C:\bin\b.exe",
+            "command": ["b.exe", "-x"], "startedAt": 7, "cpuPercent": 2.5, "rssBytes": 300,
+        })
+    );
+    assert_eq!(total, json!({ "cpuPercent": 4.0, "rssBytes": 320 }));
+}
+
+#[test]
+fn no_others_is_an_empty_list_and_zero_totals() {
+    let (rows, total) = others(&[]);
+    assert_eq!(rows, json!([]));
+    assert_eq!(total, json!({ "cpuPercent": 0.0, "rssBytes": 0 }));
+}

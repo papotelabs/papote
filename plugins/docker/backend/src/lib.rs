@@ -14,6 +14,7 @@ pub mod image;
 pub mod jobs;
 pub mod logs;
 pub mod plugin;
+pub mod security;
 pub mod sockets;
 
 #[cfg(test)]
@@ -41,6 +42,28 @@ mod component {
     impl Runner {
         fn env(&self) -> Vec<(String, String)> {
             self.docker_host.iter().map(|host| ("DOCKER_HOST".to_owned(), host.clone())).collect()
+        }
+
+        /// Starts `run` in the background, writes `stdin` to it and closes its input.
+        fn start(&mut self, run: &Run, stdin: &[u8]) -> Result<u64, RunError> {
+            let request = process::Request {
+                program: run.program.clone(),
+                args: run.args.clone(),
+                cwd: Some(run.cwd.clone()),
+                env: self.env(),
+                timeout_ms: Some(run.timeout_ms),
+            };
+            let child = process::spawn(&request).map_err(RunError::from)?;
+            if !stdin.is_empty() {
+                if let Err(error) = child.write_stdin(stdin) {
+                    let _ = child.kill();
+                    return Err(RunError::Failed(format!("could not write the program's input: {error}")));
+                }
+            }
+            child.close_stdin();
+            self.next += 1;
+            self.children.insert(self.next, (child, Vec::new(), Vec::new()));
+            Ok(self.next)
         }
     }
 
@@ -74,18 +97,11 @@ mod component {
         }
 
         fn spawn(&mut self, run: &Run) -> Result<u64, RunError> {
-            let request = process::Request {
-                program: run.program.clone(),
-                args: run.args.clone(),
-                cwd: Some(run.cwd.clone()),
-                env: self.env(),
-                timeout_ms: Some(run.timeout_ms),
-            };
-            let child = process::spawn(&request).map_err(RunError::from)?;
-            child.close_stdin();
-            self.next += 1;
-            self.children.insert(self.next, (child, Vec::new(), Vec::new()));
-            Ok(self.next)
+            self.start(run, &[])
+        }
+
+        fn spawn_with_stdin(&mut self, run: &Run, stdin: &[u8]) -> Result<u64, RunError> {
+            self.start(run, stdin)
         }
 
         fn output(&mut self, handle: u64) -> (Vec<u8>, Vec<u8>) {

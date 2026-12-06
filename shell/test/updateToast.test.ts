@@ -69,7 +69,7 @@ describe("the update toast in a browser", () => {
 });
 
 describe("the update toast in the desktop app", () => {
-  it("raises one toast whose View opens Settings › General, and its going leaves the dot", async () => {
+  it("raises one toast whose Update now waits to install and opens Settings › General", async () => {
     (globalThis as { isTauri?: unknown }).isTauri = true;
     app.status = status(AVAILABLE, 1);
     const { startUpdateToasts, updates, toasts } = await shell();
@@ -81,13 +81,60 @@ describe("the update toast in the desktop app", () => {
     expect(toasts.list).toHaveLength(1);
     const [toast] = toasts.list;
     if (toast?.kind !== "view") throw new Error("expected the update toast");
-    expect(toast.view).toMatchObject({ text: "Papote 0.3.0 is available", action: "View", from: "Papote" });
+    expect(toast.view).toMatchObject({ text: "Papote 0.3.0 is available", action: "Update now", from: "Papote" });
     toasts.act(toast.id);
     expect(navigate).toHaveBeenCalledWith("/settings/general?ws=dev");
     expect(toasts.list).toHaveLength(0);
-    // The dot reads the status and Later only: the toast gone, the update is still offered.
+    // Ready already: the install waits for the running turns, never cuts one.
+    expect(updates.state.installWhenClear).toBe(true);
     expect(updates.state.status?.state.kind).toBe("ready");
     expect(updates.state.laterVersion).toBeNull();
+    updates.stop();
+  });
+
+  it("with plugin updates too, Update now runs the plugins' Update all first, then Papote's install", async () => {
+    (globalThis as { isTauri?: unknown }).isTauri = true;
+    app.status = status(READY, 1);
+    const { startUpdateToasts, updates, toasts } = await shell();
+    let finishPlugins = () => {};
+    const pluginsNow = vi.fn(() => new Promise<void>((resolve) => { finishPlugins = resolve; }));
+    startUpdateToasts({
+      digest: () => [{ name: "Git", version: "1.2.0", plugin: "git" }],
+      security: () => [],
+      securityText: () => "",
+      withdrawn: () => [],
+      withdrawnText: () => "",
+      updateNow: pluginsNow,
+    });
+    await updates.start();
+    await settle();
+    const [toast] = toasts.list;
+    if (toast?.kind !== "view") throw new Error("expected the update toast");
+    expect(toast.view).toMatchObject({ text: "2 updates are available", action: "Update now" });
+    toasts.act(toast.id);
+    expect(pluginsNow).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith("/settings/marketplace?ws=dev");
+    // Papote's install, which restarts it, waits for the plugins' run.
+    expect(updates.state.installWhenClear).toBe(false);
+    finishPlugins();
+    await settle();
+    expect(updates.state.installWhenClear).toBe(true);
+    updates.stop();
+  });
+
+  it("Update now on an available update downloads it, then waits to install once it is in", async () => {
+    (globalThis as { isTauri?: unknown }).isTauri = true;
+    app.status = status(AVAILABLE, 1);
+    const { updates } = await shell();
+    await updates.start();
+    await settle();
+    const pressed = updates.updateNow();
+    expect(updates.state.installAfterDownload).toBe(true);
+    app.emit(status({ kind: "downloading", version: "0.3.0", done: 0, total: null }, 2));
+    app.emit(status(READY, 3));
+    await pressed;
+    expect(updates.state.installAfterDownload).toBe(false);
+    expect(updates.state.installWhenClear).toBe(true);
     updates.stop();
   });
 });

@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
+mod docker;
 mod hardening;
 mod hostile;
 
@@ -58,7 +59,11 @@ struct NativeHost {
     /// Every program started, for a test to read.
     spawned: std::rc::Rc<std::cell::RefCell<Vec<Spawn>>>,
     children: std::collections::HashMap<u64, Option<Ended>>,
+    /// The Docker plugin, faked: what the slot `security.container` answers.
+    docker: Docker,
 }
+
+type Docker = std::rc::Rc<std::cell::RefCell<docker::FakeDocker>>;
 
 impl NativeHost {
     fn map(&self, path: &str) -> Option<PathBuf> {
@@ -152,6 +157,10 @@ impl Host for NativeHost {
     fn kill(&mut self, handle: u64) {
         self.children.insert(handle, Some(Ended { killed: true, ..Ended::default() }));
     }
+
+    fn container(&mut self, args: Value) -> Result<Value, String> {
+        self.docker.borrow_mut().call(&args)
+    }
 }
 
 fn sh(lab: &Lab, args: &[&str]) {
@@ -209,16 +218,27 @@ fn native(lab: &Lab, fakes: &[(&str, Option<Ended>)]) -> NativeHost {
         fakes: fakes.iter().map(|(program, ended)| ((*program).to_owned(), ended.clone())).collect(),
         spawned: Default::default(),
         children: Default::default(),
+        docker: std::rc::Rc::new(std::cell::RefCell::new(docker::FakeDocker::absent())),
     }
 }
 
+type Spawned = std::rc::Rc<std::cell::RefCell<Vec<Spawn>>>;
+
 /// A plugin with `settings` and faked scanner programs; also answers the list of programs started.
-fn plugin_with(lab: &Lab, settings: Value, fakes: &[(&str, Option<Ended>)]) -> (Server<SecurityPlugin>, std::rc::Rc<std::cell::RefCell<Vec<Spawn>>>) {
-    let host = native(lab, fakes);
-    let spawned = host.spawned.clone();
+/// The Docker plugin is not added to its workspace.
+fn plugin_with(lab: &Lab, settings: Value, fakes: &[(&str, Option<Ended>)]) -> (Server<SecurityPlugin>, Spawned) {
+    let (plugin, spawned, _) = plugin_docker(lab, settings, fakes, docker::FakeDocker::absent());
+    (plugin, spawned)
+}
+
+/// A plugin as `plugin_with`, with a fake Docker plugin; also answers it, to read what it was asked.
+fn plugin_docker(lab: &Lab, settings: Value, fakes: &[(&str, Option<Ended>)], docker: docker::FakeDocker) -> (Server<SecurityPlugin>, Spawned, Docker) {
+    let mut host = native(lab, fakes);
+    host.docker = std::rc::Rc::new(std::cell::RefCell::new(docker));
+    let (spawned, docker) = (host.spawned.clone(), host.docker.clone());
     let mut plugin = SecurityPlugin::new(Box::new(host));
     plugin.settings = settings;
-    (Server::new(plugin), spawned)
+    (Server::new(plugin), spawned, docker)
 }
 
 fn tick(plugin: &mut Server<SecurityPlugin>) {
@@ -265,7 +285,7 @@ fn kinds(answer: &Value) -> Vec<(String, String, Option<u64>)> {
 }
 
 #[test]
-fn the_tools_are_the_four_the_agent_and_the_guide_name() {
+fn the_tools_are_the_eight_the_agent_and_the_guide_name() {
     let names: Vec<String> = tools::tools().as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_owned()).collect();
     assert_eq!(names, tools::NAMES);
     for tool in tools::tools().as_array().unwrap() {
@@ -534,21 +554,26 @@ fn gitleaks_runs_in_the_background_and_its_secret_joins_the_plugins_own_finding(
 }
 
 #[test]
-fn gitleaks_missing_runs_as_its_image_with_the_repository_read_only() {
+fn gitleaks_missing_runs_in_the_scanners_image_with_the_repository_at_src() {
     let lab = repo();
     let token = github_token();
-    let (mut p, spawned) = plugin_with(&lab, json!({ "gitleaks": true }), &[("docker", printed(&leak_sarif(&token, "/src/old.txt")))]);
+    let docker = docker::FakeDocker::ready().prints("gitleaks", printed(&leak_sarif(&token, "/src/old.txt")));
+    let (mut p, spawned, fake) = plugin_docker(&lab, json!({ "gitleaks": true }), &[], docker);
 
     call(&mut p, "scan", json!({ "start": ["gitleaks"] })).unwrap();
     tick(&mut p);
     tick(&mut p);
     let after = call(&mut p, "scan", json!({})).unwrap();
 
-    let calls = spawned.borrow();
-    assert_eq!(calls[0].program, "docker");
-    for argument in ["--cap-drop=ALL", "--security-opt=no-new-privileges", "${workspace}:/src:ro", crate::jobs::GITLEAKS_IMAGE, "/src"] {
-        assert!(calls[0].args.iter().any(|a| a == argument), "{argument} in {:?}", calls[0].args);
-    }
+    // Security starts no program of its own, and never `docker`: Docker's plugin adds the flags.
+    assert!(spawned.borrow().is_empty());
+    let fake = fake.borrow();
+    let run = fake.of("run")[0];
+    assert_eq!(run["tag"], json!(crate::container::tag()));
+    assert_eq!(run["argv"][0], "gitleaks");
+    assert!(run["argv"].as_array().unwrap().contains(&json!("/src")), "{run}");
+    assert_eq!(run["network"], false);
+    assert!(run["timeoutMs"].as_u64().unwrap() > 0);
     assert_eq!(scan_state(&after, "gitleaks")["via"], "docker");
     let secret = after["findings"].as_array().unwrap().iter().find(|f| f["kind"] == "secret").unwrap();
     assert_eq!((secret["path"].clone(), secret["commit"].clone()), (json!("old.txt"), json!("bb213ce")));
@@ -557,13 +582,14 @@ fn gitleaks_missing_runs_as_its_image_with_the_repository_read_only() {
 #[test]
 fn gitleaks_missing_with_docker_off_is_unavailable_and_says_why() {
     let lab = repo();
-    let (mut p, spawned) = plugin_with(&lab, json!({ "gitleaks": true, "docker": "never" }), &[("docker", printed("{}"))]);
+    let (mut p, spawned, fake) = plugin_docker(&lab, json!({ "gitleaks": true, "docker": "never" }), &[], docker::FakeDocker::ready());
 
     let started = call(&mut p, "scan", json!({ "start": ["gitleaks"] })).unwrap();
     let after = call(&mut p, "scan", json!({})).unwrap();
 
     assert!(started["notes"][0].as_str().unwrap().starts_with("Gitleaks was not started: neither gitleaks"), "{}", started["notes"]);
     assert!(spawned.borrow().is_empty());
+    assert!(fake.borrow().calls.is_empty(), "Docker is not asked when the setting says never");
     let state = scan_state(&after, "gitleaks");
     assert_eq!(state["state"], "unavailable");
     assert!(state["message"].as_str().unwrap().contains("Run scanners in Docker"), "{state}");
@@ -589,7 +615,8 @@ fn the_audits_run_per_lockfile_in_its_folder_and_a_missing_tool_is_a_note() {
     assert_eq!(found["what"], "rsa 0.9.6: Marvin Attack (RUSTSEC-2023-0071)");
     assert_eq!(found["package"]["fixedVersion"], ">=0.9.7");
     assert_eq!(found["id"], fingerprint(&["dependency", "Cargo.lock", "RUSTSEC-2023-0071", "rsa@0.9.6"]));
-    assert!(after["notes"].to_string().contains("web/package-lock.json: npm was granted but is no longer where it was found"), "{}", after["notes"]);
+    assert!(after["notes"].to_string().contains("web/package-lock.json: npm is not available here"), "{}", after["notes"]);
+    assert!(after["notes"].to_string().contains("Docker plugin is not added"), "{}", after["notes"]);
     assert_eq!(scan_state(&after, "dependencies")["state"], "done");
 }
 
@@ -639,23 +666,24 @@ fn semgrep_finds_code_flaws_in_its_rules_words_never_the_matched_text() {
 }
 
 #[test]
-fn osv_scanner_runs_as_its_image_on_the_lockfiles_the_audits_leave() {
+fn osv_scanner_runs_in_the_image_on_the_lockfiles_the_audits_leave() {
     let lab = repo();
     write(&lab, "requirements.txt", "flask==0.12.2\n");
     write(&lab, "Cargo.lock", "# lock\n");
     commit_all(&lab);
     let output = r#"{"results":[{"source":{"path":"/src/requirements.txt"},"packages":[{"package":{"name":"flask","version":"0.12.2","ecosystem":"PyPI"},"groups":[{"ids":["PYSEC-2018-66","GHSA-562c-5r94-xh97"],"aliases":["CVE-2018-1000656"],"max_severity":"7.5"}],"vulnerabilities":[{"id":"GHSA-562c-5r94-xh97","affected":[{"package":{"name":"flask"},"ranges":[{"events":[{"introduced":"0"},{"fixed":"0.12.3"}]}]}]}]}]}]}"#;
-    let (mut p, spawned) = plugin_with(
-        &lab,
-        json!({ "osv": true }),
-        &[("docker info", printed("27.3.1")), ("docker", Some(Ended { exit_code: Some(1), stdout: output.as_bytes().to_vec(), ..Ended::default() }))],
-    );
+    let ended = Some(Ended { exit_code: Some(1), stdout: output.as_bytes().to_vec(), ..Ended::default() });
+    let (mut p, _, fake) = plugin_docker(&lab, json!({ "osv": true }), &[], docker::FakeDocker::ready().prints("osv-scanner", ended));
 
     let after = run_scanner(&mut p, "osv");
 
-    let args = spawned.borrow()[0].args.clone();
-    assert!(args.contains(&crate::jobs::OSV_IMAGE.to_owned()));
-    assert!(args.contains(&"/src/requirements.txt".to_owned()) && !args.iter().any(|a| a.ends_with("Cargo.lock")), "{args:?}");
+    let fake = fake.borrow();
+    let run = fake.of("run")[0];
+    let args: Vec<&str> = run["argv"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert_eq!(args[..2], ["osv-scanner", "scan"]);
+    assert_eq!(run["tag"], json!(crate::container::tag()));
+    assert_eq!(run["network"], true, "osv asks osv.dev");
+    assert!(args.contains(&"/src/requirements.txt") && !args.iter().any(|a| a.ends_with("Cargo.lock")), "{args:?}");
     let found = of_kind(&after, "dependency");
     assert_eq!(found[0]["path"], "requirements.txt");
     assert_eq!(found[0]["what"], "flask 0.12.2: PYSEC-2018-66, GHSA-562c-5r94-xh97, CVE-2018-1000656");
@@ -720,7 +748,8 @@ fn trivy_scans_each_image_the_compose_files_name_once_from_dockers_own_images() 
     write(&lab, "compose.yml", "services: {}\n");
     write(&lab, "docker/docker-compose.prod.yaml", "services: {}\n");
     commit_all(&lab);
-    let (mut p, spawned) = plugin_with(&lab, json!({ "trivyImage": true }), &[("docker", printed("proj-web\npostgres:17-alpine\n")), ("trivy", printed(MUSL))]);
+    let docker = docker::FakeDocker { images: vec!["proj-web".to_owned(), "postgres:17-alpine".to_owned()], ..docker::FakeDocker::ready() };
+    let (mut p, spawned, _) = plugin_docker(&lab, json!({ "trivyImage": true }), &[("trivy", printed(MUSL))], docker);
 
     let after = run_scanner(&mut p, "trivyImage");
 
@@ -740,7 +769,8 @@ fn scanning_images_without_trivy_installed_is_unavailable_and_says_why() {
     let lab = repo();
     write(&lab, "compose.yml", "services: {}\n");
     commit_all(&lab);
-    let (mut p, _) = plugin_with(&lab, json!({ "trivyImage": true }), &[("docker", printed("proj-web\n"))]);
+    let docker = docker::FakeDocker { images: vec!["proj-web".to_owned()], ..docker::FakeDocker::ready() };
+    let (mut p, _, _) = plugin_docker(&lab, json!({ "trivyImage": true }), &[], docker);
 
     let after = run_scanner(&mut p, "trivyImage");
 
@@ -846,16 +876,19 @@ fn a_program_not_granted_says_to_detect_again_not_to_add_the_plugin_again() {
 }
 
 #[test]
-fn a_scanner_and_docker_both_missing_says_why_for_each() {
+fn a_scanner_and_the_docker_plugin_both_missing_fails_the_job_and_says_why_for_each() {
     let lab = repo();
     let (mut p, _) = plugin_with(&lab, json!({ "gitleaks": true }), &[]);
 
     let after = run_scanner(&mut p, "gitleaks");
 
     let state = scan_state(&after, "gitleaks");
-    assert_eq!(state["state"], "unavailable");
+    assert_eq!(state["state"], "failed");
     let message = state["message"].as_str().unwrap().to_owned();
-    assert!(message.starts_with("neither gitleaks (") && message.contains("nor Docker (Docker is not installed, or not granted)"), "{message}");
+    assert!(message.starts_with("gitleaks is not available here (it is not installed, or not granted), and Docker cannot run it: "), "{message}");
+    assert!(message.contains("Docker plugin is not added"), "{message}");
+    // Nothing tells the person to install a program Docker could have run.
+    assert!(!message.contains("Detect again"), "{message}");
 }
 
 fn failing(code: i32, stderr: &str) -> Option<Ended> {
@@ -867,11 +900,8 @@ fn images_named_by_no_readable_compose_file_fail_instead_of_saying_done() {
     let lab = repo();
     write(&lab, "docker/compose.sonar.yml", "services: {}\n");
     commit_all(&lab);
-    let (mut p, _) = plugin_with(
-        &lab,
-        json!({ "trivyImage": true }),
-        &[("docker info", printed("27.3.1")), ("trivy", printed(MUSL)), ("docker", failing(125, "unknown shorthand flag: 'f' in -f"))],
-    );
+    let docker = docker::FakeDocker { compose_error: Some("unknown shorthand flag: 'f' in -f".to_owned()), ..docker::FakeDocker::ready() };
+    let (mut p, _, _) = plugin_docker(&lab, json!({ "trivyImage": true }), &[("trivy", printed(MUSL))], docker);
 
     let after = run_scanner(&mut p, "trivyImage");
 
@@ -885,7 +915,7 @@ fn a_compose_file_that_names_no_image_is_a_result() {
     let lab = repo();
     write(&lab, "compose.yml", "services: {}\n");
     commit_all(&lab);
-    let (mut p, _) = plugin_with(&lab, json!({ "trivyImage": true }), &[("docker", printed("")), ("trivy", printed(MUSL))]);
+    let (mut p, _, _) = plugin_docker(&lab, json!({ "trivyImage": true }), &[("trivy", printed(MUSL))], docker::FakeDocker::ready());
 
     let after = run_scanner(&mut p, "trivyImage");
 
@@ -896,21 +926,24 @@ fn a_compose_file_that_names_no_image_is_a_result() {
 fn docker_not_running_is_said_plainly_with_what_to_do() {
     let lab = repo();
     let down = "docker: error during connect: in the default daemon configuration on Windows, the docker client must be run with elevated privileges to connect: open //./pipe/docker_engine: The system cannot find the file specified.";
-    // Docker answers its probe, then fails running the image: the run fails, said plainly.
-    let (mut p, _) = plugin_with(&lab, json!({ "semgrep": true }), &[("docker info", printed("27.3.1")), ("docker", failing(1, down))]);
+    // The engine answers its probe, then fails running the container: the run fails, said plainly.
+    let (mut p, _, _) = plugin_docker(&lab, json!({ "semgrep": true }), &[], docker::FakeDocker::ready().prints("semgrep", failing(1, down)));
     let after = run_scanner(&mut p, "semgrep");
     let message = scan_state(&after, "semgrep")["message"].as_str().unwrap().to_owned();
     assert!(message.starts_with("Docker could not run Semgrep's image: the Docker engine is not running"), "{message}");
     assert!(message.contains("Start Docker Desktop") && !message.contains("not understood"), "{message}");
 
-    // Docker's engine is down from the start: Semgrep is not started, and says why.
-    let (mut p, spawned) = plugin_with(&lab, json!({ "semgrep": true, "gitleaks": true }), &[("docker", failing(1, down))]);
+    // The engine is down from the start: the jobs fail at once, say why, and start nothing.
+    let docker = docker::FakeDocker { engine_down: Some(down.to_owned()), ..docker::FakeDocker::ready() };
+    let (mut p, spawned, fake) = plugin_docker(&lab, json!({ "semgrep": true, "gitleaks": true }), &[], docker);
     let answer = call(&mut p, "run_all", json!({ "history": false })).unwrap();
-    let state = scan_state(&answer, "semgrep");
-    assert_eq!(state["state"], "unavailable");
-    assert!(state["message"].as_str().unwrap().contains("Start Docker Desktop"), "{state}");
-    assert_eq!(scan_state(&answer, "gitleaks")["state"], "unavailable");
+    for id in ["semgrep", "gitleaks"] {
+        let state = scan_state(&answer, id);
+        assert_eq!(state["state"], "failed", "{state}");
+        assert!(state["message"].as_str().unwrap().contains("Start Docker Desktop"), "{state}");
+    }
     assert!(spawned.borrow().is_empty(), "nothing started");
+    assert!(fake.borrow().of("run").is_empty() && fake.borrow().of("build").is_empty());
 }
 
 #[test]
