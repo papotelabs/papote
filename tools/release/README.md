@@ -14,7 +14,7 @@ password: the password reaches the Tauri CLI only through its environment. The o
 
 ```text
 node tools/release/release.mjs init                    the repository, with the four role keys
-node tools/release/release.mjs build                   the signed installer and the 15 plugins
+node tools/release/release.mjs build                   the signed installer and the 16 plugins
 node tools/release/release.mjs publish [--notes-file F] [--version V] [--channel stable|beta] [--offline]
 node tools/release/release.mjs upload                  mirror to the server, then read it back
 node tools/release/release.mjs refresh [--only snapshot|timestamp] [--no-upload] [--offline]
@@ -37,7 +37,7 @@ published, `upload` sends only what differs.
 | Release folder | `%LOCALAPPDATA%\papote-release\` | `PAPOTE_RELEASE_DIR` |
 | … the repository | `repo\` (the master copy of what the server serves) | |
 | … signed installers | `installers\Papote_<v>_x64-setup.exe` and `.sig` | |
-| … plugin packages | `plugins\<papote version>\<id>-<version>.zip` (the 15 the build carried) | |
+| … plugin packages | `plugins\<papote version>\<id>-<version>.zip` (the 16 the build carried) | |
 | … build records | `installers\build-<v>.json`: the commit built, when, and the sha256 of the installer, its `.sig` and each package | |
 | Server | `ssh ovh`, folder `/var/www/releases` | `PAPOTE_RELEASE_SSH`, `PAPOTE_RELEASE_REMOTE_DIR` |
 | Release addresses | `crates/release-repositories.json`; the feed uses the first | edit that file (it is compiled in) |
@@ -150,7 +150,7 @@ The steps it runs are described below, for a release run by hand or a failure to
    | `pnpm install --frozen-lockfile` | no key |
    | `cargo build --release --locked -p papote-server -p papote-plugin-runner`, then `-p papote-artifacts --bin papote-publish` | no key; `PAPOTE_CATALOGUE_ROOT=<repo>\metadata\1.root.json` (embedded in `papote-server` as the Papote catalogue's trust anchor) |
    | `node tools/rtk/fetch.mjs release` | no key |
-   | `node tools/release-plugins/build.mjs --build-only`: the 15 plugins, each backend `cargo build --locked` against its own `Cargo.lock` (`PAPOTE_CARGO_LOCKED=1`) | no key |
+   | `node tools/release-plugins/build.mjs --build-only`: the 16 plugins, each backend `cargo build --locked` against its own `Cargo.lock` (`PAPOTE_CARGO_LOCKED=1`) | no key |
    | `pnpm --dir shell build` | no key |
    | `node tools/release-plugins/build.mjs --skip-build --require-keys --publish <the papote-publish just built>`: packs and signs the export; compiles nothing | the four `PAPOTE_TUF_<ROLE>_KEY` paths only |
    | `tauri build --no-bundle --config {"build":{"beforeBuildCommand":null}} -- --locked`: compiles papote-app | no key |
@@ -159,13 +159,13 @@ The steps it runs are described below, for a release run by hand or a failure to
    With the TUF keys, the built-in plugins are signed with the production keys, never the dev key.
    Before the bundling it checks again that the checkout is clean and still at the same commit.
    After it, it checks the following:
-   - `..\papote-target\release\builtin-plugins` holds exactly the 15 plugins of
+   - `..\papote-target\release\builtin-plugins` holds exactly the 16 plugins of
      `tools/release-plugins/plugins.json`, with no `demo` or `dice-faces` (`bundle.mjs`).
    - That export's root names the repository's keys, which is what gives its plugins the Papote badge.
    - `papote-server.exe` embeds the root, and neither exe names the release test's `https://localhost:8443`.
    - The installer's `.sig` verifies against the pubkey and names the version.
 
-   Only then does it copy the installer and `.sig` to `installers\` and the 15 packages to
+   Only then does it copy the installer and `.sig` to `installers\` and the 16 packages to
    `plugins\<version>\`, and write `installers\build-<version>.json`: the commit built and the
    sha256 of each of those files.
 3. **Release notes** in a file outside the checkout, e.g. `notes-0.1.0.md` in the release folder
@@ -177,7 +177,7 @@ The steps it runs are described below, for a release run by hand or a failure to
    ```
 
    This runs `add-release` (channel `stable`) with the targets, snapshot and timestamp keys, then
-   `add-plugin` for each of the 15 packages, then
+   `add-plugin` for each of the 16 packages, then
    `feed --base-url https://papotelabs.com/releases`. The app rewrites installer URLs onto
    whichever mirror served the feed. Without `--notes-file` the notes are "Papote <v>.".
 5. **Upload**, then confirm:

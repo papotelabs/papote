@@ -2,7 +2,7 @@
 // uses the private keys and the update key's password). See README.md beside it.
 //
 //   node tools/release/release.mjs init                       the repository, with the four role keys
-//   node tools/release/release.mjs build                      the signed installer (+ the 15 plugins)
+//   node tools/release/release.mjs build                      the signed installer (+ the 16 plugins)
 //   node tools/release/release.mjs publish [--notes-file F] [--version V] [--channel stable|beta] [--offline]
 //   node tools/release/release.mjs upload                     mirror to the server, then read it back
 //   node tools/release/release.mjs refresh [--only snapshot|timestamp] [--no-upload] [--offline]

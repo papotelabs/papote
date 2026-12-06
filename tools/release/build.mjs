@@ -17,9 +17,9 @@
 // built) gets the TUF keys' paths, and only `tauri bundle` the update key and its password.
 // cargo, pnpm and git are found on PATH only (release-common/which.mjs).
 //
-// After it: bundle.mjs's checks (exactly the 15 plugins, no demo or dice-faces), the
+// After it: bundle.mjs's checks (exactly the 16 plugins, no demo or dice-faces), the
 // installer's signature, the export's root naming the repository's keys, the root embedded in
-// papote-server.exe. Then the installer, its .sig and the 15 packages are copied beside the
+// papote-server.exe. Then the installer, its .sig and the 16 packages are copied beside the
 // repository for `publish`, with build-<version>.json recording the commit built and the hashes.
 
 import { spawnSync } from "node:child_process";
@@ -210,7 +210,7 @@ export function writeBuildRecord(dir, { version, commit, installer, packages }) 
   return file;
 }
 
-/** Copies the 15 packages the export holds into `dest` (made new). @param {string} dest */
+/** Copies the 16 packages the export holds into `dest` (made new). @param {string} dest */
 function keepPackages(dest) {
   const ids = loadList();
   const zips = fs.existsSync(zipsDir) ? fs.readdirSync(zipsDir).filter((f) => f.endsWith(".zip")) : [];

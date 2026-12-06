@@ -6,6 +6,19 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-06
+
+### Added
+
+- A sixteenth bundled plugin, Runner: the workspace's scripts (a dev server, a build, a test) in a Runner tab, each started only once you have allowed exactly what it runs, with a live log, every run's stored log and a History. Agents can write, start and stop scripts and read their runs; a script an agent writes or changes still waits for your OK. The Runner's own agent writes and fixes them.
+- Settings › Agents has a "General default" (provider, model, effort, approval mode) that every agent of the workspace takes where neither its own default nor its file sets one.
+
+### Changed
+
+- The other 15 bundled plugins are rebuilt for Papote 0.1.4.
+
+## [0.1.3] - 2026-12-05
+
 ### Added
 
 - Two more bundled plugins, 15 in all:

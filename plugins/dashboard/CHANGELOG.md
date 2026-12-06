@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+Rebuilt for Papote 0.1.4.
+
 ## 0.1.3
 
 Rebuilt with the current plugin SDK; no change in behaviour.

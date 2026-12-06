@@ -3,7 +3,7 @@
 //   PAPOTE_RELEASE_DIR          the release's root; default %LOCALAPPDATA%\papote-release
 //     repo/                     the TUF release repository papote-publish edits (the live copy's master)
 //     installers/               the signed installers and their .sig, one pair per version
-//     plugins/<papote version>/ the 15 plugin packages that build carried, published by `publish`
+//     plugins/<papote version>/ the 16 plugin packages that build carried, published by `publish`
 //     build/                    scratch (the update key's password check)
 //   PAPOTE_RELEASE_KEYS / --keys <dir>   the keys' folder; default C:\projects\keys\release
 //   PAPOTE_RELEASE_SSH          the ssh host of the server; default "ovh"
