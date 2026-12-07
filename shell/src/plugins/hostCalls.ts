@@ -1,0 +1,101 @@
+// The calls a view makes to Papote itself, not to its plugin's backend. They go over the view's
+// ordinary `call` message, under a handler name no backend can have (a backend handler is letters,
+// digits, `_` and `.`: the `papote:` prefix cannot clash), so the worker contract does not change.
+//
+//   papote:watch   { id, paths }  tell me when these paths of my granted folders change (`fs.watch`)
+//   papote:unwatch { id }         stop that watch (`fs.unwatch`)
+//   papote:reveal  { path }       show this folder in the file manager (`plugin.reveal`)
+//
+// The server is the authority on each: `fs.watch` places every path in the plugin's granted
+// folders (the file roots of its grant, links refused) and `plugin.reveal` needs
+// `permissions.host: ["reveal"]` in the recorded grant. This module only shapes the arguments and
+// keeps one view's watches apart from another's, ending them with the view.
+//
+// A change arrives as the view event `fs.changed` `{ id, paths }`, with the `id` the answer of
+// `papote:watch` gave (the view's own id behind a prefix for this view), which the SDK's `watch`
+// helper matches.
+
+import type { FsUnwatchParams } from "@bindings/FsUnwatchParams";
+import type { FsWatchParams } from "@bindings/FsWatchParams";
+import type { PluginRevealParams } from "@bindings/PluginRevealParams";
+import type { PluginRevealResult } from "@bindings/PluginRevealResult";
+
+/** The prefix of a handler name that is for Papote, not for the plugin's backend. */
+export const HOST_PREFIX = "papote:";
+
+/** What the shell asks of the server for a view's host calls. */
+export interface HostPorts {
+  watch(params: FsWatchParams): Promise<unknown>;
+  unwatch(params: FsUnwatchParams): Promise<unknown>;
+  reveal(params: PluginRevealParams): Promise<PluginRevealResult>;
+}
+
+/** The watch id a view names: what `fs.watch` takes as the view's own part. */
+const OWN_ID = /^[A-Za-z0-9_.-]{1,48}$/;
+
+let views = 0;
+
+/** One view's host calls: its watches are its own, and end with it. */
+export class HostCalls {
+  private readonly prefix = `v${String(++views)}.`;
+  private readonly watching = new Set<string>();
+
+  constructor(
+    private readonly ports: HostPorts,
+    private readonly workspace: string,
+    private readonly plugin: string,
+  ) {}
+
+  /** Whether `handler` is a host call (and not for the backend). */
+  static handles(handler: string): boolean {
+    return handler.startsWith(HOST_PREFIX);
+  }
+
+  /** Does the host call `handler` with `args`; rejects with the reason when the arguments are wrong or the server refuses. */
+  async call(handler: string, args: Record<string, unknown>): Promise<unknown> {
+    switch (handler) {
+      case `${HOST_PREFIX}watch`:
+        return this.watch(args);
+      case `${HOST_PREFIX}unwatch`:
+        return this.unwatch(args);
+      case `${HOST_PREFIX}reveal`:
+        return this.reveal(args);
+      default:
+        throw new Error(`unknown host call ${handler}`);
+    }
+  }
+
+  /** The view ended: its watches end. */
+  end(): void {
+    for (const id of this.watching) {
+      this.ports.unwatch({ workspace: this.workspace, plugin: this.plugin, id }).catch(() => undefined);
+    }
+    this.watching.clear();
+  }
+
+  private async watch(args: Record<string, unknown>): Promise<{ id: string }> {
+    const { id, paths } = args;
+    if (typeof id !== "string" || !OWN_ID.test(id)) throw new Error("papote:watch: `id` is 1 to 48 letters, digits, `_`, `.` or `-`");
+    if (!Array.isArray(paths) || !paths.every((p): p is string => typeof p === "string")) throw new Error("papote:watch: `paths` is a list of paths");
+    const full = this.prefix + id;
+    await this.ports.watch({ workspace: this.workspace, plugin: this.plugin, id: full, paths });
+    this.watching.add(full);
+    return { id: full };
+  }
+
+  private async unwatch(args: Record<string, unknown>): Promise<Record<string, never>> {
+    const { id } = args;
+    if (typeof id !== "string" || !OWN_ID.test(id)) throw new Error("papote:unwatch: `id` is the id given to papote:watch");
+    const full = this.prefix + id;
+    this.watching.delete(full);
+    await this.ports.unwatch({ workspace: this.workspace, plugin: this.plugin, id: full });
+    return {};
+  }
+
+  private async reveal(args: Record<string, unknown>): Promise<{ opened: string }> {
+    const { path } = args;
+    if (typeof path !== "string" || path === "") throw new Error("papote:reveal: `path` is an absolute path");
+    const answer = await this.ports.reveal({ workspace: this.workspace, plugin: this.plugin, path });
+    return { opened: answer.opened };
+  }
+}

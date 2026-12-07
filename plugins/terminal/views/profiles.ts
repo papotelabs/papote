@@ -7,10 +7,13 @@
 //
 // The person's only: these handlers are the tab's, and an agent never sees a custom profile.
 
-import { announce, call, el, insert, remove, send, setText, text, type ElementNode } from "@papote/plugin/view";
-import { ICONS, LIMITS, commandLine, customProfilesOf, draftOf, profileOf, type CustomProfile, type Draft } from "./custom.ts";
+import { announce, call, el, insert, remove, send, setProp, setText, text, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { LIMITS, commandLine, customProfilesOf, draftOf, profileOf, type CustomProfile, type Draft, type Field } from "./custom.ts";
 import { reasonOf } from "./model.ts";
 import type { Key, Strings } from "./strings.ts";
+
+/** The icons of the shared catalogue this view has a word for; the others show their name. */
+const LABELLED_ICONS = ["terminal", "square-terminal", "server", "cloud", "database", "container", "code", "git-branch", "monitor", "globe"] as const;
 
 export class ProfilesDialog {
   /** Where the dialog goes while open; empty while shut. */
@@ -57,12 +60,12 @@ export class ProfilesDialog {
     const w = this.words;
     const rows = this.profiles.map((p) => {
       const line = commandLine(p);
-      // `between`: the text at the start, Edit and Remove at the row's end; the library has no
-      // truncation prop, so a long command line wraps in its own column and the buttons stay.
+      // `between`: the text at the start, Edit and Remove at the row's end; a long command line is
+      // cut with an ellipsis in its own column, so the buttons stay.
       return el("ui-row", { gap: 2, align: "center", justify: "between" }, [
         el("ui-stack", { gap: 0 }, [
-          el("ui-text", { emphasis: "high" }, [p.name]),
-          el("ui-text", { size: "small", tone: "neutral" }, [p.cwd === null ? line : w.t("custom.in", { command: line, folder: p.cwd })]),
+          el("ui-text", { emphasis: "high", truncate: true }, [p.name]),
+          el("ui-text", { size: "small", tone: "neutral", truncate: true }, [p.cwd === null ? line : w.t("custom.in", { command: line, folder: p.cwd })]),
         ]),
         el("ui-row", { gap: 1, justify: "end" }, [
           el("ui-button", { size: "small", emphasis: "low", icon: "pencil", label: w.t("custom.editLabel", { name: p.name }) }, [w.t("custom.edit")], { press: () => { this.editor(p); } }),
@@ -87,14 +90,26 @@ export class ProfilesDialog {
   private editor(profile: CustomProfile | null): void {
     const w = this.words;
     const draft: Draft = draftOf(profile);
+    // A failure of the backend: the line above the buttons. A problem of one field: that field's `error`.
     const error = text("");
     const back = () => { this.list(); };
-    const field = (key: "name" | "program" | "args" | "cwd", label: Key, extra: { placeholder?: string; maxLength?: number; autoFocus?: boolean } = {}) =>
-      el("ui-text-field", { label: w.t(label), value: draft[key], ...extra }, [], { input: (p) => { draft[key] = p.value; }, submit: () => { void save(); } });
+    const errorSetters: Partial<Record<Field, (message: string | null) => MutationRecord>> = {};
+    const field = (key: "name" | "program" | "args", label: Key, extra: { placeholder?: string; maxLength?: number; autoFocus?: boolean } = {}) => {
+      const node = el("ui-text-field", { label: w.t(label), value: draft[key], ...extra }, [], { input: (p) => { draft[key] = p.value; }, submit: () => { void save(); } });
+      errorSetters[key] = (message) => setProp(node, "error", message);
+      return node;
+    };
+    /** Shows a problem on its field and clears the others; a field with no error of its own (the folder, whose shell-drawn field checks the path itself, and the NUL case) uses the line. */
+    const showProblem = (field: Field | null, message: string) => {
+      const records = Object.entries(errorSetters).map(([f, set]) => set(f === field ? message : null));
+      const own = field !== null && errorSetters[field] !== undefined;
+      send(...records, setText(error, own ? "" : message));
+    };
     const save = async () => {
       if (this.busy) return;
       const checked = profileOf(draft, profile?.id ?? "");
-      if ("problem" in checked) return void send(setText(error, w.t(checked.problem.key, checked.problem.vars)));
+      if ("problem" in checked) return showProblem(checked.problem.field, w.t(checked.problem.key, checked.problem.vars));
+      showProblem(null, "");
       this.busy = true;
       try {
         const answer = await call("save_profile", { profile: checked.profile });
@@ -109,17 +124,35 @@ export class ProfilesDialog {
         this.busy = false;
       }
     };
-    // An icon the list does not offer (a file edited by hand) stays choosable.
-    const icons: string[] = (ICONS as readonly string[]).includes(draft.icon) ? [...ICONS] : [draft.icon, ...ICONS];
-    const options = icons.map((i) => ({ value: i, label: (ICONS as readonly string[]).includes(i) ? w.t(`icon.${i}` as Key) : i }));
+    // The folder: the shell checks a path and sends it once committed (typed and found, or chosen).
+    const cwd = el("ui-path-field", { label: w.t("custom.cwd"), mode: "folder", value: draft.cwd, placeholder: w.t("custom.cwdHint") }, [], { change: (p) => { draft.cwd = p.path; } });
+    const env = el(
+      "ui-kv-editor",
+      {
+        label: w.t("custom.env"),
+        entries: draft.env,
+        nameLabel: w.t("custom.envName"),
+        valueLabel: w.t("custom.envValue"),
+        addLabel: w.t("custom.envAdd"),
+        removeLabel: w.t("custom.envRemove", { name: "{name}" }),
+        removeUnnamedLabel: w.t("custom.envRemoveUnnamed"),
+      },
+      [],
+      { change: (p) => { draft.env = p.entries; } },
+    );
+    errorSetters.env = (message) => setProp(env, "error", message);
+    // The icon is one of the shared catalogue; a name a file edited by hand holds stays choosable.
+    const labels = Object.fromEntries(LABELLED_ICONS.map((name) => [name, w.t(`icon.${name}`)]));
+    const icon = el("ui-icon-picker", { label: w.t("custom.icon"), value: draft.icon, labels }, [], { change: (p) => { draft.icon = p.value; } });
+    errorSetters.icon = (message) => setProp(icon, "error", message);
     this.draw(el("ui-dialog", { open: true, title: w.t("custom.editor"), size: "regular" }, [
       el("ui-stack", { gap: 3 }, [
         field("name", "custom.name", { maxLength: LIMITS.name, autoFocus: true }),
         field("program", "custom.program", { placeholder: w.t("custom.programHint") }),
         field("args", "custom.args", { placeholder: w.t("custom.argsHint") }),
-        field("cwd", "custom.cwd", { placeholder: w.t("custom.cwdHint") }),
-        el("ui-text-area", { label: w.t("custom.env"), value: draft.env, rows: 3 }, [], { input: (p) => { draft.env = p.value; } }),
-        el("ui-select", { label: w.t("custom.icon"), value: draft.icon, options }, [], { change: (p) => { draft.icon = p.value; } }),
+        cwd,
+        env,
+        icon,
         el("ui-text", { size: "small", tone: "neutral" }, [w.t("custom.note")]),
         el("ui-text", { tone: "danger", size: "small" }, [error]),
         el("ui-row", { gap: 2, justify: "end" }, [

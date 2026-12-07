@@ -5,7 +5,9 @@
 // (ui/brand), so a plugin's look like the core's.
 
 import { For, Show, createSignal, onCleanup, onMount, splitProps, type JSX } from "solid-js";
-import type { Gap, Size, Tone } from "@papote/plugin";
+import type { Gap, Size, TableSort, Tone } from "@papote/plugin";
+import { TABLE_PLUS } from "./data/dataLook";
+import { ariaSortOf, nextSort, rowWindow } from "./data/dataModel";
 import { gapStepOf, type DrawnColumn, type GridPlace } from "../../plugins/components";
 import { NameAvatar } from "../brand/Avatar";
 import { EmptyState } from "../brand/EmptyState";
@@ -13,7 +15,9 @@ import { Icon } from "./Icon";
 import { GAP } from "./look";
 import { AVATAR_LABELLED, AVATAR_SIZE_OF, GRID, panelLook, GRID_CELL, GRID_CELL_FIT, GRID_CELL_FOLD, GRID_CELL_FIXED, GRID_FIXED_ROWS, GRID_GAP_VAR, PROGRESS, PROGRESS_FILL, PROGRESS_UNKNOWN, SCROLL, TABLE } from "./displayLook";
 import { GRID_CELL_PICKED } from "./gridEditLook";
-import { classes, cx, toneAttr, type Native } from "./native";
+import type { BarSegment } from "./meters/meterModel";
+import { BAR_ANCHOR, BAR_MARK, BAR_SEGMENTED, SEGMENT_FILL } from "./meters/meterLook";
+import { classes, cx, inControl, toneAttr, type Native } from "./native";
 
 /**
  * `columns` equal columns, `gap` apart (2 by default); one column under the `regular` width of its
@@ -89,47 +93,157 @@ export function Scroll(props: Native<HTMLElement> & { label: string; children?: 
  * scrolls sideways there, and only then is that box a focusable region (named as the table), so the
  * keyboard can scroll it without a second stop and name on every table.
  */
-export function Table(props: Native<HTMLDivElement> & { label: string; columns: readonly DrawnColumn[]; children?: JSX.Element }) {
-  const [own, rest] = splitProps(props, ["label", "columns", "children", "class"]);
+export function Table(props: Native<HTMLDivElement> & {
+  label: string;
+  columns: readonly DrawnColumn[];
+  /** The sort in force: `aria-sort` on its heading. */
+  sort?: TableSort | null;
+  /** A sortable heading was pressed: the sort it asks for. */
+  onSort?: (sort: TableSort) => void;
+  /** A long table: only the rows `[from, to)` near the window are drawn, `rows` makes them. */
+  virtual?: { count: number; rows: (from: number, to: number) => JSX.Element };
+  children?: JSX.Element;
+}) {
+  const [own, rest] = splitProps(props, ["label", "columns", "sort", "onSort", "virtual", "children", "class"]);
   const [wide, setWide] = createSignal(false);
+  const [top, setTop] = createSignal(0);
+  const [height, setHeight] = createSignal(0);
+  const [rowHeight, setRowHeight] = createSignal(0);
   let box: HTMLDivElement | undefined;
   let table: HTMLTableElement | undefined;
   onMount(() => {
     if (!box || !table) return;
     const measured = box;
-    const watch = new ResizeObserver(() => { setWide(measured.scrollWidth > measured.clientWidth + 1); });
+    const grid = table;
+    const watch = new ResizeObserver(() => {
+      setWide(measured.scrollWidth > measured.clientWidth + 1);
+      setHeight(measured.clientHeight);
+      const row = grid.querySelector<HTMLElement>("tbody tr.ui-table-row");
+      if (row && row.offsetHeight > 0) setRowHeight(row.offsetHeight);
+    });
     watch.observe(measured);
     watch.observe(table);
     onCleanup(() => { watch.disconnect(); });
   });
+  const win = () => rowWindow(own.virtual?.count ?? 0, top(), height(), rowHeight());
+  const hides = () => own.columns.some((c) => c.hideBelow !== undefined);
+  const sorted = (i: number) => ariaSortOf(own.sort ?? null, i);
   return (
     <div
       {...rest}
       ref={box}
-      class={classes(TABLE.wrap, own.class)}
-      role={wide() ? "region" : undefined}
-      aria-label={wide() ? own.label : undefined}
-      tabindex={wide() ? "0" : undefined}
+      class={classes(cx(TABLE.wrap, hides() && TABLE_PLUS.container, own.virtual && TABLE_PLUS.scroller), own.class)}
+      role={wide() || own.virtual ? "region" : undefined}
+      aria-label={wide() || own.virtual ? own.label : undefined}
+      tabindex={wide() || own.virtual ? "0" : undefined}
+      onScroll={(e) => { if (own.virtual) setTop(e.currentTarget.scrollTop); }}
     >
-      <table ref={table} class={TABLE.table} aria-label={own.label}>
+      <table ref={table} class={TABLE.table} aria-label={own.label} aria-rowcount={own.virtual ? own.virtual.count + 1 : undefined}>
         <thead>
           <tr>
-            <For each={own.columns}>{(c) => <th scope="col" class={cx(TABLE.th, TABLE[c.align])}>{c.label}</th>}</For>
+            <For each={own.columns}>
+              {(c, i) => (
+                <th scope="col" class={cx(TABLE.th, TABLE[c.align], hideClass(c.hideBelow))} aria-sort={c.sortable ? sorted(i()) : undefined}>
+                  <Show when={c.sortable} fallback={c.label}>
+                    <button type="button" class={TABLE_PLUS.sortButton} onClick={() => { own.onSort?.(nextSort(own.sort ?? null, i())); }}>
+                      {c.label}
+                      <Icon name={sorted(i()) === "descending" ? "arrow-down" : sorted(i()) === "ascending" ? "arrow-up" : "arrow-up-down"} class={sorted(i()) === "none" ? "opacity-40" : undefined} />
+                    </button>
+                  </Show>
+                </th>
+              )}
+            </For>
           </tr>
         </thead>
-        <tbody>{own.children}</tbody>
+        <tbody>
+          <Show when={own.virtual} fallback={own.children}>
+            {(v) => (
+              <>
+                <tr aria-hidden="true" style={{ "block-size": `${String(win().before)}px` }}><td colSpan={own.columns.length || 1} class="border-0 p-0" /></tr>
+                {v().rows(win().from, win().to)}
+                <tr aria-hidden="true" style={{ "block-size": `${String(win().after)}px` }}><td colSpan={own.columns.length || 1} class="border-0 p-0" /></tr>
+              </>
+            )}
+          </Show>
+        </tbody>
       </table>
     </div>
   );
 }
 
-export function TableRow(props: Native<HTMLTableRowElement> & { children?: JSX.Element }) {
-  const [own, rest] = splitProps(props, ["children", "class"]);
-  return <tr {...rest} class={classes("ui-table-row", own.class)}>{own.children}</tr>;
+/** The class that hides a column below a size class of the table's own box. */
+export const hideClass = (below: "regular" | "wide" | undefined): string | undefined =>
+  below === "regular" ? TABLE_PLUS.hideRegular : below === "wide" ? TABLE_PLUS.hideWide : undefined;
+
+/**
+ * A row. `kind` `total` or `group`: the totals row, or a band heading the rows after it.
+ * `selectable`: a row the pointer and keys select (`selected` says whether it is: `aria-selected`).
+ */
+export function TableRow(props: Native<HTMLTableRowElement> & {
+  kind?: "total" | "group";
+  selectable?: boolean;
+  selected?: boolean;
+  /** A click or Space on a selectable row. */
+  onPress?: () => void;
+  /** A double-click or Enter on a selectable row. */
+  onActivate?: () => void;
+  /** → on a closed tree row (`true`) or ← on an open one (`false`). */
+  onFold?: (open: boolean) => void;
+  expanded?: boolean | null;
+  children?: JSX.Element;
+}) {
+  const [own, rest] = splitProps(props, ["kind", "selectable", "selected", "onPress", "onActivate", "onFold", "expanded", "children", "class"]);
+  const step = (row: HTMLElement, next: boolean) => {
+    const rows = [...(row.parentElement?.querySelectorAll<HTMLElement>("tr[tabindex]") ?? [])];
+    rows[rows.indexOf(row) + (next ? 1 : -1)]?.focus();
+  };
+  const onKeyDown = (e: KeyboardEvent & { currentTarget: HTMLTableRowElement }) => {
+    if (!own.selectable || inControl(e) || e.altKey || e.ctrlKey || e.metaKey) return;
+    const fold = own.expanded === false ? true : own.expanded === true ? false : null;
+    const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
+    const folds = (e.key === "ArrowRight" && fold === true) || (e.key === "ArrowLeft" && fold === false);
+    if (e.key !== " " && e.key !== "Enter" && !arrow && !folds) return;
+    e.preventDefault();
+    if (e.key === " ") own.onPress?.();
+    else if (e.key === "Enter") own.onActivate?.();
+    else if (arrow) step(e.currentTarget, e.key === "ArrowDown");
+    else if (fold !== null) own.onFold?.(fold);
+  };
+  return (
+    <tr
+      {...rest}
+      class={classes(cx(TABLE_PLUS.row, own.kind && TABLE_PLUS[own.kind], own.selectable && TABLE_PLUS.selectable), own.class)}
+      role={own.selectable ? "row" : undefined}
+      tabindex={own.selectable ? 0 : undefined}
+      aria-selected={own.selectable ? own.selected === true : undefined}
+      onClick={(e) => { if (own.selectable && !inControl(e)) own.onPress?.(); }}
+      onDblClick={(e) => { if (own.selectable && !inControl(e)) own.onActivate?.(); }}
+      onKeyDown={onKeyDown}
+    >
+      {own.children}
+    </tr>
+  );
 }
 
-export function TableCell(props: { align: "start" | "end"; children?: JSX.Element }) {
-  return <td class={cx(TABLE.td, TABLE[props.align])}>{props.children}</td>;
+export function TableCell(props: { align: "start" | "end"; hide?: "regular" | "wide"; children?: JSX.Element }) {
+  return <td class={cx(TABLE.td, TABLE[props.align], hideClass(props.hide))}>{props.children}</td>;
+}
+
+/**
+ * The lead of a tree row's first cell: a guide for each level of `depth`, then a chevron
+ * (`expanded` true or false) that calls `onToggle`, or an empty space of its width (a leaf).
+ */
+export function TableLead(props: { depth: number; expanded: boolean | null; onToggle: () => void }) {
+  return (
+    <span class={TABLE_PLUS.lead}>
+      <For each={Array.from({ length: props.depth }, (_, i) => i)}>{() => <span class={TABLE_PLUS.guide} aria-hidden="true" />}</For>
+      <Show when={props.expanded !== null} fallback={<span class={TABLE_PLUS.spacer} aria-hidden="true" />}>
+        <button type="button" class={TABLE_PLUS.chevron} aria-expanded={props.expanded === true} aria-label={props.expanded === true ? "Collapse" : "Expand"} onClick={(e) => { e.stopPropagation(); props.onToggle(); }}>
+          <Icon name={props.expanded === true ? "chevron-down" : "chevron-right"} />
+        </button>
+      </Show>
+    </span>
+  );
 }
 
 /**
@@ -141,13 +255,19 @@ export function Progress(props: Native<HTMLDivElement> & {
   progress: { value: number; max: number } | null;
   tone?: Tone;
   valueText?: string;
+  /** Parts instead of one fill (the meters' bar model). */
+  segments?: readonly BarSegment[] | null;
+  /** A threshold mark's place, in percent of the bar. */
+  mark?: number | null;
 }) {
-  const [own, rest] = splitProps(props, ["label", "progress", "tone", "valueText", "class"]);
+  const [own, rest] = splitProps(props, ["label", "progress", "tone", "valueText", "segments", "mark", "class"]);
   const percent = () => (own.progress ? (own.progress.value / own.progress.max) * 100 : null);
+  const parts = () => (own.segments && own.segments.length > 0 ? own.segments : null);
+  const base = () => (parts() ? BAR_SEGMENTED : own.progress ? PROGRESS : PROGRESS_UNKNOWN);
   return (
     <div
       {...rest}
-      class={classes(cx(own.progress ? PROGRESS : PROGRESS_UNKNOWN, PROGRESS_FILL[toneAttr(own.tone)]), own.class)}
+      class={classes(cx(base(), PROGRESS_FILL[toneAttr(own.tone)], own.mark != null && BAR_ANCHOR), own.class)}
       role="progressbar"
       aria-label={own.label}
       aria-valuemin={0}
@@ -156,7 +276,10 @@ export function Progress(props: Native<HTMLDivElement> & {
       aria-valuetext={own.valueText}
       data-tone={toneAttr(own.tone)}
     >
-      <i style={percent() === null ? undefined : { "inline-size": `${String(percent())}%` }} />
+      <Show when={parts()} fallback={<i style={percent() === null ? undefined : { "inline-size": `${String(percent())}%` }} />}>
+        {(list) => <For each={list()}>{(s) => <i class={SEGMENT_FILL[s.tone]} style={{ "inline-size": `${String(s.percent)}%` }} title={s.label || undefined} />}</For>}
+      </Show>
+      <Show when={own.mark ?? null}>{(at) => <b class={BAR_MARK} style={{ "inset-inline-start": `calc(${String(Math.min(at(), 100))}% - 1px)` }} aria-hidden="true" />}</Show>
     </div>
   );
 }

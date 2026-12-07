@@ -56,9 +56,9 @@ const probeGroupFor = (buttons: ReturnType<typeof makeProbeButtons>) =>
 
 /** The page, in the current words, and the nodes that change after it is drawn. */
 function build() {
-  const count = text(s.t("probing"));
+  const count = el("ui-stat", { label: s.t("rolls"), value: s.t("probing") });
   const problem = text("");
-  const lastTotal = text(s.t("probing"));
+  const lastTotal = el("ui-stat", { label: s.t("lastTotal"), value: s.t("probing") });
   const lastBar = el("ui-progress", { label: s.t("lastBar") });
   const rollButton = el("ui-button", { tone: "primary", icon: "dices" }, [s.t("roll")], { press: () => roll() });
   /** The last rolls: a table in a box that scrolls, or an empty state before the first roll. */
@@ -68,8 +68,8 @@ function build() {
   const probeButtons = makeProbeButtons();
   const probeGroup = probeGroupFor(probeButtons);
   const summary = el("ui-grid", { columns: 3, gap: 3 }, [
-    el("ui-grid-cell", { columns: 1 }, [el("ui-text", { emphasis: "low", size: "small" }, [s.t("rolls")]), el("ui-text", { emphasis: "high" }, [count])]),
-    el("ui-grid-cell", { columns: 2 }, [el("ui-text", { emphasis: "low", size: "small" }, [s.t("lastTotal")]), el("ui-text", { emphasis: "high" }, [lastTotal]), lastBar]),
+    el("ui-grid-cell", { columns: 1 }, [count]),
+    el("ui-grid-cell", { columns: 2 }, [lastTotal, lastBar]),
   ]);
   const root = el("ui-stack", { gap: 3 }, [
     el("ui-heading", { level: 1 }, [s.t("title")]),
@@ -138,8 +138,8 @@ function draw(history: History): void {
   const p = page;
   const newest = history.recent[0];
   send(
-    setText(p.count, s.plural("rollsSoFar", history.count)),
-    setText(p.lastTotal, newest ? s.t("totalOf", { total: newest.total, max: newest.count * newest.sides }) : s.t("noneYet")),
+    setProp(p.count, "value", s.plural("rollsSoFar", history.count)),
+    setProp(p.lastTotal, "value", newest ? s.t("totalOf", { total: newest.total, max: newest.count * newest.sides }) : s.t("noneYet")),
     setProp(p.lastBar, "max", newest ? newest.count * newest.sides : null),
     setProp(p.lastBar, "value", newest ? newest.total : 0),
     ...(p.recentShown ? [remove(p.recentBox, 0)] : []),

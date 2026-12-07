@@ -740,6 +740,33 @@ fn trivy_config_numbers_a_rules_findings_in_a_file_by_line() {
     assert_eq!(found[0]["link"], "https://avd.aquasec.com/misconfig/ds-0002");
 }
 
+#[test]
+fn trivy_gets_ninety_percent_of_the_scanners_time_limit_and_skips_build_folders() {
+    let lab = repo();
+    let (mut p, spawned) = plugin_with(&lab, json!({ "trivyConfig": true, "trivyConfigTimeout": 10 }), &[("trivy", printed("{}"))]);
+
+    run_scanner(&mut p, "trivyConfig");
+
+    let calls = spawned.borrow();
+    let args = &calls[0].args;
+    assert!(args.windows(2).any(|w| w == ["--timeout", "540s"]), "{args:?}");
+    assert!(args.windows(2).any(|w| w == ["--skip-dirs", "**/node_modules,**/target,**/dist,**/.git"]), "{args:?}");
+    assert_eq!(args.last().map(String::as_str), Some("."));
+}
+
+#[test]
+fn a_trufflehog_failure_says_the_error_of_its_json_log_not_the_raw_line() {
+    let lab = repo();
+    let log = r#"{"level":"error","ts":"2026-12-07T10:00:00Z","logger":"trufflehog","msg":"error running scan","error":"failed to scan Git: unable to read the repository"}"#;
+    let (mut p, _) = plugin_with(&lab, json!({ "trufflehog": true }), &[("trufflehog", failing(1, &format!("{log}\n")))]);
+
+    let after = run_scanner(&mut p, "trufflehog");
+
+    let message = scan_state(&after, "trufflehog")["message"].as_str().unwrap().to_owned();
+    assert!(message.contains("TruffleHog failed: error running scan: failed to scan Git: unable to read the repository"), "{message}");
+    assert!(!message.contains("\"level\""), "{message}");
+}
+
 const MUSL: &str = r#"{"runs":[{"tool":{"driver":{"rules":[{"id":"CVE-2026-1","name":"OsPackageVulnerability","properties":{"tags":["vulnerability","HIGH"]}}]}},"results":[{"ruleId":"CVE-2026-1","ruleIndex":0,"message":{"text":"Package: musl\nInstalled Version: 1.2.6-r2\nFixed Version: 1.2.6-r3"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"x.tar"}}}]}]}]}"#;
 
 #[test]
@@ -757,6 +784,7 @@ fn trivy_scans_each_image_the_compose_files_name_once_from_dockers_own_images() 
     let scanned: Vec<&str> = calls.iter().filter(|s| s.program == "trivy").map(|s| s.args.last().unwrap().as_str()).collect();
     assert_eq!(scanned, ["proj-web", "postgres:17-alpine"], "each image once");
     assert!(calls.iter().filter(|s| s.program == "trivy").all(|s| s.args.windows(2).any(|w| w == ["--image-src", "docker"])));
+    assert!(calls.iter().filter(|s| s.program == "trivy").all(|s| s.args.windows(2).any(|w| w == ["--timeout", "1080s"])));
     assert!(!calls.iter().any(|s| s.args.iter().any(|a| a.contains("docker.sock"))));
     let found = of_kind(&after, "imageVulnerability");
     assert_eq!(found.len(), 2);

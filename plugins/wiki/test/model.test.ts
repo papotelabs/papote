@@ -4,7 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { asListing, asRecord, asSearchResults, type DocSummary } from "../shared/types.ts";
 import { headingSlug } from "../views/slug.ts";
-import { allFolders, countDocs, crumbs, findDoc, findFolder, folderPath, folderTree, headings, nameTaken, pagePath, routeOf, sourceHref, sourceName } from "../views/model.ts";
+import { allFolders, countFolderItems, crumbs, findFolder, folderPath } from "@papote/plugin/view";
+import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, sourceHref, sourceName } from "../views/model.ts";
 
 function doc(id: string, name: string, dir = ""): DocSummary {
   return { id, name, description: "", dir, sources: [], page: `.papote/wiki/${id}.md`, written: false };
@@ -34,14 +35,14 @@ describe("the tab's address", () => {
 
 describe("the folder tree", () => {
   const docs = [doc("1", "Design"), doc("2", "Wiki plugin", "plugins/specs"), doc("3", "Files", "plugins"), doc("4", "Restarts", "runner"), doc("5", "Manifest", "plugins")];
-  const tree = folderTree(docs);
+  const tree = docTree(docs);
 
   it("files pages in folders by name, pages in listing order", () => {
-    expect(tree.docs.map((d) => d.name)).toEqual(["Design"]);
+    expect(tree.items.map((d) => d.name)).toEqual(["Design"]);
     expect(tree.folders.map((f) => f.name)).toEqual(["plugins", "runner"]);
     const plugins = findFolder(tree, "plugins");
-    expect(plugins?.docs.map((d) => d.name)).toEqual(["Files", "Manifest"]);
-    expect(plugins && countDocs(plugins)).toBe(3);
+    expect(plugins?.items.map((d) => d.name)).toEqual(["Files", "Manifest"]);
+    expect(plugins && countFolderItems(plugins)).toBe(3);
     expect(findFolder(tree, "nope")).toBeUndefined();
     expect(allFolders(tree)).toEqual(["plugins", "plugins/specs", "runner"]);
   });

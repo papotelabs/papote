@@ -10,12 +10,13 @@
 // view keeps its own place in each stored log, so several windows never show a line twice).
 //
 // The list is read from the backend's `scripts` at the start, on `scripts.changed` and
-// `run.ended`, after each action, and again every 2 s while a run is live (30 s otherwise). Each
+// `run.ended`, after each action, and again every 2 s while a run is live (30 s otherwise), through
+// the SDK `poller` (paused while the tab is hidden, read again when it is shown). Each
 // read redraws only what changed, and never the form or the log: the head and the log are two
 // places, the log's kept while the same run is shown.
 
 import {
-  ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, onVisibilityChange, remove, send, setProp, virtualRows,
+  ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send, setProp, virtualRows,
   type ElementNode, type VirtualRows,
 } from "@papote/plugin/view";
 import { body, deleteDialog, detail, loggedRun, type DetailActions, type DetailState, type Note, type ScriptView } from "./detail.ts";
@@ -47,8 +48,6 @@ let banner: string | null = null;
 let addressNote: string | null = null;
 let deleting: Entry | null = null;
 const busy = new Set<string>();
-let visible = true;
-let timer: ReturnType<typeof setTimeout> | null = null;
 
 /** What is drawn now; the whole tree is built again when the layout changes. */
 let layoutKey = "";
@@ -72,23 +71,29 @@ function current(): Entry | undefined {
 
 // ---- reading -------------------------------------------------------------------------------
 
-async function load(): Promise<void> {
-  try {
+/** Reads `scripts` every `pollDelay` while shown; `load` reads at once and waits for the redraw. */
+const poll = poller<Listing>({
+  read: async () => {
     const got = asListing(await call<unknown>("scripts"));
     if (!got) throw new Error("the backend's answer was not a list of scripts");
+    return got;
+  },
+  onAnswer: (got) => {
     listing = got;
     loadError = null;
     keepSelection();
-  } catch (e) {
+    render();
+  },
+  onError: (e) => {
     loadError = message(e);
-  }
-  render();
-  schedule();
-}
+    render();
+  },
+  everyMs: () => pollDelay(listing),
+  readOnStart: false,
+});
 
-function schedule(): void {
-  if (timer !== null) clearTimeout(timer);
-  timer = visible ? setTimeout(() => void load(), pollDelay(listing)) : null;
+function load(): Promise<void> {
+  return poll.now();
 }
 
 /** Selects what the address names; a name or run that is not there says so. Never starts anything. */
@@ -320,8 +325,8 @@ function pickRow(key: string): void {
 function updateList(): void {
   if (!list || !listing) return;
   const l = listing;
-  // What the rows show this minute: they are drawn again only when it changes.
-  const sig = JSON.stringify([Math.floor(Date.now() / 60_000), [...busy], l.scripts]);
+  // What the rows show: they are drawn again only when it changes. A running time is a `ui-time`, kept by the shell; only today's date is here, for the times of day that name another day.
+  const sig = JSON.stringify([new Date().toDateString(), [...busy], l.scripts]);
   const i = selected === null ? -1 : l.scripts.findIndex((e) => e.name !== null && keyOf(e.name) === keyOf(selected as string));
   const sel = i >= 0 ? rowKey(l.scripts[i] as Entry, i) : "";
   const records = [];
@@ -338,12 +343,7 @@ function updateList(): void {
 
 /** A message over the right side, with a button that closes it. */
 function messageBox(text: string, tone: "danger" | "warning", close: () => void): ElementNode {
-  return el("ui-stack", { padInline: 4, padBlock: 2 }, [el("ui-panel", { tone }, [
-    el("ui-row", { gap: 2, align: "center", justify: "between" }, [
-      el("ui-text", { size: "small" }, [text]),
-      el("ui-icon-button", { icon: "x", size: "small", label: w.t("dismiss") }, [], { press: close }),
-    ]),
-  ])]);
+  return el("ui-stack", { padInline: 4, padBlock: 2 }, [el("ui-callout", { tone, dismissible: true, dismissLabel: w.t("dismiss") }, [text], { dismiss: close })]);
 }
 
 function updateRight(): void {
@@ -365,7 +365,7 @@ function updateRight(): void {
   const s: DetailState | null = e
     ? { entry: e, path: l.path, view: scriptView, busy: isBusy, note: shownNote, runsProblem: l.runsProblem, tail: Array.isArray(tail) ? tail : null, logProblem }
     : null;
-  const sig = JSON.stringify([Math.floor(now / 60_000), s, banner, addressNote, loadError]);
+  const sig = JSON.stringify([new Date(now).toDateString(), s, banner, addressNote, loadError]);
   right.set(sig, () => {
     const parts: ElementNode[] = [];
     if (banner) parts.push(messageBox(banner, "danger", () => { banner = null; render(); }));
@@ -431,6 +431,7 @@ onInit(async (context, init) => {
   compact = init.size === "compact";
   query = queryOf(context);
   render();
+  poll.start();
   await load();
   applyAddress();
   render();
@@ -469,14 +470,7 @@ onViewEvent(HISTORY_CHANGED, () => {
   void historyPane?.load();
 });
 
-onVisibilityChange((shown) => {
-  visible = shown;
-  if (shown) void load();
-  else schedule();
-});
-
 onDispose(() => {
-  visible = false;
+  poll.stop();
   leaveBody();
-  schedule();
 });

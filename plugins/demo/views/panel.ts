@@ -24,22 +24,18 @@ import { strings, type Strings } from "./strings.ts";
 let s: Strings = strings("en");
 /** The dice the dashboard has saved for this panel: what the button rolls. */
 let saved: DiceChoice = DEFAULT_DICE;
-let compact = false;
 let last: History | null = null;
 let page: ReturnType<typeof build> | null = null;
 
 const options = () => DICE_CHOICES.map((d) => ({ value: d, label: d }));
 
-/** The dice choice: a row of buttons, or a select in a narrow panel. */
-function makeChoice(): ElementNode<"ui-segmented"> | ElementNode<"ui-select"> {
-  const props = { value: saved, label: s.t("panelDice"), options: options() };
-  const on = { change: ({ value }: { value: string }) => void choose(value) };
-  return compact ? el("ui-select", props, [], on) : el("ui-segmented", props, [], on);
+/** The dice choice: a row of buttons, which the shell draws as a select in a narrow panel (`collapse`). */
+function makeChoice(): ElementNode<"ui-segmented"> {
+  return el("ui-segmented", { value: saved, label: s.t("panelDice"), options: options(), collapse: true }, [], { change: ({ value }) => void choose(value) });
 }
 
 function build() {
-  const total = text(s.t("probing"));
-  const detail = text("");
+  const stat = el("ui-stat", { label: s.t("panelLastLabel"), value: s.t("probing"), hint: "" });
   const count = text("");
   const status = text("");
   const statusLine = el("ui-text", { size: "small" }, [status]);
@@ -47,15 +43,12 @@ function build() {
   const rollButton = el("ui-button", { tone: "primary", icon: "dices" }, [rollLabel], { press: () => void roll() });
   const choice = makeChoice();
   const root = el("ui-stack", { gap: 2 }, [
-    el("ui-row", { gap: 2, align: "center", wrap: true }, [
-      el("ui-text", { emphasis: "high", size: "large" }, [total]),
-      el("ui-text", { emphasis: "low" }, [detail]),
-    ]),
+    stat,
     el("ui-text", { emphasis: "low", size: "small" }, [count]),
     el("ui-stack", { gap: 2, align: "start" }, [rollButton, choice]),
     statusLine,
   ]);
-  return { root, total, detail, count, status, statusLine, rollLabel, rollButton, choice };
+  return { root, stat, count, status, statusLine, rollLabel, rollButton, choice };
 }
 
 function drawPage(): MutationRecord[] {
@@ -71,8 +64,8 @@ function draw(history: History): void {
   if (!page) return;
   const newest = history.recent[0];
   send(
-    setText(page.total, newest ? s.t("panelLast", { total: newest.total }) : s.t("panelNone")),
-    setText(page.detail, newest ? [
+    setProp(page.stat, "value", newest ? String(newest.total) : s.t("panelNone")),
+    setProp(page.stat, "hint", newest ? [
       s.t("panelLastDetail", { dice: s.t("dice", { count: newest.count, sides: newest.sides }), rolls: diceText(s, newest) }),
       whyPlain(s, newest),
     ].filter(Boolean).join(" ") : s.t("panelNoneDetail")),
@@ -140,12 +133,10 @@ onViewEvent(ROLLED, async (data) => {
 
 onContext(useContext);
 
-// A narrower or wider panel swaps the choice; a new language draws the panel again in its words.
-onEnvironmentChange(({ size, locale }, changed) => {
-  const nextCompact = size === "compact";
-  if (changed.includes("locale") || nextCompact !== compact) {
+// A new language draws the panel again in its words; the shell swaps the choice for a select when narrow.
+onEnvironmentChange(({ locale }, changed) => {
+  if (changed.includes("locale")) {
     s = strings(locale);
-    compact = nextCompact;
     send(...drawPage());
     if (last) draw(last);
   }
@@ -153,7 +144,6 @@ onEnvironmentChange(({ size, locale }, changed) => {
 
 onInit(async (context, init) => {
   s = strings(init.locale);
-  compact = init.size === "compact";
   saved = readContext(context).config.dice;
   send(...drawPage());
   await refresh();

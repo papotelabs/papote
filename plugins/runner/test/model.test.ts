@@ -150,11 +150,9 @@ describe("the words", () => {
     expect(w.duration(42_000)).toBe("42 sec");
     expect(w.duration(12 * 60_000)).toBe("12 min");
     expect(w.duration(3 * 3600_000)).toBe("3 hr");
-    expect(w.age(42_000)).toBe("under a minute");
-    expect(w.age(12 * 60_000)).toBe("12 min");
     const t = new Date(2026, 11, 5, 14, 20).getTime();
     expect(w.when(t, t + 60_000)).toBe(new Intl.DateTimeFormat("en", { timeStyle: "short" }).format(t));
-    expect(w.when(t, t + 3 * 86_400_000)).toContain("2026");
+    expect(w.when(t, t + 30 * 86_400_000)).toContain("2026");
   });
 
   it("falls back to English for a locale without its own words, with the locale's numbers", () => {

@@ -215,6 +215,126 @@ export function asPushed(v: unknown): Pushed | EditRefusal | null {
   return { ok: true, remote: v.remote, branch: v.branch, ref: v.ref, upToDate: v.upToDate, newBranch: v.newBranch, upstream: (v.upstream as string | null | undefined) ?? null, upstreamSet: v.upstreamSet };
 }
 
+/** A branch, tag or HEAD on a commit of the history. */
+export interface HistoryRef {
+  name: string;
+  kind: "head" | "branch" | "remote" | "tag";
+}
+
+/** One commit of a `history` page. */
+export interface HistoryCommit {
+  hash: string;
+  short: string;
+  parents: string[];
+  author: string;
+  date: string;
+  subject: string;
+  refs: HistoryRef[];
+}
+
+/** A page of the log, newest first: `skip` commits were left before it, `more` says there are further ones. */
+export interface History {
+  commits: HistoryCommit[];
+  more: boolean;
+  skip: number;
+}
+
+const REF_KINDS: ReadonlySet<string> = new Set(["head", "branch", "remote", "tag"]);
+
+function asRef(v: unknown): HistoryRef | null {
+  if (!isRec(v) || typeof v.name !== "string" || typeof v.kind !== "string" || !REF_KINDS.has(v.kind)) return null;
+  return { name: v.name, kind: v.kind as HistoryRef["kind"] };
+}
+
+function asCommit(v: unknown): HistoryCommit | null {
+  if (!isRec(v) || typeof v.hash !== "string" || typeof v.short !== "string" || typeof v.author !== "string" || typeof v.date !== "string" || typeof v.subject !== "string") return null;
+  const parents = strings(v.parents);
+  const refs = Array.isArray(v.refs) ? v.refs.map(asRef) : [];
+  if (!parents || !refs.every((r): r is HistoryRef => r !== null)) return null;
+  return { hash: v.hash, short: v.short, parents, author: v.author, date: v.date, subject: v.subject, refs };
+}
+
+/** The answer of `history`. */
+export function asHistory(v: unknown): History | null {
+  if (!isRec(v) || !Array.isArray(v.commits) || typeof v.more !== "boolean" || !isNum(v.skip)) return null;
+  const commits = v.commits.map(asCommit);
+  return commits.every((c): c is HistoryCommit => c !== null) ? { commits, more: v.more, skip: v.skip } : null;
+}
+
+/** A run of blame lines: `hash` null when the lines are not committed yet. */
+export interface BlameRun {
+  start: number;
+  end: number;
+  hash: string | null;
+  author: string | null;
+  date: string | null;
+  summary: string | null;
+}
+
+/** Why a file has no text to draw, for `blame` and `conflict`. */
+export type NoTextState = "no-commits" | "missing" | "binary" | "too-large" | "untracked" | "not-conflicted";
+
+const NO_TEXT: ReadonlySet<string> = new Set(["no-commits", "missing", "binary", "too-large", "untracked", "not-conflicted"]);
+
+/** A file the views cannot draw, and why (the backend's sentence). */
+export interface NoText {
+  state: NoTextState;
+  message: string;
+}
+
+/** The answer of `blame`: the file's text and its runs. */
+export interface BlameOk {
+  state: "ok";
+  path: string;
+  text: string;
+  rows: BlameRun[];
+}
+
+function asRun(v: unknown): BlameRun | null {
+  if (!isRec(v) || !isNum(v.start) || !isNum(v.end)) return null;
+  const text = (x: unknown): string | null => (typeof x === "string" ? x : null);
+  return { start: v.start, end: v.end, hash: text(v.hash), author: text(v.author), date: text(v.date), summary: text(v.summary) };
+}
+
+function asNoText(v: Rec): NoText | null {
+  return typeof v.state === "string" && NO_TEXT.has(v.state) && typeof v.message === "string" ? { state: v.state as NoTextState, message: v.message } : null;
+}
+
+export function asBlame(v: unknown): BlameOk | NoText | null {
+  if (!isRec(v)) return null;
+  if (v.state !== "ok") return asNoText(v);
+  if (typeof v.path !== "string" || typeof v.text !== "string" || !Array.isArray(v.rows)) return null;
+  const rows = v.rows.map(asRun);
+  return rows.every((r): r is BlameRun => r !== null) ? { state: "ok", path: v.path, text: v.text, rows } : null;
+}
+
+/** The answer of `conflict`: the file's text with its conflict markers. */
+export interface ConflictOk {
+  state: "ok";
+  path: string;
+  text: string;
+}
+
+export function asConflict(v: unknown): ConflictOk | NoText | null {
+  if (!isRec(v)) return null;
+  if (v.state !== "ok") return asNoText(v);
+  return typeof v.path === "string" && typeof v.text === "string" ? { state: "ok", path: v.path, text: v.text } : null;
+}
+
+/** `resolve` that worked: the text was written; `markers` conflicts are still in it. */
+export interface Resolved {
+  ok: true;
+  path: string;
+  size: number;
+  markers: number;
+}
+
+export function asResolved(v: unknown): Resolved | EditRefusal | null {
+  if (!isRec(v)) return null;
+  if (v.ok === false) return asEditRefusal(v);
+  return v.ok === true && typeof v.path === "string" && isNum(v.size) && isNum(v.markers) ? { ok: true, path: v.path, size: v.size, markers: v.markers } : null;
+}
+
 function asSide(v: unknown): SideRef | null {
   if (!isRec(v) || typeof v.ref !== "string" || !REFS.has(v.ref) || typeof v.path !== "string" || !numOrNull(v.size ?? null)) return null;
   return { ref: v.ref as SideRef["ref"], path: v.path, size: (v.size as number | null | undefined) ?? null };

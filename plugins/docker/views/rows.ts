@@ -2,34 +2,35 @@
 // shows and the actions it offers, so none reads the tab's state. Every text from the engine or a
 // file goes through `plain` first (a container's name is whatever its author chose).
 
-import { el, type Child, type ElementNode } from "@papote/plugin/view";
+import { el, type Child, type ElementNode, type StatusState } from "@papote/plugin/view";
 import { plain } from "./answers.ts";
-import type { Container, Link, Scan, Svc, Tone, UpRun } from "./model.ts";
+import type { Container, Link, Scan, Svc, UpRun } from "./model.ts";
 
-/** A container's colour: running is green unless unhealthy or starting, stopped ones are plain, the rest warn. */
-export function stateTone(state: string, health?: string | null): Tone {
+/** A container's state on the shared vocabulary: running unless unhealthy (failed) or starting (pending), stopped ones are stopped, the rest wait. */
+export function containerState(state: string, health?: string | null): StatusState {
   if (state === "running") {
-    if (health === "unhealthy") return "danger";
-    return health === "starting" ? "warning" : "success";
+    if (health === "unhealthy") return "failed";
+    return health === "starting" ? "pending" : "running";
   }
-  return state === "exited" || state === "dead" ? "neutral" : "warning";
+  return state === "exited" || state === "dead" ? "stopped" : "pending";
 }
 
 export function badge(state: string, health?: string | null): ElementNode {
   const shown = plain(state);
-  return el("ui-badge", { tone: stateTone(state, health) }, [health ? `${shown} · ${plain(health)}` : shown]);
+  return el("ui-status", { state: containerState(state, health) }, [health ? `${shown} · ${plain(health)}` : shown]);
 }
 
-function runTone(state: string): Tone {
-  if (state === "running") return "primary";
-  return state === "done" ? "success" : "danger";
+/** A `compose up`'s state on the shared vocabulary. */
+function upState(state: string): StatusState {
+  if (state === "running") return "running";
+  return state === "done" ? "succeeded" : "failed";
 }
 
 /** A `compose up` and the end of what it printed. */
 export function upRunRow(run: UpRun): ElementNode {
   const lines = run.output.trim().split("\n").slice(-6).join("\n");
   return el("ui-stack", { gap: 1 }, [
-    el("ui-row", { gap: 2, align: "center" }, [el("ui-text", { emphasis: "high" }, [`compose up ${plain(run.file)}`]), el("ui-badge", { tone: runTone(run.state) }, [plain(run.state)])]),
+    el("ui-row", { gap: 2, align: "center" }, [el("ui-text", { emphasis: "high" }, [`compose up ${plain(run.file)}`]), el("ui-status", { state: upState(run.state) }, [plain(run.state)])]),
     ...(run.message ? [el("ui-text", { size: "small", tone: "danger" }, [plain(run.message)])] : []),
     ...(lines ? [el("ui-text", { size: "small" }, [plain(lines)])] : []),
   ]);
@@ -47,49 +48,72 @@ function containerButtons(c: Container, a: ContainerActions): Child[] {
   return [stateButton, el("ui-button", { size: "small", emphasis: "low", disabled: a.busy }, ["Logs"], { press: () => a.logs(c) })];
 }
 
-export function containerRow(c: Container, a: ContainerActions): ElementNode {
-  const where = c.composeProject && `${plain(c.composeProject)}/${plain(c.service)}`;
-  const facts = [c.image, where, c.ports, c.status].filter(Boolean).map((x) => plain(String(x))).join(" · ");
-  return el("ui-stack", { gap: 1, padBlock: 1 }, [
-    el("ui-row", { gap: 2, align: "center", wrap: true }, [
-      el("ui-text", { emphasis: c.inProject ? "high" : "low" }, [plain(c.name)]),
-      badge(c.state, c.health),
-      ...(c.inProject ? [] : [el("ui-badge", {}, ["not this workspace's"])]),
-      ...containerButtons(c, a),
-    ]),
-    el("ui-text", { size: "small" }, [facts]),
+/** The containers as a table: name, state, image, where in compose, ports, status, then the actions. */
+export function containersTable(list: readonly Container[], a: ContainerActions): ElementNode {
+  const columns = [
+    { label: "Container" },
+    { label: "State" },
+    { label: "Image", hideBelow: "regular" as const },
+    { label: "Compose", hideBelow: "regular" as const },
+    { label: "Ports", hideBelow: "wide" as const },
+    { label: "Status", hideBelow: "wide" as const },
+    { label: "Actions" },
+  ];
+  return el("ui-table", { label: "Containers", columns }, list.map((c) => containerRow(c, a)));
+}
+
+function containerRow(c: Container, a: ContainerActions): ElementNode {
+  const where = c.composeProject ? `${plain(c.composeProject)}/${plain(c.service)}` : "";
+  return el("ui-table-row", {}, [
+    el("ui-text", { emphasis: c.inProject ? "high" : "low" }, [plain(c.name)]),
+    el("ui-row", { gap: 1, align: "center", wrap: true }, [badge(c.state, c.health), ...(c.inProject ? [] : [el("ui-badge", {}, ["not this workspace's"])])]),
+    plain(String(c.image ?? "")),
+    where,
+    plain(String(c.ports ?? "")),
+    plain(String(c.status ?? "")),
+    el("ui-row", { gap: 1, align: "center" }, containerButtons(c, a)),
   ]);
 }
 
-/** A service of the table: its container's state, whether it is shared, its image. */
-export function serviceRow(svc: Svc, sharedBy: number | null): ElementNode {
-  return el("ui-row", { gap: 2, align: "center", wrap: true }, [
-    el("ui-text", { emphasis: "high" }, [plain(svc.name)]),
-    svc.state ? badge(svc.state, svc.health) : el("ui-badge", {}, ["no container"]),
-    ...(sharedBy === null ? [] : [el("ui-badge", { tone: "primary" }, [`shared · ${sharedBy} callers`])]),
-    el("ui-text", { size: "small" }, [plain(svc.image ?? "")]),
-  ]);
+/** The services as a table: its container's state, whether it is shared, its image. */
+export function servicesTable(services: readonly Svc[], sharedBy: (name: string) => number | null): ElementNode {
+  const columns = [{ label: "Service" }, { label: "State" }, { label: "Image", hideBelow: "regular" as const }];
+  const rows = services.map((svc) => {
+    const shared = sharedBy(svc.name);
+    return el("ui-table-row", {}, [
+      el("ui-text", { emphasis: "high" }, [plain(svc.name)]),
+      el("ui-row", { gap: 1, align: "center", wrap: true }, [
+        svc.state ? badge(svc.state, svc.health) : el("ui-badge", {}, ["no container"]),
+        ...(shared === null ? [] : [el("ui-badge", { tone: "primary" }, [`shared · ${shared} callers`])]),
+      ]),
+      plain(svc.image ?? ""),
+    ]);
+  });
+  return el("ui-table", { label: "Services", columns }, rows);
 }
 
 const SOURCE: Record<Link["source"], string> = { env: "configured (environment)", dependsOn: "depends_on", observed: "seen by the scan" };
 
-export function linkRow(l: Link): ElementNode {
-  const port = l.port ? `:${l.port}` : "";
-  const keys = l.keys.length > 0 ? ` · ${l.keys.map(plain).join(", ")}` : "";
-  return el("ui-row", { gap: 2, align: "center", wrap: true }, [
-    el("ui-text", {}, [`${plain(l.from)} → ${plain(l.to)}${port}`]),
-    el("ui-badge", { tone: l.source === "observed" ? "success" : "neutral" }, [SOURCE[l.source]]),
-    el("ui-text", { size: "small" }, [keys]),
-  ]);
+/** Who calls whom as a table: the call, where it comes from, the variable names behind it. */
+export function linksTable(links: readonly Link[]): ElementNode {
+  const columns = [{ label: "Call" }, { label: "Source" }, { label: "Variables", hideBelow: "regular" as const }];
+  const rows = links.map((l) =>
+    el("ui-table-row", {}, [
+      `${plain(l.from)} → ${plain(l.to)}${l.port ? `:${l.port}` : ""}`,
+      el("ui-badge", { tone: l.source === "observed" ? "success" : "neutral" }, [SOURCE[l.source]]),
+      l.keys.map(plain).join(", "),
+    ]));
+  return el("ui-table", { label: "Who calls whom", columns }, rows);
 }
 
-function scanTone(state: string, running: boolean): Tone {
-  if (state === "failed") return "danger";
-  return running ? "primary" : "neutral";
+/** A scan's state on the shared vocabulary: failed, running while it runs, else idle. */
+function scanState(state: string, running: boolean): StatusState {
+  if (state === "failed") return "failed";
+  return running ? "running" : "idle";
 }
 
 export function scanBadge(s: Scan, running: boolean): ElementNode {
   const passes = `${s.passes} pass${s.passes === 1 ? "" : "es"}`;
   const method = s.method === "netns" ? " · per container" : "";
-  return el("ui-badge", { tone: scanTone(s.state, running) }, [`scan ${plain(s.state)} · ${passes}${method}`]);
+  return el("ui-status", { state: scanState(s.state, running) }, [`scan ${plain(s.state)} · ${passes}${method}`]);
 }

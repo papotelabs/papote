@@ -1,0 +1,207 @@
+// The Git tab's History, Blame and Conflict sections against a stand-in shell and backend: the log
+// as a ui-commit-list with its graph and its pages, a file's blame as a ui-blame, and a conflict as a
+// ui-conflict whose choices are written with `resolve` once all are made, and staged only on Mark as resolved.
+
+import { describe, expect, it, vi } from "vitest";
+import type { HistoryCommit } from "../shared/types.ts";
+import { FakeBackend, fileDiff, ok } from "./fakeBackend.ts";
+import { FakeShell, type Node } from "./fakeShell.ts";
+
+let shell: FakeShell;
+
+async function startTab(b: FakeBackend, path: string[] = [], query: Record<string, string> = {}): Promise<void> {
+  shell = new FakeShell(b.handlers());
+  shell.install();
+  vi.resetModules();
+  await import("../views/tab.ts");
+  shell.init(path, "wide", query);
+  await shell.settle();
+  expect(shell.refused).toEqual([]);
+}
+
+async function act(n: Node, name: string, payload: unknown = null): Promise<void> {
+  shell.event(n, name, payload);
+  await shell.settle();
+  expect(shell.refused).toEqual([]);
+}
+
+const hash = (n: number): string => `${String(n).padStart(2, "0")}`.repeat(20);
+
+function commit(n: number, parents: number[], more: Partial<HistoryCommit> = {}): HistoryCommit {
+  return { hash: hash(n), short: hash(n).slice(0, 7), parents: parents.map(hash), author: "Ada", date: "2026-11-20T10:00:00+01:00", subject: `Commit ${n}`, refs: [], ...more };
+}
+
+function backend(): FakeBackend {
+  const b = new FakeBackend();
+  b.changes = ok({
+    conflicts: [{ path: "a.txt", letter: "UU" }],
+    unstaged: [{ path: "b.txt", letter: "M", added: 1, removed: 0 }],
+    untracked: [{ path: "new.txt", letter: "?" }],
+  });
+  b.files.set("unstaged:b.txt", fileDiff("b.txt"));
+  b.files.set("conflict:a.txt", fileDiff("a.txt", { side: "conflict", a: { ref: "head", path: "a.txt", size: 5 }, b: { ref: "worktree", path: "a.txt", size: 40 } }));
+  b.commits = [commit(5, [4, 3], { refs: [{ name: "HEAD", kind: "head" }, { name: "main", kind: "branch" }] }), commit(4, [2]), commit(3, [2]), commit(2, [1]), commit(1, [])];
+  return b;
+}
+
+const MARKED = "one\n<<<<<<< ours\nfrom main\n=======\nfrom side\n>>>>>>> side\nthree\n";
+
+describe("the history on the overview", () => {
+  it("draws the log as a ui-commit-list with its graph, parents and refs", async () => {
+    await startTab(backend());
+    const list = shell.one("ui-commit-list");
+    expect(list.props.graph).toBe(true);
+    const commits = list.props.commits as { hash: string; parents: string[]; subject: string; tone?: string; refs?: unknown[]; at?: number }[];
+    expect(commits.map((c) => c.subject)).toEqual(["Commit 5", "Commit 4", "Commit 3", "Commit 2", "Commit 1"]);
+    expect(commits[0]).toMatchObject({ parents: [hash(4), hash(3)], tone: "primary", refs: [{ name: "HEAD", kind: "head" }, { name: "main", kind: "branch" }] });
+    expect(commits[0]?.at).toBe(Date.parse("2026-11-20T10:00:00+01:00"));
+    expect(commits[4]?.parents).toEqual([]);
+    expect(shell.text()).toContain("History");
+  });
+
+  it("says the commit selected, a merge as such", async () => {
+    await startTab(backend());
+    await act(shell.one("ui-commit-list"), "select", { hash: hash(5) });
+    expect(shell.one("ui-commit-list").props.selected).toBe(hash(5));
+    expect(shell.text()).toContain("Commit 5 · Ada");
+    expect(shell.text()).toContain("a merge of 2 parents");
+  });
+
+  it("reads further pages on Load older commits, and none when it all fits", async () => {
+    const b = backend();
+    b.pageSize = 2;
+    await startTab(b);
+    expect(shell.one("ui-commit-list").props.commits).toHaveLength(2);
+    await act(shell.byText("ui-button", "Load older commits"), "press");
+    expect(shell.one("ui-commit-list").props.commits).toHaveLength(4);
+    await act(shell.byText("ui-button", "Load older commits"), "press");
+    expect(b.skips).toEqual([0, 2, 4]);
+    expect(shell.one("ui-commit-list").props.commits).toHaveLength(5);
+    expect(shell.all("ui-button").map((n) => shell.textOf(n))).not.toContain("Load older commits");
+  });
+
+  it("says why the log could not be read", async () => {
+    const b = backend();
+    shell = new FakeShell({ ...b.handlers(), history: () => { throw new Error("git log failed"); } });
+    shell.install();
+    vi.resetModules();
+    await import("../views/tab.ts");
+    shell.init();
+    await shell.settle();
+    expect(shell.text()).toContain("Could not read the history: git log failed");
+    expect(shell.all("ui-commit-list")).toEqual([]);
+  });
+});
+
+describe("a file's blame", () => {
+  const blame = {
+    state: "ok",
+    path: "b.txt",
+    text: "one\ntwo\nthree\n",
+    rows: [
+      { start: 1, end: 2, hash: hash(2), commit: "2222222", author: "Ada", date: "2026-11-20T10:00:00+01:00", summary: "Second" },
+      { start: 3, end: 3, uncommitted: true, commit: null, author: null, date: null, summary: null },
+    ],
+  };
+
+  it("opens as a ui-blame over the text, uncommitted lines with no hash", async () => {
+    const b = backend();
+    b.blames.set("b.txt", blame);
+    await startTab(b, ["b.txt"], { view: "blame" });
+    const node = shell.one("ui-blame");
+    expect(node.props.text).toBe("one\ntwo\nthree\n");
+    expect(node.props.rows).toEqual([
+      { from: 1, to: 2, hash: hash(2), author: "Ada", at: Date.parse("2026-11-20T10:00:00+01:00"), summary: "Second" },
+      { from: 3, to: 3, hash: "", tone: "warning" },
+    ]);
+    expect(shell.all("ui-diff")).toEqual([]);
+    await act(node, "select", { hash: hash(2), line: 1 });
+    expect(shell.one("ui-blame").props.selected).toBe(hash(2));
+    expect(shell.text()).toContain("Second · Ada");
+    await act(shell.one("ui-blame"), "select", { hash: "", line: 3 });
+    expect(shell.text()).toContain("Not committed yet.");
+  });
+
+  it("is a button of the diff, and says a file git does not know", async () => {
+    const b = backend();
+    await startTab(b, ["b.txt"], { side: "unstaged" });
+    const bar = shell.one("ui-toolbar", { label: "File actions" });
+    expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["editor", "blame", "refresh"]);
+    await act(bar, "press", { key: "blame" });
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: expect.stringContaining("view=blame") });
+    shell.context(["new.txt"], { view: "blame" });
+    await shell.settle();
+    expect(shell.text()).toContain("new.txt is not in git yet");
+    expect(shell.all("ui-blame")).toEqual([]);
+  });
+
+  it("has no Blame for an untracked file's diff", async () => {
+    const b = backend();
+    b.files.set("untracked:new.txt", fileDiff("new.txt", { side: "untracked", a: { ref: "empty", path: "new.txt", size: 0 }, b: { ref: "worktree", path: "new.txt", size: 3 } }));
+    await startTab(b, ["new.txt"], { side: "untracked" });
+    const bar = shell.one("ui-toolbar", { label: "File actions" });
+    expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["editor", "refresh"]);
+  });
+});
+
+describe("a conflict", () => {
+  async function start(b = backend()): Promise<FakeBackend> {
+    b.conflicts.set("a.txt", { state: "ok", path: "a.txt", text: MARKED });
+    await startTab(b, ["a.txt"], { side: "conflict" });
+    return b;
+  }
+
+  it("opens as a ui-conflict instead of the diff, with the diff one press away", async () => {
+    await start();
+    expect(shell.one("ui-conflict").props).toMatchObject({ path: "a.txt", text: MARKED });
+    expect(shell.all("ui-diff")).toEqual([]);
+    expect(shell.one("ui-button", { disabled: true }).props.tone).toBe("primary");
+    const bar = shell.one("ui-toolbar", { label: "File actions" });
+    expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["diff", "editor", "refresh"]);
+    await act(bar, "press", { key: "diff" });
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: expect.stringContaining("view=diff") });
+    shell.context(["a.txt"], { side: "conflict", view: "diff" });
+    await shell.settle();
+    expect(shell.all("ui-conflict")).toEqual([]);
+    expect(shell.one("ui-diff").props.a).toMatchObject({ args: { ref: "head" } });
+    expect((shell.one("ui-toolbar").props.items as { key: string }[]).map((i) => i.key)).toContain("resolve");
+  });
+
+  it("writes the text once every conflict has a choice, and stages only on Mark as resolved", async () => {
+    const b = await start();
+    await act(shell.one("ui-conflict"), "change", { text: MARKED, resolved: 0, total: 2 });
+    expect(shell.text()).toContain("0 of 2 conflicts chosen");
+    await act(shell.one("ui-conflict"), "change", { text: "partly", resolved: 1, total: 2 });
+    expect(b.writes("resolve")).toEqual([]);
+    await act(shell.one("ui-conflict"), "change", { text: "one\nboth\nthree\n", resolved: 2, total: 2 });
+    expect(b.writes("resolve")).toEqual([{ path: "a.txt", text: "one\nboth\nthree\n" }]);
+    expect(shell.text()).toContain("Written to a.txt.");
+    expect(b.writes("stage")).toEqual([]);
+    const mark = shell.byText("ui-button", "Mark as resolved");
+    expect(mark.props.disabled).toBe(false);
+    await act(mark, "press");
+    expect(b.writes("stage")).toEqual([{ paths: ["a.txt"] }]);
+    // The repository is read again after it (the status a real stage changes).
+    expect(b.filters.length).toBeGreaterThan(1);
+  });
+
+  it("takes Mark as resolved back when a choice is undone, and says a refused write", async () => {
+    const b = await start();
+    await act(shell.one("ui-conflict"), "change", { text: "done", resolved: 2, total: 2 });
+    expect(shell.byText("ui-button", "Mark as resolved").props.disabled).toBe(false);
+    await act(shell.one("ui-conflict"), "change", { text: MARKED, resolved: 1, total: 2 });
+    expect(shell.byText("ui-button", "Mark as resolved").props.disabled).toBe(true);
+    b.queued.resolve = [{ ok: false, reason: "not-conflicted", message: "a.txt has no conflict: it was not written" }];
+    await act(shell.one("ui-conflict"), "change", { text: "done", resolved: 2, total: 2 });
+    expect(shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n))).toEqual(["Not written: a.txt has no conflict: it was not written"]);
+    expect(shell.byText("ui-button", "Mark as resolved").props.disabled).toBe(true);
+  });
+
+  it("says a file that is not in conflict any more, and a binary one", async () => {
+    const b = backend();
+    b.conflicts.set("a.txt", { state: "binary", message: "a.txt is a binary file" });
+    await startTab(b, ["a.txt"], { side: "conflict" });
+    expect(shell.text()).toContain("a.txt is a binary file: resolve it in a terminal");
+    expect(shell.all("ui-conflict")).toEqual([]);
+  });
+});

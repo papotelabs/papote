@@ -6,7 +6,7 @@
 // **Use b** for the change at hand; the text itself is diffEditors.ts's.
 
 import type { Text } from "@codemirror/state";
-import { DIFF_COMMANDS } from "@papote/plugin";
+import { DIFF_COMMANDS, DIFF_WHITESPACE, type DiffWhitespace } from "@papote/plugin";
 import { batch, createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch, untrack } from "solid-js";
 import { textOf } from "../plugins/components";
 import { observeSizeClass } from "../ui/plugins/viewSize";
@@ -153,7 +153,11 @@ export const DiffView: Part = (props) => {
     queueMicrotask(flushRefresh);
   };
 
-  createEffect(on([phase, layout, host, generation, () => props.node.props.language, path], ([p, lay, el]) => {
+  const whitespace = (): DiffWhitespace => {
+    const w = props.node.props.whitespace;
+    return (DIFF_WHITESPACE as readonly unknown[]).includes(w) ? (w as DiffWhitespace) : "all";
+  };
+  createEffect(on([phase, layout, host, generation, () => props.node.props.language, path, whitespace], ([p, lay, el]) => {
     setDrawFailure(null);
     if (p.kind !== "ready" || !el) return;
     const s = untrack(sides);
@@ -195,6 +199,7 @@ export const DiffView: Part = (props) => {
         aDoc,
         bDoc,
         resolve: isResolve,
+        whitespace: untrack(whitespace),
         language,
         keys: hunkKeys,
         labels: { a: label("a"), b: label("b") },

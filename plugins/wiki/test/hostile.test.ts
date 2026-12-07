@@ -3,7 +3,8 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { asListing, asRecord, asSearchResults, asSource, asSummary, type DocSummary } from "../shared/types.ts";
-import { allFolders, countDocs, crumbs, findDoc, findFolder, folderPath, folderTree, headings, nameTaken, pagePath, routeOf, sourceHref, sourceName, sourceText } from "../views/model.ts";
+import { allFolders, countFolderItems, crumbs, findFolder, folderPath } from "@papote/plugin/view";
+import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, sourceHref, sourceName, sourceText } from "../views/model.ts";
 import { headingSlug } from "../views/slug.ts";
 import { words } from "../views/strings.ts";
 
@@ -74,8 +75,8 @@ describe("names and folders that are properties of every object", () => {
   it("are pages, folders and routes like any other", () => {
     const names = ["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf"];
     const docs = names.map((name, i) => summary({ id: `id${i}`, name, dir: names[(i + 1) % names.length] as string }));
-    const tree = folderTree(docs);
-    expect(countDocs(tree)).toBe(5);
+    const tree = docTree(docs);
+    expect(countFolderItems(tree)).toBe(5);
     expect(allFolders(tree)).toHaveLength(5);
     for (const name of names) {
       expect(findFolder(tree, name)?.name).toBe(name);
@@ -100,15 +101,15 @@ describe("names and folders that are properties of every object", () => {
 describe("a deep or wide tree of folders", () => {
   it("builds, counts and lists a folder as deep as the backend allows (a folder is at most 500 characters)", () => {
     const dir = Array.from({ length: 250 }, () => "d").join("/");
-    const tree = within(3000, () => folderTree([summary({ dir })]));
-    expect(countDocs(tree)).toBe(1);
+    const tree = within(3000, () => docTree([summary({ dir })]));
+    expect(countFolderItems(tree)).toBe(1);
     expect(within(3000, () => allFolders(tree))).toHaveLength(250);
-    expect(findFolder(tree, dir)?.docs).toHaveLength(1);
+    expect(findFolder(tree, dir)?.items).toHaveLength(1);
   });
 
   it("builds a tree of five thousand folders at one level", () => {
     const docs = Array.from({ length: 5000 }, (_, i) => summary({ id: `i${i}`, name: `n${i}`, dir: `f${i}` }));
-    const tree = within(3000, () => folderTree(docs));
+    const tree = within(3000, () => docTree(docs));
     expect(tree.folders).toHaveLength(5000);
   });
 

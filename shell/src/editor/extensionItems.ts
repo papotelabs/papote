@@ -8,6 +8,7 @@
 import type { ChangeSet, Text } from "@codemirror/state";
 import {
   EDITOR_SLOT_NAMES,
+  type ActionCardEntry,
   type DiagnosticSeverity,
   type EditorAction,
   type EditorSlotName,
@@ -107,7 +108,37 @@ export function actionOf(v: unknown): EditorAction | null {
   const handler = str(v.handler, 128);
   if (handler) return isRecord(v.args) ? { handler, args: v.args } : { handler };
   const popover = str(v.popover, 128);
-  return popover ? { popover } : null;
+  if (popover) return { popover };
+  return isRecord(v.card) ? cardActionOf(v.card) : null;
+}
+
+/** The most entries of a gutter card that are drawn. */
+const MAX_CARD_ENTRIES = 8;
+
+/** A gutter card as written: a title, and entries with a label and a link or a handler; anything else is none. */
+function cardActionOf(card: Record<string, unknown>): EditorAction | null {
+  const title = str(card.title, 200);
+  if (!title) return null;
+  const items = Array.isArray(card.items)
+    ? card.items.slice(0, MAX_CARD_ENTRIES).flatMap((i: unknown): ActionCardEntry[] => {
+        if (!isRecord(i)) return [];
+        const label = str(i.label, 200);
+        const link = str(i.link, 2048);
+        const handler = str(i.handler, 128);
+        if (!label || (!link && !handler)) return [];
+        const entry: ActionCardEntry = { label };
+        const icon = str(i.icon, 64);
+        if (icon) entry.icon = icon;
+        if (link) entry.link = link;
+        else if (handler) {
+          entry.handler = handler;
+          if (isRecord(i.args)) entry.args = i.args;
+        }
+        return [entry];
+      })
+    : [];
+  const text = str(card.text, 1000);
+  return { card: { title, ...(text ? { text } : {}), ...(items.length ? { items } : {}) } };
 }
 
 function gutterOf(item: unknown, frame: Frame): GutterMark | null {

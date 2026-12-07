@@ -5,12 +5,12 @@
 // menus a right-click opens on a folder's card or an unlisted page, and does the Settings and Delete
 // the shell's menu on a page asks for (`menuAction`).
 
-import { ROOT_ID, announce, el, insert, navigate, remove, send, workspaceLink, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { ROOT_ID, allFolders, announce, el, findFolder, folderPath, insert, navigate, remove, send, fileLink, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { DocRecord, Listing, Orphan } from "../shared/types.ts";
 import { Backend } from "./data.ts";
 import { emptySource, newPageForm, settingsDialog, sourceDialog, sourceOf, type PageForm, type SettingsForm, type SourceForm } from "./forms.ts";
 import { breadcrumb, folderMenuNode, listingBody, orphanMenuNode, pageMenu, type MenuAt } from "./listing.ts";
-import { allFolders, findDoc, findFolder, folderPath, folderTree, headings, nameTaken, pagePath, routeOf, type WikiRoute } from "./model.ts";
+import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, type WikiRoute } from "./model.ts";
 import { pageBody, type PageActions } from "./pageView.ts";
 import { headingSlug } from "./slug.ts";
 import { words, type Words } from "./strings.ts";
@@ -134,8 +134,8 @@ export class WikiTab implements PageActions {
     if (listing.state === "no-folder") return [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" })];
     const out: ElementNode[] = [];
     if (this.loadError !== null) out.push(this.failure(w.t("loadFailed", { reason: this.loadError })));
-    if (this.notice) out.push(el("ui-text", { tone: this.notice.tone }, [this.notice.text]));
-    const tree = folderTree(listing.docs, w.locale);
+    if (this.notice) out.push(el("ui-callout", { tone: this.notice.tone }, [this.notice.text]));
+    const tree = docTree(listing.docs, w.locale);
     const folders = allFolders(tree);
     if (this.route.kind === "page") return [...out, ...this.drawPage(this.route, listing.file, folders)];
     const folder = findFolder(tree, this.route.folder);
@@ -174,7 +174,7 @@ export class WikiTab implements PageActions {
     }
     const orphan = menu.orphan;
     return orphanMenuNode(w, orphan, menu.at, {
-      openFile: then(() => navigate(workspaceLink(["files", ...orphan.page.split("/")]))),
+      openFile: then(() => navigate(fileLink(orphan.page))),
       adopt: then(() => void this.adopt(orphan.path)),
       remove: then(() => this.askDeleteOrphan(orphan.path)),
       close,
@@ -235,7 +235,7 @@ export class WikiTab implements PageActions {
   }
 
   private failure(text: string): ElementNode {
-    return el("ui-stack", { gap: 1 }, [el("ui-text", { tone: "danger" }, [text]), el("ui-row", {}, [el("ui-button", {}, [this.w.t("tryAgain")], { press: () => void this.refresh() })])]);
+    return el("ui-error-state", { title: text, retryLabel: this.w.t("tryAgain") }, [], { retry: () => void this.refresh() });
   }
 
   private drawPage(route: Extract<WikiRoute, { kind: "page" }>, file: string, folders: string[]): ElementNode[] {

@@ -161,7 +161,7 @@ describe("the words with hostile variables and locales", () => {
   it("formats NaN and infinite numbers without throwing", () => {
     const w = words("en");
     expect(w.count(Number.NaN)).toBeTypeOf("string");
-    expect(w.kb(Infinity)).toBeTypeOf("string");
+    expect(w.bytes(Infinity)).toBeTypeOf("string");
     expect(w.plural("columns", Number.NaN)).toBeTypeOf("string");
   });
 });

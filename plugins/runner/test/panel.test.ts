@@ -50,17 +50,18 @@ describe("a row's words and address", () => {
     expect(rowText(run({ title: "Storybook for the Button" }), w, NOW)).toBe("running · an agent: Storybook for the Button");
     expect(rowText(run({ owner: { kind: "agent" } }), w, NOW)).toBe("running · an agent");
     expect(rowText(run({ state: "stopping" }), w, NOW)).toBe("stopping · started by you");
-    expect(rowDuration(run({}), w, NOW)).toBe("12 min");
+    // A live run's length is a `ui-time` the shell counts, so the model gives no text for it.
+    expect(rowDuration(run({}), w)).toBe("");
   });
 
   it("says when an ended run ended, a failed one's exit code, and how long it took", () => {
     const at = new Date(2026, 11, 6, 9, 50).getTime();
     const failed = run({ state: "failed", startedAt: at - 8000, endedAt: at, exitCode: 2 });
     expect(rowText(failed, w, NOW)).toBe(`failed ${w.when(at, NOW)} · exit code 2`);
-    expect(rowDuration(failed, w, NOW)).toBe("8 sec");
+    expect(rowDuration(failed, w)).toBe("8 sec");
     const ok = run({ state: "succeeded", startedAt: at - 48_000, endedAt: at, exitCode: 0 });
     expect(rowText(ok, w, NOW)).toBe(`succeeded ${w.when(at, NOW)}`);
-    expect(rowDuration(ok, w, NOW)).toBe("48 sec");
+    expect(rowDuration(ok, w)).toBe("48 sec");
   });
 
   it("says a run ended when Papote restarted, as History does", () => {
@@ -133,10 +134,10 @@ function rows(): Node[] {
   return body().children.map((c) => shell.nodes.get(c) as Node);
 }
 
-/** What a row says about its run: the run its link opens, and its badge's icon. */
-function shown(r: Node): { href: unknown; icon: unknown } {
+/** What a row says about its run: the run its link opens, and its badge's state (the shell draws the icon from it). */
+function shown(r: Node): { href: unknown; state: unknown } {
   const walk = [...shell.walk(r.id)];
-  return { href: walk.find((n) => n.tag === "ui-link")?.props.href, icon: walk.find((n) => n.tag === "ui-badge")?.props.icon };
+  return { href: walk.find((n) => n.tag === "ui-link")?.props.href, state: walk.find((n) => n.tag === "ui-status")?.props.state };
 }
 
 const dev: FakeScript = { name: "dev", command: "pnpm dev" };
@@ -157,13 +158,14 @@ describe("the panel", () => {
   it("lists the running script first, then the failed run, with an Open Runner link and no action", async () => {
     await open(backend().handlers());
     expect(rows().map(shown)).toEqual([
-      { href: "papote:runner?script=dev&run=x_2", icon: "loader" },
-      { href: "papote:runner?script=build&run=x_1", icon: "circle-x" },
+      { href: "papote:runner?script=dev&run=x_2", state: "running" },
+      { href: "papote:runner?script=build&run=x_1", state: "failed" },
     ]);
     const [live, failed] = rows();
     if (!live || !failed) throw new Error("no rows");
     expect(shell.textOf(live)).toContain("running · started by you");
-    expect(shell.textOf(live)).toContain("12 min");
+    // The live run's length is a `ui-time` from its start, kept by the shell.
+    expect(shell.all("ui-time").map((t) => [t.props.mode, typeof t.props.at])).toEqual([["duration", "number"]]);
     expect(shell.textOf(failed)).toMatch(/failed .* · exit code 2/);
     expect(shell.textOf(failed)).toContain("8 sec");
     expect(shell.byText("ui-link", "Open Runner").props.href).toBe("papote:runner");
@@ -183,7 +185,7 @@ describe("the panel", () => {
     run.endedAt = Date.now();
     shell.viewEvent("run.ended", { run });
     await shell.settle();
-    expect(rows().map((r) => shown(r).icon)).toEqual(["circle-stop", "circle-x"]);
+    expect(rows().map((r) => shown(r).state)).toEqual(["stopped", "failed"]);
     b.runs.push({ id: "x_3", script: "build", owner: { kind: "agent" }, state: "running", pid: 4, startedAt: Date.now() });
     shell.viewEvent("history.changed", { script: "build" });
     await shell.settle();
@@ -197,10 +199,10 @@ describe("the panel", () => {
 
   it("keeps the whole row in a compact two-column panel, and makes it brief in one column", async () => {
     await open(backend().handlers(), "compact");
-    expect(shell.textOf(rows()[0] as Node)).toContain("12 min");
+    expect(shell.all("ui-time")).toHaveLength(1);
     shell.resize(1);
     await shell.settle();
-    expect(shell.textOf(rows()[0] as Node)).not.toContain("12 min");
+    expect(shell.all("ui-time")).toHaveLength(0);
     expect(shell.textOf(rows()[0] as Node)).not.toContain("started by you");
     expect(shell.textOf(rows()[1] as Node)).not.toContain("exit code");
   });
@@ -218,9 +220,9 @@ describe("the panel", () => {
       if (fail) throw new Error("this workspace has no folder");
       return scripts(args);
     } });
-    expect(shell.text()).toContain("The runs could not be read: this workspace has no folder");
+    expect(shell.one("ui-error-state").props.title).toBe("The runs could not be read: this workspace has no folder");
     fail = false;
-    await send(shell.byText("ui-button", "Try again"), "press", null);
-    expect(rows().map((r) => shown(r).icon)).toEqual(["loader", "circle-x"]);
+    await send(shell.one("ui-error-state"), "retry", null);
+    expect(rows().map((r) => shown(r).state)).toEqual(["running", "failed"]);
   });
 });

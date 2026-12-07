@@ -4,6 +4,7 @@
 // Pure helpers say how a program stands.
 
 import type { ProgramCheck } from "@bindings/ProgramCheck";
+import type { ProgramPermissions } from "@bindings/ProgramPermissions";
 import type { ProgramState } from "@bindings/ProgramState";
 import { createStore } from "solid-js/store";
 import { connection } from "./client";
@@ -49,7 +50,24 @@ const LOOKS: Record<ProgramState, { badge: PluginLifeKey; tone: ProgramLook["ton
   "unknown-version": { badge: "prog.unknownVersion", tone: "neutral", frame: null, note: "prog.unknownMeta" },
 };
 
-export function programLook(state: ProgramState): ProgramLook {
+/** The name of a manifest entry such as `git>=2.38`: what comes before any of `<>=^~`. */
+export function programName(entry: string): string {
+  const at = entry.search(/[<>=^~]/);
+  return (at < 0 ? entry : entry.slice(0, at)).trim();
+}
+
+/** The optional programs: those under `detect` and not under `always`, by name. */
+export function optionalPrograms(programs: Pick<ProgramPermissions, "always" | "detect"> | undefined): string[] {
+  if (!programs) return [];
+  const always = new Set(programs.always.map(programName));
+  return programs.detect.map(programName).filter((n) => n !== "" && !always.has(n));
+}
+
+/** `optional`: a missing program the plugin works without is not an error. */
+export function programLook(state: ProgramState, optional = false): ProgramLook {
+  if (optional && state === "missing") {
+    return { badge: pl("prog.notInstalled"), tone: "neutral", frame: null, note: pl("prog.optionalMeta") };
+  }
   const l = LOOKS[state];
   return { badge: pl(l.badge), tone: l.tone, frame: l.frame, note: l.note === null ? null : pl(l.note) };
 }

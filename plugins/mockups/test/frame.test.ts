@@ -1,70 +1,37 @@
-// The frame's pure parts: the `ui` kind's HTML, the theme and the CSS rewriting. The picture itself
-// (frame/picture.ts) lays a page out, which needs a browser: it is checked in the app.
+// The frame's pure parts: the answer for each kind, the theme and the CSS rewriting. The HTML
+// kind's picture (frame/picture.ts) lays a page out, which needs a browser: it is checked in the app.
 
 import { describe, expect, it } from "vitest";
-import { parseUi } from "../shared/format.ts";
 import { mediaMatches, rewriteSelector } from "../frame/css.ts";
+import { draw } from "../frame/draw.ts";
 import { themeOf } from "../frame/theme.ts";
-import { escapeHtml, miniMarkdown, uiCss, uiHtml } from "../frame/uiHtml.ts";
 
-const theme = themeOf({ dark: false, accent: "#123456" });
-
-function html(tree: unknown): string {
-  const read = parseUi(JSON.stringify(tree));
-  if (!read.ok) throw new Error(read.message);
-  return uiHtml(read.value.root, theme);
-}
-
-describe("the ui kind as HTML", () => {
-  it("escapes every piece of the mockup's text", () => {
-    const out = html({ tag: "ui-stack", children: ["<script>x</script>", { tag: "ui-button", props: { label: '"><img>' } }, { tag: "ui-text-field", props: { placeholder: "<b>" } }] });
-    expect(out).not.toMatch(/<script|<img|<b>/);
-    expect(out).toContain("&lt;script&gt;");
-    expect(escapeHtml(`a&<>"`)).toBe("a&amp;&lt;&gt;&quot;");
-  });
-
-  it("draws layout, spacing and tones as Papote does", () => {
-    const out = html({ tag: "ui-row", props: { gap: 2, justify: "between", pad: 3 }, children: [{ tag: "ui-button", props: { tone: "primary", icon: "plus" }, children: ["Add"] }] });
-    expect(out).toContain('class="p-row" style="gap:8px;padding:12px 12px;align-items:center;justify-content:space-between;"');
-    expect(out).toContain('class="p-btn t-primary"');
-    expect(out).toContain(">+</span>Add");
-  });
-
-  it("draws fields, choices, tabs and tables with their state", () => {
-    const out = html({
-      tag: "ui-stack",
-      children: [
-        { tag: "ui-text-field", props: { label: "Email", value: "a@b.c" } },
-        { tag: "ui-select", props: { label: "Role", options: ["Reader", "Editor"], value: "Editor" } },
-        { tag: "ui-checkbox", props: { label: "Keep", checked: true } },
-        { tag: "ui-switch", props: { label: "On" } },
-        { tag: "ui-tabs", children: [{ tag: "ui-tab", props: { label: "One", current: true } }, { tag: "ui-tab", props: { label: "Two" } }] },
-        { tag: "ui-table", props: { columns: ["Name", { label: "Size", align: "end" }] }, children: [{ tag: "ui-table-row", children: ["a.txt", "3 KB"] }] },
-        { tag: "ui-progress", props: { value: 25 } },
-      ],
+describe("the answer for each kind", () => {
+  it("answers a ui block as its tree, with its width, for the shell to draw", async () => {
+    const source = JSON.stringify({
+      width: 640,
+      root: { tag: "ui-row", props: { gap: 2, justify: "between" }, children: [{ tag: "ui-button", props: { tone: "primary", icon: "plus" }, children: ["Add"] }] },
     });
-    expect(out).toContain('<div class="p-label">Email</div>');
-    expect(out).toContain(">a@b.c<");
-    expect(out).toContain("Editor</span><span class=\"p-caret\">");
-    expect(out).toContain('p-check p-on">✓');
-    expect(out).toContain('class="p-switch"');
-    expect(out).toContain('class="p-tab p-on"');
-    expect(out).toContain('<th class="p-end">Size</th>');
-    expect(out).toContain('<td class="p-end">3 KB</td>');
-    expect(out).toContain("width:25%");
+    const answer = JSON.parse(await draw({ lang: "mockup-ui", source })) as { papoteUi: number; width: number; root: { tag: string; props: Record<string, unknown>; children: { tag: string }[] } };
+    expect(answer.papoteUi).toBe(1);
+    expect(answer.width).toBe(640);
+    expect(answer.root.tag).toBe("ui-row");
+    expect(answer.root.props).toEqual({ gap: 2, justify: "between" });
+    expect(answer.root.children[0]?.tag).toBe("ui-button");
   });
 
-  it("writes CSS in the theme's colours, never a url", () => {
-    const css = uiCss(theme);
-    expect(css).toContain("#123456");
-    expect(css).not.toMatch(/url\(/);
+  it("tells a block of no language from its text", async () => {
+    const answer = JSON.parse(await draw({ lang: "mockup", source: '{"tag":"ui-text","children":["hi"]}' })) as { papoteUi: number };
+    expect(answer.papoteUi).toBe(1);
   });
 
-  it("reads a little Markdown", () => {
-    expect(miniMarkdown("# Title\n\nSome **bold** and `code`.\n\n- one\n- two")).toBe(
-      '<div class="p-md"><div class="p-h p-h2">Title</div><p>Some <b>bold</b> and <code class="p-code">code</code>.</p><ul><li>one</li><li>two</li></ul></div>',
-    );
-    expect(miniMarkdown("<i>x</i>")).not.toContain("<i>x");
+  it("hands a wireframe to the plugin that draws Salt, in this workspace", async () => {
+    const source = "@startsalt\n{\n[OK]\n}\n@endsalt";
+    expect(JSON.parse(await draw({ lang: "mockup-wireframe", source }))).toEqual({ papoteFence: 1, lang: "salt", source });
+  });
+
+  it("says why a tree cannot be read", async () => {
+    await expect(draw({ lang: "mockup-ui", source: '{"tag":"ui-nonsense"}' })).rejects.toThrow();
   });
 });
 

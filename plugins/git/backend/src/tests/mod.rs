@@ -8,6 +8,7 @@
 mod branch_tests;
 mod config_tests;
 mod edit_tests;
+mod explore_tests;
 mod gutter_tests;
 mod handler_tests;
 mod hostile_tests;
@@ -142,6 +143,10 @@ impl Host for NativeHost {
     fn modified(&self, path: &str) -> Option<u64> {
         let time = std::fs::metadata(self.map(path)?).ok()?.modified().ok()?;
         u64::try_from(time.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
+    }
+
+    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        crate::host::write_file(&self.map(path).ok_or("outside the workspace")?, bytes)
     }
 }
 

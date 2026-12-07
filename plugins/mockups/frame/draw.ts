@@ -1,20 +1,20 @@
 // The Mockups plugin's render frame (wiki: Mockups plugin › The fence): the module the shell's frame
 // loader imports in its own sandboxed realm (crates/papote-app/src/frame_protocol.rs), which can
 // make no request and sees nothing of Papote. It exports `draw`, called once per fenced block with
-// the block's language, its text and the app's colours, and answers SVG text, which the shell
-// cleans before it meets the page.
+// the block's language, its text and the app's colours, and answers what the shell reads
+// (shell/src/ui/lib/diagrams/frameAnswer.ts), which it cleans or checks before it meets the page.
 //
-// - `mockup-wireframe`: the Diagrams plugin's Salt parser and drawing, bundled in.
-// - `mockup-html`: the page laid out here and copied as a picture (picture.ts).
-// - `mockup-ui`: the components written as HTML that looks like them (uiHtml.ts), then as html.
+// - `mockup-ui`: the tree of components, read and checked here (`parseUi`), answered as
+//   `{ papoteUi: 1, width, root }`: the shell draws it with the real components, so this plugin
+//   holds no copy of any of them in HTML.
+// - `mockup-wireframe`: handed over, as it is, to the plugin of the workspace that draws `salt`
+//   (`{ papoteFence: 1, lang: "salt", source }`): no other plugin's code is bundled here.
+// - `mockup-html`: the page laid out here and copied as a picture, SVG text (picture.ts).
 // - `mockup`: one of the three, told from the text (shared/format.ts).
 
-import { parseSalt } from "../../diagrams/frame/salt.ts";
-import { saltSvg } from "../../diagrams/frame/saltSvg.ts";
 import { AUTO_LANG, MAX_SOURCE, detectKind, htmlSize, kindOfLang, parseUi, type Kind } from "../shared/format.ts";
 import { htmlPicture } from "./picture.ts";
 import { themeOf, type Theme } from "./theme.ts";
-import { uiCss, uiHtml } from "./uiHtml.ts";
 
 export interface DrawArgs {
   lang: string;
@@ -22,13 +22,13 @@ export interface DrawArgs {
   theme?: Record<string, unknown>;
 }
 
+/** The language the wireframes are handed to: the Diagrams plugin's Salt blocks. */
+export const WIREFRAME_LANG = "salt";
+
 async function drawKind(kind: Kind, source: string, theme: Theme): Promise<string> {
   switch (kind) {
-    case "wireframe": {
-      const parsed = parseSalt(source);
-      if (!parsed.ok) throw new Error(parsed.message);
-      return saltSvg(parsed.root, theme);
-    }
+    case "wireframe":
+      return JSON.stringify({ papoteFence: 1, lang: WIREFRAME_LANG, source });
     case "html": {
       const size = htmlSize(source);
       return htmlPicture(source, { width: size.width, minHeight: size.minHeight, theme });
@@ -36,8 +36,7 @@ async function drawKind(kind: Kind, source: string, theme: Theme): Promise<strin
     case "ui": {
       const parsed = parseUi(source);
       if (!parsed.ok) throw new Error(parsed.message);
-      const body = `<div style="padding:0">${uiHtml(parsed.value.root, theme)}</div>`;
-      return htmlPicture(body, { width: parsed.value.width, minHeight: 0, theme, baseCss: uiCss(theme) });
+      return JSON.stringify({ papoteUi: 1, width: parsed.value.width, root: parsed.value.root });
     }
   }
 }

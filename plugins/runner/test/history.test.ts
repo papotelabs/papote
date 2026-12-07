@@ -92,10 +92,10 @@ describe("History", () => {
     const b = withRuns();
     await openHistory(b);
     await send(shell.byText("ui-button", "Delete log"), "press");
-    const dialog = shell.one("ui-dialog");
+    const dialog = shell.one("ui-confirm");
     expect(dialog.props.title).toBe("Delete the log of run x_4?");
-    const confirm = shell.all("ui-button").filter((n) => shell.textOf(n) === "Delete log").at(-1) as Node;
-    await send(confirm, "press");
+    expect(dialog.props.confirmLabel).toBe("Delete log");
+    await send(dialog, "confirm");
     expect(shell.calls.find((c) => c.handler === "deleteLog")?.args).toEqual({ run: "x_4" });
     expect(b.removed.has("x_4")).toBe(true);
     // x_4 shows "log removed" now; the next ended run with a log opens.

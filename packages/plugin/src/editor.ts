@@ -148,6 +148,13 @@ export interface CodeEditorEvents {
    */
   navigate: { path: string; line?: number; col?: number };
   /**
+   * The person pressed a gutter marker whose action is a contributor's `handler` (or an entry of a
+   * gutter `card` that names one). The shell does not call it: the view, which knows its backend,
+   * does what the contributor `plugin` meant by `handler` and `args`. `line` is the marker's
+   * (1-based). A lens item's `handler` is not sent yet.
+   */
+  action: { plugin: string; handler: string; args?: Record<string, unknown>; line: number };
+  /**
    * Shift+F12 or the menu's "Find references" asked `files.editor.references` at a place and the
    * answer came, even when empty (the view then says so). `path`, `line` (1-based) and `col`
    * (0-based) are where it was asked, `word` the word there ("" if none). `items`: the places,

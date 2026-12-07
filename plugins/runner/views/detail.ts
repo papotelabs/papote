@@ -90,7 +90,9 @@ function meta(s: DetailState, w: Strings, now: number): ElementNode {
   } else if (run) {
     facts.push(el("ui-text", { size: "small" }, [w.t("meta.run", { id: run.id })]));
     if (run.pid !== null) facts.push(el("ui-text", { size: "small" }, [w.t("meta.pid", { pid: String(run.pid) })]));
-    facts.push(el("ui-text", { size: "small" }, [isLive(run) ? w.t("meta.runningFor", { duration: w.age(now - run.startedAt) }) : w.t("meta.took", { duration: w.duration((run.endedAt ?? now) - run.startedAt) })]));
+    facts.push(el("ui-text", { size: "small" }, isLive(run)
+      ? [w.t("meta.runningFor"), " ", el("ui-time", { at: run.startedAt, mode: "duration", precision: "minute" })]
+      : [w.t("meta.took", { duration: w.duration((run.endedAt ?? now) - run.startedAt) })]));
     if (run.exitCode !== null) facts.push(el("ui-text", { size: "small" }, [w.t("meta.exit", { code: String(run.exitCode) })]));
     const when = w.when(run.startedAt, now);
     facts.push(el("ui-text", { size: "small", emphasis: "low" }, [run.owner === "agent" ? (run.title ? w.t("meta.byAgentTitled", { when, title: run.title }) : w.t("meta.byAgent", { when })) : w.t("meta.byYou", { when })]));
@@ -118,8 +120,8 @@ function envText(env: [string, string][], w: Strings): string {
 /** The exact command, folder and environment of a script never approved. */
 function exactLines(e: ValidScript, w: Strings): ElementNode {
   const row = (field: string, value: Child, note?: string) =>
-    el("ui-table-row", {}, [field, el("ui-stack", { gap: 1 }, [value, ...(note ? [el("ui-text", { size: "small", emphasis: "low" }, [note])] : [])])]);
-  return el("ui-table", { label: w.t("ok.diff"), columns: [{ label: w.t("ok.field") }, { label: w.t("ok.value") }] }, [
+    el("ui-kv-item", { label: field }, [el("ui-stack", { gap: 1 }, [value, ...(note ? [el("ui-text", { size: "small", emphasis: "low" }, [note])] : [])])]);
+  return el("ui-kv", { label: w.t("ok.diff") }, [
     row(w.t("ok.command"), el("ui-code", {}, [e.line]), w.t("ok.commandNote")),
     row(w.t("ok.folder"), el("ui-code", {}, [e.cwd ?? w.t("meta.workspace")])),
     row(w.t("ok.env"), el("ui-code", {}, [envText(e.env, w)]), e.env.length > 0 ? w.t("ok.envNote") : undefined),
@@ -224,14 +226,12 @@ function failure(s: DetailState, run: Run, a: DetailActions, w: Strings): Elemen
 export function deleteDialog(entry: Entry, path: string, a: Pick<DetailActions, "cancelDelete" | "confirmDelete">, w: Strings): ElementNode {
   const name = entry.name ?? "";
   const running = isLive(entry.run);
-  return el("ui-dialog", { open: true, title: w.t("delete.title", { name }), size: "small" }, [
-    el("ui-text", {}, [w.t("delete.text", { name, path })]),
-    el("ui-text", { size: "small", emphasis: "low" }, [w.t(running ? "delete.running" : "delete.idle")]),
-    el("ui-row", { gap: 2, justify: "end" }, [
-      el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => a.cancelDelete() }),
-      el("ui-button", { tone: "danger" }, [w.t(running ? "delete.confirmRunning" : "delete.confirm")], { press: () => a.confirmDelete(name) }),
-    ]),
-  ], { close: () => a.cancelDelete() });
+  return el(
+    "ui-confirm",
+    { open: true, title: w.t("delete.title", { name }), text: w.t("delete.text", { name, path }), confirmLabel: w.t(running ? "delete.confirmRunning" : "delete.confirm"), cancelLabel: w.t("cancel"), tone: "danger" },
+    [el("ui-text", { size: "small", emphasis: "low" }, [w.t(running ? "delete.running" : "delete.idle")])],
+    { confirm: () => a.confirmDelete(name), close: () => a.cancelDelete() },
+  );
 }
 
 /** The selected script's right side above what Run or History holds: the head, the tabs, a failure. */

@@ -60,15 +60,15 @@ export class NoteBody {
       return body.trim() === "" ? el("ui-text", { emphasis: "low" }, [w.t("noteEmpty")]) : el("ui-markdown", { text: body });
     }
     this.draft = { title: this.panel.title, text: body };
-    const max = this.host.data.limits.maxConfigKB;
-    const size = text(w.t("noteSize", { size: w.kb(configBytes({ text: body })), max }));
+    const max = w.bytes(this.host.data.limits.maxConfigKB * 1024);
+    const size = text(w.t("noteSize", { size: w.bytes(configBytes({ text: body })), max }));
     const error = text("");
     const errorLine = el("ui-text", { tone: "danger" }, [error]);
     const title = el("ui-text-field", { label: w.t("titleField"), value: this.draft.title }, [], { input: (p) => { this.draft.title = p.value; } });
     const area = el("ui-text-area", { label: w.t("textField"), value: body, rows: 8 }, [], {
       input: (p) => {
         this.draft.text = p.value;
-        send(setText(size, w.t("noteSize", { size: w.kb(configBytes({ text: p.value })), max })));
+        send(setText(size, w.t("noteSize", { size: w.bytes(configBytes({ text: p.value })), max })));
       },
       submit: () => void this.save(error),
     });
@@ -88,7 +88,7 @@ export class NoteBody {
     const max = this.host.data.limits.maxConfigKB;
     const bytes = configBytes(config);
     if (bytes > max * 1024) {
-      send(setText(error, w.t("noteTooLarge", { size: w.kb(bytes), max })));
+      send(setText(error, w.t("noteTooLarge", { size: w.bytes(bytes), max: w.bytes(max * 1024) })));
       return;
     }
     const title = this.draft.title.trim() || this.panel.title;

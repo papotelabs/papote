@@ -28,7 +28,7 @@ function section(label: string, head: ReturnType<typeof el>[], body: Region) {
   return el("ui-panel", { label }, [
     el("ui-stack", { gap: 3, pad: 4 }, [
       el("ui-row", { gap: 2, justify: "between", wrap: true }, head),
-      body.box,
+      body.node,
     ]),
   ]);
 }
@@ -37,14 +37,14 @@ function build() {
   const cliBody = new Region({ gap: 2 });
   const quotaBody = new Region({ gap: 3 });
   const statusBody = new Region({ gap: 3 });
-  const readLine = new Region();
+  const readLine = new Region({});
   const refresh = el("ui-button", { icon: "refresh-cw", size: "small" }, [s.t("refresh")], { press: () => void refreshNow() });
   const statusLink = el("ui-link", { href: STATUS_PAGE }, [s.t("svcLink")]);
   const lookAgain = el("ui-button", { icon: "refresh-cw", size: "small", emphasis: "low" }, [s.t("lookAgain")], { press: () => void detect() });
   const root = el("ui-stack", { gap: 4 }, [
     el("ui-row", { gap: 3, justify: "between", align: "start", wrap: true }, [
       el("ui-stack", { gap: 1 }, [el("ui-heading", { level: 1 }, [s.t("title")]), el("ui-text", { emphasis: "low" }, [s.t("intro")])]),
-      el("ui-row", { gap: 2 }, [readLine.box, refresh]),
+      el("ui-row", { gap: 2 }, [readLine.node, refresh]),
     ]),
     section(s.t("cliHeading"), [el("ui-heading", { level: 2 }, [s.t("cliHeading")]), lookAgain], cliBody),
     el("ui-grid", { columns: 2, gap: 4 }, [
@@ -57,29 +57,29 @@ function build() {
 
 function cliBadges(c: ClaudeCli, state: ReturnType<typeof cliState>): ElementNode[] {
   const badges = [
-    c.found ? el("ui-badge", { tone: "success", icon: "check" }, [s.t("found")]) : el("ui-badge", { tone: "danger", icon: "x" }, [s.t("notFound")]),
+    c.found ? el("ui-status", { state: "succeeded" }, [s.t("found")]) : el("ui-status", { state: "failed" }, [s.t("notFound")]),
   ];
   if (c.found) {
     badges.push(c.signedIn
-      ? el("ui-badge", { tone: "success", icon: "check" }, [s.t("signedIn")])
-      : el("ui-badge", { tone: "danger", icon: "lock" }, [s.t("notSignedIn")]));
+      ? el("ui-status", { state: "succeeded" }, [s.t("signedIn")])
+      : el("ui-status", { state: "failed", icon: "lock" }, [s.t("notSignedIn")]));
   }
-  if (state === "problem") badges.push(el("ui-badge", { tone: "warning", icon: "triangle-alert" }, [s.t("unusable")]));
+  if (state === "problem") badges.push(el("ui-status", { state: "warning" }, [s.t("unusable")]));
   return badges;
 }
 
 function cliFacts(c: ClaudeCli): ElementNode {
-  const fact = (label: string, value: ReturnType<typeof el> | string) => el("ui-stack", { gap: 0 }, [small(label), value]);
+  const fact = (label: string, value: string, mono = false) => el("ui-kv-item", { label, ...(mono ? { mono } : {}) }, [value]);
   const facts = [
-    fact(s.t("factVersion"), c.version ? el("ui-code", {}, [c.version]) : s.t("unknown")),
-    fact(s.t("factProgram"), c.path ? el("ui-code", {}, [c.path]) : s.t("unknown")),
+    fact(s.t("factVersion"), c.version ?? s.t("unknown"), Boolean(c.version)),
+    fact(s.t("factProgram"), c.path ?? s.t("unknown"), Boolean(c.path)),
   ];
   if (c.signedIn) {
     facts.push(fact(s.t("factPlan"), planName(c.subscription) ?? s.t("unknown")));
     if (c.signInMethod) facts.push(fact(s.t("factMethod"), c.signInMethod));
   }
   if (typeof c.detectedAt === "number") facts.push(fact(s.t("factDetected"), s.ago(c.detectedAt, now())));
-  return el("ui-row", { gap: 5, wrap: true, align: "start" }, facts);
+  return el("ui-kv", { label: s.t("cliHeading") }, facts);
 }
 
 /** What the person should read under the badges, by the CLI's state. */

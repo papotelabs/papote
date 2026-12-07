@@ -32,6 +32,7 @@ import { DEFAULT_CATEGORY } from "../../state/settingsCategories";
 import { PluginChangeButton } from "./PluginChangeButton";
 import { RequiredByNote } from "./RequiredByNote";
 import { ProcessLine } from "./ProcessLine";
+import { optionalPrograms } from "../../state/programs";
 import { StorePrograms } from "./StorePrograms";
 import { StoreUsage } from "./StoreUsage";
 import { PluginLogo } from "./PluginLogo";
@@ -202,7 +203,7 @@ function Loaded(props: { details: PluginDetails; snapshot: WorkspaceSnapshot }) 
           <AddsSection details={props.details} workspace={slug()} workspaceName={wsName()} />
           <PermissionsSection details={props.details} workspace={slug()} workspaceName={wsName()} unusable={unusable()}>
             <Show when={added() && props.details.permissions.programs.always.length + props.details.permissions.programs.detect.length > 0}>
-              <StorePrograms plugin={props.details.id} workspace={slug()} workspaceName={wsName()} checks={props.details.programChecks} />
+              <StorePrograms plugin={props.details.id} workspace={slug()} workspaceName={wsName()} checks={props.details.programChecks} optional={optionalPrograms(props.details.permissions.programs)} />
             </Show>
           </PermissionsSection>
           <Show when={added()}>

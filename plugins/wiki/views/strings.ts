@@ -3,6 +3,8 @@
 // without its own falls back to `en`; numbers, plurals and sorting follow the view's locale. Names,
 // descriptions, paths and the backend's messages are data, shown as they are.
 
+import { fillerFor, supported } from "@papote/plugin/view";
+
 const EN = {
   loading: "Reading the wiki…",
   loadFailed: "Could not read the wiki: {reason}",
@@ -14,6 +16,8 @@ const EN = {
   emptyText: "Add one, or have the agent write them from the code.",
   wiki: "Wiki",
   allPages: "All pages",
+  crumbsLabel: "Location",
+  crumbsMore: "Earlier folders",
   refreshLabel: "Read the wiki again",
   newPage: "New page",
   "pages.one": "{count} page",
@@ -58,8 +62,6 @@ const EN = {
   renameHint: "Links to it are rewritten: [[{from}]] becomes [[{to}]] in every page.",
   saved: "Saved. Its file is {file}.",
   sourcesHeading: "Sources ({count})",
-  showSources: "Show the sources",
-  hideSources: "Hide the sources",
   noSources: "No sources yet: what the page is written from.",
   addSource: "Add source",
   editSources: "Edit sources",
@@ -111,14 +113,8 @@ export interface Words {
 export function words(locale: string): Words {
   const loc = supported(locale);
   const text = CATALOGUES[loc.split("-")[0] ?? "en"] ?? EN;
-  const number = new Intl.NumberFormat(loc);
   const rules = new Intl.PluralRules(loc);
-  const fill = (s: string, vars: Record<string, string | number> = {}): string =>
-    s.replace(/\{(\w+)\}/g, (all, name: string) => {
-      const v = Object.hasOwn(vars, name) ? vars[name] : undefined;
-      if (v === undefined) return all;
-      return typeof v === "number" ? number.format(v) : v;
-    });
+  const fill = fillerFor(loc);
   return {
     locale: loc,
     t: (key, vars) => fill(text[key], vars),
@@ -130,10 +126,3 @@ export function words(locale: string): Words {
   };
 }
 
-function supported(locale: string): string {
-  try {
-    return Intl.NumberFormat.supportedLocalesOf([locale]).length > 0 ? locale : "en";
-  } catch {
-    return "en";
-  }
-}

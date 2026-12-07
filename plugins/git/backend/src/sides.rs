@@ -236,9 +236,9 @@ pub struct SideText {
     pub too_large: bool,
 }
 
-/// Reads one side: from git (`cat-file blob`) or the working folder. `strip_cr` drops a CR at
-/// the end of each line, for the whitespace options that ignore it.
-pub fn read_side(git: &mut Git, side: Ref, path: &str, strip_cr: bool) -> Result<SideText, String> {
+/// Reads one side: from git (`cat-file blob`) or the working folder, as it is: `ui-diff` applies
+/// the whitespace option itself.
+pub fn read_side(git: &mut Git, side: Ref, path: &str) -> Result<SideText, String> {
     let bytes = match side {
         Ref::Empty => Vec::new(),
         Ref::Worktree => {
@@ -262,20 +262,17 @@ pub fn read_side(git: &mut Git, side: Ref, path: &str, strip_cr: bool) -> Result
             output.stdout
         }
     };
-    Ok(side_text(&bytes, strip_cr))
+    Ok(side_text(&bytes))
 }
 
 /// A side's bytes as text: binary when a NUL is in its first 8000 bytes, as git decides.
-pub fn side_text(bytes: &[u8], strip_cr: bool) -> SideText {
+pub fn side_text(bytes: &[u8]) -> SideText {
     let version = fingerprint(&[bytes]);
     let size = bytes.len() as u64;
     if bytes[..bytes.len().min(BINARY_PROBE)].contains(&0) {
         return SideText { version, size, text: None, binary: true, too_large: false };
     }
-    let mut text = String::from_utf8_lossy(bytes).into_owned();
-    if strip_cr {
-        text = text.replace("\r\n", "\n");
-    }
+    let text = String::from_utf8_lossy(bytes).into_owned();
     SideText { version, size, text: Some(text), binary: false, too_large: false }
 }
 

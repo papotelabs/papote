@@ -3,6 +3,8 @@
 // locale without its own falls back to `en`, while numbers follow the view's locale all the same.
 // The pattern is the demo's `views/strings.ts`.
 
+import { fillerFor, supported } from "@papote/plugin/view";
+
 const EN = {
   title: "Terminal",
   strip: "Terminal sessions",
@@ -67,7 +69,12 @@ const EN = {
   "custom.argsHint": "Separated by spaces; \"quote\" one with spaces",
   "custom.cwd": "Start in",
   "custom.cwdHint": "The workspace folder",
-  "custom.env": "Environment additions, one NAME=value a line",
+  "custom.env": "Environment additions",
+  "custom.envName": "Name",
+  "custom.envValue": "Value",
+  "custom.envAdd": "Add a variable",
+  "custom.envRemove": "Remove {name}",
+  "custom.envRemoveUnnamed": "Remove this variable",
   "custom.icon": "Icon",
   "custom.note": "Starts as you, with your environment. Kept in Terminal's own data for this workspace, never in the repository. Never put a secret here.",
   save: "Save",
@@ -81,13 +88,13 @@ const EN = {
   "bad.args": "Arguments: at most {max}.",
   "bad.arg": "Arguments: argument {n} is over {max} KiB.",
   "bad.cwd": "Start in: the folder is too long.",
-  "bad.envLine": "Environment, line {n}: write NAME=value.",
-  "bad.envName": "Environment, line {n}: {name} is not a variable name (letters, digits and _, not starting with a digit).",
-  "bad.envPapote": "Environment, line {n}: names starting with PAPOTE_ are Papote's.",
-  "bad.envTwice": "Environment, line {n}: {name} is given twice.",
-  "bad.envCount": "Environment: at most {max} variables.",
-  "bad.envValue": "Environment, line {n}: the value is over {max} KiB.",
-  "bad.icon": "Icon: choose one of the list.",
+  "bad.envLine": "Row {n}: give the variable a name.",
+  "bad.envName": "Row {n}: {name} is not a variable name (letters, digits and _, not starting with a digit).",
+  "bad.envPapote": "Row {n}: names starting with PAPOTE_ are Papote's.",
+  "bad.envTwice": "Row {n}: {name} is given twice.",
+  "bad.envCount": "At most {max} variables.",
+  "bad.envValue": "Row {n}: the value is over {max} KiB.",
+  "bad.icon": "Choose an icon of the list.",
   "bad.nul": "A field holds a character that cannot be used (NUL).",
   "icon.terminal": "Terminal",
   "icon.square-terminal": "Terminal in a square",
@@ -114,24 +121,9 @@ export interface Strings {
 export function strings(locale: string): Strings {
   const loc = supported(locale);
   const words: Record<Key, string> = { ...EN, ...CATALOGUES[loc.split("-")[0] ?? "en"] };
-  const number = new Intl.NumberFormat(loc);
-  const render = (v: string | number) => (typeof v === "number" ? number.format(v) : v);
-  const fill = (text: string, vars: Record<string, string | number> = {}) =>
-    text.replace(/\{(\w+)\}/g, (all, name: string) => {
-      const v = Object.hasOwn(vars, name) ? vars[name] : undefined;
-      return v === undefined ? all : render(v);
-    });
+  const fill = fillerFor(loc);
   return {
     locale: loc,
     t: (key, vars) => fill(words[key], vars),
   };
-}
-
-/** `locale` when `Intl` knows it, else `en`. */
-function supported(locale: string): string {
-  try {
-    return Intl.NumberFormat.supportedLocalesOf([locale]).length > 0 ? locale : "en";
-  } catch {
-    return "en";
-  }
 }

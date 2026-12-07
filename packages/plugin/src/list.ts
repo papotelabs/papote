@@ -59,8 +59,12 @@ export interface ListProps extends Keyed {
 
 /** The props of a `ui-list-item`: one row, only inside a `ui-list` or `ui-tree`. */
 export interface ListItemProps {
-  /** Its place in the list, 0-based: the shell draws it there, so rows may come in any order. */
-  index: number;
+  /**
+   * Its place in the list, 0-based: the shell draws it there, so rows may come in any order.
+   * Required in a `ui-list` and a `ui-tree`; a `ui-item-list` draws its rows in child order and
+   * needs none.
+   */
+  index?: number;
   /** A stable id (a path): selection, focus and events use it. */
   key: string;
   /** In a tree: 0 for a top row. */
@@ -72,6 +76,10 @@ export interface ListItemProps {
   icon?: string;
   /** The row's text, also what type-ahead matches. Children (a `ui-badge`, a `ui-text`) follow it. */
   label?: string;
+  /** A `ui-item-list` row's second line, in muted text (a path, a time). Not drawn in a virtual list. */
+  detail?: string;
+  /** A `ui-item-list` row's value for each of the list's sort options, by the option's `id`. */
+  sortKeys?: Record<string, string | number>;
   /** Drawn faded: an excluded file. */
   dim?: boolean;
   /** The facts the list's `menu` opens with for this row (at most 1 KB of JSON). */

@@ -83,7 +83,9 @@ for (const { lang, source, name, theme } of samples) {
     const box = document.createElement("div");
     box.className = "shot";
     box.dataset.name = name;
-    box.appendChild(svgOf(svg, name));
+    // A tree or a hand-over (JSON) is for the shell to draw: the app's own page shows it; here, its text.
+    if (svg.trimStart().startsWith("{")) box.textContent = svg.slice(0, 400);
+    else box.appendChild(svgOf(svg, name));
     out.appendChild(box);
     const size = document.createElement("div");
     size.textContent = `${svg.length} characters`;

@@ -1,9 +1,10 @@
-// The shared modules' pure parts: formats, the chart markup, the history statistics and the
+// The shared modules' pure parts: formats, the chart props, the history statistics and the
 // answers' checks.
 
 import { describe, expect, it } from "vitest";
 import { alertOf, asAddresses, asAlerts, asDisk, asHistory, asProcesses, culpritTarget, CPU, PEAK_CPU } from "../views/shared/answers.ts";
-import { areaChart, meter, niceMax, safeColor } from "../views/shared/chart.ts";
+import { meterProps, niceMax } from "../views/shared/chart.ts";
+import { DISK_COLOR, KIND_COLOR } from "../views/shared/palette.ts";
 import { byteUnit, formats } from "../views/shared/format.ts";
 import { catalogue } from "../views/shared/i18n.ts";
 import { stats } from "../views/shared/series.ts";
@@ -65,29 +66,17 @@ describe("charts", () => {
     expect(niceMax(3.8 * GB)).toBe(5 * 10 ** 9);
   });
 
-  it("draws stacked areas with their lines, a threshold and a peak, and no text", () => {
-    const svg = areaChart({ width: 100, height: 20, times: [0, 50, 100], from: 0, to: 100, series: [{ color: "#112233", values: [1, 2, 3] }, { color: "#445566", values: [1, 1, 1] }], max: 10, threshold: 5, peak: { time: 100, value: 4 } });
-    expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 20" width="100" height="20">')).toBe(true);
-    expect(svg.match(/<polygon/g)).toHaveLength(2);
-    expect(svg.match(/<polyline/g)).toHaveLength(2);
-    expect(svg).toContain("<line");
-    expect(svg).toContain("<circle");
-    expect(svg).not.toMatch(/<text/);
+  it("makes a meter: segments stacked along one bar out of the total, with a tick for the threshold", () => {
+    const props = meterProps("The drive", 10, [{ name: "Data", value: 5, color: 0 }, { name: "Free", value: -1, color: 7 }], 28, 8);
+    expect(props).toMatchObject({ kind: "bar", horizontal: true, stacked: true, max: 10, min: 0, height: 28, threshold: 8, thresholdTone: "warning" });
+    expect(props.series?.map((s) => s.values)).toEqual([[5], [0]]);
+    expect(meterProps("x", 0, [], 10).max).toBe(1);
+    expect(meterProps("x", 10, [], 10)).not.toHaveProperty("threshold");
   });
 
-  it("keeps anything but a hex colour out of the markup", () => {
-    expect(safeColor("#abc")).toBe("#abc");
-    expect(safeColor('red" onload="x')).toBe("#a39b8e");
-    const svg = meter({ width: 100, height: 10, total: 10, segments: [{ value: 5, color: "url(http://x)" }, { value: 10, color: "#000000" }], threshold: 8 });
-    expect(svg).not.toContain("url(");
-    expect(svg).toContain('width="50"');
-    // The second segment is cut at the bar's end.
-    expect(svg.match(/width="50"/g)).toHaveLength(2);
-  });
-
-  it("draws an empty chart when there is no point", () => {
-    const svg = areaChart({ width: 10, height: 10, times: [], from: 0, to: 1, series: [{ color: "#000", values: [] }], max: 1 });
-    expect(svg).not.toContain("<polygon");
+  it("gives each kind and each disk category a place in the palette", () => {
+    expect(Object.values(KIND_COLOR).every((c) => typeof c === "number" && c >= 0 && c < 8)).toBe(true);
+    expect(Object.values(DISK_COLOR).every((c) => typeof c === "number" && c >= 0 && c < 8)).toBe(true);
   });
 });
 

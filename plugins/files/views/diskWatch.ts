@@ -1,20 +1,29 @@
 // Noticing that the file shown changed on disk, so its editor brings the change in (`rebase`;
 // wiki: Code editor widget › Changes on disk: rebase, decision 2 of Files).
 //
-// The spec has Files' backend watch the folder through `papote:watch`, which Papote does not give
-// a plugin yet (Plugin sandbox, "Proposed; not built"). Until it does, the view looks: every
-// POLL_MS it asks `editor.version` of the file shown (cheap while the file's size and time
-// hold), and when the version is not the last one it knows, it tells the pane, which sends
-// `rebase`. The backend's own writes for the agent come at once, as the notice `disk`, and make it
-// look now. The versions the editor reports (`ready`, `saved`, `merged`, `conflict`, `resolved`)
-// are recorded, so the editor's own saves and a clash already shown are not sent again.
+// Papote tells the view when the file shown changes (`papote:watch`, the SDK's `watchPaths`): the
+// view then asks `editor.version` of it, and when the version is not the last one it knows, it
+// tells the pane, which sends `rebase`. A look every SAFETY_MS stays as a net under the watch (a
+// watch that missed one). While the watch is not up, and when it cannot be (no grant, too many
+// watches), the view looks every POLL_MS instead, as it did before the watch existed. The
+// backend's own writes for the agent come at once, as the notice `disk`, and make it look now. The
+// versions the editor reports (`ready`, `saved`, `merged`, `conflict`, `resolved`) are recorded,
+// so the editor's own saves and a clash already shown are not sent again.
 
-/** How often the file shown is looked at, in milliseconds. */
+import { createPoller, type Poller } from "@papote/plugin/view";
+
+/** How often the file shown is looked at without a watch, in milliseconds. */
 export const POLL_MS = 2000;
+/** How often it is looked at under a watch, in milliseconds. */
+export const SAFETY_MS = 60000;
 
 /** What the watcher needs: the backend's call, a timer, and who to tell. */
 export interface WatchHooks {
   version(path: string): Promise<unknown>;
+  /** Asks Papote to tell when `path` changes; rejects when it cannot. Absent: the view looks every POLL_MS. */
+  watchFiles?(path: string, onChange: () => void): Promise<{ stop(): Promise<void> }>;
+  /** Whether the view is shown; no look while it is not. Absent: always. */
+  visible?(): boolean;
   /** The file's version is not the last one known: send `rebase`. */
   changed(path: string): void;
   schedule(fn: () => void, ms: number): unknown;
@@ -31,22 +40,77 @@ export class DiskWatch {
   private path: string | null = null;
   /** The last version known per file: the editor's, or the disk's last seen. */
   private readonly known = new Map<string, string>();
-  private timer: unknown = null;
-  /** Rises with each look and each file watched, so an older answer is dropped. */
-  private seq = 0;
+  private poll: Poller;
   private readonly hooks: WatchHooks;
+  /** The Papote watch on the file shown, once it is up; the look then runs only as a safety net. */
+  private push: { stop(): Promise<void> } | null = null;
+  /** Which `watch(path)` call the push watch being set up belongs to: an overtaken one is stopped. */
+  private generation = 0;
+  private shown = true;
+  /** The look runs at SAFETY_MS (the push watch is up), not at POLL_MS. */
+  private slow = false;
 
   constructor(hooks: WatchHooks) {
     this.hooks = hooks;
+    this.poll = this.build(POLL_MS);
   }
 
-  /** Watches `path` (null: nothing). */
+  /** A poller at `everyMs`. A failed look is not a change; the next one may answer. It drops an answer for a file no longer watched. */
+  private build(everyMs: number): Poller {
+    const hooks = this.hooks;
+    return createPoller<unknown>({
+      read: () => {
+        const path = this.path;
+        return path === null ? Promise.resolve(null) : this.hooks.version(path).then((answer) => ({ path, answer }));
+      },
+      onAnswer: (found) => { this.looked(found); },
+      everyMs,
+      readOnStart: false,
+      timers: { set: (fn, ms) => hooks.schedule(fn, ms), clear: (handle) => { hooks.cancel(handle); } },
+      ...(hooks.visible ? { isVisible: () => hooks.visible?.() ?? true } : {}),
+    });
+  }
+
+  /** Looks every `everyMs` instead of the cadence it had, for the file shown. */
+  private retime(everyMs: number): void {
+    this.poll.stop();
+    this.poll = this.build(everyMs);
+    this.poll.setVisible(this.shown);
+    this.slow = everyMs !== POLL_MS;
+    if (this.path !== null) this.poll.start();
+  }
+
+  /**
+   * Watches `path` (null: nothing). With `watchFiles`, Papote tells when the file changes and the
+   * look every POLL_MS gives way to one every SAFETY_MS; until the watch is up, and when it cannot
+   * be (no grant, too many watches), the look keeps its POLL_MS.
+   */
   watch(path: string | null): void {
     if (path === this.path) return;
     this.path = path;
-    this.seq += 1;
-    this.stop();
-    if (path !== null) this.later();
+    this.generation += 1;
+    const mine = this.generation;
+    const push = this.push;
+    this.push = null;
+    if (push !== null) void push.stop();
+    // Back to the quick look until the new file's watch is up.
+    if (this.slow) this.retime(POLL_MS);
+    this.poll.stop();
+    if (path === null) return;
+    this.poll.start();
+    const { watchFiles } = this.hooks;
+    if (watchFiles === undefined) return;
+    watchFiles(path, () => { if (mine === this.generation) this.poll.refresh(); }).then(
+      (made) => {
+        if (mine !== this.generation) {
+          void made.stop();
+          return;
+        }
+        this.push = made;
+        this.retime(SAFETY_MS);
+      },
+      () => undefined,
+    );
   }
 
   /** The editor holds `version` of `path` (its base): no rebase for that one. */
@@ -56,40 +120,24 @@ export class DiskWatch {
 
   /** Looks at once (the backend wrote `path`, or an editor just became ready). */
   poke(path: string): void {
+    if (path === this.path) this.poll.refresh();
+  }
+
+  /** The view is shown or hidden: no look while hidden, one at once when shown. */
+  setVisible(visible: boolean): void {
+    this.shown = visible;
+    this.poll.setVisible(visible);
+  }
+
+  private looked(found: unknown): void {
+    if (typeof found !== "object" || found === null) return;
+    const { path, answer } = found as { path: string; answer: unknown };
     if (path !== this.path) return;
-    this.stop();
-    void this.look();
-  }
-
-  private stop(): void {
-    if (this.timer !== null) this.hooks.cancel(this.timer);
-    this.timer = null;
-  }
-
-  private later(): void {
-    this.timer = this.hooks.schedule(() => {
-      this.timer = null;
-      void this.look();
-    }, POLL_MS);
-  }
-
-  private async look(): Promise<void> {
-    const path = this.path;
-    if (path === null) return;
-    const seq = ++this.seq;
-    let answer: unknown = null;
-    try {
-      answer = await this.hooks.version(path);
-    } catch {
-      // A failed look is not a change; the next one may answer.
-    }
-    if (seq !== this.seq || path !== this.path) return;
     const now = versionOf(answer);
     const known = this.known.get(path);
     if (now !== null && known !== undefined && now !== known) {
       this.known.set(path, now);
       this.hooks.changed(path);
     }
-    this.later();
   }
 }

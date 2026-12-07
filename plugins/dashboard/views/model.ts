@@ -172,25 +172,28 @@ export function newId(prefix: string, now = Date.now(), random: Uint8Array = cry
   return `${prefix}_${time}${rand}`;
 }
 
-/** The icons the details dialog offers: names the shell draws, each with its word. */
-export const ICONS: readonly { name: string; key: Key }[] = [
-  { name: "layout-dashboard", key: "iconDashboard" },
-  { name: "kanban", key: "iconKanban" },
-  { name: "house", key: "iconHouse" },
-  { name: "square-check", key: "iconCheck" },
-  { name: "file-text", key: "iconFile" },
-  { name: "bell", key: "iconBell" },
-  { name: "globe", key: "iconGlobe" },
-  { name: "brain", key: "iconBrain" },
-  { name: "bot", key: "iconBot" },
-  { name: "coins", key: "iconCoins" },
-  { name: "eye", key: "iconEye" },
-  { name: "key", key: "iconKey" },
-  { name: "palette", key: "iconPalette" },
-  { name: "package", key: "iconPackage" },
-  { name: "wrench", key: "iconWrench" },
-  { name: "monitor", key: "iconMonitor" },
-  { name: "play", key: "iconPlay" },
-  { name: "folder", key: "iconFolder" },
-  { name: "search", key: "iconSearch" },
-];
+/**
+ * The words this view has for icons of the shared catalogue (`ICON_CATALOGUE`, which the details
+ * dialog's icon picker offers whole): the picker's `labels`. An icon without a word shows its name.
+ */
+export const ICON_WORDS: Readonly<Record<string, Key>> = {
+  "layout-dashboard": "iconDashboard",
+  kanban: "iconKanban",
+  house: "iconHouse",
+  "square-check": "iconCheck",
+  "file-text": "iconFile",
+  bell: "iconBell",
+  globe: "iconGlobe",
+  brain: "iconBrain",
+  bot: "iconBot",
+  coins: "iconCoins",
+  eye: "iconEye",
+  key: "iconKey",
+  palette: "iconPalette",
+  package: "iconPackage",
+  wrench: "iconWrench",
+  monitor: "iconMonitor",
+  play: "iconPlay",
+  folder: "iconFolder",
+  search: "iconSearch",
+};

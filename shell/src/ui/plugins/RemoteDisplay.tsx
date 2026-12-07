@@ -2,10 +2,10 @@
 // reads its node's props into the library's part (ui/lib/display.tsx). A table row draws one cell
 // per column, from its children in order. The grid's bridge is RemoteGrid.tsx.
 
-import { For, Show, createMemo } from "solid-js";
-import { progressOf, tableColumnsOf, textOf, toneOf } from "../../plugins/components";
-import type { ElementNode } from "../../plugins/tree";
-import { Avatar as LibAvatar, Empty as LibEmpty, Panel as LibPanel, Progress as LibProgress, Scroll as LibScroll, Table as LibTable, TableCell, TableRow } from "../lib/display";
+import { createMemo } from "solid-js";
+import { textOf, toneOf } from "../../plugins/components";
+import { barOf } from "../lib/meters/meterModel";
+import { Avatar as LibAvatar, Empty as LibEmpty, Panel as LibPanel, Progress as LibProgress, Scroll as LibScroll } from "../lib/display";
 import { sizeOf } from "./RemoteControls";
 import { FramedContext, flag, type Part } from "./remoteCtx";
 import { RemoteChildren } from "./RemoteNodes";
@@ -29,43 +29,22 @@ export const Scroll: Part = (props) => (
   </LibScroll>
 );
 
-export const Table: Part = (props) => {
-  const columns = createMemo(() => tableColumnsOf(props.node.props.columns));
-  const rowOf = (id: string): ElementNode | null => {
-    const n = props.ctx.rt.tree.nodes[id];
-    return n?.kind === "element" ? n : null;
-  };
+export { Table } from "./RemoteTable";
+
+export const Progress: Part = (props) => {
+  const bar = createMemo(() => barOf(props.node.props));
   return (
-    <LibTable label={textOf(props.node.props.label)} columns={columns()} data-node={props.node.id}>
-      <For each={props.node.children}>
-        {(id) => (
-          <Show when={rowOf(id)} keyed>
-            {(row) => (
-              <TableRow data-node={row.id}>
-                <For each={columns()}>
-                  {(column, i) => (
-                    <TableCell align={column.align}>
-                      <Show when={row.children[i()]}>{(cell) => <RemoteChildren ids={[cell()]} ctx={props.ctx} />}</Show>
-                    </TableCell>
-                  )}
-                </For>
-              </TableRow>
-            )}
-          </Show>
-        )}
-      </For>
-    </LibTable>
+    <LibProgress
+      label={textOf(props.node.props.label)}
+      progress={bar().progress}
+      segments={bar().segments}
+      mark={bar().mark}
+      valueText={textOf(props.node.props.valueText) || undefined}
+      tone={toneOf(props.node.props.tone)}
+      data-node={props.node.id}
+    />
   );
 };
-
-export const Progress: Part = (props) => (
-  <LibProgress
-    label={textOf(props.node.props.label)}
-    progress={progressOf(props.node.props.value, props.node.props.max)}
-    tone={toneOf(props.node.props.tone)}
-    data-node={props.node.id}
-  />
-);
 
 export const Empty: Part = (props) => (
   <LibEmpty

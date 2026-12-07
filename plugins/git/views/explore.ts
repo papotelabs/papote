@@ -1,0 +1,236 @@
+// The Git tab's History, Blame and Conflict sections (wiki: Git plugin › The tab and the panes), each
+// a small class the tab draws in its work area: the log as a `ui-commit-list` with its graph, a file's
+// blame as a `ui-blame`, and a file in conflict as a `ui-conflict`. They read through the backend's
+// `history`, `blame` and `conflict`; the conflict section writes the person's choices with `resolve`
+// (once every conflict has one) and stages the file only when the person presses Mark as resolved.
+// What a press or a choice changes is set on the nodes in place (a redraw would drop the choices
+// `ui-conflict` keeps), and the section asks the tab to redraw only when its data changed.
+
+import { el, send, setProp, setText, text, type ElementNode } from "@papote/plugin/view";
+import type { BlameOk, ConflictOk, HistoryCommit, NoText } from "../shared/types.ts";
+import type { Backend, Outcome } from "./data.ts";
+import { blameRows, commitRows } from "./model.ts";
+import type { Words } from "./strings.ts";
+
+type Text = ReturnType<typeof text>;
+
+/** What a section needs from the tab: the words, the backend, a redraw and a re-read. */
+export interface SectionHost {
+  words(): Words;
+  backend(): Backend;
+  redraw(): void;
+  /** Reads the repository again (a file was staged). */
+  reload(): void;
+}
+
+/** A date as the person's locale writes it, or the text as it came. */
+function when(w: Words, iso: string): string {
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? iso : new Date(at).toLocaleString(w.locale, { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** The current branch's log, newest first, a page at a time. */
+export class HistorySection {
+  private readonly host: SectionHost;
+  private commits: HistoryCommit[] = [];
+  private more = false;
+  private error: string | null = null;
+  private loaded = false;
+  private busy = false;
+  private generation = 0;
+  private selected: string | null = null;
+  private list: ElementNode<"ui-commit-list"> | null = null;
+  private detail: Text = text("");
+
+  constructor(host: SectionHost) {
+    this.host = host;
+  }
+
+  /** Reads the first page again, replacing what was listed. */
+  async load(): Promise<void> {
+    const generation = ++this.generation;
+    const read = await this.host.backend().history(0);
+    if (generation !== this.generation) return;
+    this.loaded = true;
+    this.busy = false;
+    this.error = read.ok ? null : read.reason;
+    if (read.ok) {
+      this.commits = read.value.commits;
+      this.more = read.value.more;
+    }
+  }
+
+  /** Reads the next page and adds it below. */
+  async loadMore(): Promise<void> {
+    if (this.busy || !this.more) return;
+    const generation = this.generation;
+    this.busy = true;
+    this.host.redraw();
+    const read = await this.host.backend().history(this.commits.length);
+    if (generation !== this.generation) return;
+    this.busy = false;
+    this.error = read.ok ? null : read.reason;
+    if (read.ok) {
+      this.commits = [...this.commits, ...read.value.commits];
+      this.more = read.value.more;
+    }
+    this.host.redraw();
+  }
+
+  private select(hash: string): void {
+    this.selected = hash;
+    if (this.list) send(setProp(this.list, "selected", hash));
+    send(setText(this.detail, this.detailText()));
+  }
+
+  private detailText(): string {
+    const w = this.host.words();
+    const commit = this.commits.find((c) => c.hash === this.selected);
+    if (!commit) return "";
+    const facts = w.t("commitFacts", { short: commit.short, subject: commit.subject, author: commit.author, date: when(w, commit.date) });
+    return commit.parents.length > 1 ? `${facts} · ${w.t("commitMerge", { count: commit.parents.length })}` : facts;
+  }
+
+  draw(): ElementNode[] {
+    const w = this.host.words();
+    const out: ElementNode[] = [el("ui-heading", { level: 2 }, [w.t("historyTitle")])];
+    if (!this.loaded) return [...out, el("ui-spinner", { label: w.t("historyLoading") })];
+    if (this.error !== null) out.push(el("ui-text", { tone: "danger" }, [w.t("historyFailed", { reason: this.error })]));
+    if (this.error !== null && this.commits.length === 0) return out;
+    this.list = el("ui-commit-list", { label: w.t("historyLabel"), commits: commitRows(this.commits), graph: true, empty: w.t("historyEmpty"), ...(this.selected === null ? {} : { selected: this.selected }) }, [], {
+      select: ({ hash }) => this.select(hash),
+      activate: ({ hash }) => this.select(hash),
+    });
+    this.detail = text(this.detailText());
+    out.push(this.list, el("ui-text", { size: "small", emphasis: "low" }, [this.detail]));
+    if (this.more) out.push(el("ui-row", {}, [el("ui-button", { size: "small", disabled: this.busy }, [w.t("historyMore")], { press: () => void this.loadMore() })]));
+    return out;
+  }
+}
+
+/** One file's blame: its text with who last changed each run of lines. */
+export class BlameSection {
+  private readonly host: SectionHost;
+  private data: Outcome<BlameOk | NoText> | null = null;
+  /** The hash of the run selected, "" for lines not committed yet, null for none. */
+  private selected: string | null = null;
+  private node: ElementNode<"ui-blame"> | null = null;
+  private detail: Text = text("");
+
+  constructor(host: SectionHost) {
+    this.host = host;
+  }
+
+  async load(path: string): Promise<void> {
+    this.data = null;
+    this.selected = null;
+    this.data = await this.host.backend().blame(path);
+  }
+
+  private select(hash: string): void {
+    this.selected = hash;
+    if (this.node) send(setProp(this.node, "selected", hash === "" ? null : hash));
+    send(setText(this.detail, this.detailText()));
+  }
+
+  private detailText(): string {
+    const w = this.host.words();
+    if (this.data?.ok !== true || this.data.value.state !== "ok") return "";
+    if (this.selected === null) return "";
+    const selected = this.selected;
+    const run = this.data.value.rows.find((r) => r.hash === selected);
+    if (!run) return w.t("blameUncommitted");
+    return w.t("blameSelected", { short: run.hash?.slice(0, 7) ?? "", summary: run.summary ?? "", author: run.author ?? "", date: run.date === null ? "" : when(w, run.date) });
+  }
+
+  draw(path: string): ElementNode[] {
+    const w = this.host.words();
+    if (this.data === null) return [el("ui-spinner", { label: w.t("loading") })];
+    if (!this.data.ok) return [el("ui-text", { tone: "danger" }, [w.t("blameFailed", { path, reason: this.data.reason })])];
+    const blame = this.data.value;
+    if (blame.state !== "ok") return [el("ui-text", { emphasis: "low" }, [w.maybe(`blame.${blame.state}`, blame.message, { path })])];
+    this.node = el("ui-blame", { label: w.t("blameLabel", { path }), text: blame.text, rows: blameRows(blame.rows) }, [], {
+      select: ({ hash }) => this.select(hash),
+    });
+    this.detail = text(this.detailText());
+    return [el("ui-text", { size: "small", emphasis: "low" }, [this.detail]), this.node];
+  }
+}
+
+/** One file in conflict: ours or theirs or both for each conflict; the file is written once all are chosen. */
+export class ConflictSection {
+  private readonly host: SectionHost;
+  private data: Outcome<ConflictOk | NoText> | null = null;
+  private saves = 0;
+  private progress: Text = text("");
+  private status: ElementNode<"ui-text"> | null = null;
+  private statusText: Text = text("");
+  private mark: ElementNode<"ui-button"> | null = null;
+
+  constructor(host: SectionHost) {
+    this.host = host;
+  }
+
+  async load(path: string): Promise<void> {
+    this.data = null;
+    this.saves += 1;
+    this.data = await this.host.backend().conflict(path);
+  }
+
+  /** Says something under the choices, in `tone`, and turns Mark as resolved on or off. */
+  private say(message: string, tone: "danger" | "success" | null, markable: boolean): void {
+    const records = [setText(this.statusText, message)];
+    if (this.status) records.push(setProp(this.status, "tone", tone));
+    if (this.mark) records.push(setProp(this.mark, "disabled", !markable));
+    send(...records);
+  }
+
+  private async changed(path: string, chosen: string, resolved: number, total: number): Promise<void> {
+    const w = this.host.words();
+    const save = ++this.saves;
+    send(setText(this.progress, w.t("conflictProgress", { resolved, total })));
+    if (resolved < total) {
+      this.say("", null, false);
+      return;
+    }
+    this.say("", null, false);
+    const written = await this.host.backend().resolve(path, chosen);
+    if (save !== this.saves) return;
+    if (!written.ok) this.say(w.t("conflictSaveFailed", { reason: written.reason }), "danger", false);
+    else if (!written.value.ok) this.say(w.t("conflictSaveFailed", { reason: written.value.message }), "danger", false);
+    else if (written.value.markers > 0) this.say(w.t("conflictStill", { path }), "danger", false);
+    else this.say(w.t("conflictSaved", { path }), "success", true);
+  }
+
+  private async stage(path: string): Promise<void> {
+    const w = this.host.words();
+    this.say("", null, false);
+    const staged = await this.host.backend().stage({ paths: [path] });
+    if (!staged.ok) this.say(w.t("editFailed", { reason: staged.reason }), "danger", true);
+    else if (!staged.value.ok) this.say(w.t("editFailed", { reason: staged.value.message }), "danger", true);
+    else {
+      this.say(w.t("resolvedStaged", { path }), "success", false);
+      this.host.reload();
+    }
+  }
+
+  draw(path: string): ElementNode[] {
+    const w = this.host.words();
+    if (this.data === null) return [el("ui-spinner", { label: w.t("loading") })];
+    if (!this.data.ok) return [el("ui-text", { tone: "danger" }, [w.t("conflictFailed", { path, reason: this.data.reason })])];
+    const conflict = this.data.value;
+    if (conflict.state !== "ok") return [el("ui-text", { emphasis: "low" }, [w.maybe(`conflict.${conflict.state}`, conflict.message, { path })])];
+    this.progress = text("");
+    this.statusText = text("");
+    this.status = el("ui-text", { size: "small" }, [this.statusText]);
+    this.mark = el("ui-button", { size: "small", tone: "primary", icon: "check", disabled: true }, [w.t("markResolved")], { press: () => void this.stage(path) });
+    const choices = el("ui-conflict", { label: w.t("conflictLabel", { path }), path, text: conflict.text }, [], {
+      change: ({ text: chosen, resolved, total }) => void this.changed(path, chosen, resolved, total),
+    });
+    return [
+      el("ui-text", { size: "small", emphasis: "low" }, [w.t("conflictHelp")]),
+      choices,
+      el("ui-row", { gap: 2, align: "center", wrap: true }, [this.mark, el("ui-text", { size: "small", emphasis: "low" }, [this.progress]), this.status]),
+    ];
+  }
+}

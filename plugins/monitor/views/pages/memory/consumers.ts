@@ -125,19 +125,10 @@ function machineSummary(w: MemoryWords): Drawn<PageEnv> {
 const nothing = (): Drawn<PageEnv> => ({ node: el("ui-stack", { gap: 0 }), update: () => [] });
 
 export function consumersCard(w: MemoryWords, changes: Changes): Drawn<PageEnv> {
-  const sub = new LiveText("");
   const table = new Holder<PageEnv>();
   const machine = new Holder<PageEnv>();
-  const node = el("ui-panel", { label: w.t("top") }, [
-    el("ui-stack", { gap: 2, pad: 3 }, [
-      el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [
-        el("ui-heading", { level: 2, size: "small" }, [w.t("top")]),
-        el("ui-text", { size: "small", emphasis: "low" }, [sub.node]),
-      ]),
-      table.node,
-      machine.node,
-    ]),
-  ]);
+  const node = el("ui-card", { title: w.t("top"), subtitle: "" }, [table.node, machine.node]);
+  const sub = new LiveProp(node, "subtitle");
   const update = (e: PageEnv): MutationRecord[] => {
     const p = e.state.processes;
     const now = consumers(p?.processes ?? []);

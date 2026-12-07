@@ -20,6 +20,10 @@ export interface GraphNode {
   group?: string;
   /** Drawn faded: not the focus, not running. */
   dim?: boolean;
+  /** A short mark on the box's top-right corner (a count, `!`, `2/3`), at most 12 characters shown. */
+  badge?: string;
+  /** The badge's colour; `neutral` when absent. */
+  badgeTone?: Tone;
 }
 
 export interface GraphEdge {
@@ -35,6 +39,46 @@ export interface GraphEdge {
 export interface GraphGroup {
   id: string;
   label: string;
+  /** The heading can be pressed to fold the group into one box: the shell sends `toggle`. */
+  collapsible?: boolean;
+  /**
+   * Drawn as one box (`label`, the count of its nodes), the arrows of its nodes joined to it. The
+   * view owns this: it flips it on `toggle`.
+   */
+  collapsed?: boolean;
+}
+
+/** One line of a graph's legend: a colour (a box, or an arrow when `kind` is `edge`) and what it means. */
+export interface GraphLegendItem {
+  label: string;
+  tone?: Tone;
+  kind?: "node" | "edge";
+  /** For an `edge`: drawn dashed. */
+  dashed?: boolean;
+}
+
+/** `contextmenu` of a `ui-graph`: `key` is the node's `id`, absent on empty space; `x`, `y` as any `contextmenu`. */
+export interface GraphContextMenu {
+  key?: string;
+  x: number;
+  y: number;
+  via: "mouse" | "key";
+}
+
+/** `toggle` of a `ui-graph`: a group's heading, or its folded box, was pressed; `collapsed` is what it should become. */
+export interface GraphToggle {
+  id: string;
+  collapsed: boolean;
+}
+
+/** The events of a `ui-graph`. */
+export interface GraphEvents {
+  /** A node was pressed (or Enter on it): its `id`. */
+  select: { id: string };
+  /** Right-click (or the Menu key) on a node: give `x`, `y` to a `ui-menu`'s `at`. Sent only if the view listens. */
+  contextmenu: GraphContextMenu;
+  /** A collapsible group's heading, or the box that stands for a collapsed group, was pressed. */
+  toggle: GraphToggle;
 }
 
 /** The props of a `ui-graph`. */
@@ -53,4 +97,12 @@ export interface GraphProps {
   fit?: "width" | "none";
   /** Said in its place when there is no node. */
   empty?: string;
+  /** `all` (the default): every arrow's label; `selected`: only the labels of the arrows of the `selected` node. */
+  edgeLabels?: "all" | "selected";
+  /** `neighbours`: with a `selected` node, the nodes and arrows not touching it are drawn faded. */
+  focus?: "neighbours";
+  /** A small overview of the whole graph in a corner; pressing a box in it sends `select`. */
+  minimap?: boolean;
+  /** What the colours and dashes mean, listed under the drawing. */
+  legend?: GraphLegendItem[];
 }

@@ -3,9 +3,8 @@
 // no log is read. The live runs first, newest first, then the last runs that ended, newest first;
 // each row's words and the address it opens in the Runner tab. Pure, so it is tested without a shell.
 
-import { workspaceLink, type Tone } from "@papote/plugin/view";
+import { workspaceLink, type StatusState } from "@papote/plugin/view";
 import { isLive, type Run } from "../model.ts";
-import { stateIcon, stateTone } from "../rows.ts";
 import type { Strings } from "../strings.ts";
 
 /** The ended runs shown at most, after every live one: the panel is a glance, History has the rest. */
@@ -31,11 +30,13 @@ export interface PanelRow {
   /** The run's id: the row's key. */
   id: string;
   script: string;
-  icon: string;
-  tone: Tone;
+  /** Its state on the shared vocabulary: the badge's tone and icon. */
+  state: StatusState;
   /** `running · started by you`, `failed 09:50 · exit code 2`. */
   text: string;
-  /** How long it has run, or how long it took. */
+  /** When a live run started, for a `ui-time` that counts how long it has run; `null` for an ended one. */
+  startedAt: number | null;
+  /** How long an ended run took; empty for a live one. */
   duration: string;
   /** The run in the Runner tab. */
   href: string;
@@ -77,9 +78,9 @@ export function rowText(r: PanelRun, w: Strings, now: number, brief = false): st
   return w.t("row.ended", { state, when });
 }
 
-/** How long a live run has run so far, or how long an ended one took. */
-export function rowDuration(r: Run, w: Strings, now: number): string {
-  return isLive(r) ? w.age(now - r.startedAt) : w.duration((r.endedAt ?? r.startedAt) - r.startedAt);
+/** How long an ended run took; a live run's length is a `ui-time` the shell keeps counting, so none here. */
+export function rowDuration(r: Run, w: Strings): string {
+  return isLive(r) ? "" : w.duration((r.endedAt ?? r.startedAt) - r.startedAt);
 }
 
 /** The Runner tab on `r`: its script selected, the run open (in Run when live, else in History). */
@@ -92,10 +93,10 @@ export function panelRows(runs: readonly PanelRun[], w: Strings, now: number, br
   return panelRuns(runs).map((r) => ({
     id: r.id,
     script: r.script,
-    icon: stateIcon(r.state),
-    tone: stateTone(r.state),
+    state: r.state,
     text: rowText(r, w, now, brief),
-    duration: rowDuration(r, w, now),
+    startedAt: isLive(r) ? r.startedAt : null,
+    duration: rowDuration(r, w),
     href: runHref(r),
   }));
 }

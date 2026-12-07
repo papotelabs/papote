@@ -5,7 +5,7 @@
 
 import { el, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { CPU, PEAK_CPU, PEAK_RSS, RANGE_SECONDS, RSS, T, type Point } from "../../shared/answers.ts";
-import { areaChart, niceMax } from "../../shared/chart.ts";
+import { LiveChart, niceMax } from "../../shared/chart.ts";
 import type { Formats } from "../../shared/format.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import { CPU_COLOR, MEMORY_COLOR } from "../../shared/palette.ts";
@@ -15,12 +15,10 @@ import { alertLine, footer, isWide, monitorHref, rowAlert, rowHref, topConsumer,
 import type { PanelSource, PanelState } from "./poll.ts";
 import type { HealthWords } from "./strings.ts";
 
-/** The sparklines' drawn size: the shell scales them down to the panel's width, in a frame at least
- *  about 50 px tall whatever is drawn, so a shorter drawing saves no room. */
-const SPARK_WIDTH = 480;
+/** The sparklines' height in pixels; they take the panel's width. */
 const SPARK_HEIGHT = 32;
-/** The mockup's amber for a row over its alert (`.mp-row.warn`). */
-const WARN_COLOR = "#b07a12";
+/** A row over its alert is drawn in the warning tone. */
+const WARN_COLOR = "warning";
 
 export interface PanelEnv {
   state: PanelState;
@@ -66,9 +64,9 @@ function frame(env: PanelEnv, id: RowId, graphic: ElementNode) {
   };
 }
 
-function spark(label: string) {
-  const node = el("ui-svg", { svg: "", label, zoom: false });
-  return { node, svg: new LiveProp(node, "svg"), label: new LiveProp(node, "label") };
+/** A sparkline (`ui-chart`), empty until its first update; its tooltip is off, a panel is a glance. */
+function spark(format: "percent" | "bytes"): LiveChart {
+  return new LiveChart({ kind: "sparkline", label: "", time: true, format, height: SPARK_HEIGHT, series: [], x: [] });
 }
 
 /** The x span: the range back from the last sample (else the last point, else now). */
@@ -81,7 +79,7 @@ const rangeWord = (env: PanelEnv) => env.shared.t(`range.${env.state.range}`);
 
 /** The CPU or memory row: the total now and its sparkline, amber with its bar while its alert holds. */
 function usageRow(env0: PanelEnv, id: "cpu" | "memory"): Row {
-  const chart = spark("");
+  const chart = spark(id === "cpu" ? "percent" : "bytes");
   const f0 = frame(env0, id, chart.node);
   const update = (env: PanelEnv): MutationRecord[] => {
     const { formats: f, words: w, state } = env;
@@ -109,13 +107,13 @@ function usageRow(env0: PanelEnv, id: "cpu" | "memory"): Row {
       ...f0.href.set(rowHref(id, state.alerts)),
       ...f0.linkTone.set(tone),
       ...f0.figureTone.set(tone),
-      ...chart.svg.set(areaChart({
-        width: SPARK_WIDTH, height: SPARK_HEIGHT, times: times(points), from, to,
+      ...chart.set({
         series: [{ color: alert ? WARN_COLOR : id === "cpu" ? CPU_COLOR : MEMORY_COLOR, values: column(points, col) }],
+        x: times(points), from, to,
         max: niceMax(Math.max(id === "cpu" ? 10 : 1, top * 1.1)),
-        ...(threshold !== undefined ? { threshold } : {}),
-      })),
-      ...chart.label.set(w.t(id === "cpu" ? "cpuChart" : "memoryChart", { range: rangeWord(env) })),
+        threshold: threshold ?? null,
+        label: w.t(id === "cpu" ? "cpuChart" : "memoryChart", { range: rangeWord(env) }),
+      }),
     ];
   };
   return { node: f0.node, update };
@@ -160,12 +158,10 @@ function alertBox(env0: PanelEnv): Drawn<PanelEnv> {
   const rest = new LiveText("");
   const show = el("ui-link", { href: "" }, [env0.words.t("showIt")]);
   const href = new LiveProp(show, "href");
-  const node = el("ui-panel", { tone: "warning", label: env0.words.t("alertIcon") }, [
-    el("ui-row", { gap: 1, align: "center", wrap: true, pad: 1 }, [
-      el("ui-badge", { icon: "triangle-alert", tone: "warning" }, [lead.node]),
-      el("ui-text", { size: "small" }, [rest.node]),
-      el("ui-text", { size: "small" }, [show]),
-    ]),
+  const node = el("ui-callout", { tone: "warning", icon: "triangle-alert" }, [
+    el("ui-text", { size: "small", emphasis: "high" }, [lead.node]),
+    el("ui-text", { size: "small" }, [rest.node]),
+    el("ui-text", { size: "small" }, [show]),
   ]);
   const update = (env: PanelEnv): MutationRecord[] => {
     const a = env.state.alerts;

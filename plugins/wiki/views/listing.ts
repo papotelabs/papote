@@ -5,9 +5,9 @@
 // row asks the tab to open a menu there (drawn by the helpers here). Pure drawing: the tab holds the
 // state and acts.
 
-import { el, workspaceLink, type ElementNode } from "@papote/plugin/view";
+import { countFolderItems, crumbs, el, folderPath, navigate, workspaceLink, type ElementNode } from "@papote/plugin/view";
 import type { DocSummary, Orphan } from "../shared/types.ts";
-import { countDocs, crumbs, folderPath, type Folder } from "./model.ts";
+import type { Folder } from "./model.ts";
 import type { Words } from "./strings.ts";
 
 export interface ListingActions {
@@ -53,17 +53,14 @@ export function pageHref(id: string, heading?: string): string {
 
 /** The breadcrumb from All pages down to `folder`, each a link but the last when `current`. */
 export function breadcrumb(w: Words, folder: string, current: boolean): ElementNode {
-  const parts = crumbs(folder);
-  const items: ElementNode[] = [current && parts.length === 0 ? el("ui-text", { emphasis: "low" }, [w.t("allPages")]) : el("ui-link", { href: folderHref("") }, [w.t("allPages")])];
-  parts.forEach((part, i) => {
-    const last = current && i === parts.length - 1;
-    items.push(el("ui-text", { emphasis: "low" }, ["›"]), last ? el("ui-text", { emphasis: "low" }, [part.name]) : el("ui-link", { href: folderHref(part.path) }, [part.name]));
+  const items = [{ key: "", label: w.t("allPages") }, ...crumbs(folder).map((part) => ({ key: part.path, label: part.name }))];
+  return el("ui-breadcrumb", { label: w.t("crumbsLabel"), moreLabel: w.t("crumbsMore"), items, current }, [], {
+    select: (e) => navigate({ path: folderPath(e.key) }),
   });
-  return el("ui-row", { gap: 1, wrap: true }, items);
 }
 
 function folderCard(w: Words, folder: Folder, actions: ListingActions): ElementNode {
-  const pages = w.plural("pages", countDocs(folder));
+  const pages = w.plural("pages", countFolderItems(folder));
   const counts = folder.folders.length === 0 ? pages : w.t("both", { first: pages, second: w.plural("folders", folder.folders.length) });
   return el("ui-panel", { label: w.t("folderOpen", { name: folder.name }) }, [
     el("ui-row", { gap: 2, pad: 2, wrap: true, align: "center" }, [el("ui-badge", { icon: "folder" }, []), el("ui-link", { href: folderHref(folder.path) }, [folder.name]), el("ui-text", { emphasis: "low" }, [counts])], {
@@ -106,15 +103,14 @@ export function pageTools(w: Words, doc: DocSummary, actions: ListingActions): E
   ]);
 }
 
-/** Delete X? Its file is deleted too: Delete page / Keep, in place. */
+/** Delete X? Its file is deleted too: Delete page / Keep, in a confirm dialog. */
 export function deleteAsk(w: Words, doc: DocSummary, actions: ListingActions): ElementNode {
-  return el("ui-stack", { gap: 1 }, [
-    el("ui-text", { tone: "danger" }, [w.t("deleteAsk", { name: doc.name, file: doc.page })]),
-    el("ui-row", { gap: 2, wrap: true }, [
-      el("ui-button", { tone: "danger" }, [w.t("deletePage")], { press: () => void actions.confirmDelete(doc.id) }),
-      el("ui-button", {}, [w.t("keep")], { press: () => actions.askDelete(null) }),
-    ]),
-  ]);
+  return el(
+    "ui-confirm",
+    { open: true, title: w.t("deletePage"), confirmLabel: w.t("deletePage"), cancelLabel: w.t("keep"), tone: "danger" },
+    [el("ui-text", {}, [w.t("deleteAsk", { name: doc.name, file: doc.page })])],
+    { confirm: () => void actions.confirmDelete(doc.id), close: () => actions.askDelete(null) },
+  );
 }
 
 function pageCard(w: Words, doc: DocSummary, state: ListingState, actions: ListingActions): ElementNode {
@@ -141,11 +137,12 @@ function orphanRow(w: Words, orphan: Orphan, state: ListingState, actions: Listi
     ]),
     ...(asking
       ? [
-          el("ui-text", { tone: "danger" }, [w.t("deleteOrphanAsk", { path: orphan.path })]),
-          el("ui-row", { gap: 2, wrap: true }, [
-            el("ui-button", { tone: "danger" }, [w.t("delete")], { press: () => void actions.confirmDeleteOrphan(orphan.path) }),
-            el("ui-button", {}, [w.t("keep")], { press: () => actions.askDeleteOrphan(null) }),
-          ]),
+          el(
+            "ui-confirm",
+            { open: true, title: w.t("delete"), confirmLabel: w.t("delete"), cancelLabel: w.t("keep"), tone: "danger" },
+            [el("ui-text", {}, [w.t("deleteOrphanAsk", { path: orphan.path })])],
+            { confirm: () => void actions.confirmDeleteOrphan(orphan.path), close: () => actions.askDeleteOrphan(null) },
+          ),
         ]
       : []),
   ], { contextmenu: (e) => actions.orphanMenu(orphan, { x: e.x, y: e.y }) });
@@ -155,13 +152,8 @@ function orphanRow(w: Words, orphan: Orphan, state: ListingState, actions: Listi
 export function unlistedSection(w: Words, state: ListingState, actions: ListingActions): ElementNode[] {
   if (state.orphans.length === 0) return [];
   return [
-    el("ui-panel", { label: w.t("unlistedHeading") }, [
-      el("ui-stack", { gap: 2, pad: 3 }, [
-        el("ui-heading", { level: 2 }, [w.t("unlistedHeading")]),
-        el("ui-text", { emphasis: "low" }, [w.t("unlistedText", { folder: state.wikiFolder, file: state.file })]),
-        ...state.orphans.map((orphan) => orphanRow(w, orphan, state, actions)),
-      ]),
-    ]),
+    el("ui-card", { title: w.t("unlistedHeading"), subtitle: w.t("unlistedText", { folder: state.wikiFolder, file: state.file }) },
+      state.orphans.map((orphan) => orphanRow(w, orphan, state, actions))),
   ];
 }
 
@@ -170,7 +162,7 @@ export function listingBody(w: Words, state: ListingState, actions: ListingActio
   const folder = state.folder;
   return [
     ...folder.folders.map((sub) => folderCard(w, sub, actions)),
-    ...folder.docs.map((doc) => pageCard(w, doc, state, actions)),
+    ...folder.items.map((doc) => pageCard(w, doc, state, actions)),
     ...(folder.path === "" ? unlistedSection(w, state, actions) : []),
   ];
 }

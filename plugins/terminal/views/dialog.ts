@@ -1,12 +1,13 @@
 // The close question of the Terminal tab (wiki: Terminal plugin, The Terminal tab): "A process is
 // still running in <name>. Close and stop it?", with the line "An agent opened this session." on an
-// agent's session. It remembers the session asked about until the person answers.
+// agent's session. It remembers the session asked about until the person answers. The question is
+// the library's confirm dialog: it draws Cancel and the danger button, and sends `confirm` or `close`.
 
 import { el, send, setProp, setText, text, type ElementNode } from "@papote/plugin/view";
 import type { Strings } from "./strings.ts";
 
 export class CloseDialog {
-  readonly node: ElementNode<"ui-dialog">;
+  readonly node: ElementNode<"ui-confirm">;
   private readonly body = text("");
   private readonly agent = text("");
   /** The session asked about; `null` while the dialog is shut. */
@@ -19,16 +20,12 @@ export class CloseDialog {
       this.end();
       if (id !== null) confirm(id);
     };
-    this.node = el("ui-dialog", { open: false, title: "", size: "small" }, [
-      el("ui-stack", { gap: 3 }, [
-        el("ui-text", {}, [this.body]),
-        el("ui-text", { tone: "neutral", size: "small" }, [this.agent]),
-        el("ui-row", { gap: 2, justify: "end" }, [
-          el("ui-button", { emphasis: "low" }, [words.t("cancel")], { press: () => { this.end(); } }),
-          el("ui-button", { tone: "danger" }, [words.t("close.confirm")], { press: yes }),
-        ]),
-      ]),
-    ], { close: () => { this.end(); } });
+    this.node = el(
+      "ui-confirm",
+      { open: false, title: "", confirmLabel: words.t("close.confirm"), cancelLabel: words.t("cancel"), tone: "danger" },
+      [el("ui-text", {}, [this.body]), el("ui-text", { tone: "neutral", size: "small" }, [this.agent])],
+      { confirm: yes, close: () => { this.end(); } },
+    );
   }
 
   /** Opens the dialog about `id`. */

@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import { commandLine, customProfilesOf, draftOf, joinArgs, profileOf, splitArgs, type Draft } from "../views/custom.ts";
 import { defaultProfile, menuProfiles, profilesOf } from "../views/model.ts";
 
-const draft = (over: Partial<Draft> = {}): Draft => ({ name: "build-box", program: "ssh", args: "marc@build-box.lan", cwd: "", env: "", icon: "server", ...over });
+const draft = (over: Partial<Draft> = {}): Draft => ({ name: "build-box", program: "ssh", args: "marc@build-box.lan", cwd: "", env: [], icon: "server", ...over });
+/** The editor's rows from `[name, value]` pairs. */
+const rows = (...pairs: [string, string][]) => pairs.map(([name, value]) => ({ name, value }));
 const problem = (d: Draft) => {
   const out = profileOf(d, "");
   return "problem" in out ? out.problem : null;
@@ -27,13 +29,13 @@ describe("the editor's fields", () => {
 
   it("come from a saved profile and go back to the same profile", () => {
     const d = draftOf(saved);
-    expect(d).toEqual({ name: "box", program: "ssh", args: "-p \"2 2\"", cwd: "C:\\work", env: "TERM=xterm\nA=b=c", icon: "server" });
+    expect(d).toEqual({ name: "box", program: "ssh", args: "-p \"2 2\"", cwd: "C:\\work", env: rows(["TERM", "xterm"], ["A", "b=c"]), icon: "server" });
     expect(profileOf(d, "custom:box")).toEqual({ profile: saved });
-    expect(draftOf(null)).toEqual({ name: "", program: "", args: "", cwd: "", env: "", icon: "terminal" });
+    expect(draftOf(null)).toEqual({ name: "", program: "", args: "", cwd: "", env: [], icon: "terminal" });
   });
 
-  it("a new profile has no id, a blank folder is none, blank env lines are skipped", () => {
-    expect(profileOf(draft({ name: "  box ", cwd: "  ", env: "\nA=1\r\n\n" }), "")).toEqual({
+  it("a new profile has no id, a blank folder is none, blank env rows are skipped", () => {
+    expect(profileOf(draft({ name: "  box ", cwd: "  ", env: rows(["", ""], [" A ", "1"], ["", ""]) }), "")).toEqual({
       profile: { name: "box", program: "ssh", args: ["marc@build-box.lan"], cwd: null, env: { A: "1" }, icon: "server" },
     });
   });
@@ -45,12 +47,13 @@ describe("the editor's fields", () => {
     expect(problem(draft({ program: "" }))).toMatchObject({ field: "program" });
     expect(problem(draft({ args: Array(65).fill("a").join(" ") }))).toMatchObject({ field: "args", key: "bad.args" });
     expect(problem(draft({ args: `a ${"é".repeat(2049)}` }))).toMatchObject({ field: "args", key: "bad.arg", vars: { n: 2 } });
-    expect(problem(draft({ env: "A=1\nnot a line" }))).toMatchObject({ field: "env", key: "bad.envLine", vars: { n: 2 } });
-    expect(problem(draft({ env: "1A=x" }))).toMatchObject({ key: "bad.envName" });
-    expect(problem(draft({ env: "papote_token=x" }))).toMatchObject({ key: "bad.envPapote" });
-    expect(problem(draft({ env: "A=1\nA=2" }))).toMatchObject({ key: "bad.envTwice" });
-    expect(problem(draft({ env: `A=${"v".repeat(32 * 1024 + 1)}` }))).toMatchObject({ key: "bad.envValue" });
-    expect(problem(draft({ env: Array.from({ length: 65 }, (_, i) => `V${i}=x`).join("\n") }))).toMatchObject({ key: "bad.envCount" });
+    expect(problem(draft({ env: rows(["A", "1"], ["", "no name"]) }))).toMatchObject({ field: "env", key: "bad.envLine", vars: { n: 2 } });
+    expect(problem(draft({ env: rows(["1A", "x"]) }))).toMatchObject({ key: "bad.envName" });
+    expect(problem(draft({ env: rows(["papote_token", "x"]) }))).toMatchObject({ key: "bad.envPapote" });
+    expect(problem(draft({ env: rows(["A", "1"], ["A", "2"]) }))).toMatchObject({ key: "bad.envTwice" });
+    expect(problem(draft({ env: rows(["A", "v".repeat(32 * 1024 + 1)]) }))).toMatchObject({ key: "bad.envValue" });
+    expect(problem(draft({ env: Array.from({ length: 65 }, (_, i) => ({ name: `V${String(i)}`, value: "x" })) }))).toMatchObject({ key: "bad.envCount" });
+    expect(problem(draft({ env: rows(["A", "x\0y"]) }))).toMatchObject({ field: "env", key: "bad.nul" });
     expect(problem(draft({ icon: "Server" }))).toMatchObject({ field: "icon" });
     expect(problem(draft({ program: "ss\0h" }))).toMatchObject({ key: "bad.nul" });
   });

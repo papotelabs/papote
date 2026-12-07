@@ -2,7 +2,7 @@
 // of the file shown asks one rebase; the editor's own versions and a failed look do not.
 
 import { describe, expect, it } from "vitest";
-import { DiskWatch, POLL_MS } from "../views/diskWatch.ts";
+import { DiskWatch, POLL_MS, SAFETY_MS } from "../views/diskWatch.ts";
 
 /** A watcher on fake timers and a fake disk. */
 function rig() {
@@ -29,6 +29,79 @@ function rig() {
   };
   return { disk, changed, timers, watch, tick, fail: (f: boolean) => (failing = f) };
 }
+
+/** The same, with Papote's watch on the file: `fire` is the server telling a change. */
+function pushRig(options: { refuse?: boolean } = {}) {
+  const disk = new Map<string, string>();
+  const changed: string[] = [];
+  const timers: { fn: () => void; ms: number; live: boolean }[] = [];
+  const watches: { path: string; fire: () => void; stopped: boolean }[] = [];
+  const watch = new DiskWatch({
+    version: (path) => Promise.resolve(disk.has(path) ? { version: disk.get(path) } : { gone: true }),
+    changed: (path) => changed.push(path),
+    watchFiles: (path, onChange) => {
+      if (options.refuse) return Promise.reject(new Error("outside the granted folders"));
+      const w = { path, fire: onChange, stopped: false };
+      watches.push(w);
+      return Promise.resolve({ stop: () => { w.stopped = true; return Promise.resolve(); } });
+    },
+    schedule: (fn, ms) => {
+      const t = { fn, ms, live: true };
+      timers.push(t);
+      return t;
+    },
+    cancel: (t) => { (t as { live: boolean }).live = false; },
+  });
+  const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+  const live = () => timers.filter((t) => t.live).map((t) => t.ms);
+  return { disk, changed, watch, watches, settle, live };
+}
+
+describe("the disk watch under Papote's watch", () => {
+  it("looks quickly until the watch is up, then only as a net, and a change looks at once", async () => {
+    const r = pushRig();
+    r.disk.set("a.txt", "v1");
+    r.watch.watch("a.txt");
+    expect(r.live()).toEqual([POLL_MS]);
+    await r.settle();
+    expect(r.watches.map((w) => w.path)).toEqual(["a.txt"]);
+    expect(r.live()).toEqual([SAFETY_MS]);
+    r.watch.seen("a.txt", "v1");
+    r.disk.set("a.txt", "v2");
+    r.watches[0]?.fire();
+    await r.settle();
+    expect(r.changed).toEqual(["a.txt"]);
+  });
+
+  it("stops the watch of the file left, and watches the next", async () => {
+    const r = pushRig();
+    r.watch.watch("a.txt");
+    await r.settle();
+    r.watch.watch("b.txt");
+    expect(r.watches[0]?.stopped).toBe(true);
+    expect(r.live()).toEqual([POLL_MS]);
+    await r.settle();
+    expect(r.watches.map((w) => w.path)).toEqual(["a.txt", "b.txt"]);
+    r.watch.watch(null);
+    expect(r.watches[1]?.stopped).toBe(true);
+  });
+
+  it("stops a watch that came up after the file was left", async () => {
+    const r = pushRig();
+    r.watch.watch("a.txt");
+    r.watch.watch("b.txt");
+    await r.settle();
+    expect(r.watches.map((w) => [w.path, w.stopped])).toEqual([["a.txt", true], ["b.txt", false]]);
+  });
+
+  it("keeps the quick look when the watch is refused", async () => {
+    const r = pushRig({ refuse: true });
+    r.disk.set("a.txt", "v1");
+    r.watch.watch("a.txt");
+    await r.settle();
+    expect(r.live()).toEqual([POLL_MS]);
+  });
+});
 
 describe("the disk watch", () => {
   it("asks a rebase once when the version moves from the one known", async () => {

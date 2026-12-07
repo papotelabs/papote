@@ -4,7 +4,7 @@
 // whose program exited (its last screen stays readable). Both offer Restart and Close. An agent's
 // session gets them too: its Restart starts a session of the person's (step 20b).
 
-import { el, insert, remove, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { Region, el, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { nameOf, type Profile, type Session } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
@@ -32,19 +32,17 @@ export function restoredPanel(session: Session, profiles: readonly Profile[], wo
  * its program exited and it can be restarted, else nothing, and is redrawn only when that changes.
  */
 export class ExitLine {
-  readonly node = el("ui-stack", {}, []);
-  /** What it shows, as a key (session, code, name); "" for nothing. */
-  private key = "";
+  private readonly region = new Region({});
+
+  get node(): ElementNode<"ui-stack"> {
+    return this.region.node;
+  }
 
   /** The records that make it show `session`'s line, or none. `actions` are for that session. */
   records(session: Session | undefined, profiles: readonly Profile[], words: Strings, actions: (id: string) => EndedActions): MutationRecord[] {
-    const show = session !== undefined && session.state === "ended" && !session.restored;
-    const key = show ? `${session.id}:${String(session.exitCode)}:${nameOf(session, profiles)}` : "";
-    if (key === this.key) return [];
-    const out: MutationRecord[] = this.key === "" ? [] : [remove(this.node, 0)];
-    this.key = key;
-    if (show) out.push(insert(this.node, 0, exitedLine(session, profiles, words, actions(session.id))));
-    return out;
+    if (session === undefined || session.state !== "ended" || session.restored) return this.region.show([""], () => null);
+    // Keyed by what the line says (session, code, name).
+    return this.region.show([session.id, String(session.exitCode), nameOf(session, profiles)], () => exitedLine(session, profiles, words, actions(session.id)));
   }
 }
 

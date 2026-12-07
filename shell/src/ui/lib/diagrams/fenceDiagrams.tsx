@@ -49,7 +49,7 @@ export function useFenceDiagrams(): Accessor<DiagramDraw | undefined> {
   // A language whose plugin just went is code until the document is drawn again.
   const draw = (lang: string, source: string) => (
     <Show when={fences().get(lang)} fallback={<pre class={DOC_LOOK.pre} tabindex="0" data-lang={lang}><code class={DOC_LOOK.preCode}>{source}</code></pre>}>
-      {(o) => <FrameDiagram lang={lang} source={source} drawer={o()} />}
+      {(o) => <FrameDiagram lang={lang} source={source} drawer={o()} others={(other) => fences().get(other)} />}
     </Show>
   );
   return createMemo(() => {

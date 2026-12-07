@@ -2,57 +2,59 @@
 // Dashboards, › Todos, › Layout): the details dialog (name and icon), a confirmation (delete a
 // dashboard, remove a panel holding what the person wrote), and a panel's size-and-place menu.
 
-import { el, send, setText, text, type ElementNode } from "@papote/plugin/view";
+import { el, send, setProp, type ElementNode } from "@papote/plugin/view";
 import type { Height } from "../shared/layout.ts";
 import type { DashboardData, PanelData } from "../shared/types.ts";
-import { HEIGHTS, ICONS, heightWord, widthWord } from "./model.ts";
+import { HEIGHTS, ICON_WORDS, heightWord, widthWord } from "./model.ts";
 import type { Words } from "./strings.ts";
 
 /** The details dialog: `save` answers why not, or `null` once saved. */
 export function detailsDialog(w: Words, d: DashboardData, save: (name: string, icon: string) => Promise<string | null>, close: () => void): ElementNode {
   let name = d.name;
   let icon = d.icon;
-  const error = text("");
+  // The dialog's own error line: set when a try is refused, cleared on the next one.
+  let dialog: ElementNode<"ui-form-dialog"> | null = null;
+  const say = (message: string | null) => {
+    if (dialog) send(setProp(dialog, "error", message));
+  };
   const submit = async () => {
     if (name.trim() === "") {
-      send(setText(error, w.t("nameEmpty")));
+      say(w.t("nameEmpty"));
       return;
     }
     const why = await save(name.trim(), icon);
     if (why === null) close();
-    else send(setText(error, why));
+    else say(why);
   };
-  const known = ICONS.some((i) => i.name === d.icon);
-  const options = [...(known ? [] : [{ value: d.icon, label: d.icon, icon: d.icon }]), ...ICONS.map((i) => ({ value: i.name, label: w.t(i.key), icon: i.name }))];
-  return el("ui-dialog", { open: true, title: w.t("detailsTitle"), size: "small" }, [
-    el("ui-stack", { gap: 3 }, [
-      el("ui-text-field", { label: w.t("nameField"), value: d.name }, [], { input: (p) => { name = p.value; }, submit: () => void submit() }),
-      el("ui-listbox", { label: w.t("iconField"), value: d.icon, options }, [], { change: (p) => { icon = p.value; } }),
-      el("ui-text", { tone: "danger" }, [error]),
-      el("ui-row", { gap: 2, justify: "end" }, [
-        el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: close }),
-        el("ui-button", { tone: "primary" }, [w.t("save")], { press: () => void submit() }),
+  const labels = Object.fromEntries(Object.entries(ICON_WORDS).map(([name, key]) => [name, w.t(key)]));
+  dialog = el(
+    "ui-form-dialog",
+    { open: true, title: w.t("detailsTitle"), size: "small", submitLabel: w.t("save"), cancelLabel: w.t("cancel") },
+    [
+      el("ui-stack", { gap: 3 }, [
+        el("ui-text-field", { label: w.t("nameField"), value: d.name }, [], { input: (p) => { name = p.value; } }),
+        el("ui-icon-picker", { label: w.t("iconField"), value: d.icon, labels }, [], { change: (p) => { icon = p.value; } }),
       ]),
-    ]),
-  ], { close });
+    ],
+    { submit: () => void submit(), close },
+  );
+  return dialog;
 }
 
 /** A yes-or-no question with a dangerous yes. */
 export function confirmDialog(w: Words, title: string, body: string, yes: string, act: () => void, close: () => void): ElementNode {
-  return el("ui-dialog", { open: true, title, size: "small" }, [
-    el("ui-stack", { gap: 3 }, [
-      el("ui-text", {}, [body]),
-      el("ui-row", { gap: 2, justify: "end" }, [
-        el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: close }),
-        el("ui-button", { tone: "danger" }, [yes], {
-          press: () => {
-            close();
-            act();
-          },
-        }),
-      ]),
-    ]),
-  ], { close });
+  return el(
+    "ui-confirm",
+    { open: true, title, text: body, confirmLabel: yes, cancelLabel: w.t("cancel"), tone: "danger" },
+    [],
+    {
+      confirm: () => {
+        close();
+        act();
+      },
+      close,
+    },
+  );
 }
 
 /** What the panel menu can do. */

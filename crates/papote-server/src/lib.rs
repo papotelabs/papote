@@ -27,6 +27,7 @@ mod folder_trash;
 mod fs_methods;
 mod fs_read;
 pub mod fs_rpc;
+pub mod fs_watch;
 pub mod general;
 pub mod general_methods;
 mod git_clone;
@@ -48,6 +49,7 @@ pub mod plugin_loading;
 mod plugin_methods;
 mod plugin_offers;
 mod plugin_reload_methods;
+pub mod plugin_reveal;
 pub mod plugin_rpc;
 mod prepared_methods;
 pub mod provider_admin;
@@ -328,6 +330,7 @@ pub fn app(
         terminals,
         pty: Default::default(),
         window_console,
+        watches: Default::default(),
     });
     if let Some(sources) = &app.sources {
         auto_updates::start(Arc::downgrade(&app), sources.auto.clone());

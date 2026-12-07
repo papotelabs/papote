@@ -2,6 +2,7 @@
 // may come from another version of the backend, so nothing is drawn before it is checked.
 
 import type { ClaudeCli, PlanUsage, PlanWindow } from "@papote/plugin";
+import { isObject } from "@papote/plugin/view";
 
 export type { ClaudeCli, PlanUsage, PlanWindow };
 
@@ -42,7 +43,6 @@ export interface StatusRead {
 /** The event the backend sends when `statusRefreshMinutes` changes, and `settings.read`'s answer. */
 export const SETTINGS_EVENT = "settings";
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === "string";
 const isTextOrNull = (v: unknown): v is string | null => v === null || v === undefined || typeof v === "string";
 

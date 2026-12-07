@@ -245,9 +245,9 @@ describe("the Disk page in the tab", () => {
 
   it("marks the alert on the drive's meter and gives the days to it while it does not hold", async () => {
     await start(backend());
-    const vol = shell.find("ui-svg", (n) => String(n.props.label).startsWith("The drive"));
-    // The tick, in the threshold colour, where free space reaches 20 GB: (476 − 20) / 476 of 720.
-    expect(String(vol.props.svg)).toContain(`<rect x="${String(Math.round(((456 / 476) * 720) * 10) / 10)}" y="0" width="3"`);
+    const vol = shell.find("ui-chart", (n) => String(n.props.label).startsWith("The drive"));
+    // The tick, in the warning tone, where free space reaches 20 GB: 476 − 20 GB used, out of the drive.
+    expect(vol.props).toMatchObject({ kind: "bar", max: 476 * GB, threshold: 456 * GB, thresholdTone: "warning" });
     const text = shell.text();
     expect(text).toContain("alert under 20 GB free");
     expect(text).toContain("At +176 MB a day from Papote (its data folder and the workspaces' worktrees and mockups), the alert is about 240 days away.");
@@ -270,15 +270,16 @@ describe("the Disk page in the tab", () => {
 
   it("draws no tick when the disk alert is off", async () => {
     await start(backend({ alerts: () => ({ ...ALERTS, settings: { ...ALERTS.settings, disk: { on: false, freeGb: 20, bytes: 20 * GB } } }) }));
-    const vol = shell.find("ui-svg", (n) => String(n.props.label).startsWith("The drive"));
-    expect(String(vol.props.svg)).not.toContain(`width="3"`);
+    const vol = shell.find("ui-chart", (n) => String(n.props.label).startsWith("The drive"));
+    expect(vol.props.threshold).toBeUndefined();
     expect(shell.text()).not.toContain("alert under");
   });
 
-  it("moves where a category is under its name at compact width", async () => {
+  it("lets the table hide where a category is when it is narrow, and marks the total and group rows", async () => {
     await start(backend({ disk: () => ({ ...DISK, categories: CATEGORIES }) }), "compact");
     const table = shell.one("ui-table", { label: "Papote's storage by category" });
-    expect((table.props.columns as { label: string }[]).map((c) => c.label)).not.toContain("Where");
-    expect(shell.text()).toContain("papote.db, -wal, -shm, migration snapshots");
+    expect(table.props.columns).toContainEqual({ label: "Where", hideBelow: "regular" });
+    expect(shell.all("ui-table-row").filter((r) => r.props.kind === "total")).toHaveLength(1);
+    expect(shell.all("ui-table-row").filter((r) => r.props.kind === "group")).toHaveLength(1);
   });
 });

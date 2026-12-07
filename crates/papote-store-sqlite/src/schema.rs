@@ -255,7 +255,9 @@ pub(crate) const LATEST: usize = MIGRATIONS.len();
 
 /// The data version the database is at (SQLite's `user_version`; 0 for a new file).
 pub(crate) fn version(conn: &Connection) -> rusqlite::Result<usize> {
-    conn.pragma_query_value(None, "user_version", |row| row.get(0))
+    let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    // A negative user_version is not one this build wrote; read it as newer than known.
+    Ok(usize::try_from(version).unwrap_or(usize::MAX))
 }
 
 /// Brings the database to the latest version, one transaction per step. A database newer
@@ -287,7 +289,7 @@ pub(crate) fn run_steps(
     for (i, script) in scripts.iter().enumerate().skip(from) {
         let tx = conn.transaction()?;
         tx.execute_batch(script)?;
-        tx.pragma_update(None, "user_version", i + 1)?;
+        tx.pragma_update(None, "user_version", (i + 1) as i64)?;
         tx.commit()?;
     }
     Ok(())

@@ -4,13 +4,13 @@
 // that embeds it. Its address is the view's part of `/w/<ws>/mockups/…`: nothing for the top,
 // `~folder/<a>/<b>` for a folder, the mockup's id for a mockup; `?new=1` opens New mockup.
 
-import { ROOT_ID, announce, el, insert, navigate, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { ROOT_ID, allFolders, announce, countFolderItems, crumbs, el, findFolder, folderPath, insert, navigate, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { FENCE_LANGS, fenceOf, parseUi, type Kind } from "../shared/format.ts";
 import type { Listing, MockupRecord, MockupSummary } from "../shared/types.ts";
 import { Backend } from "./data.ts";
 import { moveDialog, newDialog, type MoveForm, type NewForm } from "./forms.ts";
 import { liveElement } from "./live.ts";
-import { KIND_ICONS, allFolders, countMockups, crumbs, findFolder, findMockup, folderHref, folderPath, folderTree, mockupHref, mockupPath, routeOf, type Folder, type MockupsRoute } from "./model.ts";
+import { KIND_ICONS, findMockup, folderHref, mockupHref, mockupPath, mockupTree, routeOf, type Folder, type MockupsRoute } from "./model.ts";
 import { words, type Words } from "./strings.ts";
 
 type Mode = "live" | "picture" | "source";
@@ -120,8 +120,8 @@ export class MockupsTab {
     if (listing.state === "no-folder") return [el("ui-empty", { title: w.t("noFolderTitle"), text: w.t("noFolderText"), icon: "folder" })];
     const out: ElementNode[] = [];
     if (this.loadError !== null) out.push(this.failure(w.t("loadFailed", { reason: this.loadError })));
-    if (this.notice) out.push(el("ui-text", { tone: this.notice.tone }, [this.notice.text]));
-    const tree = folderTree(listing.mockups, w.locale);
+    if (this.notice) out.push(el("ui-callout", { tone: this.notice.tone }, [this.notice.text]));
+    const tree = mockupTree(listing.mockups, w.locale);
     const folders = allFolders(tree);
     if (this.route.kind === "mockup") out.push(...this.drawMockup(this.route.id, liveBox));
     else out.push(...this.drawListing(tree, this.route.folder));
@@ -130,19 +130,15 @@ export class MockupsTab {
   }
 
   private failure(text: string): ElementNode {
-    return el("ui-stack", { gap: 1 }, [el("ui-text", { tone: "danger" }, [text]), el("ui-row", {}, [el("ui-button", {}, [this.w.t("tryAgain")], { press: () => void this.refresh() })])]);
+    return el("ui-error-state", { title: text, retryLabel: this.w.t("tryAgain") }, [], { retry: () => void this.refresh() });
   }
 
   private breadcrumb(folder: string, current: boolean): ElementNode {
     const w = this.w;
-    const parts = crumbs(folder);
-    const crumb = (name: string, path: string, here: boolean): ElementNode =>
-      here ? el("ui-text", { emphasis: "low" }, [name]) : el("ui-link", { href: folderHref(path) }, [name]);
-    const items: ElementNode[] = [crumb(w.t("allMockups"), "", current && parts.length === 0)];
-    parts.forEach((part, i) => {
-      items.push(el("ui-text", { emphasis: "low" }, ["›"]), crumb(part.name, part.path, current && i === parts.length - 1));
+    const items = [{ key: "", label: w.t("allMockups") }, ...crumbs(folder).map((part) => ({ key: part.path, label: part.name }))];
+    return el("ui-breadcrumb", { label: w.t("crumbsLabel"), moreLabel: w.t("crumbsMore"), items, current }, [], {
+      select: (e) => navigate({ path: folderPath(e.key) }),
     });
-    return el("ui-row", { gap: 1, wrap: true }, items);
   }
 
   // The listing.
@@ -161,11 +157,11 @@ export class MockupsTab {
     for (const sub of folder.folders) {
       out.push(
         el("ui-panel", { label: w.t("folderOpen", { name: sub.name }) }, [
-          el("ui-row", { gap: 2, pad: 2, align: "center", wrap: true }, [el("ui-badge", { icon: "folder" }, []), el("ui-link", { href: folderHref(sub.path) }, [sub.name]), el("ui-text", { emphasis: "low" }, [w.count(countMockups(sub))])]),
+          el("ui-row", { gap: 2, pad: 2, align: "center", wrap: true }, [el("ui-badge", { icon: "folder" }, []), el("ui-link", { href: folderHref(sub.path) }, [sub.name]), el("ui-text", { emphasis: "low" }, [w.count(countFolderItems(sub))])]),
         ]),
       );
     }
-    for (const mockup of folder.mockups) out.push(this.card(mockup));
+    for (const mockup of folder.items) out.push(this.card(mockup));
     return out;
   }
 
@@ -186,11 +182,12 @@ export class MockupsTab {
     if (this.confirming !== m.id) return [];
     const w = this.w;
     return [
-      el("ui-text", { tone: "danger" }, [w.t("deleteAsk", { name: m.name, file: m.path })]),
-      el("ui-row", { gap: 2, wrap: true }, [
-        el("ui-button", { tone: "danger" }, [w.t("deleteMockup")], { press: () => void this.confirmDelete(m) }),
-        el("ui-button", {}, [w.t("keep")], { press: () => this.askDelete(null) }),
-      ]),
+      el(
+        "ui-confirm",
+        { open: true, title: w.t("deleteMockup"), confirmLabel: w.t("deleteMockup"), cancelLabel: w.t("keep"), tone: "danger" },
+        [el("ui-text", {}, [w.t("deleteAsk", { name: m.name, file: m.path })])],
+        { confirm: () => void this.confirmDelete(m), close: () => this.askDelete(null) },
+      ),
     ];
   }
 
@@ -274,7 +271,7 @@ export class MockupsTab {
       el("ui-markdown", { text: codeBlock(CODE_LANG[m.kind], m.source) }),
       el("ui-heading", { level: 2 }, [w.t("embedHeading")]),
       el("ui-text", {}, [w.t("embedText")]),
-      el("ui-markdown", { text: codeBlock("markdown", embed) }),
+      el("ui-code-block", { text: embed, language: "markdown", label: w.t("embedHeading"), copyLabel: w.t("copyEmbed"), copiedLabel: w.t("copied") }),
       el("ui-text", { emphasis: "low", size: "small" }, [w.t("linkText", { link: `[${m.name}](mockup:${m.id})` })]),
       el("ui-text", { emphasis: "low", size: "small" }, [`${FENCE_LANGS[m.kind]} · ${m.path}`]),
     ];

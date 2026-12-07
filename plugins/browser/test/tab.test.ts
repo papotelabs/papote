@@ -37,7 +37,16 @@ async function send(n: Node, name: string, payload: unknown = null): Promise<voi
 
 const page = () => shell.one("ui-browser");
 const field = () => shell.one("ui-text-field");
-const button = (label: string) => shell.one("ui-icon-button", { label });
+const bar = () => shell.one("ui-toolbar");
+type Item = { key: string; label: string; icon?: string; disabled?: boolean };
+/** A toolbar entry by its label now (Reload turns into Stop). */
+const button = (label: string): Item => {
+  const found = (bar().props.items as Item[]).find((i) => i.label === label);
+  if (!found) throw new Error(`the toolbar has no entry ${label}`);
+  return found;
+};
+/** Presses a toolbar entry by its label. */
+const press = (label: string) => send(bar(), "press", { key: button(label).key });
 const note = () => shell.text(shell.one("ui-text"));
 const opened = () => shell.calls.filter((c) => c.handler === "page.open").map((c) => c.args.url);
 
@@ -64,16 +73,16 @@ describe("the bar before a page is open", () => {
   it("says no page is open, with every button off", async () => {
     await start();
     expect(note()).toContain("No page is open");
-    expect(button("Back").props.disabled).toBe(true);
-    expect(button("Forward").props.disabled).toBe(true);
-    expect(button("Reload").props.disabled).toBe(true);
+    expect(button("Back").disabled).toBe(true);
+    expect(button("Forward").disabled).toBe(true);
+    expect(button("Reload").disabled).toBe(true);
     expect(page().props.page).toBe("person");
   });
 
   it("stays quiet when the screencast never starts: no live event, nothing to read or reload", async () => {
     await start();
     await shell.settle();
-    expect(button("Reload").props.disabled).toBe(true);
+    expect(button("Reload").disabled).toBe(true);
     expect(note()).toContain("No page is open");
     expect(shell.calls.filter((c) => c.handler === "page.history")).toEqual([]);
   });
@@ -126,11 +135,11 @@ describe("the buttons", () => {
 
   it("enable Back and Forward when the page can go there, and send each action", async () => {
     await live();
-    expect(button("Back").props.disabled).toBe(false);
-    expect(button("Forward").props.disabled).toBe(false);
-    await send(button("Back"), "press");
-    await send(button("Forward"), "press");
-    await send(button("Reload"), "press");
+    expect(button("Back").disabled).toBe(false);
+    expect(button("Forward").disabled).toBe(false);
+    await press("Back");
+    await press("Forward");
+    await press("Reload");
     expect(shell.calls.filter((c) => c.handler === "page.navigate").map((c) => c.args.action)).toEqual(["back", "forward", "reload"]);
   });
 
@@ -138,26 +147,26 @@ describe("the buttons", () => {
     let release: (v: unknown) => void = () => undefined;
     await start(backend({ "page.history": () => at("http://a.test/"), "page.navigate": () => new Promise((r) => { release = r; }) }));
     await send(page(), "live", { live: true });
-    shell.event(button("Reload"), "press");
+    shell.event(bar(), "press", { key: "reload" });
     for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0));
-    expect(button("Stop").props.icon).toBe("x");
+    expect(button("Stop").icon).toBe("x");
     release(at("http://a.test/b"));
     await shell.settle();
-    expect(button("Reload").props.icon).toBe("rotate-cw");
+    expect(button("Reload").icon).toBe("rotate-cw");
     expect(field().props.value).toBe("http://a.test/b");
   });
 
   it("shows a failed navigation's words", async () => {
     await live();
     shell.handlers["page.navigate"] = () => { throw new Error("page closed"); };
-    await send(button("Back"), "press");
+    await press("Back");
     expect(note()).toContain("page closed");
   });
 
   it("turns the buttons off when the page goes away", async () => {
     await live();
     await send(page(), "live", { live: false });
-    expect(button("Back").props.disabled).toBe(true);
+    expect(button("Back").disabled).toBe(true);
   });
 });
 
@@ -206,7 +215,7 @@ describe("the agents' pages", () => {
     expect(field().props.disabled).toBe(true);
     await send(field(), "submit", { value: "evil.test" });
     expect(opened()).toEqual([]);
-    await send(button("Back"), "press");
+    await send(bar(), "press", { key: "back" });
     expect(shell.calls.some((c) => c.handler === "page.navigate")).toBe(false);
   });
 
@@ -214,11 +223,11 @@ describe("the agents' pages", () => {
     await start(backend({ "page.agents": () => ({ pages: [agent] }) }));
     await send(shell.one("ui-select"), "change", { value: "c_abc123def" });
     await send(page(), "live", { live: true });
-    await send(shell.one("ui-button", { size: "small" }), "press");
+    await press("Take over");
     expect(page().props.takeOver).toBe(true);
     await send(page(), "held", { held: true });
     expect(note()).toContain("You hold this page");
-    await send(shell.one("ui-button", { size: "small" }), "press");
+    await press("Release");
     expect(page().props.takeOver).toBe(false);
     await send(page(), "held", { held: false });
     await send(shell.one("ui-select"), "change", { value: "person" });

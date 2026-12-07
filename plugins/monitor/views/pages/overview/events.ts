@@ -45,15 +45,7 @@ function list(e: PageEnv, w: OverviewWords, aw: AlertWords): Drawn<PageEnv> {
 
 export function eventsCard(w: OverviewWords, aw: AlertWords): Drawn<PageEnv> {
   const body = new Holder<PageEnv>();
-  const node = el("ui-panel", { label: w.t("events") }, [
-    el("ui-stack", { gap: 2, pad: 3 }, [
-      el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [
-        el("ui-text", { emphasis: "high" }, [w.t("events")]),
-        el("ui-text", { size: "small", emphasis: "low" }, [w.t("eventsSpan")]),
-      ]),
-      body.node,
-    ]),
-  ]);
+  const node = el("ui-card", { title: w.t("events"), subtitle: w.t("eventsSpan"), level: 3 }, [body.node]);
   const update = (e: PageEnv): MutationRecord[] => body.show(keyOf(e.state.alerts) + (e.state.errors.alerts ? ":failed" : ""), (s) => list(s, w, aw), e);
   return { node, update };
 }

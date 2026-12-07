@@ -2,7 +2,7 @@
 // quota's meters (percent, reset, tone), durations, the services that are not operational, and the
 // state of Claude Code. Plain functions, tested in test/model.test.ts.
 
-import type { Tone } from "@papote/plugin";
+import type { StatusState, Tone } from "@papote/plugin";
 import { isWindow, type ClaudeCli, type PlanUsage, type Service } from "../shared/types.ts";
 import type { Strings } from "./strings.ts";
 
@@ -110,23 +110,23 @@ export function troubled(services: readonly Service[]): Service[] {
   return services.filter((x) => x.status !== "operational");
 }
 
-/** A service state's tone and mark: words and a mark, never colour alone. */
-export function serviceLook(status: string): { tone: Tone; icon: string } {
+/** A service's state on the shared vocabulary (`ui-status` gives it its tone and mark, words stay the view's); maintenance keeps its wrench. */
+export function serviceLook(status: string): { state: StatusState; icon?: string } {
   switch (status) {
-    case "operational": return { tone: "success", icon: "check" };
-    case "degraded_performance": return { tone: "warning", icon: "triangle-alert" };
-    case "under_maintenance": return { tone: "neutral", icon: "wrench" };
-    default: return { tone: "danger", icon: "circle-alert" };
+    case "operational": return { state: "succeeded" };
+    case "degraded_performance": return { state: "warning" };
+    case "under_maintenance": return { state: "idle", icon: "wrench" };
+    default: return { state: "error" };
   }
 }
 
-/** The status page's overall indicator's tone and mark. */
-export function overallLook(indicator: string): { tone: Tone; icon: string } {
+/** The status page's overall indicator on the shared vocabulary. */
+export function overallLook(indicator: string): { state: StatusState; icon?: string } {
   switch (indicator) {
-    case "none": return { tone: "success", icon: "check" };
-    case "minor": return { tone: "warning", icon: "triangle-alert" };
-    case "maintenance": return { tone: "neutral", icon: "wrench" };
-    default: return { tone: "danger", icon: "circle-alert" };
+    case "none": return { state: "succeeded" };
+    case "minor": return { state: "warning" };
+    case "maintenance": return { state: "idle", icon: "wrench" };
+    default: return { state: "error" };
   }
 }
 

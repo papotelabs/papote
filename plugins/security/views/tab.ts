@@ -6,9 +6,7 @@
 // Mark safe… (a reason is required) or Take back. While a scanner runs, the tab reads again every
 // ten seconds.
 
-import { ROOT_ID, call, el, insert, onInit, onVisibilityChange, remove, send, type Child, type ElementNode } from "@papote/plugin/view";
-
-type Tone = "neutral" | "primary" | "success" | "warning" | "danger";
+import { ROOT_ID, call, el, errorMessage, insert, isObject, onDispose, onInit, onVisibilityChange, poller, remove, send, type Child, type ElementNode, type StatusState, type Tone, type ToolbarItem } from "@papote/plugin/view";
 
 interface Finding {
   id: string;
@@ -74,7 +72,6 @@ const REACH: Record<string, string> = {
   committed: "Committed.",
 };
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === "string";
 
 /** The answer of the backend as the tab can draw it: what is not the shape it expects is left out. */
@@ -106,37 +103,52 @@ let marking: Finding | null = null;
 let reason = "";
 let wholeFolder = false;
 let consent = false;
-let poll: ReturnType<typeof setTimeout> | null = null;
-let shown = true;
 /** The scanners whose details (full message, notes) are open. */
 const openScans = new Set<string>();
 let allNotes = false;
 
-function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
+const message = errorMessage;
 
 /** Reads the findings through `handler` (`findings`, `runAll`), starting `start` first; draws, and
  * reads again later while a scanner runs. */
-async function load(start: string[] = [], handler = "findings"): Promise<void> {
-  if (loading) return;
-  loading = true;
-  render();
-  try {
-    answer = asAnswer(await call<unknown>(handler, start.length > 0 ? { start } : {}));
-    error = null;
-  } catch (e) {
-    error = message(e);
-  } finally {
-    loading = false;
-  }
-  render();
-  if (poll !== null) clearTimeout(poll);
-  poll = null;
-  if (shown && (answer?.scans.some((s) => s.state === "running") || answer?.image?.state === "building")) {
-    poll = setTimeout(() => void load(), POLL_MS);
-  }
+function load(start: string[] = [], handler = "findings"): Promise<void> {
+  request = { start, handler };
+  requested = true;
+  poll.start();
+  return poll.now();
 }
+
+/** What the next read asks, and whether a `load` asked it since the last read began. */
+let request: { start: string[]; handler: string } = { start: [], handler: "findings" };
+let requested = false;
+
+/** Reads when `load` asks, and every `POLL_MS` while a scanner runs or the image builds; it is stopped
+ * once nothing runs (and no read is asked), and `load` starts it again. */
+const poll = poller<Answer>({
+  read: () => {
+    const { start, handler } = request;
+    request = { start: [], handler: "findings" };
+    requested = false;
+    loading = true;
+    render();
+    return call<unknown>(handler, start.length > 0 ? { start } : {}).then(asAnswer);
+  },
+  onAnswer: (got) => {
+    answer = got;
+    error = null;
+    loading = false;
+    render();
+    if (!requested && !got.scans.some((s) => s.state === "running") && got.image?.state !== "building") poll.stop();
+  },
+  onError: (e) => {
+    error = message(e);
+    loading = false;
+    render();
+    if (!requested) poll.stop();
+  },
+  everyMs: POLL_MS,
+  readOnStart: false,
+});
 
 /** Stops `scanners` (none: every one running), then reads again. */
 async function stop(scanners?: string[]): Promise<void> {
@@ -188,28 +200,29 @@ function isLeak(kind: string): boolean {
   return sectionOf(kind) === "secrets";
 }
 
+/** A scanner's state as a badge on the shared vocabulary, in its words. */
 function stateBadge(scan: ScanState): ElementNode {
-  const [label, tone]: [string, Tone] = (() => {
+  const [label, state]: [string, StatusState] = (() => {
     switch (scan.state) {
       case "running":
-        return ["running", "primary"];
+        return ["running", "running"];
       case "done":
-        return scan.fresh ? [`done · ${scan.findings ?? 0}`, "success"] : ["out of date", "warning"];
+        return scan.fresh ? [`done · ${scan.findings ?? 0}`, "succeeded"] : ["out of date", "warning"];
       case "failed":
-        return ["failed", "danger"];
+        return ["failed", "failed"];
       case "interrupted":
         return ["interrupted", "warning"];
       case "stopped":
-        return ["stopped", "warning"];
+        return ["stopped", "stopped"];
       case "unavailable":
-        return ["unavailable", "neutral"];
+        return ["unavailable", "idle"];
       case "notRun":
-        return [scan.on ? "not run" : "off", "neutral"];
+        return [scan.on ? "not run" : "off", "idle"];
       default:
-        return [scan.state, "neutral"];
+        return [scan.state, "idle"];
     }
   })();
-  return el("ui-badge", { tone }, [label]);
+  return el("ui-status", { state }, [label]);
 }
 
 /** The label of a scanner's run button. */
@@ -464,14 +477,16 @@ function consentDialog(): ElementNode {
 function headRow(scans: ScanState[]): ElementNode {
   const startable = scans.filter((s) => s.on && s.state !== "running" && s.state !== "unavailable").length;
   const running = scans.filter((s) => s.state === "running").length;
+  const items: ToolbarItem[] = [
+    { key: "again", label: loading ? "Reading…" : "Scan again", disabled: loading, show: "auto" },
+    { key: "runAll", label: startable === 0 ? "Run all" : `Run all (${startable})`, tone: "primary", disabled: loading || startable === 0 },
+    ...(running > 0 ? [{ key: "stopAll", label: `Stop all (${running})`, tone: "danger" as const, disabled: loading }] : []),
+  ];
+  const actions: Record<string, () => void> = { again: () => void load(), runAll: () => void load([], "runAll"), stopAll: () => void stop() };
   const headItems: Child[] = [
     el("ui-heading", { level: 1 }, ["Security"]),
-    el("ui-button", { size: "small", disabled: loading }, [loading ? "Reading…" : "Scan again"], { press: () => void load() }),
-    el("ui-button", { size: "small", tone: "primary", disabled: loading || startable === 0 }, [startable === 0 ? "Run all" : `Run all (${startable})`], { press: () => void load([], "runAll") }),
+    el("ui-toolbar", { label: "Scans", overflowLabel: "More scan actions", items }, [], { press: ({ key }) => { actions[key]?.(); } }),
   ];
-  if (running > 0) {
-    headItems.push(el("ui-button", { size: "small", emphasis: "low", tone: "danger", disabled: loading }, [`Stop all (${running})`], { press: () => void stop() }));
-  }
   if (startable === 0 && running === 0) headItems.push(el("ui-link", { href: SETTINGS }, ["Turn scanners on…"]));
   return el("ui-row", { gap: 3, align: "center", wrap: true }, headItems);
 }
@@ -516,7 +531,10 @@ function findingsColumn(findings: Finding[], notes: string[]): Child[] {
     }
     right.push(el("ui-stack", { gap: 1 }, block));
   }
-  right.push(el("ui-row", { gap: 2, align: "center", wrap: true }, [...chips, el("ui-checkbox", { label: `Show marked safe (${safeCount})`, checked: showSafe }, [], { change: (e) => { showSafe = e.checked; render(); } })]));
+  // Names the place `security.findings`: the shell adds its wand, whose one preset, "Investigate all
+  // findings", opens a new conversation with security.investigator, the prompt unsent.
+  const open = findings.filter((f) => !f.accepted).length;
+  right.push(el("ui-row", { gap: 2, align: "center", wrap: true, menu: "security.findings", menuContext: { open: String(open) } }, [...chips, el("ui-checkbox", { label: `Show marked safe (${safeCount})`, checked: showSafe }, [], { change: (e) => { showSafe = e.checked; render(); } })]));
   if (answer === null && !error) {
     right.push(el("ui-spinner", { label: "Reading the repository" }));
   } else if (shownFindings.length === 0) {
@@ -555,7 +573,9 @@ onInit(async () => {
   await load();
 });
 
+// Idle, the poller is stopped and would not read on being shown: read again then.
 onVisibilityChange((visible) => {
-  shown = visible;
-  if (visible && !loading) void load();
+  if (visible && !poll.running) void load();
 });
+
+onDispose(() => { poll.stop(); });

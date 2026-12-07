@@ -3,17 +3,29 @@
 // path as the sub-path, and `?side=staged|unstaged|untracked|conflict` for which of its changes
 // (wiki: URL format › A plugin's part of the address). Nothing for the overview.
 
-import { workspaceLink, type DiffLayout, type DiffSide, type Tone, type ViewSize } from "@papote/plugin/view";
-import type { ChangeRow, ChangesOk, DiffSideName, FileDiff } from "../shared/types.ts";
+import { fileLink, workspaceLink, type ComponentProps, type DiffLayout, type DiffSide, type Tone, type ViewSize } from "@papote/plugin/view";
+import type { BlameRun, ChangeRow, ChangesOk, DiffSideName, FileDiff, HistoryCommit } from "../shared/types.ts";
+
+// The git family's row types are not exported by @papote/plugin/view: taken from the props.
+type CommitRow = ComponentProps["ui-commit-list"]["commits"][number];
+type BlameRow = ComponentProps["ui-blame"]["rows"][number];
 
 export const SIDES: readonly DiffSideName[] = ["conflict", "staged", "unstaged", "untracked"];
 export const WHITESPACE = ["all", "ignore-change", "ignore-all", "ignore-cr-at-eol"] as const;
 export type WhitespaceName = (typeof WHITESPACE)[number];
 
+/** How a file is shown, when the address says (`?view=`): its diff, its blame; a conflict opens as the resolver. */
+export type PlaceView = "diff" | "blame";
+
 /** What the tab's address asks for. */
 export interface Place {
   path: string;
   side: DiffSideName | null;
+  view?: PlaceView | null;
+}
+
+function viewOf(v: unknown): PlaceView | null {
+  return v === "diff" || v === "blame" ? v : null;
 }
 
 function strings(v: unknown): string[] {
@@ -30,7 +42,8 @@ function sideOf(v: unknown): DiffSideName | null {
 
 /** The tab's context (`{ tab, path, query }`) read as a place. */
 export function readPlace(context: Record<string, unknown>): Place {
-  return { path: strings(context.path).join("/"), side: sideOf(queryOf(context.query).side) };
+  const query = queryOf(context.query);
+  return { path: strings(context.path).join("/"), side: sideOf(query.side), view: viewOf(query.view) };
 }
 
 /** A pane's context: the work area's route, a place when it shows the Git tab. */
@@ -44,6 +57,11 @@ export function diffHref(path: string, side: DiffSideName): string {
   return workspaceLink(["git", ...path.split("/")], { side });
 }
 
+/** The link of a file's blame, or of its diff when `view` is "diff" (a conflict opens as the resolver unless asked). */
+export function viewHref(path: string, side: DiffSideName | null, view: PlaceView): string {
+  return workspaceLink(["git", ...path.split("/")], side === null ? { view } : { side, view });
+}
+
 /** The Git tab's overview. */
 export function overviewHref(): string {
   return workspaceLink(["git"]);
@@ -51,14 +69,10 @@ export function overviewHref(): string {
 
 /** The file in Files' tab (`/w/<ws>/files/<path>`). */
 export function editorHref(path: string): string {
-  return workspaceLink(["files", ...path.split("/")]);
+  return fileLink(path);
 }
 
-/** A path's file name and its folder (`""` at the top). */
-export function splitPath(path: string): { name: string; dir: string } {
-  const at = path.lastIndexOf("/");
-  return at < 0 ? { name: path, dir: "" } : { name: path.slice(at + 1), dir: path.slice(0, at) };
-}
+export { splitPath } from "@papote/plugin/view";
 
 /** The groups of a Changes answer, in the pane's order. */
 export function groupsOf(changes: ChangesOk): { side: DiffSideName; rows: ChangeRow[] }[] {
@@ -108,11 +122,34 @@ export function isWhitespace(v: string): v is WhitespaceName {
 
 /** The two sides `ui-diff` reads through the backend's `side.open` and `side.read`. */
 export function diffSides(file: FileDiff, labels: { a: string; b: string }): { a: DiffSide; b: DiffSide } {
-  // The whitespace options that ignore a CR at the end of a line also drop it from the texts:
-  // ui-diff compares them as they are.
-  const stripCr = file.whitespace !== "all";
-  const side = (s: FileDiff["a"], label: string): DiffSide => ({ label, source: "side", args: { path: s.path, ref: s.ref, stripCr } });
+  // The texts are read as they are: ui-diff applies the whitespace option itself.
+  const side = (s: FileDiff["a"], label: string): DiffSide => ({ label, source: "side", args: { path: s.path, ref: s.ref } });
   return { a: side(file.a, labels.a), b: side(file.b, labels.b) };
+}
+
+/** The log's commits as `ui-commit-list` rows: a merge marked, each ref as its kind. */
+export function commitRows(commits: readonly HistoryCommit[]): CommitRow[] {
+  return commits.map((c) => {
+    const at = Date.parse(c.date);
+    const row: CommitRow = { hash: c.hash, parents: c.parents, subject: c.subject, author: c.author };
+    if (!Number.isNaN(at)) row.at = at;
+    if (c.refs.length > 0) row.refs = c.refs.map((r) => ({ name: r.name, kind: r.kind }));
+    if (c.parents.length > 1) row.tone = "primary";
+    return row;
+  });
+}
+
+/** The blame's runs as `ui-blame` rows: lines not committed yet have an empty hash. */
+export function blameRows(runs: readonly BlameRun[]): BlameRow[] {
+  return runs.map((r) => {
+    const row: BlameRow = { from: r.start, to: r.end, hash: r.hash ?? "" };
+    if (r.author !== null) row.author = r.author;
+    const at = r.date === null ? Number.NaN : Date.parse(r.date);
+    if (!Number.isNaN(at)) row.at = at;
+    if (r.summary !== null) row.summary = r.summary;
+    if (r.hash === null) row.tone = "warning";
+    return row;
+  });
 }
 
 /** Whether the change leaves a file to open in the editor (a deletion does not). */

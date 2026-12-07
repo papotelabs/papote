@@ -2,6 +2,7 @@
 // their order, each one's share of the data folder, the total row, the workspaces' rows, how far
 // back the change goes, and the drive's meter.
 
+import type { ChartColor } from "@papote/plugin/view";
 import type { DiskCategory, DiskMeasured } from "../../shared/answers.ts";
 import { DISK_COLOR, USED_ELSEWHERE } from "../../shared/palette.ts";
 
@@ -125,15 +126,15 @@ export function volumeParts(d: Pick<DiskMeasured, "dataFolder" | "inWorkspaces" 
 }
 
 /** The meter's segments for `volumeParts` (free is the track left grey). */
-export function volumeSegments(p: VolumeParts): { value: number; color: string }[] {
+export function volumeSegments(p: VolumeParts): { key: "data" | "workspaces" | "elsewhere"; value: number; color: ChartColor }[] {
   return [
-    { value: p.data, color: DISK_COLOR.data ?? USED_ELSEWHERE },
-    { value: p.workspaces, color: DISK_COLOR.worktrees ?? USED_ELSEWHERE },
-    { value: p.elsewhere, color: USED_ELSEWHERE },
+    { key: "data", value: p.data, color: DISK_COLOR.data ?? USED_ELSEWHERE },
+    { key: "workspaces", value: p.workspaces, color: DISK_COLOR.worktrees ?? USED_ELSEWHERE },
+    { key: "elsewhere", value: p.elsewhere, color: USED_ELSEWHERE },
   ];
 }
 
 /** A category's colour, grey for an unknown one. */
-export function categoryColor(key: string): string {
+export function categoryColor(key: string): ChartColor {
   return DISK_COLOR[key] ?? DISK_COLOR.other ?? USED_ELSEWHERE;
 }

@@ -33,7 +33,8 @@
     },
     "programs": {
       "detect": ["docker", "podman"]
-    }
+    },
+    "host": ["clipboard.write"]
   },
   "settings": {
     "command": {

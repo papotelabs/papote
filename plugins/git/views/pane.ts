@@ -156,7 +156,7 @@ class ChangesPane {
     this.ui = null;
     if (this.changes === null) {
       if (this.error === null) return [el("ui-spinner", { label: w.t("loading") })];
-      return [el("ui-text", { tone: "danger" }, [w.t("loadFailed", { reason: this.error })]), el("ui-row", {}, [el("ui-button", { size: "small" }, [w.t("tryAgain")], { press: () => void this.load() })])];
+      return [el("ui-error-state", { title: w.t("loadFailed", { reason: this.error }), retryLabel: w.t("tryAgain") }, [], { retry: () => void this.load() })];
     }
     if (this.changes.state !== "ok") return [...stateNotice(w, this.changes), el("ui-row", {}, [el("ui-button", { size: "small", icon: "refresh-cw" }, [w.t("refresh")], { press: () => void this.load() })])];
     const changes = this.changes;

@@ -1,5 +1,5 @@
 // The Processes table (mockup monitor-plugin#processes, `.ptable`): one row per process drawn,
-// name with its tree guides and what it runs, PID, kind, CPU with a bar, memory, uptime, state
+// name (the table draws its tree guides and chevron from the row's depth) and what it runs, PID, kind, CPU with a bar, memory, uptime, state
 // (active, idle, or over an alert: the culprit an active alert names) and its ⋯ menu. The rows are a pool: each poll fills them in place, rows are added or removed
 // at the end only when their number changes, so the focus stays on the button pressed.
 
@@ -8,7 +8,7 @@ import type { Kind, Proc } from "../../shared/answers.ts";
 import { niceMax } from "../../shared/chart.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import type { PageEnv } from "../../shared/page.ts";
-import { isActive, isGroup, type GroupRow, type Guide, type Row, type SortKey, type TableRow } from "./model.ts";
+import { isActive, isGroup, type GroupRow, type Row, type SortKey, type TableRow } from "./model.ts";
 import { alertsOn } from "../alerts/model.ts";
 import type { AlertWords } from "../alerts/strings.ts";
 import type { ProcessesWords } from "./strings.ts";
@@ -23,19 +23,12 @@ export const KIND_ICON: Record<Kind, string> = {
   other: "circle",
 };
 
-/**
- * The guides as text, each level about a chevron wide, its line under the parent's chevron: a
- * figure space is about as wide as a box-drawing line. A shell-drawn guide would be exact.
- */
-const GUIDE_TEXT: Record<Guide, string> = { pipe: " │ ", blank: "   ", tee: " ├ ", elbow: " └ " };
-
-export function guideText(guides: readonly Guide[]): string {
-  return guides.map((g) => GUIDE_TEXT[g]).join("");
-}
-
 /** What the table does when a row's control is used. */
 export interface TableActions {
+  /** A tree row's chevron (the table draws it and the guides) was pressed. */
   toggle(pid: number): void;
+  /** A sortable heading was pressed. */
+  sort(key: SortKey): void;
   menu(pid: number, at: { anchor: string } | { x: number; y: number }): void;
 }
 
@@ -76,39 +69,18 @@ interface Slot {
   update(row: Row, e: PageEnv, s: TableState): MutationRecord[];
 }
 
-/** The expander: a chevron for a parent, nothing for a leaf. */
-function expander(slot: () => Slot, actions: TableActions, w: ProcessesWords): (state: { row: Row }) => Drawn<{ row: Row }> {
-  return ({ row }) => {
-    if (!row.parent) return { node: el("ui-stack", { gap: 0 }), update: () => [] };
-    const button = el("ui-icon-button", { icon: "chevron-down", label: "", size: "small" }, [], { press: () => { actions.toggle(slot().pid); } });
-    const icon = new LiveProp(button, "icon");
-    const label = new LiveProp(button, "label");
-    return {
-      node: button,
-      update: (s) => [
-        ...icon.set(s.row.expanded ? "chevron-down" : "chevron-right"),
-        ...label.set(w.t(s.row.expanded ? "collapse" : "expand", { name: s.row.proc.name })),
-      ],
-    };
-  };
-}
-
-function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions, wide: boolean): Slot {
+function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions): Slot {
   const self: { slot: Slot | null } = { slot: null };
   const slot = (): Slot => self.slot as Slot;
-  const exp = new Holder<{ row: Row }>({ gap: 0 });
-  const guides = new LiveText("");
   const name = new LiveText("");
   const link = el("ui-link", { href: "" }, [name.node]);
   const linkHref = new LiveProp(link, "href");
   const nameText = el("ui-text", {}, [link]);
   const nameLook = new LiveProp(nameText, "emphasis");
   const sub = new LiveText("");
-  const nameCell = el("ui-row", { gap: 1, align: "center" }, [
-    el("ui-text", { emphasis: "low" }, [guides.node]),
-    exp.node,
-    el("ui-stack", { gap: 0 }, [nameText, el("ui-text", { size: "small", emphasis: "low" }, [sub.node])]),
-  ], { contextmenu: ({ x, y }) => { actions.menu(slot().pid, { x, y }); } });
+  const nameCell = el("ui-stack", { gap: 0 }, [nameText, el("ui-text", { size: "small", emphasis: "low" }, [sub.node])], {
+    contextmenu: ({ x, y }) => { actions.menu(slot().pid, { x, y }); },
+  });
   const cell = (live: LiveText) => {
     const node = el("ui-text", {}, [live.node]);
     return { node, look: new LiveProp(node, "emphasis"), live };
@@ -127,24 +99,26 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions, wide
   const barLabel = new LiveProp(bar, "label");
   const memory = cell(new LiveText(""));
   const uptime = cell(new LiveText(""));
-  const dot = el("ui-text", { tone: "success" }, ["●"]);
+  const dot = el("ui-status-dot", { label: "", tone: "success" });
   const dotTone = new LiveProp(dot, "tone");
-  const dotLook = new LiveProp(dot, "emphasis");
-  const tip = el("ui-tooltip", { for: dot.id, text: "" });
-  const tipText = new LiveProp(tip, "text");
+  const dotLabel = new LiveProp(dot, "label");
   const more = el("ui-icon-button", { icon: "ellipsis", label: "", size: "small" }, [], { press: () => { actions.menu(slot().pid, { anchor: more.id }); } });
   const moreLabel = new LiveProp(more, "label");
   const cells: ElementNode[] = [
     nameCell,
     pid.node,
-    ...(wide ? [kindBox.node] : []),
+    kindBox.node,
     el("ui-stack", { gap: 1 }, [cpu.node, bar]),
     memory.node,
-    ...(wide ? [uptime.node] : []),
-    el("ui-row", { gap: 0 }, [dot, tip]),
+    uptime.node,
+    el("ui-row", { gap: 0 }, [dot]),
     more,
   ];
   const node = el("ui-table-row", {}, cells);
+  const rowKey = new LiveProp(node, "key");
+  const rowDepth = new LiveProp(node, "depth");
+  const rowExpandable = new LiveProp(node, "expandable");
+  const rowExpanded = new LiveProp(node, "expanded");
   const s: Slot = {
     node,
     pid: 0,
@@ -159,8 +133,10 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions, wide
       const over = row.context || row.other ? undefined : alertsOn(e.state.alerts, p.pid)[0];
       const noKind = row.other === true;
       return [
-        ...exp.show(row.parent ? "parent" : "leaf", expander(slot, actions, w), { row }),
-        ...guides.set(guideText(row.guides)),
+        ...rowKey.set(String(p.pid)),
+        ...rowDepth.set(row.depth),
+        ...rowExpandable.set(row.parent),
+        ...rowExpanded.set(row.parent ? row.expanded : null),
         ...name.set(p.name),
         ...linkHref.set(st.href(p.pid)),
         ...nameLook.set(p.pid === st.selected ? "high" : look),
@@ -178,9 +154,8 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions, wide
         ...memory.look.set(row.context ? "low" : "high"),
         ...uptime.live.set(p.startedAt > 0 ? f.duration(e.now - p.startedAt) : ""),
         ...uptime.look.set(look),
-        ...dotTone.set(over ? "danger" : active ? "success" : null),
-        ...dotLook.set(over || active ? null : "low"),
-        ...tipText.set(over ? aw.t(`over.${over.id}`) : w.t(active ? "activeTip" : "idleTip")),
+        ...dotTone.set(over ? "danger" : active ? "success" : "neutral"),
+        ...dotLabel.set(over ? aw.t(`over.${over.id}`) : w.t(active ? "activeTip" : "idleTip")),
         ...moreLabel.set(w.t("actions", { name: p.name, pid: String(p.pid) })),
       ];
     },
@@ -190,19 +165,19 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions, wide
 }
 
 /** The header row of the other processes: the group's name and the totals under CPU and Memory. */
-function makeGroupSlot(w: ProcessesWords, wide: boolean): { node: ElementNode<"ui-table-row">; update(row: GroupRow, e: PageEnv): MutationRecord[] } {
+function makeGroupSlot(w: ProcessesWords): { node: ElementNode<"ui-table-row">; update(row: GroupRow, e: PageEnv): MutationRecord[] } {
   const title = new LiveText("");
   const note = new LiveText("");
   const cpu = new LiveText("");
   const memory = new LiveText("");
   const blank = () => el("ui-stack", { gap: 0 });
-  const node = el("ui-table-row", {}, [
+  const node = el("ui-table-row", { kind: "group" }, [
     el("ui-stack", { gap: 0 }, [el("ui-text", { emphasis: "high" }, [title.node]), el("ui-text", { size: "small", emphasis: "low" }, [note.node])]),
     blank(),
-    ...(wide ? [blank()] : []),
+    blank(),
     el("ui-text", { emphasis: "high" }, [cpu.node]),
     el("ui-text", { emphasis: "high" }, [memory.node]),
-    ...(wide ? [blank()] : []),
+    blank(),
     blank(),
     blank(),
   ]);
@@ -217,32 +192,46 @@ function makeGroupSlot(w: ProcessesWords, wide: boolean): { node: ElementNode<"u
   };
 }
 
-/** The columns' headings; the sorted one is marked with its arrow. */
-function columns(w: ProcessesWords, wide: boolean, sort: SortKey, ascending: boolean): { label: string; align?: "start" | "end" }[] {
-  const mark = (key: SortKey, label: string) => (key === sort ? w.t(ascending ? "sortedAsc" : "sorted", { column: label }) : label);
-  return [
-    { label: mark("name", w.t("colName")) },
-    { label: mark("pid", w.t("colPid")), align: "end" },
-    ...(wide ? [{ label: mark("kind", w.t("colKind")) }] : []),
-    { label: mark("cpu", w.t("colCpu")), align: "end" as const },
-    { label: mark("memory", w.t("colMemory")), align: "end" as const },
-    ...(wide ? [{ label: mark("uptime", w.t("colUptime")), align: "end" as const }] : []),
-    { label: w.t("colState") },
-    { label: "" },
-  ];
+/** The columns, in order: the sortable ones carry their sort key; kind and uptime hide in a narrow table. */
+const COLUMNS: readonly { key: SortKey | null; align?: "end"; hideBelow?: "regular" }[] = [
+  { key: "name" },
+  { key: "pid", align: "end" },
+  { key: "kind", hideBelow: "regular" },
+  { key: "cpu", align: "end" },
+  { key: "memory", align: "end" },
+  { key: "uptime", align: "end", hideBelow: "regular" },
+  { key: null },
+  { key: null },
+];
+
+const HEADINGS: Record<SortKey, "colName" | "colPid" | "colKind" | "colCpu" | "colMemory" | "colUptime"> = {
+  name: "colName", pid: "colPid", kind: "colKind", cpu: "colCpu", memory: "colMemory", uptime: "colUptime",
+};
+
+/** The columns' headings, the sortable ones as buttons; the sort in force is the table's `sort`. */
+function columns(w: ProcessesWords): { label: string; align?: "end"; sortable?: boolean; hideBelow?: "regular" }[] {
+  return COLUMNS.map((c, i) => ({
+    label: c.key === null ? (i === COLUMNS.length - 2 ? w.t("colState") : "") : w.t(HEADINGS[c.key]),
+    ...(c.align ? { align: c.align } : {}),
+    ...(c.key !== null ? { sortable: true } : {}),
+    ...(c.hideBelow ? { hideBelow: c.hideBelow } : {}),
+  }));
 }
 
-/** The table, `wide` with the kind and uptime columns. */
-export function processTable(w: ProcessesWords, aw: AlertWords, actions: TableActions, wide: boolean): { node: ElementNode<"ui-table">; update(e: PageEnv, s: TableState): MutationRecord[] } {
-  const node = el("ui-table", { label: "", columns: [] }, []);
-  const cols = new LiveProp(node, "columns");
+/** The table: kind and uptime hide when it is narrow. */
+export function processTable(w: ProcessesWords, aw: AlertWords, actions: TableActions): { node: ElementNode<"ui-table">; update(e: PageEnv, s: TableState): MutationRecord[] } {
+  const node = el("ui-table", { label: "", columns: columns(w) }, [], {
+    sort: ({ column }) => { const key = COLUMNS[column]?.key; if (key) actions.sort(key); },
+    toggle: ({ key }) => { actions.toggle(Number(key)); },
+  });
+  const sortProp = new LiveProp(node, "sort");
   const tableLabel = new LiveProp(node, "label");
   // One slot per row, of the kind its row needs: the group header's differs from a process's, so a
   // slot whose kind changed is replaced (only when the group's place moves).
   const slots: { group: boolean; node: ElementNode<"ui-table-row">; update(row: TableRow, e: PageEnv, s: TableState): MutationRecord[] }[] = [];
   const update = (e: PageEnv, s: TableState): MutationRecord[] => {
     const out: MutationRecord[] = [
-      ...cols.set(columns(w, wide, s.sort, s.ascending)),
+      ...sortProp.set({ column: COLUMNS.findIndex((c) => c.key === s.sort), dir: s.ascending ? "asc" : "desc" }),
       ...tableLabel.set(s.label),
     ];
     while (slots.length > s.rows.length) {
@@ -259,10 +248,10 @@ export function processTable(w: ProcessesWords, aw: AlertWords, actions: TableAc
       let slot = slots[i];
       if (!slot) {
         if (group) {
-          const g = makeGroupSlot(w, wide);
+          const g = makeGroupSlot(w);
           slot = { group: true, node: g.node, update: (r, env) => (isGroup(r) ? g.update(r, env) : []) };
         } else {
-          const p = makeSlot(w, aw, actions, wide);
+          const p = makeSlot(w, aw, actions);
           slot = { group: false, node: p.node, update: (r, env, st) => (isGroup(r) ? [] : p.update(r, env, st)) };
         }
         slots.push(slot);

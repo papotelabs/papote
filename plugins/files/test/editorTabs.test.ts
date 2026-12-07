@@ -324,7 +324,8 @@ describe("a rename", () => {
     shell.post({ t: "view-event", name: "action", data: { action: "rename", path: "src" } });
     await shell.settle();
     const field = shell.find("ui-text-field", (n) => n.props.label === s.t("pathLabel"));
-    await on(field, "submit", { value: "lib" });
+    await on(field, "input", { value: "lib" });
+    await on(shell.find("ui-form-dialog"), "submit", null);
     expect(keys()).toEqual(["lib/a.txt", "b.txt"]);
     expect(current()).toBe("lib/a.txt");
     expect(navigations().at(-1)).toEqual({ path: ["lib", "a.txt"], replace: true });

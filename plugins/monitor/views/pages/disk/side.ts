@@ -10,7 +10,7 @@
 
 import { el, type ElementNode } from "@papote/plugin/view";
 import { alertOf, type DiskMeasured } from "../../shared/answers.ts";
-import { CHART_WIDTH, meter } from "../../shared/chart.ts";
+import { meterProps } from "../../shared/chart.ts";
 import type { PageEnv } from "../../shared/page.ts";
 import { volumeParts, volumeSegments } from "./model.ts";
 import { diskEstimate } from "../alerts/model.ts";
@@ -18,23 +18,17 @@ import { categoryName } from "./storage.ts";
 import type { DiskWords } from "./strings.ts";
 
 const METER_HEIGHT = 28;
+/** The words that name each part of the drive's meter, in its tooltip. */
+const SEGMENT_NAME = { data: "legendData", workspaces: "legendWorkspaces", elsewhere: "legendElsewhere" } as const;
 
 const small = (text: string): ElementNode => el("ui-text", { size: "small", emphasis: "low" }, [text]);
-
-/** A card's head: the title and what goes beside it, at the start; `end` at the end. */
-function head(title: string, beside: ElementNode[], end: ElementNode[]): ElementNode {
-  return el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [
-    el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-text", { emphasis: "high" }, [title]), ...beside]),
-    ...end,
-  ]);
-}
 
 export function volumeCard(d: DiskMeasured, env: PageEnv, w: DiskWords): ElementNode {
   const f = env.formats;
   const v = d.volume;
   const p = volumeParts(d);
   if (!v || !p) {
-    return el("ui-panel", { label: w.t("volumeUnknown") }, [el("ui-stack", { gap: 2, pad: 3 }, [small(w.t("volumeUnknown"))])]);
+    return el("ui-card", { title: w.t("volumeUnknown") }, [small(w.t("volumeUnknown"))]);
   }
   const title = w.t("volumeTitle", { mount: v.mount });
   const settings = env.state.alerts?.settings.disk;
@@ -49,23 +43,23 @@ export function volumeCard(d: DiskMeasured, env: PageEnv, w: DiskWords): Element
     [w.t("legendElsewhere"), p.elsewhere],
     [w.t("legendFree"), p.free],
   ] as const;
-  return el("ui-panel", { label: title }, [
-    el("ui-stack", { gap: 3, pad: 3 }, [
-      head(title, [small(w.t("volumeTotal", { total: f.bytes(p.total) }))], [el("ui-badge", holds ? { tone: "warning", icon: "triangle-alert" } : { tone: "success" }, [w.t("volumeFree", { free: f.bytes(p.free) })])]),
-      el("ui-svg", {
-        svg: meter({ width: CHART_WIDTH, height: METER_HEIGHT, total: p.total, segments: volumeSegments(p), ...(tick !== null ? { threshold: tick } : {}) }),
-        label: w.t("volumeMeter", { mount: v.mount, data: f.bytes(p.data), workspaces: f.bytes(p.workspaces), elsewhere: f.bytes(p.elsewhere), free: f.bytes(p.free) }),
-        zoom: false,
-      }),
-      el("ui-row", { gap: 4, wrap: true }, [
-        ...legend.map(([name, size]) => el("ui-text", { size: "small" }, [w.t("legendValue", { name, size: f.bytes(size) })])),
-        ...(bar !== null ? [el("ui-text", { size: "small", tone: "warning" }, [w.t("legendAlert", { size: f.bytes(bar) })])] : []),
-      ]),
-      ...(holds && bar !== null ? [el("ui-text", { size: "small", tone: "warning" }, [w.t("alertHolds", { free: f.bytes(p.free), size: f.bytes(bar) })])] : []),
-      ...(estimate.kind === "days" ? [small(w.t("estimateDays", { rate: f.bytesChange(estimate.perDay), days: estimate.days < 1 ? w.t("underADay") : w.plural("days", Math.round(estimate.days)) }))] : []),
-      ...(estimate.kind === "notGrowing" ? [small(w.t("estimateFlat", { rate: f.bytesChange(estimate.perDay) }))] : []),
-      small(w.t("volumeNote")),
+  return el("ui-card", { title, subtitle: w.t("volumeTotal", { total: f.bytes(p.total) }) }, [
+    el("ui-card-actions", {}, [el("ui-badge", holds ? { tone: "warning", icon: "triangle-alert" } : { tone: "success" }, [w.t("volumeFree", { free: f.bytes(p.free) })])]),
+    el("ui-chart", meterProps(
+      w.t("volumeMeter", { mount: v.mount, data: f.bytes(p.data), workspaces: f.bytes(p.workspaces), elsewhere: f.bytes(p.elsewhere), free: f.bytes(p.free) }),
+      p.total,
+      volumeSegments(p).map((s) => ({ name: w.t(SEGMENT_NAME[s.key]), value: s.value, color: s.color })),
+      METER_HEIGHT,
+      tick ?? undefined,
+    )),
+    el("ui-row", { gap: 4, wrap: true }, [
+      ...legend.map(([name, size]) => el("ui-text", { size: "small" }, [w.t("legendValue", { name, size: f.bytes(size) })])),
+      ...(bar !== null ? [el("ui-text", { size: "small", tone: "warning" }, [w.t("legendAlert", { size: f.bytes(bar) })])] : []),
     ]),
+    ...(holds && bar !== null ? [el("ui-text", { size: "small", tone: "warning" }, [w.t("alertHolds", { free: f.bytes(p.free), size: f.bytes(bar) })])] : []),
+    ...(estimate.kind === "days" ? [small(w.t("estimateDays", { rate: f.bytesChange(estimate.perDay), days: estimate.days < 1 ? w.t("underADay") : w.plural("days", Math.round(estimate.days)) }))] : []),
+    ...(estimate.kind === "notGrowing" ? [small(w.t("estimateFlat", { rate: f.bytesChange(estimate.perDay) }))] : []),
+    small(w.t("volumeNote")),
   ]);
 }
 
@@ -86,12 +80,9 @@ export function largestCard(d: DiskMeasured, env: PageEnv, w: DiskWords): Elemen
           el("ui-text", { emphasis: "high" }, [f.bytes(item.size)]),
         ]);
       }));
-  return el("ui-panel", { label: title }, [
-    el("ui-stack", { gap: 3, pad: 3 }, [
-      head(title, [], [small(w.t("largestOver", { size: over }))]),
-      body,
-      small(w.t("readOnly")),
-      ...(d.unreadable > 0 ? [small(w.plural("unreadable", d.unreadable))] : []),
-    ]),
+  return el("ui-card", { title, subtitle: w.t("largestOver", { size: over }) }, [
+    body,
+    small(w.t("readOnly")),
+    ...(d.unreadable > 0 ? [small(w.plural("unreadable", d.unreadable))] : []),
   ]);
 }

@@ -1,6 +1,7 @@
 // What the backend answers the views (backend/src/plugin.rs), and the checks every answer goes
 // through before anything is drawn from it: a view trusts no shape it has not checked.
 
+import { isObject } from "@papote/plugin/view";
 import { isKind, type Kind } from "./format.ts";
 
 /** A mockup as a listing gives it. `id` is its folder and name, `/`-separated (`auth/Sign in`). */
@@ -30,7 +31,6 @@ export interface CardData {
   source: string;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === "string";
 
 export function asSummary(v: unknown): MockupSummary | null {

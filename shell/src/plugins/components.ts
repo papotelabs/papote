@@ -248,6 +248,10 @@ export function gridPlaceOf(props: Record<string, unknown>, columns: number): Gr
 export interface DrawnColumn {
   label: string;
   align: "start" | "end";
+  /** The heading is a button that sorts (set only when the view asked). */
+  sortable?: true;
+  /** Hidden while the table's box is narrower than this size class (set only when the view asked). */
+  hideBelow?: "regular" | "wide";
 }
 
 /** A `ui-table`'s `columns`, at most {@link MAX_TABLE_COLUMNS}; an entry that is not an object is an empty heading. */
@@ -255,7 +259,10 @@ export function tableColumnsOf(value: unknown): DrawnColumn[] {
   if (!Array.isArray(value)) return [];
   return value.slice(0, MAX_TABLE_COLUMNS).map((c) => {
     const r = typeof c === "object" && c !== null && !Array.isArray(c) ? (c as Record<string, unknown>) : {};
-    return { label: textOf(r.label), align: r.align === "end" ? "end" : "start" };
+    const column: DrawnColumn = { label: textOf(r.label), align: r.align === "end" ? "end" : "start" };
+    if (r.sortable === true) column.sortable = true;
+    if (r.hideBelow === "regular" || r.hideBelow === "wide") column.hideBelow = r.hideBelow;
+    return column;
   });
 }
 

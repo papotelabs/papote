@@ -12,7 +12,9 @@ import { Chunk, getChunks, getOriginalDoc, MergeView, originalDocChangeEffect, u
 import { Annotation, ChangeSet, EditorState, Transaction, type ChangeSpec, type Extension, type StateCommand, type Text } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers, type KeyBinding } from "@codemirror/view";
 import type { EditorDocument } from "./document";
+import type { DiffWhitespace } from "@papote/plugin";
 import { diffTheme } from "./diffLook";
+import { whitespaceOverride } from "./diffWhitespace";
 import { editorTheme } from "./theme";
 import { editorMenu } from "./editMenu";
 import { contextMenu, SEPARATOR, type MenuFacts } from "../ui/lib/contextMenu";
@@ -37,6 +39,8 @@ export interface DiffSetup {
   resolve: boolean;
   /** The language, the same for both sides. */
   language: Extension;
+  /** Which lines count as equal; `all` (or none): every difference counts. */
+  whitespace?: DiffWhitespace;
   /** Keys of the diff itself (next and previous change), in both editors. */
   keys: KeyBinding[];
   /** The labels, for the editors' accessible names. */
@@ -120,6 +124,8 @@ function forward(doc: EditorDocument, tr: Transaction): void {
 }
 
 export function createDiffEditors(s: DiffSetup): DiffEditors {
+  const override = whitespaceOverride(s.whitespace);
+  const diffConfig = override ? { ...DIFF_CONFIG, override } : DIFF_CONFIG;
   const bEditable = s.resolve && s.bDoc !== null;
   let a: EditorView | null = null;
   let b: EditorView;
@@ -132,7 +138,7 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
       gutter: true,
       highlightChanges: true,
       collapseUnchanged: s.resolve ? undefined : { margin: 3, minSize: 8 },
-      diffConfig: DIFF_CONFIG,
+      diffConfig,
     });
     a = merge.a;
     b = merge.b;
@@ -142,7 +148,7 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
       doc: s.b,
       extensions: [
         editorExtensions(s, "b", bEditable, s.bDoc),
-        unifiedMergeView({ original: s.a, mergeControls: false, gutter: true, highlightChanges: true, diffConfig: DIFF_CONFIG }),
+        unifiedMergeView({ original: s.a, mergeControls: false, gutter: true, highlightChanges: true, diffConfig }),
       ],
     });
   }

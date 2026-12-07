@@ -9,15 +9,15 @@
 // Only the collapsed parents are kept in the page, as they mean nothing in another window.
 //
 // Read-only: there is no Stop anywhere. The row menu offers what a view can do: the details and
-// the Memory page. Copy PID, Copy command line and Open the conversation are left out (no
-// clipboard for views; who owns a process is not known).
+// the Memory page. Copy PID and Copy command line are in the drawer; Open the conversation is left
+// out (who owns a process is not known).
 
 import { el, send, setProp, type MutationRecord } from "@papote/plugin/view";
 import { KINDS, type Kind } from "../shared/answers.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../shared/live.ts";
 import type { Page, PageEnv } from "../shared/page.ts";
 import { hrefTo, isOtherPid, ownQuery, processDrawer } from "./processes/drawer.ts";
-import { SORT_KEYS, defaultDirection, kindCounts, othersOf, readQuery, visibleRows, writeQuery, type Query, type Shown, type SortKey, type TableRow } from "./processes/model.ts";
+import { defaultDirection, kindCounts, othersOf, readQuery, visibleRows, writeQuery, type Query, type Shown, type TableRow } from "./processes/model.ts";
 import { processesWords, type ProcessesWords } from "./processes/strings.ts";
 import { alertOfFilter } from "./alerts/model.ts";
 import { alertWords, type AlertWords } from "./alerts/strings.ts";
@@ -50,18 +50,6 @@ function toolbar(env: PageEnv, w: ProcessesWords, set: (change: Partial<Query>) 
     });
     return { kind, node, label: new LiveProp(node, "label"), selected: new LiveProp(node, "selected"), disabled: new LiveProp(node, "disabled") };
   });
-  const options = SORT_KEYS.map((k) => ({ value: k, label: w.t(`sort.${k}`) }));
-  const sort = el("ui-select", { label: w.t("sortBy"), value: q.sort, options }, [], {
-    change: ({ value }) => {
-      if ((SORT_KEYS as readonly string[]).includes(value)) set({ sort: value as SortKey, dir: defaultDirection(value as SortKey) });
-    },
-  });
-  const sortValue = new LiveProp(sort, "value");
-  const dir = el("ui-icon-button", { icon: "arrow-down", label: w.t("descending") }, [], {
-    press: () => { const now = readQuery(lastQuery); set({ dir: now.dir === "asc" ? "desc" : "asc" }); },
-  });
-  const dirIcon = new LiveProp(dir, "icon");
-  const dirLabel = new LiveProp(dir, "label");
   const shape = el("ui-segmented", { label: w.t("showAs"), value: q.flat ? "flat" : "tree", options: [{ value: "tree", label: w.t("tree") }, { value: "flat", label: w.t("flat") }] }, [], {
     change: ({ value }) => { set({ flat: value === "flat" }); },
   });
@@ -72,7 +60,7 @@ function toolbar(env: PageEnv, w: ProcessesWords, set: (change: Partial<Query>) 
   const allChecked = new LiveProp(allBox, "checked");
   const allTip = el("ui-tooltip", { for: allBox.id, text: w.t("allProcessesTip") });
   const node = el("ui-stack", { gap: 2 }, [
-    el("ui-row", { gap: 3, align: "end", justify: "between", wrap: true }, [field, fieldTip, el("ui-row", { gap: 3, align: "end", wrap: true }, [allBox, allTip, sort, dir, shape])]),
+    el("ui-row", { gap: 3, align: "end", justify: "between", wrap: true }, [field, fieldTip, el("ui-row", { gap: 3, align: "end", wrap: true }, [allBox, allTip, shape])]),
     el("ui-row", { gap: 2, align: "center", wrap: true }, [all, ...chips.map((c) => c.node)]),
   ]);
   const update = (e: PageEnv): MutationRecord[] => {
@@ -90,9 +78,6 @@ function toolbar(env: PageEnv, w: ProcessesWords, set: (change: Partial<Query>) 
         ...c.selected.set(now.kind === c.kind),
         ...c.disabled.set(counts[c.kind] === 0 && now.kind !== c.kind),
       ]),
-      ...sortValue.set(now.sort),
-      ...dirIcon.set(now.dir === "asc" ? "arrow-up" : "arrow-down"),
-      ...dirLabel.set(w.t(now.dir === "asc" ? "ascending" : "descending")),
       ...shapeValue.set(now.flat ? "flat" : "tree"),
     ];
   };
@@ -133,7 +118,6 @@ function narrowed(w: ProcessesWords, aw: AlertWords, clear: () => void): (state:
 function build(env: PageEnv): Drawn<PageEnv> {
   const w = processesWords(env.formats.locale);
   const aw = alertWords(env.formats.locale);
-  const wide = env.size !== "compact";
   const collapsed = new Set<number>();
   let lastEnv = env;
   let menuPid: number | null = null;
@@ -156,6 +140,11 @@ function build(env: PageEnv): Drawn<PageEnv> {
       else collapsed.add(pid);
       redraw();
     },
+    // A new column sorts in its own first direction (names A to Z, numbers largest first); the same column flips.
+    sort: (key) => {
+      const now = readQuery(lastEnv.query);
+      set(now.sort === key ? { dir: now.dir === "asc" ? "desc" : "asc" } : { sort: key, dir: defaultDirection(key) });
+    },
     menu: (pid, at) => {
       menuPid = pid;
       const records = "anchor" in at
@@ -163,7 +152,7 @@ function build(env: PageEnv): Drawn<PageEnv> {
         : [setProp(menu, "anchor", null), setProp(menu, "at", { x: at.x, y: at.y })];
       send(...records, setProp(menu, "open", true));
     },
-  }, wide);
+  });
 
   const empty = new Holder<PageEnv>();
   const tableBox = el("ui-stack", { gap: 0 }, [table.node, empty.node, menu]);
@@ -174,9 +163,9 @@ function build(env: PageEnv): Drawn<PageEnv> {
   const footer = el("ui-row", { gap: 3, align: "center", justify: "between", wrap: true }, [
     el("ui-text", { size: "small", emphasis: "low" }, [footLeft.node]),
     el("ui-row", { gap: 3, align: "center" }, [
-      el("ui-row", { gap: 1, align: "center" }, [el("ui-text", { size: "small", tone: "success" }, ["●"]), el("ui-text", { size: "small", emphasis: "low" }, [w.t("active")])]),
-      el("ui-row", { gap: 1, align: "center" }, [el("ui-text", { size: "small", emphasis: "low" }, ["●"]), el("ui-text", { size: "small", emphasis: "low" }, [w.t("idle")])]),
-      el("ui-row", { gap: 1, align: "center" }, [el("ui-text", { size: "small", tone: "danger" }, ["●"]), el("ui-text", { size: "small", emphasis: "low" }, [aw.t("overAlert")])]),
+      el("ui-row", { gap: 1, align: "center" }, [el("ui-status-dot", { label: w.t("active"), tone: "success" }), el("ui-text", { size: "small", emphasis: "low" }, [w.t("active")])]),
+      el("ui-row", { gap: 1, align: "center" }, [el("ui-status-dot", { label: w.t("idle"), tone: "neutral" }), el("ui-text", { size: "small", emphasis: "low" }, [w.t("idle")])]),
+      el("ui-row", { gap: 1, align: "center" }, [el("ui-status-dot", { label: aw.t("overAlert"), tone: "danger" }), el("ui-text", { size: "small", emphasis: "low" }, [aw.t("overAlert")])]),
     ]),
   ]);
 

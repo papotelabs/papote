@@ -3,12 +3,12 @@
 // over the range, the alert's note when an active alert names it, a memory chart from `history` with its `pid` and `startedAt`, its command line,
 // and **See on Memory**. Read-only: Monitor stops nothing.
 //
-// Left out, as nothing a view has can do them yet: Copy PID and Copy command line (no clipboard
-// for views), Open the conversation and the owner's next step (who owns a process is not known).
+// Copy PID and Copy command line are `ui-copy-button`s (the plugin's `clipboard.write` grant).
+// Left out: Open the conversation and the owner's next step (who owns a process is not known).
 
 import { el, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { CPU, PEAK_CPU, PEAK_RSS, RSS, T, asProcessHistory, type Point, type Proc } from "../../shared/answers.ts";
-import { CHART_WIDTH, areaChart, niceMax } from "../../shared/chart.ts";
+import { LiveChart, niceMax } from "../../shared/chart.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import type { PageEnv } from "../../shared/page.ts";
 import { KIND_COLOR } from "../../shared/palette.ts";
@@ -37,7 +37,12 @@ type History =
 
 /** A label and its value, one line of the details. */
 function line(label: string, value: ElementNode): ElementNode {
-  return el("ui-stack", { gap: 0 }, [el("ui-text", { size: "small", emphasis: "low" }, [label]), value]);
+  return el("ui-kv-item", { label }, [value]);
+}
+
+/** Some lines of the details as a key-value list, each value under its name. */
+function facts(label: string, items: ElementNode[]): ElementNode {
+  return el("ui-kv", { label, layout: "stacked" }, items);
 }
 
 function liveLine(label: string): { node: ElementNode; text: LiveText } {
@@ -105,11 +110,9 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
 
   const title = new LiveText("");
   const pidText = new LiveText(String(pid));
-  const dot = el("ui-text", { tone: "success" }, ["●"]);
+  const dot = el("ui-status-dot", { label: "", tone: "success" });
   const dotTone = new LiveProp(dot, "tone");
-  const dotLook = new LiveProp(dot, "emphasis");
-  const dotTip = el("ui-tooltip", { for: dot.id, text: "" });
-  const dotTipText = new LiveProp(dotTip, "text");
+  const dotLabel = new LiveProp(dot, "label");
   const close = el("ui-icon-button", { icon: "x", label: w.t("close") }, [], { press: () => { actions.close(); } });
   const gone = new Holder<string>();
   const alertBox = new Holder<string>();
@@ -123,27 +126,29 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
   const cpu = liveLine(w.t("cpu"));
   const memory = liveLine(w.t("memory"));
   const chartTitle = new LiveText("");
-  const chart = el("ui-svg", { svg: "", label: "", zoom: false });
-  const chartSvg = new LiveProp(chart, "svg");
-  const chartLabel = new LiveProp(chart, "label");
+  const chart = new LiveChart({ kind: "area", label: "", time: true, format: "bytes", peak: true, height: CHART_HEIGHT, series: [], x: [] });
   const chartNote = new LiveText("");
   const scale = new LiveText("");
   const from = new LiveText("");
   const to = new LiveText("");
   const command = new LiveText("");
+  const copyPid = el("ui-copy-button", { text: String(pid), label: w.t("copyPid"), copiedLabel: w.t("copied"), size: "small" });
+  const copyCommand = el("ui-copy-button", { text: "", label: w.t("copyCommand"), copiedLabel: w.t("copied"), size: "small", disabled: true });
+  const commandText = new LiveProp(copyCommand, "text");
+  const commandOff = new LiveProp(copyCommand, "disabled");
   const memoryLink = el("ui-link", { href: env.href("memory") }, [w.t("seeOnMemory")]);
   const memoryHref = new LiveProp(memoryLink, "href");
 
   // What only a Papote process has (a kind, a parent, a history, the Memory page) is left out of
   // the details of one of the computer's other processes.
-  const kindLine = line(w.t("kind"), el("ui-row", { gap: 0 }, [kindBadge]));
+  const kindLine = facts(w.t("kind"), [line(w.t("kind"), el("ui-row", { gap: 0 }, [kindBadge]))]);
   const parentLine = line(w.t("parent"), parent.node);
   const chartPart = el("ui-stack", { gap: 1 }, [
     el("ui-row", { gap: 2, justify: "between", wrap: true }, [
       el("ui-text", { size: "small", emphasis: "high" }, [chartTitle.node]),
       el("ui-text", { size: "small", emphasis: "low" }, [scale.node]),
     ]),
-    chart,
+    chart.node,
     el("ui-row", { gap: 2, justify: "between" }, [
       el("ui-text", { size: "small", emphasis: "low" }, [from.node]),
       el("ui-text", { size: "small", emphasis: "low" }, [to.node]),
@@ -152,6 +157,8 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
   ]);
   const linkPart = el("ui-row", { gap: 2, wrap: true }, [memoryLink]);
   const papoteOnly = (part: ElementNode): ElementNode[] => (other ? [] : [part]);
+  const details = facts(w.t("details"), [...papoteOnly(parentLine), started.node, cpu.node, memory.node]);
+  const commandFact = facts(w.t("commandLine"), [line(w.t("commandLine"), el("ui-text", { size: "small" }, [el("ui-code", {}, [command.node])]))]);
 
   const node = el("ui-panel", { label: w.t("drawer", { name: "", pid: String(pid) }) }, [
     el("ui-stack", { gap: 3, pad: 3 }, [
@@ -160,7 +167,6 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
           el("ui-heading", { level: 2, size: "small" }, [title.node]),
           el("ui-text", { emphasis: "low" }, [pidText.node]),
           dot,
-          dotTip,
         ]),
         close,
       ]),
@@ -168,12 +174,10 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
       alertBox.node,
       ...papoteOnly(kindLine),
       scriptBox.node,
-      ...papoteOnly(parentLine),
-      started.node,
-      cpu.node,
-      memory.node,
+      details,
       ...papoteOnly(chartPart),
-      line(w.t("commandLine"), el("ui-text", { size: "small" }, [el("ui-code", {}, [command.node])])),
+      commandFact,
+      el("ui-row", { gap: 2, wrap: true }, [copyPid, copyCommand]),
       ...papoteOnly(linkPart),
     ]),
   ]);
@@ -197,17 +201,14 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
     const top = niceMax(Math.max(mem.peak?.value ?? 0, p?.rssBytes ?? 0) * 1.15);
     const parentProc = p && p.parentPid !== null ? procs.find((q) => q.pid === p.parentPid) ?? null : null;
     const name = p?.name ?? "";
-    // The dot sits on the drawn line (the averaged RSS) at the point holding the peak.
-    const peakPoint = mem.peak ? points.find((pt) => pt[T] === mem.peak?.time) : undefined;
     const over = isOther ? undefined : alertsOn(e.state.alerts, pid)[0];
     const note = over ? culpritNote(over, p, e.state.processes?.totals.rssBytes ?? 0, f, aw) : "";
     const out: MutationRecord[] = [
       ...title.set(p ? p.name : w.t("gone", { pid: String(pid) })),
       ...pidText.set(p ? String(pid) : ""),
       ...panelLabel.set(w.t("drawer", { name, pid: String(pid) })),
-      ...dotTone.set(over ? "danger" : p && isActive(p) ? "success" : null),
-      ...dotLook.set(over || (p && isActive(p)) ? null : "low"),
-      ...dotTipText.set(over ? aw.t(`over.${over.id}`) : w.t(p && isActive(p) ? "activeTip" : "idleTip")),
+      ...dotTone.set(over ? "danger" : p && isActive(p) ? "success" : "neutral"),
+      ...dotLabel.set(over ? aw.t(`over.${over.id}`) : w.t(p && isActive(p) ? "activeTip" : "idleTip")),
       // The panel is built again when the text changes: it is a few words, and changes every sample at most.
       ...alertBox.show(note, (text) => ({ node: text === "" ? el("ui-stack", { gap: 0 }) : el("ui-panel", { tone: "warning", label: aw.t(`over.${over?.id ?? "memory"}`) }, [el("ui-row", { gap: 2, pad: 2, align: "start" }, [el("ui-badge", { icon: "triangle-alert", tone: "warning" }, [aw.t("alert")]), el("ui-text", { size: "small" }, [text])])]), update: () => [] }), note),
       ...gone.show(!p ? "gone" : isOther ? "other" : "here", (state) => ({
@@ -219,7 +220,7 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
         ...kindIcon.set(p ? KIND_ICON[p.kind] : "circle"),
         ...parent.show(parentProc ? `p:${String(parentProc.pid)}` : "none", parentPart(w), { e, parent: parentProc, href: parentProc ? hrefTo(e, parentProc.pid) : "" }),
       ]),
-      ...scriptBox.show(p?.script ? "script" : "none", (has) => ({ node: has ? script.node : el("ui-stack", { gap: 0 }), update: () => [] }), p?.script ?? ""),
+      ...scriptBox.show(p?.script ? "script" : "none", (has) => ({ node: has ? facts(w.t("script"), [script.node]) : el("ui-stack", { gap: 0 }), update: () => [] }), p?.script ?? ""),
       ...script.text.set(p?.script ?? ""),
       ...started.text.set(p && p.startedAt > 0 ? w.t("startedValue", { when: f.when(p.startedAt, e.now), duration: f.duration(e.now - p.startedAt) }) : ""),
       ...cpu.text.set(p ? (isOther ? w.t("valueNow", { value: f.percent(p.cpuPercent) }) : cpuLine(p, cpuStats, e, w)) : ""),
@@ -227,23 +228,19 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
       ...(isOther ? [] : [
         ...chartTitle.set(w.t("memoryChart", { range })),
         ...scale.set(f.bytes(top)),
-        ...chartSvg.set(areaChart({
-          width: CHART_WIDTH,
-          height: CHART_HEIGHT,
-          times: times(points),
-          from: x0,
-          to: x1,
-          series: [{ color: KIND_COLOR[p?.kind ?? "other"], values: column(points, RSS) }],
-          max: top,
-          ...(peakPoint ? { peak: { time: peakPoint[T], value: peakPoint[RSS] } } : {}),
-        })),
-        ...chartLabel.set(w.t("memoryChartLabel", { name, pid: String(pid), range })),
+        ...chart.set({
+          series: [{ name: w.t("memory"), color: KIND_COLOR[p?.kind ?? "other"], values: column(points, RSS) }],
+          x: times(points), from: x0, to: x1, max: top,
+          label: w.t("memoryChartLabel", { name, pid: String(pid), range }),
+        }),
         ...from.set(f.time(x0)),
         ...to.set(f.time(x1)),
         ...chartNote.set(history.state === "loading" ? w.t("chartLoading") : history.state === "failed" ? w.t("chartFailed", { message: history.message }) : points.length === 0 ? w.t("chartEmpty") : ""),
         ...memoryHref.set(e.href("memory")),
       ]),
       ...command.set(p ? (commandLine(p) ?? w.t("noCommand")) : ""),
+      ...commandText.set((p && commandLine(p)) || ""),
+      ...commandOff.set(!(p && commandLine(p))),
     ];
     return out;
   };

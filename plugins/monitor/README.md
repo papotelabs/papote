@@ -48,7 +48,7 @@ Shows what Papote itself costs the computer: `papote-server` and every process i
 - **Polling** (`shared/poller.ts`): `processes` every `intervalSeconds` kept within 2 to 10 s, so the backend stays at `sampleSeconds`; paused while the tab is hidden.
 - **All processes** (Processes page, `?all=1`, off by default): a checkbox that makes the poller call `processes` with `all: true` (only while the address holds it; the Dashboard panel never does) and lists the computer's other processes under a group header, flat, with the same columns, filter and sort (only the first 50 in that order, `OTHERS_DRAWN`: hundreds of rows go over the 1 MB a view may send in one message; the filter reaches the rest) but no kind (a kind chip leaves them out, and the chips count only Papote's). Their details open in the drawer without history.
 - **Updates in place:** each page is built once and each answer sends only what changed (`shared/live.ts`), so the focus is never lost to a redraw.
-- **Charts** are `ui-svg` nodes (`zoom: false`) whose markup `shared/chart.ts` makes: numbers and hex colours only, no text.
+- **Charts** are the lib's `ui-chart` nodes (areas, sparklines, the meters as a stacked horizontal bar): the view sends numbers, names and a palette index or tone per series, and the shell draws them in the theme's colours with a tooltip. `shared/chart.ts` keeps their props live.
 
 | Shared module | What it gives a page |
 |---|---|
@@ -56,11 +56,11 @@ Shows what Papote itself costs the computer: `papote-server` and every process i
 | `shared/poller.ts` | `Poller` (`want`, `setRange`, `pause`, `resume`, `refresh`), `Snapshot`, `Source`, `every`; the source `alerts` (`Snapshot.alerts`), read every 10 s (`ALERTS_MS`) once a page wants it |
 | `shared/answers.ts` | the answers' types and checks (`asProcesses`, `asHistory`, `asProcessHistory`, `asDisk`, `asAddresses`, `asAlerts`), `Point` columns `T`, `CPU`, `RSS`, `PEAK_CPU`, `PEAK_RSS`, `RANGE_SECONDS`; for alerts `Alerts`, `AlertSettings`, `ActiveAlert`, `AlertEvent`, `Culprit`, `AlertId`, `ALERT_IDS`, `alertOf(alerts, id)` and `culpritTarget(alert)` (the page, path and query the status item opens) |
 | `shared/format.ts` | `formats(locale)`: `bytes`, `bytesChange`, `percent`, `duration`, `clock`, `time`, `when`, `number`, `decimal` |
-| `shared/chart.ts` | `areaChart` (stacked, threshold, peak), `meter`, `niceMax`, `CHART_WIDTH` |
+| `shared/chart.ts` | `LiveChart` (a `ui-chart` whose changed props are sent), `meterProps`, `niceMax` |
 | `shared/series.ts` | `span`, `column`, `times`, `stats` (avg, peak, change, last) |
 | `shared/live.ts` | `LiveText`, `LiveProp`, `Holder`, `Drawn` |
 | `shared/i18n.ts`, `shared/strings.ts` | `catalogue(EN)` for a page's own words; the shared words (frame, kinds `kind.<kind>`, `range.<range>`) |
-| `shared/palette.ts` | `KIND_COLOR`, `DISK_COLOR`, `CPU_COLOR`, `MEMORY_COLOR` |
+| `shared/palette.ts` | `KIND_COLOR`, `DISK_COLOR`, `CPU_COLOR`, `MEMORY_COLOR`: places in the lib's palette, no colour of its own |
 
 **Adding a page:** replace the placeholder in `views/pages/<id>.ts` with a `Page`; keep its words and helpers in its own files (`views/pages/<id>/…`) and its tests in `test/<id>.test.ts`. A new page id also goes in `PAGE_IDS` (`shared/page.ts`), `PAGES` (`tab.ts`) and the frame's words.
 

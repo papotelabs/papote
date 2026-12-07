@@ -15,7 +15,7 @@ export interface LayoutTab {
   conversation: string | null;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+import { isObject } from "@papote/plugin/view";
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 
 /** The tabs of a `layout` answer, in its order; `null` when it is not one. A malformed tab is skipped. */

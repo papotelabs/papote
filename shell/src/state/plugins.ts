@@ -11,6 +11,7 @@ import type { TopicState } from "../api/topics";
 import { closePluginDocuments } from "../editor/session";
 import { openFile } from "../plugins/contributions";
 import { stopFrames } from "./frames";
+import { HostCalls } from "../plugins/hostCalls";
 import { ViewEvents, type FeedSink, type ViewEventTarget } from "../plugins/viewEvents";
 import { NO_FACTS, type ShellFacts } from "../plugins/when";
 import type { RuntimeDeps, WorkerLike } from "../plugins/runtime";
@@ -220,12 +221,24 @@ function spawnWorker(source: string, name: string): WorkerLike {
 export function viewDeps(workspace: string, plugin: string, path: string, view: string, pluginName: string = plugin): RuntimeDeps {
   /** The view's toasts are told apart from other views' by this. */
   const owner = {};
+  /** The calls to Papote itself (`papote:watch`, `papote:reveal`), apart from the plugin's handlers. */
+  const host = new HostCalls(
+    {
+      watch: (params) => connection.request("fs.watch", params),
+      unwatch: (params) => connection.request("fs.unwatch", params),
+      reveal: (params) => connection.request("plugin.reveal", params),
+    },
+    workspace,
+    plugin,
+  );
   return {
     load: () => loadView(workspace, plugin, path),
     spawn: (source) => spawnWorker(source, `${plugin}:${path}`),
-    call: async (handler, args) => (await connection.request("plugin.call", { workspace, plugin, view, handler, args })).value,
+    call: async (handler, args) => HostCalls.handles(handler)
+      ? host.call(handler, args)
+      : (await connection.request("plugin.call", { workspace, plugin, view, handler, args })).value,
     toast: (toast, act) => { toasts.pushView(owner, toast.id ?? null, pluginName, toast, act); },
-    endToasts: () => { toasts.endOwner(owner); },
+    endToasts: () => { toasts.endOwner(owner); host.end(); },
     workspace,
   };
 }

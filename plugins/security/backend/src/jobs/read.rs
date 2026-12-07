@@ -2,7 +2,7 @@
 //! function per kind of step. Each answers `Ok(true)` when the step gave a result, `Ok(false)`
 //! when it only left a note or queued more steps, and `Err` when the job must fail.
 
-use super::{Ended, Kind, Running, Spawn, Step, add, docker_failure, first_line, strings};
+use super::{Ended, Kind, Running, Spawn, Step, add, docker_failure, first_line, strings, trivy_timeout};
 use crate::parsers::{self, Manager};
 
 /// The arguments of `trivy image` before the image it scans.
@@ -60,7 +60,7 @@ pub(super) fn compose(job: &mut Running, file: &str, ended: &Ended, stdout: &str
         }
         job.images.push(image.to_owned());
         let mut args = strings(&TRIVY_IMAGE_ARGS);
-        args.push(image.to_owned());
+        args.extend(["--timeout".to_owned(), trivy_timeout(job.timeout_ms), image.to_owned()]);
         queued.push(Step {
             kind: Kind::TrivyImage(image.to_owned()),
             spawn: Spawn { program: "trivy".to_owned(), args, cwd: crate::git::WORKSPACE.to_owned(), timeout_ms: job.timeout_ms },
@@ -80,10 +80,10 @@ pub(super) fn compose(job: &mut Running, file: &str, ended: &Ended, stdout: &str
 pub(super) fn trivy_image(job: &mut Running, image: &str, ended: &Ended, stdout: &str, stderr: &str) -> Result<bool, String> {
     // `--image-src docker`: an image not built here is not pulled, and is a note.
     if ended.exit_code != Some(0) && !stdout.trim_start().starts_with('{') {
-        job.notes.push(format!("{image} was not scanned: {}", first_line(stderr)));
+        job.notes.push(format!("{image} was not scanned: {}", trivy_error(stderr)));
         return Ok(false);
     }
-    let parsed = parsers::trivy_image(stdout, image).map_err(|message| format!("{message}: {}", first_line(stderr)))?;
+    let parsed = parsers::trivy_image(stdout, image).map_err(|message| format!("{message}: {}", trivy_error(stderr)))?;
     add(job, parsed);
     Ok(true)
 }
@@ -91,10 +91,42 @@ pub(super) fn trivy_image(job: &mut Running, image: &str, ended: &Ended, stdout:
 pub(super) fn trufflehog(job: &mut Running, ended: &Ended, stdout: &str, stderr: &str) -> Result<bool, String> {
     let parsed = parsers::trufflehog(stdout);
     if ended.exit_code != Some(0) && parsed.findings.is_empty() {
-        return Err(format!("TruffleHog failed: {}", first_line(stderr)));
+        return Err(format!("TruffleHog failed: {}", trufflehog_error(stderr).unwrap_or_else(|| first_line(stderr))));
     }
     add(job, parsed);
     Ok(true)
+}
+
+/// The most a scanner's own error message is cut to.
+const ERROR_CHARS: usize = 600;
+
+/// `<msg>: <error>` of the last JSON log record TruffleHog wrote at level `error` or `fatal`.
+fn trufflehog_error(stderr: &str) -> Option<String> {
+    let record = stderr.lines().rev().find_map(|line| {
+        let record: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
+        matches!(record["level"].as_str(), Some("error" | "fatal")).then_some(record)
+    })?;
+    let text = |key: &str| record[key].as_str().map(str::trim).filter(|text| !text.is_empty());
+    let message = match (text("msg"), text("error")) {
+        (Some(msg), Some(error)) => format!("{msg}: {error}"),
+        (Some(only), None) | (None, Some(only)) => only.to_owned(),
+        (None, None) => return None,
+    };
+    Some(crate::paths::redact(&message).chars().take(ERROR_CHARS).collect())
+}
+
+/// The message of the last `FATAL` or `ERROR` line of Trivy's log (`<time>\t<LEVEL>\t<text>…`),
+/// without the time and the level; its first line when it has none.
+fn trivy_error(stderr: &str) -> String {
+    let message = stderr.lines().rev().find_map(|line| {
+        let mut parts = line.trim().split('\t');
+        let (_time, level) = (parts.next()?, parts.next()?);
+        matches!(level, "FATAL" | "ERROR").then(|| parts.map(str::trim).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(": "))
+    });
+    match message.filter(|message| !message.is_empty()) {
+        Some(message) => crate::paths::redact(&message).chars().take(ERROR_CHARS).collect(),
+        None => first_line(stderr),
+    }
 }
 
 /// OSV-Scanner, Trivy's config scan and Semgrep: whether stdout parses says they ran (OSV-Scanner
@@ -105,7 +137,37 @@ pub(super) fn parsed_report(job: &mut Running, step: &Step, stdout: &str, stderr
         Kind::TrivyConfig => parsers::trivy_config(stdout),
         _ => parsers::semgrep(stdout),
     };
-    let parsed = parsed.map_err(|message| format!("{message}; {} said: {}", step.kind.tool(), first_line(stderr)))?;
+    let said = if step.kind == Kind::TrivyConfig { trivy_error(stderr) } else { first_line(stderr) };
+    let parsed = parsed.map_err(|message| format!("{message}; {} said: {said}", step.kind.tool()))?;
     add(job, parsed);
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trufflehog_says_the_last_error_records_message_and_error_whole() {
+        let error = format!("failed to scan Git: {}", "x".repeat(400));
+        let info = r#"{"level":"info","ts":"2026-12-07T10:00:00Z","logger":"trufflehog","msg":"running source"}"#;
+        let first = r#"{"level":"error","ts":"2026-12-07T10:00:01Z","logger":"trufflehog","msg":"error running scan","error":"first"}"#;
+        let last = format!(r#"{{"level":"error","ts":"2026-12-07T10:00:02Z","logger":"trufflehog","msg":"error running scan","error":"{error}"}}"#);
+        let stderr = format!("{info}\n{first}\n{last}\n");
+        assert_eq!(trufflehog_error(&stderr), Some(format!("error running scan: {error}")));
+    }
+
+    #[test]
+    fn trufflehog_error_is_capped_and_absent_without_an_error_record() {
+        let long = format!(r#"{{"level":"fatal","msg":"boom","error":"{}"}}"#, "y".repeat(900));
+        assert_eq!(trufflehog_error(&long).map(|text| text.chars().count()), Some(ERROR_CHARS));
+        assert_eq!(trufflehog_error("plain text\n{\"level\":\"info\",\"msg\":\"ok\"}\n"), None);
+    }
+
+    #[test]
+    fn trivy_error_drops_the_time_and_the_level() {
+        let stderr = "2026-12-07T10:00:00Z\tINFO\tNumber of language-specific files\tnum=0\n2026-12-07T10:05:00Z\tFATAL\tFatal error\trun error: dockerfile scan error: scan config error: context deadline exceeded\n";
+        assert_eq!(trivy_error(stderr), "Fatal error: run error: dockerfile scan error: scan config error: context deadline exceeded");
+        assert_eq!(trivy_error("just words\nmore\n"), "just words");
+    }
 }

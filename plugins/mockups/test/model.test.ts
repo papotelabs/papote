@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { MockupSummary } from "../shared/types.ts";
 import { asCardData, asListing } from "../shared/types.ts";
-import { allFolders, crumbs, findFolder, findMockup, folderPath, folderTree, matches, mockupHref, mockupPath, routeOf } from "../views/model.ts";
+import { allFolders, crumbs, findFolder, folderPath } from "@papote/plugin/view";
+import { findMockup, matches, mockupHref, mockupPath, mockupTree, routeOf } from "../views/model.ts";
 
 const m = (id: string, kind: MockupSummary["kind"] = "ui"): MockupSummary => {
   const at = id.lastIndexOf("/");
@@ -23,12 +24,12 @@ describe("the folder tree", () => {
   const all = [m("auth/Sign in"), m("Home"), m("auth/forms/Reset"), m("auth/Account")];
 
   it("files mockups in folders, by name", () => {
-    const tree = folderTree(all);
-    expect(tree.mockups.map((x) => x.id)).toEqual(["Home"]);
-    expect(findFolder(tree, "auth")?.mockups.map((x) => x.name)).toEqual(["Account", "Sign in"]);
-    expect(findFolder(tree, "auth/forms")?.mockups.map((x) => x.name)).toEqual(["Reset"]);
+    const tree = mockupTree(all);
+    expect(tree.items.map((x) => x.id)).toEqual(["Home"]);
+    expect(findFolder(tree, "auth")?.items.map((x) => x.name)).toEqual(["Account", "Sign in"]);
+    expect(findFolder(tree, "auth/forms")?.items.map((x) => x.name)).toEqual(["Reset"]);
     expect(findFolder(tree, "nope")).toBeUndefined();
-    expect(allFolders(tree)).toEqual(["", "auth", "auth/forms"]);
+    expect(allFolders(tree)).toEqual(["auth", "auth/forms"]);
     expect(crumbs("a/b")).toEqual([{ name: "a", path: "a" }, { name: "b", path: "a/b" }]);
   });
 

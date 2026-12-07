@@ -2,6 +2,8 @@
 // component guidelines › Text: i18n). English only until Papote gives plugins catalogues: a
 // locale without its own falls back to `en`; numbers, plurals and sorting follow the view's locale.
 
+import { fillerFor, formats, supported } from "@papote/plugin/view";
+
 const EN = {
   loading: "Reading the dashboards…",
   barLabel: "Dashboards",
@@ -10,7 +12,6 @@ const EN = {
   details: "Rename or change icon…",
   deleteDashboard: "Delete…",
   addPanel: "Add a panel",
-  switchDashboard: "Dashboard: {name}. Switch dashboard",
   gridLabel: "Panels of {name}",
   firstRun: "A panel is a small view on this page: a note, a todo list, or what another plugin lends.",
   "free.one": "{count} column free",
@@ -49,7 +50,7 @@ const EN = {
   pluginSettings: "Open its settings",
   frameLent: "{title}, lent by {plugin}",
   frameFrom: "{title}, from {plugin}",
-  contextTooLarge: "Not saved: with this setting the panel is given {size} KB, and a lent panel is given {max} KB at most.",
+  contextTooLarge: "Not saved: with this setting the panel is given {size}, and a lent panel is given {max} at most.",
   announceWidth: "{title}: width {size}.",
   announceHeight: "{title}: height {size}.",
   announceMoved: "{title} moved to place {place}.",
@@ -64,10 +65,10 @@ const EN = {
   noteEmpty: "Nothing written yet.",
   titleField: "Title",
   textField: "Text, in Markdown",
-  noteSize: "{size} of {max} KB · Esc cancels",
+  noteSize: "{size} of {max} · Esc cancels",
   noteSecret: "A note is plain text in a file the workspace may share: never put a secret in it.",
-  configTooLarge: "Not saved: the settings are {size} KB, and a panel keeps {max} KB at most.",
-  noteTooLarge: "Not saved: the note is {size} KB, and a panel keeps {max} KB at most. Shorten it, or raise the limit in the Dashboard's settings.",
+  configTooLarge: "Not saved: the settings are {size}, and a panel keeps {max} at most.",
+  noteTooLarge: "Not saved: the note is {size}, and a panel keeps {max} at most. Shorten it, or raise the limit in the Dashboard's settings.",
   save: "Save",
   cancel: "Cancel",
   newTodo: "New todo in {title}",
@@ -152,22 +153,17 @@ export interface Words {
   t(key: Key, vars?: Record<string, string | number>): string;
   plural(key: PluralKey, count: number, vars?: Record<string, string | number>): string;
   count(n: number): string;
-  /** A size in KB with one decimal: `17.4`. */
-  kb(bytes: number): string;
+  /** A size with its unit, as the SDK's formatters write it: `17.4 kB`. */
+  bytes(bytes: number): string;
 }
 
 export function words(locale: string): Words {
   const loc = supported(locale);
   const text = catalogue(loc);
   const number = new Intl.NumberFormat(loc);
-  const decimal = new Intl.NumberFormat(loc, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
   const rules = new Intl.PluralRules(loc);
-  const fill = (s: string, vars: Record<string, string | number> = {}) =>
-    s.replace(/\{(\w+)\}/g, (all, name: string) => {
-      const v = Object.hasOwn(vars, name) ? vars[name] : undefined;
-      if (v === undefined) return all;
-      return typeof v === "number" ? number.format(v) : v;
-    });
+  const fill = fillerFor(loc);
+  const format = formats(loc);
   return {
     locale: loc,
     t: (key, vars) => fill(text[key], vars),
@@ -177,14 +173,6 @@ export function words(locale: string): Words {
       return fill(s, { count, ...vars });
     },
     count: (n) => number.format(n),
-    kb: (bytes) => decimal.format(bytes / 1024),
+    bytes: (bytes) => format.bytes(bytes),
   };
-}
-
-function supported(locale: string): string {
-  try {
-    return Intl.NumberFormat.supportedLocalesOf([locale]).length > 0 ? locale : "en";
-  } catch {
-    return "en";
-  }
 }

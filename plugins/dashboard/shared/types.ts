@@ -2,6 +2,7 @@
 // from git, a backend of another version): the wiki's Dashboard plugin › Storage and › How the
 // dashboard learns the list. The backend's own model is backend/src/model.rs.
 
+import { isObject } from "@papote/plugin/view";
 import type { Height } from "./layout.ts";
 
 export type { Height };
@@ -85,7 +86,6 @@ export interface TodoItem {
 /** A changing handler's answer: the new version, or the file changed since `version` was read. */
 export type Written<T = object> = (T & { version: string }) | { conflict: { version: string } };
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isInt = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 
 /** The objects of a list; nothing when `v` is not one. */

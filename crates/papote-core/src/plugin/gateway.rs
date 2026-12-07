@@ -323,6 +323,24 @@ impl PluginGateway {
         Ok(self.host.granted_roots(workspace, plugin)?)
     }
 
+    /// Whether `plugin` is added to `workspace` with `capability` in its recorded grant
+    /// (`permissions.host`). Read from the store at each call, never from the manifest.
+    pub async fn holds_host(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+        capability: HostCapability,
+    ) -> Result<bool, GatewayError> {
+        self.check(workspace).await?;
+        Ok(self
+            .store
+            .added_plugins(workspace)
+            .await?
+            .into_iter()
+            .find(|g| g.plugin.as_str() == plugin)
+            .is_some_and(|g| g.permissions.host.contains(&capability)))
+    }
+
     /// A plugin's store page. Instance-wide, like Settings › Marketplace; given `workspace`,
     /// with how its programs stood there when last detected
     /// ([`PluginDetails::program_checks`]), empty when it is not added there.

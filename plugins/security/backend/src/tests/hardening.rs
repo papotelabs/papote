@@ -95,6 +95,9 @@ fn trivy_in_docker_keeps_its_checks_in_a_volume_under_the_scanner_home() {
 
     assert_eq!(argv(&run)[..2], ["trivy", "config"]);
     assert!(argv(&run).contains(&"/src"));
+    let args = argv(&run);
+    assert!(args.windows(2).any(|w| w == ["--timeout", "1080s"]), "{args:?}");
+    assert!(args.windows(2).any(|w| w == ["--skip-dirs", "**/node_modules,**/target,**/dist,**/.git"]), "{args:?}");
     assert_eq!(run["cache"], json!({ "volume": "papote-security-trivy-cache", "target": "/home/scanner/.cache/trivy" }));
 }
 

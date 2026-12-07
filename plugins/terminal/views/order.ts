@@ -8,7 +8,7 @@
 // order and the layout, like the person's, and keeps its place after a reload ({@link settle},
 // {@link afterMove}).
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+import { isObject } from "@papote/plugin/view";
 
 /** The session ids of a `layout` answer, in its order; `null` when it is not one. */
 export function layoutOrder(answer: unknown): string[] | null {

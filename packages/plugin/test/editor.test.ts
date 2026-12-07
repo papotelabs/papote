@@ -74,7 +74,7 @@ describe("E3: rebase, apply, proposals", () => {
 
 describe("ui-diff", () => {
   it("takes two sides, a layout and a mode; sends hunks, hunk and error", () => {
-    expect(COMPONENTS["ui-diff"]).toEqual({ props: ["path", "language", "layout", "a", "b", "mode"], events: ["hunks", "hunk", "error"], children: false });
+    expect(COMPONENTS["ui-diff"]).toEqual({ props: ["path", "language", "layout", "a", "b", "mode", "whitespace"], events: ["hunks", "hunk", "error"], children: false });
     expect(DIFF_COMMANDS).toEqual(["next-hunk", "previous-hunk", "use-all"]);
   });
 

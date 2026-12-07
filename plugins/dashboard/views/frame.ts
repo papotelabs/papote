@@ -268,7 +268,7 @@ class LentBody implements Body {
     const bytes = contextBytes({ ...this.contextOf(this.panel), config: next });
     const why =
       bytes > OWNED_SLOT_CONTEXT_MAX_BYTES
-        ? this.host.w.t("contextTooLarge", { size: this.host.w.kb(bytes), max: this.host.w.kb(OWNED_SLOT_CONTEXT_MAX_BYTES) })
+        ? this.host.w.t("contextTooLarge", { size: this.host.w.bytes(bytes), max: this.host.w.bytes(OWNED_SLOT_CONTEXT_MAX_BYTES) })
         : await this.host.savePanel(this.panel.id, { config: next });
     if (this.gone) return;
     command(this.node, "config-result", why === null ? { request } : { request, error: why });

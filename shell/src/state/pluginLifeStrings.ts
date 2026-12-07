@@ -55,6 +55,8 @@ const EN = {
   "prog.lede": "· found on PATH when it was added; Papote runs them from these paths only",
   "prog.found": "✓ found",
   "prog.missing": "missing",
+  "prog.notInstalled": "not installed",
+  "prog.optionalMeta": "Optional: the plugin works without it, or runs it another way. Install it, then detect again, to use it.",
   "prog.tooOld": "too old",
   "prog.tooNew": "too new",
   "prog.unknownVersion": "version unknown",

@@ -25,9 +25,8 @@
 // Save and the switch while theirs are, so focus stays on them. The path is plain text, not a
 // heading: a rendered document brings its own headings, a README's `#` an h1.
 
-import { call, command, el, send, setProp, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { Region, call, command, el, send, setProp, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { AutoSave, type SaveAttempt } from "./autoSave.ts";
-import { Box } from "./box.ts";
 import { EDITOR_SOURCE, isFileInfo, isFolderInfo } from "../shared/types.ts";
 import { moved, within, type Lines } from "./address.ts";
 import { DiskSync } from "./diskSync.ts";
@@ -70,13 +69,13 @@ export interface Hints extends ModeHints {
 export class FilePane {
   /** Files whose buffer has unsaved edits, kept in the shell's store. */
   readonly dirty = new Set<string>();
-  private readonly head = new Box();
+  private readonly head = new Region({ gap: 2 });
   private readonly saveButton = new SaveButton();
-  private readonly switchBox = new Box();
-  private readonly notice = new Box(EDGE);
-  private readonly compareBox = new Box();
+  private readonly switchBox = new Region({ gap: 2 });
+  private readonly notice = new Region({ gap: 2, ...EDGE });
+  private readonly compareBox = new Region({ gap: 2 });
   /** The editor or the message; its `blur` is focus leaving the editor (auto save on focus change). */
-  private readonly body = new Box({}, { blur: () => this.blurred() });
+  private readonly body = new Region({ gap: 2 }, { blur: () => this.blurred() });
   /** The header row, the place `files.editor` of the file shown (headMenu.ts). */
   private readonly headMenu = new HeadMenu(
     // The file name on the left; Save, then the Text | Rendered switch, grouped at the right end.
@@ -412,7 +411,7 @@ export class FilePane {
       this.notice.rekey(key);
       return inPlace;
     }
-    return this.notice.fillKeyed(key, () => this.noticeNode());
+    return this.notice.show(key, () => this.noticeNode());
   }
 
   /** Rendered with unsaved edits: they are not shown. Text: the strip of a change on disk or a proposal. */

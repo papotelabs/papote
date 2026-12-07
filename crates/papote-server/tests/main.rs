@@ -25,6 +25,7 @@ mod core_tools_ws;
 mod create_workspace_ws;
 mod experimental_ws;
 mod export_ws;
+mod fs_watch_ws;
 mod fs_ws;
 mod hostile_auth;
 mod hostile_install_ws;

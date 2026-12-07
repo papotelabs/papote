@@ -3,7 +3,7 @@
 // portals above the bar. The filter and the new branch's name are fields the shell owns, so they
 // are made once and kept; the parts around them are drawn again when what they show changes.
 
-import { ROOT_ID, call, el, insert, remove, send, setProp, setText, text, type ElementNode, type MutationRecord, type ViewSize, type WireText } from "@papote/plugin/view";
+import { ROOT_ID, call, el, insert, refill, remove, send, setProp, setText, text, type ElementNode, type MutationRecord, type ViewSize, type WireText } from "@papote/plugin/view";
 import { asBranches, asFetched, asSwitched, type Branches, type BranchesOk, type Fetched, type Refusal } from "../shared/branches.ts";
 import { BRANCH_ICON, CHIP_REM, CHIP_REM_COMPACT, LOCAL_GROUP, REMOTE_GROUP, chipFace, fetchNote, fetchRemote, fetchedWords, localOption, localValue, matches, operationTitle, parseValue, refusalBox, remoteOption, type Action } from "./branchModel.ts";
 import { words, type Words } from "./strings.ts";
@@ -13,23 +13,10 @@ export const CHANGES_ROUTE = "papote:git?pane=git:changes";
 
 type Box = ElementNode<"ui-stack">;
 
-/** Records that empty `parent` (it holds `count` children) and fill it with `nodes`. */
-function refill(parent: ElementNode, count: number, nodes: ElementNode[]): MutationRecord[] {
-  const records: MutationRecord[] = [];
-  for (let i = count - 1; i >= 0; i--) records.push(remove(parent, i));
-  nodes.forEach((n, i) => records.push(insert(parent, i, n)));
-  return records;
-}
-
 const small = (s: string, low = true): ElementNode => el("ui-text", low ? { size: "small", emphasis: "low" } : { size: "small" }, [s]);
 
 /** The dropdown's width in rem, the mockup's; the window's width at phone size. */
 const POPOVER_REM = 23;
-
-/** A notice box's title: its icon, then the words in bold, as the mockup's `b.t`. */
-function noticeTitle(icon: string, tone: "danger" | "warning", title: string): ElementNode {
-  return el("ui-row", { gap: 2, align: "center" }, [el("ui-badge", { icon, tone }), el("ui-text", { emphasis: "high" }, [title])]);
-}
 
 export class BranchSwitcher {
   private w: Words;
@@ -198,10 +185,10 @@ export class BranchSwitcher {
     const op = b.operation;
     const kind = op?.kind ?? "";
     const title = operationTitle(this.w, b);
-    const parts: ElementNode[] = [noticeTitle("triangle-alert", "warning", title)];
+    const parts: ElementNode[] = [];
     if (op?.step != null && op.total != null) parts.push(small(this.w.t("br.busy.steps", { step: op.step, total: op.total }), false));
     parts.push(small(this.w.t("br.busy.text", { operation: kind }), false), el("ui-row", {}, [this.changesButton("br.busy.open")]));
-    return el("ui-panel", { label: title, tone: "warning" }, parts);
+    return el("ui-callout", { tone: "warning", title }, [el("ui-stack", { gap: 1 }, parts)]);
   }
 
   /**
@@ -214,21 +201,18 @@ export class BranchSwitcher {
 
   private refusalPanel(action: Action, refusal: Refusal): ElementNode {
     const box = refusalBox(this.w, action, refusal);
-    const parts: ElementNode[] = [noticeTitle("triangle-alert", "danger", box.title), small(box.text, false)];
+    const parts: ElementNode[] = [small(box.text, false)];
     for (const file of box.files) parts.push(el("ui-code", {}, [file]));
     if (box.more > 0) parts.push(small(this.w.t("br.moreFiles", { count: box.more })));
     if (box.end) parts.push(small(box.end, false));
     if (box.detail) parts.push(small(box.detail));
-    const buttons: ElementNode[] = [];
-    if (box.changes) buttons.push(this.changesButton("br.openChanges"));
-    buttons.push(el("ui-button", { emphasis: "low", size: "small" }, [this.w.t("br.dismiss")], {
-      press: () => {
+    if (box.changes) parts.push(this.changesButton("br.openChanges"));
+    return el("ui-callout", { tone: "danger", title: box.title, dismissible: true, dismissLabel: this.w.t("br.dismiss") }, [el("ui-stack", { gap: 1 }, parts)], {
+      dismiss: () => {
         this.refusal = null;
         this.drawNotices();
       },
-    }));
-    parts.push(el("ui-row", { gap: 2, justify: "between", align: "center" }, buttons));
-    return el("ui-panel", { label: box.title, tone: "danger" }, parts);
+    });
   }
 
   private drawLists(): void {

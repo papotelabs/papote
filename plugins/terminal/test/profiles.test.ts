@@ -91,24 +91,26 @@ describe("the custom profiles dialog", () => {
     await press("ui-button", "Add a custom profile");
     expect(dialog().props.title).toBe("Custom profile");
     expect(field("Name").props).toMatchObject({ value: "", maxLength: 60, autoFocus: true });
-    expect(shell.find("ui-select").props.value).toBe("terminal");
+    expect(shell.find("ui-icon-picker").props.value).toBe("terminal");
+    expect(shell.find("ui-path-field").props).toMatchObject({ mode: "folder", value: "" });
 
-    // Nothing typed: the name is asked for, and nothing is saved.
+    // Nothing typed: the name is asked for on its field, and nothing is saved.
     await press("ui-button", "Save");
-    expect(shell.textOf(dialog())).toContain("Name: give one, at most 60 characters.");
+    expect(field("Name").props.error).toBe("Name: give one, at most 60 characters.");
     expect(handlerCalls("save_profile")).toHaveLength(0);
 
     type("Name", "build-box");
     type("Program", "ssh");
     type("Arguments", "-p 22 \"marc@build box\"");
-    type("Start in", "C:\\work");
-    shell.event(shell.find("ui-text-area"), "input", { value: "PAPOTE_X=1", seq: 1 });
+    shell.event(shell.find("ui-path-field"), "change", { path: "C:\\work" });
+    shell.event(shell.find("ui-kv-editor"), "change", { entries: [{ name: "PAPOTE_X", value: "1" }] });
     await press("ui-button", "Save");
-    expect(shell.textOf(dialog())).toContain("Environment, line 1: names starting with PAPOTE_ are Papote's.");
+    expect(shell.find("ui-kv-editor").props.error).toBe("Row 1: names starting with PAPOTE_ are Papote's.");
+    expect(field("Name").props.error ?? null).toBeNull();
     expect(handlerCalls("save_profile")).toHaveLength(0);
 
-    shell.event(shell.find("ui-text-area"), "input", { value: "TERM=xterm", seq: 2 });
-    shell.event(shell.find("ui-select"), "change", { value: "cloud" });
+    shell.event(shell.find("ui-kv-editor"), "change", { entries: [{ name: "TERM", value: "xterm" }] });
+    shell.event(shell.find("ui-icon-picker"), "change", { value: "cloud" });
     await press("ui-button", "Save");
     expect(handlerCalls("save_profile").at(-1)?.args).toEqual({
       profile: { name: "build-box", program: "ssh", args: ["-p", "22", "marc@build box"], cwd: "C:\\work", env: { TERM: "xterm" }, icon: "cloud" },
@@ -124,8 +126,8 @@ describe("the custom profiles dialog", () => {
     await openDialog();
     shell.event(shell.one("ui-button", { label: "Edit build-box" }), "press");
     await shell.settle();
-    expect([field("Name"), field("Program"), field("Arguments"), field("Start in")].map((f) => f.props.value)).toEqual(["build-box", "ssh", "marc@build-box.lan", "C:\\work\\papote"]);
-    expect(shell.find("ui-text-area").props.value).toBe("TERM=xterm");
+    expect([field("Name"), field("Program"), field("Arguments"), shell.find("ui-path-field")].map((f) => f.props.value)).toEqual(["build-box", "ssh", "marc@build-box.lan", "C:\\work\\papote"]);
+    expect(shell.find("ui-kv-editor").props.entries).toEqual([{ name: "TERM", value: "xterm" }]);
 
     backend.refuseSave = "save_profile: the custom profiles could not be saved: disk full";
     type("Name", "box");

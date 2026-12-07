@@ -3147,6 +3147,51 @@
         }
       ],
       "page": "wiki/plugin-system/music-plugin-needs.md"
+    },
+    {
+      "id": "1108eeab-baba-41ea-9daa-3a51e2aabc80",
+      "name": "Permissions and approval levels",
+      "description": "Design, not built (2026-12-06): one vocabulary of permission items (run a program, write in a folder, open a page…), each a value or a glob, with a risk size (small, medium, large). A plugin's permissions are two plain lists, granted and blocked; an agent's approval level is one ordered list of Allow, Ask or Deny rules, first match wins, editable and extensible in Settings › Agents, with workspace overrides. Plus an MCP tool for an agent to ask that a plugin be given a permission.",
+      "dir": "Security",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-06: \"lets redesign the authorisation system, I want to have a list of items such as 'running programme x', 'writting in this dir', 'accessing this page' etc. It applies to both the agents and the plugins. For agents have presets that defines the approval level, for plugins it replace theire permissions. Add mcp so an agent can ask to add a permission to a plugin. In the agents setting let the user define what each approval level contains, it also let the user create a custom aproval level\""
+        },
+        {
+          "kind": "text",
+          "text": "Person's answers, 2026-12-06: item states Allow / Ask / Deny; levels are global with workspace overrides; a plugin's Ask follows the conversation's level, and \"add a permission to a plugin\" is itself an item; design first."
+        },
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-06: \"plugin.grant:*/large isnt precise enough each item should be atomic\"; answer: every rule atomic."
+        },
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-06: \"no wildcards are ok, such as saying 'access any site'. I have an issue with 'large': it either have a value, or a glob\"; answers: categories become explicit lists; \"what if items have a 'size' according to how risky it is\"."
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/core-tools-and-cards.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/agent-protocol.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/plugin-sandbox.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/plugin.json"
+        }
+      ],
+      "page": "wiki/security/permissions-and-approval-levels.md"
     }
   ]
 }

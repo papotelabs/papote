@@ -351,9 +351,13 @@ describe("the Git tab", () => {
     await startTab(busy(), ["runner.toml"], { side: "unstaged" });
     const diff = shell.one("ui-diff");
     expect(diff.props.layout).toBe("split");
-    expect(diff.props.a).toEqual({ label: "Index", source: "side", args: { path: "runner.toml", ref: "index", stripCr: false } });
-    expect(diff.props.b).toEqual({ label: "Working folder", source: "side", args: { path: "runner.toml", ref: "worktree", stripCr: false } });
-    expect(shell.byText("ui-link", "Open in editor").props.href).toBe("papote:files/runner.toml");
+    expect(diff.props.a).toEqual({ label: "Index", source: "side", args: { path: "runner.toml", ref: "index" } });
+    expect(diff.props.b).toEqual({ label: "Working folder", source: "side", args: { path: "runner.toml", ref: "worktree" } });
+    expect(diff.props.whitespace).toBe("all");
+    const bar = shell.one("ui-toolbar", { label: "File actions" });
+    expect((bar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["editor", "blame", "refresh"]);
+    await act(bar, "press", { key: "editor" });
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: "papote:files/runner.toml" });
     expect(shell.text()).toContain("M: modified");
     // Both changes of the file are offered.
     const which = shell.one("ui-segmented", { label: "Which change" });
@@ -379,6 +383,14 @@ describe("the Git tab", () => {
     expect(select.props.value).toBe("all");
   });
 
+  it("gives ui-diff the whitespace option, and no note that the diff shows it as it is", async () => {
+    const b = busy();
+    b.files.set("unstaged:runner.toml", fileDiff("runner.toml", { whitespace: "ignore-change" }));
+    await startTab(b, ["runner.toml"], { side: "unstaged" });
+    expect(shell.one("ui-diff").props.whitespace).toBe("ignore-change");
+    expect(shell.text()).not.toContain("shows whitespace as it is");
+  });
+
   it("holds a file over the limit until Load the diff, and says binary", async () => {
     const b = busy();
     b.files.set("unstaged:runner.toml", fileDiff("runner.toml", { tooLarge: true, maxDiffKB: 512 }));
@@ -391,7 +403,7 @@ describe("the Git tab", () => {
     shell.context(["old.txt"], { side: "unstaged" });
     await shell.settle();
     expect(shell.text()).toContain("old.txt is a binary file");
-    expect(shell.all("ui-link").map((n) => shell.textOf(n))).not.toContain("Open in editor");
+    expect((shell.one("ui-toolbar").props.items as { key: string }[]).map((i) => i.key)).toEqual(["blame", "refresh"]);
   });
 
   it("says a file has no change now, and an edge state in place of the diff", async () => {

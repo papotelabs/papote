@@ -5,6 +5,8 @@
 
 import type { Gap, Size } from "./components.js";
 import type { Tone } from "./contract.js";
+import type { ProgressSegment } from "./meter.js";
+import type { TableExtras } from "./data.js";
 
 /** The most columns a `ui-grid` takes; more is this many. */
 export const MAX_GRID_COLUMNS = 12;
@@ -112,6 +114,10 @@ export interface ScrollProps {
 export interface TableColumn {
   label: string;
   align?: "start" | "end";
+  /** The heading is a button that sends `sort`; see {@link TableExtras}. */
+  sortable?: boolean;
+  /** Hidden while the table's box is narrower than this size class (`regular`: 48rem, `wide`: 75rem). */
+  hideBelow?: "regular" | "wide";
 }
 
 /** The most columns a `ui-table` draws; the rest are dropped. */
@@ -122,7 +128,7 @@ export const MAX_TABLE_COLUMNS = 64;
  * accessible name. Not virtual: every row is drawn, so a long list is a `ui-list`. A table wider
  * than its box scrolls sideways in its own box.
  */
-export interface TableProps {
+export interface TableProps extends TableExtras {
   label: string;
   columns: TableColumn[];
 }
@@ -131,13 +137,19 @@ export interface TableProps {
  * A progress bar. `label` is its accessible name. `value` out of `max` (100 when absent or not
  * above 0), kept within 0 and `max`; without a `value` (or `null`) the progress is unknown and a
  * bar slides along (a still, faded bar under reduced motion). `tone`: the bar's colour, the accent's when
- * absent or `neutral`.
+ * absent or `neutral`. `threshold`: a mark at that value, in the bar's units (an alert level; a
+ * value outside 0 to `max` draws none). `segments`: a bar in parts instead of `value` (at most
+ * `MAX_SEGMENTS`), each in its own tone. `valueText`: the reading in words for assistive
+ * software (`3 of 8 files`).
  */
 export interface ProgressProps {
   label: string;
   value?: number | null;
   max?: number;
   tone?: Tone;
+  threshold?: number;
+  segments?: ProgressSegment[];
+  valueText?: string;
 }
 
 /**

@@ -4,6 +4,8 @@
 // to `en`, while numbers and plurals follow the view's locale all the same. Files'
 // `views/strings.ts` is the fuller version of this pattern.
 
+import { fillerFor, supported } from "@papote/plugin/view";
+
 const EN = {
   title: "Dice",
   intro: "An example plugin tab. The Assistant rolls with the {tool} tool; you roll here. Both show below as they happen.",
@@ -44,6 +46,7 @@ const EN = {
   panelRoll: "Roll {dice}",
   panelDice: "Dice this panel rolls",
   panelLast: "Last roll {total}",
+  panelLastLabel: "Last roll",
   panelLastDetail: "{dice}: {rolls}",
   panelNone: "No roll yet",
   panelNoneDetail: "Roll here, or ask the Assistant.",
@@ -106,12 +109,7 @@ export function strings(locale: string): Strings {
   const words: Record<Key, string> = { ...EN, ...CATALOGUES[loc.split("-")[0] ?? "en"] };
   const number = new Intl.NumberFormat(loc);
   const rules = new Intl.PluralRules(loc);
-  const render = (v: string | number) => (typeof v === "number" ? number.format(v) : v);
-  const fill = (text: string, vars: Record<string, string | number> = {}) =>
-    text.replace(/\{(\w+)\}/g, (all, name: string) => {
-      const v = Object.hasOwn(vars, name) ? vars[name] : undefined;
-      return v === undefined ? all : render(v);
-    });
+  const fill = fillerFor(loc);
   return {
     locale: loc,
     t: (key, vars) => fill(words[key], vars),
@@ -124,11 +122,3 @@ export function strings(locale: string): Strings {
   };
 }
 
-/** `locale` when `Intl` knows it, else `en`. */
-function supported(locale: string): string {
-  try {
-    return Intl.NumberFormat.supportedLocalesOf([locale]).length > 0 ? locale : "en";
-  } catch {
-    return "en";
-  }
-}

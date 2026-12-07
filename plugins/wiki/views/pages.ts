@@ -18,17 +18,21 @@ import {
   setProp,
   setText,
   text,
+  TreeRows,
+  countFolderItems,
+  folderItems,
   virtualRows,
   workspaceLink,
   type ElementNode,
   type MutationRecord,
+  type TreeItem,
   type VirtualRows,
   type WireText,
 } from "@papote/plugin/view";
 import type { Listing, SearchResults } from "../shared/types.ts";
 import { Backend } from "./data.ts";
 import { PAGE_MENU, folderHref, pageHref, pageMenu } from "./listing.ts";
-import { countDocs, findDoc, folderTree, routeOf, type Folder } from "./model.ts";
+import { docTree, findDoc, routeOf, type Folder } from "./model.ts";
 import { words, type Words } from "./strings.ts";
 
 /** The tree's row keys: All pages, a folder by path, a page by id. */
@@ -58,7 +62,9 @@ class PagesPane {
   private query = "";
   private results: SearchResults | null = null;
   private searchError: string | null = null;
-  private readonly open = new Set<string>();
+  /** Which folders are open (by row key), and the nodes it flattens: set by `flatten`. */
+  private readonly tree = new TreeRows<Omit<TreeRow, "key" | "depth" | "expanded">>(() => this.roots);
+  private roots: TreeItem<Omit<TreeRow, "key" | "depth" | "expanded">>[] = [];
   /** The page the work area shows, by id, and the folder it is in. */
   private current: { id: string | null; folder: string } = { id: null, folder: "" };
   private route: string[] = [];
@@ -97,7 +103,7 @@ class PagesPane {
     this.current = { id: doc?.id ?? null, folder };
     // The folders down to the one shown open.
     const names = folder === "" ? [] : folder.split("/");
-    names.forEach((_, i) => this.open.add(names.slice(0, i + 1).join("/")));
+    names.forEach((_, i) => this.tree.setOpen(FOLDER_KEY + names.slice(0, i + 1).join("/"), true));
   }
 
   async load(): Promise<void> {
@@ -161,8 +167,8 @@ class PagesPane {
   private treeFacts(): { rows: TreeRow[]; footer: string } | null {
     const w = this.w;
     if (this.listing?.state !== "ok" || this.query.trim() !== "") return null;
-    const tree = folderTree(this.listing.docs, w.locale);
-    const total = countDocs(tree);
+    const tree = docTree(this.listing.docs, w.locale);
+    const total = countFolderItems(tree);
     const counts = this.listing.orphans.length === 0 ? w.plural("pages", total) : w.t("both", { first: w.plural("pages", total), second: w.plural("unlisted", this.listing.orphans.length) });
     return { rows: this.flatten(tree, total), footer: w.t("paneFooter", { counts, folder: this.listing.folder }) };
   }
@@ -183,17 +189,19 @@ class PagesPane {
 
   /** The tree's rows: All pages, then the folders (open ones with their content) and the pages. */
   private flatten(root: Folder, total: number): TreeRow[] {
-    const rows: TreeRow[] = [{ key: ALL_KEY, depth: 0, label: this.w.t("allPages"), icon: "library", count: total }];
-    const walk = (folder: Folder, depth: number) => {
-      for (const sub of folder.folders) {
-        const expanded = this.open.has(sub.path);
-        rows.push({ key: FOLDER_KEY + sub.path, depth, label: sub.name, icon: expanded ? "folder-open" : "folder", count: countDocs(sub), expanded, menuContext: { folder: sub.path } });
-        if (expanded) walk(sub, depth + 1);
-      }
-      for (const doc of folder.docs) rows.push({ key: PAGE_KEY + doc.id, depth, label: doc.name, icon: "file-text", menuContext: pageMenu(doc).menuContext });
-    };
-    walk(root, 0);
-    return rows;
+    this.roots = [
+      { key: ALL_KEY, value: { label: this.w.t("allPages"), icon: "library", count: total } },
+      ...folderItems(
+        root,
+        (sub) => {
+          const key = FOLDER_KEY + sub.path;
+          return { key, value: { label: sub.name, icon: this.tree.isOpen(key) ? "folder-open" : "folder", count: countFolderItems(sub), menuContext: { folder: sub.path } } };
+        },
+        (doc) => ({ key: PAGE_KEY + doc.id, value: { label: doc.name, icon: "file-text", menuContext: pageMenu(doc).menuContext } }),
+      ),
+    ];
+    this.tree.invalidate();
+    return this.tree.rows().map((r) => ({ key: r.key, depth: r.depth, ...(r.expandable ? { expanded: r.expanded } : {}), ...r.value }));
   }
 
   /** The row to mark: the page the work area shows, or the folder listed there. */
@@ -239,14 +247,12 @@ class PagesPane {
   private go(key: string): void {
     if (key === ALL_KEY) navigate(folderHref(""));
     else if (key.startsWith(PAGE_KEY)) navigate(pageHref(key.slice(PAGE_KEY.length)));
-    else if (key.startsWith(FOLDER_KEY)) this.setOpen(key, !this.open.has(key.slice(FOLDER_KEY.length)));
+    else if (key.startsWith(FOLDER_KEY)) this.setOpen(key, !this.tree.isOpen(key));
   }
 
   private setOpen(key: string, open: boolean): void {
     if (!key.startsWith(FOLDER_KEY)) return;
-    const path = key.slice(FOLDER_KEY.length);
-    if (open) this.open.add(path);
-    else this.open.delete(path);
+    this.tree.setOpen(key, open);
     this.render();
   }
 
@@ -256,13 +262,11 @@ class PagesPane {
     const results = this.results;
     if (results === null) return [el("ui-spinner", { label: w.t("loading") })];
     if (results.total === 0) return [el("ui-text", { emphasis: "low" }, [w.t("noMatch", { query: this.query.trim() })])];
-    const rows: ElementNode[] = results.hits.map((hit) =>
-      el("ui-stack", { gap: 0 }, [
-        el("ui-link", { href: pageHref(hit.id) }, [hit.name]),
-        ...(hit.dir === "" ? [] : [el("ui-text", { emphasis: "low", size: "small" }, [hit.dir])]),
-        ...(hit.excerpt === "" ? [] : [el("ui-text", { size: "small" }, [hit.excerpt])]),
-      ]),
-    );
+    const hits = results.hits.map((hit) => {
+      const detail = [hit.dir, hit.excerpt].filter((part) => part !== "").join(" · ");
+      return el("ui-list-item", { key: hit.id, label: hit.name, ...(detail === "" ? {} : { detail }) }, [el("ui-link", { href: pageHref(hit.id) }, [w.t("menuOpen")])]);
+    });
+    const rows: ElementNode[] = [el("ui-item-list", { label: w.t("searchLabel") }, hits)];
     if (results.total > results.hits.length) rows.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("shownOf", { shown: results.hits.length, total: results.total })]));
     return rows;
   }

@@ -65,13 +65,15 @@ interface Look {
   tone?: Tone;
   size?: Size;
   emphasis?: Emphasis;
+  /** One line, cut with an ellipsis where the box ends; the full text stays in the DOM. */
+  truncate?: boolean;
   children?: JSX.Element;
 }
 
 export function Text(props: Look) {
   return (
     <p
-      class={cx("ui-text m-0 [overflow-wrap:anywhere]", TEXT_SIZE[props.size ?? "medium"], TEXT_WEIGHT[props.emphasis ?? "normal"], textColour(toneAttr(props.tone), props.emphasis))}
+      class={cx("ui-text m-0", props.truncate === true ? "min-inline-0 truncate" : "[overflow-wrap:anywhere]", TEXT_SIZE[props.size ?? "medium"], TEXT_WEIGHT[props.emphasis ?? "normal"], textColour(toneAttr(props.tone), props.emphasis))}
       data-tone={toneAttr(props.tone)}
       data-size={props.size}
       data-emphasis={props.emphasis}

@@ -9,10 +9,18 @@
 
 import type { BrowserProps } from "./browser.js";
 import type { CaptureProps } from "./capture.js";
+import type { CodeBlockProps, CopyButtonProps } from "./copy.js";
+import type { ChartProps, LegendProps } from "./chart.js";
+import type { BreadcrumbProps, PickerProps, SplitButtonProps, ToolbarProps } from "./navigation.js";
+import type { GaugeProps, MeterProps, StatusDotProps, StatusProps, TimeProps } from "./meter.js";
 import type { ChoiceOption, ListboxProps, PathPicking, SelectOption } from "./choices.js";
 import type { Tone } from "./contract.js";
 import type { AvatarProps, ChipProps, EmptyProps, GridCellProps, GridHandleProps, GridProps, PanelProps, ProgressProps, ScrollProps, TableProps } from "./display.js";
+import type { CardProps, FileIconProps, FindingsProps, ItemListProps, KvItemProps, KvProps, StatProps, TableRowProps } from "./data.js";
+import type { CalloutProps, ConfirmProps, DisclosureProps, ErrorStateProps, FormDialogProps } from "./feedback.js";
 import type { DiffProps } from "./diff.js";
+import type { BlameProps, CommitListProps, ConflictProps } from "./git.js";
+import type { ComboboxProps, FieldNotes, IconPickerProps, KvEditorProps, MultiPickerProps, NumberFieldProps, RangeSliderProps, SliderProps, TagInputProps } from "./forms.js";
 import type { CodeEditorProps } from "./editor.js";
 import type { ListItemProps, ListProps } from "./list.js";
 import type { LogProps } from "./log.js";
@@ -52,7 +60,8 @@ export interface ComponentProps {
   "ui-stack": Keyed & MenuProps & Scoped & Inset & { gap?: Gap; align?: Align };
   "ui-row": Keyed & MenuProps & Scoped & Inset & { gap?: Gap; align?: Align; justify?: Justify; wrap?: boolean };
   "ui-divider": Record<never, never>;
-  "ui-text": Look;
+  /** `truncate`: one line, cut with an ellipsis where the box ends (a path, a command line); the text stays whole for assistive software. */
+  "ui-text": Look & { truncate?: boolean };
   /** `level` 1 is a tab's page title. */
   "ui-heading": Look & { level?: 1 | 2 | 3 | 4 | 5 | 6 };
   "ui-code": Record<never, never>;
@@ -87,7 +96,7 @@ export interface ComponentProps {
    * click in the view (otherwise the field is not focused). `maxLength`: the most characters
    * the person can type (a whole number from 1 to 10,000; any other value is none).
    */
-  "ui-text-field": Keyed & {
+  "ui-text-field": Keyed & FieldNotes & {
     label?: string;
     labelHidden?: boolean;
     placeholder?: string;
@@ -103,14 +112,14 @@ export interface ComponentProps {
    * Several lines of text; the shell owns the value, as a text field's. `rows`: its height in
    * lines (1 to 20; 3 when absent). Mod+Enter sends `submit`; Enter is a new line.
    */
-  "ui-text-area": Keyed & { label?: string; placeholder?: string; value?: string; disabled?: boolean; rows?: number };
+  "ui-text-area": Keyed & FieldNotes & { label?: string; placeholder?: string; value?: string; disabled?: boolean; rows?: number };
   /**
    * A few exclusive choices as one row of buttons (an effort, a provider): the shell shows a
    * choice at once, then sends `change`. More than a handful of options is a `ui-select`.
    */
-  "ui-segmented": { value?: string; options: SelectOption[]; label: string; disabled?: boolean };
+  "ui-segmented": { value?: string; options: SelectOption[]; label: string; disabled?: boolean; collapse?: boolean };
   /** The shell shows a choice at once, then sends `change`; the view may set `value` back. */
-  "ui-select": { value?: string; options: SelectOption[]; label: string; placeholder?: string; disabled?: boolean };
+  "ui-select": FieldNotes & { value?: string; options: SelectOption[]; label: string; placeholder?: string; disabled?: boolean };
   /** `detail`: a second line under the label; `badge`: a short mark after it (`Recommended`). */
   "ui-checkbox": { checked?: boolean; indeterminate?: boolean; label: string; disabled?: boolean; detail?: string; badge?: string };
   /**
@@ -123,7 +132,7 @@ export interface ComponentProps {
   "ui-listbox": ListboxProps;
   "ui-switch": { checked?: boolean; label: string; disabled?: boolean };
   /** A strip of `ui-tab`s (and nothing else). `label`: its accessible name. */
-  "ui-tabs": Keyed & Scoped & { label: string; reorderable?: boolean };
+  "ui-tabs": Keyed & Scoped & { label: string; reorderable?: boolean; collapse?: boolean };
   /**
    * One tab of a `ui-tabs`. `key`: its id in the strip's events. `dot`: not saved. `lock`: read
    * only. `preview`: in italics. A label longer than 16rem is cut with an ellipsis; the tab's
@@ -274,6 +283,10 @@ export interface ComponentProps {
    * person's input just before. See {@link CaptureProps} and {@link CaptureEvents}.
    */
   "ui-capture": CaptureProps;
+  /** A button that puts `text` on the clipboard; needs the grant `clipboard.write`; see {@link CopyButtonProps}. */
+  "ui-copy-button": CopyButtonProps;
+  /** A monospace block of text with a copy button; needs the grant `clipboard.write`; see {@link CodeBlockProps}. */
+  "ui-code-block": CodeBlockProps;
   /**
    * A page of the headless browser, drawn by the shell from the core's stream (wiki: Browser
    * plugin): the person's page takes their pointer and keys. Needs `host: browser` and a view
@@ -293,11 +306,81 @@ export interface ComponentProps {
   /** A table of `ui-table-row`s under its `columns`; see {@link TableProps}. */
   "ui-table": TableProps;
   /** One row of a `ui-table`, only there: each child (a text, or one node) is a cell, in the columns' order. */
-  "ui-table-row": Record<never, never>;
+  "ui-table-row": TableRowProps;
+  /** A key-value list of `ui-kv-item`s; see {@link KvProps}. */
+  "ui-kv": KvProps;
+  /** One name and value of a `ui-kv`, only there: the children are the value; see {@link KvItemProps}. */
+  "ui-kv-item": KvItemProps;
+  /** A tile with a label, a big value and a delta; see {@link StatProps}. */
+  "ui-stat": StatProps;
+  /** A card with a head (title, subtitle, actions) and a body; see {@link CardProps}. */
+  "ui-card": CardProps;
+  /** The actions of a `ui-card`'s head, only there: buttons, icon buttons, a chip or a menu's trigger. */
+  "ui-card-actions": Record<never, never>;
+  /** A findings list: grouped, counted, with severity and a location link; see {@link FindingsProps}. */
+  "ui-findings": FindingsProps;
+  /** A file's or folder's icon from its path; see {@link FileIconProps}. */
+  "ui-file-icon": FileIconProps;
+  /** A list of rows of any height that sorts, pages and moves rows; see {@link ItemListProps}. */
+  "ui-item-list": ItemListProps;
   "ui-progress": ProgressProps;
+  /** A bar with its label and reading drawn; see {@link MeterProps}. */
+  "ui-meter": MeterProps;
+  /** A radial gauge; see {@link GaugeProps}. */
+  "ui-gauge": GaugeProps;
+  /** A dot in the colour of a state; see {@link StatusDotProps}. */
+  "ui-status-dot": StatusDotProps;
+  /** A badge for a state on the shared vocabulary; see {@link StatusProps}. */
+  "ui-status": StatusProps;
+  /** A time that updates itself in the shell: relative, duration or countdown; see {@link TimeProps}. */
+  "ui-time": TimeProps;
   /** Children are its action. */
   "ui-empty": EmptyProps;
+  /** A banner with an optional dismiss button and Details toggle; children are the message, then actions; see {@link CalloutProps}. */
+  "ui-callout": CalloutProps;
+  /** An error state with Try again; children are further actions; see {@link ErrorStateProps}. */
+  "ui-error-state": ErrorStateProps;
+  /** A modal question with a confirm button and Cancel; see {@link ConfirmProps}. */
+  "ui-confirm": ConfirmProps;
+  /** A modal form: the children are its fields; with an error line, Submit and Cancel; see {@link FormDialogProps}. */
+  "ui-form-dialog": FormDialogProps;
+  /** A heading that folds and unfolds its children; see {@link DisclosureProps}. */
+  "ui-disclosure": DisclosureProps;
   "ui-avatar": AvatarProps;
+  /** A line, area, bar, sparkline, donut or heatmap drawn from numbers; see {@link ChartProps}. */
+  "ui-chart": ChartProps;
+  /** Colour swatches with names, a chart's legend; see {@link LegendProps}. */
+  "ui-legend": LegendProps;
+  /** A trail of places, root to current; see {@link BreadcrumbProps}. */
+  "ui-breadcrumb": BreadcrumbProps;
+  /** A row of actions with an overflow menu; see {@link ToolbarProps}. */
+  "ui-toolbar": ToolbarProps;
+  /** A main action with a caret menu of the others; see {@link SplitButtonProps}. */
+  "ui-split-button": SplitButtonProps;
+  /** A chip that opens a popover with a list of choices; see {@link PickerProps}. */
+  "ui-picker": PickerProps;
+  /** A number on a track; see {@link SliderProps}. */
+  "ui-slider": SliderProps;
+  /** Two thumbs on one track; see {@link RangeSliderProps}. */
+  "ui-range-slider": RangeSliderProps;
+  /** A number typed or stepped; see {@link NumberFieldProps}. */
+  "ui-number-field": NumberFieldProps;
+  /** A text field with a list of options that narrows as one types; see {@link ComboboxProps}. */
+  "ui-combobox": ComboboxProps;
+  /** Several choices from a filtered list; see {@link MultiPickerProps}. */
+  "ui-multi-picker": MultiPickerProps;
+  /** A list of short texts as chips; see {@link TagInputProps}. */
+  "ui-tag-input": TagInputProps;
+  /** Names and values as rows to edit; see {@link KvEditorProps}. */
+  "ui-kv-editor": KvEditorProps;
+  /** A grid of icons to choose from; see {@link IconPickerProps}. */
+  "ui-icon-picker": IconPickerProps;
+  /** Commits newest first, with an optional graph column; see {@link CommitListProps}. */
+  "ui-commit-list": CommitListProps;
+  /** A file's text with a blame column; see {@link BlameProps}. */
+  "ui-blame": BlameProps;
+  /** A file with merge conflict markers, each conflict resolved by a choice; see {@link ConflictProps}. */
+  "ui-conflict": ConflictProps;
 }
 
 /** A component's tag. */

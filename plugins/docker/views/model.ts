@@ -2,9 +2,10 @@
 // pure logic over them (the graph's nodes and arrows, the Mermaid text, the shared services, the
 // log facts of Debug with agent), so tests can run it with no shell.
 
+import { toneOfState, type StatusState, type Tone } from "@papote/plugin/view";
 import { plain } from "./answers.ts";
 
-export type Tone = "neutral" | "primary" | "success" | "warning" | "danger";
+export type { Tone };
 
 export interface Service { name: string; line: number; image?: string | null; build?: string | null; dockerfile?: string | null }
 export interface DockerFiles {
@@ -58,11 +59,11 @@ function neighbours(links: Link[], focus: string | null): Set<string> {
   return near;
 }
 
-/** A service's colour: none known is neutral, not running warns, unhealthy is danger. */
-function serviceTone(svc: Svc): Tone {
-  if (!svc.state) return "neutral";
-  if (svc.state !== "running") return "warning";
-  return svc.health === "unhealthy" ? "danger" : "success";
+/** A service's state on the shared vocabulary: none known is idle, not running waits, unhealthy failed. */
+function serviceState(svc: Svc): StatusState {
+  if (!svc.state) return "idle";
+  if (svc.state !== "running") return "pending";
+  return svc.health === "unhealthy" ? "failed" : "running";
 }
 
 /** The services as nodes and arrows: a service called by `sharedCallers` or more is in the Shared
@@ -86,7 +87,7 @@ export function graphOf(services: Svc[], links: Link[], shared: Set<string>, foc
   const nodes = services.map((svc): GraphNode => {
     const calls = sharedCalls.get(svc.name);
     const detail = calls ? `→ ${calls.join(", ")}` : svc.image ?? undefined;
-    const tone = serviceTone(svc);
+    const tone = toneOfState(serviceState(svc));
     return { id: svc.name, label: svc.name, ...(detail ? { detail } : {}), tone, ...(shared.has(svc.name) ? { group: "shared" } : {}), ...(focus && !near.has(svc.name) ? { dim: true } : {}) };
   });
   return { nodes, edges: [...edges.values()] };

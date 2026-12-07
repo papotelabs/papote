@@ -63,7 +63,7 @@ describe("closing by itself", () => {
     await startWith("always", [{ exitCode: 1 }], { session: "t_2" });
     expect(keys()).toEqual(["t_1"]);
     expect(shell.navigations.at(-1)).toEqual({ query: { session: "t_1" }, replace: true });
-    expect(shell.all("ui-dialog").every((d) => d.props.open !== true)).toBe(true);
+    expect(shell.all("ui-confirm").every((d) => d.props.open !== true)).toBe(true);
   });
 
   it("closes a session that exits while the tab is open, and the one shown gives way to its neighbour", async () => {

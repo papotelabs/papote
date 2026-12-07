@@ -26,6 +26,11 @@ export class FakeShell extends CommonFakeShell {
     this.init(slot, context, size);
   }
 
+  /** The shell resends `init` with another locale (the person switched language). */
+  relocale(slot: string, context: Record<string, unknown>, locale: string): void {
+    this.initView(slot, context, "regular", locale);
+  }
+
   protected override onMessage(m: Message): boolean {
     if (m.t === "command") {
       this.commands.push({ node: String(m.node ?? ""), name: String(m.name ?? ""), args: m.args ?? {} });

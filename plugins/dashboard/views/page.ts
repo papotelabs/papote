@@ -141,7 +141,7 @@ export class Page {
     const out: MutationRecord[] = [...this.drawBanner()];
     const a = this.data.answer;
     const d = this.current();
-    out.push(...this.bar.render({ dashboards: this.data.dashboards, current: d?.id ?? "", narrow: this.narrow, writable: this.data.writable, atLimit: this.data.dashboards.length >= this.data.limits.maxDashboards }));
+    out.push(...this.bar.render({ dashboards: this.data.dashboards, current: d?.id ?? "", writable: this.data.writable, atLimit: this.data.dashboards.length >= this.data.limits.maxDashboards }));
     if (a === null) return [...out, ...this.setMain("wait", () => [el("ui-spinner", { label: this.w.t("loading") })])];
     if (d === null && a.state !== "unreadable") {
       return [
@@ -449,7 +449,7 @@ export class Page {
     const d = this.current();
     if (!d) return this.w.t("noSuchText");
     const max = this.data.limits.maxConfigKB;
-    if (configBytes(change.config) > max * 1024) return this.w.t("configTooLarge", { size: this.w.kb(configBytes(change.config)), max });
+    if (configBytes(change.config) > max * 1024) return this.w.t("configTooLarge", { size: this.w.bytes(configBytes(change.config)), max: this.w.bytes(max * 1024) });
     const panels = d.panels.map((p) => (p.id === id ? { ...p, config: change.config, ...(change.title ? { title: change.title } : {}) } : p));
     const r = await this.data.saveDashboard({ ...d, panels });
     this.settle(r);

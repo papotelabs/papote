@@ -119,8 +119,8 @@ export class HistoryPane {
     const runs = this.runs ?? [];
     const opened = this.runs === null ? null : openedRun(runs, this.chosen);
     const shown = opened && opened.log === "kept" && opened.state !== "running" && opened.state !== "stopping" ? opened : null;
-    const s = { name: this.name, runs: this.runs, error: this.error, opened: shown?.id ?? null, compact: this.compact };
-    this.table.set(JSON.stringify([Math.floor(now / 60_000), s]), () => historyTable(s, this.w, now, this.actions));
+    const s = { name: this.name, runs: this.runs, error: this.error, opened: shown?.id ?? null };
+    this.table.set(JSON.stringify([new Date(now).toDateString(), s]), () => historyTable(s, this.w, now, this.actions));
     this.head.set(JSON.stringify([shown, this.busy, this.logProblem]), () => {
       if (!shown) return null;
       const problem = this.logProblem ? [el("ui-text", { size: "small", tone: "warning" }, [this.logProblem])] : [];

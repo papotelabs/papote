@@ -2,12 +2,11 @@
 // set after that, so the keyboard focus on it survives a mark changing (the SDK's `ui-button`
 // keeps a focused button focused while it turns disabled).
 
-import { el, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import { Box } from "./box.ts";
+import { Region, el, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 
 export class SaveButton {
   /** Holds the button while it is shown. */
-  readonly box = new Box();
+  readonly box = new Region({ gap: 2 });
   private button: ElementNode<"ui-button"> | null = null;
   /** The `disabled` the button was given last. */
   private drawn = true;

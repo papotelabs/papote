@@ -14,7 +14,7 @@ const n = (id: string, extra: object = {}) => ({ id, ...extra });
 
 describe("ui-graph layout", () => {
   it("is part of the contract with a select event", () => {
-    expect(COMPONENTS["ui-graph"]).toMatchObject({ events: ["select"], children: false });
+    expect(COMPONENTS["ui-graph"]).toMatchObject({ events: ["select", "contextmenu", "toggle"], children: false });
   });
 
   it("puts each node one layer past its furthest caller", () => {

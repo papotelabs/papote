@@ -41,7 +41,11 @@ export function headNode(s: Strings, path: string, readOnly: boolean, dirty: boo
   const marks: ElementNode[] = [];
   if (readOnly) marks.push(el("ui-badge", { icon: "lock" }, [s.t("readOnly")]));
   if (dirty) marks.push(el("ui-badge", { tone: "warning" }, [s.t("unsaved")]));
-  return el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-text", {}, [path]), ...marks]);
+  return el("ui-row", { gap: 2, align: "center", wrap: true }, [
+    el("ui-text", {}, [path]),
+    el("ui-copy-button", { text: path, copyLabel: s.t("copyPath"), copiedLabel: s.t("pathCopied"), size: "small" }),
+    ...marks,
+  ]);
 }
 
 export function modeOptions(s: Strings): { value: Mode; label: string }[] {

@@ -4,20 +4,18 @@
 //
 // Drawn once per measurement (every 10 minutes): the page builds it again when one comes.
 //
-// The mockup's colour squares before each category are left out: no component draws a small
-// patch of colour (a `ui-svg` is a framed box at least 48 px tall), so the bar's colours follow
-// the table's rows in order. Its "Show in Explorer" buttons are left out too: a view has no way
+// The mockup's colour squares before each category are left out: the bar's colours follow the
+// table's rows in order, and the bar's tooltip names each. Its "Show in Explorer" buttons are left out too: a view has no way
 // to open a folder outside the workspace (a `ui-link` takes no local path: Remote rendering).
 
 import { el, type ElementNode } from "@papote/plugin/view";
 import type { DiskMeasured } from "../../shared/answers.ts";
-import { meter } from "../../shared/chart.ts";
+import { meterProps } from "../../shared/chart.ts";
 import type { PageEnv } from "../../shared/page.ts";
 import { DATA_ORDER, WORKSPACE_ORDER, categoryColor, changeSpan, dataRows, itemsWord, workspaceRows, type ChangeSpan, type Row } from "./model.ts";
 import type { DiskKey, DiskWords } from "./strings.ts";
 
-/** The bar spans the card: drawn wider than `CHART_WIDTH` (a `ui-svg` never grows past its drawn width), scaled down to fit. */
-const BAR_WIDTH = 1600;
+/** The bar's height in pixels; it spans the card's width. */
 const BAR_HEIGHT = 32;
 
 /** The categories the page has words for (`cat.<key>`, `where.<key>`); `w.t` of another key throws. */
@@ -47,12 +45,9 @@ function changeHeading(span: ChangeSpan, env: PageEnv, w: DiskWords): string {
 
 function row(r: Row, d: DiskMeasured, folders: number, env: PageEnv, w: DiskWords): ElementNode {
   const f = env.formats;
-  const wide = env.size !== "compact";
-  const place = where(r, d, folders, w);
-  const name = el("ui-stack", { gap: 0 }, [el("ui-text", {}, [categoryName(r.key, w)]), ...(!wide && place ? [small(place)] : [])]);
   return el("ui-table-row", {}, [
-    name,
-    ...(wide ? [small(place)] : []),
+    el("ui-text", {}, [categoryName(r.key, w)]),
+    small(where(r, d, folders, w)),
     w.plural(`items.${itemsWord(r.key)}`, r.items),
     el("ui-text", { emphasis: "high" }, [f.bytes(r.size)]),
     r.share === null ? w.t("noChange") : f.percent(r.share),
@@ -69,38 +64,38 @@ function spanNote(span: ChangeSpan, env: PageEnv, w: DiskWords): string | null {
 
 export function storagePanel(d: DiskMeasured, env: PageEnv, w: DiskWords): ElementNode {
   const f = env.formats;
-  const wide = env.size !== "compact";
   const { rows, total } = dataRows(d);
   const outside = workspaceRows(d);
   const span = changeSpan(d);
   const headChange = d.dataFolder.change === null ? "" : span.kind === "since"
     ? w.t("dataChangeSince", { change: f.bytesChange(d.dataFolder.change), when: f.when(span.since, env.now) })
     : w.t("dataChange", { change: f.bytesChange(d.dataFolder.change) });
-  const bar = el("ui-svg", {
-    svg: meter({ width: BAR_WIDTH, height: BAR_HEIGHT, total: Math.max(total.size, 1), segments: rows.map((r) => ({ value: r.size, color: categoryColor(r.key) })) }),
-    label: w.t("bar", { parts: rows.map((r) => w.t("barPart", { name: categoryName(r.key, w), size: f.bytes(r.size) })).join(", ") }),
-    zoom: false,
-  });
+  const bar = el("ui-chart", meterProps(
+    w.t("bar", { parts: rows.map((r) => w.t("barPart", { name: categoryName(r.key, w), size: f.bytes(r.size) })).join(", ") }),
+    total.size,
+    rows.map((r) => ({ name: categoryName(r.key, w), value: r.size, color: categoryColor(r.key) })),
+    BAR_HEIGHT,
+  ));
   const columns = [
     { label: w.t("colCategory") },
-    ...(wide ? [{ label: w.t("colWhere") }] : []),
+    // Where a category lives is left out of a narrow table.
+    { label: w.t("colWhere"), hideBelow: "regular" as const },
     { label: w.t("colItems"), align: "end" as const },
     { label: w.t("colSize"), align: "end" as const },
     { label: w.t("colShare"), align: "end" as const },
     { label: changeHeading(span, env, w), align: "end" as const },
   ];
-  const blank = wide ? [""] : [];
-  const totalRow = el("ui-table-row", {}, [
-    el("ui-text", { emphasis: "high" }, [w.t("totalRow")]),
-    ...blank,
+  const totalRow = el("ui-table-row", { kind: "total" }, [
+    w.t("totalRow"),
     "",
-    el("ui-text", { emphasis: "high" }, [f.bytes(total.size)]),
+    "",
+    f.bytes(total.size),
     total.share === null ? w.t("noChange") : f.percent(total.share),
     change(total.change, env, w),
   ]);
-  const groupRow = el("ui-table-row", {}, [
-    el("ui-stack", { gap: 0 }, [el("ui-text", { emphasis: "high" }, [w.t("inWorkspacesRow")]), small(w.t("inWorkspacesNote", { size: f.bytes(total.size) }))]),
-    ...blank, "", "", "", "",
+  const groupRow = el("ui-table-row", { kind: "group" }, [
+    el("ui-stack", { gap: 0 }, [w.t("inWorkspacesRow"), small(w.t("inWorkspacesNote", { size: f.bytes(total.size) }))]),
+    "", "", "", "", "",
   ]);
   const table = el("ui-table", { label: w.t("table"), columns }, [
     ...rows.map((r) => row(r, d, 0, env, w)),
@@ -112,18 +107,12 @@ export function storagePanel(d: DiskMeasured, env: PageEnv, w: DiskWords): Eleme
     w.t("dataNote", { path: d.dataFolder.path }),
     d.logFolder ? w.t("logsNote", { path: d.logFolder }) : w.t("logsUnknown"),
   ].filter((n): n is string => n !== null);
-  return el("ui-panel", { label: w.t("dataTitle") }, [
-    el("ui-stack", { gap: 3, pad: 3 }, [
-      el("ui-row", { gap: 2, align: "end", wrap: true }, [
-        el("ui-text", { emphasis: "high" }, [w.t("dataTitle")]),
-        el("ui-text", { size: "large", emphasis: "high" }, [f.bytes(d.dataFolder.size)]),
-        ...(headChange ? [small(headChange)] : []),
-      ]),
-      bar,
-      table,
-      ...notes.map(small),
-      foldersPart(d, env, w),
-    ]),
+  return el("ui-card", { title: w.t("dataTitle") }, [
+    el("ui-stat", { label: w.t("colSize"), value: f.bytes(d.dataFolder.size), ...(headChange ? { hint: headChange } : {}) }),
+    bar,
+    table,
+    ...notes.map(small),
+    foldersPart(d, env, w),
   ]);
 }
 

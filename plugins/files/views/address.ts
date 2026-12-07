@@ -6,6 +6,7 @@
 // `view=text|rendered` (how a Markdown file is shown: markdown.ts). Pure: the tab (tab.ts)
 // applies them and then drops them with a `replace`.
 
+import { fileIconOf } from "@papote/plugin/view";
 import { isMode, type Mode } from "./mode.ts";
 
 /** The Files commands a `do` hint names (the manifest's `shell.command` ids). */
@@ -65,32 +66,9 @@ export function readAddress(context: Record<string, unknown>): Address {
 export const hasHint = (a: Address) => a.line !== undefined || a.find !== undefined || a.search !== undefined || a.command !== undefined || a.view !== undefined;
 
 /** The icon of a file by its extension, a name among those the shell draws (as the backend's `icon_of`). */
-export function iconOf(path: string, dir: boolean): string {
-  if (dir) return "folder";
-  const dot = path.lastIndexOf(".");
-  const ext = dot > path.lastIndexOf("/") ? path.slice(dot + 1).toLowerCase() : "";
-  // An own entry only: `constructor` or `__proto__` as an extension is not an icon.
-  return (Object.hasOwn(ICONS, ext) ? ICONS[ext] : undefined) ?? "file";
-}
+export const iconOf = (path: string, dir: boolean): string => fileIconOf(path, dir);
 
-const ICONS: Record<string, string> = Object.fromEntries([
-  ...["rs", "ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "py", "go", "c", "h", "cpp", "java", "kt", "swift", "rb", "sh", "ps1", "css", "html", "vue", "svelte"].map((e) => [e, "file-code"]),
-  ...["json", "jsonc", "json5"].map((e) => [e, "file-json"]),
-  ...["png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp", "avif"].map((e) => [e, "image"]),
-  ...["md", "txt", "toml", "yaml", "yml", "csv", "log"].map((e) => [e, "file-text"]),
-]);
-
-/** The folder of `path` (`""` at the top). */
-export function dirOf(path: string): string {
-  const i = path.lastIndexOf("/");
-  return i < 0 ? "" : path.slice(0, i);
-}
-
-/** The last segment of `path`. */
-export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-
-/** `path` as the tab's address segments. */
-export const segmentsOf = (path: string) => path.split("/").filter((s) => s !== "");
+export { dirOf, nameOf, segmentsOf } from "@papote/plugin/view";
 
 /** Whether `path` is `dir` or inside it. */
 export const within = (path: string, dir: string) => path === dir || path.startsWith(`${dir}/`);

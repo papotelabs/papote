@@ -269,8 +269,10 @@ Stopgap (a), compiled-in settings, ended in 0.3.0.
   or `popover` action**: not offered or not served by the core yet (wiki: Files plugin, "As built:
   Files 0.8.0").
 - **The `file:` link's `base` (a conversation's own folder) and its preview**: not sent or relayed by
-  the core yet. **Duplicate, Copy path, Open with…, Replace** are not built.
-- **Editor tabs: Split to the right, Reopen with…** (no split pane, no viewer choice yet); **Copy
-  path** (the SDK gives a view no clipboard). **A link's `#anchor` into another Markdown
+  the core yet. **Duplicate, Open with…, Replace** are not built.
+- **Copy path** is a `ui-copy-button` beside the open file's path in the pane head (the plugin's
+  `clipboard.write` grant); a menu item cannot copy, since the clipboard write needs a press in the
+  view, so the tree's and the tabs' menus do not offer it.
+- **Editor tabs: Split to the right, Reopen with…** (no split pane, no viewer choice yet). **A link's `#anchor` into another Markdown
   file** opens it Rendered but is not scrolled to yet (`scrollTo { anchor }` could, given an
   anchor hint in the address). **Tabs across a reload of the plugin.**

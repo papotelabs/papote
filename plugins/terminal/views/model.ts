@@ -45,7 +45,7 @@ export interface Session {
   restored: boolean;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+import { isObject } from "@papote/plugin/view";
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 
 /** The profiles of a `list_profiles` answer; `null` when it is not one. A malformed row is skipped. */

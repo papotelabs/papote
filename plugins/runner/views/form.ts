@@ -7,7 +7,7 @@
 // from `input` and is built once, so the tab's reads of the list never redraw it. Only the
 // variables, the message and the Save button change, each in a place of its own.
 
-import { el, insert, remove, send, setProp, setText, text, type Child, type ElementNode, type WireText } from "@papote/plugin/view";
+import { el, insert, remove, send, setProp, setText, text, type Child, type ElementNode, type KvEntry, type WireText } from "@papote/plugin/view";
 import { isLive, type Entry, type EnvVar } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
@@ -56,11 +56,6 @@ export interface FormActions {
   askDelete(): void;
 }
 
-interface Pair {
-  name: string;
-  value: string;
-}
-
 export class ScriptForm {
   readonly node: ElementNode;
   /** The script edited, null for a new one. */
@@ -69,8 +64,8 @@ export class ScriptForm {
   private readonly w: Strings;
   private readonly actions: FormActions;
   private readonly draft: Draft;
-  private readonly pairs: Pair[];
-  private readonly envHost: ElementNode;
+  /** The environment editor's rows, as typed. */
+  private pairs: KvEntry[];
   private readonly messageHost: ElementNode;
   private readonly saveLabel: WireText;
   private readonly saveButton: ElementNode<"ui-button">;
@@ -84,7 +79,6 @@ export class ScriptForm {
     this.actions = actions;
     this.draft = { ...start, env: start.env.map(([n, v]) => [n, v]) };
     this.pairs = this.draft.env.map(([name, value]) => ({ name, value }));
-    this.envHost = el("ui-stack", { gap: 2 }, [this.drawPairs()]);
     this.messageHost = el("ui-stack", { gap: 0 }, []);
     this.saveLabel = text(w.t("save"));
     this.saveButton = el("ui-button", { tone: "primary", icon: "save" }, [this.saveLabel], { press: () => this.submit() });
@@ -123,31 +117,26 @@ export class ScriptForm {
   }
 
   private field(label: string, hint: string, value: string, onInput: (v: string) => void, maxLength?: number): ElementNode {
-    return el("ui-stack", { gap: 1 }, [
-      el("ui-text-field", { label, value, ...(maxLength ? { maxLength } : {}) }, [], { input: ({ value: v }) => onInput(v), submit: () => this.submit() }),
-      el("ui-text", { size: "small", emphasis: "low" }, [hint]),
-    ]);
+    return el("ui-text-field", { label, value, hint, ...(maxLength ? { maxLength } : {}) }, [], { input: ({ value: v }) => onInput(v), submit: () => this.submit() });
   }
 
-  private drawPairs(): ElementNode {
+  private envEditor(): ElementNode {
     const w = this.w;
-    return el("ui-stack", { gap: 2 }, this.pairs.map((p) =>
-      el("ui-row", { gap: 2, align: "end" }, [
-        el("ui-text-field", { label: w.t("form.envName"), labelHidden: true, placeholder: w.t("form.envName"), value: p.name }, [], { input: ({ value }) => { p.name = value; } }),
-        el("ui-text-field", { label: w.t("form.envValue"), labelHidden: true, placeholder: w.t("form.envValue"), value: p.value }, [], { input: ({ value }) => { p.value = value; } }),
-        el("ui-icon-button", { icon: "x", size: "small", label: p.name.trim() ? w.t("form.envRemove", { name: p.name.trim() }) : w.t("form.envRemoveUnnamed") }, [], { press: () => this.removePair(p) }),
-      ]),
-    ));
-  }
-
-  private redrawPairs(): void {
-    send(remove(this.envHost, 0), insert(this.envHost, 0, this.drawPairs()));
-  }
-
-  private removePair(p: Pair): void {
-    const i = this.pairs.indexOf(p);
-    if (i >= 0) this.pairs.splice(i, 1);
-    this.redrawPairs();
+    return el(
+      "ui-kv-editor",
+      {
+        label: w.t("form.env"),
+        entries: this.pairs,
+        nameLabel: w.t("form.envName"),
+        valueLabel: w.t("form.envValue"),
+        addLabel: w.t("form.envAdd"),
+        removeLabel: w.t("form.envRemove", { name: "{name}" }),
+        removeUnnamedLabel: w.t("form.envRemoveUnnamed"),
+        hint: w.t("form.envHint"),
+      },
+      [],
+      { change: ({ entries }) => { this.pairs = entries; } },
+    );
   }
 
   private draw(): ElementNode {
@@ -169,12 +158,7 @@ export class ScriptForm {
         this.field(w.t("form.name"), w.t("form.nameHint"), d.name, (v) => { d.name = v; }, 60),
         this.field(w.t("form.command"), w.t("form.commandHint"), d.line, (v) => { d.line = v; }),
         this.field(w.t("form.folder"), w.t("form.folderHint"), d.cwd, (v) => { d.cwd = v; }),
-        el("ui-stack", { gap: 2 }, [
-          el("ui-text", { emphasis: "high" }, [w.t("form.env")]),
-          this.envHost,
-          el("ui-row", {}, [el("ui-button", { size: "small", emphasis: "low", icon: "plus" }, [w.t("form.envAdd")], { press: () => { this.pairs.push({ name: "", value: "" }); this.redrawPairs(); } })]),
-          el("ui-text", { size: "small", emphasis: "low" }, [w.t("form.envHint")]),
-        ]),
+        this.envEditor(),
       ]),
       this.messageHost,
       el("ui-row", { gap: 2, justify: "end" }, [

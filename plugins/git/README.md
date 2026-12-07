@@ -66,13 +66,18 @@ view, the **blame gutter** in Files' editor, and the **branch switcher** in the 
   which change (a file staged and changed again has both), **Unified | Split** (unified on a
   compact view until chosen), the whitespace option (the `whitespace` setting until chosen),
   **Open in editor** (`papote:files/<path>`, Files' tab), Refresh, previous and next change.
-- **Whitespace:** `ui-diff` compares the texts as they are; it has no whitespace option. An ignore
-  option changes the counts, drops a CR at the end of each line from both texts, and a change
-  that is only whitespace is said in place of the diff. The diff itself still shows whitespace.
+- **Whitespace:** the option is passed to `ui-diff` as its `whitespace` prop (`all`,
+  `ignore-change`, `ignore-all`, `ignore-cr-at-eol`, as git's `-b`, `-w` and `--ignore-cr-at-eol`):
+  the shell compares the lines under it, so lines that differ only in whitespace are no hunk, and
+  the sides are read as they are (`side.open` and `side.read` take no `stripCr`). The option also
+  changes the counts, and a change that is only whitespace is said in place of the diff.
 - **Refresh:** when the tab opens or its address changes, on Refresh, and when another of Git's
-  views read something new (`view.event` `changes` with the status's fingerprint). Plugins have
-  no file watcher yet (`papote:watch` is proposed, not built), and the rail's badge is asked again
-  only when the plugin restarts (`badge.changed` is not built).
+  views read something new (`view.event` `changes` with the status's fingerprint). The branch
+  chip also watches the repository's own files through Papote (`watchPaths`: `.git/HEAD`,
+  `.git/index`, `.git/packed-refs`, `.git/refs/heads/`), so a switch or a commit made in a
+  terminal shows within a second or two; a look every ten minutes stays under it, and every
+  minute where the watch is refused. The rail's badge is asked again at once when the backend
+  sends the view event `badge.changed` (with every `changes` event), and when the plugin restarts.
 - **Time:** a handler has 15 s; its git commands share 12 s (`handlers.rs`, `HANDLER_MS`), each
   getting what is left, at most `timeoutReadS`. `changes` runs about five (the workspace's path
   once per start, `rev-parse` twice, `status`, two `--numstat`s); a `--numstat` that fails or
@@ -93,7 +98,9 @@ view, the **blame gutter** in Files' editor, and the **branch switcher** in the 
   - a commit whose `Papote-Conversation:` trailer names a conversation: `message-square`,
     tone `primary`, and a click opens it beside the file (`/w/<ws>/files/<path>?c=<id>`; `/c/<id>`
     when the workspace's slug is not one an address carries);
-  - any other commit: `circle`, `neutral`, no click (the Git tab has no commit route yet);
+  - any other commit: `circle`, `neutral`, and a click opens a card drawn by the editor
+    (`action: { card }`: `<hash> · <summary>`, then author, date and lines), no link, since the Git
+    tab has no commit route yet;
   - lines not committed yet: `pencil`, `warning`.
   At most 5,000 markers (the editor's own cap per contribution).
 - **Too large:** above `maxBlameKB`, one `triangle-alert` marker on line 1, "… too large to blame".
@@ -107,12 +114,60 @@ view, the **blame gutter** in Files' editor, and the **branch switcher** in the 
 - **Time:** a `slot.call` has 10 s in all (2/3 of a handler's 15 s), so `gutter`'s git
   commands share `GUTTER_MS` (8 s) rather than `HANDLER_MS`: `blame --porcelain` and one
   `log` for the trailers.
-- **Not built, and why:** the mockup's popover (commit, author, date, the conversation, **Open the
-  commit**, **Open the conversation**, **Why is this here?**) and the blame column with hash and
-  author drawn in the gutter: the editor runs only `{ link }` actions (`handler` and `popover` are
-  drawn but not run) and draws one icon per line in one of five tones. **Open the commit** has no
-  route in the Git tab. A "Blame on | off" chip in the editor's bar and a palette command are not
-  slots a plugin fills; the setting is the switch.
+- **What the lib gives now:** the editor draws several markers on one line side by side (three at
+  most), each with its own action: a `link`, a `card` (a popover of data: title, text, entries that
+  link or name a `handler`) or a `handler`, which it sends to the view as the editor's `action`
+  event (the core cannot call a contribution). Git uses the card for a commit that was not an
+  agent's. The blame as a column of text is `ui-blame` (hash, author and age on the first line of
+  each run, over the file's text), `ui-commit-list` (with `graph`) draws a history and
+  `ui-conflict` a file with conflict markers; the Git tab uses all three (see "History, blame and
+  conflicts in the tab").
+- **Not built, and why:** the mockup's popover entries **Open the commit**, **Open the
+  conversation** and **Why is this here?**: **Open the commit** has no route in the Git tab, and
+  the `popover` action (a contributor's view in a `ui-slot`) is still not run. A "Blame on | off"
+  chip in the editor's bar and a palette command are not slots a plugin fills; the setting is the
+  switch.
+
+## History, blame and conflicts in the tab
+
+Three sections of the Git tab's work area (`views/explore.ts`, drawn by `gitTab.ts`), each with a
+handler (`backend/src/explore.rs`, tests `src/tests/explore_tests.rs`, `test/explore.test.ts`):
+
+- **History**, under the overview (`/w/<ws>/git`): a `ui-commit-list` with `graph`, the current
+  branch's log in topological order (`git log --topo-order`, so a parent follows its children),
+  each commit with its parents, author, date, a merge marked `primary` and its refs (HEAD, local and
+  remote branches, tags). A select or an activate (Enter, double-click) says the commit under the
+  list (short hash, subject, author, date). **Load older commits** reads the next page. Read again
+  with the overview. There is no commit route in the tab yet, so a commit opens nothing.
+  - `history { skip?, limit?, path?, rev? }` → `{ commits: [{ hash, short, parents, author, email,
+    date, subject, conversation, refs: [{ name, kind }] }], more, skip }`. A page is at most
+    `commitsListed` (50 by default, 500 at most); `skip` is how many commits come before it (at most
+    1,000,000). With a `path` the log follows the file through renames and is not in topological order.
+    A branch with no commits answers an empty page. A bad `rev` (starting with `-`) or `path` is the
+    handler's error.
+- **Blame**, `/w/<ws>/git/<path>?view=blame`: a `ui-blame` over the file's text as it is in the
+  working folder (so lines not committed yet are a run with no hash, `warning` tone). A press on a
+  run says its commit under the toolbar. Reached by **Blame** in a diff's toolbar (not for an
+  untracked file) or by the address, and a clean tracked file has it too; **Diff** goes back.
+  - `blame { path }` → `{ state: "ok", path, text, rows }` (rows as `git.blame`'s), or `{ state,
+    message }`: `no-commits`, `missing`, `binary`, `too-large` (above `maxBlameKB`), `untracked`.
+- **Conflict**, a file of the Conflicts group opens as a `ui-conflict` (ours, theirs or both for each
+  conflict) instead of its diff; **Diff** in its toolbar shows the diff (`?side=conflict&view=diff`),
+  where **Resolve conflicts** comes back. Once every conflict has a choice the text they make is
+  **written** to the working folder with `resolve`; it is **not staged**: **Mark as resolved**, on
+  the person's press, calls the same `stage` the pane's Stage button does (the file is then out of
+  Conflicts and the tab reads the repository again). Undoing a choice turns the button off again; the
+  file on disk stays as last written. The choices live in the component, so a read of the repository
+  while the person chooses is the only thing that resets them (Refresh, a `changes` notice).
+  - `conflict { path }` → `{ state: "ok", path, text }` with its markers, or `{ state, message }`:
+    `not-conflicted` (git has no unmerged entry for it), `missing` (deleted on one side), `binary`
+    (a NUL in the first 8,000 bytes, or not UTF-8), `too-large` (above 2 MiB).
+  - `resolve { path, text }` → `{ ok: true, path, size, markers }` (`markers`: conflicts the text
+    still has), or `{ ok: false, reason, message }`: `not-conflicted` (nothing is written, so a
+    stale view cannot overwrite a file that is not in conflict), `too-large`. It replaces an existing
+    regular file only (never through a symbolic link, never creating one): the host's new `write`.
+- **Not built:** the history of one file in the tab (the handler takes `path`), the blame of an
+  older revision, a commit's own page, and `oursLabel`/`theirsLabel` (the markers name the sides).
 
 ## The branch switcher's backend (G1b)
 
@@ -281,11 +336,12 @@ with `area: "workspace"`** (`views/branch.ts`, drawn by `branchView.ts`, its log
 ## Files
 
 `backend/src/`: `plugin.rs` (the protocol, on papote-plugin-sdk), `tools.rs` (schemas, argument checks, dispatch),
+`explore.rs` (the History, Blame and Conflict handlers),
 `handlers.rs` (the tab's handlers, their time), `gutter.rs` (the blame markers of Files' editor), `branches.rs`, `switch.rs` and `fetch.rs` (the branch switcher), `changes.rs` (the Changes pane), `sides.rs` (the diff
 view and its sides),
 `git.rs` (running git, finding the repository), `status.rs`, `diff.rs`, `history.rs` (log and
 show), `blame.rs`, `paths.rs` (host paths, the agent's paths and revisions, redaction),
 `limits.rs`, `host.rs` (what the component needs from the runner); `tests/`. `views/`: `tab.ts` and
-`gitTab.ts` (the tab), `pane.ts` (Changes), `branch.ts`, `branchView.ts` and `branchModel.ts` (the
+`gitTab.ts` (the tab), `pane.ts` (Changes), `explore.ts` (History, Blame, Conflict), `branch.ts`, `branchView.ts` and `branchModel.ts` (the
 branch switcher), `parts.ts`, `model.ts`, `data.ts`, `strings.ts`; `shared/types.ts` and
 `shared/branches.ts` (the handlers' answers and their checks); `test/`.

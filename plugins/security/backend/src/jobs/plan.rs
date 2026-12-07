@@ -4,7 +4,10 @@
 use std::collections::VecDeque;
 use std::path::Path;
 
-use super::{CARGO_CACHE, InDocker, Kind, Network, Spawn, Step, TRIVY_CACHE, file_url, gitleaks_step, is_compose_file, scanner_step, strings};
+use super::{
+    CARGO_CACHE, InDocker, Kind, Network, Spawn, Step, TRIVY_CACHE, TRIVY_SKIP_DIRS, file_url, gitleaks_step, is_compose_file, scanner_step, strings,
+    trivy_timeout,
+};
 use crate::container::Container;
 use crate::git::{Git, Repo};
 use crate::parsers::{self, Manager};
@@ -128,7 +131,12 @@ fn trufflehog(plan: &Plan) -> Steps {
 }
 
 fn trivy_config(plan: &Plan) -> Steps {
-    let tool = |repository: &str| strings(&["config", "--format", "sarif", "--quiet", "--skip-version-check", repository]);
+    // Trivy's own `--timeout` is 5 minutes: Security's limit rules, and the folders that are never
+    // the project's infrastructure (build output, dependencies, git's objects) are not walked.
+    let timeout = trivy_timeout(plan.timeout_ms);
+    let tool = |repository: &str| {
+        strings(&["config", "--format", "sarif", "--quiet", "--skip-version-check", "--timeout", &timeout, "--skip-dirs", TRIVY_SKIP_DIRS, repository])
+    };
     // It downloads its checks, kept in a volume.
     let how = InDocker { network: Network::Needed, cache: Some(TRIVY_CACHE), workdir: false };
     let step = scanner_step(Kind::TrivyConfig, "trivy", how, tool, plan.timeout_ms, plan.docker_allowed);

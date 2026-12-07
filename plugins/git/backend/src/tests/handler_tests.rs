@@ -51,10 +51,11 @@ fn changes_groups_rows_with_letters_and_counts() {
     assert_eq!(answer["unstaged"][0]["added"], 1);
     assert_eq!(answer["unstaged"][2]["removed"], 1);
     // The first read tells the views; the same state read again does not.
-    assert_eq!(p.outbox().messages().len(), 1);
-    assert!(p.outbox().messages()[0].contains("\"name\":\"changes\""));
+    assert_eq!(p.outbox().messages().iter().filter(|m| m.contains("\"name\":\"changes\"")).count(), 1);
+    // The rail's badge is told to ask again with it.
+    assert!(p.outbox().messages().iter().any(|m| m.contains("\"name\":\"badge.changed\"")));
     handler(&mut p, "changes", json!({})).unwrap();
-    assert_eq!(p.outbox().messages().len(), 1);
+    assert_eq!(p.outbox().messages().iter().filter(|m| m.contains("\"name\":\"changes\"")).count(), 1);
 }
 
 #[test]
@@ -181,9 +182,9 @@ fn grouping_matching_and_parts_alone() {
     assert!(matches("src/Main.rs", "main SRC"));
     assert!(!matches("src/main.rs", "lib"));
     assert_eq!(parse_batch_check(b"blob 12\nHEAD:x missing\ncommit 240\n"), [Object::Blob(12), Object::Missing, Object::Other]);
-    assert!(side_text(b"a\0b", false).binary);
-    assert_eq!(side_text(b"a\r\nb\r\n", true).text.as_deref(), Some("a\nb\n"));
-    let side = side_text(b"1\n2\n3\n4", false);
+    assert!(side_text(b"a\0b").binary);
+    assert_eq!(side_text(b"a\r\nb\r\n").text.as_deref(), Some("a\r\nb\r\n"));
+    let side = side_text(b"1\n2\n3\n4");
     assert_eq!(read_answer(&side, 3, 9)["text"], "3\n4");
     assert_eq!(read_answer(&side, 3, 9)["to"], 4);
 }

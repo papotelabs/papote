@@ -1,26 +1,22 @@
 // A place in the tab's tree that holds one node at a time, replaced only when what it shows
 // changed: the caller names that by a signature, so a read of the list that changed nothing
-// sends nothing, and a dialog or a form already drawn is not drawn again.
+// sends nothing, and a dialog or a form already drawn is not drawn again. The SDK's `Region`
+// keeps the node and the signature; this sends what it answers.
 
-import { insert, remove, send, type ElementNode } from "@papote/plugin/view";
+import { Region, send, type ElementNode } from "@papote/plugin/view";
 
 export class Place {
   readonly node: ElementNode;
-  private sig: string | null = null;
-  private holds = false;
+  private readonly region: Region;
 
   constructor(node: ElementNode) {
     this.node = node;
+    this.region = Region.over(node);
   }
 
   /** Shows what `build` makes, unless `sig` is what it shows already; null shows nothing. */
   set(sig: string, build: () => ElementNode | null): void {
-    if (sig === this.sig) return;
-    this.sig = sig;
-    const records = this.holds ? [remove(this.node, 0)] : [];
-    const next = build();
-    this.holds = next !== null;
-    if (next) records.push(insert(this.node, 0, next));
+    const records = this.region.show([sig], build);
     if (records.length > 0) send(...records);
   }
 }

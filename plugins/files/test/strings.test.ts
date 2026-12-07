@@ -18,7 +18,7 @@ describe("strings", () => {
 
   it("formats sizes in the locale's units", () => {
     const s = strings("en");
-    expect(s.size(512)).toBe("512 byte");
+    expect(s.size(512)).toBe("512 B");
     expect(s.size(1536)).toBe("1.5 kB");
     expect(s.size(10 * 1024 * 1024)).toBe("10 MB");
     expect(s.megabytes(10)).toBe("10 MB");

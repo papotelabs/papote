@@ -93,7 +93,11 @@ pub fn marker(row: &Value, workspace: &str, path: &str) -> Value {
             title.push_str(&format!(" · written in the conversation {id}; click to open it"));
             json!({ "line": line, "icon": "message-square", "tone": "primary", "title": title, "action": { "link": conversation_link(workspace, path, id) } })
         }
-        None => json!({ "line": line, "icon": "circle", "tone": "neutral", "title": title }),
+        // A card with the commit's facts, drawn by the editor: the Git tab has no commit route to link to yet.
+        None => {
+            let card = json!({ "title": format!("{} · {summary}", text("commit")), "text": format!("{} · {} · {}", text("author"), short_date(text("date")), span(row)) });
+            json!({ "line": line, "icon": "circle", "tone": "neutral", "title": title, "action": { "card": card } })
+        }
     }
 }
 

@@ -104,12 +104,7 @@ function build(env: PageEnv): Drawn<PageEnv> {
   const allLink = el("ui-link", { href: env.href("processes") }, [allText.node]);
   const allHref = new LiveProp(allLink, "href");
   const note = new LiveText("");
-  const top = el("ui-panel", { label: w.t("top") }, [
-    el("ui-stack", { gap: 2, pad: 3 }, [
-      el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [el("ui-text", { emphasis: "high" }, [w.t("top")]), allLink]),
-      table.node,
-    ]),
-  ]);
+  const top = el("ui-card", { title: w.t("top"), level: 3 }, [el("ui-card-actions", {}, [allLink]), table.node]);
   const node = el("ui-stack", { gap: 3 }, [
     el("ui-grid", { columns: 3, gap: 3, label: w.t("tiles") }, tiles.map((t) => t.node)),
     // Side by side, folded to one column at compact width by the grid itself.

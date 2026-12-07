@@ -91,7 +91,9 @@ describe("the list", () => {
     const b = new FakeBackend([dev, test], ["dev", "test"]);
     b.runs.push({ id: "x_7", script: "dev", owner: { kind: "person" }, state: "failed", pid: 1, startedAt: Date.now() - 5000, endedAt: Date.now(), exitCode: 1 });
     await start(b);
-    expect((await showRows()).map((r) => r.props.icon)).toEqual(["circle-x", "circle"]);
+    // A state badge on the shared vocabulary: the shell draws its tone and icon.
+    const states = (await showRows()).map((r) => [...shell.walk(r.id)].find((n) => n.tag === "ui-status")?.props.state);
+    expect(states).toEqual(["failed", "idle"]);
   });
 
   it("starts from the head and stops with the run's id", async () => {
@@ -132,11 +134,14 @@ describe("the selected script", () => {
     await start(b);
     expect(shell.text()).toContain("run x_7");
     expect(shell.text()).toContain("pid 18244");
-    expect(shell.text()).toContain("running for 12 min");
+    expect(shell.text()).toContain("running for");
+    expect(shell.all("ui-time").some((t) => t.props.mode === "duration")).toBe(true);
     expect(shell.text()).toContain("started by you");
     await send(button("Restart"));
     expect(calls("restart")).toEqual([{ name: "dev" }]);
-    expect(shell.text()).toContain("running for under a minute");
+    expect(shell.text()).toContain("running for");
+    // The restarted run's length counts from its own start, in the shell.
+    expect(shell.all("ui-time").some((t) => t.props.mode === "duration" && typeof t.props.at === "number")).toBe(true);
   });
 
   it("says why an action failed by its reason, and shows the script that needs its OK", async () => {
@@ -214,9 +219,7 @@ describe("the form", () => {
     await send(field("Name"), "input", { value: "docs" });
     await send(field("Command"), "input", { value: "mkdocs serve" });
     await send(field("Folder"), "input", { value: "docs" });
-    await send(button("Add a variable"));
-    await send(shell.find("ui-text-field", (n) => n.props.label === "Variable name"), "input", { value: "PYTHONUNBUFFERED" });
-    await send(shell.find("ui-text-field", (n) => n.props.label === "Value"), "input", { value: "1" });
+    await send(shell.one("ui-kv-editor", { label: "Environment" }), "change", { entries: [{ name: "PYTHONUNBUFFERED", value: "1" }] });
     await send(button("Save"));
     expect(calls("save")).toEqual([{ name: "docs", command: "mkdocs serve", cwd: "docs", env: { PYTHONUNBUFFERED: "1" }, version: "1" }]);
     expect(shell.sent("navigate").at(-1)).toMatchObject({ query: { script: "docs" } });
@@ -272,21 +275,22 @@ describe("Delete", () => {
     b.runs.push({ id: "x_7", script: "dev", owner: { kind: "person" }, state: "running", pid: 1, startedAt: Date.now() });
     await start(b);
     await send(iconButton("Delete dev"));
-    const dialog = shell.one("ui-dialog");
+    const dialog = shell.one("ui-confirm");
     expect(dialog.props.title).toBe("Delete dev?");
     expect(shell.textOf(dialog)).toContain("It is running: Delete stops it first.");
-    await send(shell.byText("ui-button", "Stop and delete"));
+    expect(dialog.props.confirmLabel).toBe("Stop and delete");
+    await send(dialog, "confirm");
     expect(calls("delete")).toEqual([{ name: "dev", version: "1" }]);
-    expect(shell.all("ui-dialog")).toHaveLength(0);
+    expect(shell.all("ui-confirm")).toHaveLength(0);
     expect((await showRows()).map((r) => r.props.label)).toEqual(["test"]);
   });
 
   it("does nothing on Cancel", async () => {
     await start();
     await send(iconButton("Delete dev"));
-    await send(shell.byText("ui-button", "Cancel"));
+    await send(shell.one("ui-confirm"), "close", { reason: "button" });
     expect(calls("delete")).toEqual([]);
-    expect(shell.all("ui-dialog")).toHaveLength(0);
+    expect(shell.all("ui-confirm")).toHaveLength(0);
   });
 });
 

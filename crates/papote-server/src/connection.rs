@@ -115,6 +115,8 @@ pub async fn serve(
     // Its open plugin views close with it, so their plugins may stop idle again: at once, not
     // after the requests in flight, which may run for minutes (a tool call, a plugin's start).
     app.plugins.release_views(conn);
+    // Its file watches end with it.
+    app.watches.release(conn);
     // Its streams stop at once: no frame is drawn for a closed connection.
     app.screencasts.release(conn);
     // Its terminal streams too, giving their seats up (the hold, flow control).
@@ -131,6 +133,8 @@ pub async fn serve(
     app.pty.release(conn);
     // Again: a `plugin.viewOpened` that was in flight above has opened its view since.
     app.plugins.release_views(conn);
+    // Again: an `fs.watch` in flight above has started since.
+    app.watches.release(conn);
     drop(outbox);
     let _ = writer.await;
 }

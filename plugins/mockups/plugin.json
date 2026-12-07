@@ -32,7 +32,8 @@
       "write": [
         "${workspace}/.papote/mockups"
       ]
-    }
+    },
+    "host": ["clipboard.write"]
   },
   "offer": {
     "mockup": {

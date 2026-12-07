@@ -1,6 +1,7 @@
 // The Mockups views' words, by key, with named placeholders. English only until Papote gives
 // plugins catalogues. Names, paths and the backend's messages are data, shown as they are.
 
+import { fillerFor, supported } from "@papote/plugin/view";
 import type { Kind } from "../shared/format.ts";
 
 const EN = {
@@ -14,13 +15,16 @@ const EN = {
   emptyText: "Make one here, or ask the designer agent to propose a screen.",
   mockups: "Mockups",
   allMockups: "All mockups",
+  mockupsTree: "Mockups",
+  crumbsLabel: "Location",
+  crumbsMore: "Earlier folders",
   refreshLabel: "Read the mockups again",
   newMockup: "New mockup",
   "count.one": "{count} mockup",
   "count.other": "{count} mockups",
   folderOpen: "Open the folder {name}",
-  folderToggle: "Open or close {name}",
   edit: "Edit",
+  openMockup: "Open",
   editOf: "Edit the text of {name} in Files",
   move: "Rename or move",
   moveOf: "Rename or move {name}",
@@ -42,7 +46,9 @@ const EN = {
   liveNote: "Drawn with Papote's own components: fields take typing, buttons do nothing. Elsewhere it is shown as the picture.",
   pictureNote: "As it is shown in a Wiki page, a reply or a note.",
   embedHeading: "Show it in a Wiki page or a note",
-  embedText: "Paste this block into any Markdown document Papote shows:",
+  embedText: "Copy this block and paste it into any Markdown document Papote shows:",
+  copyEmbed: "Copy the block",
+  copied: "Copied",
   linkText: "Or link to it: {link}",
   liveFailed: "This mockup cannot be drawn live: {reason}",
   name: "Name",
@@ -80,16 +86,12 @@ export interface Words {
 }
 
 export function words(locale: string): Words {
-  const numbers = new Intl.NumberFormat(locale);
-  const plurals = new Intl.PluralRules(locale);
-  const t = (key: Key, values: Readonly<Record<string, string | number>> = {}) =>
-    EN[key].replace(/\{(\w+)\}/g, (whole, name: string) => {
-      const value = values[name];
-      if (value === undefined) return whole;
-      return typeof value === "number" ? numbers.format(value) : value;
-    });
+  const loc = supported(locale);
+  const plurals = new Intl.PluralRules(loc);
+  const fill = fillerFor(loc);
+  const t = (key: Key, values: Readonly<Record<string, string | number>> = {}) => fill(EN[key], values);
   return {
-    locale,
+    locale: loc,
     t,
     count: (n) => t(plurals.select(n) === "one" ? "count.one" : "count.other", { count: n }),
     kind: (kind) => t(`kind.${kind}`),

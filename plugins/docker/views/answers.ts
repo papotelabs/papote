@@ -2,27 +2,22 @@
 // of another version, a garbage line) becomes an error the tab shows, never a throw while drawing.
 // Text shown to the person goes through `plain`: a container's name is whatever its author chose.
 
+import { isObject as isObj, plain } from "@papote/plugin/view";
 import type {
   Connections, Container, Containers, DockerFiles, Link, LogLine, Scan, Service, Settings, Svc, UpRun,
 } from "./model.ts";
 
 type Obj = Record<string, unknown>;
 
-const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
 const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown, fallback = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
 const objs = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObj) : []);
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
-// C0 and C1 controls but tab, the bidirectional overrides and isolates, the zero-width and BOM marks.
-// eslint-disable-next-line no-control-regex -- the point is to match the controls
-const UNSAFE = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
-
-/** Text for the screen: control and bidirectional characters (a name that reads backwards, a cursor move) become a space. */
-export function plain(text: string): string {
-  return text.replaceAll(UNSAFE, " ");
-}
+// Text for the screen goes through `plain` (control and bidirectional characters become a space),
+// the SDK's, re-exported for the tab.
+export { plain };
 
 function asContainer(o: Obj): Container | null {
   if (typeof o.id !== "string") return null;

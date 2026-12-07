@@ -66,14 +66,14 @@ describe("the header's alert chip", () => {
   it("says the alert that holds, with when it started", async () => {
     await start();
     const chip = shell.all("ui-badge", { tone: "warning", icon: "triangle-alert" }).find((b) => shell.textOf(b).includes("since"));
-    expect(chip && shell.textOf(chip)).toMatch(/^Memory above 25% since \d\d:\d\d( [AP]M)?$/);
+    expect(chip && shell.textOf(chip)).toMatch(/^Memory above 25% since \d{1,2}:\d\d( [AP]M)?$/);
   });
 
   it("shows the first alert and +N for the others, and nothing while none holds", async () => {
     const second = { ...ALERTS.active[0], id: "cpu", culprit: null };
     const third = { ...second, id: "disk" };
     await start([], {}, backend({ alerts: () => ({ ...ALERTS, active: [...ALERTS.active, second, third] }) }));
-    expect(shell.text()).toMatch(/Memory above 25% since \d\d:\d\d( [AP]M)? \+2/);
+    expect(shell.text()).toMatch(/Memory above 25% since \d{1,2}:\d\d( [AP]M)? \+2/);
     await start([], {}, backend({ alerts: () => ({ ...ALERTS, active: [] }) }));
     expect(shell.all("ui-badge").some((b) => shell.textOf(b).includes("since"))).toBe(false);
   });
@@ -83,24 +83,22 @@ describe("the Overview", () => {
   it("draws the three tiles with their figures, charts and footers", async () => {
     await start();
     const text = shell.text();
-    expect(text).toContain("22%");
-    expect(text).toContain("of 16 cores · 3.6 cores busy");
+    const stats = shell.all("ui-stat");
+    expect(stats.map((s) => s.props.value)).toEqual(["22%", "3.8 GB", "4.2 GB"]);
+    expect(stats.map((s) => s.props.hint)).toEqual(["of 16 cores · 3.6 cores busy", "of 32 GB · 12%", "data folder · + 6.8 GB in the workspaces"]);
     expect(text).toContain("avg 18%");
-    expect(text).toContain("3.8 GB");
-    expect(text).toContain("of 32 GB · 12%");
-    expect(text).toContain("4.2 GB");
-    expect(text).toContain("data folder · + 6.8 GB in the workspaces");
     expect(text).toContain("61.3 GB free of 476 GB on C:\\");
     expect(text).toContain("+176 MB in 24 h");
     // The fixture's memory alert holds: two tiles are normal, the memory tile is in alert (overview.test.ts).
     expect(shell.all("ui-badge").filter((b) => shell.textOf(b) === "normal")).toHaveLength(2);
-    const svgs = shell.all("ui-svg");
-    expect(svgs).toHaveLength(2);
+    const charts = shell.all("ui-chart");
+    expect(charts).toHaveLength(2);
     expect(shell.all("ui-progress").length).toBeGreaterThanOrEqual(2);
-    for (const s of svgs) {
-      expect(String(s.props.svg)).toMatch(/^<svg /);
-      expect(s.props.zoom).toBe(false);
+    for (const c of charts) {
+      expect(c.props.kind).toBe("area");
+      expect((c.props.series as unknown[]).length).toBeGreaterThan(0);
     }
+    expect(shell.all("ui-svg")).toEqual([]);
   });
 
   it("lists the top processes by memory and links every tile to its page, keeping the range", async () => {
@@ -118,7 +116,7 @@ describe("the Overview", () => {
 
   it("says the disk is being measured before the first measurement", async () => {
     await start([], {}, backend({ disk: () => ({ measuredAt: null, measuring: true }) }));
-    expect(shell.text()).toContain("Measuring Papote's storage…");
+    expect(shell.all("ui-stat").map((s) => s.props.hint)).toContain("Measuring Papote's storage…");
   });
 
   it("says why a read failed", async () => {
@@ -134,19 +132,19 @@ describe("navigation", () => {
     shell.event(tabs, "select", { key: "memory" });
     await shell.settle();
     expect(navigates().at(-1)).toMatchObject({ path: ["memory"], query: { range: "10m" } });
-    expect(shell.text()).toContain("Memory by kind");
+    expect(shell.one("ui-card", { title: "Memory by kind" })).toBeTruthy();
     expect(shell.text()).not.toContain("Top by memory");
     expect(shell.all("ui-tab").find((t) => t.props.current === true)?.props.key).toBe("memory");
   });
 
   it("opens the page the address names, and its range", async () => {
     await start(["disk"], { range: "24h" });
-    expect(shell.text()).toContain("Largest items");
+    expect(shell.one("ui-card", { title: "Largest items" })).toBeTruthy();
     expect(shell.text()).not.toContain("Top by memory");
     expect(shell.one("ui-segmented").props.value).toBe("24h");
     shell.address([], { range: "1h" });
     await shell.settle();
-    expect(shell.text()).toContain("Top by memory");
+    expect(shell.one("ui-card", { title: "Top by memory" })).toBeTruthy();
     expect(shell.one("ui-segmented").props.value).toBe("1h");
   });
 

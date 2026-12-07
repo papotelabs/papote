@@ -15,7 +15,7 @@ import { Badge, Button, Glyph } from "../lib";
 import { NMAIN, NMETA } from "../look";
 import { SX_DETECT, SX_PROG, SX_PROG_PATH, SX_PROGS } from "../secrets/look";
 
-export function StorePrograms(props: { plugin: string; workspace: string; workspaceName: string; checks: readonly ProgramCheck[] }) {
+export function StorePrograms(props: { plugin: string; workspace: string; workspaceName: string; checks: readonly ProgramCheck[]; optional?: readonly string[] }) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const latest = () => lastDetected(props.workspace, props.plugin);
@@ -45,7 +45,7 @@ export function StorePrograms(props: { plugin: string; workspace: string; worksp
         <ul class={SX_PROGS}>
           <For each={checks()}>
             {(c) => {
-              const look = () => programLook(c.state);
+              const look = () => programLook(c.state, props.optional?.includes(c.name) ?? false);
               return (
                 <li class={SX_PROG} data-tone={look().frame ?? undefined} data-program={c.name} data-anchor={programAnchor(c.name)} data-program-state={c.state}>
                   <Glyph name="square-terminal" />

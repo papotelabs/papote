@@ -251,6 +251,15 @@ fn limit(settings: &Value, scanner: Scanner) -> Duration {
     Duration::from_secs(minutes * 60)
 }
 
+/// The folders Trivy's configuration scan skips (comma-separated globs): never the project's own infrastructure.
+const TRIVY_SKIP_DIRS: &str = "**/node_modules,**/target,**/dist,**/.git";
+
+/// Trivy's `--timeout` for a step limited to `timeout_ms`: 90% of it, in whole seconds (a Go
+/// duration), so Security's limit is the one that ends a slow scan, not Trivy's default 5 minutes.
+fn trivy_timeout(timeout_ms: u32) -> String {
+    format!("{}s", (u64::from(timeout_ms) * 9 / 10 / 1000).max(1))
+}
+
 fn strings(list: &[&str]) -> Vec<String> {
     list.iter().map(|arg| (*arg).to_owned()).collect()
 }
@@ -304,18 +313,6 @@ fn scanner_step(kind: Kind, program: &str, how: InDocker, tool: impl Fn(&str) ->
 pub fn file_url(host_path: &str) -> String {
     let path = host_path.replace('\\', "/");
     format!("file://{path}")
-}
-
-#[cfg(test)]
-mod file_url_tests {
-    use super::file_url;
-
-    #[test]
-    fn a_drive_path_takes_two_slashes_and_a_unix_path_three() {
-        assert_eq!(file_url(r"C:\projects\papote"), "file://C:/projects/papote");
-        assert_eq!(file_url("C:/projects/papote"), "file://C:/projects/papote");
-        assert_eq!(file_url("/home/me/repo"), "file:///home/me/repo");
-    }
 }
 
 /// Whether a tracked file is a compose file: `compose*.y(a)ml` or `docker-compose*.y(a)ml`.
@@ -885,4 +882,16 @@ fn finish_as(store: &Path, job: Running, state: &str, message: Option<String>) {
     };
     write_json(&store.join("results").join(format!("{}.json", job.scanner.id())), &kept);
     let _ = std::fs::remove_file(store.join("jobs").join(format!("{}.json", job.scanner.id())));
+}
+
+#[cfg(test)]
+mod file_url_tests {
+    use super::file_url;
+
+    #[test]
+    fn a_drive_path_takes_two_slashes_and_a_unix_path_three() {
+        assert_eq!(file_url(r"C:\projects\papote"), "file://C:/projects/papote");
+        assert_eq!(file_url("C:/projects/papote"), "file://C:/projects/papote");
+        assert_eq!(file_url("/home/me/repo"), "file:///home/me/repo");
+    }
 }

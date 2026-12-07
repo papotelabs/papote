@@ -18,7 +18,7 @@ describe("the graph", () => {
   it("colours a node by its container and draws one arrow a pair, solid when a scan saw it", () => {
     const links = [link("web", "db", "env", 5432), link("web", "db", "observed", 5432), link("web", "cache")];
     const { nodes, edges } = graphOf(services, links, new Set(), null);
-    expect(nodes.map((n) => [n.id, n.tone])).toEqual([["web", "success"], ["db", "warning"], ["cache", "neutral"], ["api", "danger"]]);
+    expect(nodes.map((n) => [n.id, n.tone])).toEqual([["web", "primary"], ["db", "warning"], ["cache", "neutral"], ["api", "danger"]]);
     expect(edges).toEqual([
       { from: "web", to: "db", label: ":5432", tone: "success", dashed: false },
       { from: "web", to: "cache", tone: "neutral", dashed: true },

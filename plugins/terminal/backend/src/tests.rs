@@ -290,6 +290,22 @@ fn the_status_item_shows_the_cores_count() {
 }
 
 #[test]
+fn the_views_hear_the_sessions_change() {
+    let mut rig = Rig::new();
+    rig.push(1, 2);
+    let events: Vec<Value> = rig
+        .server
+        .outbox()
+        .take()
+        .iter()
+        .map(|m| serde_json::from_str::<Value>(m).unwrap())
+        .filter(|m| m["method"] == "view.event" && m["params"]["name"] == "sessions")
+        .collect();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["params"]["data"], json!({ "running": 1, "ended": 2 }));
+}
+
+#[test]
 fn rename_relays_the_params_and_the_answer() {
     let mut rig = Rig::new();
     assert_eq!(rig.call("rename", json!({ "session": "t_1", "name": "build" })).unwrap(), json!({ "name": "build" }));

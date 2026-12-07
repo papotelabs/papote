@@ -173,10 +173,10 @@ describe("the branch switcher", () => {
     await openIt();
     await act(shell.one("ui-listbox"), "change", { value: "local:release/0.4" });
     expect(shell.calls.at(-1)).toEqual({ handler: "branch.switch", args: { branch: "release/0.4" } });
-    expect(shell.text()).toContain("Can't switch to release/0.4");
+    expect(shell.one("ui-callout", { tone: "danger" }).props.title).toBe("Can't switch to release/0.4");
     expect(shell.text()).toContain("runner.toml");
     expect(shell.one("ui-listbox").props.value).toBe("local:main");
-    expect(shell.one("ui-panel", { tone: "danger" }).props.label).toBe("Can't switch to release/0.4");
+    expect(shell.one("ui-callout", { tone: "danger" }).props.title).toBe("Can't switch to release/0.4");
     expect(shell.byText("ui-link", "Open them in Git › Changes").props.href).toBe(CHANGES_ROUTE);
     refuse = false;
     await act(shell.one("ui-listbox"), "change", { value: "local:release/0.4" });
@@ -212,7 +212,7 @@ describe("the branch switcher", () => {
     expect(shell.one("ui-popover").props.open).toBe(true);
     refuse = true;
     await act(shell.byText("ui-button", "Fetch"), "press");
-    expect(shell.text()).toContain("Can't fetch origin");
+    expect(shell.one("ui-callout", { tone: "danger" }).props.title).toBe("Can't fetch origin");
     expect(shell.text()).toContain("not in Git's network permission");
   });
 
@@ -221,8 +221,8 @@ describe("the branch switcher", () => {
     expect(chip().props).toMatchObject({ label: "main", tone: "warning" });
     expect(shell.textOf(chip())).toBe("rebasing 2/5");
     await openIt();
-    expect(shell.text()).toContain("A rebase is in progress on main");
-    expect(shell.one("ui-panel", { tone: "warning" }).props.label).toBe("A rebase is in progress on main");
+
+    expect(shell.one("ui-callout", { tone: "warning" }).props.title).toBe("A rebase is in progress on main");
     expect(shell.text()).toContain("2 of 5 commits applied.");
     const options = shell.one("ui-listbox").props.options as { value: string; disabled?: boolean }[];
     expect(options.filter((o) => o.value !== "local:main").every((o) => o.disabled)).toBe(true);

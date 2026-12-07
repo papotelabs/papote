@@ -22,7 +22,8 @@
     "keepAlive": true
   },
   "permissions": {
-    "network": ["https://api.ipify.org"]
+    "network": ["https://api.ipify.org"],
+    "host": ["clipboard.write"]
   },
   "tools": ["processes", "disk"],
   "contribute": {

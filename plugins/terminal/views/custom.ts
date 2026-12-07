@@ -3,6 +3,8 @@
 // and checked with the core's limits (`terminal.create`'s `custom`) so the person sees what is
 // wrong before saving. Pure: no view, no calls. The backend checks them again, and the core too.
 
+import type { KvEntry } from "@papote/plugin/view";
+
 /** A custom profile, whole, as `custom_profiles` gives it. */
 export interface CustomProfile {
   /** `custom:…`; empty for one not saved yet. */
@@ -24,8 +26,8 @@ export interface Draft {
   /** The arguments on one line, split at spaces; a quoted part ("C:\My folder") is one. */
   args: string;
   cwd: string;
-  /** One `NAME=value` a line. */
-  env: string;
+  /** The rows of the environment editor, as typed: an empty row is skipped when saved. */
+  env: KvEntry[];
   icon: string;
 }
 
@@ -35,10 +37,7 @@ export type Field = keyof Draft;
 /** The core's limits (`papote-plugin-host`, `requests_terminal_custom.rs`). */
 export const LIMITS = { name: 60, args: 64, argBytes: 4 * 1024, env: 64, valueBytes: 32 * 1024, icon: 40, path: 4096 } as const;
 
-/** The icons offered, Lucide names: the core takes any, the editor offers these. */
-export const ICONS = ["terminal", "square-terminal", "server", "cloud", "database", "container", "code", "git-branch", "monitor", "globe"] as const;
-
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+import { isObject } from "@papote/plugin/view";
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 /** The profiles of a `custom_profiles`, `save_profile` or `remove_profile` answer; `null` when it is not one. */
@@ -90,13 +89,13 @@ export function joinArgs(args: readonly string[]): string {
 
 /** The editor's fields for `profile`, or empty ones for a new profile. */
 export function draftOf(profile: CustomProfile | null): Draft {
-  if (!profile) return { name: "", program: "", args: "", cwd: "", env: "", icon: "terminal" };
+  if (!profile) return { name: "", program: "", args: "", cwd: "", env: [], icon: "terminal" };
   return {
     name: profile.name,
     program: profile.program,
     args: joinArgs(profile.args),
     cwd: profile.cwd ?? "",
-    env: Object.entries(profile.env).map(([k, v]) => `${k}=${v}`).join("\n"),
+    env: Object.entries(profile.env).map(([name, value]) => ({ name, value })),
     icon: profile.icon,
   };
 }
@@ -111,7 +110,8 @@ export interface Problem {
 /** What `save_profile` takes from `draft`, or the first thing wrong, in the editor's order. */
 export function profileOf(draft: Draft, id: string): { profile: Omit<CustomProfile, "id"> & { id?: string } } | { problem: Problem } {
   const fail = (field: Field, key: Problem["key"], vars?: Problem["vars"]) => ({ problem: vars ? { field, key, vars } : { field, key } });
-  for (const field of ["name", "program", "args", "cwd", "env"] as const) if (draft[field].includes("\0")) return fail(field, "bad.nul");
+  for (const field of ["name", "program", "args", "cwd"] as const) if (draft[field].includes("\0")) return fail(field, "bad.nul");
+  if (draft.env.some((e) => e.name.includes("\0") || e.value.includes("\0"))) return fail("env", "bad.nul");
   const name = draft.name.trim();
   if (name === "" || Array.from(name).length > LIMITS.name) return fail("name", "bad.name", { max: LIMITS.name });
   const program = draft.program.trim();
@@ -123,15 +123,13 @@ export function profileOf(draft: Draft, id: string): { profile: Omit<CustomProfi
   const cwd = draft.cwd.trim();
   if (bytes(cwd) > LIMITS.path) return fail("cwd", "bad.cwd");
   const env: Record<string, string> = {};
-  const lines = draft.env.split(/\r?\n/);
-  for (const [i, raw] of lines.entries()) {
-    const line = raw.trim();
-    if (line === "") continue;
-    const at = line.indexOf("=");
+  for (const [i, row] of draft.env.entries()) {
+    const key = row.name.trim();
+    const value = row.value;
+    // A row with neither a name nor a value is the editor's blank one: skipped.
+    if (key === "" && value === "") continue;
     const n = i + 1;
-    if (at <= 0) return fail("env", "bad.envLine", { n });
-    const key = line.slice(0, at).trim();
-    const value = line.slice(at + 1);
+    if (key === "") return fail("env", "bad.envLine", { n });
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return fail("env", "bad.envName", { n, name: key });
     if (key.toUpperCase().startsWith("PAPOTE_")) return fail("env", "bad.envPapote", { n, name: key });
     if (Object.hasOwn(env, key)) return fail("env", "bad.envTwice", { n, name: key });

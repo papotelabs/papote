@@ -5,7 +5,7 @@
 // pattern is the demo plugin's `views/strings.ts`. A sentence that holds an element (a link, a
 // command) is one string too, its element a placeholder that `rich` fills.
 
-import { richText, type Child, type RichPart } from "@papote/plugin/view";
+import { fillerFor, formats, richText, supported, type Child, type RichPart } from "@papote/plugin/view";
 
 const EN = {
   title: "Claude",
@@ -128,14 +128,9 @@ export function strings(locale: string): Strings {
   const rules = new Intl.PluralRules(loc);
   const time = new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit" });
   const dayTime = new Intl.DateTimeFormat(loc, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const relative = new Intl.RelativeTimeFormat(loc, { numeric: "auto" });
   const format = (v: string | number) => (typeof v === "number" ? number.format(v) : v);
-  const fill = (text: string, vars: Record<string, string | number> = {}) =>
-    text.replace(/\{(\w+)\}/g, (all, name: string) => {
-      const v = Object.hasOwn(vars, name) ? vars[name] : undefined;
-      if (v === undefined) return all;
-      return format(v);
-    });
+  const fill = fillerFor(loc);
+  const ages = formats(loc);
   return {
     locale: loc,
     t: (key, vars) => fill(words[key], vars),
@@ -155,21 +150,6 @@ export function strings(locale: string): Strings {
     percent: (share) => percent.format(share),
     time: (ms) => time.format(ms),
     dayTime: (ms) => dayTime.format(ms),
-    ago: (ms, now) => {
-      const seconds = Math.max(0, (now - ms) / 1000);
-      if (seconds < 60) return words.justNow;
-      if (seconds < 3600) return relative.format(-Math.floor(seconds / 60), "minute");
-      if (seconds < 86400) return relative.format(-Math.floor(seconds / 3600), "hour");
-      return relative.format(-Math.floor(seconds / 86400), "day");
-    },
+    ago: (ms, now) => ages.ago(ms, now, words.justNow),
   };
-}
-
-/** `locale` when `Intl` knows it, else `en`. */
-function supported(locale: string): string {
-  try {
-    return Intl.NumberFormat.supportedLocalesOf([locale]).length > 0 ? locale : "en";
-  } catch {
-    return "en";
-  }
 }

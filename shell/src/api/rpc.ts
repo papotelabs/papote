@@ -111,6 +111,10 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { PluginViewParams } from "@bindings/PluginViewParams";
 import type { PluginViewResult } from "@bindings/PluginViewResult";
 import type { PluginViewOpenParams } from "@bindings/PluginViewOpenParams";
+import type { FsUnwatchParams } from "@bindings/FsUnwatchParams";
+import type { FsWatchParams } from "@bindings/FsWatchParams";
+import type { PluginRevealParams } from "@bindings/PluginRevealParams";
+import type { PluginRevealResult } from "@bindings/PluginRevealResult";
 import type { PluginSecrets } from "@bindings/PluginSecrets";
 import type { SecretStoreStatus } from "@bindings/SecretStoreStatus";
 import type { SecretsClearParams } from "@bindings/SecretsClearParams";
@@ -325,6 +329,12 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "plugin.viewOpened": { params: PluginViewOpenParams; result: unknown };
   /** That view went; matched one for one with `viewOpened`. Answers `{}`. */
   "plugin.viewClosed": { params: PluginViewOpenParams; result: unknown };
+  /** A view watches paths of its plugin's granted folders; changes come as `plugin.event` `fs.changed` `{ id, paths }`. Answers `{}`. */
+  "fs.watch": { params: FsWatchParams; result: unknown };
+  /** Ends a watch (also ended with the connection). Answers `{}`. */
+  "fs.unwatch": { params: FsUnwatchParams; result: unknown };
+  /** Shows a folder in the file manager; needs the plugin's `reveal` grant. */
+  "plugin.reveal": { params: PluginRevealParams; result: PluginRevealResult };
   // The secret store (wiki: Secrets › As built). Refusals are `-32002` with `SecretsRefusalData`.
   // Never log these methods' params: they carry passwords and values.
   "secrets.status": { params: Record<string, never>; result: SecretStoreStatus };

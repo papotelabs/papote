@@ -1,0 +1,181 @@
+// The bridge of the data-display family: `ui-kv`, `ui-stat`, `ui-card`, `ui-findings`,
+// `ui-file-icon` and `ui-item-list` read their node's props into the library's drawing
+// (ui/lib/data, ui/lib/SelectList). `ui-findings` sends `open`; `ui-item-list` sends `select`,
+// `activate`, `sort`, `page` and `reorder`, each only when the view listens.
+
+import { For, Show, createMemo } from "solid-js";
+import type { ItemSort } from "@papote/plugin";
+import { textOf, toneOf } from "../../plugins/components";
+import type { ElementNode } from "../../plugins/tree";
+import { Card as LibCard, FileIcon as LibFileIcon, Findings as LibFindings, Kv as LibKv, KvItem as LibKvItem, Stat as LibStat } from "../lib/data/DataDisplay";
+import { ITEM_LIST } from "../lib/data/dataLook";
+import { compareSortKeys, findingGroupsOf, itemSortOf, itemSortOptionsOf, sortKeyOf, trendOf } from "../lib/data/dataModel";
+import { Icon } from "../lib/Icon";
+import { SelectList } from "../lib/SelectList";
+import type { SortOption, SortState } from "../lib/listOrder";
+import { cx } from "../lib/native";
+import { flag, type Ctx, type Part } from "./remoteCtx";
+import { RemoteChildren } from "./RemoteNodes";
+
+const elementsOf = (ctx: Ctx, ids: readonly string[], tag: string): ElementNode[] =>
+  ids.flatMap((id) => {
+    const n = ctx.rt.tree.nodes[id];
+    return n?.kind === "element" && n.tag === tag ? [n] : [];
+  });
+
+export const Kv: Part = (props) => {
+  const layout = () => (props.node.props.layout === "stacked" ? "stacked" : "inline");
+  const label = () => textOf(props.node.props.label) || undefined;
+  return (
+    <LibKv layout={layout()} aria-label={label()} data-node={props.node.id}>
+      <For each={elementsOf(props.ctx, props.node.children, "ui-kv-item")}>
+        {(item) => (
+          <LibKvItem label={textOf(item.props.label)} mono={flag(item.props.mono)} layout={layout()}>
+            <RemoteChildren ids={item.children} ctx={props.ctx} />
+          </LibKvItem>
+        )}
+      </For>
+    </LibKv>
+  );
+};
+
+export const Stat: Part = (props) => (
+  <LibStat
+    label={textOf(props.node.props.label)}
+    value={textOf(props.node.props.value)}
+    delta={textOf(props.node.props.delta) || undefined}
+    trend={trendOf(props.node.props.trend)}
+    deltaTone={toneOf(props.node.props.deltaTone)}
+    hint={textOf(props.node.props.hint) || undefined}
+    tone={toneOf(props.node.props.tone)}
+  />
+);
+
+export const Card: Part = (props) => {
+  const actions = () => elementsOf(props.ctx, props.node.children, "ui-card-actions");
+  const body = () => props.node.children.filter((id) => {
+    const n = props.ctx.rt.tree.nodes[id];
+    return !(n?.kind === "element" && n.tag === "ui-card-actions");
+  });
+  const level = () => Math.min(6, Math.max(2, (Number(props.node.props.level) || 2) + props.ctx.headingOffset)) as 2 | 3 | 4 | 5 | 6;
+  return (
+    <div data-node={props.node.id} class="contents">
+      <LibCard
+        title={textOf(props.node.props.title)}
+        subtitle={textOf(props.node.props.subtitle) || undefined}
+        icon={textOf(props.node.props.icon) || undefined}
+        level={level()}
+        actions={actions().length > 0 ? <For each={actions()}>{(a) => <RemoteChildren ids={a.children} ctx={props.ctx} />}</For> : undefined}
+      >
+        <RemoteChildren ids={body()} ctx={props.ctx} />
+      </LibCard>
+    </div>
+  );
+};
+
+export const Findings: Part = (props) => {
+  const groups = createMemo(() => findingGroupsOf(props.node.props.groups));
+  return (
+    <LibFindings
+      label={textOf(props.node.props.label)}
+      groups={groups()}
+      empty={textOf(props.node.props.empty) || undefined}
+      onOpen={(key, group) => { props.ctx.rt.event(props.node.id, "open", { key, group }); }}
+    />
+  );
+};
+
+export const FileIcon: Part = (props) => <LibFileIcon path={textOf(props.node.props.path)} dir={flag(props.node.props.dir)} />;
+
+/** A row of an item list as the list holds it: its node and the sort keys it declared. */
+interface ItemRow {
+  key: string;
+  node: ElementNode;
+}
+
+const keysOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((k): k is string => typeof k === "string") : []);
+const pageSizeOf = (value: unknown): number | undefined => (typeof value === "number" && Number.isInteger(value) && value >= 1 ? Math.min(value, 1000) : undefined);
+
+export const ItemList: Part = (props) => {
+  const id = () => props.node.id;
+  const rt = () => props.ctx.rt;
+  const rows = createMemo((): ItemRow[] => {
+    const seen = new Set<string>();
+    return elementsOf(props.ctx, props.node.children, "ui-list-item").flatMap((node) => {
+      const key = textOf(node.props.key);
+      if (key === "" || seen.has(key)) return [];
+      seen.add(key);
+      return [{ key, node }];
+    });
+  });
+  const options = createMemo(() => itemSortOptionsOf(props.node.props.sortOptions));
+  const sortOptions = createMemo((): SortOption<ItemRow>[] =>
+    options().map((o) => ({
+      id: o.id,
+      label: o.label,
+      compare: (a, b) => compareSortKeys(keyOf(a, o.id), keyOf(b, o.id)),
+    })),
+  );
+  const keyOf = (row: ItemRow, option: string) => {
+    const keys = row.node.props.sortKeys;
+    return typeof keys === "object" && keys !== null && !Array.isArray(keys) ? sortKeyOf((keys as Record<string, unknown>)[option]) : undefined;
+  };
+  /** The view's `sort`, when it keeps one; else the list keeps its own. */
+  const sort = (): SortState | null | undefined => {
+    if (!("sort" in props.node.props)) return undefined;
+    const s = itemSortOf(props.node.props.sort);
+    return s === null ? null : { id: s.id, direction: s.dir === "asc" ? "ascending" : "descending" };
+  };
+  const changeSort = (next: SortState | null) => {
+    const sent: ItemSort | null = next === null ? null : { id: next.id, dir: next.direction === "ascending" ? "asc" : "desc" };
+    if ("sort" in props.node.props) rt().tree.local(id(), "sort", sent);
+    rt().event(id(), "sort", { sort: sent });
+  };
+  const page = () => (typeof props.node.props.page === "number" ? props.node.props.page : undefined);
+  const reorderable = () => flag(props.node.props.reorderable);
+  const selected = () => (Array.isArray(props.node.props.selected) ? keysOf(props.node.props.selected) : undefined);
+  return (
+    <div class={ITEM_LIST.frame} data-node={id()}>
+      <Show when={rows().length > 0} fallback={<Show when={textOf(props.node.props.empty)}>{(e) => <p class={ITEM_LIST.empty}>{e()}</p>}</Show>}>
+        <SelectList
+          label={textOf(props.node.props.label)}
+          items={rows()}
+          itemKey={(r) => r.key}
+          multiple={flag(props.node.props.multiselect)}
+          selected={selected()}
+          onSelectionChange={(keys) => { rt().select(id(), keys, { key: keys.at(-1) ?? "" }); }}
+          onActivate={(r) => { rt().event(id(), "activate", { key: r.key }); }}
+          sortOptions={sortOptions()}
+          sort={sort()}
+          onSortChange={changeSort}
+          pageSize={pageSizeOf(props.node.props.pageSize)}
+          page={page()}
+          onPageChange={(p) => { rt().event(id(), "page", { page: p }); }}
+          onReorder={reorderable() ? (keys, to) => { rt().event(id(), "reorder", { keys, index: to.index, before: to.before }); } : undefined}
+        >
+          {(r) => <ItemContent row={r.node} ctx={props.ctx} />}
+        </SelectList>
+      </Show>
+    </div>
+  );
+};
+
+function ItemContent(props: { row: ElementNode; ctx: Ctx }) {
+  const label = () => textOf(props.row.props.label);
+  const detail = () => textOf(props.row.props.detail);
+  const icon = () => textOf(props.row.props.icon);
+  return (
+    <div class={cx(ITEM_LIST.row, flag(props.row.props.dim) && ITEM_LIST.dim)}>
+      <Show when={label() !== "" || icon() !== ""}>
+        <div class={ITEM_LIST.line}>
+          <Show when={icon()}>{(name) => <Icon name={name()} />}</Show>
+          <span class={ITEM_LIST.label}>{label()}</span>
+        </div>
+      </Show>
+      <Show when={detail()}>{(d) => <span class={ITEM_LIST.detail}>{d()}</span>}</Show>
+      <Show when={props.row.children.length > 0}>
+        <div class={ITEM_LIST.extras}><RemoteChildren ids={props.row.children} ctx={props.ctx} /></div>
+      </Show>
+    </div>
+  );
+}

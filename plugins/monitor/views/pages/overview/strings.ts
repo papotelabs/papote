@@ -7,6 +7,8 @@ const EN = {
   cpu: "CPU",
   memory: "Memory",
   disk: "Disk",
+  tileNow: "Now",
+  tileOpen: "Open",
   cpuSub: "of {cores} · {busy}",
   "busy.one": "{count} core busy",
   "busy.other": "{count} cores busy",

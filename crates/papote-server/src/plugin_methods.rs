@@ -163,6 +163,7 @@ impl App {
             "plugin.detectPrograms" => self.plugin_detect_programs(params).await,
             "plugin.viewOpened" => self.plugin_view_opened(conn, params).await,
             "plugin.viewClosed" => self.plugin_view_closed(conn, params),
+            "plugin.reveal" => self.plugin_reveal(params).await,
             "link.resolve" => self.link_resolve(params).await,
             _ => return None,
         };

@@ -55,6 +55,13 @@ async function act(n: Node, name: string, payload: unknown = null): Promise<void
 }
 
 const button = (text: string): Node => shell.find("ui-button", (n) => shell.textOf(n) === text);
+/** Presses the entry of the scans toolbar that reads `label`. */
+async function tool(label: string): Promise<void> {
+  const bar = shell.one("ui-toolbar", { label: "Scans" });
+  const item = (bar.props.items as { key: string; label: string }[]).find((i) => i.label === label);
+  if (!item) throw new Error(`the scans toolbar has no entry ${label}`);
+  await act(bar, "press", { key: item.key });
+}
 
 beforeEach(() => {
   answer = fixture();
@@ -68,7 +75,7 @@ describe("the Security tab", () => {
     expect(text).toContain("Now: scanning");
     expect(text).toContain("The history was read in parts.");
     expect(shell.all("ui-chip").map((n) => n.props.label)).toEqual(["Secrets 2", "Dependencies 1", "Code 0", "Infrastructure 0"]);
-    expect(shell.all("ui-badge").map((n) => shell.textOf(n))).toEqual(expect.arrayContaining(["done · 2", "not run", "running", "off"]));
+    expect(shell.all("ui-status").map((n) => shell.textOf(n))).toEqual(expect.arrayContaining(["done · 2", "not run", "running", "off"]));
   });
 
   it("shows the secrets first, hiding what is marked safe until asked", async () => {
@@ -93,7 +100,7 @@ describe("the Security tab", () => {
     await start();
     await act(button("Run"), "press");
     expect(calls.at(-1)).toEqual({ handler: "findings", args: { start: ["gitleaks"] } });
-    await act(button("Run all (2)"), "press");
+    await tool("Run all (2)");
     expect(calls.at(-1)?.handler).toBe("runAll");
   });
 
@@ -101,7 +108,7 @@ describe("the Security tab", () => {
     await start();
     await act(button("Stop"), "press");
     expect(calls.find((c) => c.handler === "stop")?.args).toEqual({ scanners: ["semgrep"] });
-    await act(button("Stop all (1)"), "press");
+    await tool("Stop all (1)");
     expect(calls.filter((c) => c.handler === "stop").at(-1)?.args).toEqual({});
   });
 
@@ -109,7 +116,7 @@ describe("the Security tab", () => {
     await start();
     expect(shell.text()).not.toContain("Building the scanners image");
     answer = { ...fixture(), image: { state: "building", step: "building the scanners image (the first time takes several minutes)", tag: "papote-security-scanners:abc" } };
-    await act(button("Scan again"), "press");
+    await tool("Scan again");
     expect(shell.text()).toContain("Building the scanners image… building the scanners image (the first time takes several minutes)");
     expect(shell.all("ui-spinner").map((n) => n.props.label)).toContain("Building the scanners image");
     // The scanners and the findings are still there.
@@ -120,10 +127,10 @@ describe("the Security tab", () => {
   it("says why the last build of the scanners image failed", async () => {
     await start();
     answer = { ...fixture(), image: { state: "failed", message: "building the scanners image failed: boom" } };
-    await act(button("Scan again"), "press");
+    await tool("Scan again");
     expect(shell.text()).toContain("The scanners image could not be built: building the scanners image failed: boom");
     answer = { ...fixture(), image: { state: "weird" } };
-    await act(button("Scan again"), "press");
+    await tool("Scan again");
     expect(shell.text()).not.toContain("scanners image");
   });
 
@@ -156,7 +163,7 @@ describe("the Security tab", () => {
     expect(calls.find((c) => c.handler === "revoke")?.args).toEqual({ id: "cccccccccccccccc" });
     answer = fixture();
     (answer.findings as Obj[])[2] = { ...(answer.findings as Obj[])[2], accepted: { rule: "line", reason: "r" } };
-    await act(button("Scan again"), "press");
+    await tool("Scan again");
     expect(shell.all("ui-button").filter((n) => shell.textOf(n) === "Take back")).toEqual([]);
   });
 

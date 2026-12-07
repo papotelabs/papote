@@ -4,7 +4,7 @@
 // a link to its conversation. Of the mockup's bar only that is built: "Agent is typing" and Take
 // over are step 23. The title is `owner.title` of the listing; the tab's pill is {@link agentMark}.
 
-import { el, insert, remove, workspaceLink, type ElementNode, type MutationRecord, type TabMark } from "@papote/plugin/view";
+import { Region, el, workspaceLink, type ElementNode, type MutationRecord, type TabMark } from "@papote/plugin/view";
 import type { Session } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
@@ -40,18 +40,16 @@ export function agentHeader(session: Session, words: Strings): ElementNode<"ui-r
 
 /** The place above the screen for {@link agentHeader}: redrawn only when the session shown changes. */
 export class AgentBar {
-  readonly node = el("ui-stack", {}, []);
-  /** What it shows, as a key (session, conversation); "" for nothing. */
-  private key = "";
+  private readonly region = new Region({});
+
+  get node(): ElementNode<"ui-stack"> {
+    return this.region.node;
+  }
 
   /** The records that make it show `session`'s header when an agent opened it, else nothing. */
   records(session: Session | undefined, words: Strings): MutationRecord[] {
-    const show = session?.agent === true;
-    const key = show ? `${session.id}:${session.conversation ?? ""}:${session.title ?? ""}` : "";
-    if (key === this.key) return [];
-    const out: MutationRecord[] = this.key === "" ? [] : [remove(this.node, 0)];
-    this.key = key;
-    if (show) out.push(insert(this.node, 0, agentHeader(session, words)));
-    return out;
+    // Keyed by what the header says (session, conversation, title); no key part for nothing.
+    if (session?.agent !== true) return this.region.show([""], () => null);
+    return this.region.show([session.id, session.conversation ?? "", session.title ?? ""], () => agentHeader(session, words));
   }
 }

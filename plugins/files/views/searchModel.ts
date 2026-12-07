@@ -2,6 +2,7 @@
 // counts per file first, as the backend's `search.run` answers; a file's matching lines once it
 // is opened (`search.file`). Flattened into rows for the virtual `ui-tree`. Pure: no worker.
 
+import { TreeRows, type TreeItem } from "@papote/plugin/view";
 import type { SearchCount, SearchLine } from "../shared/types.ts";
 
 /** One visible row: a file (depth 0) or one of its lines (depth 1). */
@@ -24,17 +25,20 @@ export interface SearchRow {
 export const lineKey = (path: string, line: number) => `${path}\u0000${line}`;
 const moreKey = (path: string) => `${path}\u0000more`;
 
+/** What a row draws, besides its key, depth and state. */
+type RowValue = Omit<SearchRow, "key" | "depth" | "expanded">;
+
 export class SearchResults {
   private files: SearchCount[] = [];
-  private readonly open = new Set<string>();
   private readonly lines = new Map<string, { matches: SearchLine[]; more: number }>();
+  private readonly model = new TreeRows<RowValue>(() => this.items());
   private flat: SearchRow[] | null = null;
 
   /** New counts: every file closed again, every line forgotten. */
   set(files: readonly SearchCount[]): void {
     this.files = [...files];
-    this.open.clear();
     this.lines.clear();
+    this.model.closeAll();
     this.flat = null;
   }
 
@@ -45,28 +49,34 @@ export class SearchResults {
 
   setLines(path: string, matches: readonly SearchLine[], more = 0): void {
     this.lines.set(path, { matches: [...matches], more });
+    this.model.invalidate();
     this.flat = null;
   }
 
   setOpen(path: string, open: boolean): void {
-    if (open) this.open.add(path);
-    else this.open.delete(path);
+    this.model.setOpen(path, open);
     this.flat = null;
   }
 
   rows(): readonly SearchRow[] {
-    if (this.flat) return this.flat;
-    const out: SearchRow[] = [];
-    for (const f of this.files) {
-      const expanded = this.open.has(f.path);
-      out.push({ key: f.path, depth: 0, path: f.path, label: f.path, count: f.count, expanded });
-      const known = this.lines.get(f.path);
-      if (!expanded || !known) continue;
-      for (const m of known.matches) out.push({ key: lineKey(f.path, m.line), depth: 1, path: f.path, line: m.line, label: m.text, expanded: false });
-      if (known.more > 0) out.push({ key: moreKey(f.path), depth: 1, path: f.path, label: "", expanded: false, more: known.more });
-    }
-    this.flat = out;
-    return out;
+    // Depth is 0 for a file and 1 for one of its lines, as `SearchRow` says.
+    this.flat ??= this.model.rows().map((r) => ({ key: r.key, depth: r.depth === 0 ? 0 : 1, expanded: r.expanded, ...r.value }));
+    return this.flat;
+  }
+
+  /** A file's node and, once it is open and listed, its lines and the row for those not listed. */
+  private items(): TreeItem<RowValue>[] {
+    return this.files.map((f) => ({
+      key: f.path,
+      value: { path: f.path, label: f.path, count: f.count },
+      children: () => {
+        const known = this.lines.get(f.path);
+        if (!known) return [];
+        const lines: TreeItem<RowValue>[] = known.matches.map((m) => ({ key: lineKey(f.path, m.line), value: { path: f.path, line: m.line, label: m.text } }));
+        if (known.more > 0) lines.push({ key: moreKey(f.path), value: { path: f.path, label: "", more: known.more } });
+        return lines;
+      },
+    }));
   }
 
   /** The row of `key`, if visible. */

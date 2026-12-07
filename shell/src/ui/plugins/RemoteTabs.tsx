@@ -8,6 +8,9 @@
 import { maxLengthOf, tabMarkOf, textOf } from "../../plugins/components";
 import type { ElementNode } from "../../plugins/tree";
 import { Tabs as LibTabs, type TabItem, type TabMenuRequest } from "../lib/Tabs";
+import { Show } from "solid-js";
+import { Picker as LibPicker } from "../lib/nav/Picker";
+import { createCompact } from "./compactOf";
 import { focusedTabOf } from "./focusedTab";
 import { bind, flag, openNodeMenu, scopeOf, viewPoint, type Ctx, type Part } from "./remoteCtx";
 
@@ -57,29 +60,46 @@ export const Tabs: Part = (props) => {
     if (tab && openNodeMenu(props.ctx, tab.props, { x: r.x, y: r.y }, r.from)) return;
     send("contextmenu", { key: r.key, ...viewPoint(props.ctx, r.x, r.y), via: r.via });
   };
+  const compact = createCompact(() => props.ctx.root());
+  const select = (key: string) => {
+    for (const t of nodes()) props.ctx.rt.tree.local(t.id, "current", textOf(t.props.key) === key);
+    send("select", { key });
+  };
+  const label = () => textOf(props.node.props.label) || "Tabs";
+  const current = () => tabs().find((t) => t.current)?.key;
   return (
-    <LibTabs
-      ref={(el) => { bind(el, props.node.id, props.ctx, (target) => focusedTabOf(el, target)); }}
-      label={textOf(props.node.props.label) || "Tabs"}
-      tabs={tabs()}
-      reorderable={flag(props.node.props.reorderable)}
-      focusRoot={() => props.ctx.root()}
-      data-node={props.node.id}
-      data-key-scope={scopeOf(props.ctx, props.node.props.scope)}
-      onSelect={(key) => {
-        for (const t of nodes()) props.ctx.rt.tree.local(t.id, "current", textOf(t.props.key) === key);
-        send("select", { key });
-      }}
-      onClose={(key) => { send("close", { key }); }}
-      onReorder={(key, to) => { send("reorder", { key, to }); }}
-      onContextMenu={menu}
-      onActivate={(key) => { send("activate", { key }); }}
-      onRename={(key, end) => {
-        const tab = nodeOf(key);
-        if (tab) props.ctx.rt.tree.local(tab.id, "editing", false);
-        if (end.kind === "commit") send("rename", { key, value: end.value });
-        else send("renamecancel", { key });
-      }}
-    />
+    <Show
+      when={flag(props.node.props.collapse) && compact()}
+      fallback={
+        <LibTabs
+          ref={(el) => { bind(el, props.node.id, props.ctx, (target) => focusedTabOf(el, target)); }}
+          label={label()}
+          tabs={tabs()}
+          reorderable={flag(props.node.props.reorderable)}
+          focusRoot={() => props.ctx.root()}
+          data-node={props.node.id}
+          data-key-scope={scopeOf(props.ctx, props.node.props.scope)}
+          onSelect={select}
+          onClose={(key) => { send("close", { key }); }}
+          onReorder={(key, to) => { send("reorder", { key, to }); }}
+          onContextMenu={menu}
+          onActivate={(key) => { send("activate", { key }); }}
+          onRename={(key, end) => {
+            const tab = nodeOf(key);
+            if (tab) props.ctx.rt.tree.local(tab.id, "editing", false);
+            if (end.kind === "commit") send("rename", { key, value: end.value });
+            else send("renamecancel", { key });
+          }}
+        />
+      }
+    >
+      <LibPicker
+        label={label()}
+        value={current()}
+        options={tabs().map((t) => ({ value: t.key, label: t.label, icon: t.icon }))}
+        data-node={props.node.id}
+        onChange={select}
+      />
+    </Show>
   );
 };

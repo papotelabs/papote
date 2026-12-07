@@ -15,6 +15,7 @@ pub mod branches;
 pub mod changes;
 pub mod diff;
 pub mod edit;
+pub mod explore;
 pub mod fetch;
 pub mod git;
 pub mod gutter;
@@ -72,6 +73,10 @@ mod component {
         fn modified(&self, path: &str) -> Option<u64> {
             let time = std::fs::metadata(path).ok()?.modified().ok()?;
             u64::try_from(time.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
+        }
+
+        fn write(&self, path: &str, bytes: &[u8]) -> Result<(), String> {
+            crate::host::write_file(std::path::Path::new(path), bytes)
         }
     }
 

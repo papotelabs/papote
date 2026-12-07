@@ -2,36 +2,36 @@
 // checked (shared/types.ts) before anything is drawn from it. A failure is the backend's own
 // sentence, shown as it is.
 
-import { call } from "@papote/plugin/view";
+import { ask, type Outcome } from "@papote/plugin/view";
 import {
+  asBlame,
   asChanges,
   asCommitted,
+  asConflict,
   asFileDiff,
+  asHistory,
   asPushed,
+  asResolved,
   asStaged,
+  type BlameOk,
   type Changes,
   type Committed,
+  type ConflictOk,
   type DiffSideName,
   type EditRefusal,
   type FileDiff,
+  type History,
+  type NoText,
   type Pushed,
+  type Resolved,
   type Staged,
 } from "../shared/types.ts";
 
 /** What `stage` and `unstage` act on: paths, or everything. */
 export type EditTarget = { paths: string[] } | { all: true };
 
-/** How a call ended: its checked value, or why not. */
-export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };
-
-async function ask<T>(handler: string, args: Record<string, unknown>, check: (v: unknown) => T | null, unreadable: string): Promise<Outcome<T>> {
-  try {
-    const value = check(await call(handler, args));
-    return value === null ? { ok: false, reason: unreadable } : { ok: true, value };
-  } catch (e) {
-    return { ok: false, reason: e instanceof Error ? e.message : String(e) };
-  }
-}
+/** How a call ended: its checked value, or why not (the SDK's `Outcome`). */
+export type { Outcome };
 
 export class Backend {
   private readonly unreadable: string;
@@ -59,6 +59,24 @@ export class Backend {
 
   push(setUpstream: boolean): Promise<Outcome<Pushed | EditRefusal>> {
     return ask("push", setUpstream ? { setUpstream } : {}, asPushed, this.unreadable);
+  }
+
+  /** A page of the log: `skip` commits left out, at most `limit`, of the history of `path` when given. */
+  history(skip: number, path = ""): Promise<Outcome<History>> {
+    return ask("history", path === "" ? { skip } : { skip, path }, asHistory, this.unreadable);
+  }
+
+  blame(path: string): Promise<Outcome<BlameOk | NoText>> {
+    return ask("blame", { path }, asBlame, this.unreadable);
+  }
+
+  conflict(path: string): Promise<Outcome<ConflictOk | NoText>> {
+    return ask("conflict", { path }, asConflict, this.unreadable);
+  }
+
+  /** `resolve`: writes the text the person chose over the conflicted file; it stages nothing. */
+  resolve(path: string, text: string): Promise<Outcome<Resolved | EditRefusal>> {
+    return ask("resolve", { path, text }, asResolved, this.unreadable);
   }
 
   file(path: string, side: DiffSideName, from: string | undefined, whitespace: string | null): Promise<Outcome<FileDiff>> {

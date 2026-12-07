@@ -19,9 +19,11 @@ export const GRID_CELL_FOLD = "@max-regular/grid:[grid-column:1/-1] @max-regular
 
 /**
  * The framed surface (`ui-panel`), the mockup's dashboard frame (`.db-frame`): the surface's fill,
- * a 1px border, rounded, its content clipped; a column that fills the box it is in (a grid cell).
+ * a 1px border, rounded, a column that fills the box it is in (a grid cell). Content wider than the
+ * box is clipped (the rounded corners cut it); content taller than the box scrolls inside it
+ * instead of being cut off, so a form in a short window stays reachable.
  */
-export const PANEL_SURFACE = "ui-panel relative flex min-inline-0 flex-1 flex-col overflow-hidden rounded-md border border-border bg-surface";
+export const PANEL_SURFACE = "ui-panel relative flex min-inline-0 flex-1 flex-col overflow-x-hidden overflow-y-auto rounded-md border border-border bg-surface";
 /** Another plugin's content: a band in the plugins' colour along the top (`.db-frame.lent`). */
 export const PANEL_LENT = "[border-block-start:3px_solid_color-mix(in_srgb,var(--plug)_45%,var(--border))]";
 /** What it should hold is not there: dashed, on the page's background (`.db-frame.gone`). */

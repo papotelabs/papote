@@ -152,7 +152,7 @@ fn a_write_that_worked_tells_the_views_and_a_refusal_does_not() {
     assert_eq!(changes_notices(&mut p), 0);
     handler(&mut p, "stage", json!({ "paths": ["b.txt"] })).unwrap();
     assert_eq!(changes_notices(&mut p), 1);
-    let first = p.outbox().messages().last().unwrap().clone();
+    let first = p.outbox().messages().iter().rev().find(|m| m.contains("\"name\":\"changes\"")).unwrap().clone();
     assert!(first.contains("\"fingerprint\":\""), "{first}");
     // The same state told again is still told: a write always refreshes the pane.
     handler(&mut p, "stage", json!({ "paths": ["b.txt"] })).unwrap();
@@ -560,5 +560,5 @@ fn the_manifest_lists_the_tools_confirms_the_writes_and_declares_the_token_and_s
     for key in ["userName", "userEmail"] {
         assert_eq!(manifest["settings"][key]["type"], "string", "{key}");
     }
-    assert_eq!(crate::handlers::NAMES.len(), 15);
+    assert_eq!(crate::handlers::NAMES.len(), 19);
 }

@@ -160,7 +160,7 @@ fn a_newer_database_is_refused_untouched() {
     let db = dir.path().join("papote.db");
     database_at(&db, MIGRATIONS.len(), false);
     let conn = Connection::open(&db).unwrap();
-    conn.pragma_update(None, "user_version", MIGRATIONS.len() + 1)
+    conn.pragma_update(None, "user_version", (MIGRATIONS.len() + 1) as i64)
         .unwrap();
     drop(conn);
 

@@ -10,12 +10,11 @@ import { EditorView, GutterMarker, ViewPlugin, gutter, hoverTooltip, keymap, sho
 import type { DiagnosticSeverity, Tone } from "@papote/plugin";
 import { For, type JSX } from "solid-js";
 import { render } from "solid-js/web";
-import { Glyph } from "../ui/lib/Icon";
 import { Markdown } from "../ui/lib/Markdown";
-import { actionElement } from "./extensionActions";
+import { GutterMarks, type DiagnosticLook, type LineMark } from "./gutterMarks";
 import type { ExtensionClient } from "./extensionClient";
 import { contributionsOf, diagnosticsAt, diagnosticsByLine, type LineDiagnostics } from "./extensionField";
-import type { Definition, DiagnosticMark, GutterMark, HoverSection, PlaceSlot } from "./extensionItems";
+import type { Definition, DiagnosticMark, HoverSection, PlaceSlot } from "./extensionItems";
 import type { LanguageActions } from "./editorMenus";
 import { lineColOf } from "./reveal";
 import { t, type StringKey } from "./strings";
@@ -37,15 +36,13 @@ function solidDom(cls: string, draw: () => JSX.Element): { dom: HTMLElement; des
   return { dom, destroy: render(draw, dom) };
 }
 
-type LineMark = GutterMark & { plugin: string };
-
-/** One line's gutter marker: the first contributor's marker (all their titles), else the worst diagnostic. */
+/** One line's gutter marker: an icon per contributor's mark (each with its own action), else the worst diagnostic. */
 class ExtMarker extends GutterMarker {
-  constructor(readonly marks: readonly LineMark[], readonly diag: LineDiagnostics | null) {
+  constructor(readonly marks: readonly LineMark[], readonly diag: LineDiagnostics | null, readonly line: number, private readonly emit: (name: string, payload: unknown) => void) {
     super();
   }
   override eq(o: ExtMarker): boolean {
-    return JSON.stringify([o.marks, o.diag]) === JSON.stringify([this.marks, this.diag]);
+    return o.line === this.line && JSON.stringify([o.marks, o.diag]) === JSON.stringify([this.marks, this.diag]);
   }
   /** What a marker of diagnostics alone says: how many there are, or the one's message. */
   private diagTitle(): string {
@@ -53,19 +50,20 @@ class ExtMarker extends GutterMarker {
     return this.diag?.message ?? "";
   }
   override toDOM(): Node {
-    const first = this.marks[0];
+    const el = document.createElement("span");
+    el.className = "cm-ext-marks";
     const severity = this.diag?.severity ?? "info";
-    const title = first ? this.marks.map((m) => t("ext.markerTitle", { plugin: m.plugin, title: m.title })).join("\n") : this.diagTitle();
-    const el = actionElement(first?.action ?? null, `cm-ext-mark cm-ext-tone-${first ? first.tone : SEVERITY_TONE[severity]}`);
-    el.title = title;
-    el.setAttribute("aria-label", title);
-    // CodeMirror hides its gutters from assistive software: a marker is for the pointer only.
-    if (el instanceof HTMLButtonElement) el.tabIndex = -1;
-    else el.setAttribute("role", "img");
-    if (first) el.dataset.plugin = first.plugin;
-    else el.dataset.severity = severity;
-    const name = first ? first.icon : SEVERITY_ICON[severity];
-    markerIcons.set(el, render(() => <Glyph name={name} />, el));
+    const diagnostic: DiagnosticLook | null = this.diag ? { severity, title: this.diagTitle(), icon: SEVERITY_ICON[severity], tone: SEVERITY_TONE[severity] } : null;
+    const marks = this.marks;
+    markerIcons.set(el, render(() => (
+      <GutterMarks
+        marks={marks}
+        diagnostic={diagnostic}
+        line={this.line}
+        titleOf={(m) => t("ext.markerTitle", { plugin: m.plugin, title: m.title })}
+        emit={this.emit}
+      />
+    ), el));
     return el;
   }
   override destroy(dom: Node): void {
@@ -74,7 +72,7 @@ class ExtMarker extends GutterMarker {
 }
 const markerIcons = new WeakMap<HTMLElement, () => void>();
 
-function gutterMarkers(state: EditorState) {
+function gutterMarkers(state: EditorState, emit: (name: string, payload: unknown) => void) {
   const lines = new Map<number, LineMark[]>();
   for (const m of contributionsOf(state)) {
     for (const g of m.gutter) {
@@ -84,13 +82,14 @@ function gutterMarkers(state: EditorState) {
   }
   const diags = diagnosticsByLine(state);
   const at = [...new Set([...lines.keys(), ...diags.keys()])].sort((a, b) => a - b);
-  return RangeSet.of(at.map((pos) => new ExtMarker(lines.get(pos) ?? [], diags.get(pos) ?? null).range(pos)));
+  return RangeSet.of(at.map((pos) => new ExtMarker(lines.get(pos) ?? [], diags.get(pos) ?? null, state.doc.lineAt(pos).number, emit).range(pos)));
 }
 
-const extGutter = gutter({
+/** The gutter column of one drawn editor: `emit` carries a `handler` action to its view. */
+const extGutterOf = (emit: (name: string, payload: unknown) => void) => gutter({
   class: "cm-ext-gutter",
-  markers: (view) => gutterMarkers(view.state),
-  initialSpacer: () => new ExtMarker([], null),
+  markers: (view) => gutterMarkers(view.state, emit),
+  initialSpacer: () => new ExtMarker([], null, 0, emit),
 });
 
 /** The hover card: the diagnostics under the pointer, then the `hover` slot's sections. */
@@ -251,7 +250,7 @@ export function extensionView(client: ExtensionClient, emit: (name: string, payl
   }, { hoverTime: 300 });
 
   return [
-    Prec.high(extGutter), // Before the line numbers, as the mockup has it.
+    Prec.high(extGutterOf(emit)), // Before the line numbers, as the mockup has it.
     hover,
     defField,
     register,
@@ -296,6 +295,7 @@ export const extensionLook = EditorView.theme({
   "button.cm-ext-lens-item:hover, button.cm-ext-lens-item:focus-visible": { color: "var(--accent-text)", textDecoration: "underline" },
   ".cm-ext-who": { color: "var(--plug)", fontWeight: "600" },
   ".cm-ext-gutter .cm-gutterElement": { display: "flex", alignItems: "center", justifyContent: "center", paddingInline: "2px" },
+  ".cm-ext-marks": { display: "inline-flex", alignItems: "center", gap: "1px" },
   ".cm-ext-mark": {
     display: "inline-grid", placeItems: "center", inlineSize: "0.95rem", blockSize: "0.95rem", border: "0", borderRadius: "3px",
     padding: "0", background: "none", color: "var(--muted)",

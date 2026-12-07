@@ -3,6 +3,8 @@
 // each file's lines by line number. Flattened into rows for the virtual `ui-tree`; every file is
 // expanded until the person closes it. Pure: no worker.
 
+import { TreeRows, type TreeItem } from "@papote/plugin/view";
+
 /** One place, as the editor's `references` event carries it. */
 export interface ReferenceHit {
   path: string;
@@ -53,9 +55,12 @@ export function readReferences(value: unknown): { word: string; items: Reference
   return { word: typeof v.word === "string" ? v.word : "", items };
 }
 
+/** What a row draws, besides its key, depth and state. */
+type RowValue = Omit<ReferenceRow, "key" | "depth" | "expanded">;
+
 export class ReferenceResults {
   private groups: { path: string; hits: ReferenceHit[] }[] = [];
-  private readonly closed = new Set<string>();
+  private readonly model = new TreeRows<RowValue>(() => this.items());
   private flat: ReferenceRow[] | null = null;
   /** The word the results are about ("" when none). */
   word = "";
@@ -70,7 +75,8 @@ export class ReferenceResults {
     }
     this.groups = [...by].map(([path, hits]) => ({ path, hits: [...hits].sort((a, b) => a.line - b.line || (a.col ?? 0) - (b.col ?? 0)) }));
     this.word = word;
-    this.closed.clear();
+    this.model.closeAll();
+    for (const g of this.groups) this.model.setOpen(g.path, true);
     this.flat = null;
   }
 
@@ -86,32 +92,27 @@ export class ReferenceResults {
 
   /** Opens or closes a file's row. */
   setOpen(path: string, open: boolean): void {
-    if (open) this.closed.delete(path);
-    else this.closed.add(path);
+    this.model.setOpen(path, open);
     this.flat = null;
   }
 
   rows(): readonly ReferenceRow[] {
-    if (this.flat) return this.flat;
-    const out: ReferenceRow[] = [];
-    for (const g of this.groups) {
-      const expanded = !this.closed.has(g.path);
-      out.push({ key: g.path, depth: 0, path: g.path, label: g.path, count: g.hits.length, expanded });
-      if (!expanded) continue;
-      for (const h of g.hits) {
-        out.push({
+    // Depth is 0 for a file and 1 for one of its places, as `ReferenceRow` says.
+    this.flat ??= this.model.rows().map((r) => ({ key: r.key, depth: r.depth === 0 ? 0 : 1, expanded: r.expanded, ...r.value }));
+    return this.flat;
+  }
+
+  /** A file's node and its places. */
+  private items(): TreeItem<RowValue>[] {
+    return this.groups.map((g) => ({
+      key: g.path,
+      value: { path: g.path, label: g.path, count: g.hits.length },
+      children: () =>
+        g.hits.map((h) => ({
           key: placeKey(g.path, h.line, h.col),
-          depth: 1,
-          path: g.path,
-          line: h.line,
-          ...(h.col === undefined ? {} : { col: h.col }),
-          label: (h.text ?? "").trim(),
-          expanded: false,
-        });
-      }
-    }
-    this.flat = out;
-    return out;
+          value: { path: g.path, line: h.line, ...(h.col === undefined ? {} : { col: h.col }), label: (h.text ?? "").trim() },
+        })),
+    }));
   }
 
   /** The row of `key`, if visible. */

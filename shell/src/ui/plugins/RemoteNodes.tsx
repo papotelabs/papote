@@ -24,9 +24,17 @@ import { Tabs } from "./RemoteTabs";
 import { List } from "./RemoteList";
 import { FileDialog, PathField } from "./RemotePath";
 import { Capture } from "./RemoteCapture";
+import { CodeBlock, CopyButton } from "./RemoteCopy";
 import { Browser } from "./RemoteBrowser";
 import { Avatar, Empty, Panel, Progress, Scroll, Table } from "./RemoteDisplay";
+import { Callout, Confirm, Disclosure, ErrorState, FormDialog } from "./RemoteFeedback";
 import { Grid, GridHandle } from "./RemoteGrid";
+import { Chart, Legend } from "./RemoteChart";
+import { Gauge, Meter, Status, StatusDot, Time } from "./RemoteMeters";
+import { Card, FileIcon, Findings, ItemList, Kv, Stat } from "./RemoteData";
+import { Breadcrumb, Picker, SplitButton, Toolbar } from "./RemoteNav";
+import { Combobox, IconPicker, KvEditor, MultiPicker, NumberField, RangeSlider, Slider, TagInput } from "./RemoteForms";
+import { Blame, CommitList, Conflict } from "./RemoteGit";
 import { NodeSwitch } from "./NodeSwitch";
 import { bind, flag, scopeOf, type Ctx, type Part } from "./remoteCtx";
 import { WandHosted } from "./NodeWand";
@@ -93,7 +101,7 @@ const Row: Part = (props) => (
 );
 
 const Text: Part = (props) => (
-  <LibText tone={toneOf(props.node.props.tone)} size={sizeOf(props.node.props.size)} emphasis={emphasisOf(props.node.props.emphasis)}>
+  <LibText tone={toneOf(props.node.props.tone)} size={sizeOf(props.node.props.size)} emphasis={emphasisOf(props.node.props.emphasis)} truncate={flag(props.node.props.truncate)}>
     <RemoteChildren ids={props.node.children} ctx={props.ctx} />
   </LibText>
 );
@@ -197,15 +205,50 @@ function partFor(tag: string): Part {
     "ui-path-field": PathField,
     "ui-file-dialog": FileDialog,
     "ui-capture": Capture,
+    "ui-copy-button": CopyButton,
+    "ui-code-block": CodeBlock,
     "ui-browser": Browser,
     "ui-grid": Grid,
     "ui-grid-handle": GridHandle,
     "ui-panel": Panel,
     "ui-scroll": Scroll,
     "ui-table": Table,
+    "ui-kv": Kv,
+    "ui-stat": Stat,
+    "ui-card": Card,
+    "ui-findings": Findings,
+    "ui-file-icon": FileIcon,
+    "ui-item-list": ItemList,
     "ui-progress": Progress,
+    "ui-meter": Meter,
+    "ui-gauge": Gauge,
+    "ui-status-dot": StatusDot,
+    "ui-status": Status,
+    "ui-time": Time,
     "ui-empty": Empty,
     "ui-avatar": Avatar,
+    "ui-callout": Callout,
+    "ui-error-state": ErrorState,
+    "ui-confirm": Confirm,
+    "ui-form-dialog": FormDialog,
+    "ui-disclosure": Disclosure,
+    "ui-chart": Chart,
+    "ui-legend": Legend,
+    "ui-breadcrumb": Breadcrumb,
+    "ui-toolbar": Toolbar,
+    "ui-split-button": SplitButton,
+    "ui-picker": Picker,
+    "ui-slider": Slider,
+    "ui-range-slider": RangeSlider,
+    "ui-number-field": NumberField,
+    "ui-combobox": Combobox,
+    "ui-multi-picker": MultiPicker,
+    "ui-tag-input": TagInput,
+    "ui-kv-editor": KvEditor,
+    "ui-icon-picker": IconPicker,
+    "ui-commit-list": CommitList,
+    "ui-blame": Blame,
+    "ui-conflict": Conflict,
   };
   return Object.hasOwn(parts, tag) ? (parts[tag] ?? Nothing) : Nothing;
 }

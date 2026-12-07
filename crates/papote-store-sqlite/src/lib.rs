@@ -143,8 +143,8 @@ impl SqliteStore {
     #[cfg(test)]
     fn version(&self) -> usize {
         let conn = self.conn.lock().unwrap_or_else(|p| p.into_inner());
-        conn.pragma_query_value(None, "user_version", |row| row.get(0))
-            .unwrap_or(0)
+        conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+            .map_or(0, |v| usize::try_from(v).unwrap_or(0))
     }
 }
 

@@ -6,13 +6,16 @@
 // own: with no plugin for a language, the block is plain code.
 
 import { Match, Switch, createResource, type JSX } from "solid-js";
+import type { WireNode } from "@papote/plugin";
 import { drawSafely, type Drawn } from "../../../state/diagram";
 import { drawInFrame } from "../../../state/frames";
 import { themeMode } from "../../../state/theme";
 import { DOC_LOOK } from "../markdownLook";
 import { DiagramViewer } from "./DiagramViewer";
 import { diagramTheme } from "./diagramTheme";
+import { readFrameAnswer } from "./frameAnswer";
 import { svgOf } from "./svgClean";
+import { UiPicture } from "./UiPicture";
 
 const FIGURE = "md-diagram relative m-0 grid place-items-center rounded-sm border border-border bg-surface px-3 pbs-5 pbe-3";
 const LANG = "absolute inset-bs-[0.3rem] inset-e-[0.45rem] font-mono text-[0.6rem] font-semibold uppercase tracking-[0.04em] text-muted";
@@ -46,19 +49,41 @@ export interface FenceDrawer {
   frame: string;
 }
 
-export function FrameDiagram(props: { lang: string; source: string; drawer: FenceDrawer }) {
+/** What a block came to: a cleaned SVG, or a tree of components the shell draws itself (frameAnswer.ts). */
+export type Picture = { kind: "svg"; svg: SVGSVGElement } | { kind: "ui"; width: number; node: WireNode };
+
+/**
+ * Draws `source` in `drawer`'s frame and reads its answer. A frame may hand the block over, once, to the
+ * plugin of this workspace that draws another language (`others`): the Mockups plugin's wireframes go to
+ * the Diagrams plugin's `salt`, so Mockups carries none of its code.
+ */
+export async function pictureOf(drawer: FenceDrawer, lang: string, source: string, others: (lang: string) => FenceDrawer | undefined, handedOver = false): Promise<Picture> {
+  const answer = readFrameAnswer(await drawInFrame(drawer, { lang, source, theme: diagramTheme() }));
+  if (answer.kind === "svg") return { kind: "svg", svg: svgOf(answer.text) };
+  if (answer.kind === "ui") return answer;
+  if (handedOver) throw new Error("The drawing frame handed the block over to another frame that handed it over again.");
+  const to = others(answer.lang);
+  if (to === undefined) throw new Error(`No plugin of this workspace draws ${answer.lang} blocks: add the plugin that does.`);
+  return pictureOf(to, answer.lang, answer.source, others, true);
+}
+
+export function FrameDiagram(props: { lang: string; source: string; drawer: FenceDrawer; others?: (lang: string) => FenceDrawer | undefined }) {
   const [drawing] = createResource(
     () => ({ lang: props.lang, source: props.source, drawer: props.drawer, theme: themeMode() }),
-    (key): Promise<Drawn<SVGSVGElement>> =>
-      drawSafely(async () => svgOf(await drawInFrame(key.drawer, { lang: key.lang, source: key.source, theme: diagramTheme() }))),
+    (key): Promise<Drawn<Picture>> => drawSafely(() => pictureOf(key.drawer, key.lang, key.source, props.others ?? (() => undefined))),
   );
-  const svg = () => { const d = drawing.latest; return d?.ok === true ? d.value : null; };
+  const picture = () => { const d = drawing.latest; return d?.ok === true ? d.value : null; };
   const reason = () => { const d = drawing.latest; return d?.ok === false ? d.message : null; };
   const label = (el: SVGSVGElement) => el.getAttribute("aria-label") || el.querySelector("title")?.textContent || "Diagram";
+  const svg = () => { const p = picture(); return p?.kind === "svg" ? p.svg : null; };
+  const tree = () => { const p = picture(); return p?.kind === "ui" ? p : null; };
   return (
     <Switch fallback={<Busy lang={props.lang}><p class={BUSY} aria-busy="true">Drawing the diagram…</p></Busy>}>
       <Match when={reason()}>{(r) => <Undrawn lang={props.lang} source={props.source} reason={r()} />}</Match>
       <Match when={svg()}>{(el) => <DiagramViewer svg={el()} lang={props.lang} label={label(el())} />}</Match>
+      <Match when={tree()}>
+        {(t) => <UiPicture workspace={props.drawer.workspace} plugin={props.drawer.plugin} lang={props.lang} width={t().width} node={t().node} label="Mockup" />}
+      </Match>
     </Switch>
   );
 }

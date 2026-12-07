@@ -2,24 +2,11 @@
 // (shared/types.ts) before anything is drawn from it. A failure is the backend's own sentence
 // ("another page is already named …"), shown as it is.
 
-import { call } from "@papote/plugin/view";
+import { ask, type Outcome } from "@papote/plugin/view";
 import { asListing, asRecord, asSearchResults, type DocRecord, type Listing, type SearchResults, type Source } from "../shared/types.ts";
 
-/** How a call ended: its checked value, or why not. */
-export type Outcome<T> = { ok: true; value: T } | { ok: false; reason: string };
-
-function reasonOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
-async function ask<T>(handler: string, args: Record<string, unknown>, check: (v: unknown) => T | null, unreadable: string): Promise<Outcome<T>> {
-  try {
-    const value = check(await call(handler, args));
-    return value === null ? { ok: false, reason: unreadable } : { ok: true, value };
-  } catch (e) {
-    return { ok: false, reason: reasonOf(e) };
-  }
-}
+/** How a call ended: its checked value, or why not (the SDK's `Outcome`). */
+export type { Outcome };
 
 const anything = (v: unknown): unknown => v ?? {};
 

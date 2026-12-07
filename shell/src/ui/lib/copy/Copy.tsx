@@ -1,0 +1,134 @@
+// `ui-copy-button` and `ui-code-block` as the library draws them (wiki: UI lib gaps › Copy). The
+// button puts a text on the clipboard through `copy` (which says whether it worked) and, for about
+// two seconds, shows a check and "Copied"; a refusal is the button's tooltip and `onError`. The
+// code block is a monospace `pre` with the button in its corner. `copy` is the caller's: a plugin
+// view's goes through its grant (ui/plugins/RemoteCopy.tsx).
+
+import { Show, createSignal, onCleanup } from "solid-js";
+import type { Size, Tone } from "@papote/plugin";
+import { Button, IconButton } from "../Button";
+import { cx } from "../native";
+import { COPIED_MS, COPY_WORDS, type CopyFailure } from "./copyModel";
+
+export interface CopyButtonProps {
+  /** What a press copies. */
+  text: string;
+  /** Writes it: `null` when it is on the clipboard, else why not. */
+  copy: (text: string) => Promise<CopyFailure | null>;
+  /** The button's words; without it the button is an icon alone. */
+  label?: string;
+  /** The icon-only button's accessible name. */
+  copyLabel?: string;
+  copiedLabel?: string;
+  size?: Size;
+  tone?: Tone;
+  disabled?: boolean;
+  class?: string;
+  ref?: (el: HTMLButtonElement) => void;
+  "data-node"?: string;
+  onCopied?: () => void;
+  onError?: (failure: CopyFailure) => void;
+}
+
+export function CopyButton(props: CopyButtonProps) {
+  const [copied, setCopied] = createSignal(false);
+  const [failure, setFailure] = createSignal<CopyFailure | null>(null);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => { clearTimeout(timer); });
+  const press = () => {
+    // Called inside the click: the clipboard write starts in the person's gesture.
+    void props.copy(props.text).then((failed) => {
+      clearTimeout(timer);
+      setFailure(failed);
+      setCopied(failed === null);
+      if (failed === null) props.onCopied?.(); else props.onError?.(failed);
+      timer = setTimeout(() => { setCopied(false); setFailure(null); }, COPIED_MS);
+    });
+  };
+  const copyName = () => props.copyLabel || COPY_WORDS.copy;
+  const copiedName = () => props.copiedLabel || COPY_WORDS.copied;
+  const shown = () => (copied() ? copiedName() : props.label || copyName());
+  const title = () => failure()?.message ?? shown();
+  return (
+    <>
+      <Show
+        when={props.label}
+        fallback={
+          <IconButton
+            ref={props.ref}
+            class={props.class}
+            data-node={props["data-node"]}
+            icon={copied() ? "check" : "copy"}
+            label={shown()}
+            title={title()}
+            size={props.size}
+            tone={failure() === null ? props.tone : "danger"}
+            disabled={props.disabled}
+            onPress={press}
+          />
+        }
+      >
+        <Button
+          ref={props.ref}
+          class={props.class}
+          data-node={props["data-node"]}
+          icon={copied() ? "check" : "copy"}
+          title={title()}
+          size={props.size}
+          tone={failure() === null ? props.tone : "danger"}
+          disabled={props.disabled}
+          onPress={press}
+        >
+          {copied() ? copiedName() : props.label}
+        </Button>
+      </Show>
+      <span class="sr-only" role="status">{copied() ? copiedName() : failure()?.message ?? ""}</span>
+    </>
+  );
+}
+
+const BLOCK = "ui-code-block relative flex min-inline-0 flex-col rounded-md border border-border bg-surface-2";
+const PRE = "m-0 min-inline-0 overflow-auto p-3 pie-12 font-mono text-[0.85em] leading-[1.5] text-text";
+const LANGUAGE = "ui-code-block-language absolute inset-bs-1 inset-ie-10 select-none text-[0.7rem] text-muted";
+const CORNER = "absolute inset-bs-1 inset-ie-1";
+
+export interface CodeBlockProps {
+  text: string;
+  copy: (text: string) => Promise<CopyFailure | null>;
+  language?: string;
+  /** The block's accessible name. */
+  label?: string;
+  wrap?: boolean;
+  copyLabel?: string;
+  copiedLabel?: string;
+  "data-node"?: string;
+  ref?: (el: HTMLElement) => void;
+  onCopied?: () => void;
+  onError?: (failure: CopyFailure) => void;
+}
+
+export function CodeBlock(props: CodeBlockProps) {
+  return (
+    <div ref={(el) => { props.ref?.(el); }} class={cx(BLOCK)} data-node={props["data-node"]}>
+      <pre
+        class={cx(PRE, props.wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}
+        tabindex="0"
+        role="group"
+        aria-label={props.label || undefined}
+        data-language={props.language || undefined}
+      >
+        <code>{props.text}</code>
+      </pre>
+      <Show when={props.language}><span class={LANGUAGE} aria-hidden="true">{props.language}</span></Show>
+      <CopyButton
+        class={CORNER}
+        text={props.text}
+        copy={props.copy}
+        copyLabel={props.copyLabel}
+        copiedLabel={props.copiedLabel}
+        onCopied={props.onCopied}
+        onError={props.onError}
+      />
+    </div>
+  );
+}

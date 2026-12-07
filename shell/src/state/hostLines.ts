@@ -19,6 +19,7 @@ export const HOST_WORDS: Record<HostCapability, string> = {
   "terminal.person": "Acts as you in those terminals from its own views, at any time they are shown: opens shells as you, types into every session, yours and the agents', and reads them all",
   run: "Runs your project's commands on your computer as you: any program and any file you can reach, with your environment, and your network outside Papote's proxy",
   "run.person": "From the Runner tab, starts, stops and reads any run as you",
+  reveal: "Can show a folder in your file manager when you press a button",
 };
 
 /** The label beside a capability the core flags large. */

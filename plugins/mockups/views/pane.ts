@@ -3,14 +3,51 @@
 // mockups' names, and New mockup. A pane does not know its workspace's address, so every way into
 // the tab is a `papote:mockups/…` link, which the shell opens in the pane's own workspace.
 
-import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, workspaceLink, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import type { Listing } from "../shared/types.ts";
+import {
+  ROOT_ID,
+  TreeRows,
+  countFolderItems,
+  el,
+  folderItems,
+  insert,
+  navigate,
+  onContext,
+  onEnvironmentChange,
+  onInit,
+  onViewEvent,
+  remove,
+  send,
+  setProp,
+  setText,
+  text,
+  virtualRows,
+  workspaceLink,
+  type ElementNode,
+  type MutationRecord,
+  type TreeItem,
+  type TreeRow,
+  type VirtualRows,
+  type WireText,
+} from "@papote/plugin/view";
+import type { Listing, MockupSummary } from "../shared/types.ts";
 import { Backend } from "./data.ts";
-import { KIND_ICONS, TAB, countMockups, folderHref, folderTree, matches, mockupHref, routeOf, type Folder } from "./model.ts";
+import { KIND_ICONS, TAB, folderHref, matches, mockupHref, mockupTree, routeOf } from "./model.ts";
 import { words, type Words } from "./strings.ts";
 
-const MAX_INDENT = 6;
 const MAX_RESULTS = 50;
+
+/** The tree's row keys: All mockups, a folder by path, a mockup by id. */
+const ALL_KEY = "all";
+const FOLDER_KEY = "folder:";
+const MOCKUP_KEY = "mockup:";
+
+/** What a row of the tree draws, besides its key, depth and state. */
+interface RowValue {
+  label: string;
+  icon: string;
+  /** Mockups under it: All mockups and the folders. */
+  count?: number;
+}
 
 class MockupsPane {
   private w: Words;
@@ -18,10 +55,15 @@ class MockupsPane {
   private listing: Listing | null = null;
   private error: string | null = null;
   private query = "";
-  private readonly open = new Set<string>();
+  /** Which folders are open (by row key), and the nodes it flattens: set by `rowsOf`. */
+  private readonly tree = new TreeRows<RowValue>(() => this.roots);
+  private roots: TreeItem<RowValue>[] = [];
   private current: { id: string | null; folder: string } = { id: null, folder: "" };
   private root: ElementNode<"ui-stack"> | null = null;
   private body: ElementNode<"ui-stack"> | null = null;
+  /** The tree's visible rows, and its nodes while the body shows it. */
+  private rows: TreeRow<RowValue>[] = [];
+  private treeUi: { list: ElementNode<"ui-tree">; rows: VirtualRows; footer: WireText } | null = null;
 
   constructor(locale: string) {
     this.w = words(locale);
@@ -43,7 +85,7 @@ class MockupsPane {
     const folder = place.kind === "listing" ? place.folder : (id?.split("/").slice(0, -1).join("/") ?? "");
     this.current = { id, folder };
     const names = folder === "" ? [] : folder.split("/");
-    names.forEach((_, i) => this.open.add(names.slice(0, i + 1).join("/")));
+    names.forEach((_, i) => this.tree.setOpen(FOLDER_KEY + names.slice(0, i + 1).join("/"), true));
   }
 
   async load(): Promise<void> {
@@ -56,6 +98,7 @@ class MockupsPane {
   mount(): void {
     const out: MutationRecord[] = [];
     if (this.root) out.push(remove(ROOT_ID, 0));
+    this.treeUi = null;
     const w = this.w;
     const field = el("ui-text-field", { label: w.t("filter"), placeholder: w.t("filterPlaceholder"), value: this.query, search: true, labelHidden: true }, [], {
       input: ({ value }) => {
@@ -72,57 +115,109 @@ class MockupsPane {
 
   render(): void {
     if (!this.root || !this.body) return;
+    // The tree shown already is updated where it stands, so it keeps its focus and scroll.
+    const ui = this.treeUi;
+    const facts = this.treeFacts();
+    if (ui !== null && facts !== null) {
+      this.rows = facts.rows;
+      const selected = this.selectedKey();
+      send(setProp(ui.list, "count", this.rows.length), setProp(ui.list, "selected", selected === null ? [] : [selected]), ...ui.rows.refresh(), setText(ui.footer, facts.footer));
+      return;
+    }
+    this.treeUi = null;
     this.body = el("ui-stack", { gap: 1 }, this.draw());
     send(remove(this.root, 1), insert(this.root, 1, this.body));
+  }
+
+  /** The tree's rows and footer, when the pane shows the tree (a listing read, no filter). */
+  private treeFacts(): { rows: TreeRow<RowValue>[]; footer: string } | null {
+    const w = this.w;
+    if (this.listing?.state !== "ok" || this.query.trim() !== "") return null;
+    const mockups = this.listing.mockups;
+    const root = mockupTree(mockups, w.locale);
+    this.roots = [
+      { key: ALL_KEY, value: { label: w.t("allMockups"), icon: "library", count: mockups.length } },
+      ...folderItems<MockupSummary, RowValue>(
+        root,
+        (sub) => {
+          const key = FOLDER_KEY + sub.path;
+          return { key, value: { label: sub.name, icon: this.tree.isOpen(key) ? "folder-open" : "folder", count: countFolderItems(sub) } };
+        },
+        (m) => ({ key: MOCKUP_KEY + m.id, value: { label: m.name, icon: KIND_ICONS[m.kind] } }),
+      ),
+    ];
+    this.tree.invalidate();
+    return { rows: [...this.tree.rows()], footer: w.t("paneFooter", { count: w.count(mockups.length), folder: this.listing.folder }) };
   }
 
   private draw(): ElementNode[] {
     const w = this.w;
     if (this.listing === null) return this.error === null ? [el("ui-spinner", { label: w.t("loading") })] : [el("ui-text", { tone: "danger" }, [w.t("loadFailed", { reason: this.error })])];
     if (this.listing.state === "no-folder") return [el("ui-text", { emphasis: "low" }, [w.t("noFolderTitle")])];
-    const mockups = this.listing.mockups;
     if (this.query.trim() !== "") {
-      const found = mockups.filter((m) => matches(m, this.query)).slice(0, MAX_RESULTS);
+      const found = this.listing.mockups.filter((m) => matches(m, this.query)).slice(0, MAX_RESULTS);
       if (found.length === 0) return [el("ui-text", { emphasis: "low" }, [w.t("noMatch", { query: this.query.trim() })])];
-      return found.map((m) =>
-        el("ui-stack", { gap: 0 }, [el("ui-link", { href: mockupHref(m.id) }, [m.name]), ...(m.dir === "" ? [] : [el("ui-text", { emphasis: "low", size: "small" }, [m.dir])])]),
-      );
+      return [el("ui-item-list", { label: w.t("filter") }, found.map((m) =>
+        el("ui-list-item", { key: m.id, label: m.name, icon: KIND_ICONS[m.kind], ...(m.dir === "" ? {} : { detail: m.dir }) }, [el("ui-link", { href: mockupHref(m.id) }, [w.t("openMockup")])]),
+      ))];
     }
-    const tree = folderTree(mockups, w.locale);
-    const atTop = this.current.id === null && this.current.folder === "";
-    return [
-      el("ui-row", { gap: 2, align: "center", justify: "between" }, [
-        atTop ? el("ui-text", { emphasis: "high" }, [w.t("allMockups")]) : el("ui-link", { href: folderHref("") }, [w.t("allMockups")]),
-        el("ui-badge", {}, [String(mockups.length)]),
-      ]),
-      el("ui-stack", { gap: 0 }, this.drawFolder(tree, 0)),
-      el("ui-text", { emphasis: "low", size: "small" }, [w.t("paneFooter", { count: w.count(mockups.length), folder: this.listing.folder })]),
-    ];
+    const facts = this.treeFacts();
+    if (facts === null) return [];
+    this.rows = facts.rows;
+    const footer = text(facts.footer);
+    const tree = this.drawTree();
+    this.treeUi = { ...tree, footer };
+    return [tree.list, el("ui-text", { emphasis: "low", size: "small" }, [footer])];
   }
 
-  private drawFolder(folder: Folder, depth: number): ElementNode[] {
-    const pad = Math.min(depth, MAX_INDENT) as 0 | 1 | 2 | 3 | 4 | 5 | 6;
-    const rows: ElementNode[] = [];
-    for (const sub of folder.folders) {
-      const isOpen = this.open.has(sub.path);
-      rows.push(
-        el("ui-row", { gap: 1, align: "center", padInline: pad }, [
-          el("ui-button", { emphasis: "low", size: "small", label: this.w.t("folderToggle", { name: sub.name }) }, [`${isOpen ? "▾" : "▸"} ${sub.name}`], { press: () => this.toggle(sub.path) }),
-          el("ui-text", { emphasis: "low", size: "small" }, [String(countMockups(sub))]),
-        ]),
-      );
-      if (isOpen) rows.push(...this.drawFolder(sub, depth + 1));
-    }
-    for (const m of folder.mockups) {
-      const shown = m.id === this.current.id ? el("ui-text", { emphasis: "high" }, [m.name]) : el("ui-link", { href: mockupHref(m.id) }, [m.name]);
-      rows.push(el("ui-row", { gap: 1, align: "center", padInline: pad }, [el("ui-badge", { icon: KIND_ICONS[m.kind] }, []), shown]));
-    }
-    return rows;
+  /** The row to mark: the mockup the work area shows, or the folder listed there. */
+  private selectedKey(): string | null {
+    if (this.current.id !== null) return MOCKUP_KEY + this.current.id;
+    return this.current.folder === "" ? ALL_KEY : FOLDER_KEY + this.current.folder;
   }
 
-  private toggle(path: string): void {
-    if (this.open.has(path)) this.open.delete(path);
-    else this.open.add(path);
+  /** A virtual `ui-tree`: a click opens a mockup, All mockups, or opens and closes a folder. */
+  private drawTree(): { list: ElementNode<"ui-tree">; rows: VirtualRows } {
+    const selected = this.selectedKey();
+    const rows = virtualRows({ insert, remove }, () => this.rows.length, (i) => this.rowNode(i), { margin: 20 });
+    const list = el(
+      "ui-tree",
+      { count: this.rows.length, label: this.w.t("mockupsTree"), density: "compact", typeahead: true, ...(selected !== null ? { selected: [selected] } : {}) },
+      [],
+      {
+        range: ({ from, to }) => send(...rows.range(from, to)),
+        toggle: ({ key, expanded }) => this.setOpen(key, expanded),
+        // A click acts at once, as the links did; the arrows only move, Enter acts.
+        select: ({ key, via }) => {
+          if (via === "click") this.go(key);
+        },
+        activate: ({ key }) => this.go(key),
+      },
+    );
+    rows.attach(list);
+    return { list, rows };
+  }
+
+  private rowNode(index: number): ElementNode<"ui-list-item"> | null {
+    const r = this.rows[index];
+    if (!r) return null;
+    return el(
+      "ui-list-item",
+      { index, key: r.key, depth: r.depth, label: r.value.label, icon: r.value.icon, ...(r.expandable ? { expandable: true, expanded: r.expanded } : {}) },
+      r.value.count !== undefined ? [el("ui-text", { emphasis: "low", size: "small" }, [new Intl.NumberFormat(this.w.locale).format(r.value.count)])] : [],
+    );
+  }
+
+  /** A row pressed: All mockups and a mockup open in the work area; a folder opens or closes. */
+  private go(key: string): void {
+    if (key === ALL_KEY) navigate(folderHref(""));
+    else if (key.startsWith(MOCKUP_KEY)) navigate(mockupHref(key.slice(MOCKUP_KEY.length)));
+    else if (key.startsWith(FOLDER_KEY)) this.setOpen(key, !this.tree.isOpen(key));
+  }
+
+  private setOpen(key: string, open: boolean): void {
+    if (!key.startsWith(FOLDER_KEY)) return;
+    this.tree.setOpen(key, open);
     this.render();
   }
 }

@@ -3,15 +3,16 @@
 // every one on the machine; Start, Up for a compose file with its run, logs) and Connections (which
 // compose services call which, as a table; a scan adds the links seen in the sockets).
 
-import { ROOT_ID, call, el, insert, onInit, onVisibilityChange, remove, send, type Child, type ElementNode } from "@papote/plugin/view";
+import { ROOT_ID, ask as askBackend, call, el, errorMessage, insert, onDispose, onInit, poller, remove, send, visible, type Child, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
 import { asConnections, asContainers, asFiles, asLogLines, asMessage, asUps, plain } from "./answers.ts";
-import { containerRow, linkRow, scanBadge, serviceRow, upRunRow } from "./rows.ts";
+import { containersTable, linksTable, scanBadge, servicesTable, upRunRow } from "./rows.ts";
 import {
   LOG_MENU, graphOf, logFacts, mermaid, sharedServices,
   type Connections, type Container, type Containers, type DockerFiles, type Link, type LogLine, type Scan, type Service, type Settings, type Svc, type UpRun,
 } from "./model.ts";
 
-type Tab = "files" | "containers" | "connections";
+const TABS = ["files", "containers", "connections"] as const;
+type Tab = (typeof TABS)[number];
 
 /** Settings › Docker, at the Docker command setting (the shell rings the row a fragment names). */
 const SETTINGS = "papote:settings/plugins/docker#setting-command";
@@ -47,12 +48,12 @@ let logLines: LogLine[] | null = null;
 let error: { title: string; detail: string } | null = null;
 let errorOpen = false;
 let busy = false;
-let shown = true;
-let timer: ReturnType<typeof setTimeout> | null = null;
 let rootNode: ElementNode | null = null;
 let shape: "graph" | "table" = "graph";
 let focus: string | null = null;
 let mermaidOpen = false;
+/** The graph node whose right-click menu is open, and where. */
+let nodeMenu: { service: string; at: { x: number; y: number } } | null = null;
 let confirmStop = false;
 /** What the last engine start or stop answered, until the engine is in the state it asked for. */
 let engineNote: string | null = null;
@@ -60,9 +61,7 @@ let engineNote: string | null = null;
 let engineUntil = 0;
 let engineOn = true;
 
-function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
+const message = errorMessage;
 
 /** Runs `work`; when it fails, `title` says what failed (the bell gets it too, from the backend). */
 async function guard(work: () => Promise<void>, title = "Docker did not answer"): Promise<void> {
@@ -82,9 +81,9 @@ async function guard(work: () => Promise<void>, title = "Docker did not answer")
 
 /** Calls the backend and checks the answer's shape: another shape is an error to show, not a throw while drawing. */
 async function ask<T>(handler: string, args: Record<string, unknown>, check: (answer: unknown) => T | null): Promise<T> {
-  const checked = check(await call<unknown>(handler, args));
-  if (checked === null) throw new Error(`The backend's answer to ${handler} was not what the tab expects.`);
-  return checked;
+  const got = await askBackend(handler, args, check, `The backend's answer to ${handler} was not what the tab expects.`);
+  if (!got.ok) throw new Error(got.reason);
+  return got.value;
 }
 
 async function readFiles(): Promise<void> {
@@ -101,25 +100,34 @@ async function readConnections(): Promise<void> {
   if (read.state === "available") project = read.project;
 }
 
-/** Reads the open view again, and schedules the next read: every `refreshSeconds`, or every two
- * seconds while compose runs or a scan samples. */
+/** Whether the tab follows closely: the engine is powering, compose runs or a scan samples. */
+function following(): boolean {
+  return engineUntil > Date.now() || ups.some((u) => u.state === "running") || (connections?.state === "available" && connections.scan?.state === "running");
+}
+
+/** Reads Containers and Connections every `refreshSeconds` (every two seconds while `following`), while
+ * shown; Files is read only on demand. `guard` keeps a failure, so a read never rejects. */
+const poll = poller<void>({
+  read: () => guard(async () => {
+    if (tab === "containers") await readContainers();
+    else if (tab === "connections") await readConnections();
+  }),
+  onAnswer: () => {
+    if (engineUntil > 0 && containers && (containers.state === "available") === engineOn) {
+      engineUntil = 0;
+      engineNote = null;
+      render();
+    }
+  },
+  everyMs: () => (following() ? 2000 : settings.refreshSeconds * 1000),
+  isVisible: () => visible() && tab !== "files",
+  readOnStart: false,
+});
+
+/** Reads the open view again, and waits for it; the poller times the next read. */
 async function refresh(): Promise<void> {
-  if (timer !== null) clearTimeout(timer);
-  timer = null;
-  await guard(async () => {
-    if (tab === "files") await readFiles();
-    else if (tab === "containers") await readContainers();
-    else await readConnections();
-  });
-  if (engineUntil > 0 && containers && (containers.state === "available") === engineOn) {
-    engineUntil = 0;
-    engineNote = null;
-    render();
-  }
-  if (!shown || tab === "files") return;
-  const powering = engineUntil > Date.now();
-  const following = powering || ups.some((u) => u.state === "running") || (connections?.state === "available" && connections.scan?.state === "running");
-  timer = setTimeout(() => void refresh(), following ? 2000 : settings.refreshSeconds * 1000);
+  if (tab === "files") await guard(readFiles);
+  else await poll.now();
 }
 
 /** What a compose service is made of: its image, or the build it comes from. */
@@ -208,26 +216,22 @@ function engineButton(): Child[] {
 
 /** A failed action: what failed in one line, Docker's words behind Details, and a close button. */
 function errorView(e: { title: string; detail: string }): ElementNode {
-  return el("ui-stack", { gap: 1, pad: 2 }, [
-    el("ui-row", { gap: 2, align: "center", wrap: true }, [
-      el("ui-badge", { tone: "danger", icon: "circle-alert" }, ["Error"]),
-      el("ui-text", { emphasis: "high" }, [e.title]),
-      el("ui-button", { size: "small", emphasis: "low" }, [errorOpen ? "Hide details" : "Details"], { press: () => { errorOpen = !errorOpen; render(); } }),
-      el("ui-icon-button", { icon: "x", label: "Close this error", size: "small" }, [], { press: () => { error = null; render(); } }),
-    ]),
-    ...(errorOpen ? [el("ui-code", {}, [plain(e.detail)])] : []),
+  return el("ui-stack", { pad: 2 }, [
+    el("ui-callout", { tone: "danger", dismissible: true, dismissLabel: "Close this error", details: plain(e.detail), detailsOpen: errorOpen }, [e.title], {
+      toggle: (p) => { errorOpen = p.open; render(); },
+      dismiss: () => { error = null; render(); },
+    }),
   ]);
 }
 
 function confirmStopDialog(): ElementNode {
   const close = () => { confirmStop = false; render(); };
-  return el("ui-dialog", { open: true, title: "Stop the engine?" }, [
-    el("ui-text", {}, ["Every container on this machine stops with it, not only this workspace's."]),
-    el("ui-row", { gap: 2 }, [
-      el("ui-button", { tone: "danger" }, ["Stop engine"], { press: () => void power(false) }),
-      el("ui-button", { emphasis: "low" }, ["Cancel"], { press: close }),
-    ]),
-  ], { close });
+  return el(
+    "ui-confirm",
+    { open: true, title: "Stop the engine?", text: "Every container on this machine stops with it, not only this workspace's.", confirmLabel: "Stop engine", tone: "danger" },
+    [],
+    { confirm: () => void power(false), close },
+  );
 }
 
 async function openLogs(container: Container): Promise<void> {
@@ -267,10 +271,7 @@ function containersView(): Child[] {
   }
   out.push(...bulkButtons(containers.containers));
   const actions = { busy, start: (id: string) => void start([id]), stop: (id: string) => void stop([id]), logs: (c: Container) => void openLogs(c) };
-  containers.containers.forEach((c, index) => {
-    if (index > 0) out.push(el("ui-divider", {}));
-    out.push(containerRow(c, actions));
-  });
+  out.push(containersTable(containers.containers, actions));
   return out;
 }
 
@@ -315,14 +316,56 @@ function graphView(services: Svc[], links: Link[], shared: Set<string>): Element
     edges,
     groups: shared.size > 0 ? [{ id: "shared", label: "Shared" }] : [],
     selected: focus,
+    focus: "neighbours",
+    edgeLabels: "selected",
+    legend: [
+      { label: "Seen by a scan", kind: "edge" },
+      { label: "Configured", kind: "edge", dashed: true },
+    ],
     empty: "No service.",
-  }, [], { select: (e) => { focus = focus === e.id ? null : e.id; render(); } });
+  }, [], {
+    select: (e) => { focus = focus === e.id ? null : e.id; render(); },
+    contextmenu: (e) => { if (e.key !== undefined) void openNodeMenu(e.key, { x: e.x, y: e.y }); },
+  });
+}
+
+/** The containers of the open project that run a compose service. */
+function containersOf(service: string): Container[] {
+  if (containers?.state !== "available") return [];
+  return containers.containers.filter((c) => c.service === service && (!project || c.composeProject === project));
+}
+
+/** Opens the right-click menu of a graph node; the containers are read first when this tab has none yet. */
+async function openNodeMenu(service: string, at: { x: number; y: number }): Promise<void> {
+  if (!containers) await guard(readContainers);
+  nodeMenu = { service, at };
+  render();
+}
+
+/** The menu of a node: the actions the Containers table offers for its container(s), and the focus. */
+function nodeMenuNode(menu: { service: string; at: { x: number; y: number } }): ElementNode {
+  const close = () => { nodeMenu = null; render(); };
+  const mine = containersOf(menu.service);
+  const first = mine[0];
+  const running = mine.filter((c) => c.state === "running").map((c) => c.id);
+  const stopped = mine.filter((c) => c.state !== "running").map((c) => c.id);
+  const pick = (act: () => void) => () => { nodeMenu = null; act(); };
+  const items: ElementNode[] = [
+    el("ui-menu-item", { label: focus === menu.service ? "Clear the focus" : "Focus on it" }, [], { select: pick(() => { focus = focus === menu.service ? null : menu.service; render(); }) }),
+  ];
+  if (first) {
+    items.push(el("ui-menu-item", { label: "Logs", icon: "scroll-text", disabled: busy }, [], { select: pick(() => { tab = "containers"; void openLogs(first); }) }));
+  }
+  if (stopped.length > 0) items.push(el("ui-menu-item", { label: "Start", icon: "play", disabled: busy }, [], { select: pick(() => void start(stopped)) }));
+  if (running.length > 0) items.push(el("ui-menu-item", { label: "Stop", icon: "square", disabled: busy }, [], { select: pick(() => void stop(running)) }));
+  if (!first) items.push(el("ui-menu-item", { label: "No container for it", disabled: true }, [], { select: close }));
+  return el("ui-menu", { open: true, at: menu.at, label: `Actions of ${plain(menu.service)}` }, items, { close });
 }
 
 function mermaidDialog(text: string): ElementNode {
   return el("ui-dialog", { open: true, title: "Connections as Mermaid" }, [
-    el("ui-text", { size: "small" }, ["Select it all and copy it: a dashed arrow is configured, a solid one was seen by a scan."]),
-    el("ui-text-area", { label: "Mermaid", value: text, rows: 12 }, []),
+    el("ui-text", { size: "small" }, ["Copy it with the button: a dashed arrow is configured, a solid one was seen by a scan."]),
+    el("ui-code-block", { label: "Mermaid", text, language: "mermaid", copyLabel: "Copy Mermaid", copiedLabel: "Copied" }),
     el("ui-button", { emphasis: "low" }, ["Close"], { press: () => { mermaidOpen = false; render(); } }),
   ], { close: () => { mermaidOpen = false; render(); } });
 }
@@ -330,19 +373,25 @@ function mermaidDialog(text: string): ElementNode {
 /** The scan's buttons and badge. */
 function scanBar(s: Scan | null | undefined): ElementNode {
   const running = s?.state === "running";
+  const off = busy || running;
+  const items: ToolbarItem[] = [
+    { key: "scan", label: `Scan ${settings.scanSeconds} s`, tone: "primary", disabled: off },
+    { key: "single", label: "Single pass", disabled: off, show: "auto" },
+    { key: "longer", label: "Longer (2 min)", disabled: off, show: "auto" },
+    ...(running ? [{ key: "stop", label: "Stop", tone: "danger" as const }] : []),
+  ];
+  const actions: Record<string, () => void> = { scan: () => void scan(), single: () => void scan(0), longer: () => void scan(120), stop: () => void stopScan() };
   return el("ui-row", { gap: 2, align: "center", wrap: true }, [
-    el("ui-button", { size: "small", tone: "primary", disabled: busy || running }, [`Scan ${settings.scanSeconds} s`], { press: () => void scan() }),
-    el("ui-button", { size: "small", emphasis: "low", disabled: busy || running }, ["Single pass"], { press: () => void scan(0) }),
-    el("ui-button", { size: "small", emphasis: "low", disabled: busy || running }, ["Longer (2 min)"], { press: () => void scan(120) }),
-    ...(running ? [el("ui-button", { size: "small", tone: "danger", emphasis: "low" }, ["Stop"], { press: () => void stopScan() })] : []),
+    el("ui-toolbar", { label: "Scan", overflowLabel: "More scan options", items }, [], { press: ({ key }) => { actions[key]?.(); } }),
     ...(s ? [scanBadge(s, running)] : []),
   ]);
 }
 
 function shapeBar(): ElementNode {
   return el("ui-row", { gap: 2, align: "center", wrap: true }, [
-    el("ui-chip", { selected: shape === "graph", label: "Graph" }, [], { press: () => { shape = "graph"; render(); } }),
-    el("ui-chip", { selected: shape === "table", label: "Table" }, [], { press: () => { shape = "table"; render(); } }),
+    el("ui-segmented", { label: "Show as", value: shape, options: [{ value: "graph", label: "Graph" }, { value: "table", label: "Table" }] }, [], {
+      change: ({ value }) => { shape = value === "table" ? "table" : "graph"; render(); },
+    }),
     ...(focus ? [el("ui-chip", { selected: true, label: `Focus: ${plain(focus)} ✕` }, [], { press: () => { focus = null; render(); } })] : []),
     el("ui-button", { size: "small", emphasis: "low" }, ["Copy as Mermaid…"], { press: () => { mermaidOpen = true; render(); } }),
   ]);
@@ -353,10 +402,11 @@ function tableView(c: Extract<Connections, { state: "available" }>, shared: Set<
   const callers = new Map<string, Set<string>>();
   for (const l of c.links) callers.set(l.to, (callers.get(l.to) ?? new Set()).add(l.from));
   const out: Child[] = [el("ui-heading", { level: 3 }, ["Services"])];
-  for (const svc of c.services) out.push(serviceRow(svc, shared.has(svc.name) ? (callers.get(svc.name)?.size ?? 0) : null));
+  out.push(servicesTable(c.services, (name) => (shared.has(name) ? (callers.get(name)?.size ?? 0) : null)));
   out.push(el("ui-heading", { level: 3 }, ["Who calls whom"]));
   if (c.links.length === 0) out.push(el("ui-empty", { title: "No link known", text: "Nothing in the compose configuration names another service. Run a scan while the app is in use to see the links it makes." }));
-  out.push(...c.links.map(linkRow), el("ui-text", { size: "small" }, ["Only service names, ports and variable names are kept, never a value. A link nobody used during a scan is not seen."]));
+  else out.push(linksTable(c.links));
+  out.push(el("ui-text", { size: "small" }, ["Only service names, ports and variable names are kept, never a value. A link nobody used during a scan is not seen."]));
   return out;
 }
 
@@ -365,7 +415,15 @@ function connectionsView(): Child[] {
   if (connections.state !== "available") return [el("ui-text", { tone: "danger" }, [plain(connections.message)]), ...(connections.state === "missing" ? missingLinks(connections.message) : [])];
   const out: Child[] = [];
   if (connections.projects.length > 1) {
-    out.push(el("ui-row", { gap: 2, align: "center", wrap: true }, connections.projects.map((p) => el("ui-chip", { selected: p === project, label: plain(p) }, [], { press: () => { project = p; void refresh(); } }))));
+    const projects = connections.projects;
+    out.push(el("ui-segmented", { label: "Project", collapse: true, value: project ?? "", options: projects.map((p) => ({ value: p, label: plain(p) })) }, [], {
+      change: ({ value }) => {
+        const next = projects.find((p) => p === value);
+        if (next === undefined) return;
+        project = next;
+        void refresh();
+      },
+    }));
   }
   for (const note of connections.notes) out.push(el("ui-text", { size: "small", tone: "warning" }, [plain(note)]));
   if (!connections.project) return out;
@@ -376,6 +434,7 @@ function connectionsView(): Child[] {
   const shared = sharedServices(connections.links, settings.sharedCallers);
   out.push(shapeBar());
   if (mermaidOpen) out.push(mermaidDialog(mermaid(connections.services.map((x) => x.name), connections.links)));
+  if (nodeMenu) out.push(nodeMenuNode(nodeMenu));
   if (shape === "graph") return [...out, graphView(connections.services, connections.links, shared)];
   return [...out, ...tableView(connections, shared)];
 }
@@ -383,12 +442,19 @@ function connectionsView(): Child[] {
 const VIEWS: Record<Tab, () => Child[]> = { files: filesView, containers: containersView, connections: connectionsView };
 
 function render(): void {
-  const chips = (["files", "containers", "connections"] as const).map((key) =>
-    el("ui-chip", { selected: tab === key, label: key[0]!.toUpperCase() + key.slice(1) }, [], { press: () => { tab = key; void refresh(); } }),
+  const tabs = TABS.map((key) =>
+    el("ui-tab", { key, label: key[0]!.toUpperCase() + key.slice(1), current: tab === key }),
   );
   const head = el("ui-row", { gap: 3, align: "center", wrap: true }, [
     el("ui-heading", { level: 1 }, ["Docker"]),
-    ...chips,
+    el("ui-tabs", { label: "Docker", collapse: true }, tabs, {
+      select: ({ key }) => {
+        const next = TABS.find((t) => t === key);
+        if (next === undefined) return;
+        tab = next;
+        void refresh();
+      },
+    }),
     el("ui-button", { size: "small", emphasis: "low", disabled: busy }, [busy ? "Reading…" : "Read again"], { press: () => void refresh() }),
     ...engineButton(),
   ]);
@@ -419,14 +485,8 @@ onInit(async () => {
   }
   // One after the other: a read that works must not wipe the error of the one before it.
   await guard(readFiles);
+  poll.start();
   await refresh();
 });
 
-onVisibilityChange((visible) => {
-  shown = visible;
-  if (visible) void refresh();
-  else if (timer !== null) {
-    clearTimeout(timer);
-    timer = null;
-  }
-});
+onDispose(() => { poll.stop(); });

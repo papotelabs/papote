@@ -33,6 +33,7 @@
     "component": "dist/backend/files.wasm"
   },
   "permissions": {
+    "host": ["clipboard.write"],
     "files": {
       "write": [
         "${workspace}"

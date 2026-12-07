@@ -1,14 +1,11 @@
 // The Overview's three tiles (mockup monitor-plugin#overview, `.tile`): CPU, memory and disk, each
 // with its state (normal, or alert in the warning tone while its alert holds), its figure, a chart
 // and two footer lines, the second the alert's bar, its title a link to its page. Built once, then
-// updated in place.
-//
-// The memory bar has no alert mark: `ui-progress` draws no threshold, and a `ui-svg` meter is a
-// framed box at least 48 px tall, too heavy for a tile.
+// updated in place. The memory bar carries the alert's mark (`ui-progress`'s `threshold`).
 
 import { el, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import { CPU, PEAK_CPU, PEAK_RSS, RSS, alertOf, type AlertId } from "../../shared/answers.ts";
-import { CHART_WIDTH, areaChart, niceMax } from "../../shared/chart.ts";
+import { CPU, PEAK_CPU, PEAK_RSS, RSS, alertOf, type AlertId, type AlertSettings } from "../../shared/answers.ts";
+import { LiveChart, niceMax } from "../../shared/chart.ts";
 import { LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import type { PageEnv, PageId } from "../../shared/page.ts";
 import { CPU_COLOR, MEMORY_COLOR } from "../../shared/palette.ts";
@@ -21,8 +18,8 @@ const SPARK_HEIGHT = 88;
 
 interface Tile {
   node: ElementNode;
-  figure: LiveText;
-  sub: LiveText;
+  figure: LiveProp<"ui-stat", "value">;
+  sub: LiveProp<"ui-stat", "hint">;
   left: LiveText;
   right: LiveText;
   href: LiveProp<"ui-link", "href">;
@@ -31,31 +28,24 @@ interface Tile {
 }
 
 /** A tile's frame: the title (a link to `page`), the state badge of alert `id`, the figure, `charts`, the footer. */
-function tile(env: PageEnv, title: string, id: AlertId, aw: AlertWords, page: PageId, charts: ElementNode[]): Tile {
-  const figure = new LiveText("");
-  const sub = new LiveText("");
+function tile(env: PageEnv, w: OverviewWords, title: string, id: AlertId, aw: AlertWords, page: PageId, charts: ElementNode[]): Tile {
+  const stat = el("ui-stat", { label: w.t("tileNow"), value: "", hint: "" });
+  const figure = new LiveProp(stat, "value");
+  const sub = new LiveProp(stat, "hint");
   const left = new LiveText("");
   const right = new LiveText("");
-  const link = el("ui-link", { href: env.href(page) }, [title]);
+  const link = el("ui-link", { href: env.href(page) }, [w.t("tileOpen")]);
   const stateText = new LiveText(aw.t("normal"));
   const badge = el("ui-badge", { tone: "success" }, [stateText.node]);
   const tone = new LiveProp(badge, "tone");
   const icon = new LiveProp(badge, "icon");
-  const node = el("ui-panel", { label: title }, [
-    el("ui-stack", { gap: 2, pad: 3 }, [
-      el("ui-row", { gap: 2, align: "center", justify: "between" }, [
-        el("ui-text", { size: "small", emphasis: "high" }, [link]),
-        badge,
-      ]),
-      el("ui-row", { gap: 2, align: "end", wrap: true }, [
-        el("ui-text", { size: "large", emphasis: "high" }, [figure.node]),
-        el("ui-text", { size: "small", emphasis: "low" }, [sub.node]),
-      ]),
-      ...charts,
-      el("ui-row", { gap: 2, justify: "between", wrap: true }, [
-        el("ui-text", { size: "small", emphasis: "low" }, [left.node]),
-        el("ui-text", { size: "small", emphasis: "low" }, [right.node]),
-      ]),
+  const node = el("ui-card", { title, level: 3 }, [
+    el("ui-card-actions", {}, [link, badge]),
+    stat,
+    ...charts,
+    el("ui-row", { gap: 2, justify: "between", wrap: true }, [
+      el("ui-text", { size: "small", emphasis: "low" }, [left.node]),
+      el("ui-text", { size: "small", emphasis: "low" }, [right.node]),
     ]),
   ]);
   const state = (e: PageEnv): MutationRecord[] => {
@@ -65,16 +55,15 @@ function tile(env: PageEnv, title: string, id: AlertId, aw: AlertWords, page: Pa
   return { node, figure, sub, left, right, href: new LiveProp(link, "href"), state };
 }
 
-/** A bar (`ui-progress`): its value, its maximum and its accessible name. */
-function bar(): { node: ElementNode<"ui-progress">; value: LiveProp<"ui-progress", "value">; max: LiveProp<"ui-progress", "max">; label: LiveProp<"ui-progress", "label"> } {
+/** A bar (`ui-progress`): its value, its maximum, its alert mark and its accessible name. */
+function bar(): { node: ElementNode<"ui-progress">; value: LiveProp<"ui-progress", "value">; max: LiveProp<"ui-progress", "max">; threshold: LiveProp<"ui-progress", "threshold">; label: LiveProp<"ui-progress", "label"> } {
   const node = el("ui-progress", { label: "", value: 0, max: 1 });
-  return { node, value: new LiveProp(node, "value"), max: new LiveProp(node, "max"), label: new LiveProp(node, "label") };
+  return { node, value: new LiveProp(node, "value"), max: new LiveProp(node, "max"), threshold: new LiveProp(node, "threshold"), label: new LiveProp(node, "label") };
 }
 
-/** A `ui-svg` for a chart, empty until its first update, without the zoom toolbar. */
-function chart(label: string): { node: ElementNode<"ui-svg">; svg: LiveProp<"ui-svg", "svg">; label: LiveProp<"ui-svg", "label"> } {
-  const node = el("ui-svg", { svg: "", label, zoom: false });
-  return { node, svg: new LiveProp(node, "svg"), label: new LiveProp(node, "label") };
+/** A chart of one series over time (`ui-chart`), empty until its first update. */
+function chart(format: "percent" | "bytes"): LiveChart {
+  return new LiveChart({ kind: "area", label: "", time: true, format, height: SPARK_HEIGHT, series: [], x: [] });
 }
 
 const rangeWord = (env: PageEnv) => env.words.t(`range.${env.state.range}`);
@@ -83,8 +72,8 @@ const rangeWord = (env: PageEnv) => env.words.t(`range.${env.state.range}`);
 const joined = (...parts: string[]): string => parts.filter((x) => x !== "").join(" · ");
 
 export function cpuTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Drawn<PageEnv> {
-  const spark = chart("");
-  const t = tile(env, w.t("cpu"), "cpu", aw, "processes", [spark.node]);
+  const spark = chart("percent");
+  const t = tile(env, w, w.t("cpu"), "cpu", aw, "processes", [spark.node]);
   const update = (e: PageEnv): MutationRecord[] => {
     const f = e.formats;
     const p = e.state.processes;
@@ -101,8 +90,10 @@ export function cpuTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Drawn<P
       ...t.state(e),
       ...t.figure.set(p ? f.percent(p.totals.cpuPercent) : ""),
       ...t.sub.set(p && cpus > 0 ? w.t("cpuSub", { cores: w.plural("cores", cpus), busy: w.plural("busy", busy) }) : ""),
-      ...spark.svg.set(areaChart({ width: CHART_WIDTH, height: SPARK_HEIGHT, times: times(points), from, to, series: [{ color: CPU_COLOR, values: column(points, CPU) }], max, ...(threshold !== undefined ? { threshold } : {}) })),
-      ...spark.label.set(w.t("cpuChart", { range: rangeWord(e) })),
+      ...spark.set({
+        series: [{ name: w.t("cpu"), color: CPU_COLOR, values: column(points, CPU) }], x: times(points), from, to, max,
+        threshold: threshold ?? null, label: w.t("cpuChart", { range: rangeWord(e) }),
+      }),
       ...t.left.set(joined(
         s.avg !== null ? w.t("avg", { value: f.percent(s.avg) }) : "",
         s.peak ? w.t("peakAt", { value: f.percent(s.peak.value), time: f.time(s.peak.time) }) : "",
@@ -114,10 +105,16 @@ export function cpuTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Drawn<P
   return { node: t.node, update };
 }
 
+/** The memory alert's bar on the meter: its size in bytes, or its share of the computer's memory; none while the alert is off. */
+function memoryBar(s: AlertSettings | null, total: number): number | null {
+  if (!s?.memory.on || total <= 0) return null;
+  return s.memory.bytes ?? (total * s.memory.percent) / 100;
+}
+
 export function memoryTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Drawn<PageEnv> {
   const share_ = bar();
-  const spark = chart("");
-  const t = tile(env, w.t("memory"), "memory", aw, "memory", [share_.node, spark.node]);
+  const spark = chart("bytes");
+  const t = tile(env, w, w.t("memory"), "memory", aw, "memory", [share_.node, spark.node]);
   const update = (e: PageEnv): MutationRecord[] => {
     const f = e.formats;
     const p = e.state.processes;
@@ -134,9 +131,12 @@ export function memoryTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Draw
       ...t.sub.set(p && total > 0 ? w.t("memorySub", { total: f.bytes(total), share }) : ""),
       ...share_.value.set(rss),
       ...share_.max.set(Math.max(total, 1)),
+      ...share_.threshold.set(memoryBar(e.state.alerts?.settings ?? null, total)),
       ...share_.label.set(w.t("memoryMeter", { share })),
-      ...spark.svg.set(areaChart({ width: CHART_WIDTH, height: SPARK_HEIGHT, times: times(points), from, to, series: [{ color: MEMORY_COLOR, values: column(points, RSS) }], max: niceMax((s.peak?.value ?? rss) * 1.15) })),
-      ...spark.label.set(w.t("memoryChart", { range: rangeWord(e) })),
+      ...spark.set({
+        series: [{ name: w.t("memory"), color: MEMORY_COLOR, values: column(points, RSS) }], x: times(points), from, to,
+        max: niceMax((s.peak?.value ?? rss) * 1.15), label: w.t("memoryChart", { range: rangeWord(e) }),
+      }),
       ...t.left.set(s.change !== null ? w.t("rssChange", { rss: rssLine, change: f.bytesChange(s.change), range: rangeWord(e) }) : rssLine),
       ...t.right.set(footer("memory", e.state.alerts?.settings ?? null, f, aw)),
       ...t.href.set(e.href("memory")),
@@ -147,7 +147,7 @@ export function memoryTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Draw
 
 export function diskTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Drawn<PageEnv> {
   const used = bar();
-  const t = tile(env, w.t("disk"), "disk", aw, "disk", [used.node]);
+  const t = tile(env, w, w.t("disk"), "disk", aw, "disk", [used.node]);
   const update = (e: PageEnv): MutationRecord[] => {
     const f = e.formats;
     const d = e.state.disk;

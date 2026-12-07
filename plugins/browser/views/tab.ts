@@ -8,7 +8,7 @@
 // every second (so it follows links clicked in the page) and the agents' pages every three.
 // Bundled into dist/views/tab.js.
 
-import { ROOT_ID, call, el, insert, navigate, onContext, onDispose, onInit, onVisibilityChange, send, setProp, setText, text, visible, type MutationRecord } from "@papote/plugin/view";
+import { ROOT_ID, call, el, insert, navigate, onContext, onDispose, onInit, onVisibilityChange, poller, send, setProp, setText, text, visible, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import {
   MINE, finished, initial, linkAsk, messageOf, moved, pickerOptions, sameAgents, started, stillWatched, typed, type AgentPage, type History, type TabState,
 } from "./model.ts";
@@ -21,6 +21,8 @@ const S = {
   reload: "Reload",
   stop: "Stop",
   picker: "Page",
+  bar: "Page actions",
+  more: "More actions",
   mine: "Your page",
   agent: "Agent",
   busy: "busy",
@@ -53,20 +55,30 @@ const field = el("ui-text-field", { label: S.address, labelHidden: true, placeho
   input: (e) => { s = typed(s, e.value); },
   submit: (e) => { void open(e.value); },
 });
-const back = el("ui-icon-button", { icon: "arrow-left", label: S.back, disabled: true }, [], { press: () => { void go("back"); } });
-const forward = el("ui-icon-button", { icon: "arrow-right", label: S.forward, disabled: true }, [], { press: () => { void go("forward"); } });
-const reload = el("ui-icon-button", { icon: "rotate-cw", label: S.reload, disabled: true }, [], {
-  press: () => { void go(s.busy ? "stop" : "reload"); },
-});
 const picker = el("ui-select", { label: S.picker, value: MINE, options: pickerOptions([], LABELS) }, [], {
   change: (e) => { choose(e.value); },
 });
-const hold = el("ui-button", { icon: "lock", size: "small", disabled: true }, [S.takeOver], {
-  press: () => {
-    wantHold = !held;
-    send(setProp(page, "takeOver", wantHold));
+/** Back, Forward, Reload (Stop) and Take over (Release): the last goes into the overflow menu when the bar is narrow. */
+const bar = el("ui-toolbar", { label: S.bar, overflowLabel: S.more, items: barItems(false, false, false, false) }, [], {
+  press: ({ key }) => {
+    if (key === "back" || key === "forward") void go(key);
+    else if (key === "reload") void go(s.busy ? "stop" : "reload");
+    else if (key === "hold") {
+      wantHold = !held;
+      send(setProp(page, "takeOver", wantHold));
+    }
   },
 });
+
+/** The toolbar's entries, from what the bar can do now. */
+function barItems(canBack: boolean, canForward: boolean, canReload: boolean, canHold: boolean): ToolbarItem[] {
+  return [
+    { key: "back", label: S.back, icon: "arrow-left", iconOnly: true, disabled: !canBack },
+    { key: "forward", label: S.forward, icon: "arrow-right", iconOnly: true, disabled: !canForward },
+    { key: "reload", label: s.busy ? S.stop : S.reload, icon: s.busy ? "x" : "rotate-cw", iconOnly: true, disabled: !canReload },
+    { key: "hold", label: held ? S.release : S.takeOver, icon: held ? "eye" : "lock", show: "auto", disabled: !canHold, pressed: held },
+  ];
+}
 const noteText = text(S.empty);
 const note = el("ui-text", { tone: "neutral", emphasis: "low" }, [noteText]);
 const page = el("ui-browser", { page: "person", label: S.page }, [], {
@@ -91,7 +103,8 @@ const page = el("ui-browser", { page: "person", label: S.page }, [], {
 });
 
 const root = el("ui-stack", { gap: 2, pad: 2 }, [
-  el("ui-row", { gap: 1, align: "center" }, [picker, back, forward, reload, field, hold]),
+  el("ui-row", { gap: 1, align: "center" }, [picker, bar]),
+  field,
   note,
   page,
 ]);
@@ -111,19 +124,11 @@ function draw(): void {
   const own = mine();
   const agent = agents.find((a) => a.conversation === watching);
   const out: MutationRecord[] = [
-    setProp(back, "disabled", !(own && s.live && h?.canGoBack === true)),
-    setProp(forward, "disabled", !(own && s.live && h?.canGoForward === true)),
-    setProp(reload, "disabled", !own || (!s.live && !s.busy)),
-    setProp(reload, "icon", s.busy ? "x" : "rotate-cw"),
-    setProp(reload, "label", s.busy ? S.stop : S.reload),
+    // Release goes back to watching; Take over locks the page for the person.
+    setProp(bar, "items", barItems(own && s.live && h?.canGoBack === true, own && s.live && h?.canGoForward === true, own && (s.live || s.busy), !own && s.live)),
     setProp(field, "disabled", !own),
     setProp(note, "tone", s.error ? "danger" : "neutral"),
     setText(noteText, noteOf(own)),
-    setProp(hold, "disabled", own || !s.live),
-    // Release goes back to watching; Take over locks the page for the person.
-    setProp(hold, "icon", held ? "eye" : "lock"),
-    setProp(hold, "label", held ? S.release : S.takeOver),
-    setProp(hold, "emphasis", held ? "high" : "low"),
   ];
   if (!own) out.push(setProp(field, "value", agent?.url ?? ""));
   else if (!s.editing) out.push(setProp(field, "value", s.address));
@@ -213,28 +218,25 @@ async function readAgents(): Promise<void> {
   draw();
 }
 
-let timer: ReturnType<typeof setInterval> | null = null;
 let ticks = 0;
+/** Follows the page every FOLLOW_MS and the agents' pages every AGENTS_EVERY ticks, while shown (and at once when shown again). */
+const watcher = poller<void>({
+  read: async () => {
+    await follow();
+    ticks += 1;
+    if (ticks % AGENTS_EVERY === 0) await readAgents();
+  },
+  onAnswer: () => undefined,
+  everyMs: FOLLOW_MS,
+  readOnStart: false,
+});
 function watch(on: boolean): void {
-  if (on && timer === null) {
-    timer = setInterval(() => {
-      void follow();
-      ticks += 1;
-      if (ticks % AGENTS_EVERY === 0) void readAgents();
-    }, FOLLOW_MS);
-  }
-  if (!on && timer !== null) {
-    clearInterval(timer);
-    timer = null;
-  }
+  if (on) watcher.start();
+  else watcher.stop();
 }
 
 onVisibilityChange((shown) => {
-  watch(shown);
-  if (shown) {
-    void follow();
-    void readAgents();
-  }
+  if (shown) void readAgents();
 });
 onDispose(() => { watch(false); });
 

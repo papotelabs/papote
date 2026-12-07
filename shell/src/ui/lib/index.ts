@@ -9,8 +9,12 @@ export { Checkbox, Segmented, Select, SwitchControl, TextArea, TextField, type C
 export { Glyph, LucideIcon, iconFor } from "./Icon";
 export { Badge, Chip, Code, Divider, Heading, Row, Spinner, Stack, Text, type HeadingLevel } from "./layout";
 export { Avatar, Empty, Grid, GridCell, Panel, Progress, Scroll, Table, TableCell, TableRow } from "./display";
+export { Card, FileIcon, Findings, Kv, KvItem, Stat } from "./data/DataDisplay";
+export { Chart } from "./charts/Chart";
+export { Legend, type LegendEntry } from "./charts/Legend";
 export { Link } from "./Link";
 export { pickFiles } from "./pickFiles";
+export { CodeBlock, CopyButton, type CodeBlockProps, type CopyButtonProps } from "./copy/Copy";
 export { Markdown, type MarkdownLink, type MarkdownProps } from "./Markdown";
 export { Menu, MenuDivider, MenuItem, Popover, type CloseReason } from "./Menu";
 export { MenuEntries } from "./MenuEntries";
@@ -20,6 +24,13 @@ export { RadioGroup, ChoiceText, type FullChoice, type RadioGroupProps } from ".
 export { Listbox, type ListboxProps } from "./Listbox";
 export { Suggestions, type SuggestionItem, type SuggestionsProps } from "./Suggestions";
 export { suggestionId, suggestionKey, type SuggestionKeyAction } from "./suggestionKeys";
+export { Breadcrumb, type BreadcrumbProps } from "./nav/Breadcrumb";
+export { Toolbar, type ToolbarProps } from "./nav/Toolbar";
+export { SplitButton, type SplitButtonProps } from "./nav/SplitButton";
+export { Picker, type PickerProps } from "./nav/Picker";
+export { Blame, type BlameProps } from "./git/Blame";
+export { CommitList, type CommitListProps } from "./git/CommitList";
+export { Conflict, type ConflictProps } from "./git/Conflict";
 export { Slider, type SliderProps } from "./Slider";
 export { SelectList, type ActivateVia, type SelectListProps, type SelectListRow } from "./SelectList";
 export { applyMove, type ReorderTarget, type SortDirection, type SortOption, type SortState } from "./listOrder";

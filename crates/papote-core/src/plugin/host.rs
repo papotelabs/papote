@@ -72,11 +72,17 @@ pub enum HostCapability {
     /// holds it, never on the manifest's word.
     #[serde(rename = "run.person")]
     RunPerson,
+    /// A view may ask Papote to show a folder of this computer in the file manager
+    /// (`plugin.reveal`, wiki: Plugin SDK › Show in Explorer). The server opens the manager on a
+    /// **folder** (a file's own folder, never the file) the person can see, only when the server
+    /// runs on their computer; it never runs, opens or reads anything in it. Not large.
+    #[serde(rename = "reveal")]
+    Reveal,
 }
 
 impl HostCapability {
     /// Every capability, in the order the add card lists them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::CaptureWindow,
         Self::CaptureScreen,
         Self::ClipboardWrite,
@@ -87,6 +93,7 @@ impl HostCapability {
         Self::TerminalPerson,
         Self::Run,
         Self::RunPerson,
+        Self::Reveal,
     ];
 
     /// The value as the manifest writes it.
@@ -102,6 +109,7 @@ impl HostCapability {
             Self::TerminalPerson => "terminal.person",
             Self::Run => "run",
             Self::RunPerson => "run.person",
+            Self::Reveal => "reveal",
         }
     }
 
@@ -155,6 +163,7 @@ impl HostCapability {
                  you can reach, with your environment, and your network outside Papote's proxy"
             }
             Self::RunPerson => "From the Runner tab, starts, stops and reads any run as you",
+            Self::Reveal => "Can show a folder in your file manager when you press a button",
         }
     }
 }
@@ -235,7 +244,9 @@ mod tests {
         let large: Vec<bool> = flags.iter().map(|f| f.large).collect();
         assert_eq!(
             large,
-            [false, true, false, true, true, true, true, true, true, true]
+            [
+                false, true, false, true, true, true, true, true, true, true, false
+            ]
         );
         assert_eq!(
             serde_json::to_value(flags[6]).unwrap(),

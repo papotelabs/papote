@@ -11,6 +11,7 @@ import { currentLocale } from "../../state/locale";
 import { currentAddress } from "../../state/router";
 import { forgetViews, listenToViewEvents, reloadsOf, viewDeps } from "../../state/plugins";
 import { themeMode } from "../../state/theme";
+import { themeTokens } from "./themeTokens";
 import { viewOpened } from "../../state/viewsOpen";
 import type { SizeClass } from "../../styles/breakpoints";
 import { Button, Glyph } from "../lib";
@@ -94,7 +95,7 @@ export function RemoteView(props: RemoteViewProps) {
   // What the view is told of its surroundings: read in the effect below, and untracked at start.
   const environment = (): ViewEnvironment => ({
     size: size(),
-    theme: { mode: themeMode(), tokens: {} },
+    theme: { mode: themeMode(), tokens: themeTokens(themeMode()) },
     locale: currentLocale(),
   });
   // A tab, pane or viewer keeps its plugin from the idle stop while it is mounted (state/openViews.ts).

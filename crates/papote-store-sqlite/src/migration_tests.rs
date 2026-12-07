@@ -323,7 +323,7 @@ async fn migration_8_removes_every_added_plugin_and_the_seeding() {
     for (position, plugin) in ["demo", "dice"].iter().enumerate() {
         conn.execute(
             "INSERT INTO workspace_plugins (workspace, plugin, position, body)              VALUES ('dev', ?1, ?2, ?3)",
-            rusqlite::params![plugin, position, old_grant],
+            rusqlite::params![plugin, position as i64, old_grant],
         )
         .unwrap();
     }

@@ -20,7 +20,8 @@
     "docker": ">=0.0.4"
   },
   "offer": {
-    "container": { "kind": "one", "accepts": "data", "context": { "op": "string" } }
+    "container": { "kind": "one", "accepts": "data", "context": { "op": "string" } },
+    "findings": { "kind": "menu", "context": { "open": "string" } }
   },
   "publisher": {
     "name": "Papote",
@@ -140,6 +141,20 @@
         "icon": "shield-check",
         "view": "dist/views/tab.js",
         "when": { "workspaceHas": [".git/"] }
+      }
+    ],
+    "shell.menu": [
+      {
+        "id": "investigate-all",
+        "place": "security.findings",
+        "title": "Investigate all findings",
+        "group": "ask",
+        "prepared": {
+          "prompt": "Investigate every open finding the Security plugin reports in this workspace ({open} open now). Call security.scan first and leave the findings already marked safe alone. For each open one, work out whether it is a real secret or a real vulnerability, and whether it has leaked (pushed, in the history) or is reachable from shipped code. Mark the false positives safe with a reason that says what you checked. For the real ones, say how to remove and rotate the secret, or which version to upgrade to, and prepare (unsent) a conversation with the right agent for each fix the project needs. Report by section (Secrets, Dependencies, Code, Infrastructure), most severe first, and say which scanners are off, failed or out of date, since those have not looked at the repository.",
+          "choice": {
+            "agent": "security.investigator"
+          }
+        }
       }
     ]
   },

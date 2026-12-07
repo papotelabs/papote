@@ -95,8 +95,9 @@ describe("the Pages pane", () => {
   it("searches the wiki as you type, and says when nothing matches", async () => {
     await start(sample());
     await act(shell.one("ui-text-field", { label: "Search the wiki" }), "input", { value: "server" });
-    expect(shell.byText("ui-link", "Restarts").props.href).toBe("papote:wiki/d3");
-    expect(shell.text()).toContain("runner");
+    expect(shell.one("ui-list-item", { label: "Restarts" }).props.key).toBe("d3");
+    expect(shell.one("ui-link", { href: "papote:wiki/d3" })).toBeTruthy();
+    expect(String(shell.one("ui-list-item", { label: "Restarts" }).props.detail)).toContain("runner");
     await act(shell.one("ui-text-field", { label: "Search the wiki" }), "input", { value: "zzz" });
     expect(shell.text()).toContain("No page holds “zzz”.");
     await act(shell.one("ui-text-field", { label: "Search the wiki" }), "input", { value: "" });
@@ -110,6 +111,6 @@ describe("the Pages pane", () => {
     shell.viewEvent("changed", {});
     await shell.settle();
     expect(shell.records.filter((r) => r.op === "remove").length - before).toBe(1);
-    expect(shell.byText("ui-link", "Restarts")).toBeTruthy();
+    expect(shell.one("ui-list-item", { label: "Restarts" })).toBeTruthy();
   });
 });

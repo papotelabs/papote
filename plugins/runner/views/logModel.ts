@@ -6,7 +6,7 @@
 // A stored log is a list of records, each what the log widget's `append` takes, or `{ end }`, the
 // run's end (backend/src/stored.rs). A place in it is a byte offset the backend gives.
 
-import { workspaceLink, type LogLine, type LogLinkEvent, type LogStream } from "@papote/plugin/view";
+import { fileLink, toneOfState, type LogLine, type LogLinkEvent, type LogStream, type Tone } from "@papote/plugin/view";
 import { asRun, type Run, type RunState } from "./model.ts";
 
 /** The view event carrying a run's new records (`backend/src/pump.rs`'s `FEED`). */
@@ -162,14 +162,12 @@ export function findQuery(text: string): string {
 
 /** The tone of the divider that ends a run. */
 export function endTone(state: RunState): "success" | "danger" | "neutral" {
-  if (state === "succeeded") return "success";
-  if (state === "failed") return "danger";
-  return "neutral";
+  const tone: Tone = toneOfState(state);
+  return tone === "success" || tone === "danger" ? tone : "neutral";
 }
 
 /** Where a link in the log goes in Papote: a workspace file opens in Files at its line; anything else is not the view's (a URL the shell opens itself). */
 export function linkHref(link: LogLinkEvent): string | null {
   if (link.kind !== "path" || link.resolved === undefined || link.resolved === "") return null;
-  const segments = link.resolved.split("/").filter((s) => s !== "");
-  return workspaceLink(["files", ...segments], link.line !== undefined ? { line: String(link.line) } : undefined);
+  return fileLink(link.resolved, link.line);
 }

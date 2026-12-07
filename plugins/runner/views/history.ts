@@ -3,7 +3,7 @@
 // how it ended and who started it (you, or "an agent: <conversation title>"); the log column opens
 // a run's stored log below, which the tab places itself (runLog.ts), under a head with **Delete
 // log**. The live run's row leads back to Run. A run whose log went keeps its row, "log removed".
-// At a compact width the six columns fold into three, nothing left out.
+// In a narrow table the run id, the duration and who started it hide (`hideBelow`).
 
 import { el, type Child, type ElementNode } from "@papote/plugin/view";
 import { endShown, type PastRun } from "./historyModel.ts";
@@ -26,21 +26,20 @@ export interface HistoryState {
   error: string | null;
   /** The run whose log is open below. */
   opened: string | null;
-  compact: boolean;
 }
 
 function ended(r: PastRun, w: Strings): ElementNode {
   const end = endShown(r);
-  if (end.kind === "live") return el("ui-text", { size: "small", tone: "success" }, [w.t("state.running")]);
+  if (end.kind === "live") return el("ui-status", { state: "running" }, [w.t("state.running")]);
   if (end.kind === "restart") return el("ui-text", { size: "small", emphasis: "low" }, [w.t("hist.endedOnRestart")]);
   const state = w.t(`state.${end.state}`);
   const text = end.code !== null && end.state !== "succeeded" ? w.t("hist.stateCode", { state, code: String(end.code) }) : state;
-  const tone = end.state === "failed" ? "danger" : end.state === "succeeded" ? "success" : "neutral";
-  return el("ui-text", { size: "small", tone }, [text]);
+  return el("ui-status", { state: end.state }, [text]);
 }
 
-function took(r: PastRun, w: Strings, now: number): string {
-  if (r.state === "running" || r.state === "stopping") return w.t("hist.soFar", { duration: w.age(now - r.startedAt) });
+/** How long a run took; a live one's length so far is a `ui-time` the shell keeps counting. */
+function took(r: PastRun, w: Strings): Child {
+  if (r.state === "running" || r.state === "stopping") return el("ui-time", { at: r.startedAt, mode: "duration", precision: "minute" });
   return w.duration((r.endedAt ?? r.startedAt) - r.startedAt);
 }
 
@@ -61,16 +60,7 @@ function logCell(r: PastRun, s: HistoryState, w: Strings, a: HistoryActions): Ch
 }
 
 function row(r: PastRun, s: HistoryState, w: Strings, now: number, a: HistoryActions): ElementNode {
-  const started = w.when(r.startedAt, now);
-  if (s.compact) {
-    const small = (text: string) => el("ui-text", { size: "small", emphasis: "low" }, [text]);
-    return el("ui-table-row", {}, [
-      el("ui-stack", { gap: 1 }, [el("ui-text", { size: "small" }, [started]), small(by(r, w))]),
-      el("ui-stack", { gap: 1 }, [ended(r, w), small(took(r, w, now))]),
-      logCell(r, s, w, a),
-    ]);
-  }
-  return el("ui-table-row", {}, [el("ui-code", {}, [r.id]), started, took(r, w, now), ended(r, w), by(r, w), logCell(r, s, w, a)]);
+  return el("ui-table-row", {}, [el("ui-code", {}, [r.id]), w.when(r.startedAt, now), took(r, w), ended(r, w), by(r, w), logCell(r, s, w, a)]);
 }
 
 /** The table of the script's runs, or why there is none. */
@@ -78,9 +68,15 @@ export function historyTable(s: HistoryState, w: Strings, now: number, a: Histor
   if (s.error) return el("ui-text", { size: "small", tone: "warning" }, [w.t("hist.problem", { reason: s.error })]);
   if (s.runs === null) return el("ui-text", { size: "small", emphasis: "low" }, [w.t("hist.reading")]);
   if (s.runs.length === 0) return el("ui-empty", { title: w.t("hist.emptyTitle"), text: w.t("hist.emptyText", { name: s.name }), icon: "clock" });
-  const columns = s.compact
-    ? [{ label: w.t("hist.started") }, { label: w.t("hist.exit") }, { label: w.t("hist.log") }]
-    : [{ label: w.t("hist.run") }, { label: w.t("hist.started") }, { label: w.t("hist.took") }, { label: w.t("hist.exit") }, { label: w.t("hist.by") }, { label: w.t("hist.log") }];
+  // In a narrow table the run id, the duration and who started it are left out (`hideBelow`).
+  const columns = [
+    { label: w.t("hist.run"), hideBelow: "regular" as const },
+    { label: w.t("hist.started") },
+    { label: w.t("hist.took"), hideBelow: "regular" as const },
+    { label: w.t("hist.exit") },
+    { label: w.t("hist.by"), hideBelow: "regular" as const },
+    { label: w.t("hist.log") },
+  ];
   return el("ui-table", { label: w.t("hist.label", { name: s.name }), columns }, s.runs.map((r) => row(r, s, w, now, a)));
 }
 
@@ -94,11 +90,10 @@ export function pastHead(r: PastRun, busy: boolean, w: Strings, a: HistoryAction
 
 /** **Delete log**'s confirmation. */
 export function deleteLogDialog(r: PastRun, w: Strings, a: HistoryActions): ElementNode {
-  return el("ui-dialog", { open: true, title: w.t("hist.deleteTitle", { id: r.id }), size: "small" }, [
-    el("ui-text", {}, [w.t("hist.deleteText")]),
-    el("ui-row", { gap: 2, justify: "end" }, [
-      el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => a.cancelDeleteLog() }),
-      el("ui-button", { tone: "danger" }, [w.t("hist.deleteLog")], { press: () => a.confirmDeleteLog(r.id) }),
-    ]),
-  ], { close: () => a.cancelDeleteLog() });
+  return el(
+    "ui-confirm",
+    { open: true, title: w.t("hist.deleteTitle", { id: r.id }), text: w.t("hist.deleteText"), confirmLabel: w.t("hist.deleteLog"), cancelLabel: w.t("cancel"), tone: "danger" },
+    [],
+    { confirm: () => a.confirmDeleteLog(r.id), close: () => a.cancelDeleteLog() },
+  );
 }

@@ -15,10 +15,22 @@ import { ConfigRelay } from "../../plugins/slotConfig";
 import { weighContext } from "../../plugins/slotContext";
 import { hostedViewOf } from "../../plugins/slotViews";
 import { hostedViewLabel, lentLabel } from "../../plugins/viewLabel";
+import { routeMove } from "../../plugins/navigate";
+import type { NavigateMessage } from "../../plugins/protocol";
+import { navigate } from "../../state/router";
 import { usePlugins } from "../../state/plugins";
 import { RemoteView } from "./RemoteView";
 import { SlotFallback, SlotTooLarge } from "./RemoteSlot";
 import { FramedContext, type Part } from "./remoteCtx";
+
+/**
+ * A lent view may go to a route, as a pane may (its `path` and `query` are a tab's alone): a
+ * Dashboard panel's row opens its page. Checked already, at most 10 a second.
+ */
+function goToRoute(m: NavigateMessage): void {
+  const move = routeMove(m);
+  if (move) navigate(move.to, { replace: move.replace });
+}
 
 export const HostedSlot: Part = (props) => {
   const slot = () => textOf(props.node.props.slot);
@@ -70,6 +82,7 @@ export const HostedSlot: Part = (props) => {
               context={context()}
               label={hostedViewLabel(title, lender, props.ctx.plugin, { framed: framed() })}
               onConfig={(config) => relay.request(config)}
+              onNavigate={goToRoute}
             />}>
               {(w) => <SlotTooLarge title={lentLabel(title, lender, props.ctx.plugin)} weight={w()} />}
             </Show>

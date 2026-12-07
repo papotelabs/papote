@@ -4,9 +4,16 @@
    without events takes none, which is what `{}` means here. */
 
 import type { BrowserEvents } from "./browser.js";
+import type { BreadcrumbEvents, PickerEvents, SplitButtonEvents, ToolbarEvents } from "./navigation.js";
 import type { CaptureEvents } from "./capture.js";
+import type { CopyEvents } from "./copy.js";
+import type { FindingsEvents, ItemListEvents, TableEvents } from "./data.js";
+import type { CalloutEvents, ConfirmEvents, DisclosureEvents, ErrorStateEvents, FormDialogEvents } from "./feedback.js";
 import type { GridEvents } from "./display.js";
+import type { GraphEvents } from "./graph.js";
 import type { DiffEvents } from "./diff.js";
+import type { BlameEvents, CommitListEvents, ConflictEvents } from "./git.js";
+import type { ComboboxEvents, IconPickerEvents, KvEditorEvents, MultiPickerEvents, NumberFieldEvents, RangeSliderEvents, SliderEvents, TagInputEvents } from "./forms.js";
 import type { CodeEditorEvents } from "./editor.js";
 import type { ListEvents } from "./list.js";
 import type { LogEvents } from "./log.js";
@@ -75,7 +82,7 @@ export interface ComponentEvents {
   "ui-markdown": { link: MarkdownLinkPayload; scroll: MarkdownScroll };
   "ui-svg": Record<never, never>;
   /** `select`: a node was pressed (or Enter on it): its `id`. */
-  "ui-graph": { select: { id: string } };
+  "ui-graph": GraphEvents;
   "ui-list": ListEvents;
   "ui-tree": ListEvents;
   "ui-list-item": Record<never, never>;
@@ -84,15 +91,54 @@ export interface ComponentEvents {
   /** `change`: the person chose (the shell closes it); `close`: Escape, outside or Cancel. */
   "ui-file-dialog": { change: { path: string }; close: ClosePayload };
   "ui-capture": CaptureEvents;
+  "ui-copy-button": CopyEvents;
+  "ui-code-block": CopyEvents;
   "ui-browser": BrowserEvents;
   "ui-grid": GridEvents;
   "ui-grid-cell": Record<never, never>;
   "ui-grid-handle": Record<never, never>;
   "ui-panel": Record<never, never>;
   "ui-scroll": Record<never, never>;
-  "ui-table": Record<never, never>;
+  "ui-table": TableEvents;
   "ui-table-row": Record<never, never>;
+  "ui-kv": Record<never, never>;
+  "ui-kv-item": Record<never, never>;
+  "ui-stat": Record<never, never>;
+  "ui-card": Record<never, never>;
+  "ui-card-actions": Record<never, never>;
+  "ui-findings": FindingsEvents;
+  "ui-file-icon": Record<never, never>;
+  "ui-item-list": ItemListEvents;
   "ui-progress": Record<never, never>;
+  "ui-meter": Record<never, never>;
+  "ui-gauge": Record<never, never>;
+  "ui-status-dot": Record<never, never>;
+  "ui-status": Record<never, never>;
+  "ui-time": Record<never, never>;
   "ui-empty": Record<never, never>;
   "ui-avatar": Record<never, never>;
+  "ui-callout": CalloutEvents;
+  "ui-error-state": ErrorStateEvents;
+  "ui-confirm": ConfirmEvents;
+  "ui-form-dialog": FormDialogEvents;
+  "ui-disclosure": DisclosureEvents;
+  "ui-chart": Record<never, never>;
+  "ui-legend": Record<never, never>;
+  "ui-breadcrumb": BreadcrumbEvents;
+  "ui-toolbar": ToolbarEvents;
+  "ui-split-button": SplitButtonEvents;
+  "ui-picker": PickerEvents;
+  /** `input` follows the thumb, `change` comes when it is let go; see {@link SliderEvents}. */
+  "ui-slider": SliderEvents;
+  "ui-range-slider": RangeSliderEvents;
+  "ui-number-field": NumberFieldEvents;
+  /** `input` comes with a `seq` as a text field's; see {@link ComboboxEvents}. */
+  "ui-combobox": ComboboxEvents;
+  "ui-multi-picker": MultiPickerEvents;
+  "ui-tag-input": TagInputEvents;
+  "ui-kv-editor": KvEditorEvents;
+  "ui-icon-picker": IconPickerEvents;
+  "ui-commit-list": CommitListEvents;
+  "ui-blame": BlameEvents;
+  "ui-conflict": ConflictEvents;
 }

@@ -13,6 +13,8 @@ import { toneOf } from "../../plugins/components";
 import type { NavigateMessage } from "../../plugins/protocol";
 import { routeMove } from "../../plugins/navigate";
 import type { RouteInfo, Tone } from "@papote/plugin";
+import { connection } from "../../state/client";
+import { isBadgeChanged } from "../../plugins/badgeChanged";
 import { callPlugin, menuBlocks, workFacts, type PluginPane } from "../../state/plugins";
 import { NO_PANE } from "../../plugins/contributions";
 import { navigate, withPane, withRightPane } from "../../state/router";
@@ -65,9 +67,16 @@ function usePaneBadge(workspace: () => string, pane: () => PluginPane | undefine
   const handlerNow = createMemo(() => pane()?.pane.badge?.handler);
   const stateNow = createMemo(() => pane()?.plugin.state);
   const keyNow = createMemo(() => pane()?.key);
+  // `badge.changed` from the plugin's backend: ask the handler again at once.
+  const [again, askAgain] = createSignal(0);
+  const stopListening = connection.onPluginEvent((event) => {
+    const p = pane();
+    if (p !== undefined && isBadgeChanged(event, workspace(), p.plugin.id, p.pane.id)) askAgain((n) => n + 1);
+  });
+  onCleanup(stopListening);
   createEffect(
     on(
-      [keyNow, handlerNow, stateNow],
+      [keyNow, handlerNow, stateNow, again],
       ([, handler, state]) => {
         const p = pane();
         if (p === undefined || handler === undefined || state === "failed") {

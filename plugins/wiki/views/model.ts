@@ -2,6 +2,7 @@
 // names, the folder tree the pages are filed in, a page found by id or name, and how a source is
 // named.
 
+import { folderOf, folderTree, type FolderNode } from "@papote/plugin/view";
 import type { DocSummary, Source } from "../shared/types.ts";
 import { headingSlug } from "./slug.ts";
 
@@ -11,20 +12,13 @@ import { headingSlug } from "./slug.ts";
  */
 export type WikiRoute = { kind: "listing"; folder: string } | { kind: "page"; ref: string; heading: string | null };
 
-/** The first segment of a folder's address. Only a page named exactly `~folder` is shadowed. */
-export const FOLDER_PART = "~folder";
-
 export function routeOf(path: readonly string[]): WikiRoute {
   const [first, ...rest] = path;
   if (first === undefined || first.trim() === "") return { kind: "listing", folder: "" };
-  if (first === FOLDER_PART) return { kind: "listing", folder: rest.filter((s) => s !== "").join("/") };
+  const folder = folderOf(path);
+  if (folder !== null) return { kind: "listing", folder };
   const heading = rest.join("/").trim();
   return { kind: "page", ref: first, heading: heading === "" ? null : heading };
-}
-
-/** The tab's path for the listing of `folder` (`a/b`), the top level when empty. */
-export function folderPath(folder: string): string[] {
-  return folder === "" ? [] : [FOLDER_PART, ...folder.split("/")];
 }
 
 /** The tab's path for the page `id`, and a heading of it. */
@@ -46,65 +40,12 @@ export function nameTaken(docs: readonly DocSummary[], name: string, except?: st
   return docs.find((doc) => doc.id !== except && doc.name.trim().toLowerCase() === wanted);
 }
 
-/** A folder of the listing: the pages filed directly in it, and its subfolders by name. */
-export interface Folder {
-  name: string;
-  path: string;
-  docs: DocSummary[];
-  folders: Folder[];
-}
+/** A folder of the listing: the pages filed directly in it (`items`), and its subfolders by name. */
+export type Folder = FolderNode<DocSummary>;
 
-/**
- * The folders the pages are filed in, as a tree. A folder exists while a page is in it or in one
- * of its subfolders. Pages keep their listing order; folders go by name, in `locale`.
- */
-export function folderTree(docs: readonly DocSummary[], locale = "en"): Folder {
-  const root: Folder = { name: "", path: "", docs: [], folders: [] };
-  for (const doc of docs) {
-    let folder = root;
-    for (const name of doc.dir === "" ? [] : doc.dir.split("/")) {
-      let child = folder.folders.find((each) => each.name === name);
-      if (child === undefined) {
-        child = { name, path: folder.path === "" ? name : `${folder.path}/${name}`, docs: [], folders: [] };
-        folder.folders.push(child);
-      }
-      folder = child;
-    }
-    folder.docs.push(doc);
-  }
-  const collator = new Intl.Collator(locale);
-  const sort = (folder: Folder): void => {
-    folder.folders.sort((a, b) => collator.compare(a.name, b.name));
-    folder.folders.forEach(sort);
-  };
-  sort(root);
-  return root;
-}
-
-/** The folder at `path` (`a/b`) under `root`, or undefined when no page is filed in or under it. */
-export function findFolder(root: Folder, path: string): Folder | undefined {
-  let folder: Folder | undefined = root;
-  for (const name of path === "" ? [] : path.split("/")) {
-    folder = folder.folders.find((each) => each.name === name);
-    if (folder === undefined) return undefined;
-  }
-  return folder;
-}
-
-/** How many pages a folder holds, its subfolders' included. */
-export function countDocs(folder: Folder): number {
-  return folder.docs.length + folder.folders.reduce((sum, each) => sum + countDocs(each), 0);
-}
-
-/** Every folder in use, `a`, `a/b`…, in tree order: what the Folder fields offer. */
-export function allFolders(root: Folder): string[] {
-  return root.folders.flatMap((folder) => [folder.path, ...allFolders(folder)]);
-}
-
-/** The folders from the top down to `path`: `a/b` gives `[a, a/b]`, for a breadcrumb. */
-export function crumbs(path: string): { name: string; path: string }[] {
-  const names = path === "" ? [] : path.split("/");
-  return names.map((name, i) => ({ name, path: names.slice(0, i + 1).join("/") }));
+/** The folders the pages are filed in. Pages keep their listing order; folders go by name, in `locale`. */
+export function docTree(docs: readonly DocSummary[], locale = "en"): Folder {
+  return folderTree(docs, (doc) => doc.dir, { locale });
 }
 
 /** What a source is called: a file's path, a URL's title or address, a text's start. */

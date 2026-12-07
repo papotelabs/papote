@@ -89,12 +89,12 @@ function plan(): ElementNode {
 }
 
 function build(): NonNullable<typeof page> {
-  const servicesBox = new Region();
-  const planBox = new Region();
+  const servicesBox = new Region({});
+  const planBox = new Region({});
   const open = el("ui-link", { href: workspaceLink(["claude"]) }, [s.t("openTab")]);
   const root = narrow()
-    ? el("ui-stack", { gap: 3 }, [servicesBox.box, planBox.box, open])
-    : el("ui-stack", { gap: 3 }, [el("ui-grid", { columns: 2, gap: 4, fold: false }, [servicesBox.box, planBox.box]), open]);
+    ? el("ui-stack", { gap: 3 }, [servicesBox.node, planBox.node, open])
+    : el("ui-stack", { gap: 3 }, [el("ui-grid", { columns: 2, gap: 4, fold: false }, [servicesBox.node, planBox.node]), open]);
   return { root, servicesBox, planBox };
 }
 

@@ -48,8 +48,8 @@ describe("the Dice tab", () => {
   it("draws the history the backend gives", async () => {
     await start();
     expect(shell.text()).toContain("An example plugin tab. The Assistant rolls with the demo.roll_dice tool; you roll here.");
-    expect(shell.text()).toContain("3 rolls so far");
-    expect(shell.text()).toContain("9 of 12");
+    expect(shell.one("ui-stat", { label: "Rolls" }).props.value).toBe("3 rolls so far");
+    expect(shell.one("ui-stat", { label: "Last total" }).props.value).toBe("9 of 12");
     expect(shell.one("ui-progress").props).toMatchObject({ max: 12, value: 9 });
     expect(shell.all("ui-table-row")).toHaveLength(1);
   });
@@ -57,7 +57,7 @@ describe("the Dice tab", () => {
   it("shows the empty state before the first roll", async () => {
     await start({}, { count: 0, recent: [] });
     expect(shell.one("ui-empty").props.title).toBe("No roll yet");
-    expect(shell.text()).toContain("None yet");
+    expect(shell.one("ui-stat", { label: "Last total" }).props.value).toBe("None yet");
   });
 
   it("rolls 2d6 and redraws from the rolled event", async () => {
@@ -67,8 +67,8 @@ describe("the Dice tab", () => {
     expect(shell.calls.find((c) => c.handler === "roll")?.args).toEqual({ count: 2, sides: 6 });
     shell.viewEvent("rolled", { count: 4, recent: [{ count: 1, sides: 20, rolls: [17], total: 17 }] });
     await shell.settle();
-    expect(shell.text()).toContain("4 rolls so far");
-    expect(shell.text()).toContain("17 of 20");
+    expect(shell.one("ui-stat", { label: "Rolls" }).props.value).toBe("4 rolls so far");
+    expect(shell.one("ui-stat", { label: "Last total" }).props.value).toBe("17 of 20");
   });
 
   it("says why a roll failed", async () => {

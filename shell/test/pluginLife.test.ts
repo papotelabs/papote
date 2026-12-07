@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { createOpenViews } from "../src/state/openViews";
-import { programLook } from "../src/state/programs";
+import { optionalPrograms, programLook, programName } from "../src/state/programs";
 import { checkIdle } from "../src/state/settingsForm";
 import { anyUsage, emptyUsage, formatBytes, usageTiles } from "../src/state/usage";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
@@ -136,5 +136,27 @@ describe("programLook", () => {
     expect(programLook("too-old").frame).toBe("warn");
     expect(programLook("too-new").frame).toBe("warn");
     expect(programLook("unknown-version").frame).toBeNull();
+  });
+
+  it("shows a missing optional program as neutral, unframed, and keeps other states", () => {
+    expect(programLook("missing", true)).toEqual({
+      badge: "not installed",
+      tone: "neutral",
+      frame: null,
+      note: "Optional: the plugin works without it, or runs it another way. Install it, then detect again, to use it.",
+    });
+    expect(programLook("missing", false)).toMatchObject({ tone: "danger", frame: "bad" });
+    expect(programLook("too-old", true).frame).toBe("warn");
+  });
+});
+
+describe("optionalPrograms", () => {
+  it("names entries before any version operator", () => {
+    expect(["git>=2.38", "a<2", "b=1", "c^1", "d~1", "e"].map(programName)).toEqual(["git", "a", "b", "c", "d", "e"]);
+  });
+
+  it("is detect without always, and empty when programs is absent", () => {
+    expect(optionalPrograms({ always: ["git>=2.38"], detect: ["git", "semgrep>=1.0", "docker"] })).toEqual(["semgrep", "docker"]);
+    expect(optionalPrograms(undefined)).toEqual([]);
   });
 });

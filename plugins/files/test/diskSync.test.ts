@@ -101,10 +101,10 @@ describe("a change on disk", () => {
   it("Undo the merge changes the strip in place: the button pressed stays, so it keeps the keyboard focus", async () => {
     await on(editor(), "dirty", { dirty: true, rev: 1 });
     await on(editor(), "merged", { version: "v2", changes: 1, lines: [3], rev: 2 });
-    const strip = shell.find("ui-row", (n) => shell.text(n).includes(s.t("undoMerge")));
+    const strip = shell.find("ui-callout", (n) => shell.text(n).includes(s.t("undoMerge")));
     const undo = shell.find("ui-button", (n) => shell.text(n) === s.t("undoMerge")).id;
     await press(s.t("undoMerge"));
-    expect(shell.find("ui-row", (n) => n.id === strip.id).id).toBe(strip.id);
+    expect(shell.find("ui-callout", (n) => n.id === strip.id).props.dismissible).toBe(false);
     // The same node, now the strip's dismiss, still in the tree.
     const same = shell.find("ui-button", (n) => n.id === undo);
     expect(shell.text(same)).toBe(s.t("dismiss"));

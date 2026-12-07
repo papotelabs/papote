@@ -5,14 +5,12 @@
 // The scale is Fit (to the peak) or To the alert (reaching the memory alert's bar, `alerts`'s
 // `settings.memory.bytes`); the bar is a dashed line whenever it is within the scale, and the note
 // under the legend says when Fit leaves it above. The switch is off while the alert is off or its
-// bar is not known yet. The y-axis labels and grid lines are left out too: a
-// chart's markup holds no text (shared/chart.ts), so the scale is said in words above it. The
-// legend's colour squares are left out: a `ui-svg` is drawn in a framed box at least 48 px tall,
-// and no component draws a small patch of colour; the legend lists the kinds top to bottom.
+// bar is not known yet. The chart (`ui-chart`) draws no y axis: the scale is said in words above
+// it. The legend lists the kinds top to bottom; the chart's tooltip names each kind in its colour.
 
 import { el, type MutationRecord } from "@papote/plugin/view";
 import type { Kind } from "../../shared/answers.ts";
-import { CHART_WIDTH, areaChart } from "../../shared/chart.ts";
+import { LiveChart } from "../../shared/chart.ts";
 import { LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import type { PageEnv } from "../../shared/page.ts";
 import { KIND_COLOR } from "../../shared/palette.ts";
@@ -34,12 +32,9 @@ export interface ByKindActions {
 }
 
 export function byKindCard(w: MemoryWords, actions: ByKindActions): Drawn<PageEnv> {
-  const sub = new LiveText("");
   const peakText = new LiveText("");
   const scale = new LiveText("");
-  const chart = el("ui-svg", { svg: "", label: "", zoom: false });
-  const svg = new LiveProp(chart, "svg");
-  const chartLabel = new LiveProp(chart, "label");
+  const chart = new LiveChart({ kind: "area", label: "", time: true, format: "bytes", peak: true, height: CHART_HEIGHT, series: [], x: [] });
   const axis = Array.from({ length: TICKS }, () => new LiveText(""));
   const note = new LiveText("");
   const alertNote = new LiveText("");
@@ -63,26 +58,19 @@ export function byKindCard(w: MemoryWords, actions: ByKindActions): Drawn<PageEn
     const tip = el("ui-tooltip", { for: node.id, text: "" });
     return { kind, node, tip, total, selected: new LiveProp(node, "selected"), tipText: new LiveProp(tip, "text") };
   });
-  const node = el("ui-panel", { label: w.t("byKind") }, [
-    el("ui-stack", { gap: 2, pad: 3 }, [
-      el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [
-        el("ui-row", { gap: 2, align: "center", wrap: true }, [
-          el("ui-heading", { level: 2, size: "small" }, [w.t("byKind")]),
-          el("ui-text", { size: "small", emphasis: "low" }, [sub.node]),
-        ]),
-        el("ui-row", { gap: 2, align: "center", wrap: true }, [
-          el("ui-text", { size: "small", emphasis: "high" }, [peakText.node]),
-          el("ui-text", { size: "small", emphasis: "low" }, [scale.node]),
-          switcher,
-        ]),
-      ]),
-      chart,
-      el("ui-row", { gap: 2, justify: "between" }, axis.map((t) => el("ui-text", { size: "small", emphasis: "low" }, [t.node]))),
-      el("ui-row", { gap: 2, align: "center", wrap: true }, chips.flatMap((c) => [c.node, c.tip])),
-      el("ui-text", { size: "small", emphasis: "low" }, [note.node]),
-      el("ui-text", { size: "small", emphasis: "low" }, [alertNote.node]),
+  const node = el("ui-card", { title: w.t("byKind"), subtitle: "" }, [
+    el("ui-card-actions", {}, [switcher]),
+    el("ui-row", { gap: 2, align: "center", wrap: true }, [
+      el("ui-text", { size: "small", emphasis: "high" }, [peakText.node]),
+      el("ui-text", { size: "small", emphasis: "low" }, [scale.node]),
     ]),
+    chart.node,
+    el("ui-row", { gap: 2, justify: "between" }, axis.map((t) => el("ui-text", { size: "small", emphasis: "low" }, [t.node]))),
+    el("ui-row", { gap: 2, align: "center", wrap: true }, chips.flatMap((c) => [c.node, c.tip])),
+    el("ui-text", { size: "small", emphasis: "low" }, [note.node]),
+    el("ui-text", { size: "small", emphasis: "low" }, [alertNote.node]),
   ]);
+  const sub = new LiveProp(node, "subtitle");
 
   const update = (e: PageEnv): MutationRecord[] => {
     const f = e.formats;
@@ -102,19 +90,17 @@ export function byKindCard(w: MemoryWords, actions: ByKindActions): Drawn<PageEn
       ...sub.set(w.t("byKindSub", { range })),
       ...peakText.set(peak ? w.t("peak", { value: f.bytes(peak.value), time: f.time(peak.time) }) : ""),
       ...scale.set(peak ? w.t("scale", { max: f.bytes(max) }) : ""),
-      ...svg.set(areaChart({
-        width: CHART_WIDTH, height: CHART_HEIGHT, times: stack.times, from, to, max,
-        series: stack.series.map((s) => ({ color: KIND_COLOR[s.kind], values: s.values })),
-        ...(peak ? { peak } : {}),
-        ...(threshold !== null ? { threshold } : {}),
-      })),
+      ...chart.set({
+        series: stack.series.map((s) => ({ name: w.t(`kind.${s.kind}`), color: KIND_COLOR[s.kind], values: s.values })),
+        x: stack.times, from, to, max, threshold,
+        label: peak && now !== undefined
+          ? w.t("chart", { range, now: f.bytes(now), peak: f.bytes(peak.value), time: f.time(peak.time) })
+          : w.t("chartEmpty", { range }),
+      }),
       ...switchValue.set(toAlert ? "alert" : "fit"),
       ...switchOff.set(bar === null),
       ...alertNote.set(bar === null || memory === undefined ? (memory && !memory.on ? w.t("alertOff") : "")
         : w.t(bar > max ? "alertAbove" : "alertAt", { bar: f.bytes(bar), percent: f.percent(memory.percent), total: total > 0 ? f.bytes(total) : "…" })),
-      ...chartLabel.set(peak && now !== undefined
-        ? w.t("chart", { range, now: f.bytes(now), peak: f.bytes(peak.value), time: f.time(peak.time) })
-        : w.t("chartEmpty", { range })),
       ...ticks(from, to, TICKS).flatMap((t, i) => axis[i]?.set(f.time(t)) ?? []),
       ...chips.flatMap((c) => {
         const usage = byKind[c.kind];

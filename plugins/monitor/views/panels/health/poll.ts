@@ -12,6 +12,7 @@
 // - Only the sources the shown rows need; nothing while the panel is hidden, all at once on return.
 // - A failed read keeps the last good answer and says why in `errors`.
 
+import { createPoller, type Poller as SourcePoller } from "@papote/plugin/view";
 import { asAlerts, asDisk, asHistory, asProcesses, type Range } from "../../shared/answers.ts";
 import { ALERTS_MS, type PollError, type PollerDeps, type Snapshot } from "../../shared/poller.ts";
 import type { RowId } from "./model.ts";
@@ -55,12 +56,10 @@ const alertKey = (s: PanelState): string => (s.alerts?.active ?? []).map((a) => 
 
 export class PanelPoller {
   readonly state: PanelState;
-  private readonly timers = new Map<PanelSource, unknown>();
-  private readonly busy = new Set<PanelSource>();
-  private readonly generation = new Map<PanelSource, number>(ALL.map((s) => [s, 0]));
+  /** One SDK poller per source: it times the reads, never overlaps them and drops an overtaken answer. */
+  private readonly polls: ReadonlyMap<PanelSource, SourcePoller>;
   private wanted = new Set<PanelSource>();
   private paused = false;
-  private disposed = false;
 
   private readonly deps: PollerDeps;
   private readonly onChange: () => void;
@@ -69,15 +68,16 @@ export class PanelPoller {
     this.deps = deps;
     this.onChange = onChange;
     this.state = { range, processes: null, history: null, disk: null, alerts: null, errors: {} };
+    this.polls = new Map(ALL.map((s) => [s, this.make(s)]));
   }
 
   /** Polls exactly `sources` from now on; the new ones are read at once. */
   want(sources: Iterable<PanelSource>): void {
     const next = new Set(sources);
-    for (const s of this.wanted) if (!next.has(s)) this.stop(s);
+    for (const s of this.wanted) if (!next.has(s)) this.poll(s).stop();
     const added = [...next].filter((s) => !this.wanted.has(s));
     this.wanted = next;
-    for (const s of added) this.read(s);
+    for (const s of added) this.poll(s).start();
   }
 
   /** A new range (the panel was widened or narrowed): the usage is read again at once. */
@@ -85,50 +85,41 @@ export class PanelPoller {
     if (range === this.state.range) return;
     this.state.range = range;
     this.state.history = null;
-    for (const s of ["processes", "history"] as const) {
-      this.generation.set(s, (this.generation.get(s) ?? 0) + 1);
-      this.busy.delete(s);
-      if (this.wanted.has(s)) this.read(s);
-    }
+    for (const s of ["processes", "history"] as const) this.poll(s).invalidate();
   }
 
   pause(): void {
     this.paused = true;
-    for (const s of ALL) this.stop(s);
+    for (const p of this.polls.values()) p.setVisible(false);
   }
 
   resume(): void {
     if (!this.paused) return;
     this.paused = false;
-    for (const s of this.wanted) this.read(s);
+    for (const p of this.polls.values()) p.setVisible(true);
   }
 
   dispose(): void {
-    this.disposed = true;
-    this.pause();
+    for (const p of this.polls.values()) p.stop();
   }
 
-  private stop(s: PanelSource): void {
-    const t = this.timers.get(s);
-    if (t !== undefined) this.deps.clearTimer(t);
-    this.timers.delete(s);
+  private poll(s: PanelSource): SourcePoller {
+    const poll = this.polls.get(s);
+    if (!poll) throw new Error(`no poller for ${s}`);
+    return poll;
   }
 
-  private read(s: PanelSource): void {
-    if (this.paused || this.disposed || this.busy.has(s)) return;
-    this.stop(s);
-    this.busy.add(s);
-    const generation = this.generation.get(s) ?? 0;
-    const args = s === "processes" || s === "history" ? { range: this.state.range, watch: false } : {};
-    void this.deps.call(s, args).then(
-      (answer) => { this.answered(s, generation, answer, null); },
-      (e: unknown) => { this.answered(s, generation, null, e instanceof Error ? e.message : String(e)); },
-    );
+  private make(s: PanelSource): SourcePoller {
+    return createPoller<unknown>({
+      read: () => this.deps.call(s, s === "processes" || s === "history" ? { range: this.state.range, watch: false } : {}),
+      onAnswer: (answer) => { this.answered(s, answer, null); },
+      onError: (e) => { this.answered(s, null, e instanceof Error ? e.message : String(e)); },
+      everyMs: () => panelEvery(s, this.state),
+      timers: { set: (fn, ms) => this.deps.setTimer(fn, ms), clear: (handle) => { this.deps.clearTimer(handle); } },
+    });
   }
 
-  private answered(s: PanelSource, generation: number, answer: unknown, failure: string | null): void {
-    if (this.disposed || generation !== this.generation.get(s)) return;
-    this.busy.delete(s);
+  private answered(s: PanelSource, answer: unknown, failure: string | null): void {
     const before = alertKey(this.state);
     if (failure !== null) {
       this.state.errors[s] = { message: failure };
@@ -141,14 +132,11 @@ export class PanelPoller {
       }
     }
     this.onChange();
-    if (this.paused || !this.wanted.has(s)) return;
-    this.timers.set(s, this.deps.setTimer(() => { this.timers.delete(s); this.read(s); }, panelEvery(s, this.state)));
-    // An alert started or cleared: the rows catch up with it now rather than within a minute (a
-    // read already running is not doubled).
+    // An alert started or cleared: the rows catch up with it now rather than within a minute.
     if (s === "alerts" && alertKey(this.state) !== before) this.usageNow();
   }
 
   private usageNow(): void {
-    for (const u of ["processes", "history"] as const) if (this.wanted.has(u)) this.read(u);
+    for (const u of ["processes", "history"] as const) if (this.wanted.has(u)) this.poll(u).refresh();
   }
 }

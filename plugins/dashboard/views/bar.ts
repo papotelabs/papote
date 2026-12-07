@@ -2,7 +2,7 @@
 // name, the current one marked), **New dashboard**, and the pencil's menu (rename or change icon,
 // delete, add a panel). Reordered by dragging a name or Ctrl+Shift+←/→ on a focused name (the
 // shell's tab strip), and Alt+←/→, which moves the focused one and is said in the live region.
-// Below 48 rem the tabs become a picker: a chip that opens the list.
+// Below 48 rem the shell draws the tabs as a picker (`collapse`): a chip that opens the list.
 
 import { el, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { DashboardData } from "../shared/types.ts";
@@ -22,7 +22,6 @@ export interface BarHost {
 export interface BarView {
   dashboards: readonly DashboardData[];
   current: string;
-  narrow: boolean;
   writable: boolean;
   atLimit: boolean;
 }
@@ -45,13 +44,12 @@ export class Bar {
     const nameOf = (v: BarView) => v.dashboards.find((d) => d.id === v.current)?.name;
     const sameShape =
       before !== null &&
-      before.narrow === view.narrow &&
       before.writable === view.writable &&
       before.atLimit === view.atLimit &&
       before.dashboards.length === view.dashboards.length &&
       before.current === view.current &&
       nameOf(before) === nameOf(view);
-    if (sameShape && !view.narrow) return this.retab(view);
+    if (sameShape) return this.retab(view);
     const out: MutationRecord[] = [];
     if (before !== null) out.push(remove(this.node, 1), remove(this.node, 0));
     out.push(insert(this.node, 0, this.left(view)), insert(this.node, 1, this.right(view)));
@@ -80,9 +78,8 @@ export class Bar {
     const add = el("ui-button", { icon: "plus", emphasis: "low", size: "small", disabled: !view.writable || view.atLimit, label: w.t("newDashboard") }, [w.t("newDashboard")], {
       press: () => this.host.create(),
     });
-    if (view.narrow) return el("ui-row", { gap: 2, align: "center" }, [this.picker(view), add]);
     this.tabs = view.dashboards.map((d) => el("ui-tab", { key: d.id, label: d.name, icon: d.icon, current: d.id === view.current }));
-    const strip = el("ui-tabs", { label: w.t("barLabel"), reorderable: view.writable, keys: ["Alt+ArrowLeft", "Alt+ArrowRight"] }, this.tabs, {
+    const strip = el("ui-tabs", { label: w.t("barLabel"), reorderable: view.writable, collapse: true, keys: ["Alt+ArrowLeft", "Alt+ArrowRight"] }, this.tabs, {
       select: (p) => this.host.select(p.key),
       reorder: (p) => this.host.move(p.key, p.to),
       // The focused tab (`key`), else the current one (a shell that does not say which).
@@ -95,25 +92,6 @@ export class Bar {
       },
     });
     return el("ui-row", { gap: 2, align: "center" }, [strip, add]);
-  }
-
-  private picker(view: BarView): ElementNode {
-    const { w } = this.host;
-    const current = view.dashboards.find((d) => d.id === view.current);
-    const name = current?.name ?? "";
-    const chip: ElementNode<"ui-chip"> = el("ui-chip", { caret: true, size: "large", ...(current ? { icon: current.icon } : {}) }, [name], {
-      press: () => send(setProp(pop, "open", true)),
-    });
-    const list = el("ui-listbox", { label: w.t("barLabel"), value: view.current, options: view.dashboards.map((d) => ({ value: d.id, label: d.name, icon: d.icon })) }, [], {
-      change: (p) => {
-        send(setProp(pop, "open", false));
-        this.host.select(p.value);
-      },
-    });
-    const pop: ElementNode<"ui-popover"> = el("ui-popover", { open: false, anchor: chip.id, label: w.t("switchDashboard", { name }) }, [list], {
-      close: () => send(setProp(pop, "open", false)),
-    });
-    return el("ui-row", { gap: 1 }, [chip, pop]);
   }
 
   private right(view: BarView): ElementNode {

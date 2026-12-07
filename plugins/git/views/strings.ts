@@ -3,6 +3,8 @@
 // without its own falls back to `en`; numbers and plurals follow the view's locale. Paths, branch
 // names and the backend's messages are data, shown as they are.
 
+import { fillerFor, supported } from "@papote/plugin/view";
+
 const EN = {
   changes: "Changes",
   loading: "Reading the repository…",
@@ -10,6 +12,8 @@ const EN = {
   answerUnreadable: "Git's backend answered something this view cannot read",
   refresh: "Refresh",
   refreshLabel: "Read the repository again",
+  actionsLabel: "File actions",
+  moreActions: "More actions",
   tryAgain: "Try again",
   "group.conflict": "Conflicts",
   "group.staged": "Staged",
@@ -110,7 +114,43 @@ const EN = {
   loadDiff: "Load the diff",
   noChangeWs: "Only whitespace changed in {path}: nothing is left once whitespace is ignored ({option}).",
   showAll: "Show all",
-  wsNote: "The diff below shows whitespace as it is; the counts ignore it ({option}).",
+  // History, blame and conflicts (views/gitTab.ts).
+  historyTitle: "History",
+  historyLabel: "Commits of the current branch, newest first",
+  historyEmpty: "No commits yet.",
+  historyFailed: "Could not read the history: {reason}",
+  historyMore: "Load older commits",
+  historyLoading: "Reading the history…",
+  commitFacts: "{short} · {subject} · {author} · {date}",
+  commitMerge: "a merge of {count} parents",
+  blame: "Blame",
+  blameTitle: "Blame",
+  blameLabel: "Who last changed each line of {path}",
+  blameFailed: "Could not read the blame of {path}: {reason}",
+  "blame.no-commits": "This branch has no commits yet: there is nothing to blame.",
+  "blame.missing": "{path} is not a file in the working folder.",
+  "blame.binary": "{path} is a binary file: no text to blame.",
+  "blame.too-large": "{path} is too large to blame (the setting Largest file blamed).",
+  "blame.untracked": "{path} is not in git yet: stage and commit it to see who changed what.",
+  "blame.not-conflicted": "{path} has no conflict.",
+  showDiff: "Diff",
+  resolve: "Resolve conflicts",
+  blameSelected: "{short} · {summary} · {author} · {date}",
+  blameUncommitted: "Not committed yet.",
+  conflictLabel: "Conflicts of {path}",
+  conflictTitle: "Resolve {path}",
+  conflictHelp: "Choose a side for each conflict. The file is written when all are chosen; Mark as resolved then stages it.",
+  conflictFailed: "Could not read the conflicts of {path}: {reason}",
+  conflictProgress: "{resolved} of {total} conflicts chosen",
+  conflictSaved: "Written to {path}.",
+  conflictSaveFailed: "Not written: {reason}",
+  conflictStill: "{path} still has conflict markers.",
+  markResolved: "Mark as resolved",
+  resolvedStaged: "{path} is staged as resolved.",
+  "conflict.not-conflicted": "{path} has no conflict now: it may be resolved already.",
+  "conflict.missing": "{path} is not in the working folder (deleted on one side): choose Stage or remove it in a terminal.",
+  "conflict.binary": "{path} is a binary file: resolve it in a terminal or an editor.",
+  "conflict.too-large": "{path} is too large to resolve here.",
   // The branch switcher (views/branch.ts).
   "br.switch": "Switch branch",
   "br.loading": "Branch…",
@@ -224,14 +264,8 @@ export interface Words {
 export function words(locale: string): Words {
   const loc = supported(locale);
   const text = CATALOGUES[loc.split("-")[0] ?? "en"] ?? EN;
-  const number = new Intl.NumberFormat(loc);
   const rules = new Intl.PluralRules(loc);
-  const fill = (s: string, vars: Record<string, string | number> = {}): string =>
-    s.replace(/\{(\w+)\}/g, (all, name: string) => {
-      const v = Object.hasOwn(vars, name) ? vars[name] : undefined;
-      if (v === undefined) return all;
-      return typeof v === "number" ? number.format(v) : v;
-    });
+  const fill = fillerFor(loc);
   return {
     locale: loc,
     t: (key, vars) => fill(text[key], vars),
@@ -244,10 +278,3 @@ export function words(locale: string): Words {
   };
 }
 
-function supported(locale: string): string {
-  try {
-    return Intl.NumberFormat.supportedLocalesOf([locale]).length > 0 ? locale : "en";
-  } catch {
-    return "en";
-  }
-}

@@ -3,7 +3,7 @@
 // the words of a refusal and of a fetch. Branch names, paths and git's sentences are data, shown
 // as they are.
 
-import type { ChoiceOption, Tone } from "@papote/plugin/view";
+import { formats, type ChoiceOption, type Tone } from "@papote/plugin/view";
 import type { Branches, BranchesOk, Fetched, LocalBranch, Refusal, RemoteBranch, Worktree } from "../shared/branches.ts";
 import type { Key, Words } from "./strings.ts";
 
@@ -168,13 +168,7 @@ export function localOption(w: Words, l: LocalBranch, busy: boolean): ChoiceOpti
 export function ago(w: Words, iso: string, now: number): string | null {
   const then = Date.parse(iso);
   if (!Number.isFinite(then)) return null;
-  const s = Math.max(0, Math.round((now - then) / 1000));
-  if (s < 60) return w.t("br.justNow");
-  const format = new Intl.RelativeTimeFormat(w.locale, { numeric: "auto", style: "short" });
-  const steps: [number, Intl.RelativeTimeFormatUnit][] = [[60, "minute"], [3600, "hour"], [86_400, "day"], [604_800, "week"], [2_629_800, "month"], [31_557_600, "year"]];
-  let pick: [number, Intl.RelativeTimeFormatUnit] = steps[0] as [number, Intl.RelativeTimeFormatUnit];
-  for (const step of steps) if (s >= step[0]) pick = step;
-  return format.format(-Math.floor(s / pick[0]), pick[1]);
+  return formats(w.locale).ago(then, now, w.t("br.justNow"));
 }
 
 /** A remote branch's row: "new local x, tracking it", with the age of its last commit. */

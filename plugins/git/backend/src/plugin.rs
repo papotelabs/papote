@@ -45,6 +45,8 @@ impl GitPlugin {
         if tools::WRITES.contains(&name) {
             git.set_timeout(timeout);
             out.event("changes", handlers::changed(&mut git, &workspace, &top, &self.limits, &mut self.handlers));
+            // The rail's badge counts the changes: the shell asks its handler again now.
+            out.event("badge.changed", serde_json::json!({}));
             if matches!(name, "commit" | "push") {
                 out.event("branch", serde_json::json!({ "method": name }));
             }
@@ -75,6 +77,7 @@ impl GitPlugin {
             && let Some(data) = handlers::notice(&mut self.handlers, &answer)
         {
             out.event("changes", data);
+            out.event("badge.changed", serde_json::json!({}));
         }
         // A write that worked moved HEAD or the remote branches: the views read again.
         if handlers::WRITES.contains(&method) && answer["ok"] == serde_json::json!(true) {
@@ -85,6 +88,7 @@ impl GitPlugin {
         if handlers::EDITS.contains(&method) && answer["ok"] == serde_json::json!(true) {
             let data = handlers::changed(&mut git, &workspace, &workspace, &self.limits, &mut self.handlers);
             out.event("changes", data);
+            out.event("badge.changed", serde_json::json!({}));
             if !answer["list"].is_null() {
                 out.event("branch", serde_json::json!({ "method": method, "branch": answer["list"]["branch"], "head": answer["list"]["head"] }));
             }

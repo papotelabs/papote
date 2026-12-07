@@ -43,6 +43,18 @@ export type DiffLayout = "split" | "inline";
  */
 export type DiffMode = "view" | "resolve";
 
+/**
+ * How `ui-diff` treats whitespace when it compares the lines, as git's options do (`git diff -b`,
+ * `-w`, `--ignore-cr-at-eol`); the text shown is always the sides' own. `all`: every difference
+ * counts; `ignore-cr-at-eol`: a carriage return before a line break does not; `ignore-change`: a
+ * run of whitespace equals any other run, and whitespace at the end of a line is ignored;
+ * `ignore-all`: whitespace is ignored wherever it stands.
+ */
+export type DiffWhitespace = "all" | "ignore-change" | "ignore-all" | "ignore-cr-at-eol";
+
+/** The values of {@link DiffWhitespace}, in the order above. */
+export const DIFF_WHITESPACE = ["all", "ignore-change", "ignore-all", "ignore-cr-at-eol"] as const satisfies readonly DiffWhitespace[];
+
 /** The props of `ui-diff`. */
 export interface DiffProps {
   /** Names the language (by its extension) and the region; passed to nothing. */
@@ -58,6 +70,11 @@ export interface DiffProps {
   b: DiffSide;
   /** `view` when left out. */
   mode?: DiffMode;
+  /**
+   * `all` when left out. Lines that differ only in what the option ignores are not changes: no
+   * hunk, no count. In `resolve` mode a hunk's Use a / Use b still copies the lines whole.
+   */
+  whitespace?: DiffWhitespace;
 }
 
 /** The events of `ui-diff`. */

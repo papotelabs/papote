@@ -3,6 +3,8 @@
 // plugins catalogues: a locale without its own falls back to `en`, while numbers and dates follow
 // the view's locale all the same. The pattern is the Terminal's `views/strings.ts`.
 
+import { fillerFor, formats, supported } from "@papote/plugin/view";
+
 const EN = {
   title: "Runner",
   scripts: "Scripts",
@@ -23,8 +25,6 @@ const EN = {
   "state.never": "never run",
   "state.needsOk": "Needs your OK",
   "state.invalid": "cannot run",
-  "row.live": "{state} {duration}",
-  underMinute: "under a minute",
   "row.ended": "{state} {when}",
 
   start: "Start",
@@ -42,7 +42,7 @@ const EN = {
   "meta.workspace": "the workspace",
   "meta.run": "run {id}",
   "meta.pid": "pid {pid}",
-  "meta.runningFor": "running for {duration}",
+  "meta.runningFor": "running for",
   "meta.took": "took {duration}",
   "meta.exit": "exit {code}",
   "meta.byYou": "started by you, {when}",
@@ -83,7 +83,6 @@ const EN = {
   "hist.exit": "Exit",
   "hist.by": "Started by",
   "hist.log": "Log",
-  "hist.soFar": "{duration} so far",
   "hist.stateCode": "{state} · {code}",
   "hist.endedOnRestart": "ended when Papote restarted",
   "hist.byYou": "you",
@@ -104,6 +103,7 @@ const EN = {
   "runsProblem": "The runs could not be read: {reason}",
 
   "panel.open": "Open Runner",
+  "panel.runs": "Runs",
   "panel.byYou": "started by you",
   "panel.live": "{state} · {by}",
   "panel.endedCode": "{state} {when} · exit code {code}",
@@ -220,8 +220,6 @@ export interface Strings {
   clock(ms: number): string;
   /** A length of time, in its largest whole unit (`12 min`, `3 hr`). */
   duration(ms: number): string;
-  /** A live run's age: whole minutes at least, since the tab redraws it once a minute. */
-  age(ms: number): string;
   /** A size in bytes, in its largest unit (`48 kB`). */
   bytes(n: number): string;
 }
@@ -229,56 +227,16 @@ export interface Strings {
 export function strings(locale: string): Strings {
   const loc = supported(locale);
   const words: Record<Key, string> = { ...EN, ...CATALOGUES[loc.split("-")[0] ?? "en"] };
-  const number = new Intl.NumberFormat(loc);
-  const render = (v: string | number) => (typeof v === "number" ? number.format(v) : v);
-  const fill = (text: string, vars: Vars = {}) =>
-    text.replace(/\{(\w+)\}/g, (all, name: string) => {
-      const v = Object.hasOwn(vars, name) ? vars[name] : undefined;
-      return v === undefined ? all : render(v);
-    });
-  const time = new Intl.DateTimeFormat(loc, { timeStyle: "short" });
+  const fill = fillerFor(loc);
+  const format = formats(loc);
   // As the log widget's time column draws it (shell/src/log/follow.ts), so a divider matches its lines.
   const seconds = new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
-  const dateTime = new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeStyle: "short" });
-  const unit = (u: string) => new Intl.NumberFormat(loc, { style: "unit", unit: u, unitDisplay: "short", maximumFractionDigits: 0 });
-  const units = {
-    second: unit("second"), minute: unit("minute"), hour: unit("hour"), day: unit("day"),
-    byte: unit("byte"), kilobyte: unit("kilobyte"), megabyte: unit("megabyte"),
-  };
-  const duration = (ms: number) => {
-    const s = Math.max(0, Math.floor(ms / 1000));
-    if (s < 60) return units.second.format(s);
-    if (s < 3600) return units.minute.format(Math.floor(s / 60));
-    if (s < 48 * 3600) return units.hour.format(Math.floor(s / 3600));
-    return units.day.format(Math.floor(s / 86400));
-  };
   return {
     locale: loc,
     t: (key, vars) => fill(words[key], vars),
-    when: (ms, now) => (sameDay(ms, now) ? time : dateTime).format(ms),
+    when: format.when,
     clock: (ms) => seconds.format(ms),
-    duration,
-    age: (ms) => (ms < 60_000 ? fill(words.underMinute) : duration(ms)),
-    bytes: (n) => {
-      const size = Math.max(0, n);
-      if (size < 1000) return units.byte.format(size);
-      if (size < 1_000_000) return units.kilobyte.format(size / 1000);
-      return units.megabyte.format(size / 1_000_000);
-    },
+    duration: format.duration,
+    bytes: format.bytes,
   };
-}
-
-function sameDay(a: number, b: number): boolean {
-  const x = new Date(a);
-  const y = new Date(b);
-  return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
-}
-
-/** `locale` when `Intl` knows it, else `en`. */
-function supported(locale: string): string {
-  try {
-    return Intl.NumberFormat.supportedLocalesOf([locale]).length > 0 ? locale : "en";
-  } catch {
-    return "en";
-  }
 }

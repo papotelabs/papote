@@ -174,7 +174,7 @@ describe("the panel", () => {
     expect(shell.byText("ui-link", "Disk").props.href).toBe(pageLink("disk", [], {}));
     expect(shell.byText("ui-link", "Open Monitor").props.href).toBe(pageLink("overview", [], {}));
     expect(shell.all("ui-panel")).toEqual([]);
-    expect(shell.all("ui-svg").length).toBe(2);
+    expect(shell.all("ui-chart").map((c) => c.props.kind)).toEqual(["sparkline", "sparkline"]);
     expect(shell.one("ui-progress").props).toMatchObject({ value: 476 * GiB - 61.3 * GiB, max: 476 * GiB, label: "The data folder's drive: 61.3 GB free of 476 GB" });
     expect(text).not.toContain("top:");
   });
@@ -206,7 +206,7 @@ describe("the panel", () => {
 
   it("puts the alert line on top in the warning tone, its Show it and the memory row opening the culprit", async () => {
     await start({ columns: 1, config: {} }, backend());
-    const box = shell.one("ui-panel", { tone: "warning" });
+    const box = shell.one("ui-callout", { tone: "warning" });
     expect(shell.textOf(box)).toBe("Memory over 25% for 3 min · rust-analyzer.exe 6 GB. Show it");
     expect(shell.byText("ui-link", "Show it").props.href).toBe(CULPRIT);
     const memory = shell.byText("ui-link", "Memory");

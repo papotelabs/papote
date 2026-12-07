@@ -107,10 +107,10 @@ describe("durations and ages", () => {
 
   it("says how long ago a report came", () => {
     expect(s.ago(NOW - 10_000, NOW)).toBe("just now");
-    expect(s.ago(NOW - 3 * MIN, NOW)).toBe("3 minutes ago");
-    expect(s.ago(NOW - 7 * HOUR, NOW)).toBe("7 hours ago");
+    expect(s.ago(NOW - 3 * MIN, NOW)).toBe("3 min. ago");
+    expect(s.ago(NOW - 7 * HOUR, NOW)).toBe("7 hr. ago");
     expect(s.ago(NOW - 50 * HOUR, NOW)).toBe("2 days ago");
-    expect(s.t("asOf", { age: s.ago(NOW - 3 * MIN, NOW) })).toBe("As of the last Claude Code turn, 3 minutes ago");
+    expect(s.t("asOf", { age: s.ago(NOW - 3 * MIN, NOW) })).toBe("As of the last Claude Code turn, 3 min. ago");
   });
 });
 

@@ -1,7 +1,8 @@
 {
   // Typechecks the views, the render frame, the shared modules and the tests (`pnpm typecheck`);
-  // nothing is emitted: esbuild bundles them. The backend is Rust (backend/). The frame borrows the
-  // Diagrams plugin's Salt parser and drawing (../diagrams/frame), checked here too.
+  // nothing is emitted: esbuild bundles them. The backend is Rust (backend/). The frame borrows no
+  // other plugin's code: a `ui` block is answered as a tree the shell draws, a wireframe is handed
+  // to the plugin that draws Salt.
   "compilerOptions": {
     "target": "ES2022",
     "module": "NodeNext",

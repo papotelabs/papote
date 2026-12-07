@@ -96,10 +96,10 @@ describe("the frame's menu", () => {
 
     await press(shell.one("ui-icon-button", { label: "Edit Todos: size, place, removal" }));
     await press(shell.one("ui-menu-item", { label: "Remove" }), "select");
-    const dialog = shell.one("ui-dialog", { open: true });
+    const dialog = shell.one("ui-confirm", { open: true });
     expect(dialog.props.title).toBe("Remove Todos?");
-    expect(shell.textOf(dialog)).toContain("Its 1 item is deleted too.");
-    await press(shell.byText("ui-button", "Remove"));
+    expect(dialog.props.text).toContain("Its 1 item is deleted too.");
+    await press(dialog, "confirm");
     expect(backend.dashboards[0]?.panels.map((x) => x.id)).toEqual(["p_n"]);
     expect(shell.all("ui-grid-cell", { key: "p_t" })).toHaveLength(0);
   });
@@ -113,7 +113,7 @@ describe("the frame's menu", () => {
     const area = shell.one("ui-text-area");
     shell.post({ t: "event", node: area.id, name: "input", payload: { value: "x".repeat(2000) }, seq: 1 });
     await press(shell.byText("ui-button", "Save"));
-    expect(shell.text()).toContain("Not saved: the note is 2.0 KB, and a panel keeps 1 KB at most.");
+    expect(shell.text()).toContain("Not saved: the note is 1.96 kB, and a panel keeps 1 kB at most.");
     shell.post({ t: "event", node: area.id, name: "input", payload: { value: "**Freeze** Friday" }, seq: 2 });
     // A new title too: the frame is kept and relabelled, not built again under the saving body.
     const cell = shell.one("ui-grid-cell", { key: "p_n" });
@@ -141,7 +141,7 @@ describe("lent panels", () => {
     expect(shell.one("ui-slot").props.context).toMatchObject({ config: { tab: "main" } });
     expect(shell.one("ui-slot").id).toBe(slot.id);
     await press(slot, "config", { request: "r2", config: { big: "y".repeat(20_000) } });
-    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r2", error: expect.stringMatching(/the settings are .* 16 KB at most/) } });
+    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r2", error: expect.stringMatching(/the settings are .* 16 kB at most/) } });
   });
 
   it("refuses a lent panel's setting that would make its context heavier than the shell allows, whatever the config limit", async () => {
@@ -152,7 +152,7 @@ describe("lent panels", () => {
     const slot = shell.one("ui-slot");
     // 20,430 bytes of config: under the plugin's 64 KB, over 20,480 with instance, dashboard, columns and rows.
     await press(slot, "config", { request: "r1", config: { big: "y".repeat(20_420) } });
-    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r1", error: expect.stringContaining("20.0 KB at most") } });
+    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r1", error: expect.stringContaining("20 kB at most") } });
     expect(shell.calls.filter((c) => c.handler === "dashboard.save")).toHaveLength(0);
     await press(slot, "config", { request: "r2", config: { big: "y".repeat(20_000) } });
     expect(shell.sent("command").at(-1)).toEqual(expect.objectContaining({ args: { request: "r2" } }));
@@ -291,9 +291,9 @@ describe("several dashboards", () => {
     expect(shell.calls.find((c) => c.handler === "dashboards.order")?.args).toEqual({ version: "v1", ids: ["d_2", "d_1"] });
     expect(shell.all("ui-tab").map((t) => t.props.label)).toEqual(["Release", "Today"]);
     await press(shell.one("ui-menu-item", { label: "Delete…" }), "select");
-    const dialog = shell.one("ui-dialog", { open: true });
+    const dialog = shell.one("ui-confirm", { open: true });
     expect(dialog.props.title).toBe("Delete Today?");
-    expect(shell.textOf(dialog)).toContain("Its 1 panel and 2 todo items are deleted too.");
+    expect(dialog.props.text).toContain("Its 1 panel and 2 todo items are deleted too.");
   });
 
   it("moves the focused dashboard with Alt+←, not the current one, and says where it went", async () => {
@@ -311,11 +311,11 @@ describe("several dashboards", () => {
     expect(shell.sent("navigate").at(-1)).toMatchObject({ path: ["d_3"] });
   });
 
-  it("draws a picker instead of tabs below 48 rem", async () => {
+  it("asks the shell to draw the tabs as a picker below 48 rem, and draws no picker of its own", async () => {
     await start(two(), [], "compact");
-    expect(shell.all("ui-tabs")).toHaveLength(0);
-    expect(shell.one("ui-chip").props.caret).toBe(true);
-    expect(shell.one("ui-listbox", { label: "Dashboards" }).props.options).toHaveLength(2);
+    expect(shell.one("ui-tabs").props.collapse).toBe(true);
+    expect(shell.all("ui-tab")).toHaveLength(2);
+    expect(shell.all("ui-chip")).toHaveLength(0);
   });
 });
 

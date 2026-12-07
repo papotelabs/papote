@@ -4,6 +4,7 @@
 // so a new answer of the backend does not close what the person opened. Each row names the paths
 // the Stage and Unstage buttons act on.
 
+import { nameOf } from "@papote/plugin/view";
 import type { ChangeRow, ChangesOk, DiffSideName } from "../shared/types.ts";
 import type { EditTarget } from "./data.ts";
 import { groupsOf } from "./model.ts";
@@ -62,10 +63,6 @@ function dirsOf(rows: readonly ChangeRow[]): Dir {
     dir.files.push(row);
   }
   return root;
-}
-
-function nameOf(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 /** The rows of the tree for an answer: `collapsed` holds the keys of the groups and folders closed. */

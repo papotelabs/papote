@@ -8,7 +8,7 @@ import type { Node } from "./fakeShell.ts";
 import { LIVE, TOO_LONG, backend, handlerCalls, shell, start, tabs } from "./rig.ts";
 
 const strip = () => shell.find("ui-tabs");
-const dialogs = () => [...shell.walk()].filter((n) => n.tag === "ui-dialog");
+const dialogs = () => [...shell.walk()].filter((n) => n.tag === "ui-dialog" || n.tag === "ui-confirm");
 const labels = () => tabs().map((t) => t.props.label);
 const tabOf = (key: string): Node => tabs().find((t) => t.props.key === key) as Node;
 const editing = () => tabs().filter((t) => t.props.editing === true).map((t) => t.props.key);
@@ -55,7 +55,7 @@ describe("the tab menu", () => {
     expect(labels()).toEqual(["dev server"]);
     (backend.sessions[0] as Record<string, unknown>).busy = true;
     await menu("close", "t_2");
-    expect(shell.one("ui-dialog", { title: "Close dev server?" }).props.open).toBe(true);
+    expect(shell.one("ui-confirm", { title: "Close dev server?" }).props.open).toBe(true);
     expect(handlerCalls("close")).toHaveLength(1);
   });
 

@@ -278,8 +278,15 @@ impl Terminal {
             self.running = Some(running);
             out.status(status::ITEM, status::value(self.running, self.workspace.as_deref()));
         }
+        // The views list the sessions again on this, instead of on a timer. The core sends it
+        // when a session starts, ends or is closed, a burst merged, and once per start.
+        let ended = params["ended"].as_u64().unwrap_or(0);
+        out.event(SESSIONS_EVENT, json!({ "running": running, "ended": ended }));
     }
 }
+
+/// The view event the views list the sessions again on: the core's `terminal.sessions_changed`.
+pub const SESSIONS_EVENT: &str = "sessions";
 
 /// The most ids an `order` takes: more than any strip holds (the core's `maxSessions` is 64).
 const MAX_ORDER: usize = 256;

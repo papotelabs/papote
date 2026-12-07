@@ -44,7 +44,7 @@ export function layoutOf(s: LayoutInput): Layout {
     }
     return {
       kind: "failed",
-      node: (w, _n, retry) => el("ui-empty", { title: w.t("failed.title"), text: w.t("failed.text", { reason: error }), icon: "circle-alert" }, [el("ui-button", { icon: "refresh-cw" }, [w.t("tryAgain")], { press: retry })]),
+      node: (w, _n, retry) => el("ui-error-state", { title: w.t("failed.title"), text: w.t("failed.text", { reason: error }), retryLabel: w.t("tryAgain") }, [], { retry }),
     };
   }
   if (l.file === "unreadable") {

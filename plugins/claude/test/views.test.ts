@@ -46,6 +46,8 @@ function sentence(start: string): string[] {
   return text.children.map((id) => shell.nodes.get(id)!).map((n) => (n.kind === "text" ? n.data : n.tag));
 }
 
+/** The titles of the error states drawn, one per line. */
+const errors = (): string => shell.all("ui-error-state").map((n) => String(n.props.title)).join("\n");
 const failing =(message: string): Handler => () => { throw new Error(message); };
 
 afterEach(() => vi.clearAllTimers());
@@ -59,29 +61,28 @@ describe("the Claude tab", () => {
     expect(t).toContain("2.1.319");
     expect(t).toContain("C:\\Users\\me\\.local\\bin\\claude.exe");
     expect(t).toContain("Max");
-    expect(t).toContain("As of the last Claude Code turn, 3 minutes ago");
-    expect(t).toContain("Five hours 34% used");
-    expect(t).toContain("Seven days, all models 41% used");
+    expect(t).toContain("As of the last Claude Code turn, 3 min. ago");
+    expect(shell.all("ui-meter").map((m) => `${String(m.props.label)} ${String(m.props.text)}`)).toEqual(["Five hours 34% used", "Seven days, all models 41% used"]);
     expect(t).toContain("All systems operational");
     expect(sentence("As Papote's")).toEqual(["As Papote's Claude Code provider detected it. Another program is set in ", "ui-link", "."]);
     expect(t).toContain("Claude API Operational");
     expect(t).toContain("asked every 5 minutes. No open incident.");
-    expect(shell.all("ui-progress").map((p) => p.props.value)).toEqual([34, 41]);
+    expect(shell.all("ui-meter").map((p) => p.props.value)).toEqual([34, 41]);
   });
 
   it("keeps the quota and Claude Code when the status page fails", async () => {
     await start("claude", backend({ "status.read": failing("refused by the Papote sandbox: status.claude.com") }));
     const t = shell.text();
-    expect(t).toContain("Could not read Claude's status: refused by the Papote sandbox: status.claude.com.");
-    expect(t).toContain("Five hours 34% used");
+    expect(errors()).toContain("Could not read Claude's status: refused by the Papote sandbox: status.claude.com.");
+    expect(shell.one("ui-meter", { label: "Five hours" }).props.text).toBe("34% used");
     expect(t).toContain("2.1.319");
   });
 
   it("keeps the service status when claude.status fails", async () => {
     await start("claude", backend({ "cli.inspect": failing("Papote is stopping"), "quota.read": failing("Papote is stopping") }));
     const t = shell.text();
-    expect(t).toContain("Could not read Claude Code's state: Papote is stopping");
-    expect(t).toContain("Could not read the plan quota: Papote is stopping");
+    expect(errors()).toContain("Could not read Claude Code's state: Papote is stopping");
+    expect(errors()).toContain("Could not read the plan quota: Papote is stopping");
     expect(t).toContain("Claude API Operational");
   });
 
@@ -154,8 +155,8 @@ describe("the Claude tab", () => {
     await shell.settle();
     expect(shell.records.length).toBeGreaterThan(before);
     expect(shell.refused).toEqual([]);
-    expect(shell.text()).toContain("Five hours");
-    expect(shell.text()).toContain("il y a 3 minutes");
+    expect(shell.one("ui-meter", { label: "Five hours" }).props.label).toBe("Five hours");
+    expect(shell.text()).toMatch(/il y a 3\smin/);
   });
 
   it("lists the open incidents with their latest update", async () => {
@@ -174,9 +175,7 @@ describe("the Status panel", () => {
     const t = shell.text();
     expect(t).toContain("Partially Degraded Service");
     expect(t).not.toContain("Claude API");
-    expect(t).toContain("Five hours 34% used");
-    expect(t).toContain("Seven days 41% used");
-    expect(shell.all("ui-progress")).toHaveLength(2);
+    expect(shell.all("ui-meter").map((m) => `${String(m.props.label)} ${String(m.props.text)}`)).toEqual(["Five hours 34% used", "Seven days 41% used"]);
     expect(shell.all("ui-link").some((l) => l.props.href === "papote:claude")).toBe(true);
   });
 
@@ -194,7 +193,7 @@ describe("the Status panel", () => {
   it("at three columns: the meters side by side in a grid of two columns", async () => {
     await start("panel", backend(), { columns: 3 });
     const sideBySide = (g: { children: string[] }) =>
-      g.children.length === 2 && g.children.every((c) => [...shell.walk(c)].some((n) => n.tag === "ui-progress"));
+      g.children.length === 2 && g.children.every((c) => [...shell.walk(c)].some((n) => n.tag === "ui-meter"));
     const meters = shell.all("ui-grid").filter(sideBySide);
     expect(meters).toHaveLength(1);
     expect(meters[0]?.props).toMatchObject({ columns: 2, fold: false });
@@ -226,11 +225,11 @@ describe("the Status panel", () => {
 
   it("shows the quota when the status page fails, and the status when claude.status fails", async () => {
     await start("panel", backend({ "status.read": failing("timed out") }), { columns: 1 });
-    expect(shell.text()).toContain("Could not read Claude's status: timed out.");
-    expect(shell.text()).toContain("Five hours 34% used");
+    expect(errors()).toContain("Could not read Claude's status: timed out.");
+    expect(shell.one("ui-meter", { label: "Five hours" }).props.text).toBe("34% used");
     await start("panel", backend({ "cli.inspect": failing("stopping"), "quota.read": failing("stopping") }), { columns: 1 });
     expect(shell.text()).toContain("All systems operational");
-    expect(shell.text()).toContain("Could not read the plan quota: stopping");
+    expect(errors()).toContain("Could not read the plan quota: stopping");
   });
 
   it("says when no turn ran yet, and what to do when not signed in", async () => {
@@ -238,7 +237,7 @@ describe("the Status panel", () => {
     expect(shell.text()).toContain("No Claude Code turn yet: the quota shows after your first one.");
     await start("panel", backend({ "cli.inspect": () => ({ cli: { ...CLI, signedIn: false } }) }), { columns: 1 });
     expect(shell.text()).toContain("Claude Code is not signed in to a Claude plan");
-    expect(shell.all("ui-progress")).toHaveLength(0);
+    expect(shell.all("ui-meter")).toHaveLength(0);
   });
 
   it("redraws when the dashboard gives it another width", async () => {

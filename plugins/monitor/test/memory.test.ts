@@ -149,16 +149,17 @@ function memoryBackend(asked: number[] = []): Record<string, Handler> {
 
 /** The legend chip of the kind named `name`. */
 const chip = (name: string) => shell.one("ui-chip", { label: name });
-const chart = () => shell.all("ui-svg").find((s) => String(s.props.label).startsWith("Memory by kind")) as { props: Record<string, unknown> };
+const chart = () => shell.all("ui-chart").find((s) => String(s.props.label).startsWith("Memory by kind")) as { props: Record<string, unknown> };
 
 describe("the page", () => {
   it("draws the stack with its peak, a legend with each kind's total, and the consumers with their change", async () => {
     const asked: number[] = [];
     await start(memoryBackend(asked));
     const text = shell.text();
-    expect(text).toContain("Memory by kind");
+    expect(shell.one("ui-card", { title: "Memory by kind" })).toBeTruthy();
     expect(text).toMatch(/Peak 2\.18 GB · /);
-    expect(String(chart().props.svg)).toContain("<circle");
+    expect(chart().props).toMatchObject({ kind: "area", peak: true, format: "bytes", time: true });
+    expect((chart().props.series as { name: string }[]).map((s) => s.name)).toContain("Server");
     expect(shell.textOf(chip("Server"))).toContain("182 MB");
     // The consumers: links to their row in Processes, the change of the ones listed.
     expect(shell.one("ui-link", { href: "papote:monitor/processes/17702?range=10m" })).toBeTruthy();
@@ -200,12 +201,12 @@ describe("the memory alert", () => {
     await start(memoryBackend());
     expect(scale().props.value).toBe("fit");
     expect(scale().props.disabled).toBe(false);
-    expect(String(chart().props.svg)).not.toContain("stroke-dasharray");
+    expect(chart().props.threshold ?? null).toBeNull();
     expect(shell.text()).toContain("The alert is at 8 GB (25% of 32 GB), above this scale: To the alert shows it.");
     shell.event(scale(), "change", { value: "alert" });
     await shell.settle();
     expect(scale().props.value).toBe("alert");
-    expect(String(chart().props.svg)).toContain("stroke-dasharray");
+    expect(chart().props.threshold).toEqual(expect.any(Number));
     expect(shell.text()).toContain("scale 0 to 10 GB");
     expect(shell.text()).toContain("The dashed line is the memory alert: 8 GB (25% of 32 GB).");
   });
@@ -214,7 +215,7 @@ describe("the memory alert", () => {
     await start(memoryBackend());
     const note = shell.one("ui-panel", { label: "Memory over its alert" });
     expect(note.props.tone).toBe("warning");
-    expect(shell.textOf(note)).toMatch(/Papote's processes hold 9 GB, above the alert's 8 GB, since \d\d:\d\d( [AP]M)?\./);
+    expect(shell.textOf(note)).toMatch(/Papote's processes hold 9 GB, above the alert's 8 GB, since \d{1,2}:\d\d( [AP]M)?\./);
     expect(shell.textOf(note)).toContain("The largest is rust-analyzer.exe, 6 GB.");
     expect(shell.one("ui-link", { href: "papote:monitor/processes/17702?filter=pid%3A17702&range=10m" })).toBeTruthy();
   });
@@ -225,6 +226,6 @@ describe("the memory alert", () => {
     expect(shell.all("ui-panel", { label: "Memory over its alert" })).toEqual([]);
     expect(scale().props.disabled).toBe(true);
     expect(shell.text()).toContain("The memory alert is off.");
-    expect(String(chart().props.svg)).not.toContain("stroke-dasharray");
+    expect(chart().props.threshold ?? null).toBeNull();
   });
 });

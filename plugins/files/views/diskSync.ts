@@ -21,7 +21,7 @@
 //   gets a strip with **Compare**: a read-only diff of the agent's text (`proposal.open`) against
 //   the buffer.
 
-import { call, command, el, remove, setText, text, toast, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
+import { call, command, el, onVisibilityChange, remove, setProp, setText, text, toast, visible, watchPaths, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
 import type { CodeEditorEvents, TextChange } from "@papote/plugin";
 import { nameOf } from "./address.ts";
 import { DiskWatch } from "./diskWatch.ts";
@@ -70,6 +70,9 @@ const realTimers: Timers = {
   cancel: (handle) => clearTimeout(handle as number),
 };
 
+/** Names this view's Papote watches apart (one at a time is kept; the server ends the others). */
+let watchCount = 0;
+
 const quiet = (p: Promise<unknown>) => void p.catch((e: unknown) => console.error("files:", e));
 
 export class DiskSync {
@@ -78,7 +81,7 @@ export class DiskSync {
   private askAlways = false;
   private compare: Compare | null = null;
   /** The merged strip as last drawn, while it may be on screen. */
-  private strip: { row: ElementNode; words: WireText; label: WireText } | null = null;
+  private strip: { row: ElementNode<"ui-callout">; words: WireText; label: WireText } | null = null;
   readonly watch: DiskWatch;
   private readonly hooks: SyncHooks;
 
@@ -86,9 +89,13 @@ export class DiskSync {
     this.hooks = hooks;
     this.watch = new DiskWatch({
       version: (path) => call("editor.version", { path }),
+      // `${workspace}` is Files' one folder, so a workspace path is a path of its grant.
+      watchFiles: (path, onChange) => watchPaths(`disk-${String(++watchCount)}`, [path], () => { onChange(); }),
       changed: (path) => this.send(path, "rebase"),
+      visible: () => visible(),
       ...timers,
     });
+    onVisibilityChange((shown) => { this.watch.setVisible(shown); });
   }
 
   private get s(): Strings {
@@ -211,10 +218,6 @@ export class DiskSync {
     return el("ui-button", { size: "small", emphasis }, [label], { press });
   }
 
-  private dismiss(): ElementNode {
-    return el("ui-icon-button", { icon: "x", label: this.s.t("dismiss"), size: "small" }, [], { press: () => this.set({ kind: "none" }) });
-  }
-
   /** The merged strip is gone from the screen (or never drawn): nothing to change in place. */
   forgetStrip(): void {
     this.strip = null;
@@ -230,8 +233,8 @@ export class DiskSync {
     if (drawn === null || this.note.kind !== "unmerged") return null;
     this.strip = null;
     const s = this.s;
-    // Children: words, Compare, the button, the dismiss icon; from the end, so the indexes hold.
-    return [remove(drawn.row, 3), remove(drawn.row, 1), setText(drawn.words, s.t("unmergedNote")), setText(drawn.label, s.t("dismiss"))];
+    // Children: words, Compare, the button; the callout's own close button goes, the pressed one stays.
+    return [remove(drawn.row, 1), setProp(drawn.row, "dismissible", false), setText(drawn.words, s.t("unmergedNote")), setText(drawn.label, s.t("dismiss"))];
   }
 
   /** The strip, or null. */
@@ -239,8 +242,9 @@ export class DiskSync {
     const s = this.s;
     const n = this.note;
     const name = nameOf(path);
-    const strip = (tone: "neutral" | "warning" | "danger" | "success", text: string, buttons: ElementNode[]) =>
-      el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-text", { tone }, [text]), ...buttons]);
+    const dismiss = { dismiss: () => this.set({ kind: "none" }) };
+    const strip = (tone: "neutral" | "warning" | "danger" | "success", text: string, buttons: ElementNode[], dismissible = false) =>
+      el("ui-callout", { tone, dismissible, dismissLabel: s.t("dismiss") }, [el("ui-text", {}, [text]), ...buttons], dismissible ? dismiss : {});
     const compare = (kind: Compare) => this.button(s.t("compare"), () => this.open(path, kind), "high");
     this.strip = null;
     switch (n.kind) {
@@ -262,12 +266,12 @@ export class DiskSync {
             } else this.set({ kind: "none" });
           },
         });
-        const row = el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-text", { tone: "neutral" }, [words]), compare({ kind: "disk" }), undo, this.dismiss()]);
+        const row = el("ui-callout", { tone: "neutral", dismissible: true, dismissLabel: s.t("dismiss") }, [el("ui-text", {}, [words]), compare({ kind: "disk" }), undo], dismiss);
         this.strip = { row, words, label };
         return row;
       }
       case "unmerged":
-        return strip("neutral", s.t("unmergedNote"), [this.dismiss()]);
+        return strip("neutral", s.t("unmergedNote"), [], true);
       case "conflict":
         return strip("danger", s.t(this.askAlways ? "askNote" : "clashNote", { name }), [
           compare({ kind: "disk" }),
@@ -275,9 +279,9 @@ export class DiskSync {
           this.button(s.t("takeTheirs"), () => this.send(path, "conflict.takeTheirs")),
         ]);
       case "resolved":
-        return strip("success", s.t(n.choice === "mine" ? "keptNote" : "tookNote"), [this.dismiss()]);
+        return strip("success", s.t(n.choice === "mine" ? "keptNote" : "tookNote"), [], true);
       case "stale":
-        return strip("warning", s.t("staleNote", { name }), [compare({ kind: "proposal", id: n.id }), this.dismiss()]);
+        return strip("warning", s.t("staleNote", { name }), [compare({ kind: "proposal", id: n.id })], true);
     }
   }
 

@@ -1,0 +1,237 @@
+// The bridge of the forms family: `ui-slider`, `ui-range-slider`, `ui-number-field`, `ui-combobox`,
+// `ui-multi-picker`, `ui-tag-input`, `ui-kv-editor` and `ui-icon-picker` read their node's props
+// into the library (ui/lib). What the person does is shown at once (the shell writes the prop in
+// the tree) and then sent: `change` for a committed value, `input` for a slider's moving thumb (at
+// most every 100 ms, and only when the view listens) and for a combobox's typing (with a seq, as a
+// text field's). A view that sets the prop back wins.
+
+import { onCleanup } from "solid-js";
+import { FORM_MAX_ITEMS } from "@papote/plugin";
+import { maxLengthOf, textOf } from "../../plugins/components";
+import { Combobox as LibCombobox } from "../lib/Combobox";
+import { IconPicker as LibIconPicker } from "../lib/IconPicker";
+import { KvEditor as LibKvEditor } from "../lib/KvEditor";
+import { MultiPicker as LibMultiPicker } from "../lib/MultiPicker";
+import { NumberField as LibNumberField } from "../lib/NumberField";
+import { RangeSlider as LibRangeSlider, SliderField } from "../lib/SliderFields";
+import { TagInput as LibTagInput } from "../lib/TagInput";
+import {
+  boundsOf, comboOptionsOf, iconLabelsOf, iconListOf, iconsWithChosen, kvEntriesOf, maxTagsOf, notesOf, rangeOf, snapTo, textListOf, trackOf,
+} from "../lib/formModel";
+import { choiceOptionsOf } from "../../plugins/components";
+import { pickerWidthOf } from "../lib/nav/navModel";
+import { bind, flag, type Part } from "./remoteCtx";
+
+type PartProps = Parameters<Part>[0];
+
+/** `fn` at most every `ms`: the first call at once, then the latest of those that came meanwhile. */
+function throttled<T>(ms: number, fn: (value: T) => void): (value: T) => void {
+  let last = Number.NEGATIVE_INFINITY;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending: { value: T } | undefined;
+  onCleanup(() => { clearTimeout(timer); });
+  return (value) => {
+    const wait = last + ms - Date.now();
+    if (wait <= 0) {
+      last = Date.now();
+      pending = undefined;
+      fn(value);
+      return;
+    }
+    pending = { value };
+    timer ??= setTimeout(() => {
+      timer = undefined;
+      last = Date.now();
+      const p = pending;
+      pending = undefined;
+      if (p) fn(p.value);
+    }, wait);
+  };
+}
+
+/** Shows `value` in the tree at once, then tells the view. */
+function commit(props: PartProps, name: string, prop: string, value: unknown, payload: Record<string, unknown>): void {
+  props.ctx.rt.tree.local(props.node.id, prop, value);
+  props.ctx.rt.event(props.node.id, name, payload);
+}
+
+const notes = (props: PartProps) => notesOf(props.node.props);
+const label = (props: PartProps, fallback: string) => textOf(props.node.props.label) || fallback;
+
+export const Slider: Part = (props) => {
+  const track = () => trackOf(props.node.props);
+  const live = throttled(100, (value: number) => { props.ctx.rt.event(props.node.id, "input", { value }); });
+  return (
+    <SliderField
+      ref={(el: HTMLElement) => { bind(el, props.node.id, props.ctx); }}
+      label={label(props, "Value")}
+      value={snapTo(props.node.props.value, track())}
+      track={track()}
+      disabled={flag(props.node.props.disabled)}
+      valueText={textOf(props.node.props.valueText) || undefined}
+      hint={notes(props).hint}
+      error={notes(props).error}
+      data-node={props.node.id}
+      onInput={(value) => {
+        props.ctx.rt.tree.local(props.node.id, "value", value);
+        live(value);
+      }}
+      onChange={(value) => { commit(props, "change", "value", value, { value }); }}
+    />
+  );
+};
+
+export const RangeSlider: Part = (props) => {
+  const track = () => trackOf(props.node.props);
+  const range = () => rangeOf(props.node.props.low, props.node.props.high, track());
+  const live = throttled(100, (r: { low: number; high: number }) => { props.ctx.rt.event(props.node.id, "input", r); });
+  return (
+    <LibRangeSlider
+      ref={(el: HTMLElement) => { bind(el, props.node.id, props.ctx); }}
+      label={label(props, "Range")}
+      low={range().low}
+      high={range().high}
+      track={track()}
+      disabled={flag(props.node.props.disabled)}
+      valueText={textOf(props.node.props.valueText) || undefined}
+      lowLabel={textOf(props.node.props.lowLabel) || undefined}
+      highLabel={textOf(props.node.props.highLabel) || undefined}
+      hint={notes(props).hint}
+      error={notes(props).error}
+      data-node={props.node.id}
+      onInput={(r) => {
+        props.ctx.rt.tree.local(props.node.id, "low", r.low);
+        props.ctx.rt.tree.local(props.node.id, "high", r.high);
+        live(r);
+      }}
+      onChange={(r) => { props.ctx.rt.event(props.node.id, "change", r); }}
+    />
+  );
+};
+
+export const NumberField: Part = (props) => {
+  const bounds = () => boundsOf(props.node.props);
+  const value = () => {
+    const v = props.node.props.value;
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  };
+  return (
+    <LibNumberField
+      ref={(el) => { bind(el, props.node.id, props.ctx); }}
+      label={label(props, "Number")}
+      labelHidden={flag(props.node.props.labelHidden)}
+      value={value()}
+      min={bounds().min}
+      max={bounds().max}
+      step={bounds().step}
+      placeholder={textOf(props.node.props.placeholder) || undefined}
+      unit={textOf(props.node.props.unit) || undefined}
+      disabled={flag(props.node.props.disabled)}
+      focusRoot={() => props.ctx.root()}
+      hint={notes(props).hint}
+      error={notes(props).error}
+      data-node={props.node.id}
+      onChange={(v) => { commit(props, "change", "value", v, { value: v }); }}
+    />
+  );
+};
+
+export const Combobox: Part = (props) => {
+  const id = () => props.node.id;
+  return (
+    <LibCombobox
+      ref={(el) => { bind(el, id(), props.ctx); }}
+      label={label(props, "Text")}
+      labelHidden={flag(props.node.props.labelHidden)}
+      value={textOf(props.node.props.value)}
+      options={comboOptionsOf(props.node.props.options)}
+      placeholder={textOf(props.node.props.placeholder) || undefined}
+      disabled={flag(props.node.props.disabled)}
+      maxLength={maxLengthOf(props.node.props.maxLength)}
+      autoFocus={flag(props.node.props.autoFocus)}
+      focusRoot={() => props.ctx.root()}
+      hint={notes(props).hint}
+      error={notes(props).error}
+      data-node={id()}
+      onInput={(value) => { props.ctx.rt.input(id(), value); }}
+      // The field holds the option at once: the view hears the input (with its seq), then the choice.
+      onPick={(value) => {
+        props.ctx.rt.input(id(), value);
+        props.ctx.rt.event(id(), "change", { value });
+      }}
+      onSubmit={(value) => { props.ctx.rt.event(id(), "submit", { value }); }}
+    />
+  );
+};
+
+export const MultiPicker: Part = (props) => (
+  <LibMultiPicker
+    ref={(el: HTMLElement) => { bind(el, props.node.id, props.ctx); }}
+    label={label(props, "Choices")}
+    value={textListOf(props.node.props.value)}
+    options={choiceOptionsOf(props.node.props.options)}
+    placeholder={textOf(props.node.props.placeholder) || undefined}
+    filterLabel={textOf(props.node.props.filterLabel) || undefined}
+    summary={textOf(props.node.props.summary) || undefined}
+    disabled={flag(props.node.props.disabled)}
+    width={pickerWidthOf(props.node.props.width)}
+    hint={notes(props).hint}
+    error={notes(props).error}
+    data-node={props.node.id}
+    onChange={(values) => { commit(props, "change", "value", values, { values }); }}
+  />
+);
+
+export const TagInput: Part = (props) => (
+  <LibTagInput
+    ref={(el: HTMLElement) => { bind(el, props.node.id, props.ctx); }}
+    label={label(props, "Tags")}
+    value={textListOf(props.node.props.value)}
+    placeholder={textOf(props.node.props.placeholder) || undefined}
+    removeLabel={textOf(props.node.props.removeLabel) || undefined}
+    maxTags={maxTagsOf(props.node.props.maxTags)}
+    maxLength={maxLengthOf(props.node.props.maxLength)}
+    disabled={flag(props.node.props.disabled)}
+    hint={notes(props).hint}
+    error={notes(props).error}
+    data-node={props.node.id}
+    onChange={(values) => { commit(props, "change", "value", values, { values }); }}
+  />
+);
+
+export const KvEditor: Part = (props) => (
+  <LibKvEditor
+    ref={(el: HTMLElement) => { bind(el, props.node.id, props.ctx); }}
+    label={label(props, "Values")}
+    entries={kvEntriesOf(props.node.props.entries)}
+    nameLabel={textOf(props.node.props.nameLabel) || undefined}
+    valueLabel={textOf(props.node.props.valueLabel) || undefined}
+    addLabel={textOf(props.node.props.addLabel) || undefined}
+    removeLabel={textOf(props.node.props.removeLabel) || undefined}
+    removeUnnamedLabel={textOf(props.node.props.removeUnnamedLabel) || undefined}
+    disabled={flag(props.node.props.disabled)}
+    max={FORM_MAX_ITEMS}
+    hint={notes(props).hint}
+    error={notes(props).error}
+    data-node={props.node.id}
+    onChange={(entries) => { commit(props, "change", "entries", entries, { entries }); }}
+  />
+);
+
+export const IconPicker: Part = (props) => {
+  const value = () => textOf(props.node.props.value);
+  return (
+    <LibIconPicker
+      ref={(el: HTMLElement) => { bind(el, props.node.id, props.ctx); }}
+      label={label(props, "Icon")}
+      value={value()}
+      icons={iconsWithChosen(iconListOf(props.node.props.icons), value())}
+      labels={iconLabelsOf(props.node.props.labels)}
+      disabled={flag(props.node.props.disabled)}
+      hint={notes(props).hint}
+      error={notes(props).error}
+      data-node={props.node.id}
+      onChange={(name) => { commit(props, "change", "value", name, { value: name }); }}
+    />
+  );
+};

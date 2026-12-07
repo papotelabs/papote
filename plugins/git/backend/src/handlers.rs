@@ -16,18 +16,19 @@ use papote_plugin_sdk::Args;
 use crate::branches;
 use crate::changes;
 use crate::edit;
+use crate::explore;
 use crate::fetch;
 use crate::git::{Git, Refusal, Repo, WORKSPACE, deadline_in, open_repo};
 use crate::gutter;
 use crate::limits::{Limits, Whitespace};
-use crate::paths::repo_path;
+use crate::paths::{repo_path, revision};
 use crate::sides::{self, FileArgs, Ref, Side, SideText};
 use crate::switch;
 
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 15] = [
+pub const NAMES: [&str; 19] = [
     "changes",
     "badge",
     "file",
@@ -43,6 +44,10 @@ pub const NAMES: [&str; 15] = [
     "unstage",
     "commit",
     "push",
+    "history",
+    "blame",
+    "conflict",
+    "resolve",
 ];
 /// The handlers that write: each answers `{ ok, … }`, and on success the branch list as `list`.
 pub const WRITES: [&str; 4] = ["branch.switch", "branch.create", "branch.track", "fetch"];
@@ -128,10 +133,9 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
         "side.open" | "side.read" => {
             let path = path_arg(params, "path")?.ok_or("path is required")?;
             let side = string(params, "ref")?.and_then(Ref::parse).ok_or("ref must be head, index, worktree or empty")?;
-            let strip_cr = params["stripCr"].as_bool().unwrap_or(false);
-            let key = format!("{}:{strip_cr}:{path}", side.name());
+            let key = format!("{}:{path}", side.name());
             if method == "side.open" {
-                let text = sides::read_side(git, side, &path, strip_cr)?;
+                let text = sides::read_side(git, side, &path)?;
                 let answer = sides::open_answer(&text);
                 keep(state, key, text);
                 return Ok(answer);
@@ -141,7 +145,7 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             if let Some(cached) = state.sides.iter().find(|c| c.key == key && c.side.version == version) {
                 return Ok(sides::read_answer(&cached.side, from, to));
             }
-            let text = sides::read_side(git, side, &path, strip_cr)?;
+            let text = sides::read_side(git, side, &path)?;
             if text.version != version {
                 return Err(format!("changed: {path} changed since it was opened"));
             }
@@ -153,6 +157,34 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             Ok(answer) => Ok(answer),
             Err(message) => refused(method, git.refusal(message)),
         },
+        "history" => {
+            let args = Args::new(params);
+            args.only(&["skip", "limit", "path", "rev"])?;
+            let skip = args.opt_int("skip", 0..=explore::MAX_SKIP)?.unwrap_or(0);
+            let limit = args.opt_int("limit", 1..=u64::from(u32::MAX))?;
+            let history = explore::HistoryArgs {
+                skip: usize::try_from(skip).unwrap_or(0),
+                limit: limit.and_then(|n| usize::try_from(n).ok()),
+                path: args.opt_string("path")?.map(repo_path).transpose()?,
+                rev: args.opt_string("rev")?.map(revision).transpose()?,
+            };
+            explore::history(git, &repo, limits, &history)
+        }
+        "blame" => {
+            let args = Args::new(params);
+            args.only(&["path"])?;
+            explore::blame_file(git, &repo, limits, &repo_path(args.string("path")?)?)
+        }
+        "conflict" => {
+            let args = Args::new(params);
+            args.only(&["path"])?;
+            explore::conflict(git, &repo_path(args.string("path")?)?)
+        }
+        "resolve" => {
+            let args = Args::new(params);
+            args.only(&["path", "text"])?;
+            explore::resolve(git, &repo_path(args.string("path")?)?, args.string("text")?)
+        }
         _ if WRITES.contains(&method) => Ok(write(git, &repo, workspace, limits, method, params)?),
         _ if EDITS.contains(&method) => edit_write(git, &repo, workspace, limits, method, params),
         _ => Err(format!("no handler {method}")),

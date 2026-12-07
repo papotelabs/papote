@@ -9,6 +9,8 @@
 import { createEffect, createSignal, on } from "solid-js";
 import { keyHintOf, maxLengthOf, textOf } from "../../plugins/components";
 import { TextField as LibTextField } from "../lib/fields";
+import { Noted, noteAttrs } from "../lib/FieldNote";
+import { notesOf } from "../lib/formModel";
 import { Suggestions } from "../lib/Suggestions";
 import { fieldTakesEscape, suggestionId, suggestionKey } from "../lib/suggestionKeys";
 import { bind, flag, type Part } from "./remoteCtx";
@@ -17,6 +19,8 @@ export const TextField: Part = (props) => {
   const id = () => props.node.id;
   const label = () => textOf(props.node.props.label) || "Text";
   const listId = () => `${props.ctx.domId}-${id()}-suggestions`;
+  const noteId = () => `${props.ctx.domId}-${id()}-note`;
+  const notes = () => notesOf(props.node.props);
   const items = () => props.ctx.rt.suggestions.of(id());
   const [input, setInput] = createSignal<HTMLInputElement>();
   const [focused, setFocused] = createSignal(false);
@@ -51,7 +55,9 @@ export const TextField: Part = (props) => {
   };
   return (
     <>
+      <Noted id={noteId()} hint={notes().hint} error={notes().error}>
       <LibTextField
+        {...noteAttrs(noteId(), notes())}
         ref={(el) => { setInput(el); bind(el, id(), props.ctx); }}
         label={label()}
         labelHidden={flag(props.node.props.labelHidden)}
@@ -76,6 +82,7 @@ export const TextField: Part = (props) => {
         onInput={(value) => { props.ctx.rt.input(id(), value); }}
         onSubmit={(value) => { close(); props.ctx.rt.event(id(), "submit", { value }); }}
       />
+      </Noted>
       <Suggestions
         id={listId()}
         anchor={input()}

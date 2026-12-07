@@ -18,37 +18,24 @@ export interface PathAsk {
 }
 
 export class PathDialog {
-  readonly node: ElementNode<"ui-dialog">;
+  readonly node: ElementNode<"ui-form-dialog">;
   private readonly field: ElementNode<"ui-text-field">;
-  private readonly problem = text("");
-  private readonly confirmWord = text("");
-  private readonly cancelWord: ReturnType<typeof text>;
   private ask: PathAsk | null = null;
   private value = "";
   private busy = false;
 
   constructor(cancel: string) {
-    this.cancelWord = text(cancel);
+    // Enter in the field is the form's submit: the field itself listens only to its input.
     this.field = el("ui-text-field", { label: "" }, [], {
       input: ({ value }) => {
         this.value = value;
       },
-      submit: ({ value }) => void this.submit(value),
     });
     this.node = el(
-      "ui-dialog",
-      { open: false, title: "", size: "small" },
-      [
-        el("ui-stack", { gap: 2 }, [
-          this.field,
-          el("ui-text", { tone: "danger" }, [this.problem]),
-          el("ui-row", { gap: 2, align: "end" }, [
-            el("ui-button", { emphasis: "low" }, [this.cancelWord], { press: () => this.close() }),
-            el("ui-button", { tone: "primary" }, [this.confirmWord], { press: () => void this.submit(this.value) }),
-          ]),
-        ]),
-      ],
-      { close: () => this.closed() },
+      "ui-form-dialog",
+      { open: false, title: "", size: "small", submitLabel: "", cancelLabel: cancel },
+      [this.field],
+      { submit: () => void this.submit(this.value), close: () => this.close() },
     );
   }
 
@@ -59,14 +46,14 @@ export class PathDialog {
       setProp(this.node, "title", ask.title),
       setProp(this.field, "label", ask.label),
       setProp(this.field, "value", ask.value),
-      setText(this.confirmWord, ask.confirm),
-      setText(this.problem, ""),
+      setProp(this.node, "submitLabel", ask.confirm),
+      setProp(this.node, "error", null),
       setProp(this.node, "open", true),
     );
   }
 
   relabel(cancel: string): void {
-    send(setText(this.cancelWord, cancel));
+    send(setProp(this.node, "cancelLabel", cancel));
   }
 
   private async submit(value: string): Promise<void> {
@@ -77,7 +64,7 @@ export class PathDialog {
       await ask.run(value.trim());
       this.close();
     } catch (error) {
-      send(setText(this.problem, reason(error)));
+      send(setProp(this.node, "error", reason(error)));
     } finally {
       this.busy = false;
     }

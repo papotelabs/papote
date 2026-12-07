@@ -3,6 +3,8 @@
 // locale without its own falls back to `en`; numbers, sizes, plurals and sorting follow the
 // view's locale all the same.
 
+import { fillerFor, formats, supported } from "@papote/plugin/view";
+
 const EN = {
   treeLabel: "Workspace files",
   splitLabel: "Resize the file tree",
@@ -11,6 +13,8 @@ const EN = {
   search: "Search",
   readOnly: "Read-only",
   unsaved: "Unsaved",
+  copyPath: "Copy path",
+  pathCopied: "Copied",
   save: "Save",
   saved: "Saved {name}.",
   modeLabel: "Show the Markdown file as",
@@ -146,12 +150,8 @@ export function strings(locale: string): Strings {
   const rules = new Intl.PluralRules(loc);
   const collator = new Intl.Collator(loc, { numeric: true, sensitivity: "base" });
   const lists = new Intl.ListFormat(loc, { type: "conjunction" });
-  const fill = (text: string, vars: Record<string, string | number> = {}) =>
-    text.replace(/\{(\w+)\}/g, (all, name: string) => {
-      const v = vars[name];
-      if (v === undefined) return all;
-      return typeof v === "number" ? number.format(v) : v;
-    });
+  const fill = fillerFor(loc);
+  const format = formats(loc);
   const unit = (value: number, u: (typeof UNITS)[number]) =>
     new Intl.NumberFormat(loc, { style: "unit", unit: u, unitDisplay: "short", maximumFractionDigits: u === "byte" ? 0 : 1 }).format(value);
   return {
@@ -161,15 +161,7 @@ export function strings(locale: string): Strings {
       const form = `${key}.${rules.select(count)}` as Key;
       return fill(form in words ? words[form] : words[`${key}.other` as Key], { count, ...vars });
     },
-    size: (bytes) => {
-      let v = bytes;
-      let i = 0;
-      while (v >= 1024 && i < UNITS.length - 1) {
-        v /= 1024;
-        i += 1;
-      }
-      return unit(v, UNITS[i] ?? "byte");
-    },
+    size: (bytes) => format.bytes(bytes),
     megabytes: (mb) => unit(mb, "megabyte"),
     count: (n) => number.format(n),
     compare: (a, b) => collator.compare(a, b),
@@ -177,11 +169,3 @@ export function strings(locale: string): Strings {
   };
 }
 
-/** `locale` when `Intl` knows it, else `en`. */
-function supported(locale: string): string {
-  try {
-    return Intl.NumberFormat.supportedLocalesOf([locale]).length > 0 ? locale : "en";
-  } catch {
-    return "en";
-  }
-}

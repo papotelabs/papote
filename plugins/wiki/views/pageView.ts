@@ -50,18 +50,19 @@ function sourceRow(w: Words, source: Source, index: number, actions: PageActions
 /** Sources (N): a fold, then the list, Add source and Edit sources. */
 function sourcesSection(w: Words, state: PageState, actions: PageActions): ElementNode {
   const sources = state.doc.sources;
-  const head = el("ui-button", { emphasis: "low", label: state.sourcesOpen ? w.t("hideSources") : w.t("showSources") }, [`${state.sourcesOpen ? "▾" : "▸"} ${w.t("sourcesHeading", { count: sources.length })}`], {
-    press: () => actions.toggleSources(),
-  });
-  if (!state.sourcesOpen) return el("ui-stack", { gap: 1 }, [head]);
-  return el("ui-stack", { gap: 2 }, [
-    head,
-    ...(sources.length === 0 ? [el("ui-text", { emphasis: "low" }, [w.t("noSources")])] : sources.map((source, i) => sourceRow(w, source, i, actions))),
-    el("ui-row", { gap: 2, wrap: true, align: "center" }, [
-      el("ui-button", { icon: "plus" }, [w.t("addSource")], { press: () => actions.addSource() }),
-      el("ui-link", { href: `file:${state.file}` }, [w.t("editSources")]),
-    ]),
-  ]);
+  // A folded section sends no children: the rows are drawn only once it opens.
+  const body = state.sourcesOpen
+    ? [
+        el("ui-stack", { gap: 2 }, [
+          ...(sources.length === 0 ? [el("ui-text", { emphasis: "low" }, [w.t("noSources")])] : sources.map((source, i) => sourceRow(w, source, i, actions))),
+          el("ui-row", { gap: 2, wrap: true, align: "center" }, [
+            el("ui-button", { icon: "plus" }, [w.t("addSource")], { press: () => actions.addSource() }),
+            el("ui-link", { href: `file:${state.file}` }, [w.t("editSources")]),
+          ]),
+        ]),
+      ]
+    : [];
+  return el("ui-disclosure", { label: w.t("sourcesHeading", { count: sources.length }), open: state.sourcesOpen }, body, { toggle: () => actions.toggleSources() });
 }
 
 /** The page's body: its head, its Markdown, its sources. */

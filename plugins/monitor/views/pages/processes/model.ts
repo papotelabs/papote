@@ -130,14 +130,11 @@ export function compare(a: Proc, b: Proc, sort: SortKey): number {
   return by() || a.pid - b.pid;
 }
 
-/** A tree guide in front of a row, one per level below the root: `│`, blank, `├`, `└`. */
-export type Guide = "pipe" | "blank" | "tee" | "elbow";
-
 /** A row to draw. */
 export interface Row {
   proc: Proc;
-  /** The guides in front of it, empty for a root and in the flat list. */
-  guides: Guide[];
+  /** Its level in the tree: 0 for a root and in the flat list (the table draws the guides). */
+  depth: number;
   /** It has children in the tree (it can collapse); false in the flat list. */
   parent: boolean;
   expanded: boolean;
@@ -211,7 +208,7 @@ export function visibleRows(procs: readonly Proc[], query: Query, collapsed: Rea
   const kept = query.kind !== null ? [] : others.filter((p) => matches(p, filter));
   const rows = kept
     .sort((a, b) => sign * compare(a, b, query.sort) || a.pid - b.pid)
-    .map((proc): Row => ({ proc, guides: [], parent: false, expanded: false, context: false, other: true }));
+    .map((proc): Row => ({ proc, depth: 0, parent: false, expanded: false, context: false, other: true }));
   // The totals are the computer's while nothing narrows the list, else the rows' own.
   const sum = (pick: (p: Proc) => number) => kept.reduce((n, p) => n + pick(p), 0);
   const drawn = rows.slice(0, OTHERS_DRAWN);
@@ -243,7 +240,7 @@ function papoteRows(procs: readonly Proc[], query: Query, collapsed: ReadonlySet
     const once = new Set<number>();
     const rows = procs.filter((p) => keep.has(p.pid) && !once.has(p.pid) && once.add(p.pid))
       .sort((a, b) => sign * compare(a, b, query.sort) || a.pid - b.pid)
-      .map((proc): Row => ({ proc, guides: [], parent: false, expanded: false, context: proc.context === true }));
+      .map((proc): Row => ({ proc, depth: 0, parent: false, expanded: false, context: proc.context === true }));
     return { rows, matched: keep.size, total };
   }
   // A node is drawn when it is kept or holds a kept one below it.
@@ -256,17 +253,15 @@ function papoteRows(procs: readonly Proc[], query: Query, collapsed: ReadonlySet
   };
   for (const r of roots) scan(r);
   const rows: Row[] = [];
-  const walk = (n: TreeNode, lead: Guide[], last: boolean, depth: number) => {
+  const walk = (n: TreeNode, depth: number) => {
     const children = n.children.filter((c) => holds.get(c.proc.pid) === true).sort(order);
     const expanded = !collapsed.has(n.proc.pid);
-    const guides = depth === 0 ? [] : [...lead, last ? "elbow" as const : "tee" as const];
-    rows.push({ proc: n.proc, guides, parent: children.length > 0, expanded, context: !keep.has(n.proc.pid) || n.proc.context === true });
+    rows.push({ proc: n.proc, depth, parent: children.length > 0, expanded, context: !keep.has(n.proc.pid) || n.proc.context === true });
     if (!expanded) return;
-    const next: Guide[] = depth === 0 ? [] : [...lead, last ? "blank" : "pipe"];
-    children.forEach((c, i) => { walk(c, next, i === children.length - 1, depth + 1); });
+    children.forEach((c) => { walk(c, depth + 1); });
   };
   const shownRoots = roots.filter((r) => holds.get(r.proc.pid) === true).sort(order);
-  shownRoots.forEach((r) => { walk(r, [], true, 0); });
+  shownRoots.forEach((r) => { walk(r, 0); });
   return { rows, matched: keep.size, total };
 }
 

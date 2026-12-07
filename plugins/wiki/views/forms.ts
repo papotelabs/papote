@@ -3,12 +3,9 @@
 // (a dialog: a kind, then its fields). Each keeps what is typed in its state object, so a redraw
 // keeps it; Escape cancels; a refusal keeps the form open with the backend's reason.
 
-import { el, send, setProp, type ElementNode } from "@papote/plugin/view";
+import { el, type ElementNode } from "@papote/plugin/view";
 import type { Source } from "../shared/types.ts";
 import type { Words } from "./strings.ts";
-
-/** At most this many folders in use are offered as chips under a Folder field. */
-const MAX_FOLDER_CHIPS = 12;
 
 export interface PageForm {
   name: string;
@@ -64,26 +61,22 @@ function valueOf<F extends object>(form: F, key: keyof F & string): string {
   return typeof value === "string" ? value : "";
 }
 
-function field<F extends object>(form: F, key: keyof F & string, label: string, on: FormActions, placeholder?: string): ElementNode<"ui-text-field"> {
-  return el("ui-text-field", { label, value: valueOf(form, key), ...(placeholder ? { placeholder } : {}) }, [], bound(form, key, on));
+function field<F extends object>(form: F, key: keyof F & string, label: string, on: FormActions, extra: { placeholder?: string; hint?: string } = {}): ElementNode<"ui-text-field"> {
+  return el("ui-text-field", { label, value: valueOf(form, key), ...(extra.placeholder ? { placeholder: extra.placeholder } : {}), ...(extra.hint ? { hint: extra.hint } : {}) }, [], bound(form, key, on));
 }
 
 function area<F extends object>(form: F, key: keyof F & string, label: string, on: FormActions): ElementNode<"ui-text-area"> {
   return el("ui-text-area", { label, value: valueOf(form, key), rows: 3 }, [], bound(form, key, on));
 }
 
-/** The Folder field, with the folders in use as chips that fill it. */
-function folderField(w: Words, form: PageForm, folders: readonly string[], on: FormActions): ElementNode[] {
-  const input = field(form, "dir", w.t("folder"), on, w.t("folderHint"));
-  const chips = folders.slice(0, MAX_FOLDER_CHIPS).map((folder) =>
-    el("ui-chip", { icon: "folder", selected: form.dir === folder }, [folder], {
-      press: () => {
-        form.dir = folder;
-        send(setProp(input, "value", folder));
-      },
-    }),
+/** The Folder field: free text, with the folders in use offered as options that narrow as one types. */
+function folderField(w: Words, form: PageForm, folders: readonly string[], on: FormActions): ElementNode<"ui-combobox"> {
+  return el(
+    "ui-combobox",
+    { label: w.t("folder"), value: form.dir, options: folders.map((value) => ({ value, icon: "folder" })), hint: w.t("folderHint") },
+    [],
+    bound(form, "dir", on),
   );
-  return chips.length === 0 ? [input] : [input, el("ui-row", { gap: 1, wrap: true }, chips)];
 }
 
 function errorLine(error: string | null): ElementNode[] {
@@ -103,7 +96,7 @@ export function newPageForm(w: Words, form: PageForm, folders: readonly string[]
       [
         el("ui-heading", { level: 2 }, [w.t("newPage")]),
         field(form, "name", w.t("name"), on),
-        ...folderField(w, form, folders, on),
+        folderField(w, form, folders, on),
         area(form, "description", w.t("description"), on),
         ...errorLine(form.error),
         buttons(w, w.t("addPage"), on),
@@ -117,36 +110,35 @@ export function newPageForm(w: Words, form: PageForm, folders: readonly string[]
 /** A page's Settings: Title, Excerpt, Folder; a rename says what its links become. */
 export function settingsDialog(w: Words, form: SettingsForm, folders: readonly string[], rewriteLinks: boolean, on: FormActions): ElementNode {
   const renamed = form.name.trim() !== "" && form.name.trim() !== form.original;
-  const hint = rewriteLinks && renamed ? [el("ui-text", { emphasis: "low", size: "small" }, [w.t("renameHint", { from: form.original, to: form.name.trim() })])] : [];
-  return el("ui-dialog", { open: true, title: w.t("settingsOf", { name: form.original }) }, [
-    el("ui-stack", { gap: 2 }, [
-      field(form, "name", w.t("title"), on),
-      ...hint,
-      area(form, "description", w.t("excerpt"), on),
-      ...folderField(w, form, folders, on),
-      ...errorLine(form.error),
-      buttons(w, w.t("save"), on),
-    ]),
-  ], { close: () => on.cancel() });
+  const hint = rewriteLinks && renamed ? w.t("renameHint", { from: form.original, to: form.name.trim() }) : undefined;
+  return el(
+    "ui-form-dialog",
+    { open: true, title: w.t("settingsOf", { name: form.original }), submitLabel: w.t("save"), cancelLabel: w.t("cancel"), ...(form.error === null ? {} : { error: form.error }) },
+    [el("ui-stack", { gap: 2 }, [field(form, "name", w.t("title"), on, { hint }), area(form, "description", w.t("excerpt"), on), folderField(w, form, folders, on)])],
+    { submit: () => on.submit(), close: () => on.cancel() },
+  );
 }
 
 /** Add source: a kind, then its fields. */
 export function sourceDialog(w: Words, form: SourceForm, on: FormActions & { kind: (kind: SourceForm["kind"]) => unknown }): ElementNode {
   let fields: ElementNode[];
-  if (form.kind === "file") fields = [field(form, "path", w.t("sourcePath"), on, "src/main.rs")];
-  else if (form.kind === "url") fields = [field(form, "url", w.t("sourceUrl"), on, "https://"), field(form, "title", w.t("sourceTitle"), on)];
+  if (form.kind === "file") fields = [field(form, "path", w.t("sourcePath"), on, { placeholder: "src/main.rs" })];
+  else if (form.kind === "url") fields = [field(form, "url", w.t("sourceUrl"), on, { placeholder: "https://" }), field(form, "title", w.t("sourceTitle"), on)];
   else fields = [area(form, "text", w.t("sourceText"), on)];
   const options = [
     { value: "file", label: w.t("kindFile") },
     { value: "url", label: w.t("kindUrl") },
     { value: "text", label: w.t("kindText") },
   ];
-  return el("ui-dialog", { open: true, title: w.t("addSource") }, [
-    el("ui-stack", { gap: 2 }, [
-      el("ui-segmented", { label: w.t("sourceKind"), value: form.kind, options }, [], { change: ({ value }) => on.kind(value as SourceForm["kind"]) }),
-      ...fields,
-      ...errorLine(form.error),
-      buttons(w, w.t("add"), on),
-    ]),
-  ], { close: () => on.cancel() });
+  return el(
+    "ui-form-dialog",
+    { open: true, title: w.t("addSource"), submitLabel: w.t("add"), cancelLabel: w.t("cancel"), ...(form.error === null ? {} : { error: form.error }) },
+    [
+      el("ui-stack", { gap: 2 }, [
+        el("ui-segmented", { label: w.t("sourceKind"), value: form.kind, options }, [], { change: ({ value }) => on.kind(value as SourceForm["kind"]) }),
+        ...fields,
+      ]),
+    ],
+    { submit: () => on.submit(), close: () => on.cancel() },
+  );
 }

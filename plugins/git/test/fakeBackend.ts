@@ -2,7 +2,7 @@
 // test sets, and the writes `stage`, `unstage`, `commit` and `push` with the success the real handlers
 // give or the answers a test queues (a refusal), as the real handlers shape them, and counts the calls.
 
-import type { ChangeRow, Changes, ChangesOk, FileDiff } from "../shared/types.ts";
+import type { ChangeRow, Changes, ChangesOk, FileDiff, HistoryCommit } from "../shared/types.ts";
 import type { Handler } from "./fakeShell.ts";
 
 export function ok(rows: Partial<Pick<ChangesOk, "conflicts" | "staged" | "unstaged" | "untracked">> = {}, more: Partial<ChangesOk> = {}): ChangesOk {
@@ -55,6 +55,8 @@ function done(name: string, args: Record<string, unknown>): unknown {
       return { ok: true, commit: "4e1c2a9", branch: "main", summary: String(args.message).split("\n")[0], amended: args.amend === true, list: null };
     case "push":
       return { ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: false, upstream: "origin/main", upstreamSet: args.setUpstream === true, list: null };
+    case "resolve":
+      return { ok: true, path: args.path, size: String(args.text).length, markers: 0 };
     default:
       return Array.isArray(args.paths) ? { ok: true, all: false, count: args.paths.length } : { ok: true, all: true };
   }
@@ -64,6 +66,14 @@ export class FakeBackend {
   changes: Changes = ok();
   files = new Map<string, FileDiff>();
   filters: string[] = [];
+  /** The log, newest first, given `pageSize` at a time. */
+  commits: HistoryCommit[] = [];
+  pageSize = 50;
+  /** What `blame` and `conflict` answer, by path. */
+  blames = new Map<string, unknown>();
+  conflicts = new Map<string, unknown>();
+  /** The `skip` of each `history` call. */
+  skips: number[] = [];
   /** The answers to give the next calls of a write (`stage`, `unstage`, `commit`, `push`), in order. */
   queued: Record<string, unknown[]> = {};
 
@@ -85,6 +95,14 @@ export class FakeBackend {
       unstage: (args) => this.write("unstage", args),
       commit: (args) => this.write("commit", args),
       push: (args) => this.write("push", args),
+      resolve: (args) => this.write("resolve", args),
+      history: (args) => {
+        const skip = typeof args.skip === "number" ? args.skip : 0;
+        this.skips.push(skip);
+        return { commits: this.commits.slice(skip, skip + this.pageSize), more: skip + this.pageSize < this.commits.length, skip };
+      },
+      blame: (args) => this.blames.get(String(args.path)) ?? { state: "untracked", message: "not in git" },
+      conflict: (args) => this.conflicts.get(String(args.path)) ?? { state: "not-conflicted", message: "no conflict" },
       changes: (args) => {
         this.filters.push(typeof args.filter === "string" ? args.filter : "");
         return this.changes;

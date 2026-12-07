@@ -48,6 +48,11 @@ async function press(n: Node, name = "press", payload: unknown = null): Promise<
   expect(shell.refused).toEqual([]);
 }
 
+/** Opens a tab of the head. */
+const goTab = (key: string) => press(shell.one("ui-tabs"), "select", { key });
+/** Presses an entry of the scan toolbar. */
+const scanTool = (key: string) => press(shell.one("ui-toolbar", { label: "Scan" }), "press", { key });
+
 beforeEach(() => {
   vi.useRealTimers();
 });
@@ -57,14 +62,14 @@ describe("the Containers view", () => {
     await start();
     expect(shell.text()).toContain("shop-web-1");
     expect(shell.text()).toContain("running");
-    expect(shell.text()).toContain("web:1 · shop/web · 8080->80 · Up 2 minutes");
+    expect(shell.text()).toContain("web:1 shop/web 8080->80 Up 2 minutes");
     shell.byText("ui-button", "Logs");
   });
 
   it("says the program is missing, and the Files view still works", async () => {
     await start(backend({ containers: () => ({ state: "missing", command: "docker", message: "docker is not installed" }) }));
     expect(shell.one("ui-empty").props).toMatchObject({ title: "Docker cannot be run", text: "docker is not installed" });
-    await press(shell.one("ui-chip", { label: "Files" }));
+    await goTab("files");
     expect(shell.text()).toContain("web/Dockerfile");
     expect(shell.text()).toContain("build: node:22 → nginx · exposes 80");
   });
@@ -72,7 +77,7 @@ describe("the Containers view", () => {
   it("says the engine is stopped as an answer, not an error", async () => {
     await start(backend({ containers: () => ({ state: "unavailable", message: "the daemon is not running" }) }));
     expect(shell.one("ui-empty").props).toMatchObject({ title: "Docker is not running", text: "the daemon is not running" });
-    expect(shell.all("ui-badge", { tone: "danger" })).toEqual([]);
+    expect(shell.all("ui-status", { state: "error" })).toEqual([]);
   });
 });
 
@@ -96,7 +101,7 @@ describe("Debug with agent", () => {
 describe("the Connections view", () => {
   it("draws the services as a graph, dashed when only configured, and focuses a node when pressed", async () => {
     await start();
-    await press(shell.one("ui-chip", { label: "Connections" }));
+    await goTab("connections");
     const graph = shell.one("ui-graph");
     expect((graph.props.nodes as { id: string }[]).map((n) => n.id)).toEqual(["web", "db"]);
     expect(graph.props.edges).toEqual([{ from: "web", to: "db", label: ":5432", tone: "neutral", dashed: true }]);
@@ -107,10 +112,10 @@ describe("the Connections view", () => {
 
   it("copies as Mermaid in a dialog and shows the table with where each link comes from", async () => {
     await start();
-    await press(shell.one("ui-chip", { label: "Connections" }));
+    await goTab("connections");
     await press(shell.byText("ui-button", "Copy as Mermaid…"));
-    expect(shell.one("ui-text-area", { label: "Mermaid" }).props.value).toBe(['flowchart LR', '  web["web"]', '  db["db"]', "  web -.->|5432| db"].join("\n"));
-    await press(shell.one("ui-chip", { label: "Table" }));
+    expect(shell.one("ui-code-block", { label: "Mermaid" }).props.text).toBe(['flowchart LR', '  web["web"]', '  db["db"]', "  web -.->|5432| db"].join("\n"));
+    await press(shell.one("ui-segmented", { label: "Show as" }), "change", { value: "table" });
     expect(shell.text()).toContain("web → db:5432");
     expect(shell.text()).toContain("configured (environment)");
     expect(shell.text()).toContain("DB_HOST");
@@ -118,9 +123,10 @@ describe("the Connections view", () => {
 
   it("starts a scan of the project and a single pass", async () => {
     await start(backend({ scan: () => ({}) }));
-    await press(shell.one("ui-chip", { label: "Connections" }));
-    await press(shell.byText("ui-button", "Scan 20 s"));
-    await press(shell.byText("ui-button", "Single pass"));
+    await goTab("connections");
+    expect((shell.one("ui-toolbar", { label: "Scan" }).props.items as { label: string }[]).map((i) => i.label)).toEqual(["Scan 20 s", "Single pass", "Longer (2 min)"]);
+    await scanTool("scan");
+    await scanTool("single");
     expect(shell.calls.filter((c) => c.handler === "scan").map((c) => c.args)).toEqual([{ project: "shop" }, { project: "shop", seconds: 0 }]);
   });
 });

@@ -3,12 +3,15 @@
 // choice the person makes is shown at once (the shell sets the prop in the tree) and sent as
 // `change`; the view may set it back. Clicks go through the runtime, never to the worker directly.
 
-import { useContext } from "solid-js";
+import { Show, useContext } from "solid-js";
+import { createCompact } from "./compactOf";
 import type { Emphasis, Size } from "@papote/plugin";
 import { isRecord } from "../../api/patch";
 import { textOf, toneOf } from "../../plugins/components";
 import { Button as LibButton, IconButton as LibIconButton } from "../lib/Button";
 import { Checkbox as LibCheckbox, Segmented as LibSegmented, Select as LibSelect, SwitchControl as LibSwitch, TextArea as LibTextArea, type Choice } from "../lib/fields";
+import { Noted, noteAttrs } from "../lib/FieldNote";
+import { notesOf } from "../lib/formModel";
 import { Link as LibLink } from "../lib/Link";
 import { RowContext } from "../lib/VirtualList";
 import { bind, flag, type Part } from "./remoteCtx";
@@ -65,7 +68,9 @@ export const IconButton: Part = (props) => {
 export { TextField } from "./RemoteTextField";
 
 export const TextArea: Part = (props) => (
+  <Noted id={`${props.ctx.domId}-${props.node.id}-note`} hint={notesOf(props.node.props).hint} error={notesOf(props.node.props).error}>
   <LibTextArea
+    {...noteAttrs(`${props.ctx.domId}-${props.node.id}-note`, notesOf(props.node.props))}
     ref={(el) => { bind(el, props.node.id, props.ctx); }}
     label={textOf(props.node.props.label) || "Text"}
     placeholder={textOf(props.node.props.placeholder)}
@@ -76,6 +81,7 @@ export const TextArea: Part = (props) => (
     onInput={(value) => { props.ctx.rt.input(props.node.id, value); }}
     onSubmit={(value) => { props.ctx.rt.event(props.node.id, "submit", { value }); }}
   />
+  </Noted>
 );
 
 /** At most this many options are drawn: a select is not a list. */
@@ -99,7 +105,9 @@ function choose(props: Parameters<Part>[0], value: string): void {
 }
 
 export const Select: Part = (props) => (
+  <Noted id={`${props.ctx.domId}-${props.node.id}-note`} hint={notesOf(props.node.props).hint} error={notesOf(props.node.props).error}>
   <LibSelect
+    {...noteAttrs(`${props.ctx.domId}-${props.node.id}-note`, notesOf(props.node.props))}
     label={textOf(props.node.props.label) || "Choice"}
     value={textOf(props.node.props.value)}
     options={optionsOf(props.node.props.options)}
@@ -108,18 +116,37 @@ export const Select: Part = (props) => (
     data-node={props.node.id}
     onChange={(value) => { choose(props, value); }}
   />
+  </Noted>
 );
 
-export const Segmented: Part = (props) => (
-  <LibSegmented
-    label={textOf(props.node.props.label) || "Choice"}
-    value={textOf(props.node.props.value)}
-    options={optionsOf(props.node.props.options)}
-    disabled={flag(props.node.props.disabled)}
-    data-node={props.node.id}
-    onChange={(value) => { choose(props, value); }}
-  />
-);
+/** With `collapse`, a compact view draws it as a select (as many segments as a phone has no room for). */
+export const Segmented: Part = (props) => {
+  const compact = createCompact(() => props.ctx.root());
+  return (
+    <Show
+      when={flag(props.node.props.collapse) && compact()}
+      fallback={
+        <LibSegmented
+          label={textOf(props.node.props.label) || "Choice"}
+          value={textOf(props.node.props.value)}
+          options={optionsOf(props.node.props.options)}
+          disabled={flag(props.node.props.disabled)}
+          data-node={props.node.id}
+          onChange={(value) => { choose(props, value); }}
+        />
+      }
+    >
+      <LibSelect
+        aria-label={textOf(props.node.props.label) || "Choice"}
+        value={textOf(props.node.props.value)}
+        options={optionsOf(props.node.props.options)}
+        disabled={flag(props.node.props.disabled)}
+        data-node={props.node.id}
+        onChange={(value) => { choose(props, value); }}
+      />
+    </Show>
+  );
+};
 
 export const Checkbox: Part = (props) => (
   <LibCheckbox

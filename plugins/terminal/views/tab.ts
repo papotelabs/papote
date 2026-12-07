@@ -20,7 +20,7 @@
 // from the core. Bundled into dist/views/tab.js.
 
 import {
-  ROOT_ID, announce, call, command, el, insert, navigate, onContext, onDispose, onInit, onViewEvent, onVisibilityChange, remove, send, setProp, setText, text,
+  ROOT_ID, announce, call, command, el, insert, navigate, onContext, onDispose, onInit, onViewEvent, poller, remove, send, setProp, setText, text,
   type ElementNode, type MutationRecord,
 } from "@papote/plugin/view";
 import {
@@ -33,15 +33,18 @@ import { CloseDialog } from "./dialog.ts";
 import { ExitLine, restoredPanel, type EndedActions } from "./ended.ts";
 import { PlusMenu } from "./plusmenu.ts";
 import { ProfilesDialog } from "./profiles.ts";
-import { Poll } from "./poll.ts";
 import { afterMove, moveTo, placeAfter, sameOrder, settle, step } from "./order.ts";
 import { Renaming } from "./renaming.ts";
 import { afterRemoving, closeEach, layoutTabs, restartable, restoredOf, type LayoutTab } from "./restore.ts";
 import { strings, type Strings } from "./strings.ts";
 import { Strip } from "./strip.ts";
 
-/** How often the sessions are listed again while the tab is shown: an agent's, or one that ended unseen. */
-const POLL_MS = 5000;
+/**
+ * How often the sessions are listed again while the tab is shown, as a safety net: the core's
+ * `terminal.sessions_changed`, relayed as the view event `sessions`, lists them at once when one
+ * starts, ends or closes. A title or a folder that moved on its own is picked up here.
+ */
+const POLL_MS = 30000;
 
 let words: Strings = strings("en");
 let profiles: Profile[] = [];
@@ -67,7 +70,8 @@ let ready = false, creating = false;
 let remembered: LayoutTab[] | null = null;
 /** Tabs whose session ended with a server restart, shown ended until restarted or closed. */
 let restored: Session[] = [];
-const poll = new Poll(POLL_MS, () => refresh());
+/** Lists the sessions every POLL_MS while the tab is shown (and again as soon as it is shown), once ready. */
+const poll = poller<void>({ read: () => refresh(), onAnswer: () => undefined, everyMs: POLL_MS, readOnStart: false });
 /** The terminal drawn last, until it first attached: it then takes the focus. */
 let focusOnReady: ElementNode<"ui-terminal"> | null = null;
 
@@ -428,14 +432,9 @@ async function follow(context: Record<string, unknown>): Promise<void> {
   else if (listed) draw();
 }
 
-onVisibilityChange((visible) => {
-  if (!visible) return poll.stop();
-  if (!ready) return;
-  void refresh();
-  poll.start();
-});
-
 onViewEvent("look", (data) => { setLook(data); });
+// The core says a session started, ended or closed (the backend relays its push): list again now.
+onViewEvent("sessions", () => { if (ready) poll.refresh(); });
 // An item of the strip tab's menu (`terminal.tab`), relayed by the backend's `menu.run`.
 onViewEvent("action", (data) => {
   const { action, session } = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;

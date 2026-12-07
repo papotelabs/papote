@@ -19,6 +19,7 @@ import { drawInShadow } from "./drawingRoot";
 import { PAN_STEP, ZOOM_STEP, clampView, fitView, naturalSize, panBy, zoomAt, type Size, type View } from "./zoom";
 
 const FRAME = "group relative m-0 rounded-sm border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-focus";
+const FRAME_BARE = "m-0 outline-none";
 const BOX = "relative overflow-hidden touch-none select-none";
 const STAGE = "absolute inset-bs-0 inset-s-0 origin-top-left [&>svg]:block [&>svg]:max-inline-none";
 const BAR = "absolute inset-bs-1 inset-e-1 z-1 flex gap-0.5 rounded-sm border border-border bg-surface/95 p-0.5 shadow-pop";
@@ -197,9 +198,12 @@ export function DiagramViewer(props: DiagramViewerProps) {
   let maxApi: PaneApi | undefined;
   let maximiseButton: HTMLButtonElement | undefined;
   const zoomable = () => props.zoom !== false;
+  // A small picture without zoom (a meter, a sparkline) is drawn at its own height, with no frame.
+  // eslint-disable-next-line solid/reactivity -- one drawing per viewer, as `size` above.
+  const bare = props.zoom === false && size.h < 48;
   const docHeight = (width: number) => {
     const scale = props.fit === "none" ? 1 : Math.min(1, width / size.w);
-    return Math.max(48, Math.min(size.h * scale, window.innerHeight * 0.7));
+    return Math.max(bare ? 1 : 48, Math.min(size.h * scale, window.innerHeight * 0.7));
   };
   const open = () => { if (zoomable()) setMaximised(true); };
   const close = () => {
@@ -208,7 +212,7 @@ export function DiagramViewer(props: DiagramViewerProps) {
   };
   return (
     <figure
-      class={FRAME}
+      class={bare ? FRAME_BARE : FRAME}
       data-diagram={props.lang ?? "svg"}
       aria-label={props.label}
       tabindex={zoomable() ? 0 : undefined}

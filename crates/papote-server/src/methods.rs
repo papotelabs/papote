@@ -67,6 +67,8 @@ pub struct App {
     /// What the person's window reported to its console, for `windowConsole.report`; the engine
     /// reads the same for `papote.window_console`. In memory only.
     pub window_console: Arc<papote_core::window_console::WindowConsole>,
+    /// The file watches views asked for (`fs.watch`), ended with their connection.
+    pub watches: crate::fs_watch::FsWatches,
 }
 
 impl From<EngineError> for RpcError {
@@ -153,6 +155,9 @@ impl App {
             "keys" => self.call_keys_method(method, p).await,
             "prepared" => self.call_prepared_method(method, p).await,
             "providers" => self.call_provider_method(method, p).await,
+            "fs" if method == "fs.watch" || method == "fs.unwatch" => {
+                self.call_fs_watch_method(method, conn, p).await
+            }
             "fs" => self.call_fs_method(method, p).await,
             "secrets" => self.call_secret_method(method, p).await,
             "experimental" => self.call_experimental_method(method, p).await,

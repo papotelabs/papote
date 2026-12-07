@@ -46,9 +46,14 @@ async function press(n: Node, name = "press", payload: unknown = null): Promise<
   expect(shell.refused).toEqual([]);
 }
 
+/** Opens a tab of the head. */
+const goTab = (key: string) => press(shell.one("ui-tabs"), "select", { key });
+/** Chooses how the connections are shown. */
+const showAs = (value: string) => press(shell.one("ui-segmented", { label: "Show as" }), "change", { value });
+
 /** Opens the Connections view and waits until its first answer is drawn (a slow machine needs more than one turn). */
 async function openConnections(): Promise<void> {
-  await press(shell.one("ui-chip", { label: "Connections" }));
+  await goTab("connections");
   for (let turn = 0; turn < 20 && shell.all("ui-spinner").length > 0; turn += 1) await shell.settle();
 }
 
@@ -143,7 +148,7 @@ describe("a container named by its author", () => {
     expect(text).toContain("web [2J gnp.exe");
     expect(text).not.toContain(ESC);
     expect(text).not.toContain(RLO);
-    expect(shell.all("ui-badge").some((b) => b.props.tone === "warning")).toBe(true);
+    expect(shell.all("ui-status").some((b) => b.props.state === "pending")).toBe(true);
   });
 
   it("is sent as it is to start, stop and logs when it leads with a dash: the backend checks it against the workspace's list", async () => {
@@ -163,7 +168,7 @@ describe("a container named by its author", () => {
   it("shows 2000 containers without losing the way to act on them", async () => {
     const many = Array.from({ length: 2000 }, (_, n) => container({ id: `c${n}`, name: `c${n}`, state: n % 2 ? "exited" : "running" }));
     await start(backend({ containers: () => ({ state: "available", containers: many }), stop: () => ({ state: "available", containers: [] }) }));
-    expect(shell.all("ui-divider")).toHaveLength(1999);
+    expect(shell.all("ui-table-row")).toHaveLength(2000);
     await press(shell.byText("ui-button", "Stop the 1000 running"));
     expect(shell.calls.find((c) => c.handler === "stop")?.args.ids).toHaveLength(1000);
   });
@@ -174,12 +179,13 @@ describe("a docker that fails", () => {
     await start(backend({ containers: () => { throw new Error(`boom${ESC}[2J${RLO}`); } }));
     expect(shell.text()).toContain("Docker did not answer");
     expect(shell.text()).not.toContain("boom");
-    await press(shell.byText("ui-button", "Details"));
-    expect(shell.text()).toContain("boom [2J");
-    expect(shell.text()).not.toContain(RLO);
-    await press(shell.byText("ui-button", "Hide details"));
-    await press(shell.one("ui-icon-button", { label: "Close this error" }));
-    expect(shell.all("ui-code")).toEqual([]);
+    expect(shell.one("ui-callout").props).toMatchObject({ tone: "danger", detailsOpen: false });
+    await press(shell.one("ui-callout"), "toggle", { open: true });
+    expect(shell.one("ui-callout").props).toMatchObject({ details: "boom [2J ", detailsOpen: true });
+    expect(String(shell.one("ui-callout").props.details)).not.toContain(RLO);
+    await press(shell.one("ui-callout"), "toggle", { open: false });
+    await press(shell.one("ui-callout"), "dismiss");
+    expect(shell.all("ui-callout")).toEqual([]);
   });
 
   it.each([null, "garbage", 7, [], { state: "weird" }, { containers: 3 }])("treats the answer %j of another shape as an error, not a throw", async (answer) => {
@@ -226,11 +232,12 @@ describe("the engine and compose up", () => {
   it("asks before it stops the engine, and a cancel stops nothing", async () => {
     await start(backend({ engineStop: () => ({ message: "stopped" }) }));
     await press(shell.byText("ui-button", "Stop engine"));
-    expect(shell.all("ui-dialog")).toHaveLength(1);
-    await press(shell.byText("ui-button", "Cancel"));
+    expect(shell.all("ui-confirm")).toHaveLength(1);
+    await press(shell.one("ui-confirm"), "close", { reason: "button" });
+    expect(shell.all("ui-confirm")).toEqual([]);
     expect(shell.calls.some((c) => c.handler === "engineStop")).toBe(false);
     await press(shell.byText("ui-button", "Stop engine"));
-    await press(shell.all("ui-button").filter((b) => shell.textOf(b) === "Stop engine" && b.props.tone === "danger").at(-1) as Node);
+    await press(shell.one("ui-confirm"), "confirm");
     expect(shell.calls.some((c) => c.handler === "engineStop")).toBe(true);
   });
 
@@ -248,17 +255,17 @@ describe("the engine and compose up", () => {
       up: () => { runs = [run]; return run; },
       upRuns: () => runs,
     }));
-    await press(shell.one("ui-chip", { label: "Files" }));
+    await goTab("files");
     expect(shell.text()).toContain("built from ./b (D)");
     await press(shell.byText("ui-button", "Up"));
     expect(shell.calls.find((c) => c.handler === "up")?.args).toEqual({ file: "-f" });
     expect(shell.text()).toContain("compose up -f");
-    expect(shell.all("ui-badge").some((b) => b.props.tone === "danger")).toBe(true);
+    expect(shell.all("ui-status").some((b) => b.props.state === "failed")).toBe(true);
   });
 
   it("says there are no Docker files", async () => {
     await start();
-    await press(shell.one("ui-chip", { label: "Files" }));
+    await goTab("files");
     expect(shell.one("ui-empty").props.title).toBe("No Docker files");
   });
 });
@@ -285,25 +292,25 @@ describe("the Connections view", () => {
     const scan = { project: "shop", state: "running", method: "netns", passes: 1, until: 5, notes: ["n"], message: "m" };
     await start(backend({ connections: () => available({ scan }), scanStop: () => ({}), scan: () => ({}) }));
     await openConnections();
-    await press(shell.one("ui-chip", { label: "Table" }));
+    await showAs("table");
     expect(shell.text()).toContain("shared · 3 callers");
     expect(shell.text()).toContain("seen by the scan");
     expect(shell.text()).toContain("scan running · 1 pass · per container");
-    await press(shell.byText("ui-button", "Stop"));
+    await press(shell.one("ui-toolbar", { label: "Scan" }), "press", { key: "stop" });
     expect(shell.calls.some((c) => c.handler === "scanStop")).toBe(true);
   });
 
   it("switches project, and focuses then unfocuses a service", async () => {
     await start(backend({ connections: () => available() }));
     await openConnections();
-    await press(shell.one("ui-chip", { label: "other" }));
+    await press(shell.one("ui-segmented", { label: "Project" }), "change", { value: "other" });
     expect(shell.calls.filter((c) => c.handler === "connections").at(-1)?.args).toEqual({ project: "other" });
     const graph = shell.one("ui-graph");
     await press(graph, "select", { id: "web" });
     await press(shell.one("ui-graph"), "select", { id: "web" });
     expect(shell.one("ui-graph").props.selected).toBeNull();
-    await press(shell.one("ui-chip", { label: "Table" }));
-    await press(shell.one("ui-chip", { label: "Graph" }));
+    await showAs("table");
+    await showAs("graph");
   });
 
   it("closes the Mermaid dialog", async () => {
@@ -320,9 +327,9 @@ describe("the Connections view", () => {
     expect(shell.all("ui-graph")).toEqual([]);
     await start(backend({ connections: () => available({ links: [], scan: { state: "failed", passes: 2, method: "x" } }) }));
     await openConnections();
-    await press(shell.one("ui-chip", { label: "Table" }));
+    await showAs("table");
     expect(shell.one("ui-empty").props.title).toBe("No link known");
-    expect(shell.all("ui-badge").some((b) => b.props.tone === "danger")).toBe(true);
+    expect(shell.all("ui-status").some((b) => b.props.state === "failed")).toBe(true);
   });
 });
 

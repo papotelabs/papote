@@ -5,7 +5,7 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.1.4"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "BUSL-1.1"
 publish = false
 
@@ -34,7 +34,7 @@ ts-rs = { version = "12.0", features = ["serde-json-impl"] }
 tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "sync", "time"] }
 tokio-tungstenite = "0.28"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "stream", "json"] }
 ulid = "1.2"
 getrandom = "0.3"
@@ -70,7 +70,7 @@ tough = "0.24.0"
 clap = { version = "4.6.7", features = ["derive"] }
 semver = "1.0.28"
 jiff = "0.2.42"
-url = "2.5.8"
+url = "2.5.9"
 aws-lc-rs = "1.19.0"
 tempfile = "3.27.0"
 # The data folder's lock (papote-server only): one server per data folder. Its rustix and
@@ -83,12 +83,12 @@ libc = "0.2.191"
 # The plugin runner (papote-plugin-runner only). 36 is a wasmtime LTS release that builds on
 # Rust 1.86; 39 and later need 1.89+, and the workspace is held on 1.88 (wiki: Plugin sandbox ›
 # Versions to pin). Exact pins: wasmtime and its WASI host move together.
-wasmtime = { version = "=36.0.20", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation"] }
-wasmtime-wasi = { version = "=36.0.20", default-features = false }
+wasmtime = { version = "=36.0.24", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation"] }
+wasmtime-wasi = { version = "=36.0.24", default-features = false }
 # Without its default HTTP client (TLS crates): the runner serves wasi:http itself. hyper is
 # the request type of its send hook, the version it uses (already in the lock through reqwest).
 hyper = { version = "1.8", default-features = false }
-wasmtime-wasi-http = { version = "=36.0.20", default-features = false }
+wasmtime-wasi-http = { version = "=36.0.24", default-features = false }
 # TLS of the runner's own wasi:http client (papote-plugin-runner only), which connects to the
 # address it checked; already in the lock through reqwest. `ring` as the provider, explicitly:
 # the lock enables two, and rustls then picks none by default.

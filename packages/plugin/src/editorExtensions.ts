@@ -45,13 +45,35 @@ export const EDITOR_PUSHED_SLOTS = ["gutter", "diagnostics", "lens"] as const sa
  */
 export const EDITOR_PLACED_SLOTS = ["hover", "definition", "typeDefinition", "implementation", "references"] as const satisfies readonly EditorSlotName[];
 
+/** One line of a {@link ActionCard}: a button that follows a `link` or asks the view to run a `handler`. */
+export interface ActionCardEntry {
+  label: string;
+  icon?: string;
+  link?: string;
+  handler?: string;
+  args?: Record<string, unknown>;
+}
+
+/**
+ * A popover the shell draws from data: a `title`, a `text` under it (plain, never markup) and
+ * entries that follow a link or send the editor's `action` event. At most 8 entries are drawn.
+ */
+export interface ActionCard {
+  title: string;
+  text?: string;
+  items?: ActionCardEntry[];
+}
+
 /**
  * What a click on a gutter marker or a lens item does: a `link` (an in-app route or an `https:`
- * address) is followed by the shell. `handler` (a handler of the contributor) and `popover` (a
- * view of the contributor in a `ui-slot`) are drawn but not run yet: the core has no way to call
- * one contribution, and `ui-slot` hosts only `shell.viewer`.
+ * address) is followed by the shell. On a gutter marker, `card` opens a popover of data
+ * ({@link ActionCard}) under it, and `handler` (a handler of the contributor) is sent to the view
+ * as the editor's `action` event, since the core cannot call one contribution; a lens item runs
+ * only a `link` for now. `popover` (a view of the contributor in a `ui-slot`) is drawn but not
+ * run yet: `ui-slot` hosts only `shell.viewer`. Several markers on one line are drawn side by
+ * side (three at most), each with its own action.
  */
-export type EditorAction = { link: string } | { handler: string; args?: Record<string, unknown> } | { popover: string };
+export type EditorAction = { link: string } | { handler: string; args?: Record<string, unknown> } | { popover: string } | { card: ActionCard };
 
 /** `files.editor.gutter`: a marker on `line` (1-based). `icon`: one of the shell's icon names. */
 export interface GutterItem {

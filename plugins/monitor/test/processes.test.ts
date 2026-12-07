@@ -7,7 +7,6 @@ import { asAlerts, asProcesses, type Alerts, type Proc } from "../views/shared/a
 import { alertOfFilter, alertsOn } from "../views/pages/alerts/model.ts";
 import { selectedPid } from "../views/pages/processes.ts";
 import { buildTree, commandLine, compare, kindCounts, matches, otherAsProc, othersOf, parseFilter, readQuery, visibleRows, writeQuery, type Query } from "../views/pages/processes/model.ts";
-import { guideText } from "../views/pages/processes/table.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
 import { ALERTS, AT, OTHERS, backend, processesAnswer } from "./fixtures.ts";
 
@@ -94,11 +93,10 @@ describe("the tree", () => {
     expect(roots[2]?.children.map((c) => c.proc.pid)).toEqual([2]);
   });
 
-  it("sorts by memory within each parent, with guides to the parent", () => {
+  it("sorts by memory within each parent, each row at its depth in the tree", () => {
     const { rows, matched, total } = visibleRows(PROCS, TREE, new Set());
     expect(pids(rows)).toEqual([18244, 17702, 17790, 22610, 20412, 20530]);
-    const [pipe, blank, tee, elbow] = [" │ ", "   ", " ├ ", " └ "];
-    expect(rows.map((r) => guideText(r.guides))).toEqual(["", tee, pipe + elbow, tee, elbow, blank + elbow]);
+    expect(rows.map((r) => r.depth)).toEqual([0, 1, 2, 1, 1, 2]);
     expect(rows.map((r) => r.parent)).toEqual([true, true, false, false, true, false]);
     expect(rows.every((r) => !r.context)).toBe(true);
     expect([matched, total]).toEqual([6, 6]);
@@ -112,10 +110,10 @@ describe("the tree", () => {
     expect(compare(proc(1, null, "x", 1, { startedAt: 10 }), proc(2, null, "x", 1, { startedAt: 20 }), "uptime")).toBeGreaterThan(0);
   });
 
-  it("sorts globally when flat, without guides", () => {
+  it("sorts globally when flat, every row at depth 0", () => {
     const { rows } = visibleRows(PROCS, readQuery({ view: "flat" }), new Set());
     expect(pids(rows)).toEqual([17702, 22610, 18244, 17790, 20412, 20530]);
-    expect(rows.every((r) => r.guides.length === 0 && !r.parent)).toBe(true);
+    expect(rows.every((r) => r.depth === 0 && !r.parent)).toBe(true);
   });
 
   it("folds a collapsed parent", () => {
@@ -175,7 +173,7 @@ describe("the other processes", () => {
   it("follow Papote's rows, flat, with the computer's totals, and count apart from Papote's", () => {
     const shown = show({});
     expect(pids(shown.others)).toEqual([4100, 5200, 6300]);
-    expect(shown.others.every((r) => r.other === true && r.guides.length === 0 && !r.parent)).toBe(true);
+    expect(shown.others.every((r) => r.other === true && r.depth === 0 && !r.parent)).toBe(true);
     expect(shown.group).toMatchObject({ count: 3, total: 3, cpuPercent: 4.5, rssBytes: 1330 * MB });
     expect([shown.matched, shown.total]).toEqual([6, 6]);
     expect(kindCounts(PROCS).other).toBe(0);
@@ -251,7 +249,14 @@ describe("the page", () => {
     expect(shell.textOf(rows[0] as never)).toContain("papote-server");
     expect(shell.textOf(rows[1] as never)).toContain("rust-analyzer");
     expect(shell.textOf(rows[2] as never)).toContain("node");
-    expect(shell.one("ui-table").props.columns).toContainEqual({ label: "Memory ↓", align: "end" });
+    const table = shell.one("ui-table");
+    // Sortable headings, the sort in force on the table, the kind and uptime columns hidden when narrow.
+    expect(table.props.columns).toContainEqual({ label: "Memory", align: "end", sortable: true });
+    expect(table.props.columns).toContainEqual({ label: "Kind", sortable: true, hideBelow: "regular" });
+    expect(table.props.sort).toEqual({ column: 4, dir: "desc" });
+    const first = shell.all("ui-table-row")[0];
+    expect(first?.props).toMatchObject({ key: "18244", depth: 0, expandable: true, expanded: true });
+    expect(shell.all("ui-table-row")[1]?.props).toMatchObject({ key: "17702", depth: 1 });
     expect(shell.one("ui-link", { href: "papote:monitor/processes/17702?range=10m" })).toBeTruthy();
     expect(shell.text()).not.toMatch(/\bStop\b/);
   });
@@ -276,11 +281,16 @@ describe("the page", () => {
     await start(["processes", "17702"], {}, backend({ history }));
     expect(history).toHaveBeenCalledWith(expect.objectContaining({ pid: 17702, startedAt: AT - 900, range: "10m" }));
     const text = shell.text();
-    expect(text).toContain("Command line");
+    expect(shell.one("ui-kv-item", { label: "Command line" })).toBeTruthy();
     expect(text).toContain("See on Memory");
-    expect(text).not.toContain("Copy PID");
+    const copies = shell.all("ui-copy-button");
+    expect(copies.find((c) => c.props.label === "Copy PID")?.props.text).toBe("17702");
+    const copyCommand = copies.find((c) => c.props.label === "Copy command line");
+    // This process has no readable command line: nothing to copy, so the button is off.
+    expect(copyCommand?.props.text).toBe("");
+    expect(copyCommand?.props.disabled).toBe(true);
     expect(shell.one("ui-panel", { label: "Details of rust-analyzer 17702" })).toBeTruthy();
-    expect(shell.all("ui-svg").some((s) => String(s.props.svg).includes("<polyline"))).toBe(true);
+    expect(shell.all("ui-chart").some((c) => c.props.kind === "area" && (c.props.series as { values: number[] }[])[0]?.values.length === 1)).toBe(true);
   });
 
   it("asks for the others only while All processes is on, and draws them under a group header", async () => {
@@ -351,9 +361,9 @@ describe("a process over an alert", () => {
     const inRow = (r: Node) => new Set([...shell.walk(r.id)].map((n) => n.id));
     const row = shell.find("ui-table-row", (r) => { const ids = inRow(r); return shell.all("ui-link").some((l) => ids.has(l.id) && shell.textOf(l) === name); });
     const ids = inRow(row);
-    return shell.find("ui-text", (t) => ids.has(t.id) && shell.textOf(t) === "●");
+    return shell.find("ui-status-dot", (t) => ids.has(t.id));
   };
-  const tipOf = (n: Node) => shell.find("ui-tooltip", (t) => t.props.for === n.id).props.text;
+  const tipOf = (n: Node) => n.props.label;
   const NORMAL = { ...ALERTS, active: [] };
 
   it("marks the culprit's dot, says so in the legend, and names the alert the filter came from", async () => {

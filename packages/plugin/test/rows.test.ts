@@ -59,7 +59,7 @@ describe("the list components", () => {
   it("keeps rows inside lists and trees only, and lists to rows only", () => {
     expect(COMPONENTS["ui-list"]).toMatchObject({ only: ["ui-list-item"], children: true });
     expect(COMPONENTS["ui-tree"].events).toEqual(expect.arrayContaining(["range", "select", "activate", "toggle", "contextmenu", "key"]));
-    expect(COMPONENTS["ui-list-item"]).toMatchObject({ within: ["ui-list", "ui-tree"], events: [] });
+    expect(COMPONENTS["ui-list-item"]).toMatchObject({ within: ["ui-list", "ui-tree", "ui-item-list"], events: [] });
     expect(COMPONENTS["ui-stack"].props).toContain("scope");
   });
 });

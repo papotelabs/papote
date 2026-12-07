@@ -2,12 +2,11 @@
 // tab knows (`data.reason`: `needs-ok`, `changed`, `unknown`, `unreadable`, `exists`), else the
 // backend's message (`invalid` says which field or line).
 
-import { CallError } from "@papote/plugin/view";
+import { CallError, errorMessage } from "@papote/plugin/view";
 import type { Key, Strings } from "./strings.ts";
 
-export function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
+/** The message of a caught value (the SDK's `errorMessage`). */
+export const message = errorMessage;
 
 /** The backend's `data.reason` of a refusal the tab acts on, if the error carries one. */
 export function reasonOf(e: unknown): string | null {

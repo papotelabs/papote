@@ -143,18 +143,20 @@ describe("close", () => {
     (backend.sessions[0] as Row).busy = true;
     shell.event(shell.find("ui-tabs"), "close", { key: "t_1" });
     await shell.settle();
-    const dialog = shell.one("ui-dialog");
-    expect(dialog.props).toMatchObject({ open: true, title: "Close pinger?" });
+    const dialog = shell.one("ui-confirm");
+    expect(dialog.props).toMatchObject({ open: true, title: "Close pinger?", confirmLabel: "Close and stop it", cancelLabel: "Cancel" });
     expect(shell.textOf(dialog)).toContain("A process is still running in pinger. Close and stop it?");
     expect(handlerCalls("close")).toEqual([]);
 
-    await pressText("ui-button", "Cancel");
-    expect(shell.one("ui-dialog").props.open).toBe(false);
+    shell.event(dialog, "close", { reason: "button" });
+    await shell.settle();
+    expect(shell.one("ui-confirm").props.open).toBe(false);
     expect(handlerCalls("close")).toEqual([]);
 
     shell.event(shell.find("ui-tabs"), "close", { key: "t_1" });
     await shell.settle();
-    await pressText("ui-button", "Close and stop it");
+    shell.event(shell.one("ui-confirm"), "confirm", null);
+    await shell.settle();
     expect(handlerCalls("close")).toEqual([{ handler: "close", args: { session: "t_1" } }]);
     expect(shell.one("ui-empty").props.title).toBe("No terminal open");
     expect(shell.query).toEqual({});
@@ -166,7 +168,7 @@ describe("close", () => {
     });
     shell.event(shell.find("ui-tabs"), "close", { key: "t_1" });
     await shell.settle();
-    const text = shell.textOf(shell.one("ui-dialog"));
+    const text = shell.textOf(shell.one("ui-confirm"));
     expect(text).toContain("A process is still running in Command Prompt: PING.EXE. Close and stop it?");
     expect(text).toContain("An agent opened this session.");
   });

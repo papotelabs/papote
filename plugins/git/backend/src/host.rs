@@ -14,6 +14,16 @@ pub struct Run<'a> {
     pub timeout_ms: u32,
 }
 
+/// Replaces the content of an existing regular file: never through a symbolic link, and never
+/// creating one (a conflicted file is there already).
+pub fn write_file(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    let meta = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err("it is not a regular file".to_owned());
+    }
+    std::fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
 pub trait Host {
     /// Runs the granted program `git`. `${workspace}` in an argument is replaced by the runner
     /// with the workspace folder's host path.
@@ -28,4 +38,9 @@ pub trait Host {
     /// When a file was last written, in milliseconds since 1970 (UTC), by its name in the
     /// component; None when it is not there.
     fn modified(&self, path: &str) -> Option<u64>;
+    /// Replaces a file's content, by its name in the component; Err with why when it cannot (a
+    /// symbolic link or a folder is never written through). A host that cannot write keeps this.
+    fn write(&self, _path: &str, _bytes: &[u8]) -> Result<(), String> {
+        Err("this host cannot write files".to_owned())
+    }
 }

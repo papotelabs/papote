@@ -11,6 +11,9 @@
 import type { ComponentProps, Tag } from "../components.js";
 import type { CommandTag, WidgetCommands } from "../diff.js";
 import { createLogAppender, type LogAppender, type LogAppenderOptions } from "./logAppender.js";
+import { askWith, type Outcome } from "./ask.js";
+import { createHost, type Host } from "./host.js";
+import { createPoller, type Poller, type PollerOptions } from "./poller.js";
 import type { InitMessage, MutationRecord, SuggestItem, WireElement, WireText } from "../protocol.js";
 import {
   createView,
@@ -45,6 +48,13 @@ export * from "../protocol.js";
 export type * from "../components.js";
 export type * from "../list.js";
 export type * from "../display.js";
+export * from "../chart.js";
+export * from "../navigation.js";
+export * from "../forms.js";
+export * from "../meter.js";
+export * from "../data.js";
+export * from "../fileIcon.js";
+export type * from "../feedback.js";
 export * from "../slot.js";
 export * from "../links.js";
 export * from "../editor.js";
@@ -54,6 +64,15 @@ export { createLogAppender, type AppendSender, type LogAppender, type LogAppende
 export { richText, type RichPart } from "./richText.js";
 export { virtualRows, type RowRecords, type VirtualRows, type VirtualRowsOptions } from "./rows.js";
 export type { Tone } from "../contract.js";
+export * from "./i18n.js";
+export * from "./format.js";
+export * from "./util.js";
+export * from "./redraw.js";
+export * from "./treeModel.js";
+export * from "./folders.js";
+export { askWith, type Caller, type Outcome } from "./ask.js";
+export { createPoller, type Poller, type PollerOptions, type PollTimers } from "./poller.js";
+export { createHost, FS_CHANGED, WATCH_MAX_PATHS, WATCH_MAX_WATCHES, type Host, type HostLink, type PathWatch } from "./host.js";
 
 let current: View | null = null;
 
@@ -241,3 +260,43 @@ export function onDispose(fn: () => unknown): void {
 export function fail(message: string): void {
   view().fail(message);
 }
+
+/**
+ * Calls a handler of this plugin's backend and checks the answer's shape with `check` (null: wrong
+ * shape). Never rejects: a failed call is `{ ok: false, reason }` with the call's message, a wrong
+ * shape `reason: unreadable`.
+ */
+export function ask<T>(handler: string, args: Record<string, unknown>, check: (v: unknown) => T | null, unreadable: string): Promise<Outcome<T>> {
+  return askWith((h, a) => call(h, a), handler, args, check, unreadable);
+}
+
+/**
+ * A poller that reads on a timer, never twice at once, drops the answer of an overtaken read, and
+ * stops while the view is hidden (`visible`, `onVisibilityChange`), reading again when it is shown.
+ * Call `start()`; pass `timers` in a test. Call it once the view is running (it registers a
+ * visibility handler).
+ */
+export function poller<T>(options: PollerOptions<T>): Poller {
+  const made = createPoller<T>({
+    read: () => options.read(),
+    onAnswer: (value) => { options.onAnswer(value); },
+    onError: (e) => { options.onError?.(e); },
+    everyMs: options.everyMs,
+    isVisible: () => (options.isVisible ? options.isVisible() : visible()),
+    ...(options.timers ? { timers: options.timers } : {}),
+    ...(options.readOnStart === undefined ? {} : { readOnStart: options.readOnStart }),
+  });
+  onVisibilityChange((shown) => { made.setVisible(shown); });
+  return made;
+}
+
+const host = createHost({ call: (handler, args) => call(handler, args), onEvent: (name, fn) => { onViewEvent(name, fn); } });
+
+/**
+ * Watches paths of the plugin's granted folders (`papote:watch`): `onChange` gets the paths that
+ * changed, within a second or two. See {@link Host.watch}. Needs a running view (`onInit` or later).
+ */
+export const watchPaths: Host["watch"] = (id, paths, onChange) => host.watch(id, paths, onChange);
+
+/** Shows a folder in the computer's file manager (`papote:reveal`); needs `permissions.host: ["reveal"]`. See {@link Host.reveal}. */
+export const revealFolder: Host["reveal"] = (path) => host.reveal(path);

@@ -5,7 +5,7 @@
 // workspace, has no `resolved`: the view cannot tell whether it lies in the workspace, so it says
 // so and opens nothing.
 
-import { workspaceLink, type LogLinkEvent } from "@papote/plugin/view";
+import { fileLink, type LogLinkEvent } from "@papote/plugin/view";
 
 export type LinkOutcome =
   /** The shell opened it outside Papote (an `https:` or loopback `http:` URL). */
@@ -26,9 +26,7 @@ export function isAbsolutePath(path: string): boolean {
 export function linkOutcome(link: LogLinkEvent): LinkOutcome {
   if (link.kind === "url") return { kind: "url", href: link.href };
   if (link.resolved !== undefined && link.resolved !== "") {
-    const segments = link.resolved.split("/").filter((s) => s !== "");
-    const query = link.line !== undefined ? { line: String(link.line) } : undefined;
-    return { kind: "file", path: link.resolved, line: link.line, href: workspaceLink(["files", ...segments], query) };
+    return { kind: "file", path: link.resolved, line: link.line, href: fileLink(link.resolved, link.line) };
   }
   return { kind: isAbsolutePath(link.path) ? "absolute" : "outside", path: link.path };
 }

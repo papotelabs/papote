@@ -11,9 +11,9 @@ const port: Port = { postMessage: () => undefined, addEventListener: () => undef
 describe("the display components", () => {
   it("has the grid, scroll box, table, progress bar, empty state and avatar, with their parent rules and no events but the grid's", () => {
     expect(COMPONENTS["ui-grid-cell"]).toMatchObject({ props: ["column", "row", "columns", "rows", "key", "label"], within: ["ui-grid"] });
-    expect(COMPONENTS["ui-table"]).toMatchObject({ props: ["label", "columns"], only: ["ui-table-row"] });
-    expect(COMPONENTS["ui-table-row"]).toMatchObject({ props: [], children: true, within: ["ui-table"] });
-    for (const tag of ["ui-grid-cell", "ui-grid-handle", "ui-scroll", "ui-table", "ui-table-row", "ui-progress", "ui-empty", "ui-avatar"] as const) {
+    expect(COMPONENTS["ui-table"]).toMatchObject({ props: expect.arrayContaining(["label", "columns"]) as string[], only: ["ui-table-row"] });
+    expect(COMPONENTS["ui-table-row"]).toMatchObject({ children: true, within: ["ui-table"] });
+    for (const tag of ["ui-grid-cell", "ui-grid-handle", "ui-scroll", "ui-table-row", "ui-progress", "ui-empty", "ui-avatar"] as const) {
       expect(COMPONENTS[tag].events).toEqual([]);
     }
     expect(COMPONENTS["ui-progress"].children).toBe(false);

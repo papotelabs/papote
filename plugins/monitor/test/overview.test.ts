@@ -51,14 +51,14 @@ async function start(handlers: Record<string, Handler>): Promise<void> {
 afterEach(stop);
 
 /** A tile's panel by its title. */
-const tile = (title: string): Node => shell.one("ui-panel", { label: title });
+const tile = (title: string): Node => shell.one("ui-card", { title });
 /** The state badge of a tile: the badge in its panel reading normal or alert. */
 const badge = (title: string): Node => {
   const ids = new Set([...shell.walk(tile(title).id)].map((n) => n.id));
   return shell.find("ui-badge", (b) => ids.has(b.id));
 };
-const cpuChart = () => shell.find("ui-svg", (s) => String(s.props.label).startsWith("Papote's CPU"));
-const events = () => shell.one("ui-panel", { label: "Events" });
+const cpuChart = () => shell.find("ui-chart", (s) => String(s.props.label).startsWith("Papote's CPU"));
+const events = () => shell.one("ui-card", { title: "Events" });
 
 const NORMAL = { ...ALERTS, active: [], events: [] };
 const OFF = {
@@ -81,7 +81,7 @@ describe("the Overview's alerts", () => {
     expect(shell.textOf(tile("CPU"))).toContain("alert above 80% for 2 min");
     expect(shell.textOf(tile("Memory"))).toContain("alert at 25% (8 GB)");
     expect(shell.textOf(tile("Disk"))).toContain("alert under 20 GB");
-    expect(String(cpuChart().props.svg)).toContain("stroke-dasharray");
+    expect(cpuChart().props.threshold).toBe(80);
     const ev = shell.textOf(events());
     expect(ev).toContain("Memory above 25% for 1 min");
     expect(ev).toContain("cleared CPU above 80% held 4 min");
@@ -98,7 +98,7 @@ describe("the Overview's alerts", () => {
       expect(badge(t).props.tone).toBe("success");
     }
     expect(shell.textOf(events())).toContain("No alert in the last 24 hours.");
-    expect(String(cpuChart().props.svg)).toContain("stroke-dasharray");
+    expect(cpuChart().props.threshold).toBe(80);
   });
 
   it("says alert off and draws no line when the alerts are off", async () => {
@@ -106,6 +106,6 @@ describe("the Overview's alerts", () => {
     expect(shell.textOf(tile("CPU"))).toContain("alert off");
     expect(shell.textOf(tile("Memory"))).toContain("alert off");
     expect(shell.textOf(tile("Disk"))).toContain("alert off");
-    expect(String(cpuChart().props.svg)).not.toContain("stroke-dasharray");
+    expect(cpuChart().props.threshold ?? null).toBeNull();
   });
 });

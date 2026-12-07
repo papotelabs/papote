@@ -9,8 +9,10 @@ import { fileDiff, ok } from "./fakeBackend.ts";
 
 describe("the Git tab's address", () => {
   it("reads the file and the side, and ignores a side it does not know", () => {
-    expect(readPlace({ path: ["src", "a.rs"], query: { side: "staged" } })).toEqual({ path: "src/a.rs", side: "staged" });
-    expect(readPlace({ path: [], query: { side: "nope" } })).toEqual({ path: "", side: null });
+    expect(readPlace({ path: ["src", "a.rs"], query: { side: "staged" } })).toEqual({ path: "src/a.rs", side: "staged", view: null });
+    expect(readPlace({ path: [], query: { side: "nope" } })).toEqual({ path: "", side: null, view: null });
+    expect(readPlace({ path: ["a"], query: { side: "conflict", view: "blame" } })).toEqual({ path: "a", side: "conflict", view: "blame" });
+    expect(readPlace({ path: ["a"], query: { view: "nope" } }).view).toBeNull();
     expect(routePlace({ route: { tab: "files", path: ["x"] } })).toBeNull();
     expect(routePlace({ route: { tab: "git", path: ["x"], query: { side: "untracked" } } })).toEqual({ path: "x", side: "untracked" });
   });
@@ -38,10 +40,10 @@ describe("the changes of a file", () => {
     expect([letterTone("M", "unstaged"), letterTone("A", "staged"), letterTone("D", "unstaged"), letterTone("?", "untracked"), letterTone("M", "conflict")]).toEqual(["warning", "success", "danger", "success", "danger"]);
   });
 
-  it("reads the sides through the backend, dropping a CR when whitespace is ignored", () => {
+  it("reads the sides through the backend as they are, whatever the whitespace option", () => {
     const sides = diffSides(fileDiff("a.txt", { whitespace: "ignore-all" }), { a: "Staged", b: "Working folder" });
-    expect(sides.a).toEqual({ label: "Staged", source: "side", args: { path: "a.txt", ref: "index", stripCr: true } });
-    expect(diffSides(fileDiff("a.txt"), { a: "x", b: "y" }).b).toEqual({ label: "y", source: "side", args: { path: "a.txt", ref: "worktree", stripCr: false } });
+    expect(sides.a).toEqual({ label: "Staged", source: "side", args: { path: "a.txt", ref: "index" } });
+    expect(diffSides(fileDiff("a.txt"), { a: "x", b: "y" }).b).toEqual({ label: "y", source: "side", args: { path: "a.txt", ref: "worktree" } });
     expect(onDisk(fileDiff("gone.txt", { b: { ref: "empty", path: "gone.txt", size: 0 } }))).toBe(false);
     expect([defaultLayout("compact"), defaultLayout("regular"), defaultLayout("wide")]).toEqual(["inline", "split", "split"]);
   });

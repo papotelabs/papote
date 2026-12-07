@@ -14,6 +14,7 @@
 //   backend samples when the tab is not watched.
 // - A failed read keeps the last good answer and says why in `errors`, cleared by the next answer.
 
+import { createPoller, type Poller as SourcePoller } from "@papote/plugin/view";
 import { asAddresses, asAlerts, asDisk, asHistory, asProcesses, type Addresses, type Alerts, type Disk, type History, type Processes, type Range } from "./answers.ts";
 
 export type Source = "processes" | "history" | "disk" | "addresses" | "alerts";
@@ -75,22 +76,13 @@ const CHECKS: { [K in Source]: (v: unknown) => Snapshot[K] | null } = {
   alerts: asAlerts,
 };
 
-interface Slot {
-  timer: unknown;
-  busy: boolean;
-  /** A read was asked while one was running: run another when it ends. */
-  again: boolean;
-  /** Bumped when the range changes, so an answer for the old one is dropped. */
-  generation: number;
-}
-
 export class Poller {
   readonly state: Snapshot;
-  private readonly slots = new Map<Source, Slot>(SOURCES.map((s) => [s, { timer: null, busy: false, again: false, generation: 0 }]));
+  /** One SDK poller per source: it times the reads, never overlaps them and drops an overtaken answer. */
+  private readonly polls: ReadonlyMap<Source, SourcePoller>;
   private wanted = new Set<Source>();
-  private paused = false;
   private all = false;
-  private disposed = false;
+  private paused = false;
   private readonly deps: PollerDeps;
   private readonly onChange: (source: Source) => void;
 
@@ -98,28 +90,23 @@ export class Poller {
     this.deps = deps;
     this.onChange = onChange;
     this.state = { range, processes: null, history: null, disk: null, addresses: null, alerts: null, errors: {} };
+    this.polls = new Map(SOURCES.map((s) => [s, this.make(s)]));
   }
 
   /** Polls exactly `sources` from now on; the new ones are read at once. */
   want(sources: Iterable<Source>): void {
     const next = new Set(sources);
-    for (const s of this.wanted) if (!next.has(s)) this.stop(s);
+    for (const s of this.wanted) if (!next.has(s)) this.poll(s).stop();
     const added = [...next].filter((s) => !this.wanted.has(s));
     this.wanted = next;
-    for (const s of added) this.read(s);
+    for (const s of added) this.poll(s).start();
   }
 
   /** Changes the range and reads `processes` and `history` again at once. */
   setRange(range: Range): void {
     if (range === this.state.range) return;
     this.state.range = range;
-    for (const s of RANGE_BOUND) {
-      const slot = this.slot(s);
-      slot.generation += 1;
-      slot.busy = false;
-      slot.again = false;
-      if (this.wanted.has(s)) this.read(s);
-    }
+    for (const s of RANGE_BOUND) this.poll(s).invalidate();
   }
 
   /**
@@ -130,84 +117,56 @@ export class Poller {
   setAll(on: boolean): void {
     if (on === this.all) return;
     this.all = on;
-    const slot = this.slot("processes");
-    slot.generation += 1;
-    slot.busy = false;
-    slot.again = false;
     if (!on && this.state.processes) {
       const { others: _others, othersTotal: _total, ...rest } = this.state.processes;
       this.state.processes = rest;
     }
-    if (this.wanted.has("processes")) this.read("processes");
+    this.poll("processes").invalidate();
   }
 
   /** Stops every timer (the tab is hidden). */
   pause(): void {
     this.paused = true;
-    for (const s of SOURCES) this.stop(s);
+    for (const p of this.polls.values()) p.setVisible(false);
   }
 
   /** Starts again, reading every wanted source at once. */
   resume(): void {
     if (!this.paused) return;
     this.paused = false;
-    for (const s of this.wanted) this.read(s);
+    for (const p of this.polls.values()) p.setVisible(true);
   }
 
   /** Reads `source` now (every wanted one when left out). */
   refresh(source?: Source): void {
-    for (const s of source ? [source] : [...this.wanted]) this.read(s);
+    for (const s of source ? [source] : [...this.wanted]) this.poll(s).refresh();
   }
 
   dispose(): void {
-    this.disposed = true;
-    this.pause();
+    for (const p of this.polls.values()) p.stop();
   }
 
-  private slot(s: Source): Slot {
-    const slot = this.slots.get(s);
-    if (!slot) throw new Error(`no slot ${s}`);
-    return slot;
+  private poll(s: Source): SourcePoller {
+    const poll = this.polls.get(s);
+    if (!poll) throw new Error(`no poller for ${s}`);
+    return poll;
   }
 
-  private stop(s: Source): void {
-    const slot = this.slot(s);
-    if (slot.timer !== null) this.deps.clearTimer(slot.timer);
-    slot.timer = null;
+  private make(s: Source): SourcePoller {
+    return createPoller<unknown>({
+      read: () => {
+        const args: Record<string, unknown> = RANGE_BOUND.has(s) ? { range: this.state.range } : {};
+        if (s === "processes" && this.all) args.all = true;
+        return this.deps.call(s, args);
+      },
+      onAnswer: (answer) => { this.answered(s, answer, null); },
+      onError: (e) => { this.answered(s, null, e instanceof Error ? e.message : String(e)); },
+      everyMs: () => every(s, this.state),
+      timers: { set: (fn, ms) => this.deps.setTimer(fn, ms), clear: (handle) => { this.deps.clearTimer(handle); } },
+    });
   }
 
-  private schedule(s: Source): void {
-    this.stop(s);
-    if (this.paused || this.disposed || !this.wanted.has(s)) return;
-    const slot = this.slot(s);
-    slot.timer = this.deps.setTimer(() => {
-      slot.timer = null;
-      this.read(s);
-    }, every(s, this.state));
-  }
-
-  private read(s: Source): void {
-    if (this.paused || this.disposed) return;
-    const slot = this.slot(s);
-    this.stop(s);
-    if (slot.busy) {
-      slot.again = true;
-      return;
-    }
-    slot.busy = true;
-    const generation = slot.generation;
-    const args: Record<string, unknown> = RANGE_BOUND.has(s) ? { range: this.state.range } : {};
-    if (s === "processes" && this.all) args.all = true;
-    void this.deps.call(s, args).then(
-      (answer) => { this.answered(s, generation, answer, null); },
-      (e: unknown) => { this.answered(s, generation, null, e instanceof Error ? e.message : String(e)); },
-    );
-  }
-
-  private answered(s: Source, generation: number, answer: unknown, failure: string | null): void {
-    const slot = this.slot(s);
-    if (generation !== slot.generation || this.disposed) return;
-    slot.busy = false;
+  private answered(s: Source, answer: unknown, failure: string | null): void {
     if (failure === null) {
       const checked = CHECKS[s](answer);
       if (checked === null) {
@@ -220,11 +179,5 @@ export class Poller {
       this.state.errors[s] = { message: failure };
     }
     this.onChange(s);
-    if (slot.again) {
-      slot.again = false;
-      this.read(s);
-    } else {
-      this.schedule(s);
-    }
   }
 }

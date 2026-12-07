@@ -38,8 +38,7 @@ const button = () => shell.one("ui-button");
 describe("the Dice rolls panel", () => {
   it("draws the last roll and the count from the backend, and the saved dice", async () => {
     await start({ dice: "3d6" });
-    expect(shell.text()).toContain("Last roll 9");
-    expect(shell.text()).toContain("2d6: 4 + 5");
+    expect(shell.one("ui-stat").props).toMatchObject({ label: "Last roll", value: "9", hint: expect.stringContaining("2d6: 4 + 5") as string });
     expect(shell.text()).toContain("3 rolls so far");
     expect(shell.textOf(button())).toBe("Roll 3d6");
     expect(shell.one("ui-segmented").props).toMatchObject({ value: "3d6", label: "Dice this panel rolls" });
@@ -47,7 +46,7 @@ describe("the Dice rolls panel", () => {
 
   it("says when nothing was rolled yet", async () => {
     await start({}, undefined, "regular", { count: 0, recent: [] });
-    expect(shell.text()).toContain("No roll yet Roll here, or ask the Assistant.");
+    expect(shell.one("ui-stat").props).toMatchObject({ value: "No roll yet", hint: "Roll here, or ask the Assistant." });
     expect(shell.text()).toContain("0 rolls so far");
   });
 
@@ -57,7 +56,7 @@ describe("the Dice rolls panel", () => {
     expect(shell.calls.find((c) => c.handler === "roll")?.args).toEqual({ count: 1, sides: 20 });
     shell.viewEvent("rolled", { count: 4, recent: [{ count: 1, sides: 20, rolls: [17], total: 17 }] });
     await shell.settle();
-    expect(shell.text()).toContain("Last roll 17");
+    expect(shell.one("ui-stat").props.value).toBe("17");
     expect(shell.text()).toContain("4 rolls so far");
   });
 
@@ -111,25 +110,25 @@ describe("the Dice rolls panel", () => {
     });
     shell.event(button(), "press");
     await new Promise((r) => setTimeout(r, 20));
-    // Narrower while the call runs: the panel is built again, its first nodes removed.
-    shell.resize(SLOT, ctx(), "compact");
+    // Another language while the call runs: the panel is built again, its first nodes removed.
+    shell.relocale(SLOT, ctx(), "fr");
     await new Promise((r) => setTimeout(r, 20));
     release();
     await shell.settle();
     expect(shell.refused).toEqual([]);
-    expect(shell.one("ui-select").props.value).toBe("2d6");
+    expect(shell.one("ui-segmented").props.value).toBe("2d6");
     expect(button().props.disabled).toBeFalsy();
   });
 
-  it("uses a select in a compact panel, and swaps when resized", async () => {
+  it("asks the shell to draw the choice as a select when narrow, and is not drawn again when resized", async () => {
     await start({}, undefined, "compact");
-    expect(shell.all("ui-segmented")).toEqual([]);
-    expect(shell.one("ui-select").props.value).toBe("2d6");
+    expect(shell.one("ui-segmented").props).toMatchObject({ collapse: true, value: "2d6" });
+    expect(shell.all("ui-select")).toEqual([]);
+    const before = shell.one("ui-segmented").id;
     shell.resize(SLOT, ctx(), "regular");
     await shell.settle();
     expect(shell.refused).toEqual([]);
-    expect(shell.all("ui-select")).toEqual([]);
-    expect(shell.one("ui-segmented").props.value).toBe("2d6");
-    expect(shell.text()).toContain("Last roll 9");
+    expect(shell.one("ui-segmented").id).toBe(before);
+    expect(shell.one("ui-stat").props.value).toBe("9");
   });
 });

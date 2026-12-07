@@ -1,0 +1,89 @@
+// `ui-picker`: a chip that opens a popover holding a list box (and a filter field when there are
+// many options). The chip shows the chosen option's label. Choosing closes the popover and calls
+// `onChange`; the caller owns `value`. Escape and a press outside close it (Menu.tsx's Popover).
+// `ui-tabs` with `collapse` draws its tabs through this when the view is narrow.
+
+import { Show, createMemo, createSignal, splitProps } from "solid-js";
+import type { ListboxGroup, Tone } from "@papote/plugin";
+import { Listbox } from "../Listbox";
+import { Chip } from "../layout";
+import { Popover } from "../Menu";
+import { classes, type Native } from "../native";
+import type { FullChoice } from "../RadioGroup";
+import { TextField } from "../fields";
+import { filterOptions } from "./navModel";
+
+export interface PickerProps extends Native<HTMLDivElement> {
+  value?: string;
+  options: readonly FullChoice[];
+  /** The chip's and the list's accessible name. */
+  label: string;
+  icon?: string;
+  /** Shown on the chip while the value is none of the options. */
+  placeholder?: string;
+  tone?: Tone;
+  disabled?: boolean;
+  mono?: boolean;
+  dashed?: boolean;
+  check?: "start" | "end";
+  groups?: readonly ListboxGroup[];
+  /** A filter field above the list. */
+  filter?: boolean;
+  filterLabel?: string;
+  /** The popover's width in rem. */
+  width?: number;
+  onChange?: (value: string) => void;
+}
+
+export function Picker(props: PickerProps) {
+  const [own, rest] = splitProps(props, [
+    "value", "options", "label", "icon", "placeholder", "tone", "disabled", "mono", "dashed", "check", "groups", "filter", "filterLabel", "width", "onChange", "class",
+  ]);
+  const [open, setOpen] = createSignal(false);
+  const [anchor, setAnchor] = createSignal<HTMLElement>();
+  const [query, setQuery] = createSignal("");
+  const chosen = () => own.options.find((o) => o.value === own.value);
+  const shown = createMemo(() => (own.filter === true ? filterOptions(own.options, query()) : [...own.options]));
+  const close = () => { setOpen(false); setQuery(""); };
+  return (
+    <div {...rest} class={classes("ui-picker inline-flex min-inline-0 max-inline-full", own.class)}>
+      <Chip
+        ref={setAnchor}
+        caret
+        icon={chosen()?.icon ?? own.icon}
+        tone={own.tone}
+        disabled={own.disabled}
+        mono={own.mono}
+        dashed={own.dashed}
+        label={chosen()?.label ?? own.placeholder ?? own.label}
+        aria-label={`${own.label}: ${chosen()?.label ?? own.placeholder ?? ""}`}
+        onPress={() => { if (open()) close(); else setOpen(true); }}
+      />
+      <Popover open={open()} anchor={anchor()} label={own.label} width={own.width} compactWidth="fill" placement="bottom-start" onClose={close}>
+        <div class="flex flex-col gap-2">
+          <Show when={own.filter === true}>
+            <TextField
+              search
+              label={own.filterLabel ?? "Filter"}
+              labelHidden
+              placeholder={own.filterLabel ?? "Filter"}
+              value={query()}
+              autoFocus
+              onInput={(v) => { setQuery(v); }}
+            />
+          </Show>
+          <Listbox
+            label={own.label}
+            value={own.value}
+            options={shown()}
+            mono={own.mono}
+            check={own.check}
+            groups={own.groups}
+            detailBelow
+            onChange={(v) => { close(); own.onChange?.(v); }}
+          />
+        </div>
+      </Popover>
+    </div>
+  );
+}
