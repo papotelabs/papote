@@ -65,45 +65,12 @@ export const SX_UNLOCKED_LINE = "m-0 rounded-sm border border-ok-border bg-ok-bg
 export const SX_SHOWN = "flex items-center gap-2 rounded-sm border border-border-strong bg-bg px-[0.55rem] py-[0.3rem] font-mono text-[0.75rem] leading-[1.5] text-text [overflow-wrap:anywhere]";
 export const SX_COPIED = "flex flex-wrap items-center gap-2 rounded-sm border border-ok-border bg-ok-bg px-[0.55rem] py-[0.3rem] text-[0.75rem] leading-[1.5] text-ok-text";
 export const SX_CARD_LOCKED = "flex flex-wrap items-center gap-2 rounded-sm border border-pending-border bg-pending-bg px-[0.55rem] py-[0.3rem] text-[0.75rem] leading-[1.5] text-pending-text";
-export const SX_LEFT = "ms-auto text-[0.66rem] text-muted tabular-nums";
+export const SX_LEFT = "ms-auto text-xs text-muted tabular-nums";
 /** The same, on a coloured line (Copied): its colour. */
-export const SX_LEFT_ON = "ms-auto text-[0.66rem] tabular-nums";
+export const SX_LEFT_ON = "ms-auto text-xs tabular-nums";
 
 /* ---------- Plugin process states ---------- */
 
-export const SX_PSTATE = "inline-flex flex-wrap items-center gap-[0.4rem] text-xs text-muted [&_b]:font-semibold [&_b]:text-text data-[state=failed]:[&_b]:text-bad-text";
-export const SX_DOT_IDLE = "inline-block inline-[8px] block-[8px] flex-none rounded-[50%] border-[1.5px] border-muted";
-export const SX_DOT_FAIL = "inline-block inline-[8px] block-[8px] flex-none rounded-[50%] bg-bad-text";
-export const SX_DOT_OFF = "inline-block inline-[8px] block-[8px] flex-none rounded-[50%] bg-border-strong";
-export const SX_PLIST = "m-0 flex list-none flex-col p-0";
-export const SX_PROW = cx(
-  "grid grid-cols-[minmax(7rem,9rem)_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-bs border-border py-2 text-sm first:border-bs-0 [&>b]:font-semibold",
-  "@max-[35rem]/page:grid-cols-[minmax(0,1fr)_auto] @max-[35rem]/page:[&>.sx-pstate]:col-span-full @max-[35rem]/page:[&>.sx-pstate]:row-start-2",
-);
 export const SX_KEEP = "inline-block rounded-pill border border-border-strong bg-surface px-[0.45rem] py-[0.05rem] text-xs font-medium text-text";
 /** A stopped-idle plugin's status items: still there, dimmed. */
 export const SX_IDLE_ITEM = "opacity-55 grayscale";
-
-/* ---------- Programs: detected path, version, state ---------- */
-
-export const SX_PROGS = "m-0 flex list-none flex-col gap-2 p-0";
-export const SX_PROG = cx(
-  "grid grid-cols-[1.6rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 rounded-sm border border-border bg-surface px-3 py-2 text-sm",
-  "[&>.ui-glyph]:mx-auto [&>.ui-glyph]:mbs-[0.15rem] [&>.ui-glyph]:text-muted",
-  "data-[tone=bad]:border-bad-border data-[tone=bad]:bg-bad-bg data-[tone=warn]:border-pending-border data-[tone=warn]:bg-pending-bg",
-);
-export const SX_PROG_PATH = "font-mono text-[0.72rem] [overflow-wrap:anywhere]";
-export const SX_DETECT = "flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted";
-
-/* ---------- Usage ---------- */
-
-export const SX_TILES = "grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-2";
-export const SX_TILE = cx(
-  "flex min-inline-0 flex-col gap-[0.15rem] rounded-sm border border-border bg-surface px-3 py-2",
-  "data-[tone=bad]:border-bad-border data-[tone=bad]:[&>.sx-v]:text-bad-text",
-);
-export const SX_TILE_K = "flex items-center gap-[0.35rem] text-xs text-muted";
-export const SX_TILE_V = "sx-v text-lg leading-[1.2] font-bold tabular-nums";
-export const SX_TILE_B = "text-xs text-muted tabular-nums";
-export const SX_USE_HEAD = "flex flex-wrap items-center gap-x-3 gap-y-2 [&_h2]:me-auto";
-export const SX_USE_FOOT = "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted";

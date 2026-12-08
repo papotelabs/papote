@@ -5,9 +5,11 @@
 
 import type { PluginPermissions } from "@bindings/PluginPermissions";
 import type { PluginReloadResult } from "@bindings/PluginReloadResult";
+import type { RequestView } from "@bindings/RequestView";
 import type { PluginSourceReloadResult } from "@bindings/PluginSourceReloadResult";
 import { RpcFailure, codes } from "../api/rpc";
 import { listWords } from "./pluginAdmin";
+import { pc } from "./pluginChangeStrings";
 import { reloadedCount, rl } from "./pluginReloadStrings";
 
 /** One plugin's reload: its answer, or why it was refused (the plugin then stays as it was). */
@@ -23,6 +25,8 @@ export interface NewGrant {
   workspace: string;
   /** Only what is new there, as `plugin.reload` answered it: sent back as is. */
   permissions: PluginPermissions;
+  /** The new items in words with their sizes (`ungranted[].requests`): the update card's checkboxes. Absent from an older answer. */
+  requests?: readonly RequestView[];
 }
 
 /** A grant's key in the confirmation: one plugin in one workspace. */
@@ -57,7 +61,7 @@ export function reloadErrorText(error: unknown, name: string): string {
     case codes.notFound:
       return rl("err.notFound", { plugin: name });
     case codes.disconnected:
-      return rl("err.disconnected");
+      return pc("rpc.disconnected");
   }
   return error.message === "" ? rl("err.other", { plugin: name }) : rl("err.invalid", { plugin: name, message: error.message });
 }
@@ -81,7 +85,13 @@ export function sourceReloadSummary(outcomes: readonly ReloadOutcome[]): string 
 
 /** What one answer asks for beyond the grants, one entry per workspace, in the order answered. */
 export function newGrantsOfResult(result: PluginReloadResult): NewGrant[] {
-  return result.ungranted.map((u) => ({ plugin: result.plugin, version: result.version, workspace: u.workspace, permissions: u.permissions }));
+  return result.ungranted.map((u) => ({
+    plugin: result.plugin,
+    version: result.version,
+    workspace: u.workspace,
+    permissions: u.permissions,
+    ...(u.requests !== undefined && u.requests.length > 0 ? { requests: u.requests } : {}),
+  }));
 }
 
 /** What the reloads ask for beyond the grants, per plugin and workspace, in the order answered. */
@@ -120,8 +130,8 @@ export function grantFailureOf(error: unknown, name: string, workspaceName: stri
   if (error instanceof RpcFailure) {
     // `plugin.grantNew`'s only `-32002` is `changed`: what is new is no longer what was shown.
     if (error.code === codes.conflict) return { kind: "changed", text: rl("dlg.changed", { plugin: name }) };
-    if (error.code === codes.busy) return { kind: "busy", text: rl("dlg.busy", { workspace: workspaceName }) };
-    if (error.code === codes.disconnected) return { kind: "other", text: rl("err.disconnected") };
+    if (error.code === codes.busy) return { kind: "busy", text: pc("rpc.busy", { workspace: workspaceName }) };
+    if (error.code === codes.disconnected) return { kind: "other", text: pc("rpc.disconnected") };
     if (error.code === codes.notFound) return { kind: "other", text: rl("dlg.notAdded", { plugin: name, workspace: workspaceName }) };
   }
   const message = error instanceof Error ? error.message : "";

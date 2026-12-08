@@ -1,5 +1,9 @@
 // First import: wraps the console before the rest of the shell loads (api/windowConsole.ts).
 import { windowConsole } from "./api/windowConsoleBoot";
+// Second: keeps the browser's own socket and DOM functions, and takes the app's launch seam off
+// `window`, before any plugin code can run in the window (api/guard.ts).
+import "./api/guard";
+import { watchShiftAtBoot } from "./state/safeMode";
 import { createEffect, createMemo, createRoot, on } from "solid-js";
 import { render } from "solid-js/web";
 import { bootTransport } from "./api/boot";
@@ -29,6 +33,8 @@ import "./styles/tailwind.css";
 import "./styles/keys-kept.css";
 import "./styles/keys.css";
 
+// Shift pressed (or held) while the boot screen shows starts Papote in safe mode (state/safeMode.ts).
+const stopShiftWatch = watchShiftAtBoot();
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root");
 // The WebView's own right-click menu never shows, from the boot screen on (ui/lib/contextMenu.ts).
@@ -47,6 +53,8 @@ startPanelMotion();
 
 /** The shell proper: connects to the server (asking the app for its port and token) and draws. */
 function startShell(host: HTMLElement) {
+  // Safe mode is settled now: Shift from here on is a key like any other.
+  stopShiftWatch();
   // The bell, toasts, sounds and desktop notifications: listening before the connection opens.
   startNotifications();
   // The window's console errors go to the server once the connection is ready (and again after a reconnect).

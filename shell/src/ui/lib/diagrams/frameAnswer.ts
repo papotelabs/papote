@@ -13,9 +13,11 @@
 //   block, by the plugin that draws it in this workspace (the Diagrams plugin's `salt`), once: what
 //   that frame answers must be SVG or a tree, never another hand-over.
 //
-// Pure: no DOM, no Solid.
+// Pure: no DOM, no Solid. Objects are built without a prototype, so a `__proto__` key (which
+// `JSON.parse` keeps) is a plain prop, never the object's prototype.
 
 import { ROOT_ID, type WireNode } from "@papote/plugin";
+import { diagramWords } from "./diagramStrings";
 
 /** The widest and narrowest picture a tree may ask for, in pixels. */
 export const MIN_PICTURE_WIDTH = 240;
@@ -71,7 +73,7 @@ function plain(value: unknown, depth = 0): unknown {
   if (depth >= 4) return null;
   if (Array.isArray(value)) return (value as unknown[]).slice(0, 200).map((v) => plain(v, depth + 1));
   if (isRecord(value)) {
-    const out: Record<string, unknown> = {};
+    const out = Object.create(null) as Record<string, unknown>;
     for (const [k, v] of Object.entries(value).slice(0, 50)) if (!ACTING.has(k)) out[k] = plain(v, depth + 1);
     return out;
   }
@@ -83,17 +85,17 @@ class Builder {
   count = 0;
 
   next(): string {
-    if (++this.count > MAX_PICTURE_NODES) throw new Error(`The picture has more than ${MAX_PICTURE_NODES} components.`);
+    if (++this.count > MAX_PICTURE_NODES) throw new Error(diagramWords.t("answer.tooMany", { max: MAX_PICTURE_NODES }));
     return `pic${this.count}`;
   }
 
   node(raw: unknown, depth: number, path: string): WireNode {
-    if (depth > MAX_PICTURE_DEPTH) throw new Error(`The picture is nested more than ${MAX_PICTURE_DEPTH} deep.`);
+    if (depth > MAX_PICTURE_DEPTH) throw new Error(diagramWords.t("answer.tooDeep", { max: MAX_PICTURE_DEPTH }));
     if (typeof raw === "string") return { id: this.next(), kind: "text", data: raw.slice(0, MAX_TEXT) };
-    if (!isRecord(raw) || typeof raw.tag !== "string") throw new Error("A component of the picture has no tag.");
+    if (!isRecord(raw) || typeof raw.tag !== "string") throw new Error(diagramWords.t("answer.noTag"));
     const tag = raw.tag;
-    if (!PICTURE_TAGS.has(tag)) throw new Error(`The picture may not use ${tag}.`);
-    const props: Record<string, unknown> = {};
+    if (!PICTURE_TAGS.has(tag)) throw new Error(diagramWords.t("answer.refusedTag", { tag }));
+    const props = Object.create(null) as Record<string, unknown>;
     if (isRecord(raw.props)) {
       for (const [name, value] of Object.entries(raw.props)) if (!ACTING.has(name)) props[name] = plain(value);
     }
@@ -122,22 +124,22 @@ export function readFrameAnswer(text: string): FrameAnswer {
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error("The drawing frame answered something that is neither a picture nor a tree.");
+    throw new Error(diagramWords.t("answer.neither"));
   }
-  if (!isRecord(parsed)) throw new Error("The drawing frame answered something that is neither a picture nor a tree.");
+  if (!isRecord(parsed)) throw new Error(diagramWords.t("answer.neither"));
   if (parsed.papoteUi === 1) {
-    if (!isRecord(parsed.root)) throw new Error("The picture's root is not a component.");
+    if (!isRecord(parsed.root)) throw new Error(diagramWords.t("answer.rootNotComponent"));
     const width = typeof parsed.width === "number" && Number.isFinite(parsed.width) ? parsed.width : 960;
     return { kind: "ui", width: Math.round(Math.min(MAX_PICTURE_WIDTH, Math.max(MIN_PICTURE_WIDTH, width))), node: pictureNode(parsed.root) };
   }
   if (parsed.papoteFence === 1) {
     const { lang, source } = parsed;
     if (typeof lang !== "string" || !/^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(lang) || typeof source !== "string") {
-      throw new Error("The drawing frame handed the block over without a language and a text.");
+      throw new Error(diagramWords.t("answer.noLang"));
     }
     return { kind: "fence", lang, source };
   }
-  throw new Error("The drawing frame answered something that is neither a picture nor a tree.");
+  throw new Error(diagramWords.t("answer.neither"));
 }
 
 /** The record that puts a tree in an empty `ViewTree`: its one root child. */

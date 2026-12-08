@@ -3,13 +3,27 @@
 // the button left with its card (a plugin removed from "This workspace's plugins"), to the page's
 // `[data-refocus]` element, the Marketplace's search field.
 // Remove is off while other added plugins require it (`blockedBy`); `describedBy` names the note
-// that says which (RequiredByNote).
+// that says which (RequiredByNote). A card whose right-click menu offers the same Add or Remove
+// passes a `control` (createPluginChange) and opens the confirmation through it.
 
 import type { PluginRef } from "@bindings/PluginRef";
 import type { Emphasis, Size, Tone } from "@papote/plugin";
-import { Show, createSignal, onCleanup } from "solid-js";
+import { Show, createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import { mx } from "../../state/marketStrings";
 import { PluginChangeDialog, type PluginChange } from "./PluginChangeDialog";
 import { Button } from "../lib";
+
+/** Whether a button's confirmation is open, for the button and whatever else opens it (a menu). */
+export interface PluginChangeControl {
+  opened: Accessor<boolean>;
+  open: () => void;
+  close: () => void;
+}
+
+export function createPluginChange(): PluginChangeControl {
+  const [opened, setOpened] = createSignal(false);
+  return { opened, open: () => { setOpened(true); }, close: () => { setOpened(false); } };
+}
 
 export function PluginChangeButton(props: {
   change: PluginChange;
@@ -19,8 +33,12 @@ export function PluginChangeButton(props: {
   emphasis?: Emphasis;
   blockedBy?: readonly PluginRef[];
   describedBy?: string;
+  /** Opens the confirmation from elsewhere too; one of the button's own otherwise. */
+  control?: PluginChangeControl;
 }) {
-  const [open, setOpen] = createSignal(false);
+  // eslint-disable-next-line solid/reactivity -- the control is the button's for its life
+  const control = props.control ?? createPluginChange();
+  const open = control.opened;
   let button: HTMLButtonElement | undefined;
   /** The Settings page the button was pressed on, for focus when the button is gone. */
   let page: HTMLElement | undefined;
@@ -43,12 +61,16 @@ export function PluginChangeButton(props: {
   };
   // On "This workspace's plugins" a removed plugin's card goes, with the dialog if it is still open
   // (then its onClose never runs) or with the button focus went back to.
-  onCleanup(() => { if (open() || (button !== undefined && document.activeElement === button)) refocusPage(); });
+  onCleanup(() => {
+    if (open() || (button !== undefined && document.activeElement === button)) refocusPage();
+    // A shared control must not open the next button drawn in its place (Remove, once added).
+    control.close();
+  });
+  // Opened, from the button or a menu: the page focus returns to if the button goes meanwhile.
+  createEffect(on(open, (isOpen) => { if (isOpen) page = button?.closest<HTMLElement>("[data-settings-page]") ?? undefined; }));
   const blocked = () => props.change.mode === "remove" && (props.blockedBy?.length ?? 0) > 0;
-  const label = () =>
-    props.change.mode === "add"
-      ? `Add ${props.change.name} to ${props.change.workspaceName}`
-      : `Remove ${props.change.name} from ${props.change.workspaceName}`;
+  const words = () => ({ name: props.change.name, workspace: props.change.workspaceName });
+  const label = () => mx(props.change.mode === "add" ? "card.addToLabel" : "card.removeLabel", words());
   return (
     <>
       <Button
@@ -62,18 +84,15 @@ export function PluginChangeButton(props: {
         title={blocked() ? undefined : label()}
         disabled={blocked()}
         data-action={props.change.mode === "add" ? "add-plugin" : "remove-plugin"}
-        onPress={() => {
-          page = button?.closest<HTMLElement>("[data-settings-page]") ?? undefined;
-          setOpen(true);
-        }}
+        onPress={() => { control.open(); }}
       >
-        {props.change.mode === "add" ? `Add to ${props.change.workspaceName}…` : "Remove…"}
+        {props.change.mode === "add" ? mx("card.addTo", words()) : mx("card.remove")}
       </Button>
       <Show when={open()}>
         <PluginChangeDialog
           change={props.change}
           onClose={() => {
-            setOpen(false);
+            control.close();
             // The button may be gone (a plugin just removed changes or removes the card).
             if (button?.isConnected) button.focus();
             else refocusPage();

@@ -71,7 +71,7 @@ export function NewWorkspaceDialog(props: { open: boolean; onClose: () => void }
         <p class={DIALOG_NOTE} id="ws-new-folder-hint">{wt("new.folderHint")}</p>
         <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p>}</Show>
         <div class={DIALOG_ACTIONS}>
-          <Button size="large" data-action="cancel-new-workspace" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
+          <Button size="large" disabled={creating()} data-action="cancel-new-workspace" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
           <Button size="large" type="submit" tone="primary" disabled={creating()} data-action="create-workspace">
             {creating() ? wt("new.creating") : wt("new.create")}
           </Button>

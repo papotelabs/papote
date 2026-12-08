@@ -49,6 +49,9 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
   createEffect(on(() => ws().slug, (workspace) => {
     let live = true;
     onCleanup(() => { live = false; });
+    // The last workspace's options go first: the editor never checks against them.
+    setOptions(null);
+    setOptionsError(null);
     connection.request("conversation.choices", { workspace }).then(
       (o) => { if (live) { setOptions(o); setOptionsError(null); } },
       (err: unknown) => { if (live) setOptionsError(messageOf(err)); },
@@ -59,8 +62,10 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
   const [filter, setFilter] = createSignal<PresetFilter>({ kind: "all" });
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
+  /** Why the editor closed on its own (its preset went away meanwhile). */
+  const [notice, setNotice] = createSignal<string | null>(null);
   // Another workspace picked: its own list, from the top.
-  createEffect(on(() => ws().slug, () => { setEditing(null); setFilter({ kind: "all" }); setError(null); }, { defer: true }));
+  createEffect(on(() => ws().slug, () => { setEditing(null); setFilter({ kind: "all" }); setError(null); setNotice(null); }, { defer: true }));
 
   let heading: HTMLHeadingElement | undefined;
   const backToList = () => {
@@ -93,6 +98,15 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
     const e = editing();
     return e === null || e.id === null ? null : (presets().find((p) => p.id === e.id) ?? null);
   };
+  // The preset being edited left the list (deleted or reset in another window, its plugin
+  // removed): back to the list, saying so, rather than an editor waiting for it.
+  createEffect(() => {
+    const e = editing();
+    if (e === null || e.id === null || list() === undefined || edited() !== null) return;
+    backToList();
+    setNotice(pst("edit.gone"));
+  });
+  const edit = (id: string | null) => { setError(null); setNotice(null); setEditing({ id }); };
   const save = async (form: PresetForm) => {
     if (await set([editOf(edited(), form)])) backToList();
   };
@@ -116,7 +130,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                 <h1 ref={heading} tabindex="-1">{pst("title")}</h1>
                 <WorkspaceScope workspace={ws()} />
                 <span class={PC_SPACER} />
-                <Button tone="primary" icon="plus" disabled={list() === undefined} data-action="preset-add" onPress={() => { setError(null); setEditing({ id: null }); }}>
+                <Button tone="primary" icon="plus" disabled={list() === undefined} data-action="preset-add" onPress={() => { edit(null); }}>
                   {pst("add")}
                 </Button>
               </div>
@@ -143,6 +157,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
               </fieldset>
             </Show>
             <Show when={error()}>{(m) => <p class={PC_ERR} role="alert" data-save-error="">{pst("busy.error", { message: m() })}</p>}</Show>
+            <Show when={notice()}>{(m) => <output class={`${PC_NOTE} block`} data-part="preset-gone">{m()}</output>}</Show>
 
             <section class={PC_LIST} aria-label={pst("list.label", { workspace: ws().name })} aria-busy={busy()}>
               <Switch>
@@ -177,7 +192,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                               options={options()}
                               busy={busy()}
                               onShow={(on) => { void set([hiddenEdit(preset, !on)]); }}
-                              onEdit={() => { setError(null); setEditing({ id: preset.id }); }}
+                              onEdit={() => { edit(preset.id); }}
                               onDelete={() => { void remove(preset.id); }}
                               onReset={() => { void reset(preset.id); }}
                             />

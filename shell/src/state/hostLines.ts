@@ -13,7 +13,7 @@ export const HOST_WORDS: Record<HostCapability, string> = {
   "capture.screen": "Can read everything on your screen when you ask for a screenshot, including what Papote cannot know is secret",
   "clipboard.write": "Can put things on your clipboard",
   browser: "Drives a browser signed in with your Papote profile: it can open pages, read them and act on sites where you signed in, and reach your network",
-  globalKey:"Takes a key from every program while Papote runs",
+  globalKey: "Takes a key from every program while Papote runs",
   "browser.person": "Acts as you in that browser from its own views, at any time they are shown: any site you signed in to, your local files and your private network, with no address asked",
   terminal: "Runs shells on your computer as you, in terminals you and agents can type into: any program and any file you can reach, and your network outside Papote's proxy",
   "terminal.person": "Acts as you in those terminals from its own views, at any time they are shown: opens shells as you, types into every session, yours and the agents', and reads them all",

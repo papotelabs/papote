@@ -9,12 +9,23 @@
 // module runs before the body that imports it, and in its own scope, so nothing the view declares
 // (a top-level `function globalThis(){}`) can shadow what the prelude works on. It removes, from
 // the worker's global object and every prototype it inherits from:
-// - every way to open a connection: fetch, XMLHttpRequest, WebSocket, EventSource, WebTransport,
-//   RTCPeerConnection, and the Cache API (whose `add` fetches);
+// - every way to open a connection: fetch, XMLHttpRequest, WebSocket and WebSocketStream,
+//   EventSource, WebTransport, RTCPeerConnection, the Direct Sockets API (TCPSocket, UDPSocket,
+//   TCPServerSocket), and the Cache API (whose `add` fetches); and, by name, any other global of
+//   the worker or its prototypes that says "socket" or "transport", so a connection API a later
+//   WebView2 ships does not reopen the way out before this list names it;
 // - every way to start a fresh realm that would have them back: Worker, SharedWorker;
 // - the storage and channels every view shares, since all of them have the shell's origin:
-//   indexedDB, BroadcastChannel, and of `navigator` the origin's file system (`storage`), `locks`
-//   and `serviceWorker`, so a view reads neither another plugin's data nor the shell's.
+//   indexedDB, BroadcastChannel, Chromium's sandboxed file system (`webkitRequestFileSystem`,
+//   `webkitResolveLocalFileSystemURL` and their sync forms), `cookieStore`, and of `navigator` the
+//   origin's file system (`storage`), its storage buckets (`storageBuckets`), `locks` and
+//   `serviceWorker`, so a view reads neither another plugin's data nor the shell's;
+// - the devices a worker can reach once a page was granted one: `navigator.usb`, `.hid`, `.serial`.
+//
+// The list was checked against MDN's "Functions and classes available to Web Workers" (2026-12).
+// The rest of that page reaches the network only through what is removed here: Background Fetch,
+// Background Sync, Push, Content Index and Payment Handler hang off a service worker registration
+// (`navigator.serviceWorker`); a `FontFace` URL is held by the page's `default-src 'self'`.
 // It then checks each is gone and throws if one is not: the import fails, the worker with it, and
 // the shell shows the view as failed, rather than running a plugin with its network back. A
 // prelude that does not load fails the view the same way.
@@ -25,13 +36,17 @@
 
 /** The worker globals a view loses (as `public/view-prelude.js` lists them; the tests hold the two equal). */
 export const REMOVED_GLOBALS = [
-  "fetch", "XMLHttpRequest", "WebSocket", "EventSource", "WebTransport", "RTCPeerConnection",
-  "webkitRTCPeerConnection", "caches", "Worker", "SharedWorker", "indexedDB", "BroadcastChannel",
-  "importScripts",
+  "fetch", "XMLHttpRequest", "WebSocket", "WebSocketStream", "EventSource", "WebTransport", "RTCPeerConnection",
+  "webkitRTCPeerConnection", "TCPSocket", "UDPSocket", "TCPServerSocket", "caches", "Worker", "SharedWorker",
+  "indexedDB", "BroadcastChannel", "importScripts", "webkitRequestFileSystem", "webkitRequestFileSystemSync",
+  "webkitResolveLocalFileSystemURL", "webkitResolveLocalFileSystemSyncURL", "cookieStore",
 ] as const;
 
 /** What a view loses of `navigator`. */
-export const REMOVED_NAVIGATOR = ["storage", "locks", "serviceWorker"] as const;
+export const REMOVED_NAVIGATOR = ["storage", "storageBuckets", "locks", "serviceWorker", "usb", "hid", "serial"] as const;
+
+/** Any other global, own or inherited, whose name matches this is removed too (as the prelude's `REMOVED_PATTERN`). */
+export const REMOVED_PATTERN = /socket|transport/i;
 
 /** The prelude's file, under the app's root (`public/` in the sources, the bundle's root once built). */
 export const PRELUDE_FILE = "view-prelude.js";

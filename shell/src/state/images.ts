@@ -80,7 +80,7 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /** A `data:` URL for an image's base64, or null when the text is not base64 or the type not one of the four. */
 export function dataUrl(mime: unknown, data: unknown): string | null {
-  if (typeof mime !== "string" || !Object.hasOwn(LABEL, mime) ||typeof data !== "string" || !BASE64.test(data)) return null;
+  if (typeof mime !== "string" || !Object.hasOwn(LABEL, mime) || typeof data !== "string" || !BASE64.test(data)) return null;
   return `data:${mime};base64,${data}`;
 }
 

@@ -44,7 +44,7 @@ const browserEnv: FocusBackEnv = {
 };
 
 /** The element that takes focus back: the cell's grip, or its handle, of the cell `key` directly in `grid`. */
-export function focusTarget(grid: ParentNode, key: string, mode: GestureMode): HTMLElement | null {
+export function focusBackElement(grid: ParentNode, key: string, mode: GestureMode): HTMLElement | null {
   const cell = `:scope > [data-grid-key="${CSS.escape(key)}"]`;
   const found = grid.querySelector(mode === "resize" ? `${cell} > [data-grid-grip]` : `${cell} [data-grid-handle]`);
   return found instanceof HTMLElement ? found : null;

@@ -138,10 +138,10 @@ describe("the drawing", () => {
     expect(document.body.textContent).toContain("40%");
     dispose?.();
     mount(() => createComponent(Gauge, { label: "Disk", bar: barOf({ value: 30, threshold: 80 }), text: "30%", showLabel: true }));
-    const gauge = document.querySelector("[role=meter]");
+    const gauge = document.querySelector("meter");
     expect(gauge?.getAttribute("aria-label")).toBe("Disk");
-    expect(gauge?.getAttribute("aria-valuenow")).toBe("30");
-    expect(gauge?.querySelector("line")).not.toBeNull();
+    expect(gauge?.getAttribute("value")).toBe("30");
+    expect(document.querySelector("line")).not.toBeNull();
   });
 
   it("draws a state as a badge with the state's tone and icon, and as a named dot", () => {
@@ -152,8 +152,9 @@ describe("the drawing", () => {
     expect(badge?.textContent).toContain("exit 1");
     dispose?.();
     mount(() => createComponent(StatusDot, { label: "Up", state: "running" }));
-    const dot = document.querySelector("[role=img]");
-    expect(dot?.getAttribute("aria-label")).toBe("Up");
+    const dot = document.querySelector("[data-state=running]");
+    expect(dot?.textContent).toBe("Up");
+    expect(dot?.getAttribute("title")).toBe("Up");
     expect(dot?.getAttribute("data-tone")).toBe("primary");
   });
 

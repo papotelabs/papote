@@ -19,6 +19,15 @@ const CELL = cx(
   TOUCH,
 );
 
+/** The stop a key moves to from stop `at` of `n`, or null when the key moves nothing. */
+function targetStop(key: string, at: number, n: number): number | null {
+  if (key === "ArrowRight" || key === "ArrowDown") return (at + 1) % n;
+  if (key === "ArrowLeft" || key === "ArrowUp") return (at - 1 + n) % n;
+  if (key === "Home") return 0;
+  if (key === "End") return n - 1;
+  return null;
+}
+
 export interface IconPickerProps extends Notes, Native<HTMLDivElement> {
   label: string;
   value: string;
@@ -43,7 +52,7 @@ export function IconPicker(props: IconPickerProps) {
     const n = own.icons.length;
     if (n === 0 || e.altKey || e.ctrlKey || e.metaKey) return;
     const at = stop();
-    const to = e.key === "ArrowRight" || e.key === "ArrowDown" ? (at + 1) % n : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (at - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : null;
+    const to = targetStop(e.key, at, n);
     if (to === null) return;
     e.preventDefault();
     go(to);
@@ -58,6 +67,7 @@ export function IconPicker(props: IconPickerProps) {
         }}
         class={classes("ui-icon-picker flex flex-wrap gap-1", own.class)}
         role="radiogroup"
+        tabindex="-1"
         aria-label={own.label}
         aria-disabled={own.disabled === true ? "true" : undefined}
         {...noteAttrs(`${id}-note`, own)}

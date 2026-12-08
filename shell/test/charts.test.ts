@@ -42,7 +42,7 @@ describe("chartOf", () => {
     expect(m.kind).toBe("line");
     expect(m.series).toHaveLength(2);
     expect(m.series[0]?.name).toBe("bad name");
-    expect(m.series[0]?.values).toEqual([1, 0, 0, 0, 0]);
+    expect(m.series[0]?.values).toEqual([1, 0, 0, 0, null]);
     expect(m.series[0]?.color).toBe(0);
     expect(m.threshold).toBeUndefined();
     expect(m.format).toBe("number");

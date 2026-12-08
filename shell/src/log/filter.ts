@@ -6,7 +6,8 @@
 // and a `clear` starts it over. Line numbers stay the lines' own. Pure: no DOM, no Solid.
 
 import type { LogLevel, LogMatchOptions } from "@papote/plugin";
-import { compile, isQuery, linesMatching, lowerBound, matchLines, NO_OPTIONS, textOf, type Compiled, type LineSource } from "./match";
+import { shownText } from "./copy";
+import { compile, isQuery, linesMatching, lowerBound, matchLines, NO_OPTIONS, type Compiled, type LineSource } from "./match";
 
 export const LEVELS: readonly LogLevel[] = ["error", "warn", "info", "debug", "trace"];
 
@@ -143,7 +144,7 @@ export class LogFilter {
     if (!(isQuery(this.query))) return new Set(levelled);
     const texts = levelled.map((n) => {
       const line = src.line(n);
-      return line ? textOf(line, this.ansi()) : "";
+      return line ? shownText(line, this.ansi()) : "";
     });
     return linesMatching(texts, levelled, this.query);
   }

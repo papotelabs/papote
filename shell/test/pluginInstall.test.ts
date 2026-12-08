@@ -5,7 +5,8 @@
 import type { InstallRefusalData } from "@bindings/InstallRefusalData";
 import { describe, expect, it } from "vitest";
 import { readInstallProblem, readInstallRefusal, installRefusalOf } from "../src/api/installErrorData";
-import { RpcFailure, codes, parseIncoming } from "../src/api/rpc";
+import { RpcFailure, codes } from "../src/api/rpc";
+import { parseIncoming } from "../src/api/incomingWire";
 import { Topics } from "../src/api/topics";
 import {
   installActionLabel,

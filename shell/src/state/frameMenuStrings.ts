@@ -2,7 +2,7 @@
 // bar, the right pane bar), by key: the shell has no i18n layer yet (wiki: UI component
 // guidelines, "What exists"); catalog.ts fills them. Nothing is concatenated in a component.
 
-import { fill } from "./catalog";
+import { catalogue } from "./catalog";
 
 const EN = {
   "bell.markRead": "Mark read",
@@ -28,6 +28,4 @@ const EN = {
 export type FrameMenuStringKey = keyof typeof EN;
 
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
-export function fmt(key: FrameMenuStringKey, values: Record<string, string | number> = {}): string {
-  return fill(EN[key], values);
-}
+export const fmt = catalogue(EN).t;

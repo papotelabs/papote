@@ -1,6 +1,7 @@
 // The copies of the conversation side's menus that are more than a string (dockMenus.ts): a
-// command's whole saved output, read a page at a time with `conversation.output`, and an image, as
-// a PNG (what a clipboard takes everywhere). A failure is said in a toast, as textMenu.ts's Copy.
+// command's saved output, read a page at a time with `conversation.output`, and an image, as a PNG
+// (what a clipboard takes everywhere). A failure is said in a toast, as textMenu.ts's Copy. An
+// output longer than MAX_COPY_LINES is copied cut, and a toast says so.
 
 import type { OutputPage } from "@bindings/OutputPage";
 import { connection, messageOf } from "../../state/client";
@@ -15,28 +16,52 @@ function failed(key: DockMenuKey, error: unknown): void {
   toasts.pushView(owner, "clipboard", mt("error.from"), { text: dmt(key, { message: messageOf(error) }), tone: "danger" }, null);
 }
 
-/** Every page of the saved output `output`, joined. */
-async function readOutput(conversation: string, output: string): Promise<string> {
-  const parts: string[] = [];
-  let range: { from: number; to: number } | null = { from: 1, to: OUTPUT_PAGE_LINES };
-  while (range !== null) {
-    const page: OutputPage = await connection.request("conversation.output", { conversation, output, from: range.from, to: range.to });
-    parts.push(page.text.endsWith("\n") || page.text === "" ? page.text : `${page.text}\n`);
-    range = neighbours(page).next;
-  }
-  return parts.join("");
+/** The most lines a copy takes: ten pages. */
+export const MAX_COPY_LINES = 10 * OUTPUT_PAGE_LINES;
+
+/** What `readOutput` read: the text, its lines, and how many the output has. */
+export interface OutputRead {
+  text: string;
+  lines: number;
+  total: number;
 }
 
-/** Puts a command's whole saved output on the clipboard. */
+/**
+ * The pages of the saved output `output`, joined, up to MAX_COPY_LINES. Stops too at a page that
+ * does not move on, so a server whose `next` never ends cannot keep it reading.
+ */
+export async function readOutput(conversation: string, output: string): Promise<OutputRead> {
+  const parts: string[] = [];
+  let lines = 0;
+  let total = 0;
+  let range: { from: number; to: number } | null = { from: 1, to: OUTPUT_PAGE_LINES };
+  while (range !== null && lines < MAX_COPY_LINES) {
+    const from: number = range.from;
+    const to = Math.min(range.to, from + MAX_COPY_LINES - lines - 1);
+    const page: OutputPage = await connection.request("conversation.output", { conversation, output, from, to });
+    total = page.totalLines;
+    if (page.to < from) break;
+    parts.push(page.text.endsWith("\n") || page.text === "" ? page.text : `${page.text}\n`);
+    lines += page.to - from + 1;
+    range = neighbours(page).next;
+    if (range !== null && range.from <= from) break;
+  }
+  return { text: parts.join(""), lines, total: Math.max(total, lines) };
+}
+
+/** Puts a command's saved output on the clipboard, cut at MAX_COPY_LINES (said in a toast). */
 export async function copyOutput(conversation: string, output: string): Promise<void> {
-  let text: string;
+  let read: OutputRead;
   try {
-    text = await readOutput(conversation, output);
+    read = await readOutput(conversation, output);
   } catch (error) {
     failed("error.output", error);
     return;
   }
-  await copyText(text);
+  const copied = await copyText(read.text);
+  if (copied && read.lines < read.total) {
+    toasts.pushView(owner, "clipboard", mt("error.from"), { text: dmt("output.cut", { lines: read.lines, total: read.total }) }, null);
+  }
 }
 
 /** The image at `src` (a data URL) as a PNG. */

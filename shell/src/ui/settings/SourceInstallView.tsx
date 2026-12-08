@@ -8,12 +8,13 @@
 // Install… opens the shared confirmation (InstallFlow: Install, or Install and add to the
 // workspace, row 203 D6). A new install then goes back to the Marketplace, its toast offering
 // "Open its page"; an update, a reinstall or a downgrade opens its store page, its toast offering
-// Undo. The plan expires at `expiresAt`: the view then says so and offers to download again.
+// Undo. The plan expires `expiresInMs` after it arrived: the view then says so and offers to download again.
 
 import type { PluginInstallResult } from "@bindings/PluginInstallResult";
 import type { PluginSourcePlanResult } from "@bindings/PluginSourcePlanResult";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { expiryLeftMs } from "../../state/installExpiry";
 import { installActionLabel } from "../../state/installStrings";
 import { remoteOf } from "../../state/remotePlugins";
 import { marketplaceHref, navigate, storeHref } from "../../state/router";
@@ -43,9 +44,11 @@ export function SourceInstallView(props: { result: PluginSourcePlanResult; snaps
     return r !== null && r.source === source().id && r.version === plan().version ? r.published : null;
   };
 
-  // The plan is dropped by the server at `expiresAt`: say so then, rather than at the press.
+  // The plan is dropped by the server `expiresInMs` after it answered: say so then, rather than at the press.
+  // The view is built when the answer arrives, so its creation time starts the count.
+  const arrivedAt = Date.now();
   createEffect(() => {
-    const left = props.result.expiresAt - Date.now();
+    const left = expiryLeftMs(props.result.expiresInMs, arrivedAt, Date.now());
     if (left <= 0) return;
     const timer = setTimeout(expireSourceInstall, left);
     onCleanup(() => { clearTimeout(timer); });

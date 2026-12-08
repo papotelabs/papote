@@ -87,10 +87,11 @@ describe("runCommand through plugin.runCommand", () => {
     expect(fakes.toasts).toHaveLength(1);
   });
 
-  it("follows a command's link without calling the core", async () => {
+  it("follows a command's link without calling the core, keeping the shell's parameters", async () => {
+    fakes.search = "?rpane=activity&mine=1";
     await runCommand("dev", plugin, command({ handler: undefined, link: "/w/dev/files" }));
     expect(fakes.request).not.toHaveBeenCalled();
-    expect(fakes.navigate).toHaveBeenCalledWith("/w/dev/files");
+    expect(fakes.navigate).toHaveBeenCalledWith("/w/dev/files?rpane=activity");
   });
 });
 

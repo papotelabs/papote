@@ -5,7 +5,7 @@
 // comes here too: the disk's changes are merged as a `rebase` would, and the save runs again.
 
 import { isolateHistory } from "@codemirror/commands";
-import { Text } from "@codemirror/state";
+import { ChangeSet, Text } from "@codemirror/state";
 import type { EditorChangesResult, TextChange } from "@papote/plugin";
 import { isRecord } from "../api/patch";
 import type { EditorDocument } from "./document";
@@ -79,7 +79,18 @@ async function rebaseOnce(doc: EditorDocument, theirs: string | undefined, run: 
       doc.emit?.("conflict", { theirs: answer.version });
       return false;
     }
+    const generation = doc.generation;
     const whole = await readWhole(doc);
+    // The read takes several calls on a large file: what changed meanwhile decides again.
+    if (movedSince(doc, base, generation)) {
+      run.again = true;
+      return false;
+    }
+    if (dirtyNow(doc)) {
+      // Typed during the read: the buffer is no longer a copy of the disk to replace.
+      doc.emit?.("conflict", { theirs: whole.version });
+      return false;
+    }
     doc.rebaseOnto(whole.version, textOf(whole.text), "theirs", false);
     return true;
   }
@@ -104,6 +115,14 @@ async function rebaseOnce(doc: EditorDocument, theirs: string | undefined, run: 
   doc.emit?.("merged", { version: answer.version, changes: count, lines, rev: doc.rev });
   return true;
 }
+
+/** Whether the document moved on since a rebase read it at `base`: saved, merged, saving or loaded again. Read after an await. */
+function movedSince(doc: EditorDocument, base: string, generation: number): boolean {
+  return doc.base !== base || doc.isSaving || doc.generation !== generation;
+}
+
+/** Whether the buffer differs from its base now (typed while the disk was read). Read after an await. */
+const dirtyNow = (doc: EditorDocument): boolean => doc.info.dirty;
 
 /** `conflict.keepMine` / `conflict.takeTheirs`: the disk as it is now becomes the base. */
 export async function resolveConflict(doc: EditorDocument, choice: "mine" | "theirs"): Promise<void> {
@@ -159,8 +178,9 @@ export function showProposalOf(doc: EditorDocument, args: Record<string, unknown
     return true;
   }
   const set = refused ? null : changeSetOf(changes, doc.baseText.length);
-  // What differs from the base now (a line typed on and put back as it was does not count).
-  const mine = set ? diffChanges(doc.baseText, state.doc) : null;
+  // What differs from the base now (a line typed on and put back as it was does not count); a
+  // clean buffer is the base, and the whole-file diff on the UI thread is skipped.
+  const mine = set ? (doc.info.dirty ? diffChanges(doc.baseText, state.doc) : ChangeSet.empty(doc.baseText.length)) : null;
   // Its lines edited since the base: it cannot be applied as the agent meant it.
   const live = set && mine && !spansMeet(touchedLines(set, doc.baseText), touchedLines(mine, doc.baseText)) ? set.map(mine) : null;
   const staleAt = () => (set && mine ? mine.mapPos(firstChange(set)) : (changes[0]?.from ?? 0));

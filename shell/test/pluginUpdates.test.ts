@@ -38,7 +38,7 @@ vi.mock("../src/state/client", () => ({
 // Remote marketplace and Updates on (Settings › Experimental): this file tests the features themselves.
 const { takeFlags } = await import("../src/state/experimental");
 takeFlags({ remoteMarketplace: true, updates: true });
-const { parseIncoming } = await import("../src/api/rpc");
+const { parseIncoming } = await import("../src/api/incomingWire");
 const { keptReview, loadUpdates, markReview, needsReview, newsMayBeTold, offerFor, pluginUpdates, SETTLE_WAIT_MS, withdrawnFor } = await import("../src/state/pluginUpdates");
 const { addsPermission, batchOffers, batchProgress, cancelUpdateAll, confirmUpdateAll, startUpdateAll, updateBatch, MAX_BATCH } = await import("../src/state/updateRun");
 const { checkedLine, offerText, stripLine, updateAllLabel } = await import("../src/state/updateStrip");
@@ -63,8 +63,19 @@ function plan(plugin: string, over: Partial<InstallPlan> = {}): InstallPlan {
     kind: "update",
     replaces: "1.0.0",
     checksum: "00",
-    permissions: { added: perms(), removed: perms() },
-    powers: { agentsAdded: [], noteChanged: false, confirmRemoved: [], slotsAdded: [] },
+    permissions: { added: perms(), removed: perms(), addedItems: [], removedItems: [] },
+    powers: {
+      agentsAdded: [],
+      noteChanged: false,
+      confirmRemoved: [],
+      slotsAdded: [],
+      sensitiveDropped: [],
+      actingViewsAdded: [],
+      linksAdded: [],
+      fenceLangsAdded: [],
+      uiAdded: [],
+      globalKeysAdded: [],
+    },
     conflicts: [],
     shadowedByLocal: false,
     problems: [],
@@ -159,10 +170,13 @@ describe("the offers' store", () => {
 describe("Update all", () => {
   it("an added permission or a conflict is reviewed alone", () => {
     expect(addsPermission(plan("a"))).toBe(false);
-    expect(addsPermission(plan("a", { permissions: { added: perms({ network: ["api.github.com"] }), removed: perms() } }))).toBe(true);
+    expect(addsPermission(plan("a", { permissions: { added: perms({ network: ["api.github.com"] }), removed: perms(), addedItems: ["network:api.github.com"], removedItems: [] } }))).toBe(true);
     expect(addsPermission(plan("a", { conflicts: [{ id: "b", name: "B" }] }))).toBe(true);
+    // An added item the drawn block cannot say (a glob) still asks.
+    const glob = { added: perms(), removed: perms(), addedItems: ["network:https://*.docker.io"], removedItems: [] };
+    expect(addsPermission(plan("a", { permissions: glob }))).toBe(true);
     // A removed permission alone is no reason to ask.
-    expect(addsPermission(plan("a", { permissions: { added: perms(), removed: perms({ network: ["x.org"] }) } }))).toBe(false);
+    expect(addsPermission(plan("a", { permissions: { added: perms(), removed: perms({ network: ["x.org"] }), addedItems: [], removedItems: ["network:x.org"] } }))).toBe(false);
   });
 
   it("takes the offers not known to need a review, at most what the server keeps", () => {
@@ -182,7 +196,7 @@ describe("Update all", () => {
       await flush();
       planning -= 1;
       const { plugin } = params as { plugin: string };
-      if (plugin === "files") return planResult(plan("files", { permissions: { added: perms({ programs: { always: ["git"], detect: [] } }), removed: perms() } }));
+      if (plugin === "files") return planResult(plan("files", { permissions: { added: perms({ programs: { always: ["git"], detect: [] } }), removed: perms(), addedItems: ["program:git"], removedItems: [] } }));
       if (plugin === "jira") return planResult(plan("jira", { problems: [{ kind: "incompatible", papote: "0.3.0", range: ">=0.4" }] }));
       if (plugin === "slack") throw new Error("offline");
       return planResult(plan(plugin));
@@ -217,6 +231,21 @@ describe("Update all", () => {
     expect(fake.calls.filter((c) => c.method === "plugin.undoInstall").map((c) => c.params)).toEqual([{ plugin: "jira" }, { plugin: "git" }]);
     const [after] = toasts.list;
     expect(after?.kind === "view" ? after.view.text : null).toBe("2 updates undone");
+  });
+
+  it("names every install that failed, not the first alone", async () => {
+    fake.handlers.set("plugin.sourcePlan", (params) => Promise.resolve(planResult(plan((params as { plugin: string }).plugin))));
+    await startUpdateAll([offer("git"), offer("files"), offer("security")], (id) => id);
+    fake.handlers.set("plugin.install", (params) => {
+      const { planId } = params as { planId: string };
+      if (planId === "plan-files") return Promise.reject(new Error("disk full"));
+      if (planId === "plan-security") return Promise.reject(new Error("offline"));
+      return Promise.resolve(installed(planId.slice(5)));
+    });
+    await confirmUpdateAll();
+    const [toast] = toasts.list;
+    if (toast?.kind !== "view") throw new Error("expected the Update all toast");
+    expect(toast.view).toMatchObject({ text: "1 updated; 2 failed. files: disk full · security: offline", action: "Undo", tone: "danger" });
   });
 
   it("Cancel installs nothing, and a cancelled run's late plans change nothing", async () => {

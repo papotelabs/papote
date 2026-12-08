@@ -69,6 +69,8 @@ export function createBell(requests: BellRequests, errorText: (error: unknown) =
   const [state, setState] = createStore<BellState>({ status: "idle", error: null, entries: [], unread: 0, needsYou: 0, more: false, loadingMore: false });
   /** Bumped by each first-page load, so an older answer never overwrites a newer one. */
   let generation = 0;
+  /** Ids `receive`d since the first page was asked: the page may have been built before them. */
+  const arrived = new Set<string>();
 
   /** Puts entries in, by id: a known one is replaced, the others go in their place. */
   const merge = (incoming: readonly NotificationParams[]) => {
@@ -90,16 +92,28 @@ export function createBell(requests: BellRequests, errorText: (error: unknown) =
   /** The first page, again: after a reconnect the server is the truth for what was missed. */
   const load = async (): Promise<void> => {
     const mine = ++generation;
+    arrived.clear();
     setState({ status: state.status === "ready" ? "ready" : "loading", error: null });
     try {
       const page = await requests.list({ limit: BELL_PAGE });
       if (mine !== generation) return;
       const entries = cleanPage(page.notifications).sort(newestFirst);
+      const inPage = new Set(entries.map((e) => e.id));
       const oldest = entries.at(-1)?.id;
       batch(() => {
-        // Entries older than the page that were loaded before stay; newer ones come from the page.
+        // Entries older than the page that were loaded before stay; the page is the truth for the rest.
         const kept = oldest === undefined ? [] : state.entries.filter((e) => e.id < oldest);
-        setState({ status: "ready", entries: [...entries, ...kept], unread: page.unread, needsYou: page.needsYou, more: kept.length > 0 ? state.more : page.more });
+        // One that came while the page was on its way and is not in it is newer than the page: it
+        // stays, and the page's counts did not count it.
+        const late = state.entries.filter((e) => arrived.has(e.id) && !inPage.has(e.id) && (oldest === undefined || e.id > oldest));
+        arrived.clear();
+        setState({
+          status: "ready",
+          entries: [...late, ...entries, ...kept].sort(newestFirst),
+          unread: page.unread + late.filter((e) => !e.read).length,
+          needsYou: page.needsYou + waiting(late),
+          more: kept.length > 0 ? state.more : page.more,
+        });
       });
     } catch (error) {
       if (mine !== generation) return;
@@ -128,6 +142,7 @@ export function createBell(requests: BellRequests, errorText: (error: unknown) =
     const known = state.entries.find((e) => e.id === n.id);
     const unreadBy = (n.read ? 0 : 1) - (known && !known.read ? 1 : 0);
     const needsBy = (waitsOnYou(n) ? 1 : 0) - (known && waitsOnYou(known) ? 1 : 0);
+    arrived.add(n.id);
     batch(() => {
       merge([n]);
       if (unreadBy !== 0) setState("unread", (u) => Math.max(0, u + unreadBy));
@@ -177,7 +192,8 @@ export function createBell(requests: BellRequests, errorText: (error: unknown) =
 
   /**
    * Marks read every entry the scope takes, on the server those not loaded too; the loaded ones are
-   * shown read at once and the counts follow, then take the server's answer. Refused: listed again.
+   * shown read at once and the counts follow, then take the server's answer. Refused: put back
+   * unread, as markRead does, then listed again for the server's counts.
    */
   const markScope = async (scope: NotificationsMarkAllReadParams): Promise<void> => {
     const { workspace, conversation } = scope;
@@ -186,17 +202,25 @@ export function createBell(requests: BellRequests, errorText: (error: unknown) =
     const hits = state.entries.filter(hit);
     const ids = new Set(hits.map((e) => e.id));
     const needs = waiting(hits);
+    const before = { unread: state.unread, needsYou: state.needsYou };
+    const all = workspace === undefined && conversation === undefined;
+    const after = all ? { unread: 0, needsYou: 0 } : { unread: Math.max(0, before.unread - ids.size), needsYou: Math.max(0, before.needsYou - needs) };
     batch(() => {
       setState("entries", (e) => ids.has(e.id), "read", true);
-      if (workspace === undefined && conversation === undefined) setState({ unread: 0, needsYou: 0 });
-      else setState({ unread: Math.max(0, state.unread - ids.size), needsYou: Math.max(0, state.needsYou - needs) });
+      setState(after);
     });
     try {
       applyRead(await requests.markAllRead(scope));
     } catch (error) {
-      // The count is the server's to give back: list again.
-      setState("error", errorText(error));
+      batch(() => {
+        setState("entries", (e) => ids.has(e.id), "read", false);
+        setState("unread", (u) => u + before.unread - after.unread);
+        setState("needsYou", (u) => u + before.needsYou - after.needsYou);
+      });
+      // The counts of what is not loaded are the server's to give back. The error is set after
+      // the reload starts, which clears the previous one.
       void load();
+      setState("error", errorText(error));
     }
   };
 

@@ -70,28 +70,65 @@ export function xPos(m: ChartModel, f: Frame, v: number): number {
   return f.left + ((clamp(v, m.from, m.to) - m.from) / (m.to - m.from)) * f.pw;
 }
 
-/** The marks of one series of a line or an area, `line` along its top and `area` closed to the one below. */
-export interface SeriesPath {
-  line: string;
-  area: string;
-  /** The top of the series at each point, as pixels. */
-  tops: { x: number; y: number }[];
+/** A pixel of the plot. */
+export interface Point {
+  x: number;
+  y: number;
 }
 
-/** The paths of every series of a line, area or sparkline; stacked, each rests on the one before. */
+/** The marks of one series of a line or an area, `line` along its top and `area` closed to the one below. */
+export interface SeriesPath {
+  /** One stroke per run of samples: the line breaks at a missing one (`null`), never crossing it. */
+  line: string;
+  /** One closed shape per run of samples. */
+  area: string;
+  /** The top of the series at each point, as pixels; `null` where its sample is missing. */
+  tops: (Point | null)[];
+  /** The samples with a missing one on each side (or the only point): no line shows them, so a dot does. */
+  dots: Point[];
+}
+
+/** The `[start, end)` index ranges of `tops` with no missing sample. */
+function runsOf(tops: readonly (Point | null)[]): [number, number][] {
+  const runs: [number, number][] = [];
+  let start = -1;
+  tops.forEach((p, i) => {
+    if (p !== null && start < 0) start = i;
+    if (p === null && start >= 0) { runs.push([start, i]); start = -1; }
+  });
+  if (start >= 0) runs.push([start, tops.length]);
+  return runs;
+}
+
+const pathOf = (points: readonly Point[], first: "M" | "L"): string => points.map((p, i) => `${i === 0 ? first : "L"}${n1(p.x)} ${n1(p.y)}`).join("");
+
+/**
+ * The paths of every series of a line, area or sparkline; stacked, each rests on the one before.
+ * A missing sample breaks its series' line and area there, and adds nothing to the stack above.
+ */
 export function seriesPaths(m: ChartModel, f: Frame): SeriesPath[] {
   const below = m.x.map(() => 0);
   return m.series.map((s) => {
-    const tops = m.x.map((at, i) => {
-      const raw = s.values[i] ?? 0;
-      const top = m.stacked ? (below[i] ?? 0) + Math.max(0, raw) : raw;
-      return { x: xPos(m, f, at), y: valuePos(m, f, top), top };
+    const base = [...below];
+    const tops = m.x.map((at, i): Point | null => {
+      const raw = s.values[i] ?? null;
+      if (raw === null) return null;
+      const top = m.stacked ? (base[i] ?? 0) + Math.max(0, raw) : raw;
+      if (m.stacked) below[i] = top;
+      return { x: xPos(m, f, at), y: valuePos(m, f, top) };
     });
-    const bottoms = m.x.map((at, i) => ({ x: xPos(m, f, at), y: valuePos(m, f, m.stacked ? (below[i] ?? 0) : 0) }));
-    if (m.stacked) tops.forEach((p, i) => { below[i] = p.top; });
-    const line = tops.map((p, i) => `${i === 0 ? "M" : "L"}${n1(p.x)} ${n1(p.y)}`).join("");
-    const area = tops.length === 0 ? "" : `${line}${[...bottoms].reverse().map((p) => `L${n1(p.x)} ${n1(p.y)}`).join("")}Z`;
-    return { line, area, tops: tops.map((p) => ({ x: p.x, y: p.y })) };
+    const bottoms = m.x.map((at, i): Point => ({ x: xPos(m, f, at), y: valuePos(m, f, m.stacked ? (base[i] ?? 0) : 0) }));
+    const lines: string[] = [];
+    const areas: string[] = [];
+    const dots: Point[] = [];
+    for (const [from, to] of runsOf(tops)) {
+      const run = tops.slice(from, to).filter((p): p is Point => p !== null);
+      if (run.length === 1 && run[0] !== undefined) dots.push(run[0]);
+      const line = pathOf(run, "M");
+      lines.push(line);
+      areas.push(`${line}${pathOf(bottoms.slice(from, to).reverse(), "L")}Z`);
+    }
+    return { line: lines.join(""), area: areas.join(""), tops, dots };
   });
 }
 
@@ -184,6 +221,11 @@ export interface HeatCell {
   level: number;
 }
 
+function tickAnchor(i: number, count: number): Tick["anchor"] {
+  if (i === 0) return "start";
+  return i === count ? "end" : "middle";
+}
+
 /** The shade of `value` among `levels` steps up to `max`: 0 for nothing, else 1 to `levels`. */
 export function levelOf(value: number, max: number, levels: number): number {
   if (!(value > 0) || !(max > 0)) return 0;
@@ -272,20 +314,20 @@ export interface Tick {
 
 /** The ticks of the x axis (or, for a bar, its category labels, thinned to fit; a heatmap's column labels). */
 export function xTicks(m: ChartModel, f: Frame, label: (at: number) => string): Tick[] {
-  if (m.kind === "bar" && !m.horizontal) return bandTicks(m.categories, f.pw, f.left, m.points, false);
-  if (m.kind === "heatmap") return bandTicks(m.categories, f.pw, f.left, Math.max(0, ...m.grid.map((r) => r.length)), false);
+  if (m.kind === "bar" && !m.horizontal) return bandTicks(m.categories, f.pw, f.left, m.points);
+  if (m.kind === "heatmap") return bandTicks(m.categories, f.pw, f.left, Math.max(0, ...m.grid.map((r) => r.length)));
   if (m.kind === "bar") return [];
   const count = clamp(Math.floor(f.pw / 90), 1, 6);
   const out: Tick[] = [];
   for (let i = 0; i <= count; i += 1) {
     const v = m.from + ((m.to - m.from) * i) / count;
-    out.push({ at: xPos(m, f, v), label: label(v), anchor: i === 0 ? "start" : i === count ? "end" : "middle" });
+    out.push({ at: xPos(m, f, v), label: label(v), anchor: tickAnchor(i, count) });
   }
   return out;
 }
 
-/** Labels for `count` bands over `length` pixels from `start`, one in every few when they would touch. */
-function bandTicks(labels: readonly string[], length: number, start: number, count: number, vertical: boolean): Tick[] {
+/** Labels for `count` bands across `length` pixels from `start`, centred, one in every few when they would touch. */
+function bandTicks(labels: readonly string[], length: number, start: number, count: number): Tick[] {
   if (count === 0 || labels.length === 0) return [];
   const longest = Math.max(1, ...labels.map((l) => l.length)) * CHAR + 8;
   const every = Math.max(1, Math.ceil(longest / Math.max(1, length / count)));
@@ -294,7 +336,7 @@ function bandTicks(labels: readonly string[], length: number, start: number, cou
   for (let i = 0; i < count; i += every) {
     const text = labels[i];
     if (text === undefined || text === "") continue;
-    out.push({ at: start + (i + 0.5) * band, label: text, anchor: vertical ? "end" : "middle" });
+    out.push({ at: start + (i + 0.5) * band, label: text, anchor: "middle" });
   }
   return out;
 }

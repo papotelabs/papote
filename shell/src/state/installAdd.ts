@@ -8,6 +8,7 @@ import type { AddPlan } from "@bindings/AddPlan";
 import type { PluginPermissions } from "@bindings/PluginPermissions";
 import { messageOf } from "./client";
 import { permissionKeys } from "./installStrings";
+import { declinedOfPlan, planDeclining } from "./requests";
 import { addPlugin, planAdd } from "./plugins";
 import { permissionRows } from "./storePage";
 
@@ -63,7 +64,8 @@ export async function addAfterInstall(workspace: string, plugin: string, shown: 
   const planned = await planAfterInstall(workspace, plugin, shown);
   if (planned.kind === "ask") return planned;
   try {
-    await addPlugin(workspace, plugin, planned.plan);
+    // Nothing was asked of the person here: the optional requests stay unticked, as on any add card.
+    await addPlugin(workspace, plugin, planDeclining(planned.plan, declinedOfPlan(planned.plan)));
     return { kind: "added" };
   } catch (error: unknown) {
     return { kind: "failed", message: messageOf(error) };

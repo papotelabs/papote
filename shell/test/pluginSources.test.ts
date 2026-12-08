@@ -38,7 +38,7 @@ vi.mock("../src/state/client", () => ({
 // Remote marketplace and Updates on (Settings › Experimental): this file tests the features themselves.
 const { takeFlags } = await import("../src/state/experimental");
 takeFlags({ remoteMarketplace: true, updates: true });
-const { editSource, loadSources, moveSource, removeSource, setSourceEnabled, sourcesState, watchSources } = await import("../src/state/pluginSources");
+const { editSource, loadSources, moveSource, removeSource, setSourceEnabled, sourcesState, visibleSources, watchSources } = await import("../src/state/pluginSources");
 
 /** The source listed at `i`, which the test has just read. */
 function row(i: number) {
@@ -150,5 +150,15 @@ describe("pluginSources", () => {
     await removeSource(row(1), (id) => ({ git: "Git", chef: "Chef agent" })[id] ?? id);
     expect(fake.calls.at(-1)).toEqual({ method: "plugin.sourceRemove", params: { id: "acme" } });
     expect(sourcesState.removed?.text).toBe("acme removed. Git and Chef agent stay installed and are no longer updated.");
+  });
+});
+
+describe("visibleSources", () => {
+  const all = [source("a", { kind: "papote-catalogue" }), source("b", { kind: "local-folder" }), source("c", { kind: "offline-export" }), source("d", { kind: "local-folder" })];
+  it("keeps every source with Remote marketplace on", () => {
+    expect(visibleSources(all, true).map((s) => s.id)).toEqual(["a", "b", "c", "d"]);
+  });
+  it("keeps local folders and offline exports with it off, in order", () => {
+    expect(visibleSources(all, false).map((s) => s.id)).toEqual(["b", "c", "d"]);
   });
 });

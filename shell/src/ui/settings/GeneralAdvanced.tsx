@@ -12,6 +12,7 @@ import { Advanced, AdvancedSection } from "./Advanced";
 import { Glyph, RadioGroup } from "../lib";
 import { GU_RADIO_NOTE, NOTE_LINE } from "./look";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
+import { gs, gsAround } from "./generalStrings";
 
 interface Choice<V extends string> {
   value: V;
@@ -22,43 +23,40 @@ interface Choice<V extends string> {
 }
 
 const CHANNELS: Choice<UpdateSettings["channel"]>[] = [
-  { value: "stable", label: "Stable", hint: "Tested releases.", badge: "default" },
-  {
-    value: "beta",
-    label: "Beta",
-    hint: "New features a few weeks early; may have bugs. Back on Stable, you wait for the next stable release.",
-    badge: "beta", badgeTone: "warning",
-  },
+  { value: "stable", label: gs("channel.stable"), hint: gs("channel.stable.hint"), badge: gs("adv.default") },
+  { value: "beta", label: gs("channel.beta"), hint: gs("channel.beta.hint"), badge: gs("channel.beta.badge"), badgeTone: "warning" },
 ];
 
 const CHECKS: Choice<UpdateSettings["check"]>[] = [
-  { value: "start-and-daily", label: "At start and daily", badge: "default" },
-  { value: "manual", label: "Only when I click Check now" },
+  { value: "start-and-daily", label: gs("check.start-and-daily"), badge: gs("adv.default") },
+  { value: "manual", label: gs("check.manual") },
 ];
 
 const INSTALLS: Choice<UpdateSettings["install"]>[] = [
-  { value: "ask", label: "Ask me", hint: "Papote tells you; you choose when.", badge: "default" },
-  { value: "on-quit", label: "When I quit Papote", hint: "It installs as Papote closes, and starts on the new version." },
+  { value: "ask", label: gs("install.ask"), hint: gs("install.ask.hint"), badge: gs("adv.default") },
+  { value: "on-quit", label: gs("install.on-quit"), hint: gs("install.on-quit.hint") },
 ];
 
 export function GeneralAdvanced(props: { workspace: string }) {
   const marketplace = () => settingsHref("marketplace", props.workspace);
+  const pluginsLine = () => gsAround("adv.plugins", "link");
   return (
     <Show when={updates.state.desktop}>
-      <Advanced hint={updates.state.settings ? updateSettingsHint(updates.state.settings) : "update channel, checks, installs"}>
-        <Switch fallback={<output class={LOADING_LINE}>Reading the update settings…</output>}>
+      <Advanced hint={updates.state.settings ? updateSettingsHint(updates.state.settings) : gs("adv.hint")}>
+        <Switch fallback={<output class={LOADING_LINE}>{gs("adv.loading")}</output>}>
           <Match when={updates.state.settings}>{(settings) => <UpdateSettingsForm settings={settings()} />}</Match>
           <Match when={updates.state.settingsError}>
-            {(err) => <div class={NOTICE_BAD} role="alert">The update settings could not be read: {err()}</div>}
+            {(err) => <div class={NOTICE_BAD} role="alert">{gs("adv.readFailed", { message: err() })}</div>}
           </Match>
         </Switch>
         <div class={NOTE_LINE}>
           <Glyph name="package" />
           <span>
-            Plugin updates have their own policy in{" "}
+            {pluginsLine()[0]}
             <a href={marketplace()} data-link="marketplace-advanced" onClick={(e) => { followLink(e, marketplace()); }}>
-              Marketplace › Advanced
-            </a>.
+              {gs("adv.pluginsLink")}
+            </a>
+            {pluginsLine()[1]}
           </span>
         </div>
       </Advanced>
@@ -72,18 +70,18 @@ function UpdateSettingsForm(props: { settings: UpdateSettings }) {
   return (
     <>
       <Show when={updates.state.settingsError}>
-        {(err) => <div class={NOTICE_BAD} role="alert" data-part="update-settings-error">Not saved: {err()}</div>}
+        {(err) => <div class={NOTICE_BAD} role="alert" data-part="update-settings-error">{gs("adv.notSaved", { message: err() })}</div>}
       </Show>
-      <AdvancedSection id="ch" title="Update channel">
+      <AdvancedSection id="ch" title={gs("channel.title")}>
         <Radios name="update-channel" labelledBy="ch-h" choices={CHANNELS} value={props.settings.channel}
           saving={updates.state.savingSettings} onChange={(channel) => { save({ channel }); }} />
-        <p class={GU_RADIO_NOTE}>From the Papote release repository, signed with Papote's release key.</p>
+        <p class={GU_RADIO_NOTE}>{gs("channel.note")}</p>
       </AdvancedSection>
-      <AdvancedSection id="chk" title="Check for Papote updates">
+      <AdvancedSection id="chk" title={gs("check.title")}>
         <Radios name="update-check" labelledBy="chk-h" choices={CHECKS} value={props.settings.check}
           saving={updates.state.savingSettings} onChange={(check) => { save({ check }); }} />
       </AdvancedSection>
-      <AdvancedSection id="inst" title="Install updates">
+      <AdvancedSection id="inst" title={gs("install.title")}>
         <Radios name="update-install" labelledBy="inst-h" choices={INSTALLS} value={props.settings.install}
           saving={updates.state.savingSettings} onChange={(install) => { save({ install }); }} />
       </AdvancedSection>

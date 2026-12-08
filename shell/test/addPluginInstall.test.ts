@@ -47,7 +47,7 @@ function perms(over: Partial<PluginPermissions> = {}): PluginPermissions {
   return { files: { read: [], write: [], cache: [] }, programs: { always: [], detect: [] }, network: [], embed: [], secrets: [], host: [], ...over };
 }
 function planned(id: string, permissions: PluginPermissions): PlannedPlugin {
-  return { id, name: id, version: "1.0.0", description: "", permissions, unusableHere: [], programFlags: [], hostFlags: [], backend: null, programChecks: [] };
+  return { id, name: id, version: "1.0.0", description: "", permissions, unusableHere: [], programFlags: [], hostFlags: [], backend: null, programChecks: [], power: false };
 }
 const addPlan = (...plugins: PlannedPlugin[]): AddPlan => ({ plugins });
 const result = { planId: "p1" } as unknown as PluginSourcePlanResult;

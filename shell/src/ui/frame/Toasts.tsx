@@ -58,7 +58,7 @@ function BellToastItem(props: { id: number; toast: BellToast }) {
   };
   const drain = () => props.toast.ms;
   return (
-    <div
+    <output
       ref={(el) => { toastMenu(el, props.id, () => [entryTitle(n()), body()].filter((t) => t !== null && t !== "").join("\n")); }}
       class={TOAST_EDGE[n().kind]}
       data-toast={props.id}
@@ -81,14 +81,14 @@ function BellToastItem(props: { id: number; toast: BellToast }) {
           </span>
         )}
       </Show>
-    </div>
+    </output>
   );
 }
 
 /** A view's toast: its time stops while the pointer or focus is on it. */
 function ViewToastItem(props: { id: number; view: ViewToast }) {
   return (
-    <div
+    <output
       ref={(el) => { toastMenu(el, props.id, () => props.view.text); }}
       class={VIEW_TOAST}
       data-toast={props.id}
@@ -108,7 +108,7 @@ function ViewToastItem(props: { id: number; view: ViewToast }) {
         )}
       </Show>
       <CloseButton id={props.id} />
-    </div>
+    </output>
   );
 }
 
@@ -146,7 +146,8 @@ function AppToastItem(props: { id: number; app: AppToast }) {
 
 export function Toasts() {
   return (
-    <section class={STACK} aria-label={nt("toast.region")} aria-live="polite" data-toasts="" hidden={bellOpen()}>
+    // Each toast is its own live region (a status, or the shell's alert), so none is read twice.
+    <section class={STACK} aria-label={nt("toast.region")} data-toasts="" hidden={bellOpen()}>
       <For each={toasts.list}>
         {(t) => (
           <Switch>

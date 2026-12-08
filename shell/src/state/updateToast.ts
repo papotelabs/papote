@@ -13,7 +13,7 @@
 import { digestText, watchItems, watchUpdateDigest, type UpdateItem, type UpdateSource } from "./updateDigest";
 import { updatesOn } from "./experimental";
 import { updates } from "./updateClient";
-import { navigate, route, workspaceParam } from "./router";
+import { framedWorkspace, navigate } from "./router";
 import { settingsHref } from "./routes";
 import { TOAST_MAX_MS } from "./toastList";
 import { toasts } from "./toasts";
@@ -22,14 +22,6 @@ import { ux } from "./pluginUpdateStrings";
 /** The toasts' owner and keys: a newer digest replaces the one still shown. */
 const OWNER = {};
 const KEY = "updates";
-
-/** The workspace on screen, kept as Settings' `?ws` so the page keeps its frame (as the gear does). */
-function workspaceOnScreen(): string | null {
-  const r = route();
-  if (r.name === "workspace") return r.slug;
-  if (r.name === "settings") return workspaceParam();
-  return null;
-}
 
 /** What the plugin updates add: digest lines, and the news told on its own (pluginUpdateNews.ts). */
 export interface PluginNewsSource {
@@ -56,7 +48,7 @@ let started = false;
 export function startUpdateToasts(plugins?: PluginNewsSource): void {
   if (started || (!updates.state.desktop && plugins === undefined)) return;
   started = true;
-  const toMarketplace = () => { navigate(settingsHref("marketplace", workspaceOnScreen())); };
+  const toMarketplace = () => { navigate(settingsHref("marketplace", framedWorkspace())); };
   // Papote's own item only while Updates is on (Settings › Experimental); the plugins' news is
   // empty while plugin updates are off (pluginUpdates.ts holds no offer then).
   const papote: UpdateSource = {
@@ -67,22 +59,23 @@ export function startUpdateToasts(plugins?: PluginNewsSource): void {
     papote,
     (items) => {
       const papote = items.some((i) => i.plugin === undefined);
-      const toGeneral = () => { navigate(settingsHref("general", workspaceOnScreen())); };
+      const toGeneral = () => { navigate(settingsHref("general", framedWorkspace())); };
       // Papote's update alone: Update now downloads it and installs it once no turn is working;
       // Settings › General shows the progress. With plugin updates: Update all on them, confirmed
       // in Settings › Marketplace; Papote's download starts meanwhile, and its install (which
       // restarts Papote) waits until the plugins' run has ended, installed or cancelled.
       const onlyPapote = papote && items.length === 1;
       const pluginsNow = plugins?.updateNow;
-      const run = onlyPapote
-        ? () => { void updates.updateNow(); toGeneral(); }
-        : pluginsNow !== undefined
-          ? () => {
-              if (papote && updates.state.status?.state.kind === "available") void updates.download();
-              toMarketplace();
-              void pluginsNow().then(() => { if (papote) void updates.updateNow(); });
-            }
-          : papote ? toGeneral : toMarketplace;
+      const runOf = (): (() => void) => {
+        if (onlyPapote) return () => { void updates.updateNow(); toGeneral(); };
+        if (pluginsNow === undefined) return papote ? toGeneral : toMarketplace;
+        return () => {
+          if (papote && updates.state.status?.state.kind === "available") void updates.download();
+          toMarketplace();
+          void pluginsNow().then(() => { if (papote) void updates.updateNow(); });
+        };
+      };
+      const run = runOf();
       const label = onlyPapote || pluginsNow !== undefined ? "toast.updateNow" : "toast.view";
       toasts.pushView(
         OWNER,

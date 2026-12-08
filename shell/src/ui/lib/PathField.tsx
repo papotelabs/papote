@@ -7,7 +7,7 @@
 // `resolve` (typed text as a whole path, for a setting relative to a folder) and `accept`.
 
 import type { FsKind } from "@bindings/FsKind";
-import { Show, createEffect, createSignal, on, splitProps, type JSX } from "solid-js";
+import { Show, createEffect, createSignal, createUniqueId, on, splitProps, type JSX } from "solid-js";
 import { Button } from "./Button";
 import { FileDialog } from "./FileDialog";
 import { TextField } from "./fields";
@@ -55,8 +55,6 @@ export interface PathFieldProps extends Omit<InputNative, "onBlur" | "onKeyDown"
   onChange?: ((pick: PathPick) => void);
 }
 
-let fields = 0;
-
 /** An error as words: its message, or the value as text. */
 function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -67,8 +65,9 @@ export function PathField(props: PathFieldProps) {
     "label", "labelHidden", "mode", "browser", "value", "placeholder", "disabled", "extensions", "writable", "start",
     "dialogTitle", "onInput", "verify", "resolve", "accept", "error", "onChange", "class", "id", "aria-describedby", "aria-invalid",
   ]);
-  fields += 1;
-  const inputId = () => own.id ?? `ui-path-field-${String(fields)}`;
+  // Taken once, when the field is made: every id of this field (its error's too) carries it.
+  const ownId = `ui-path-field-${createUniqueId()}`;
+  const inputId = () => own.id ?? ownId;
   const errorId = () => `${inputId()}-error`;
   const [draft, setDraft] = createSignal<string | null>(null);
   const [checkError, setCheckError] = createSignal<string | null>(null);

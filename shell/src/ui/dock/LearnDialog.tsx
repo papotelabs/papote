@@ -37,13 +37,15 @@ export function LearnDialog() {
 
   // A new request starts on the default model; each change of model asks for the estimate again.
   createEffect(on(learnRequest, () => { setModel(DEFAULT); setError(null); setBusy(false); }));
-  createEffect(on([learnRequest, model], ([r]) => {
+  createEffect(on([learnRequest, model], ([r, asked]) => {
     setEstimate(null);
     setEstimateError(null);
     if (r === null) return;
+    // An answer for an earlier request or model, landing after the newer one's, is dropped.
+    const current = () => learnRequest() === r && model() === asked;
     estimateLearning(r, choice()).then(
-      (e) => { if (learnRequest() === r) setEstimate(e); },
-      (err: unknown) => { if (learnRequest() === r) setEstimateError(messageOf(err)); },
+      (e) => { if (current()) setEstimate(e); },
+      (err: unknown) => { if (current()) setEstimateError(messageOf(err)); },
     );
   }));
 

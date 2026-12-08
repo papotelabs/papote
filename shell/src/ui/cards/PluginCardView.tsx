@@ -12,13 +12,18 @@ import { RemoteView } from "../plugins/RemoteView";
 import { REQ, REQ_TITLE } from "./look";
 import { LinkedText } from "../links/LinkedText";
 import { BADGE_CORE, BADGE_PLUG, PLUG_ICO } from "../look";
+import { Glyph } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
 import { fallbackCardEntries } from "./cardMenus";
 
 export function PluginCardView(props: { card: Card; workspace: string }) {
   const plugins = usePlugins(() => props.workspace);
-  const plugin = () => plugins().data?.plugins[props.card.owner];
+  // `Object.hasOwn`: the owner comes from the card, so `constructor` must not find a function.
+  const plugin = () => {
+    const snap = plugins().data;
+    return snap && Object.hasOwn(snap.plugins, props.card.owner) ? snap.plugins[props.card.owner] : undefined;
+  };
   const view = () => {
     const p = plugin();
     return p && p.state !== "failed" ? cardViewOf(plugins().data, props.card.owner, props.card.kind) : null;
@@ -30,7 +35,7 @@ export function PluginCardView(props: { card: Card; workspace: string }) {
     <fieldset
       class="overflow-hidden rounded-md border border-border bg-surface text-sm shadow-[0_1px_2px_rgb(40_30_10/0.04)] m-0 min-inline-0 p-0" aria-label={`${props.card.kind} card from ${name()}`}>
       <div class="flex flex-wrap items-center gap-2 border-be border-border bg-bg px-3 py-2">
-        <span class={PLUG_ICO} aria-hidden="true">✦</span>
+        <span class={PLUG_ICO} aria-hidden="true"><Glyph name="puzzle" /></span>
         <span class="flex-1" />
         <span class={BADGE_PLUG}>{props.card.kind} card · {name()}</span>
       </div>
@@ -76,8 +81,9 @@ export function FallbackCard(props: { card: Card }) {
       data-fallback="true"
     >
       <div class={REQ_TITLE}>
-        <span class={PLUG_ICO} aria-hidden="true">✦</span>
-        <span>{props.card.fallback || "A card this version of Papote cannot draw."}</span>
+        <span class={PLUG_ICO} aria-hidden="true"><Glyph name="puzzle" /></span>
+        {/* As a plugin card's fallback: `[[…]]` in the text becomes a chip in both. */}
+        <span><LinkedText text={props.card.fallback || "A card this version of Papote cannot draw."} /></span>
         <span class="flex-1" />
         <span class={BADGE_CORE}>{props.card.kind} · {props.card.owner}</span>
       </div>

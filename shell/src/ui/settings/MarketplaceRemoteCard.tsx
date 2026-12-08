@@ -15,12 +15,12 @@ import { sourceName } from "../../state/marketRemote";
 import { mx } from "../../state/marketStrings";
 import { sourcesState } from "../../state/pluginSources";
 import { useRemoteLogo } from "../../state/remotePlugins";
-import { followLink, navigate, sourceInstallHref, storeHref } from "../../state/router";
+import { followLink, sourceInstallHref, storeHref } from "../../state/router";
 import { Button, ButtonLink } from "../lib";
 import { BADGE_OK } from "../look";
 import { BADGE_NON } from "./look";
-import { MK_ACTS2, MK_CARD, MK_DESC, MK_FOOT, MK_ID, MK_META, MK_OPEN, MK_STATE, MK_TOP } from "./marketLook";
-import { PluginLogo } from "./PluginLogo";
+import { MK_ACTS2, MK_CARD, MK_DESC, MK_FOOT, MK_META, MK_STATE } from "./marketLook";
+import { CardHead, cardClick } from "./MarketplaceCardHead";
 import { AlsoLines, StateExtras } from "./RemoteLines";
 import { SourceBadge } from "./SourceBadge";
 
@@ -39,12 +39,6 @@ export function MarketplaceRemoteCard(props: {
   const logo = useRemoteLogo(() => ({ source: props.remote.source, plugin: props.item.id, version: props.remote.version, hasLogo: props.remote.hasLogo }));
   const logoSrc = () => { const l = logo(); return l.status === "ready" ? l.url : null; };
   const needs = () => (props.remote.papote !== null ? mx("card.needs", { range: props.remote.papote }) : mx("card.incompatible"));
-  const onCardClick = (e: MouseEvent) => {
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    if (e.target instanceof Element && e.target.closest("a, button, input, select, textarea, dialog")) return;
-    if ((window.getSelection()?.toString() ?? "") !== "") return;
-    navigate(pageHref());
-  };
   return (
     <article
       class={MK_CARD}
@@ -53,23 +47,22 @@ export function MarketplaceRemoteCard(props: {
       data-kind="remote"
       data-source={props.remote.source}
       data-compatible={props.remote.compatible ? "true" : "false"}
-      onClick={onCardClick}
+      onClick={(e) => { cardClick(e, pageHref()); }}
     >
-      <div class={MK_TOP}>
-        <PluginLogo plugin={props.item.id} name={props.item.name} logo={null} src={logoSrc()} icon={props.item.icon} mark={props.item.mark} size="md" />
-        <div class={MK_ID}>
-          <b>
-            <a class={MK_OPEN} href={pageHref()} data-action="open-install-view" onClick={(e) => { followLink(e, pageHref()); }}>
-              {props.item.name}
-            </a>
-          </b>
-          <Show when={props.item.publisher} fallback={<span class="truncate font-mono text-xs text-muted">{props.item.id}</span>}>
-            {(p) => <span class="truncate text-xs text-muted" title={p()}>by {p()}</span>}
-          </Show>
-        </div>
+      <CardHead
+        plugin={props.item.id}
+        name={props.item.name}
+        publisher={props.item.publisher}
+        href={pageHref()}
+        action="open-install-view"
+        logo={null}
+        src={logoSrc()}
+        icon={props.item.icon}
+        mark={props.item.mark}
+      >
         <SourceBadge source={props.remote.source} />
-      </div>
-      <p class={MK_DESC} title={props.item.description}>{props.item.description || "No description."}</p>
+      </CardHead>
+      <p class={MK_DESC} title={props.item.description}>{props.item.description || mx("card.noDescription")}</p>
       <div class={MK_META}>
         <Show when={props.item.category}>{(c) => <span class={BADGE_NON} data-category={c()}>{c()}</span>}</Show>
         <span>

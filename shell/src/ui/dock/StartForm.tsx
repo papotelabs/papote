@@ -7,15 +7,17 @@
 import { Show, createEffect, createSignal, untrack } from "solid-js";
 import { admitImages, attachmentCache, draftImages } from "../../state/attach";
 import { messageOf, startConversation, workspaces, type FirstImages } from "../../state/client";
-import type { DraftImage } from "../../state/draftImages";
-import { LIMITS, WORDS, dragHasFiles, pastedImages } from "../../state/images";
-import { startFocus } from "../../state/layout";
+import { prepareImage, type DraftImage } from "../../state/draftImages";
+import { browserCodec } from "../../state/imageCodec";
+import { LIMITS, WORDS, dataUrl, sniffMime, toBase64 } from "../../state/images";
+import { startFocus, startPrompt, takeStartPrompt } from "../../state/layout";
 import { conversationHref, navigate } from "../../state/router";
 import { createStartChoice } from "../../state/startChoice";
 import { AgentAvatar } from "../brand/Avatar";
 import { AgentChip } from "./AgentChip";
 import { IMAGE_TYPES } from "./Composer";
 import { DraftImageStrip } from "./DraftImageStrip";
+import { createImageDrop } from "./imageDrop";
 import { DemoStrip } from "./ProviderNotes";
 import { Button, Chip, IconButton, Select, TextArea, pickFiles } from "../lib";
 import { cx } from "../lib/native";
@@ -31,17 +33,24 @@ interface Staged {
   src: string | null;
 }
 
-let nextStaged = 0;
+type Shrunk = { ok: true; blob: Blob; src: string } | { ok: false; error: string };
 
-/** The blob as a `data:` URL; null when it cannot be read. */
-function readDataUrl(blob: Blob): Promise<string | null> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => { resolve(typeof reader.result === "string" ? reader.result : null); };
-    reader.onerror = () => { resolve(null); };
-    reader.readAsDataURL(blob);
-  });
+/**
+ * The image as the composer would send it, shrunk or refused with the composer's limits
+ * (draftImages.ts `prepareImage`) before its thumbnail is made: a large file is never held
+ * whole as a `data:` URL. Its type by its first bytes, as there.
+ */
+export async function shrink(blob: Blob): Promise<Shrunk> {
+  const mime = sniffMime(new Uint8Array(await blob.slice(0, 16).arrayBuffer()));
+  if (mime === null) return { ok: false, error: WORDS.notImage };
+  const prepared = await prepareImage(blob, mime, browserCodec);
+  if (!prepared.ok) return prepared;
+  const src = dataUrl(prepared.mime, toBase64(prepared.bytes));
+  if (src === null) return { ok: false, error: WORDS.unreadable };
+  return { ok: true, blob: new Blob([prepared.bytes.slice()], { type: prepared.mime }), src };
 }
+
+let nextStaged = 0;
 
 /** The form's images: held in the page, uploaded once Start created the conversation. */
 function createStagedImages(admit: () => { ok: true } | { ok: false; reason: string }) {
@@ -63,8 +72,14 @@ function createStagedImages(admit: () => { ok: true } | { ok: false; reason: str
     setNotice(said);
     setList((l) => [...l, ...taken]);
     for (const t of taken) {
-      void readDataUrl(t.blob).then((src) => {
-        setList((l) => l.map((s) => (s.key === t.key ? { ...s, src } : s)));
+      void shrink(t.blob).then((r) => {
+        if (r.ok) {
+          // The shrunk copy replaces the file: it is what Start uploads.
+          setList((l) => l.map((s) => (s.key === t.key ? { ...s, blob: r.blob, src: r.src } : s)));
+          return;
+        }
+        setList((l) => l.filter((s) => s.key !== t.key));
+        setNotice(r.error);
       });
     }
   };
@@ -121,7 +136,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
     const v = pame.value();
     return v === null ? { ok: true } : admitImages(v);
   });
-  const [dragging, setDragging] = createSignal(false);
+  const drop = createImageDrop((files) => { images.add(files, false); }, (pasted) => { images.add(pasted, true); });
   let box: HTMLTextAreaElement | undefined;
   // The message box takes the focus as the form opens, and again when asked while it is open
   // (layout.ts startNewConversation): a browser ignores `autofocus` on an element added after load.
@@ -129,14 +144,13 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
     startFocus();
     box?.focus();
   });
-  // dragenter and dragleave fire for each child crossed: a count says when the drag left the form.
-  let depth = 0;
-  const onDrag = (e: DragEvent, step: 1 | -1 | 0) => {
-    if (!dragHasFiles(Array.from(e.dataTransfer?.types ?? []))) return;
-    e.preventDefault();
-    depth = Math.max(0, depth + step);
-    setDragging(depth > 0);
-  };
+  // A prompt handed to the form as it opens (layout.ts startNewConversationWith): in the box, never sent.
+  createEffect(() => {
+    const given = startPrompt();
+    if (given === null) return;
+    setText(given.text);
+    takeStartPrompt();
+  });
   const canStart = () => !busy() && images.refused() === null && (text().trim() !== "" || images.list().length > 0);
   const start = async (e: SubmitEvent) => {
     e.preventDefault();
@@ -176,18 +190,12 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
       </div>
       <form
         class={L.START_FORM}
-        data-dropping={dragging() ? "" : undefined}
+        data-dropping={drop.dragging() ? "" : undefined}
         onSubmit={(e) => void start(e)}
-        onDragEnter={(e) => { onDrag(e, 1); }}
-        onDragOver={(e) => { onDrag(e, 0); }}
-        onDragLeave={(e) => { onDrag(e, -1); }}
-        onDrop={(e) => {
-          if (!dragHasFiles(Array.from(e.dataTransfer?.types ?? []))) return;
-          e.preventDefault();
-          depth = 0;
-          setDragging(false);
-          images.add(Array.from(e.dataTransfer?.files ?? []), false);
-        }}
+        onDragEnter={drop.onDragEnter}
+        onDragOver={drop.onDragOver}
+        onDragLeave={drop.onDragLeave}
+        onDrop={drop.onDrop}
       >
         <Show when={props.frame === null}>
           <label class={L.LABEL}>
@@ -203,20 +211,14 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
         <Show when={images.list().length > 0}>
           <DraftImageStrip images={images.shown()} onRemove={(key) => { images.remove(key); }} />
         </Show>
-        <label class={cx(L.LABEL, dragging() && I.DROPPING)}>
+        <label class={cx(L.LABEL, drop.dragging() && I.DROPPING)}>
           Message
           <TextArea
             rows={4}
             placeholder="Ask or change anything…"
             value={text()}
             onInput={(v) => setText(v)}
-            onPaste={(e: ClipboardEvent) => {
-              if (!e.clipboardData) return;
-              const pasted = pastedImages(e.clipboardData);
-              if (pasted.length === 0) return;
-              e.preventDefault();
-              images.add(pasted, true);
-            }}
+            onPaste={drop.onPaste}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
                 e.preventDefault();
@@ -226,7 +228,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
             ref={box}
           />
         </label>
-        <Show when={dragging()}><p class={I.DROP_HINT} aria-hidden="true">{WORDS.dropHint}</p></Show>
+        <Show when={drop.dragging()}><p class={I.DROP_HINT} aria-hidden="true">{WORDS.dropHint}</p></Show>
         <Show when={images.refused() ?? images.notice()}>{(m) => <p class={I.NOTICE} role="alert" data-image-notice>{m()}</p>}</Show>
         <Show when={pame.value()}>{(v) => <DemoStrip provider={v().provider} />}</Show>
         <Show when={error()}>{(m) => <p class="text-xs text-bad-text" role="alert">{m()}</p>}</Show>

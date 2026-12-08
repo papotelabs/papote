@@ -4,7 +4,8 @@
 import type { GeneralSettingsView } from "@bindings/GeneralSettingsView";
 import { describe, expect, it } from "vitest";
 import { generalChangedOf } from "../src/api/generalWire";
-import { RpcFailure, codes, parseIncoming } from "../src/api/rpc";
+import { RpcFailure, codes } from "../src/api/rpc";
+import { parseIncoming } from "../src/api/incomingWire";
 import { canUseDefault, defaultPlaceholder, fieldText, folderToSave, saveNewWorkspaces } from "../src/state/generalSettings";
 
 function recorder(fail?: RpcFailure) {

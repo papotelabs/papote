@@ -11,6 +11,8 @@ import type { Requirement } from "@bindings/Requirement";
 import { codes } from "../api/rpc";
 import { HOST_TITLE, HOST_WORDS, isHostCapability } from "./hostLines";
 import { pcs, toolsTile } from "./pluginCountStrings";
+import { splitProgram } from "./sandboxLines";
+import { storePageWords as spw } from "./storePageStrings";
 
 /** Why the page could not show a plugin, from `plugin.details`'s error code. */
 export type DetailsFailure = "not-found" | "refused" | "other";
@@ -96,16 +98,16 @@ export function requirementState(r: Pick<Requirement, "installed" | "satisfied">
 /** The sentence under a requirement; `workspace` is the workspace's display name. */
 export function requirementNote(r: Requirement, added: boolean, workspace: string): string {
   const name = r.name ?? r.plugin;
-  const found = r.version ? `${name} ${r.version}` : name;
+  const found = r.version ? spw.t("req.found", { name, version: r.version }) : name;
   switch (requirementState(r, added)) {
     case "added":
-      return r.version ? `${found} is added to ${workspace}, which fits.` : `${name} is added to ${workspace}.`;
+      return r.version ? spw.t("req.addedFits", { found, workspace }) : spw.t("req.added", { name, workspace });
     case "would-add":
-      return `${found} is found but not added to ${workspace}: adding this plugin adds it too.`;
+      return spw.t("req.wouldAdd", { found, workspace });
     case "mismatch":
-      return `${found} is found, but this plugin needs ${r.range}.`;
+      return spw.t("req.mismatch", { found, range: r.range });
     case "missing":
-      return `${name} is not found in this Papote, so this plugin cannot be added.`;
+      return spw.t("req.missing", { name });
   }
 }
 
@@ -136,6 +138,11 @@ export interface AddRow {
   wide: boolean;
 }
 
+/** A slot's words, from own keys only: a manifest's `constructor` slot is unknown, not Object's. */
+export function slotWords(slot: string): (typeof SLOT_WORDS)[string] | undefined {
+  return Object.hasOwn(SLOT_WORDS, slot) ? SLOT_WORDS[slot] : undefined;
+}
+
 function counted(count: number, one: string, many: string): string {
   if (count !== 1) return pcs("tile.many", { count, word: many });
   return pcs(/^[aeiou]/i.test(one) ? "tile.an" : "tile.a", { word: one });
@@ -149,7 +156,7 @@ export function addRows(adds: Adds): AddRow[] {
   const rows: AddRow[] = [];
   for (const s of adds.slots) {
     if (s.count <= 0) continue;
-    const words = SLOT_WORDS[s.slot];
+    const words = slotWords(s.slot);
     rows.push({
       key: `slot:${s.slot}`,
       title: words ? counted(s.count, words.one, words.many) : pcs("slotUnknown", { count: s.count, slot: s.slot }),
@@ -225,26 +232,6 @@ export interface ProgramRow {
   program: string;
   range: string | null;
   always: boolean;
-}
-
-/** A character that ends a program's name: a range operator or a space. */
-const NAME_END = /[<>=~^\s]/;
-/** A line break `.` does not cross. */
-const LINE_BREAK = /[\n\r\u2028\u2029]/;
-
-/**
- * An entry such as `node >=18` as its program and range (the trimmed text after the name and the
- * spaces). An entry with no name, or with a line break in the range, is the program as written. Linear:
- * the `^([^<>=~^\s]+)\s*(.*)$` it replaces backtracked quadratically on a long name before a line break.
- */
-function splitProgram(entry: string): { program: string; range: string } {
-  const text = entry.trim();
-  let nameEnd = 0;
-  while (nameEnd < text.length && !NAME_END.test(text.charAt(nameEnd))) nameEnd += 1;
-  if (nameEnd === 0) return { program: entry, range: "" };
-  const range = text.slice(nameEnd).trimStart();
-  if (LINE_BREAK.test(range)) return { program: entry, range: "" };
-  return { program: text.slice(0, nameEnd), range: range.trim() };
 }
 
 export function programRows(p: PluginPermissions["programs"]): ProgramRow[] {

@@ -9,6 +9,7 @@ import { gapStepOf } from "../../plugins/components";
 import { Icon } from "./Icon";
 import { chipCaretLook, chipLabelLook, chipLook, chipMaxWidthStyle } from "./chipLook";
 import { GAP, TONE_FILL, TONE_TEXT, inset, type Inset } from "./look";
+import { lib } from "./libStrings";
 import { classes, cx, toneAttr, type Native } from "./native";
 
 /** Cross-axis alignment; absent, a stack stretches and a row centres. */
@@ -123,7 +124,7 @@ export function Spinner(props: { label?: string }) {
         class="ui-spinner-dot inline-[0.8rem] block-[0.8rem] animate-spin rounded-[50%] border-2 border-border-strong border-bs-accent motion-reduce:animate-none"
         aria-hidden="true"
       />
-      <Show when={props.label} fallback={<span class="sr-only">Loading</span>}>{(l) => l()}</Show>
+      <Show when={props.label} fallback={<span class="sr-only">{lib("spinner.loading")}</span>}>{(l) => l()}</Show>
     </output>
   );
 }

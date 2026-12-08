@@ -2,14 +2,15 @@
 // current page (`aria-current`) and cannot be pressed. When the trail does not fit, the steps
 // before the last are folded, from the first, into a `…` button that opens them as a menu.
 
-import { For, Show, createEffect, createSignal, splitProps } from "solid-js";
+import { For, Show, createEffect, createSignal, on, splitProps } from "solid-js";
 import type { BreadcrumbItem } from "@papote/plugin";
 import { Icon } from "../Icon";
-import { FOCUS_INSET } from "../look";
+import { FOCUS_INSET, MIRROR_RTL } from "../look";
 import { Menu, MenuItem } from "../Menu";
 import { classes, type Native } from "../native";
 import { createFitMeasure, PROBE } from "./fitMeasure";
 import { breadcrumbFit } from "./navModel";
+import { navWords } from "./navStrings";
 
 const STEP = `ui-crumb flex-none rounded-sm border-0 bg-transparent px-1 py-[0.1rem] text-sm text-muted hover:bg-surface-2 hover:text-text ${FOCUS_INSET}`;
 const CURRENT = "ui-crumb-current min-inline-0 truncate px-1 py-[0.1rem] text-sm font-semibold text-text";
@@ -30,7 +31,8 @@ export function Breadcrumb(props: BreadcrumbProps) {
   const fit = createFitMeasure();
   const [open, setOpen] = createSignal(false);
   const [more, setMore] = createSignal<HTMLElement>();
-  createEffect(() => { own.items.map((i) => `${i.key}${i.label}`); queueMicrotask(fit.measure); });
+  // New steps are measured again; a label that changes width is caught by the probe's observer.
+  createEffect(on(() => own.items, () => { queueMicrotask(fit.measure); }, { defer: true }));
   /** How many steps from the last are drawn. */
   const kept = () => {
     const w = fit.widths();
@@ -41,10 +43,10 @@ export function Breadcrumb(props: BreadcrumbProps) {
   const first = () => own.items.length - kept();
   const folded = () => own.items.slice(0, first());
   const shown = () => own.items.slice(first());
-  const moreName = () => own.moreLabel ?? "More";
+  const moreName = () => own.moreLabel ?? navWords.t("more");
   const step = (item: BreadcrumbItem, index: number, last: boolean, interactive: boolean) => (
     <li class="flex flex-none items-center gap-1" data-key={item.key}>
-      <Show when={index > 0}><span class={SEP} aria-hidden="true"><Icon name="chevron-right" /></span></Show>
+      <Show when={index > 0}><span class={SEP} aria-hidden="true"><Icon name="chevron-right" class={MIRROR_RTL} /></span></Show>
       <Show
         when={!last || own.current === false}
         fallback={<span class={CURRENT} aria-current={interactive ? "page" : undefined}><Icon name={item.icon ?? null} />{item.label}</span>}
@@ -56,7 +58,7 @@ export function Breadcrumb(props: BreadcrumbProps) {
     </li>
   );
   return (
-    <nav {...rest} class={classes("ui-breadcrumb relative flex min-inline-0 flex-1 overflow-hidden", own.class)} aria-label={own.label} ref={(el) => { fit.bar(el); if (typeof rest.ref === "function") rest.ref(el); }}>
+    <nav {...rest} class={classes("ui-breadcrumb relative flex min-inline-0 flex-1 overflow-hidden", own.class)} aria-label={own.label} ref={fit.bar}>
       <ol class="m-0 flex min-inline-0 list-none flex-nowrap items-center gap-1 p-0">
         <Show when={folded().length > 0}>
           <li class="flex flex-none items-center gap-1">

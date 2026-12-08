@@ -109,4 +109,20 @@ describe("createNativeMenus", () => {
     expect(opened).toEqual([null]);
     expect(app.calls.at(-1)).toEqual({ command: "native_menu_pick", args: { id: 6, command: null } });
   });
+
+  it("gives a second right-click its own items, not the first one's, and lets the first one's go", async () => {
+    const app = fakeApp();
+    await app.menus.start();
+    const first: (NativeSpelling | null)[] = [];
+    const second: (NativeSpelling | null)[] = [];
+    app.menus.expect((s) => { first.push(s); });
+    app.menus.expect((s) => { second.push(s); });
+    expect(first).toEqual([null]);
+    app.send({ id: 7, items: [{ command: 1, label: "teh → the", enabled: true }] });
+    expect(second).toEqual([]);
+    expect(app.calls.at(-1)).toEqual({ command: "native_menu_pick", args: { id: 7, command: null } });
+    app.send({ id: 8, items: [{ command: 2, label: "recieve → receive", enabled: true }] });
+    expect(second).toHaveLength(1);
+    expect(second[0]?.entries.map((e) => (e as MenuAction).label)).toEqual(["recieve → receive"]);
+  });
 });

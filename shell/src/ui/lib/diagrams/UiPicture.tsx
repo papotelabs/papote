@@ -38,8 +38,12 @@ function staticRuntime(node: WireNode): ViewRuntime {
 }
 
 export function UiPicture(props: { workspace: string; plugin: string; lang: string; width: number; node: WireNode; label: string }): JSX.Element {
-  const rt = createMemo(() => staticRuntime(props.node));
-  onCleanup(() => { rt().dispose(); });
+  // Each tree its own runtime, disposed when the next replaces it or the picture goes.
+  const rt = createMemo(() => {
+    const made = staticRuntime(props.node);
+    onCleanup(() => { made.dispose(); });
+    return made;
+  });
   const workspaceId = () => props.workspace;
   const [root, setRoot] = createSignal<HTMLElement>();
   const ctx = createMemo(() => createCtx(rt(), 2, root, { workspace: props.workspace, plugin: props.plugin, view: "fence:picture" }));

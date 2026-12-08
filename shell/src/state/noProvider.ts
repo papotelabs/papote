@@ -11,6 +11,7 @@ import type { ProvidersView } from "@bindings/ProvidersView";
 import { createSignal, type Accessor } from "solid-js";
 import { createProvidersPage, type ProvidersDeps, type ProvidersPageState } from "./providers";
 import { pt, type ProviderStringKey } from "./providerStrings";
+import { withoutTrailingDots } from "./trailingDots";
 
 /** The providers the dialog offers, in its order: the easiest first. */
 export const NP_PROVIDERS = ["claude-code", "anthropic"] as const;
@@ -123,7 +124,7 @@ export function statusLine(phase: NpPhase, detectedAt: number | null, place: Ser
   const time = detectedAt === null ? "" : clockTime(detectedAt, locale);
   switch (phase.kind) {
     case "detecting": return pt("np.detecting");
-    case "failed": return pt("detect.failed", { error: phase.message.trim().replace(/\.+$/, "") });
+    case "failed": return pt("detect.failed", { error: withoutTrailingDots(phase.message.trim()) });
     case "again": return pt("np.again", { time });
     case "ready":
       return phase.provider.id === "claude-code"

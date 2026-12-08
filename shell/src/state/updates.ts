@@ -8,7 +8,7 @@ import type { UpdateSettings } from "@bindings/UpdateSettings";
 import type { UpdateState } from "@bindings/UpdateState";
 import type { UpdateStatus } from "@bindings/UpdateStatus";
 import type { TopicState } from "../api/topics";
-import { agoText, installWaits } from "./updateStrings";
+import { agoText, installWaits, updateWords } from "./updateStrings";
 
 /** What the card draws under the version line. */
 export type UpdateView =
@@ -42,15 +42,15 @@ export function updateView(status: UpdateStatus, now: number): UpdateView {
     case "ready":
       return { kind: "ready", version: s.version, notes: cleanNotes(s.notes) };
     case "error":
-      return { kind: "error", message: s.message.trim() || "The update failed." };
+      return { kind: "error", message: s.message.trim() || updateWords.t("error.default") };
     case "not-configured":
-      return { kind: "not-configured", message: s.message.trim() || "Updates are not set up in this build." };
+      return { kind: "not-configured", message: s.message.trim() || updateWords.t("error.notConfigured") };
   }
 }
 
 /** `Version 0.2.0 · stable channel`. */
 export function versionLine(status: UpdateStatus): string {
-  return `Version ${status.version} · ${status.channel} channel`;
+  return updateWords.t("version", { version: status.version, channel: status.channel });
 }
 
 function cleanNotes(notes: string | null): string | null {
@@ -61,21 +61,16 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** `1 minute ago`, `3 days ago`. */
-function unitsAgo(n: number, unit: "minute" | "hour" | "day"): string {
-  return agoText(n, unit);
-}
-
 /** `just now`, `10 minutes ago`, `2 hours ago`, `yesterday`, `3 days ago`, then a date. */
 export function relativeTime(ms: number, now: number): string {
   const ago = Math.max(0, now - ms);
-  if (ago < MINUTE) return "just now";
-  if (ago < HOUR) return unitsAgo(Math.floor(ago / MINUTE), "minute");
-  if (ago < DAY) return unitsAgo(Math.floor(ago / HOUR), "hour");
+  if (ago < MINUTE) return updateWords.t("ago.now");
+  if (ago < HOUR) return agoText(Math.floor(ago / MINUTE), "minute");
+  if (ago < DAY) return agoText(Math.floor(ago / HOUR), "hour");
   const days = Math.floor(ago / DAY);
-  if (days === 1) return "yesterday";
-  if (days < 7) return unitsAgo(days, "day");
-  return `on ${new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
+  if (days === 1) return updateWords.t("ago.yesterday");
+  if (days < 7) return agoText(days, "day");
+  return updateWords.t("ago.date", { date: new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) });
 }
 
 /** Bytes as megabytes: one decimal under 10 MB, whole above (`0.4`, `9.5`, `38`). */
@@ -86,7 +81,9 @@ export function megabytes(bytes: number): string {
 
 /** `38 of 92 MB`, or `38 MB` when the size is not known. */
 export function sizeText(done: number, total: number | null): string {
-  return total === null ? `${megabytes(done)} MB` : `${megabytes(done)} of ${megabytes(total)} MB`;
+  return total === null
+    ? updateWords.t("size.unknown", { done: megabytes(done) })
+    : updateWords.t("size.known", { done: megabytes(done), total: megabytes(total) });
 }
 
 /**
@@ -102,9 +99,9 @@ export function gearUpdate(state: UpdateState | undefined, laterVersion: string 
 
 /** What Advanced's summary says it holds: `stable channel, checks at start and daily, asks before installing`. */
 export function updateSettingsHint(s: UpdateSettings): string {
-  const check = s.check === "manual" ? "checks only when you ask" : "checks at start and daily";
-  const install = s.install === "on-quit" ? "installs when you quit" : "asks before installing";
-  return `${s.channel} channel, ${check}, ${install}`;
+  const check = updateWords.t(s.check === "manual" ? "settings.check.manual" : "settings.check.auto");
+  const install = updateWords.t(s.install === "on-quit" ? "settings.install.onQuit" : "settings.install.ask");
+  return updateWords.t("settings.hint", { channel: s.channel, check, install });
 }
 
 /** The longest error the card shows, its ellipsis included; a longer one is cut. */
@@ -113,7 +110,7 @@ const ERROR_MAX_CHARS = 300;
 /** An error of an update command (a plain string from Rust), in words for the person. */
 export function errorText(error: unknown): string {
   const text: unknown = error instanceof Error ? error.message : error;
-  if (typeof text !== "string" || text.trim() === "") return "Papote could not do that.";
+  if (typeof text !== "string" || text.trim() === "") return updateWords.t("error.unknown");
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length > ERROR_MAX_CHARS ? `${clean.slice(0, ERROR_MAX_CHARS - 1)}…` : clean;
 }
@@ -177,7 +174,7 @@ export function preflightDecision(pf: Preflight): "wait" | "go" | "ask" {
 
 /** `Installs when 2 conversations finish`. */
 export function installWaitText(running: number): string {
-  if (Number.isNaN(running) || running <= 0) return "Installing…";
+  if (Number.isNaN(running) || running <= 0) return updateWords.t("wait.installing");
   return installWaits(running);
 }
 
@@ -187,9 +184,9 @@ export function waitLine(pf: Preflight): string {
     case "running":
       return installWaitText(pf.conversations.length);
     case "unknown":
-      return `Waits: Papote cannot read the conversations of ${pf.workspaces.join(", ")}`;
+      return updateWords.t("wait.unknown", { workspaces: pf.workspaces.join(", ") });
     default:
-      return "Installs when the running conversations finish";
+      return updateWords.t("wait.unsure");
   }
 }
 

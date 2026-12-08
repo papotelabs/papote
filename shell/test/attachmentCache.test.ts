@@ -74,6 +74,14 @@ describe("the sent images' cache", () => {
     expect(cache.size()).toBeLessThanOrEqual(130);
   });
 
+  it("drops the oldest gone entries past its number of entries, though they weigh nothing", async () => {
+    const gone = new RpcFailure({ code: codes.notFound, message: "gone" });
+    const s = server({ g_1: gone, g_2: gone, g_3: gone });
+    const cache = createAttachmentCache(s.fetch, 1000, 2);
+    for (const id of ["g_1", "g_2", "g_3"]) await cache.get("c1", id);
+    expect(["g_1", "g_2", "g_3"].map((id) => cache.has(id))).toEqual([false, true, true]);
+  });
+
   it("serves an image the composer seeded without asking", async () => {
     const s = server();
     const cache = createAttachmentCache(s.fetch);

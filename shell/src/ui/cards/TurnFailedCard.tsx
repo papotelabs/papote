@@ -1,12 +1,12 @@
 // The `turn-failed` card. Reason `interrupted` (Papote restarted mid-turn): Resume / Stop. Other
 // reasons: Retry (greyed through a `retryAfterSeconds` countdown; not on context-full or
 // no-tier-mapped), Switch model (a picker over the agent chip's options) and Stop. No-tier-mapped
-// also links to Settings › Providers & models. Compact and retry waits for its backend method.
+// and authentication also link to Settings › Providers & models. Compact and retry waits for its backend method.
 
 import type { Card } from "@bindings/Card";
 import type { TurnFailedReason } from "@bindings/TurnFailedReason";
 import { cx } from "../lib/native";
-import { Match, Show, Switch, createSignal, onCleanup } from "solid-js";
+import { Match, Show, Switch, createSignal } from "solid-js";
 import { ACTIONS, CODE_BLOCK, LINE, REQ_BAD } from "./look";
 import { AnswerError, CardTitle, Settled, createAnswer } from "./parts";
 import { Button, Glyph, Listbox } from "../lib";
@@ -17,6 +17,9 @@ import { pt } from "../../state/providerStrings";
 import { modelPicks, offered, parsePick, settledLine, tfs } from "../../state/turnFailedStrings";
 import { provDot, TOOL_LINK } from "../dock/look";
 import { followLink, settingsHref } from "../../state/router";
+import { createTicker } from "./ticker";
+import { useAskerName } from "./askerContext";
+import { cw } from "./cardWords";
 
 type TurnFailedRecord = Extract<Card, { kind: "turn-failed" }>;
 
@@ -54,20 +57,19 @@ export function TurnFailedCard(props: { card: TurnFailedRecord }) {
 }
 
 function Pending(props: { card: TurnFailedRecord }) {
-  const answer = createAnswer(() => props.card.id);
+  const answer = createAnswer(() => props.card);
+  const asker = useAskerName();
   const data = () => props.card.data;
   const shown = () => offered(data().reason);
   const [picking, setPicking] = createSignal(false);
 
-  // The provider's wait, counted down from when the card was shown.
-  const [now, setNow] = createSignal(Date.now());
-  const timer = setInterval(() => setNow(Date.now()), 1000);
-  onCleanup(() => { clearInterval(timer); });
-  const left = () => {
+  // The provider's wait, counted down from when the card was shown; no wait, no timer.
+  const until = () => {
     const wait = data().retryAfterSeconds;
-    if (wait === undefined) return 0;
-    return Math.max(0, Math.ceil((props.card.createdAt + wait * 1000 - now()) / 1000));
+    return wait === undefined ? 0 : props.card.createdAt + wait * 1000;
   };
+  const now = createTicker((t) => until() > t);
+  const left = () => Math.max(0, Math.ceil((until() - now()) / 1000));
 
   return (
     <fieldset class={cx(REQ_BAD, "min-inline-0")} aria-label={`The turn stopped: ${REASON[data().reason]}`}>
@@ -80,10 +82,7 @@ function Pending(props: { card: TurnFailedRecord }) {
       </div>
       <Switch>
         <Match when={shown().resume}>
-          <p class={LINE}>
-            Papote restarted while this turn was running, so its last step was cut off. A tool that was running may
-            have partly run; the Assistant is told so if you resume.
-          </p>
+          <p class={LINE}>{cw("turnFailed.interrupted", { agent: asker() })}</p>
           <div class={ACTIONS}>
             <Button
               tone="primary"
@@ -108,6 +107,14 @@ function Pending(props: { card: TurnFailedRecord }) {
             <p class={LINE} data-no-tier="">
               {tfs("providers.hint")}{" "}
               <a class={TOOL_LINK} href={providersHref()} data-link="providers" onClick={(e) => { followLink(e, providersHref()); }}>
+                {tfs("providers.link")}
+              </a>
+            </p>
+          </Show>
+          <Show when={data().reason === "authentication"}>
+            <p class={LINE} data-authentication="">
+              {tfs("providers.authHint")}{" "}
+              <a class={TOOL_LINK} href={settingsHref("providers")} data-link="providers" onClick={(e) => { followLink(e, settingsHref("providers")); }}>
                 {tfs("providers.link")}
               </a>
             </p>

@@ -31,7 +31,6 @@ import {
   addKindsFor,
   addParams,
   firstAddKind,
-  addressIsFolder,
   addressProblem,
   folderName,
   hasRoot,
@@ -42,33 +41,26 @@ import {
   probeKeyOf,
   sameProbeKey,
 } from "../../state/sourceAdd";
+import { isOnThisComputer } from "../../state/sourceRows";
 import { addSource, probeSource } from "../../state/sourceAddCalls";
-import { MAX_SOURCE_BADGE, MAX_SOURCE_NAME, PAPOTE_BADGE, badgeProblem, labelProblem, shortFingerprint } from "../../state/sourceEdit";
+import { MAX_SOURCE_NAME, PAPOTE_BADGE, badgeProblem, labelProblem } from "../../state/sourceEdit";
 import { sx } from "../../state/sourceStrings";
 import { Button, PathField, Select, TextField } from "../lib";
 import { BADGE_NON } from "./look";
 import {
   ADD_ADDR,
-  ADD_CONFIRM,
   ADD_ERR,
   ADD_FIT,
   ADD_FOOT,
   ADD_FORM,
   ADD_GRID,
   ADD_HINT,
-  ADD_INLINE,
   ADD_LINK,
   BADGE_ACCENT,
-  BADGE_CUSTOM,
-  MK_FP,
 } from "./marketLook";
 import { FingerprintBox, RootChoice, pickRootFile } from "./SourceAddRoot";
+import { BadgeConfirm, BadgeInput, CHANNELS, FieldError } from "./SourceBadgeParts";
 import { WithPart } from "./WithPart";
-
-const CHANNELS = [
-  { value: "stable", label: sx("channel.stable") },
-  { value: "beta", label: sx("channel.beta") },
-];
 
 /** What the server refused, by where it is shown; edited away field by field. */
 type Refused = Partial<Record<AddField | "form", string>>;
@@ -133,11 +125,11 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
 
   const setKind = (value: string) => {
     if (!isAddKind(value) || value === form.kind || !addKindsFor(remoteOn()).includes(value)) return;
-    const wasFolder = addressIsFolder(form.kind);
+    const wasFolder = isOnThisComputer(form.kind);
     batch(() => {
       setForm("kind", value);
       // A URL does not do for a folder kind, nor a folder for a URL kind.
-      if (wasFolder !== addressIsFolder(value)) {
+      if (wasFolder !== isOnThisComputer(value)) {
         setForm("address", "");
         setFolder("");
         setAddressLeft(false);
@@ -222,11 +214,11 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
   };
   const idleText = () => {
     if (form.rootFrom === "file" && form.rootFile === null) return sx("add.fpIdleFile");
-    return addressIsFolder(form.kind) ? sx("add.fpIdleFolder") : sx("add.fpIdleUrl");
+    return isOnThisComputer(form.kind) ? sx("add.fpIdleFolder") : sx("add.fpIdleUrl");
   };
   const addressHint = () => {
     if (form.kind === "local-folder") return sx("add.localHint");
-    return addressIsFolder(form.kind) ? sx("add.folderHint") : sx("add.urlHint");
+    return isOnThisComputer(form.kind) ? sx("add.folderHint") : sx("add.urlHint");
   };
   const submitText = () => {
     if (adding()) return sx("add.adding");
@@ -263,11 +255,11 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
         </Show>
 
         {/* The path field labels its own input (hidden): a second label would say it twice. */}
-        <Show when={addressIsFolder(form.kind)} fallback={<label for="add-addr">{sx("add.address")}</label>}>
+        <Show when={isOnThisComputer(form.kind)} fallback={<label for="add-addr">{sx("add.address")}</label>}>
           <span class="text-muted" aria-hidden="true">{sx("add.address")}</span>
         </Show>
         <Show
-          when={addressIsFolder(form.kind)}
+          when={isOnThisComputer(form.kind)}
           fallback={
             <TextField
               id="add-addr"
@@ -304,14 +296,7 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
             onChange={(pick) => { if (pick.kind !== null) chooseFolder(pick.path); }}
           />
         </Show>
-        <Show when={!addressIsFolder(form.kind) ? addressError() : null}>
-          {(text) => (
-            <>
-              <span aria-hidden="true" />
-              <span class={ADD_ERR} id="add-addr-err" role="alert" data-error="address">{text()}</span>
-            </>
-          )}
-        </Show>
+        <FieldError id="add-addr" field="address" text={!isOnThisComputer(form.kind) ? addressError() : null} />
         <span aria-hidden="true" />
         <span class={ADD_HINT} id="add-addr-h">
           {addressHint()}
@@ -330,7 +315,7 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
             probe={current()}
             idle={idleText()}
             fileName={form.rootFrom === "file" ? form.rootFile?.name ?? null : null}
-            folder={addressIsFolder(form.kind)}
+            folder={isOnThisComputer(form.kind)}
             changed={rootChanged()}
             onRetry={() => void readRoot(true)}
           />
@@ -347,14 +332,7 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
           data-field="source-name"
           onInput={(v) => { setNameTouched(true); setForm("name", v); edited("name"); }}
         />
-        <Show when={nameError()}>
-          {(text) => (
-            <>
-              <span aria-hidden="true" />
-              <span class={ADD_ERR} id="add-name-err" role="alert" data-error="name">{text()}</span>
-            </>
-          )}
-        </Show>
+        <FieldError id="add-name" field="name" text={nameError()} />
 
         <Show
           when={!local()}
@@ -370,26 +348,7 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
           <label for="add-badge">{sx("edit.badge")}</label>
           <Show
             when={granted()}
-            fallback={
-              <div class={ADD_INLINE}>
-                <TextField
-                  id="add-badge"
-                  value={form.badge}
-                  placeholder={sx("edit.badgeNone")}
-                  maxlength={MAX_SOURCE_BADGE}
-                  disabled={adding()}
-                  aria-invalid={badgeError() !== null ? "true" : undefined}
-                  aria-describedby={badgeError() !== null ? "add-badge-err add-badge-h" : "add-badge-h"}
-                  data-field="source-badge"
-                  onInput={(v) => { setForm("badge", v); edited("badge"); }}
-                />
-                <Show when={form.badge.trim() !== "" && badgeError() === null}>
-                  <span class={ADD_HINT} data-part="badge-preview">
-                    {sx("edit.shownAs")} <span class={BADGE_CUSTOM}>{form.badge.trim()}</span>
-                  </span>
-                </Show>
-              </div>
-            }
+            fallback={<BadgeInput id="add-badge" value={form.badge} error={badgeError()} hintId="add-badge-h" disabled={adding()} onInput={(v) => { setForm("badge", v); edited("badge"); }} />}
           >
             {(badge) => (
               <span class="flex flex-wrap items-center gap-2" data-part="badge-locked">
@@ -398,14 +357,7 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
               </span>
             )}
           </Show>
-          <Show when={badgeError()}>
-            {(text) => (
-              <>
-                <span aria-hidden="true" />
-                <span class={ADD_ERR} id="add-badge-err" role="alert" data-error="badge">{text()}</span>
-              </>
-            )}
-          </Show>
+          <FieldError id="add-badge" field="badge" text={badgeError()} />
           <Show when={granted() === null}>
             <span aria-hidden="true" />
             <span class={ADD_HINT} id="add-badge-h">{sx("add.badgeHint")}</span>
@@ -416,7 +368,7 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
             id="add-chan"
             class={ADD_FIT}
             value={form.channel}
-            options={CHANNELS}
+            options={[...CHANNELS]}
             disabled={adding()}
             data-field="source-channel"
             onChange={(v) => { if (v === "stable" || v === "beta") setForm("channel", v); }}
@@ -430,27 +382,16 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
 
       <Show when={confirming()}>
         {(shown) => (
-          <div class={ADD_CONFIRM} id="src-confirm" role="alertdialog" aria-labelledby="src-confirm-h" aria-describedby="src-confirm-d" data-part="badge-confirm">
-            <span>
-              <b id="src-confirm-h">
-                <WithPart text={sx("edit.confirm")} key="badge" part={<span class={shown() === PAPOTE_BADGE ? BADGE_ACCENT : BADGE_CUSTOM}>{shown()}</span>} />
-              </b>{" "}
-              <span id="src-confirm-d">
-                {sx("edit.confirmMore")}{" "}
-                <Show when={probed()?.fingerprint} fallback={sx("edit.confirmNoRoot")}>
-                  {(fp) => <WithPart text={sx("edit.confirmRoot")} key="fingerprint" part={<span class={MK_FP}>{shortFingerprint(fp())}</span>} />}
-                </Show>
-              </span>
-            </span>
-            <div class="flex flex-wrap gap-2">
-              <Button ref={(el: HTMLButtonElement) => { notNow = el; }} disabled={adding()} data-action="badge-not-now" onPress={notYet}>
-                {sx("edit.notNow")}
-              </Button>
-              <Button tone="primary" disabled={adding()} data-action="badge-trust" onPress={() => void add(true)}>
-                {sx("add.trustAdd")}
-              </Button>
-            </div>
-          </div>
+          <BadgeConfirm
+            id="src-confirm"
+            badge={shown()}
+            fingerprint={probed()?.fingerprint}
+            busy={adding()}
+            trust={sx("add.trustAdd")}
+            notNowRef={(el) => { notNow = el; }}
+            onNotNow={notYet}
+            onTrust={() => void add(true)}
+          />
         )}
       </Show>
 

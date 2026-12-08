@@ -4,17 +4,19 @@
 //
 // - `-32001` → NotFoundData `{ reason }`
 // - `-32002` from plugin.add / addPlan / remove → ChangeRefusalData, tagged by `reason`
+// - `-32002` on an ended conversation (a send, an image) → ConflictData `{ reason: "ended" }`
 // - `-32005` → PluginUnavailableData `{ reason }`
 // - `-32006` → PluginErrorData `{ code, message }`
 
 import type { ChangeRefusalData } from "@bindings/ChangeRefusalData";
+import type { ConflictReason } from "@bindings/ConflictReason";
 import type { NotFoundReason } from "@bindings/NotFoundReason";
 import type { PluginErrorData } from "@bindings/PluginErrorData";
 import type { PluginRef } from "@bindings/PluginRef";
 import type { RequirementFault } from "@bindings/RequirementFault";
 import type { UnavailableReason } from "@bindings/UnavailableReason";
 import type { WorkspaceDeleteRefusalData } from "@bindings/WorkspaceDeleteRefusalData";
-import { isRecord } from "./patch";
+import { isRecord, membersOf } from "./json";
 import { RpcFailure, codes } from "./rpc";
 
 /** Longest id, name, range or version kept from an error's data; longer is cut. */
@@ -22,19 +24,23 @@ export const MAX_TEXT = 200;
 /** Most plugins a refusal's list keeps. */
 export const MAX_REFS = 20;
 
-const NOT_FOUND: readonly NotFoundReason[] = [
-  "unknown-workspace",
-  "unknown-conversation",
-  "unknown-turn",
-  "unknown-card",
-  "unknown-plugin",
-  "not-added",
-  "undeclared",
-  "unknown-output",
-  "unknown-attachment",
-  "output-removed",
-];
-const UNAVAILABLE: readonly UnavailableReason[] = ["unavailable", "timeout", "protocol"];
+// Each list names every member of its union: a reason the server adds fails to compile here.
+const NOT_FOUND = membersOf<NotFoundReason>({
+  "unknown-workspace": true,
+  "unknown-conversation": true,
+  "unknown-turn": true,
+  "unknown-card": true,
+  "unknown-plugin": true,
+  "not-added": true,
+  "undeclared": true,
+  "unknown-output": true,
+  "unknown-attachment": true,
+  "unknown-level": true,
+  "output-removed": true,
+  "unknown-mcp-link": true,
+});
+const UNAVAILABLE = membersOf<UnavailableReason>({ unavailable: true, timeout: true, protocol: true });
+const CONFLICT = membersOf<ConflictReason>({ ended: true });
 
 export function text(value: unknown): string | null {
   return typeof value === "string" ? value.slice(0, MAX_TEXT) : null;
@@ -121,6 +127,12 @@ export function readRefusal(data: unknown): ChangeRefusalData | null {
 /** A `-32001`'s reason, or `null`. */
 export function readNotFound(data: unknown): NotFoundReason | null {
   return isRecord(data) ? oneOf(NOT_FOUND, data.reason) : null;
+}
+
+/** Why a `-32002` was refused when it says (ConflictData: `ended`, the conversation has ended); null for another conflict. */
+export function conflictReason(error: unknown): ConflictReason | null {
+  if (!(error instanceof RpcFailure) || error.code !== codes.conflict || !isRecord(error.data)) return null;
+  return oneOf(CONFLICT, error.data.reason);
 }
 
 /** A `-32005`'s reason, or `null`. */

@@ -4,7 +4,8 @@
 // null; none may throw, return a function, or change Object.prototype.
 
 import { afterEach, describe, expect, it } from "vitest";
-import { MALFORMED, RpcFailure, codes, installedChangedOf, noticeOf, parseIncoming } from "../src/api/rpc";
+import { RpcFailure, codes } from "../src/api/rpc";
+import { MALFORMED, installedChangedOf, noticeOf, parseIncoming } from "../src/api/incomingWire";
 import { NOTIFICATION_KINDS, notificationOf, notificationsReadOf, notificationsSettledOf } from "../src/api/notificationWire";
 import { MAX_TEXT } from "../src/api/errorData";
 import { sourceRefusalOf } from "../src/api/sourcesWire";
@@ -140,6 +141,16 @@ describe("notificationWire: values that are not what they seem", () => {
       expect(notificationOf({ ...good, kind })).toBeNull();
     }
     for (const kind of NOTIFICATION_KINDS) expect(notificationOf({ ...good, kind })).not.toBeNull();
+  });
+
+  it("keeps a notice's missing program and locked store, so its toast offers Detect again or Unlock", () => {
+    const programMissing = { plugin: "files", program: "rg", reason: "rg has no usable recorded path" };
+    const n = notificationOf({ ...good, kind: "notice", programMissing, secretStoreLocked: true });
+    expect(n?.programMissing).toEqual(programMissing);
+    expect(n?.secretStoreLocked).toBe(true);
+    const bad = notificationOf({ ...good, kind: "notice", programMissing: { plugin: 1, program: "rg", reason: "r" }, secretStoreLocked: "yes" });
+    expect(bad?.programMissing).toBeUndefined();
+    expect(bad?.secretStoreLocked).toBeUndefined();
   });
 
   it("refuses an entry whose id or title has the wrong type, and one that is not an object", () => {

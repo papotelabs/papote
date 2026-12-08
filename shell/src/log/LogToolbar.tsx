@@ -69,7 +69,7 @@ export function LogToolbar(props: ToolbarProps) {
     props.onFilter({ levels: now.includes(l) ? now.filter((x) => x !== l) : [...now, l] });
   };
   const counted = (l: LogLevel) => l === "error" || l === "warn";
-  const toggleOption = (key: "caseSensitive" | "regexp") => { props.onFilter({ options: { [key]: !props.filter.options[key] } }); };
+  const toggleOption = (key: keyof LogMatchOptions) => { props.onFilter({ options: { [key]: !props.filter.options[key] } }); };
   const clear = () => {
     setText("");
     props.onFilter({ text: "", levels: [] });
@@ -98,6 +98,7 @@ export function LogToolbar(props: ToolbarProps) {
           />
           <Show when={text() !== ""}>
             <IconButton icon="case-sensitive" size="small" label={t("find.caseSensitive")} aria-pressed={props.filter.options.caseSensitive} onPress={() => { toggleOption("caseSensitive"); }} data-log-filter-option="caseSensitive" />
+            <IconButton icon="whole-word" size="small" label={t("find.wholeWord")} aria-pressed={props.filter.options.wholeWord} onPress={() => { toggleOption("wholeWord"); }} data-log-filter-option="wholeWord" />
             <IconButton icon="regex" size="small" label={t("find.regexp")} aria-pressed={props.filter.options.regexp} onPress={() => { toggleOption("regexp"); }} data-log-filter-option="regexp" />
           </Show>
         </div>

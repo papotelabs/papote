@@ -22,7 +22,7 @@ function view(id: string, over: Partial<PluginView> = {}): PluginView {
   return {
     id, name: id, version: "0.1.0", description: "", added: null, state: "idle", keepAlive: false, error: null,
     keywords: [], warnings: [], unusableHere: [], requiredBy: [], tabs: [], status: [], cards: [], panes: [],
-    commands: [], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null, host: [], ...over,
+    commands: [], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null, host: [], ui: null, frames: {}, ...over,
   };
 }
 
@@ -148,6 +148,12 @@ describe("what it adds", () => {
     expect(rows[0]).toMatchObject({ names: ["Dice"], from: "shell.tab" });
     expect(rows[2]?.icon).toBe("plug");
     expect(rows[6]?.names).toEqual(["many"]);
+  });
+
+  it("counts a manifest's `constructor` slot as an unknown slot, not as Object's", () => {
+    const rows = addRows({ ...NO_ADDS, slots: [{ slot: "constructor", count: 2, names: [] }, { slot: "toString", count: 1, names: [] }] });
+    expect(rows.map((r) => r.title)).toEqual(["2 for constructor", "1 for toString"]);
+    expect(rows.map((r) => r.icon)).toEqual(["plug", "plug"]);
   });
 
   it("is empty for a plugin that adds nothing", () => {

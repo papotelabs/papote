@@ -28,6 +28,7 @@ const saved: WorkspaceSettings = {
   claudeStartSeconds: 60,
   claudeIdleMinutes: 10,
   claudeMaxProcesses: 4,
+  claudeMaxMemoryMb: 4096,
 };
 
 const ALL = COMMAND_FIELDS.map((f) => f.key);

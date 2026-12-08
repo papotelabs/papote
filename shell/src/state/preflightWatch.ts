@@ -6,7 +6,7 @@
 // and restart (ui/frame/DevRestartHost.tsx).
 
 import { createEffect, createRoot, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
-import { topics, workspaces } from "./client";
+import { connection, topics, workspaces } from "./client";
 import { createRunningWatch } from "./runningWatch";
 import { updates } from "./updateClient";
 import { preflightDecision } from "./updates";
@@ -44,7 +44,7 @@ export function registerClearWaiter(waiter: ClearWaiter): void {
 
 export const preflightWatch = createRoot(() => {
   const active = () => holders() > 0 || waiters().some((w) => w.waiting());
-  const watch = createRunningWatch(topics, () => workspaces, active);
+  const watch = createRunningWatch(topics, () => workspaces, active, () => connection.isReady());
   createEffect(() => {
     if (watch().kind !== "clear") return;
     // Tracks each wait, so one armed while nothing runs goes too. Each `run` and `cancel` ends

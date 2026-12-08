@@ -10,7 +10,7 @@ import { pluginsCount } from "../../state/pluginCountStrings";
 import { rl } from "../../state/pluginReloadStrings";
 import { sx } from "../../state/sourceStrings";
 import { GrantNewDialog } from "./GrantNewDialog";
-import { createSourceReload } from "./sourceReload";
+import { createSourceReload } from "../../state/sourceReload";
 import { Button, Glyph } from "../lib";
 import { BADGE_KIND, BADGE_NON } from "./look";
 import { MK_ACTS, MK_FACTS, MK_LOCK, MK_MAIN, MK_NAME, MK_RANK, MK_SRC } from "./marketLook";

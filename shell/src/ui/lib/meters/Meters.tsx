@@ -10,7 +10,8 @@ import { cx, toneAttr } from "../native";
 import { DOT, DOT_FILL, DOT_PULSE, GAUGE, GAUGE_SIZE, GAUGE_STROKE, METER, STATUS_DETAIL, TIME } from "./meterLook";
 import { STATE_WORD } from "./meterStrings";
 import { fractionOf, type BarModel } from "./meterModel";
-import { fullTime, nextTickMs, timeText, type TimeSpec } from "./timeModel";
+import { atNextMinute } from "./minuteClock";
+import { MAX_DELAY, fullTime, nextTickMs, timeText, type TimeSpec } from "./timeModel";
 
 /** A bar with its label and its reading drawn above it. */
 export function Meter(props: { label: string; bar: BarModel; tone?: Tone; text?: string; size?: "small" | "regular" }) {
@@ -43,12 +44,7 @@ export function Gauge(props: { label: string; bar: BarModel; tone?: Tone; text?:
     <div class={GAUGE.root}>
       <div
         class={cx(GAUGE.ring, size().box)}
-        role="meter"
-        aria-label={props.label}
-        aria-valuemin={0}
-        aria-valuemax={props.bar.progress?.max}
-        aria-valuenow={props.bar.progress?.value}
-        aria-valuetext={props.text}
+        aria-hidden="true"
       >
         <svg class={GAUGE.svg} viewBox="0 0 36 36" aria-hidden="true">
           <circle class={GAUGE.track} cx="18" cy="18" r={RADIUS} stroke-width="3.5" />
@@ -59,6 +55,10 @@ export function Gauge(props: { label: string; bar: BarModel; tone?: Tone; text?:
         </svg>
         <Show when={props.text}>{(text) => <span class={cx(GAUGE.text, size().text)} aria-hidden="true">{text()}</span>}</Show>
       </div>
+      {/* The reading for assistive technology: a native <meter>, since the ring is drawn art. */}
+      <Show when={props.bar.progress} fallback={<span class="sr-only">{props.label}{props.text ? `: ${props.text}` : ""}</span>}>
+        {(p) => <meter class="sr-only" min={0} max={p().max} value={p().value} aria-label={props.label} aria-valuetext={props.text} />}
+      </Show>
       <Show when={props.showLabel}><span class={GAUGE.label}>{props.label}</span></Show>
     </div>
   );
@@ -72,7 +72,11 @@ export function StatusDot(props: { label: string; state: StatusState | null; ton
   const tone = (): Tone => (props.state ? STATE_TONE[props.state] : toneAttr(props.tone));
   const pulses = () => props.state === "running" || props.state === "stopping";
   const name = () => props.label || wordOf(props.state);
-  return <span class={cx(DOT, DOT_FILL[tone()], pulses() && DOT_PULSE)} role="img" aria-label={name()} title={name()} data-tone={tone()} data-state={props.state ?? undefined} />;
+  return (
+    <span class={cx(DOT, DOT_FILL[tone()], pulses() && DOT_PULSE)} title={name()} data-tone={tone()} data-state={props.state ?? undefined}>
+      <span class="sr-only">{name()}</span>
+    </span>
+  );
 }
 
 /** A badge for a state: its tone and icon from the shared vocabulary, its words from the view or the shell. */
@@ -98,6 +102,11 @@ export function Time(props: { spec: TimeSpec; locale?: string; now?: () => numbe
     // Reading `now` makes each tick reschedule the next; reading `spec` restarts it when the node changes.
     const delay = nextTickMs(props.spec, now());
     if (delay === null) return;
+    // Nothing to change within a minute: the shared clock checks it again (minuteClock.ts).
+    if (delay >= MAX_DELAY) {
+      onCleanup(atNextMinute(() => { setNow(clock()); }));
+      return;
+    }
     const id = setTimeout(() => { setNow(clock()); }, delay);
     onCleanup(() => { clearTimeout(id); });
   });

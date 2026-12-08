@@ -14,7 +14,7 @@ import { activityHref, entryHref } from "../../state/bellLinks";
 import { answerCard, messageOf, workspaces } from "../../state/client";
 import { pl } from "../../state/pluginLifeStrings";
 import { detectPrograms } from "../../state/programs";
-import { sx } from "../../state/secretStrings";
+import { secx } from "../../state/secretStrings";
 import { askUnlock } from "../../state/unlockPrompt";
 import { dl } from "../../state/devLoopStrings";
 import { nt } from "../../state/notificationStrings";
@@ -153,8 +153,8 @@ function UnlockActions(props: { entry: NotificationParams; class: string; onDone
   };
   return (
     <div class={props.class}>
-      <Button tone="primary" data-action="entry-unlock" onPress={unlock}>{sx("store.unlock")}</Button>
-      <Button data-action="entry-later" onPress={later}>{sx("toast.later")}</Button>
+      <Button tone="primary" data-action="entry-unlock" onPress={unlock}>{secx("store.unlock")}</Button>
+      <Button data-action="entry-later" onPress={later}>{secx("toast.later")}</Button>
     </div>
   );
 }

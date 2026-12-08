@@ -1,0 +1,152 @@
+// Whether a view's `ui-frame` (or a page view's `ctx.frame`) may embed its `src`, and with which
+// iframe attributes (wiki: Plugin sandbox › ui-frame and frames). Pure: the element is made by frameElement.ts.
+//
+// - The origin must be `http:` or `https:`, never Papote's own window's (`location.origin`), the
+//   app's `papote-frame` loader (plugins/frameHost.ts) or its IPC host, and granted: in the grant's
+//   `permissions.embed`, exactly or with `:*` for any port. Every plugin alike, power or not.
+// - A plugin that is not power gets a sandboxed frame (its own origin, scripts, forms, popups); a
+//   power plugin's frame is sandboxed only when the view asks `sandbox: true`.
+// - `allow` is what the view asks for, kept to the features the manifest's `frames` gives the origin.
+
+import type { FrameEntry } from "@bindings/FrameEntry";
+import type { PluginView } from "@bindings/PluginView";
+import { FRAME_HEIGHT } from "@papote/plugin";
+
+/** What the frame of a plugin that is not power may do: it keeps its own (cross-site) origin. */
+export const FRAME_SANDBOX = "allow-scripts allow-forms allow-popups allow-same-origin";
+
+/** Hosts a frame never shows, whatever is granted: the app's frame loader and its IPC. */
+const NEVER_HOSTS: ReadonlySet<string> = new Set(["papote-frame.localhost", "ipc.localhost"]);
+
+/** What a plugin's grant says of frames. */
+export interface FrameGrant {
+  /** Whether its grant records `power`. */
+  power: boolean;
+  /** `permissions.embed`: the origins granted, `https://host[:port]` or `http://host:*`. */
+  embed: readonly string[];
+  /** The manifest's `frames`, by origin as written. */
+  frames: Readonly<Record<string, FrameEntry>>;
+}
+
+/** A plugin's frame grant from its view on the plugins topic: nothing granted when it is not added. */
+export function frameGrantOf(plugin: PluginView | undefined): FrameGrant {
+  const added = plugin?.added ?? null;
+  if (!plugin || added === null) return { power: false, embed: [], frames: {} };
+  return { power: added.power, embed: added.permissions.embed, frames: plugin.frames };
+}
+
+/** What a view asked for, as the props of its node (any type: they come from plugin code). */
+export interface FrameRequest {
+  src: unknown;
+  title: unknown;
+  height?: unknown;
+  allow?: unknown;
+  sandbox?: unknown;
+}
+
+/** The iframe to make, or why none is. */
+export type FramePlan =
+  | {
+      ok: true;
+      /** The address, as the URL parser wrote it. */
+      src: string;
+      origin: string;
+      title: string;
+      /** In rem, within the bounds; null: it fills its box. */
+      height: number | null;
+      /** The `allow` attribute; empty: none. */
+      allow: string;
+      /** The `sandbox` attribute; null: none. */
+      sandbox: string | null;
+    }
+  | { ok: false; message: string };
+
+/**
+ * Whether `origin` (as `URL.origin` writes it) is granted by one of `embed`: the same origin, or an
+ * entry `<scheme>://<host>:*` with that scheme and host and any port.
+ */
+export function originGranted(origin: string, embed: readonly string[]): boolean {
+  return embed.some((entry) => entryMatches(entry, origin));
+}
+
+function entryMatches(entry: string, origin: string): boolean {
+  if (typeof entry !== "string") return false;
+  const wanted = parseOrigin(origin);
+  if (!wanted) return false;
+  if (entry.endsWith(":*")) {
+    const base = parseOrigin(entry.slice(0, -2));
+    return base !== null && base.protocol === wanted.protocol && base.hostname === wanted.hostname;
+  }
+  const exact = parseOrigin(entry);
+  return exact !== null && exact.origin === wanted.origin;
+}
+
+/** An `http(s)` origin's parts, or null for anything else (a path, a query, a user, another scheme). */
+function parseOrigin(text: string): URL | null {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (url.pathname !== "/" || url.search !== "" || url.hash !== "" || url.username !== "" || url.password !== "") return null;
+  return url;
+}
+
+/**
+ * Checks a frame's `src` and works out its attributes. `shellOrigin` is the window's own origin
+ * (`location.origin`), which a frame may never show.
+ */
+export function planFrame(request: FrameRequest, grant: FrameGrant, shellOrigin: string): FramePlan {
+  if (typeof request.src !== "string" || request.src.trim() === "") return { ok: false, message: "ui-frame: src must be an http: or https: address." };
+  let url: URL;
+  try {
+    url = new URL(request.src);
+  } catch {
+    return { ok: false, message: "ui-frame: src is not an address." };
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return { ok: false, message: `ui-frame: only http: and https: pages are embedded, not ${url.protocol}` };
+  }
+  if (url.origin === shellOrigin) return { ok: false, message: "ui-frame: Papote's own pages are never embedded." };
+  if (NEVER_HOSTS.has(url.hostname) || url.hostname.endsWith(".papote-frame.localhost")) {
+    return { ok: false, message: "ui-frame: Papote's own pages are never embedded." };
+  }
+  if (!originGranted(url.origin, grant.embed)) {
+    return { ok: false, message: `ui-frame: ${url.origin} is not granted by permissions.embed.` };
+  }
+  if (typeof request.title !== "string" || request.title.trim() === "") {
+    return { ok: false, message: "ui-frame: a title is required, for a screen reader." };
+  }
+  return {
+    ok: true,
+    src: url.href,
+    origin: url.origin,
+    title: request.title,
+    height: heightOf(request.height),
+    allow: allowOf(request.allow, url.origin, grant.frames).join("; "),
+    sandbox: !grant.power || request.sandbox === true ? FRAME_SANDBOX : null,
+  };
+}
+
+/** A height in rem within the bounds; anything else fills its box. */
+function heightOf(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.min(FRAME_HEIGHT.max, Math.max(FRAME_HEIGHT.min, value));
+}
+
+/** The features asked for that the manifest's `frames` gives the origin, each once, in the asked order. */
+function allowOf(asked: unknown, origin: string, frames: Readonly<Record<string, FrameEntry>>): string[] {
+  if (!Array.isArray(asked)) return [];
+  const given = new Set<string>();
+  for (const key of Object.keys(frames)) {
+    if (!entryMatches(key, origin)) continue;
+    for (const feature of frames[key]?.allow ?? []) given.add(feature);
+  }
+  const out: string[] = [];
+  for (const feature of asked) {
+    if (typeof feature === "string" && given.has(feature) && !out.includes(feature)) out.push(feature);
+  }
+  return out;
+}

@@ -1,20 +1,25 @@
 // A plugin's view in one slot: runs it in a worker while the slot is shown, draws its tree, and
 // shows what went wrong in place, keeping the slot's size, with Reload (wiki: Remote rendering,
 // "Watchdog"; Frontend performance principles 3 and 11). Disposed when the slot goes away.
+// A power plugin's `"runtime": "page"` entry is drawn by PageView instead, outside safe mode.
 
 import { cx } from "../lib/native";
-import { Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
+import { ErrorBoundary, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
 import type { NavigateMessage } from "../../plugins/protocol";
 import { ConfigRefusal, NOT_HOSTED, ViewRuntime, type ViewEnvironment } from "../../plugins/runtime";
+import { reasonOf } from "../../plugins/runtimeErrors";
 import { closeOverlays } from "../../plugins/overlays";
 import { currentLocale } from "../../state/locale";
 import { currentAddress } from "../../state/router";
-import { forgetViews, listenToViewEvents, reloadsOf, viewDeps } from "../../state/plugins";
+import { forgetViews, listenToViewEvents, reloadsOf, usePlugins, viewDeps } from "../../state/plugins";
+import { sameRunner, viewRunnerOf, type ViewRunner } from "../../plugins/pageEntry";
+import { safeMode } from "../../state/safeMode";
+import { PageView } from "./PageView";
+import { ViewFailed } from "./ViewFailed";
 import { themeMode } from "../../state/theme";
 import { themeTokens } from "./themeTokens";
 import { viewOpened } from "../../state/viewsOpen";
 import type { SizeClass } from "../../styles/breakpoints";
-import { Button, Glyph } from "../lib";
 import { LinkScopeProvider } from "../links/LinkScope";
 import { GridCellEditContext } from "../lib/GridEditParts";
 import { FenceWorkspaceContext } from "../lib/diagrams/fenceWorkspace";
@@ -24,7 +29,6 @@ import { FramedContext, createCtx } from "./remoteCtx";
 import { observeShown } from "./viewShown";
 import { observeSizeClass, sizeTargetOf } from "./viewSize";
 import { LOADING_LINE } from "../look";
-import { VIEW_FAILED, VIEW_FAILED_COMPACT } from "./viewLook";
 
 export interface RemoteViewProps {
   workspace: string;
@@ -71,7 +75,42 @@ const KEEPS_PLUGIN_UP: ReadonlySet<string> = new Set(["shell.tab", "shell.pane",
 /** A view slot a plugin owns (a Dashboard panel) is shown as a tab is: it keeps its plugin up too. */
 const keepsPluginUp = (slot: string) => KEEPS_PLUGIN_UP.has(slot) || !(slot.startsWith("shell.") || slot.startsWith("conversation."));
 
+/** A page view's place in safe mode: a quiet note, not a failure. */
+const SAFE_MODE_OFF = "block rounded-sm border border-border p-3 text-sm text-muted";
+const SAFE_MODE_OFF_COMPACT = "block px-[0.3rem] text-muted";
+
+/**
+ * A plugin's view: in a worker, or, for a page-runtime entry of a plugin whose grant records
+ * `power`, in the page (PageView); in safe mode such an entry runs nothing and says so in its
+ * place. Nothing runs until the workspace's plugins are known, so a page entry never starts as a
+ * worker view first.
+ */
 export function RemoteView(props: RemoteViewProps) {
+  const plugins = usePlugins(() => props.workspace);
+  const runner = createMemo<ViewRunner | null>(() => {
+    const topic = plugins();
+    if (topic.data === undefined && topic.status === "loading") return null;
+    return viewRunnerOf(topic.data, props.plugin, props.slot, props.viewId, safeMode());
+  }, null, { equals: sameRunner });
+  return (
+    <Switch fallback={<output class={cx(LOADING_LINE, "block")}>Loading {props.pluginName}'s view…</output>}>
+      <Match when={runner()?.kind === "worker"}>
+        <WorkerView {...props} />
+      </Match>
+      <Match when={(() => { const r = runner(); return r?.kind === "page" ? r : null; })()}>
+        {(r) => <PageView {...props} shadow={r().shadow} />}
+      </Match>
+      <Match when={runner()?.kind === "off"}>
+        <p class={props.compact ? SAFE_MODE_OFF_COMPACT : SAFE_MODE_OFF} role="note" data-plugin={props.plugin} data-view={props.path} data-view-state="safe-mode">
+          Safe mode: {props.pluginName}'s view is off.
+        </p>
+      </Match>
+    </Switch>
+  );
+}
+
+/** A view in a worker: its tree drawn by the shell's own components. */
+function WorkerView(props: RemoteViewProps) {
   const [generation, setGeneration] = createSignal(0);
   // The plugin's id as a value: its parent may hand a new entry object for the same plugin at each
   // move of the address (a status item's list is rebuilt), and reading `props.plugin` directly would
@@ -152,9 +191,23 @@ export function RemoteView(props: RemoteViewProps) {
     const s = state();
     return s.kind === "running" && s.drawn;
   };
+  // A part that throws while drawing the tree (a prop no reader caught) costs only this slot: the
+  // view stops and shows why, with Reload, as a crash of its worker does (wiki: Plugin runtime).
+  const drawFailed = (error: unknown) => {
+    const rt = untrack(runtime);
+    console.error(`${props.pluginName}'s view could not be drawn:`, error);
+    queueMicrotask(() => { rt.fail(`The view could not be drawn: ${reasonOf(error)}`); });
+    return null;
+  };
   const [root, setRoot] = createSignal<HTMLElement>();
-  // One per runtime: a reload draws the view afresh, with its own elements.
-  const ctx = createMemo(() => createCtx(runtime(), props.slot === "conversation.card" ? 2 : 0, root, { workspace: props.workspace, plugin: props.plugin, view: `${props.slot}:${props.viewId}` }));
+  // One per runtime: a reload draws the view afresh, with its own elements. Only the runtime is
+  // tracked: a parent handing a new entry object with the same values (a status item's list is
+  // rebuilt at each plugins snapshot) must not make a new `Ctx`, whose empty `els` would lose the
+  // anchors the drawn parts registered in the old one (popovers, menus, tooltips).
+  const ctx = createMemo(() => {
+    const rt = runtime();
+    return untrack(() => createCtx(rt, props.slot === "conversation.card" ? 2 : 0, root, { workspace: workspaceId(), plugin: pluginId(), view: `${props.slot}:${props.viewId}` }));
+  });
 
   return (
     <div
@@ -168,18 +221,7 @@ export function RemoteView(props: RemoteViewProps) {
     >
       <Switch>
         <Match when={(() => { const s = state(); return s.kind === "failed" ? s : null; })()}>
-          {(s) => (
-            <div class={props.compact ? VIEW_FAILED_COMPACT : VIEW_FAILED} role="alert" title={s().reason}>
-              <span>
-                <Glyph name="triangle-alert" /> {props.pluginName}'s view failed
-                <Show when={!props.compact}>: {s().reason}</Show>
-              </span>
-              <Button data-action="reload-view" onPress={reload}>
-                Reload
-              </Button>
-              <Show when={props.failed}>{props.failed}</Show>
-            </div>
-          )}
+          {(s) => <ViewFailed pluginName={props.pluginName} reason={s().reason} compact={props.compact} onReload={reload} failed={props.failed} />}
         </Match>
         <Match when={!drawn()}>
           <Show when={props.pending} fallback={<output class={cx(LOADING_LINE, "block")}>Loading {props.pluginName}'s view…</output>}>
@@ -198,7 +240,9 @@ export function RemoteView(props: RemoteViewProps) {
               <FramedContext.Provider value={() => false}>
                 {/* Nor does a `wandSlot` of it take a wand of its host (wandSlots.ts). */}
                 <WandHostContext.Provider value={undefined}>
-                  <RemoteChildren ids={runtime().tree.rootChildren} ctx={ctx()} />
+                  <ErrorBoundary fallback={drawFailed}>
+                    <RemoteChildren ids={runtime().tree.rootChildren} ctx={ctx()} />
+                  </ErrorBoundary>
                 </WandHostContext.Provider>
               </FramedContext.Provider>
             </GridCellEditContext.Provider>

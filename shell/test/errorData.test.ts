@@ -1,6 +1,7 @@
 // The error data readers: typed from bindings/, but read as untrusted wire data.
 import { describe, expect, it } from "vitest";
-import { MAX_REFS, MAX_TEXT, isPlanChanged, readNotFound, readPluginError, readRef, readRefusal, readUnavailable } from "../src/api/errorData";
+import { addErrorText } from "../src/state/attach";
+import { MAX_REFS, MAX_TEXT, conflictReason, isPlanChanged, readNotFound, readPluginError, readRef, readRefusal, readUnavailable } from "../src/api/errorData";
 import { RpcFailure, codes } from "../src/api/rpc";
 
 const D = { id: "demo", name: "Demo" };
@@ -70,5 +71,21 @@ describe("the other data", () => {
     expect(isPlanChanged(new RpcFailure({ code: codes.conflict, message: "", data: { reason: "already-added", plugin: D, plugins: [] } }))).toBe(false);
     expect(isPlanChanged(new RpcFailure({ code: codes.notFound, message: "", data: { reason: "changed", plugin: D, plugins: [] } }))).toBe(false);
     expect(isPlanChanged(new Error("changed"))).toBe(false);
+  });
+});
+
+describe("conflictReason", () => {
+  const conflict = (data: unknown, message = "conversation c1 has ended") => new RpcFailure({ code: codes.conflict, message, data });
+  it("reads ConflictData's reason, not the message", () => {
+    expect(conflictReason(conflict({ reason: "ended" }, "anything at all"))).toBe("ended");
+    expect(conflictReason(conflict(undefined))).toBeNull();
+    expect(conflictReason(conflict({ reason: "gone" }))).toBeNull();
+    expect(conflictReason(new RpcFailure({ code: codes.busy, message: "x", data: { reason: "ended" } }))).toBeNull();
+    expect(conflictReason(new Error("ended"))).toBeNull();
+  });
+
+  it("says an image refused on an ended conversation in the shell's words, another conflict in the server's", () => {
+    expect(addErrorText(conflict({ reason: "ended" }, "conflict: ended"))).toBe("This conversation has ended.");
+    expect(addErrorText(conflict(undefined, "already sent"))).toBe("already sent");
   });
 });

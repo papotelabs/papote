@@ -6,14 +6,13 @@
 // (saved or derived) has Reload (`plugin.sourceReload`, then the new permissions' confirmation). Departure from the mockup:
 // the channel is a small select, not a read-only badge, because the server lets it change.
 
-import type { SourceChannel } from "@bindings/SourceChannel";
 import type { SourceView } from "@bindings/SourceView";
 import { For, Show, createMemo } from "solid-js";
 import { rl } from "../../state/pluginReloadStrings";
 import { GrantNewDialog } from "./GrantNewDialog";
-import { createFolderReload } from "./sourceReload";
+import { createFolderReload } from "../../state/sourceReload";
 import { moveSource, setSourceChannel, setSourceEnabled, sourcesState } from "../../state/pluginSources";
-import { PAPOTE_BADGE, canEdit, shortFingerprint } from "../../state/sourceEdit";
+import { PAPOTE_BADGE, canEdit, elidedFingerprint } from "../../state/sourceEdit";
 import { hasProblem, moveTarget, stateLine } from "../../state/sourceRows";
 import { sx } from "../../state/sourceStrings";
 import { Button, Glyph, IconButton, Select, SwitchControl } from "../lib";
@@ -40,11 +39,7 @@ import {
   SRC_DOT,
   SRC_STATE,
 } from "./marketLook";
-
-const CHANNELS: { value: SourceChannel; label: string }[] = [
-  { value: "stable", label: sx("channel.stable") },
-  { value: "beta", label: sx("channel.beta") },
-];
+import { CHANNELS } from "./SourceBadgeParts";
 
 export function SourceRow(props: {
   view: SourceView;
@@ -97,7 +92,7 @@ export function SourceRow(props: {
                   {(fp) => (
                     <>
                       <Glyph name="key" />
-                      <span class={MK_FP} title={props.view.builtIn ? `${sx("trust.builtInTitle")}\n${fp()}` : fp()} data-part="fingerprint">{shortFingerprint(fp(), 3)}</span>
+                      <span class={MK_FP} title={props.view.builtIn ? `${sx("trust.builtInTitle")}\n${fp()}` : fp()} data-part="fingerprint">{elidedFingerprint(fp(), 3)}</span>
                     </>
                   )}
                 </Show>
@@ -118,7 +113,7 @@ export function SourceRow(props: {
               <dd class={MK_CHANNEL}>
                 <Select
                   value={props.view.channel}
-                  options={CHANNELS}
+                  options={[...CHANNELS]}
                   disabled={busy()}
                   aria-label={sx("channel.label", { name: props.view.name })}
                   data-action="source-channel"

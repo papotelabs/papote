@@ -1,6 +1,6 @@
 // The app's colours and font as a drawing needs them, read from the theme's tokens as drawn now.
-// The shell's Mermaid uses it, and a plugin's render frame is sent it with each draw (`theme`), so
-// a drawing matches the page and is drawn again when the theme changes.
+// A plugin's render frame is sent it with each draw (`theme`, MarkdownDiagram.tsx), so a drawing
+// matches the page and is drawn again when the theme changes.
 
 export interface DiagramTheme {
   [name: string]: string | boolean;

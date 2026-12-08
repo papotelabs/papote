@@ -16,17 +16,17 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { UnusableRoot } from "@bindings/UnusableRoot";
 import { pluginList, pluginTabs } from "../plugins/slots";
 import { MAX_WORDS, cleanQuery } from "./query";
-import { pluginsCount } from "./pluginCountStrings";
 import { unusableList } from "./unusable";
 import { foundFacts, groupOf, groupsOf, listedFacts, type RemoteFacts } from "./marketRemote";
 import { compareText, lastWhere } from "./compare";
+import { mx } from "./marketStrings";
 
 /**
  * The one source this build has: the local plugin folder it was started with (the repo's `plugins/`
  * in a debug build, or `--plugins-dir`), read at start and unsigned. Not the Papote catalogue,
  * the signed remote one, which does not exist yet (wiki: Updates and distribution › Local folders).
  */
-export const LOCAL_SOURCE = { id: "local", label: "Local folder" } as const;
+export const LOCAL_SOURCE = { id: "local", label: mx("card.fromLocal") } as const;
 export type SortOrder = "relevance" | "recent" | "name";
 
 /** A plugin as a marketplace card shows it. */
@@ -291,13 +291,8 @@ export function initial(name: string): string {
 export function sourceLine(origin: PluginOrigin | undefined, sourceName: (id: string) => string = (id) => id): string {
   if (origin?.kind !== "installed") return LOCAL_SOURCE.label;
   const o = origin.origin;
-  if (o.kind === "file") return `from ${lastWhere(o.path.split(/[\\/]/), (x) => x !== "") ?? o.path}`;
-  return o.kind === "source" ? sourceName(o.id) : "installed";
-}
-
-/** "1 plugin", "3 plugins". */
-export function pluginCount(n: number): string {
-  return pluginsCount(n);
+  if (o.kind === "file") return mx("card.fromFile", { file: lastWhere(o.path.split(/[\\/]/), (x) => x !== "") ?? o.path });
+  return o.kind === "source" ? sourceName(o.id) : mx("card.fromInstalled");
 }
 
 /** The names of the plugins whose installed version came from source `id`, by name. */

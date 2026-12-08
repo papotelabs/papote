@@ -39,7 +39,7 @@ export const PHOST = "min-inline-0 text-xs text-text [overflow-wrap:anywhere]";
 export const PITEM = "contents";
 export const PITEM_FLAGGED = "flex min-inline-0 basis-full flex-wrap items-baseline gap-x-[0.35rem] gap-y-[0.25rem]";
 export const PLABELS = "inline-flex flex-wrap items-baseline gap-[0.25rem]";
-const PLABEL_BASE = "rounded-pill border px-[0.4rem] text-[0.66rem] font-bold";
+const PLABEL_BASE = "rounded-pill border px-[0.4rem] text-xs font-semibold";
 export const PLABEL = cx(PLABEL_BASE, "border-pending-border bg-pending-bg text-pending-text");
 export const PLABEL_BIG = cx(PLABEL_BASE, "border-bad-border bg-bad-bg text-bad-text");
 

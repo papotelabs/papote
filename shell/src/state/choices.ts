@@ -1,5 +1,5 @@
 // What the agent chip offers (`conversation.choices`), loaded on each `hello` like the workspace
-// list, the change of a conversation's choice (`conversation.choose`), and each agent's default
+// list (the latest answer wins: latest.ts), the change of a conversation's choice (`conversation.choose`), and each agent's default
 // in a workspace (Settings › Agents: `settings.agents`, `settings.setAgentDefault`). A
 // conversation's new values come back on its topic; views read them there, not from the result.
 
@@ -11,7 +11,9 @@ import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { AgentOption } from "@bindings/AgentOption";
 import { createStore, reconcile } from "solid-js/store";
+import { RpcFailure, codes } from "../api/rpc";
 import { connection, messageOf } from "./client";
+import { latestAnswer, type Latest } from "./latest";
 
 export const [choices, setChoices] = createStore<{
   status: "loading" | "ready" | "error";
@@ -19,34 +21,56 @@ export const [choices, setChoices] = createStore<{
   options: ChoiceOptions | null;
 }>({ status: "loading", error: null, options: null });
 
-/** Lists the options again: on each `hello`, and from the panel's Try again. */
+const choicesAnswer = latestAnswer();
+
+/** Lists the options again: on each `hello`, and from the panel's Try again; the last asked wins. */
 export function loadChoices(): void {
   setChoices({ status: "loading", error: null });
-  connection.request("conversation.choices", {}).then(
+  void choicesAnswer.run(
+    () => connection.request("conversation.choices", {}),
     (options) => { setChoices({ status: "ready", error: null, options }); },
-    (error: unknown) => { setChoices({ status: "error", error: messageOf(error) }); },
+    (error) => { setChoices({ status: "error", error: messageOf(error) }); },
   );
 }
-connection.onReady(loadChoices);
 
 /**
  * The agents the chip offers in each workspace (`conversation.choices` with `workspace`): the
  * Assistant and the workspace's loaded agent files. A workspace not listed yet, or whose list
  * failed, falls back to `choices.options.agents` (agentsOf).
  */
-export const [workspaceAgents, setWorkspaceAgents] = createStore<Record<string, AgentOption[]>>({});
+export const [workspaceAgents, setWorkspaceAgents] = createStore<Record<string, AgentOption[] | undefined>>({});
 const listing = new Set<string>();
+const agentAnswers = new Map<string, Latest>();
+
+/** Forgets a workspace's list: it is gone, and its chip falls back to the global one. */
+function forgetWorkspaceAgents(workspace: string): void {
+  agentAnswers.delete(workspace);
+  setWorkspaceAgents(workspace, undefined);
+}
 
 /** Lists a workspace's agents again (a chip shown or opened there); one request at a time per workspace. */
 export function loadWorkspaceAgents(workspace: string): void {
   if (listing.has(workspace)) return;
   listing.add(workspace);
-  connection.request("conversation.choices", { workspace }).then(
+  const latest = agentAnswers.get(workspace) ?? latestAnswer();
+  agentAnswers.set(workspace, latest);
+  void latest.run(
+    () => connection.request("conversation.choices", { workspace }),
     (options) => { setWorkspaceAgents(workspace, reconcile(options.agents, { key: "name" })); },
-    // The chip keeps the list it had, else the global one: a failure here has nothing of its own to show.
-    () => undefined,
+    // The chip keeps the list it had, else the global one; a workspace deleted meanwhile loses its own.
+    (error) => { if (error instanceof RpcFailure && error.code === codes.notFound) forgetWorkspaceAgents(workspace); },
   ).finally(() => { listing.delete(workspace); });
 }
+
+/** On each `hello`: the options again, and the agents of every workspace listed (agent files may have changed meanwhile). */
+connection.onReady(() => {
+  loadChoices();
+  for (const [workspace, agents] of Object.entries(workspaceAgents)) {
+    if (agents === undefined) continue;
+    listing.delete(workspace);
+    loadWorkspaceAgents(workspace);
+  }
+});
 
 /** The agents offered in `workspace`; outside any, or before its list arrives, the global list. */
 export function agentsOf(workspace: string | null): readonly AgentOption[] | undefined {

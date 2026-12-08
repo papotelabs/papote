@@ -107,28 +107,32 @@ export function createFakeWire(options: FakeWireOptions = {}): FakeWire {
             return `${name}: command not found (try help)\r\n`;
         }
       };
+      const backspace = () => {
+        if (line === "") return;
+        line = Array.from(line).slice(0, -1).join("");
+        send("\b \b");
+      };
+      const typeChar = (ch: string) => {
+        if (ch === "\r") {
+          send(`\r\n${run(line)}`);
+          line = "";
+          if (!ended) send(PROMPT);
+        } else if (ch === "\x7f" || ch === "\b") backspace();
+        else if (ch === "\x03") {
+          line = "";
+          send(`^C\r\n${PROMPT}`);
+        } else if (ch === "\x15") {
+          send("\b \b".repeat(Array.from(line).length));
+          line = "";
+        } else if (ch >= " " && ch !== "\x7f") {
+          line += ch;
+          send(ch);
+        }
+        // Escape sequences (arrows, function keys) are taken and not echoed, as a line editor without history does.
+      };
       const type = (text: string) => {
         for (const ch of text) {
-          if (ch === "\r") {
-            send(`\r\n${run(line)}`);
-            line = "";
-            if (!ended) send(PROMPT);
-          } else if (ch === "\x7f" || ch === "\b") {
-            if (line !== "") {
-              line = Array.from(line).slice(0, -1).join("");
-              send("\b \b");
-            }
-          } else if (ch === "\x03") {
-            line = "";
-            send(`^C\r\n${PROMPT}`);
-          } else if (ch === "\x15") {
-            send("\b \b".repeat(Array.from(line).length));
-            line = "";
-          } else if (ch >= " " && ch !== "\x7f") {
-            line += ch;
-            send(ch);
-          }
-          // Escape sequences (arrows, function keys) are taken and not echoed, as a line editor without history does.
+          typeChar(ch);
           if (ended) return;
         }
       };

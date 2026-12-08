@@ -5,7 +5,7 @@
 // was drawn in (a wide character takes two). Pure: no xterm, no DOM; linkProvider.ts plugs it in.
 
 import type { TerminalLinkEvent } from "@papote/plugin";
-import { detectLinks, isAbsolutePath, LINK_LINE_MAX, logUrlOf, resolveLogPath, type LinkSpan } from "../log/links";
+import { detectLinks, isAbsolutePath, LINK_LINE_MAX, resolveLogPath, type LinkSpan } from "../log/links";
 import { t } from "./strings";
 
 /** A cell, as xterm's `IBufferCell` gives it. */
@@ -47,11 +47,8 @@ interface LogicalLine {
   widths: number[];
 }
 
-/**
- * The logical line holding row `y` (from 0): the rows before it it continues and those that
- * continue it. Null once it passes {@link LINK_LINE_MAX} characters: such a line has no links.
- */
-function logicalLine(buffer: LinkBuffer, y: number): LogicalLine | null {
+/** The first row (from 0) of the logical line holding row `y`; null once the rows before it pass {@link LINK_LINE_MAX} characters. */
+function firstRowOf(buffer: LinkBuffer, y: number): number | null {
   let first = y;
   let before = 0;
   for (let line = buffer.getLine(first); first > 0 && line?.isWrapped; line = buffer.getLine(first)) {
@@ -59,26 +56,40 @@ function logicalLine(buffer: LinkBuffer, y: number): LogicalLine | null {
     before += buffer.getLine(first)?.length ?? 0;
     if (before > LINK_LINE_MAX) return null;
   }
-  let text = "";
-  const cells: CellAt[] = [];
-  const widths: number[] = [];
-  for (let row = first, line = buffer.getLine(row); line && (row === first || line.isWrapped); row += 1, line = buffer.getLine(row)) {
-    for (let x = 0; x < line.length; x += 1) {
-      const cell = line.getCell(x);
-      const width = cell?.getWidth() ?? 1;
-      if (width === 0) continue;
-      const chars = cell?.getChars() || " ";
-      for (let i = 0; i < chars.length; i += 1) {
-        cells.push({ x: x + 1, y: row + 1 });
-        widths.push(width);
-      }
-      text += chars;
-    }
-    // The last row may be padded with blanks; past one more row it is too long, whatever ends it.
-    if (text.length > LINK_LINE_MAX + line.length) return null;
+  return first;
+}
+
+/** Adds the cells of `line` (row `row`, from 0) to `into`; a wide character's second half is skipped. */
+function appendRow(into: LogicalLine, line: LinkRow, row: number): void {
+  for (let x = 0; x < line.length; x += 1) {
+    const cell = line.getCell(x);
+    const width = cell?.getWidth() ?? 1;
+    if (width === 0) continue;
+    const chars = cell?.getChars() || " ";
+    // One entry per UTF-16 unit, as `text` is indexed.
+    chars.split("").forEach(() => {
+      into.cells.push({ x: x + 1, y: row + 1 });
+      into.widths.push(width);
+    });
+    into.text += chars;
   }
-  text = text.trimEnd();
-  return text.length > LINK_LINE_MAX ? null : { text, cells, widths };
+}
+
+/**
+ * The logical line holding row `y` (from 0): the rows before it it continues and those that
+ * continue it. Null once it passes {@link LINK_LINE_MAX} characters: such a line has no links.
+ */
+function logicalLine(buffer: LinkBuffer, y: number): LogicalLine | null {
+  const first = firstRowOf(buffer, y);
+  if (first === null) return null;
+  const result: LogicalLine = { text: "", cells: [], widths: [] };
+  for (let row = first, line = buffer.getLine(row); line && (row === first || line.isWrapped); row += 1, line = buffer.getLine(row)) {
+    appendRow(result, line, row);
+    // The last row may be padded with blanks; past one more row it is too long, whatever ends it.
+    if (result.text.length > LINK_LINE_MAX + line.length) return null;
+  }
+  result.text = result.text.trimEnd();
+  return result.text.length > LINK_LINE_MAX ? null : result;
 }
 
 /**
@@ -114,11 +125,6 @@ export function terminalLinkEvent(span: LinkSpan, at: number, cwd: string | unde
   if (span.line !== undefined) event.line = span.line;
   if (span.col !== undefined) event.col = span.col;
   return event;
-}
-
-/** The address an OSC 8 link may open, by the same rule as a URL in the text, or null. */
-export function oscLinkUrl(uri: string): string | null {
-  return logUrlOf(uri);
 }
 
 /** Whether a click activates a link: Ctrl, or Cmd on a Mac. A plain click selects. */

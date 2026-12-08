@@ -15,7 +15,7 @@ export const PP_ICON = "mx-auto inline-[1.1rem]! block-[1.1rem]! text-muted";
 /** What sits at the row's end; under the words on a narrow page. */
 export const PP_END = "justify-self-end @max-[30rem]/page:col-start-2 @max-[30rem]/page:justify-self-start";
 /** A small heading over a list inside a section. */
-export const PP_SUB = "m-0 text-xs font-bold tracking-[0.04em] text-muted uppercase";
+export const PP_SUB = "m-0 text-xs font-bold text-muted";
 /** The chips of the kinds a grant gives nothing of. */
 export const PP_NONE = "flex flex-wrap gap-2";
 export const PP_NONE_CHIP = "rounded-pill border border-border bg-surface-2 px-[0.55rem] py-[0.1rem] text-xs text-muted";

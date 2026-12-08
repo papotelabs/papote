@@ -1,6 +1,7 @@
 // One open conversation: its header, its messages and cards in time order, and the composer.
 // The same in a workspace's panel and on Home's, whose conversation may be outside any
-// workspace (`workspace: null`): its header says so and its menu offers to move it into one.
+// workspace (`workspace: null`): its header says so and its menu offers to move it into one. Its
+// messages and its composer are views a power plugin may replace or wrap (Replaceable).
 
 import type { Conversation } from "@bindings/Conversation";
 import type { Message } from "@bindings/Message";
@@ -24,6 +25,7 @@ import { fragment, navigate, withConversation } from "../../state/router";
 import { AgentAvatar } from "../brand/Avatar";
 import { Loader } from "../brand/Loader";
 import { CardView } from "../cards/CardView";
+import { Replaceable } from "../plugins/Replaceable";
 import { AgentChip } from "./AgentChip";
 import { Composer } from "./Composer";
 import { ConversationMenu } from "./ConversationMenu";
@@ -79,7 +81,6 @@ export function ConversationView(props: { id: string; frame: Workspace | null; f
   );
 }
 
-/** The header: ←, the agent's avatar (a blank tile while it loads), the title over the chip and the meta line, then the buttons. */
 /** How a block groups with its neighbours in a run of tool calls. */
 function unitKindOf(b: Message["blocks"][number], runningCall: string | null): UnitKind {
   if (b.type === "toolCall") return b.id === runningCall ? "other" : "call";
@@ -87,6 +88,7 @@ function unitKindOf(b: Message["blocks"][number], runningCall: string | null): U
   return b.type === "thinking" || b.type === "redactedThinking" || empty ? "soft" : "other";
 }
 
+/** The header: ←, the agent's avatar (a blank tile while it loads), the title over the chip and the meta line, then the buttons. */
 function Head(props: { title: string; agent?: string; workspace?: string | null; chip?: JSX.Element; meta?: JSX.Element; children?: JSX.Element; onBack: () => void; ref?: (el: HTMLDivElement) => void }) {
   return (
     <div class={L.CONVO_HEAD} ref={(el) => { props.ref?.(el); }} data-conversation-head="">
@@ -275,6 +277,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         {(m) => <p class={cx(FORM_ERROR, L.STOP_ERROR)} role="alert" data-stop-error>{m()}</p>}
       </Show>
       <AskerContext.Provider value={asker}>
+      <Replaceable id="conversation.transcript">
       <div class={L.MESSAGES} ref={list} role="region" aria-label="Messages" tabindex="0">
         <Show when={items().length === 0}>
           <span class={L.SYSLINE}>Nothing yet: write the first message below.</span>
@@ -331,7 +334,10 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
          </FenceWorkspaceContext.Provider>
         </LinkScopeProvider>
       </div>
-      <Composer conversation={conv()} onBack={props.onBack} />
+      </Replaceable>
+      <Replaceable id="conversation.composer">
+        <Composer conversation={conv()} onBack={props.onBack} />
+      </Replaceable>
       </AskerContext.Provider>
     </section>
   );

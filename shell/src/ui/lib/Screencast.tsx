@@ -5,7 +5,7 @@
 // `ui-browser` (piece 11) draws this; the input relay (piece 10) reads `reader.state.meta`.
 
 import type { BrowserPageOwner } from "@bindings/BrowserPageOwner";
-import { Match, Show, Switch, createEffect, on, onCleanup, onMount } from "solid-js";
+import { Match, Show, Switch, createEffect, createUniqueId, on, onCleanup, onMount } from "solid-js";
 import { ScreencastReader, streamSizeOf, type ScreencastPort, type ScreencastTarget } from "../../state/screencast";
 import { HeldInput, buttonOf, composedText, isLeaveKey, keyInput, mouseInput, pagePoint, textInput, wheelInput } from "../../state/screencastInput";
 import { observeShown } from "../plugins/viewShown";
@@ -45,7 +45,6 @@ const BOX = "ui-screencast relative inline-full block-full min-block-0 min-inlin
 const CANVAS = "absolute inset-0 inline-full block-full";
 /** The focus ring of a page that takes input: drawn inside, so a box filling its parent shows it. */
 const FOCUS = "outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent)] has-[[data-screencast-ime]:focus-visible]:shadow-[inset_0_0_0_2px_var(--color-accent)] cursor-default";
-let hintIds = 0;
 const NOTE = "absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center";
 /** Over a picture kept from before (the page closed): the picture shows through, dimmed. */
 const VEIL = "bg-[color-mix(in_srgb,var(--surface)_80%,transparent)]";
@@ -53,7 +52,7 @@ const VEIL = "bg-[color-mix(in_srgb,var(--surface)_80%,transparent)]";
 export function Screencast(props: ScreencastProps) {
   let box: HTMLDivElement | undefined;
   let canvas: HTMLCanvasElement | undefined;
-  const hintId = `screencast-hint-${++hintIds}`;
+  const hintId = `screencast-hint-${createUniqueId()}`;
   const painter = createPainter(() => canvas);
   // The port and the `reader` callback are read once: a reader listens to one connection for
   // the component's life, and is handed over once.
@@ -141,7 +140,6 @@ export function Screencast(props: ScreencastProps) {
     for (const input of up.keys) reader.send("screencast.key", input);
     for (const input of up.mouse) reader.send("screencast.mouse", input);
   };
-  onCleanup(releaseHeld);
   const onMouse = (kind: "down" | "up") => (e: MouseEvent) => {
     if (!props.interactive) return;
     if (kind === "down") {
@@ -231,7 +229,10 @@ export function Screencast(props: ScreencastProps) {
     onCleanup(() => { el.removeEventListener("wheel", onWheel); });
   });
 
+  // One cleanup, in this order: a held key or button goes up while the reader can still send it
+  // (Solid runs an owner's cleanups last first, and a disposed reader sends nothing).
   onCleanup(() => {
+    releaseHeld();
     reader.dispose();
     painter.dispose();
   });
@@ -262,7 +263,7 @@ export function Screencast(props: ScreencastProps) {
         <textarea
           ref={ime}
           data-screencast-ime=""
-          class="absolute start-0 bottom-0 size-px resize-none overflow-hidden border-0 p-0 opacity-0 outline-none"
+          class="absolute start-0 inset-be-0 inline-px block-px resize-none overflow-hidden border-0 p-0 opacity-0 outline-none"
           tabIndex={-1}
           aria-hidden="true"
           autocomplete="off"
@@ -274,7 +275,7 @@ export function Screencast(props: ScreencastProps) {
       </Show>
       <Show when={props.interactive && reader.state.inputError}>
         {(error) => (
-          <output class="absolute inset-x-2 bottom-2 rounded-md bg-surface px-3 py-2 shadow" data-part="screencast-input-error">
+          <output class="absolute inset-x-2 inset-be-2 rounded-md bg-surface px-3 py-2 shadow" data-part="screencast-input-error">
             <Text tone="danger">{error()}</Text>
           </output>
         )}

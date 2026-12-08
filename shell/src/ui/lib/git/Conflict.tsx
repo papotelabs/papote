@@ -54,10 +54,13 @@ export function Conflict(props: ConflictProps) {
     let n = 0;
     return parts().map((part, i, all) => ({ part, index: part.kind === "conflict" ? n++ : -1, first: i === 0, last: i === all.length - 1 }));
   });
-  const resolvedLines = (part: Extract<ConflictPart, { kind: "conflict" }>, choice: ConflictChoice): string[] =>
-    choice === "ours" ? part.ours : choice === "theirs" ? part.theirs : [...part.ours, ...part.theirs];
+  const resolvedLines = (part: Extract<ConflictPart, { kind: "conflict" }>, choice: ConflictChoice): string[] => {
+    if (choice === "ours") return part.ours;
+    if (choice === "theirs") return part.theirs;
+    return [...part.ours, ...part.theirs];
+  };
   return (
-    <section {...rest} class={classes(CONFLICT.region, own.class)} role="region" aria-label={own.label}>
+    <section {...rest} class={classes(CONFLICT.region, own.class)} aria-label={own.label}>
       <p class={CONFLICT.summary} role="status" aria-live="polite">{GIT_WORDS.summary(choices().size, total())}</p>
       <For each={numbered()}>
         {(entry) => (

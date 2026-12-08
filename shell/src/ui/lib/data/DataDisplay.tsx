@@ -3,7 +3,7 @@
 // for plugin views and the shell alike. None keeps state but a findings group's fold; the
 // findings list sends only `onOpen`.
 
-import { For, Show, splitProps, type JSX } from "solid-js";
+import { For, Show, createMemo, splitProps, type JSX } from "solid-js";
 import { fileIconOf, type Finding, type FindingGroup, type Severity, type Tone, type Trend } from "@papote/plugin";
 import { Icon } from "../Icon";
 import { TONE_TEXT } from "../look";
@@ -11,6 +11,7 @@ import { Heading } from "../layout";
 import { classes, cx, toneAttr, type Native } from "../native";
 import { CARD, FINDINGS, KV, SEVERITY_ICON, SEVERITY_TEXT, STAT, TREND_ICON } from "./dataLook";
 import { severityCounts } from "./dataModel";
+import { dt, severityWord } from "./dataStrings";
 
 /** A key-value list: a `<dl>`, its children the pairs ({@link KvItem}). */
 export function Kv(props: Native<HTMLDListElement> & { layout?: "inline" | "stacked"; children?: JSX.Element }) {
@@ -33,7 +34,7 @@ const DELTA_TONE: Record<Tone, string> = { ...TONE_TEXT, neutral: "text-muted" }
 /** A stat tile: `label`, `value`, an optional `delta` with its trend arrow, an optional `hint`. */
 export function Stat(props: { label: string; value: string; delta?: string; trend?: Trend; deltaTone?: Tone; hint?: string; tone?: Tone }) {
   return (
-    <div class={STAT.tile} role="group" aria-label={props.label} data-tone={toneAttr(props.tone)}>
+    <fieldset class={STAT.tile} aria-label={props.label} data-tone={toneAttr(props.tone)}>
       <p class={STAT.label}>{props.label}</p>
       <p class={cx(STAT.value, TONE_TEXT[toneAttr(props.tone)])}>{props.value}</p>
       <Show when={props.delta}>
@@ -45,7 +46,7 @@ export function Stat(props: { label: string; value: string; delta?: string; tren
         )}
       </Show>
       <Show when={props.hint}>{(hint) => <p class={STAT.hint}>{hint()}</p>}</Show>
-    </div>
+    </fieldset>
   );
 }
 
@@ -70,12 +71,9 @@ export function Card(props: { title: string; subtitle?: string; icon?: string; l
   );
 }
 
-/** The word of a severity, for the screen reader and the count's title. */
-const SEVERITY_WORD: Record<Severity, string> = { error: "Error", warning: "Warning", info: "Information", hint: "Hint" };
-
 function SeverityMark(props: { severity: Severity }) {
   return (
-    <span class={cx("inline-flex flex-none", SEVERITY_TEXT[props.severity])} role="img" aria-label={SEVERITY_WORD[props.severity]}>
+    <span class={cx("inline-flex flex-none", SEVERITY_TEXT[props.severity])} role="img" aria-label={severityWord(props.severity)}>
       <Icon name={SEVERITY_ICON[props.severity]} />
     </span>
   );
@@ -84,7 +82,10 @@ function SeverityMark(props: { severity: Severity }) {
 function locationText(f: Finding): string {
   const at = f.location;
   if (!at) return "";
-  return at.line === undefined ? at.path : `${at.path}:${String(at.line)}${at.column === undefined ? "" : `:${String(at.column)}`}`;
+  if (at.line === undefined) return at.path;
+  // A line and a column as written in a path, never grouped by the locale (1234, not 1,234).
+  const line = String(at.line);
+  return at.column === undefined ? dt("location.line", { path: at.path, line }) : dt("location.column", { path: at.path, line, column: String(at.column) });
 }
 
 /**
@@ -93,48 +94,57 @@ function locationText(f: Finding): string {
  * as a button that calls `onOpen`. `empty` is the line without a finding.
  */
 export function Findings(props: { label: string; groups: readonly FindingGroup[]; empty?: string; onOpen: (key: string, group: string) => void }) {
+  // Drawn per group key, not per group object: a view sends new objects with each update, and a
+  // group the person folded stays folded (its <details> is kept).
+  const keys = createMemo(() => props.groups.map((g) => g.key));
+  const byKey = createMemo(() => new Map(props.groups.map((g) => [g.key, g])));
   return (
-    <div class={FINDINGS.list} role="region" aria-label={props.label}>
+    <section class={FINDINGS.list} aria-label={props.label}>
       <Show when={props.groups.some((g) => g.items.length > 0)} fallback={<Show when={props.empty}>{(e) => <p class="m-0 text-sm text-muted">{e()}</p>}</Show>}>
-        <For each={props.groups}>
-          {(group) => (
-            <details class={FINDINGS.group} open>
-              <summary class={FINDINGS.head}>
-                <span class={FINDINGS.name}>{group.label}</span>
-                <span class={FINDINGS.counts}>
-                  <For each={severityCounts(group.items)}>
-                    {(c) => (
-                      <span class={cx("inline-flex items-center gap-1", SEVERITY_TEXT[c.severity])} title={`${SEVERITY_WORD[c.severity]}: ${String(c.count)}`}>
-                        <Icon name={SEVERITY_ICON[c.severity]} />
-                        {c.count}
-                      </span>
-                    )}
-                  </For>
-                </span>
-              </summary>
-              <ul class={FINDINGS.rows}>
-                <For each={group.items}>
-                  {(f) => (
-                    <li class={FINDINGS.row} data-severity={f.severity}>
-                      <SeverityMark severity={f.severity} />
-                      <span class={FINDINGS.message}>
-                        {f.message}
-                        <Show when={f.source}>{(s) => <span class={FINDINGS.source}> · {s()}</span>}</Show>
-                      </span>
-                      <Show when={f.location}>
-                        <button type="button" class={FINDINGS.location} onClick={() => { props.onOpen(f.key, group.key); }}>
-                          {locationText(f)}
-                        </button>
-                      </Show>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </details>
-          )}
+        <For each={keys()}>
+          {(key) => <Show when={byKey().get(key)}>{(group) => <FindingsGroup group={group()} onOpen={props.onOpen} />}</Show>}
         </For>
       </Show>
-    </div>
+    </section>
+  );
+}
+
+/** One group of {@link Findings}: a disclosure, open until the person folds it. */
+function FindingsGroup(props: { group: FindingGroup; onOpen: (key: string, group: string) => void }) {
+  return (
+    <details class={FINDINGS.group} open data-group={props.group.key}>
+      <summary class={FINDINGS.head}>
+        <span class={FINDINGS.name}>{props.group.label}</span>
+        <span class={FINDINGS.counts}>
+          <For each={severityCounts(props.group.items)}>
+            {(c) => (
+              <span class={cx("inline-flex items-center gap-1", SEVERITY_TEXT[c.severity])} title={dt("count", { severity: severityWord(c.severity), count: c.count })}>
+                <Icon name={SEVERITY_ICON[c.severity]} />
+                {c.count}
+              </span>
+            )}
+          </For>
+        </span>
+      </summary>
+      <ul class={FINDINGS.rows}>
+        <For each={props.group.items}>
+          {(f) => (
+            <li class={FINDINGS.row} data-severity={f.severity}>
+              <SeverityMark severity={f.severity} />
+              <span class={FINDINGS.message}>
+                {f.message}
+                <Show when={f.source}>{(s) => <span class={FINDINGS.source}> · {s()}</span>}</Show>
+              </span>
+              <Show when={f.location}>
+                <button type="button" class={FINDINGS.location} onClick={() => { props.onOpen(f.key, props.group.key); }}>
+                  {locationText(f)}
+                </button>
+              </Show>
+            </li>
+          )}
+        </For>
+      </ul>
+    </details>
   );
 }
 

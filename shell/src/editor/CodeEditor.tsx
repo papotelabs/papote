@@ -7,7 +7,7 @@
 
 import type { EditorView } from "@codemirror/view";
 import { CODE_EDITOR_COMMANDS, type EditorOptions } from "@papote/plugin";
-import { createEffect, createMemo, createSignal, Match, onCleanup, onMount, Show, Switch, untrack } from "solid-js";
+import { createEffect, createMemo, createRenderEffect, createSignal, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { textOf } from "../plugins/components";
 import { currentLocale } from "../state/locale";
 import { flag, type Part } from "../ui/plugins/remoteCtx";
@@ -23,6 +23,7 @@ import { percent, t } from "./strings";
 import { Button } from "../ui/lib";
 import { cx } from "../ui/lib/native";
 import { ED_PROGRESS, ED_PROGRESS_BAR, ED_STATE, EDITOR } from "./look";
+import { isLive } from "./liveView";
 import { withLines } from "./window";
 import { editorPlaceOf } from "./selectionPresets";
 
@@ -105,7 +106,12 @@ export const CodeEditor: Part = (props) => {
   const valid = () => docId() !== "" && path() !== "" && SOURCE.test(source());
   const call = (handler: string, args: Record<string, unknown>) => props.ctx.rt.callBackend(handler, args);
   const wantWindow = () => props.node.props.mode === "window";
-  const doc = createMemo(() => (valid() ? openDocument(docKey(props.ctx.workspace, props.ctx.plugin, docId()), path(), source(), call, wantWindow()) : null));
+  // Opening a document may start its load, which writes the store: a render effect, not a memo,
+  // so no computation writes while it is read; it runs before the first draw reads `doc`.
+  const [doc, setDoc] = createSignal<EditorDocument | null>(null);
+  createRenderEffect(() => {
+    setDoc(valid() ? openDocument(docKey(props.ctx.workspace, props.ctx.plugin, docId()), path(), source(), call, wantWindow()) : null);
+  });
   const [view, setView] = createSignal<EditorView | null>(null);
   const find = createMemo(() => { const d = doc(); return d ? findModelOf(d) : null; });
 
@@ -128,23 +134,18 @@ export const CodeEditor: Part = (props) => {
     });
   });
 
-  // The document tells this node while it shows it; one already loaded says `ready` again.
-  createEffect(() => {
-    const d = doc();
+  // The document tells this node while it shows it; one already loaded says `ready` again, once:
+  // keyed on the document alone, so neither its load nor a page swap says it twice (a load that
+  // ends later says it from session.ts).
+  createEffect(on(doc, (d) => {
     if (!d) return;
     d.emit = emit;
-    const ready = d.readyEvent();
-    if (ready) {
-      emit("ready", ready);
-      // The view lost any `dirty`/`saved` told while no node showed this document (a save that
-      // ended after a tab switch): say the state again, clean or not, after every `ready`.
-      emit("dirty", untrack(() => ({ dirty: d.info.dirty, rev: d.rev })));
-    }
+    d.announceReady();
     onCleanup(() => {
       if (d.emit === emit) d.emit = null;
       documentLeft(d.key);
     });
-  });
+  }));
 
   const save = () => {
     const d = doc();
@@ -168,7 +169,8 @@ export const CodeEditor: Part = (props) => {
     }
     const lines = linesOf(name, args);
     chain = chain.then(async () => {
-      if (lines) await withLines(d, lines[0], lines[1], () => { run(name, args, v); });
+      // The page may come after the editor went: a command for a retired view is dropped.
+      if (lines) await withLines(d, lines[0], lines[1], () => { if (isLive(v)) run(name, args, v); });
       else run(name, args, v);
     });
   };
@@ -272,15 +274,16 @@ export const CodeEditor: Part = (props) => {
         <Match when={phase()?.kind === "binary"}>
           <p class={ED_STATE}>{t("editor.binary", { path: path() })}</p>
         </Match>
-        <Match when={phase()?.kind === "ready" ? doc() : null}>
+        {/* Keyed: another document gets a new surface, never the last one's view. */}
+        <Match when={phase()?.kind === "ready" ? doc() : null} keyed>
           {(d) => (
             <Show when={find()}>
               {(model) => (
                 <EditorSurface
-                  doc={d()}
+                  doc={d}
                   path={path()}
                   language={props.node.props.language}
-                  readOnly={flag(props.node.props.readOnly) || d().info.readOnly}
+                  readOnly={flag(props.node.props.readOnly) || d.info.readOnly}
                   options={optionsOf(props.node.props.options)}
                   find={model()[0]}
                   setFind={model()[1]}

@@ -21,7 +21,7 @@ const CHIP =
   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";
 const LIVE = "cursor-pointer border-accent-line bg-accent-soft text-accent-text hover:border-accent";
 const DEAD = "cursor-pointer border-dashed border-border-strong bg-surface-2 text-muted hover:border-accent";
-const KIND = "font-mono text-[0.62rem] leading-none font-semibold uppercase text-muted";
+const KIND = "font-mono text-xs leading-none font-semibold uppercase text-muted";
 const CHIP_ICON = "inline-[0.95em] block-[0.95em]";
 const TITLE = "min-inline-0 truncate";
 

@@ -16,7 +16,7 @@ import { Match, Show, Switch, createMemo, createSignal, onCleanup } from "solid-
 import { answerAfterInstall, addWithPlan, type CardInstallStep } from "../../state/addPluginInstall";
 import { remoteOf, useRemoteLogo, watchRemote } from "../../state/remotePlugins";
 import { createSourceInstall } from "../../state/sourceInstall";
-import { sx } from "../../state/sourceInstallStrings";
+import { six } from "../../state/sourceInstallStrings";
 import { InstallConfirmDialog } from "../settings/InstallConfirmDialog";
 import { InstallProblems } from "../settings/InstallSections";
 import { PluginChangeDialog } from "../settings/PluginChangeDialog";
@@ -150,7 +150,7 @@ export function createCardInstall(o: {
           const words = () => refusedWords({ name: o.name(), source: sourceId(), ...r() });
           return (
             <p class="m-0 text-xs text-bad-text" role="alert" data-install-refused={r().unknownSource ? "unknown-source" : (r().refusal?.reason ?? "error")}>
-              <b>{words().title}</b> {sx("err.nothing")}
+              <b>{words().title}</b> {six("err.nothing")}
               <Show when={words().detail}>{(d) => <span class="block text-muted [overflow-wrap:anywhere]">{d()}</span>}</Show>
             </p>
           );
@@ -158,7 +158,7 @@ export function createCardInstall(o: {
       </Match>
       <Match when={blocked() ? plan() : null}>{(p) => <InstallProblems plan={p().plan} />}</Match>
       <Match when={(() => { const s = step(); return s.kind === "installFailed" ? s.message : null; })()}>
-        {(m) => <p class="m-0 text-xs text-bad-text" role="alert" data-install-failed="true">{m()} {sx("err.nothing")}</p>}
+        {(m) => <p class="m-0 text-xs text-bad-text" role="alert" data-install-failed="true">{m()} {six("err.nothing")}</p>}
       </Match>
       <Match when={step().kind === "planning"}>
         <output class={LINE_MUTED} data-part="planning">Installed: reading what adding {o.name()} grants in {o.workspaceName()}…</output>

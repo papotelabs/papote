@@ -8,6 +8,7 @@ const EN = {
   "term.attaching": "Connecting to the terminal…",
   "term.detached": "Disconnected from the terminal",
   "term.refused": "The terminal could not be opened",
+  "term.loadFailed": "The terminal could not be loaded",
   "term.retry": "Try again",
   "term.ended": "The session ended",
   "term.endedCode": "The session ended with code {code}",

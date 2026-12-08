@@ -8,10 +8,9 @@
 import { createSignal, onCleanup, type Accessor } from "solid-js";
 import { cellAt, changed, fits, grabOf, movedTo, resizedTo, stepMove, stepResize, tracksOf, type GridMetrics, type Spot } from "./gridGeometry";
 import { gridSay, spotWords } from "./gridEditText";
-import { focusTarget, watchFocusBack } from "./gridFocus";
+import { focusBackElement, watchFocusBack } from "./gridFocus";
+import { DRAG_SLOP } from "./roving";
 
-/** Pixels a mouse or pen travels before a press becomes a drag (a click stays a click). */
-const DRAG_START_PX = 4;
 /** How long a finger holds still to pick a cell up, and how far it may wander meanwhile. */
 export const HOLD_MS = 450;
 const HOLD_SLOP_PX = 8;
@@ -115,7 +114,7 @@ export function createGridEdit(opts: GridEditOptions): GridEdit {
     const grid = opts.grid();
     if (g.via === "key" && grid) {
       focusWatch?.();
-      focusWatch = watchFocusBack(grid, () => focusTarget(grid, g.key, g.mode));
+      focusWatch = watchFocusBack(grid, () => focusBackElement(grid, g.key, g.mode));
     }
     if (g.mode === "move") opts.onMove(g.key, g.spot.column, g.spot.row);
     else opts.onResize(g.key, g.spot.columns, g.spot.fit ? "fit" : g.spot.rows);
@@ -161,7 +160,7 @@ export function createGridEdit(opts: GridEditOptions): GridEdit {
           if (far > HOLD_SLOP_PX) end(false);
           return;
         }
-        if (far < DRAG_START_PX) return;
+        if (far < DRAG_SLOP) return;
         begin(press.x, press.y);
       }
       track(ev.clientX, ev.clientY);

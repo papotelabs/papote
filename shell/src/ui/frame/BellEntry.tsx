@@ -37,7 +37,7 @@ export function KindSign(props: { kind: NotificationKind }) {
 }
 
 /** "Diet plan", or "Outside any workspace". */
-export function whereOf(n: NotificationParams): string {
+function whereOf(n: NotificationParams): string {
   if (n.workspace === undefined) return nt("entry.outside");
   return workspaces.list.find((w) => w.slug === n.workspace)?.name ?? n.workspace;
 }
@@ -70,7 +70,7 @@ export function EntryMeta(props: { entry: NotificationParams; when?: boolean; id
 }
 
 /** The bold title and the words after it, as the bell writes them. */
-export function EntryText(props: { entry: NotificationParams; class: string; id?: string }) {
+function EntryText(props: { entry: NotificationParams; class: string; id?: string }) {
   const rest = () => {
     const n = props.entry;
     const body = n.body;
@@ -98,7 +98,7 @@ export function EntryText(props: { entry: NotificationParams; class: string; id?
 }
 
 /** How a needs-you's card settled, in words: "✓ Answered: Yes, soy milk", "Declined", "Expired: …". */
-export function settledText(s: NotificationSettled): string {
+function settledText(s: NotificationSettled): string {
   const summary = s.summary;
   switch (s.status) {
     case "answered":

@@ -21,24 +21,14 @@ import {
   editOf,
   isNoChange,
   labelProblem,
-  shortFingerprint,
+  elidedFingerprint,
 } from "../../state/sourceEdit";
 import { sx } from "../../state/sourceStrings";
 import { Button, Dialog, Glyph, TextField } from "../lib";
+import { BadgeConfirm, BadgeInput, FieldError } from "./SourceBadgeParts";
 import { BADGE_NON } from "./look";
 import { WithPart } from "./WithPart";
-import { BADGE_ACCENT, BADGE_CUSTOM, MK_FP, MK_NOBADGE } from "./marketLook";
-
-/** The mockup's `.mk-edit .mk-grid`: labels in a 7rem column, one column on a phone. */
-const EDIT_GRID = "grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm max-regular:grid-cols-[minmax(0,1fr)] [&>label]:text-muted";
-/** `.mk-inline`: the badge field and its preview. */
-const EDIT_INLINE = "flex flex-wrap items-center gap-2 [&>.ui-text-field]:min-inline-0 [&>.ui-text-field]:flex-[1_1_14rem]";
-/** `.mk-fixed`: a badge that cannot change, its lock and why. */
-const EDIT_FIXED = "flex flex-wrap items-center gap-2 text-sm";
-/** `.mk-ferr`: a field's refusal. */
-const FIELD_ERR = "text-xs text-bad-text";
-/** `.mk-confirm`: the new badge's confirmation, in the pending colours. */
-const CONFIRM = "flex flex-col gap-2 rounded-sm border border-pending-border bg-pending-bg px-3 py-2 text-xs text-pending-text";
+import { ADD_ERR, BADGE_ACCENT, EDIT_FIXED, EDIT_GRID, MK_FP, MK_NOBADGE } from "./marketLook";
 
 /** What the server refused, by where it is shown; edited away field by field. */
 interface Refused {
@@ -120,14 +110,7 @@ export function SourceEditDialog(props: { view: SourceView; onClose: () => void 
           onInput={(v) => { edited("name", v); }}
           onSubmit={() => void save(false)}
         />
-        <Show when={nameError()}>
-          {(text) => (
-            <>
-              <span aria-hidden="true" />
-              <span class={FIELD_ERR} id="src-edit-name-err" role="alert" data-error="name">{text()}</span>
-            </>
-          )}
-        </Show>
+        <FieldError id="src-edit-name" field="name" text={nameError()} />
 
         <Show when={lock()} fallback={<BadgeField name={name()} badge={badge()} error={badgeError()} onInput={(v) => { edited("badge", v); }} onSubmit={() => void save(false)} />}>
           {(locked) => (
@@ -143,7 +126,7 @@ export function SourceEditDialog(props: { view: SourceView; onClose: () => void 
                     <WithPart
                       text={sx("edit.lockPapote")}
                       key="fingerprint"
-                      part={<span class={MK_FP}>{shortFingerprint(props.view.rootFingerprint ?? "", 1)}</span>}
+                      part={<span class={MK_FP}>{elidedFingerprint(props.view.rootFingerprint ?? "", 1)}</span>}
                     />
                   </Show>
                 </span>
@@ -155,32 +138,21 @@ export function SourceEditDialog(props: { view: SourceView; onClose: () => void 
 
       <Show when={confirming()}>
         {(shown) => (
-          <div class={CONFIRM} role="alertdialog" aria-labelledby="src-edit-confirm-h" aria-describedby="src-edit-confirm-d" data-part="badge-confirm">
-            <span>
-              <b id="src-edit-confirm-h">
-                <WithPart text={sx("edit.confirm")} key="badge" part={<span class={BADGE_CUSTOM}>{shown()}</span>} />
-              </b>{" "}
-              <span id="src-edit-confirm-d">
-                {sx("edit.confirmMore")}{" "}
-                <Show when={props.view.rootFingerprint} fallback={sx("edit.confirmNoRoot")}>
-                  {(fp) => <WithPart text={sx("edit.confirmRoot")} key="fingerprint" part={<span class={MK_FP}>{shortFingerprint(fp())}</span>} />}
-                </Show>
-              </span>
-            </span>
-            <div class="flex flex-wrap gap-2">
-              <Button ref={(el: HTMLButtonElement) => { notNow = el; }} disabled={saving()} data-action="badge-not-now" onPress={notYet}>
-                {sx("edit.notNow")}
-              </Button>
-              <Button tone="primary" disabled={saving()} data-action="badge-trust" onPress={() => void save(true)}>
-                {sx("edit.trust")}
-              </Button>
-            </div>
-          </div>
+          <BadgeConfirm
+            id="src-edit-confirm"
+            badge={shown()}
+            fingerprint={props.view.rootFingerprint}
+            busy={saving()}
+            trust={sx("edit.trust")}
+            notNowRef={(el) => { notNow = el; }}
+            onNotNow={notYet}
+            onTrust={() => void save(true)}
+          />
         )}
       </Show>
 
       <Show when={refused.form}>
-        {(text) => <p class={`m-0 ${FIELD_ERR}`} role="alert" data-error="form">{text()}</p>}
+        {(text) => <p class={`m-0 ${ADD_ERR}`} role="alert" data-error="form">{text()}</p>}
       </Show>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -211,40 +183,15 @@ function BadgeField(props: {
   onInput: (value: string) => void;
   onSubmit: () => void;
 }) {
-  const shown = () => props.badge.trim();
   return (
     <>
       <label for="src-edit-badge">{sx("edit.badge")}</label>
-      <div class={EDIT_INLINE}>
-        <TextField
-          id="src-edit-badge"
-          value={props.badge}
-          placeholder={sx("edit.badgeNone")}
-          maxlength={MAX_SOURCE_BADGE}
-          aria-invalid={props.error !== null ? "true" : undefined}
-          aria-describedby={props.error !== null ? "src-edit-badge-err src-edit-badge-h" : "src-edit-badge-h"}
-          data-field="source-badge"
-          onInput={(v) => { props.onInput(v); }}
-          onSubmit={() => { props.onSubmit(); }}
-        />
-        <Show when={shown() !== "" && props.error === null}>
-          <span class="text-xs text-muted" data-part="badge-preview">
-            {sx("edit.shownAs")} <span class={BADGE_CUSTOM}>{shown()}</span>
-          </span>
-        </Show>
-      </div>
-      <Show when={props.error}>
-        {(text) => (
-          <>
-            <span aria-hidden="true" />
-            <span class={FIELD_ERR} id="src-edit-badge-err" role="alert" data-error="badge">{text()}</span>
-          </>
-        )}
-      </Show>
+      <BadgeInput id="src-edit-badge" value={props.badge} error={props.error} hintId="src-edit-badge-h" onInput={props.onInput} onSubmit={props.onSubmit} />
+      <FieldError id="src-edit-badge" field="badge" text={props.error} />
       <span aria-hidden="true" />
       <span class="text-xs text-muted" id="src-edit-badge-h">
         <Show
-          when={shown() === ""}
+          when={props.badge.trim() === ""}
           fallback={sx("edit.badgeHint", { max: MAX_SOURCE_BADGE })}
         >
           <WithPart

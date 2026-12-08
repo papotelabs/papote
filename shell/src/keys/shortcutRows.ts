@@ -5,6 +5,7 @@
 
 import type { KeyBinding } from "@bindings/KeyBinding";
 import { isReserved, sameKeys } from "./chord";
+import { fold } from "./commandMatch";
 import { PAPOTE, commandKey, conflictsOf, holdersOf, keysOf, type Conflict, type KeyCommandDef, type Overrides } from "./keymap";
 
 export type ShortcutFilter = "all" | "yours" | "conflicts";
@@ -34,7 +35,6 @@ export interface ShortcutList {
   counts: { all: number; yours: number; conflicts: number };
 }
 
-const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 
 /** The tokens a binding is searched by: `Mod+Shift+F` is "mod", "shift", "f" and its label's ("ctrl" or "⌘"). */
 function keyTokens(binding: string, label: (k: string) => string): Set<string> {

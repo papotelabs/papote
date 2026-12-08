@@ -22,10 +22,23 @@ export class ViewEvents {
 
   /**
    * Routes the plugin's view event `name` in `workspace` to `sink` from now on, instead of its views
-   * (a `ui-log`'s `feed`). The route stays: the log keeps taking output while no node shows it.
+   * (a `ui-log`'s `feed`). The route stays: the log keeps taking output while no node shows it,
+   * until the plugin is removed from the workspace ({@link dropFeeds}).
    */
   setFeed(workspace: string, plugin: string, name: string, sink: FeedSink): void {
     this.feeds.set(`${keyOf(workspace, plugin)}\n${name}`, sink);
+  }
+
+  /** Drops the plugin's feed routes in `workspace`: it was removed there, and its logs go with it. */
+  dropFeeds(workspace: string, plugin: string): void {
+    const prefix = `${keyOf(workspace, plugin)}
+`;
+    for (const key of [...this.feeds.keys()]) if (key.startsWith(prefix)) this.feeds.delete(key);
+  }
+
+  /** How many feed routes there are (tests). */
+  feedCount(): number {
+    return this.feeds.size;
   }
 
   /** Lists `view` as a running view of `plugin` in `workspace`; call what it returns when it goes. */

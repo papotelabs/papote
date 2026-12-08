@@ -84,3 +84,19 @@ describe("the lessons card's reply box", () => {
     expect(host.querySelector('[data-lesson="1"] [data-comment]')).toBeNull();
   });
 });
+
+describe("the lesson's source link", () => {
+  it("leaves a Ctrl or middle click to the browser, and opens the message on a plain one", () => {
+    const host = mount(card());
+    const link = host.querySelector<HTMLAnchorElement>("[data-source]");
+    if (!link) throw new Error("source link missing");
+    const click = (init: MouseEventInit) => {
+      const e = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+      link.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(click({ ctrlKey: true })).toBe(false);
+    expect(click({ button: 1 })).toBe(false);
+    expect(click({})).toBe(true);
+  });
+});

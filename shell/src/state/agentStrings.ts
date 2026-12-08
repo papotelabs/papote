@@ -2,7 +2,7 @@
 // shell has no i18n layer yet: wiki, UI component guidelines, "What exists"). Nothing is
 // concatenated; a count picks its plural form by the locale's rules (catalog.ts).
 
-import { fill, plural } from "./catalog";
+import { catalogue } from "./catalog";
 
 const EN = {
   "title": "Agents",
@@ -60,8 +60,8 @@ const EN = {
   "tools.none": "none but ask, confirm and notify",
   "tools.not": "not {tools}",
   "tools.withNot": "{tools} · not {denied}",
-  "warn.toggle.one": "⚠ {count} ignored",
-  "warn.toggle.other": "⚠ {count} ignored",
+  "warn.toggle.one": "{count} ignored",
+  "warn.toggle.other": "{count} ignored",
   "warn.title.one": "{count} thing in its file was ignored",
   "warn.title.other": "{count} things in its file were ignored",
   "warn.key": "ignored: not a field Papote knows.",
@@ -84,12 +84,12 @@ const EN = {
   "effort.aria": "Default effort for {agent} in {workspace}",
   "approval": "Approval",
   "approval.aria": "Default approval for new {agent} conversations in {workspace}",
-  "approval.notSet": "Not set (ask for shells)",
+  "approval.notSet": "Not set (the workspace's default)",
   "approval.title": "When a new conversation asks before running a command; each conversation can change it in the agent chip",
   "model.noProvider": "Choose a provider first",
   "model.notSet": "Not set: the provider's default model",
   "effort.none": "The model it runs on takes no effort",
-  "defaultUnavailable": "⚠ This default names a provider or model that is no longer available, so new conversations skip it. Choose another, or reset it.",
+  "defaultUnavailable": "This default names a provider or model that is no longer available, so new conversations skip it. Choose another, or reset it.",
   "reset": "Reset",
   "reset.aria": "Reset the default for {agent} in {workspace}",
   "general.title": "General default",
@@ -101,17 +101,17 @@ const EN = {
   "general.approval.aria": "General default approval for new conversations in {workspace}",
   "general.approval.notSet": "Not set (Important only)",
   "general.reset.aria": "Reset the general default in {workspace}",
-  "general.unavailable": "⚠ This default names a provider or model that is no longer available, so new conversations skip it (its approval mode still applies)",
+  "general.unavailable": "This default names a provider or model that is no longer available, so new conversations skip it (its approval mode still applies)",
 } as const;
 
 export type AgentStringKey = keyof typeof EN;
 
+const strings = catalogue(EN);
+
 /** The page's string `key`, filled with `values`. */
-export function at(key: AgentStringKey, values: Record<string, string | number> = {}): string {
-  return fill(EN[key], values);
-}
+export const at = strings.t;
 
 /** The ignored-things toggle's text or name, by how many there are. */
 export function atCount(base: "warn.toggle" | "warn.title", count: number): string {
-  return plural(EN, base, count);
+  return strings.count(base, count);
 }

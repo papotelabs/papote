@@ -8,13 +8,14 @@
 import type { Card } from "@bindings/Card";
 import type { Turn } from "@bindings/Turn";
 import { cx } from "../lib/native";
-import { Show, createMemo, createSignal, onCleanup } from "solid-js";
+import { Show, createMemo } from "solid-js";
 import { choices } from "../../state/choices";
 import { acs, agentCallFigures, agentCallState, firstLine, isFolded, isLive, toggleFold } from "../../state/agentCall";
 import { agentLabel } from "../../state/pame";
 import { KLINE, KLINE_TITLE, LINE_MUTED } from "./look";
 import { Button, Glyph } from "../lib";
 import { BADGE_CORE } from "../look";
+import { createTicker } from "./ticker";
 
 type AgentCallRecord = Extract<Card, { kind: "agent-call" }>;
 
@@ -23,10 +24,8 @@ export function AgentCallCard(props: { card: AgentCallRecord; turns: Record<stri
   const turn = () => props.turns[data().run];
   const state = createMemo(() => agentCallState(props.card.outcome, turn()));
 
-  // A run in progress counts its duration up.
-  const [now, setNow] = createSignal(Date.now());
-  const timer = setInterval(() => { if (isLive(state())) setNow(Date.now()); }, 1000);
-  onCleanup(() => { clearInterval(timer); });
+  // A run in progress counts its duration up; an ended one keeps no timer.
+  const now = createTicker(() => isLive(state()));
   const figures = () => agentCallFigures(turn(), now());
 
   const folded = () => isFolded(data().run);

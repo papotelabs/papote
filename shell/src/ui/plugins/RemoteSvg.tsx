@@ -25,14 +25,16 @@ function read(value: unknown): Read {
 export const RemoteSvg: Part = (props) => {
   const drawn = createMemo(() => read(props.node.props.svg));
   const label = () => textOf(props.node.props.label) || "Picture";
-  const svgOf = () => { const d = drawn(); return d.ok ? d.svg : null; };
+  const drawnSvg = () => { const d = drawn(); return d.ok ? d.svg : null; };
   const whyNot = () => { const d = drawn(); return d.ok ? null : d.why; };
   const fit = () => (props.node.props.fit === "none" ? "none" : "width");
   return (
     <div ref={(el) => { bind(el, props.node.id, props.ctx); }} class="ui-svg" data-node={props.node.id}>
       <Switch>
-        <Match when={svgOf()}>
-          {(svg) => <DiagramViewer svg={svg()} label={label()} fit={fit()} zoom={props.node.props.zoom !== false} />}
+        {/* Keyed: the viewer reads its drawing once, so a new picture must make a new viewer. Not
+            keyed, Switch keeps the child while `drawnSvg()` stays truthy and the old picture stays. */}
+        <Match when={drawnSvg()} keyed>
+          {(svg) => <DiagramViewer svg={svg} label={label()} fit={fit()} zoom={props.node.props.zoom !== false} />}
         </Match>
         <Match when={whyNot()}>
           {(why) => <p class="ui-text" data-emphasis="low" role="note">{why()}</p>}

@@ -118,14 +118,10 @@ function ShellMenu(props: { request: MenuRequest }) {
             </For>
           </fieldset>
         </Show>
-        <Switch>
-          <Match when={loading() && sections().length === 0 && shell().length === 0}>
-            <output class={cx(POP_LABEL, "block")}>Loading…</output>
-          </Match>
-          <Match when={sections().length === 0 && shell().length === 0}>
-            <p class={POP_LABEL}>No actions here</p>
-          </Match>
-        </Switch>
+        {/* Read and still empty, the menu closes (the effect above): it never shows empty. */}
+        <Show when={loading() && sections().length === 0 && shell().length === 0}>
+          <output class={cx(POP_LABEL, "block")}>Loading…</output>
+        </Show>
         <Show when={wandOnly() && presets().length > 0}>
           <p class={POP_LABEL} aria-hidden="true">{prt("wand.head")}</p>
           <For each={presets()}>

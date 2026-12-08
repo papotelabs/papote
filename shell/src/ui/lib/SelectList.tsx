@@ -31,14 +31,14 @@ import { classes, cx, inControl, type Native } from "./native";
 import { createRowDrag } from "./rowDrag";
 import { NO_SELECTION, extend, inListOrder, pick, sameKeys, selectAll, type PickMods, type Selection } from "./selection";
 import { MoveAnnouncer, Pager, SortMenu } from "./SelectListBar";
-import { isMenuKey } from "./Tabs";
+import { isMenuKey } from "./menuKey";
 
 const LIST = "ui-select-list flex flex-col gap-[2px] min-block-0 overflow-y-auto overscroll-contain";
 /** The frame of a list with a sort menu, pages or moving rows: the list takes the room left. */
 const FRAME = "ui-select-list-frame flex flex-col gap-1 min-block-0";
 const LIST_IN_FRAME = "flex-1";
 const GROUP = "ui-select-group flex flex-col gap-[2px]";
-const GROUP_LABEL = "ui-select-group-label flex items-center gap-2 px-2 pbs-3 pbe-1 text-xs font-bold tracking-[0.05em] text-muted uppercase";
+const GROUP_LABEL = "ui-select-group-label flex items-center gap-2 px-2 pbs-3 pbe-1 text-xs font-bold text-muted";
 /**
  * A row: hovered, selected (the accent's tint) or current (the accent's line too, as a list's open
  * item). A drag draws itself (dragGhost.ts).
@@ -221,22 +221,28 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   /** A row moves with the rest of the selection when it is selected, else alone. */
   const movedWith = (key: string) => (selectedSet().has(key) ? [...selected()] : [key]);
   const [said, setSaid] = createSignal("");
-  /** The row to keep focus on once the caller has applied a move. */
-  let follow: string | null = null;
+  /**
+   * The row to keep focus on once the caller has applied a move, and the order the move gives. Only
+   * the next change of the keys is looked at, and only when it is that order: a caller that ignored
+   * the move, then a later change (a new item), must not pull the focus back to the row.
+   */
+  let follow: { key: string; order: readonly string[] } | null = null;
   const reorder = (moved: string[], to: ReorderTarget) => {
     const after = applyMove(orderGroups(), moved, to).flat();
     const first = moved[0] ?? "";
     setSaid(ltCount("moved", moved.length, { position: after.indexOf(first) + 1, total: after.length }));
-    follow = tabKey();
+    const focused = tabKey();
+    follow = focused === null ? null : { key: focused, order: after };
     own.onReorder?.(moved, to);
   };
   createEffect(on(keys, () => {
-    const key = follow;
-    const at = key === null ? undefined : indexOf().get(key);
-    if (at === undefined) return;
+    const wanted = follow;
     follow = null;
+    const now = keys();
+    if (wanted === null || now.length !== wanted.order.length || now.some((k, i) => k !== wanted.order[i])) return;
+    const at = indexOf().get(wanted.key);
     const active = document.activeElement;
-    if (active === null || active === document.body || root?.contains(active) === true) focusAt(at);
+    if (at !== undefined && (active === null || active === document.body || root?.contains(active) === true)) focusAt(at);
   }, { defer: true }));
   const drag = createRowDrag({
     enabled: reorderable,

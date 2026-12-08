@@ -56,6 +56,20 @@ export interface ContributionMarks {
   gutter: GutterMark[];
   diagnostics: DiagnosticMark[];
   lens: LensMark[];
+  changes: ChangeMark[];
+}
+
+/**
+ * A change bar, placed. `added` and `modified` cover the lines starting at `from` through the one
+ * starting at `to` (both line starts); `removed` sits at `from === to`, the start of the line the
+ * wedge is drawn on: at its bottom edge (`below`), or at the top of line 1 for "before the first line".
+ */
+export interface ChangeMark {
+  kind: "added" | "modified" | "removed";
+  from: number;
+  to: number;
+  below: boolean;
+  title: string | null;
 }
 
 /** At most this many items of one contributor are kept (a runaway linter). */
@@ -150,6 +164,24 @@ function gutterOf(item: unknown, frame: Frame): GutterMark | null {
   return { pos, icon: str(item.icon, 64) ?? "", tone, title, action: actionOf(item.action) };
 }
 
+/** A change bar as written (`ChangeItem`): a known kind and whole line numbers inside the text; else none. */
+export function changeOf(item: unknown, frame: Frame): ChangeMark | null {
+  if (!isRecord(item) || !whole(item.from)) return null;
+  const kind = item.kind;
+  if (kind !== "added" && kind !== "modified" && kind !== "removed") return null;
+  const title = str(item.title, 500);
+  if (kind === "removed") {
+    if (item.from < 0 || item.from > frame.doc.lines) return null;
+    const pos = lineStartOf(frame, Math.max(1, item.from));
+    return pos === null ? null : { kind, from: pos, to: pos, below: item.from >= 1, title };
+  }
+  const to = whole(item.to) ? item.to : item.from;
+  if (item.from < 1 || to < item.from || item.from > frame.doc.lines) return null;
+  const a = lineStartOf(frame, item.from);
+  const b = lineStartOf(frame, Math.min(to, frame.doc.lines));
+  return a === null || b === null ? null : { kind, from: a, to: Math.max(a, b), below: false, title };
+}
+
 function diagnosticOf(item: unknown, frame: Frame): DiagnosticMark | null {
   if (!isRecord(item)) return null;
   const from = posOf(frame, item.from, 1);
@@ -184,7 +216,7 @@ export function contributorOf(result: unknown, live: boolean): Contributor | nul
   return { key: `${slot}\u0000${plugin}\u0000${contribution}`, slot, plugin, priority, live };
 }
 
-/** Places one result's items of a pushed slot (gutter, diagnostics, lens); others place nothing. */
+/** Places one result's items of a pushed slot (gutter, diagnostics, lens, changes); others place nothing. */
 export function marksOf(by: Contributor, items: unknown, frame: Frame): ContributionMarks {
   const list = Array.isArray(items) ? items.slice(0, MAX_ITEMS) : [];
   const keep = <T,>(read: (item: unknown, frame: Frame) => T | null): T[] => list.flatMap((i) => { const m = read(i, frame); return m ? [m] : []; });
@@ -193,6 +225,7 @@ export function marksOf(by: Contributor, items: unknown, frame: Frame): Contribu
     gutter: by.slot === "gutter" ? keep(gutterOf) : [],
     diagnostics: by.slot === "diagnostics" ? keep(diagnosticOf) : [],
     lens: by.slot === "lens" ? keep(lensOf) : [],
+    changes: by.slot === "changes" ? keep(changeOf) : [],
   };
 }
 
@@ -243,8 +276,19 @@ export interface Definition {
 /** The slots whose items name one place each (`navigate` goes to it). */
 export type PlaceSlot = "definition" | "typeDefinition" | "implementation";
 
-/** The places `slot`'s results name, best contributor first, a place named twice once. */
-export function definitionsOf(results: readonly unknown[], slot: PlaceSlot = "definition"): Definition[] {
+/** A place an item names, and who named it. */
+interface NamedPlace {
+  plugin: string;
+  path: string;
+  line: number;
+  col: number | null;
+}
+
+/**
+ * The places `slot`'s results name, each with what `extra` reads of its item: best contributor
+ * first, a place named by two contributors once (one choice).
+ */
+function placesOf<T extends object>(results: readonly unknown[], slot: string, extra: (item: Record<string, unknown>) => T): (NamedPlace & T)[] {
   const found = results.flatMap((r) => {
     const by = contributorOf(r, true);
     if (by?.slot !== slot || !isRecord(r) || !Array.isArray(r.items)) return [];
@@ -252,18 +296,23 @@ export function definitionsOf(results: readonly unknown[], slot: PlaceSlot = "de
       if (!isRecord(item)) return [];
       const path = str(item.path, 4096);
       if (!path || !whole(item.line) || item.line < 1) return [];
-      return [{ priority: by.priority, plugin: by.plugin, path, line: item.line, col: whole(item.col) && item.col >= 0 ? item.col : null, title: str(item.title, 200) }];
+      const col = whole(item.col) && item.col >= 0 ? item.col : null;
+      return [{ priority: by.priority, place: { plugin: by.plugin, path, line: item.line, col, ...extra(item) } }];
     });
   });
   found.sort((a, b) => b.priority - a.priority);
-  // The same place named by two contributors is one choice.
   const seen = new Set<string>();
-  return found.flatMap((d) => {
-    const key = `${d.path}\u0000${d.line}\u0000${d.col ?? ""}`;
+  return found.flatMap(({ place }) => {
+    const key = `${place.path}\u0000${place.line}\u0000${place.col ?? ""}`;
     if (seen.has(key)) return [];
     seen.add(key);
-    return [{ plugin: d.plugin, path: d.path, line: d.line, col: d.col, title: d.title }];
+    return [place];
   });
+}
+
+/** The places `slot`'s results name, best contributor first, a place named twice once. */
+export function definitionsOf(results: readonly unknown[], slot: PlaceSlot = "definition"): Definition[] {
+  return placesOf(results, slot, (item) => ({ title: str(item.title, 200) }));
 }
 
 /** A use of a symbol, as the `references` event carries it. */
@@ -277,23 +326,6 @@ export interface Reference {
 
 /** The `references` slot's results: best contributor first, a place named twice once. */
 export function referencesOf(results: readonly unknown[]): Reference[] {
-  const found = results.flatMap((r) => {
-    const by = contributorOf(r, true);
-    if (by?.slot !== "references" || !isRecord(r) || !Array.isArray(r.items)) return [];
-    return r.items.flatMap((item: unknown) => {
-      if (!isRecord(item)) return [];
-      const path = str(item.path, 4096);
-      if (!path || !whole(item.line) || item.line < 1) return [];
-      return [{ priority: by.priority, plugin: by.plugin, path, line: item.line, col: whole(item.col) && item.col >= 0 ? item.col : null, text: str(item.text, 200) }];
-    });
-  });
-  found.sort((a, b) => b.priority - a.priority);
-  const seen = new Set<string>();
-  return found.flatMap((d) => {
-    const key = `${d.path}\u0000${d.line}\u0000${d.col ?? ""}`;
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return [{ plugin: d.plugin, path: d.path, line: d.line, col: d.col, text: d.text }];
-  });
+  return placesOf(results, "references", (item) => ({ text: str(item.text, 200) }));
 }
 

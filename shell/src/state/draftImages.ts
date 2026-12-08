@@ -73,7 +73,7 @@ export async function prepareImage(blob: Blob, mime: ImageMime, codec: ImageCode
 }
 
 export function createDraftImages(ports: DraftImagePorts) {
-  const [drafts, setDrafts] = createStore<Record<string, DraftState>>({});
+  const [drafts, setDrafts] = createStore<Record<string, DraftState | undefined>>({});
   let next = 0;
 
   const imagesOf = (conversation: string): readonly DraftImage[] => drafts[conversation]?.images ?? [];
@@ -159,8 +159,20 @@ export function createDraftImages(ports: DraftImagePorts) {
     uploading: (conversation: string) => imagesOf(conversation).some((i) => i.state === "uploading"),
     /** The ready images, in order: what Send sends. */
     ready: (conversation: string) => imagesOf(conversation).filter((i): i is DraftImage & { attachment: AttachmentId } => i.state === "ready" && i.attachment !== null),
+    /** A deleted conversation's draft, once its undo window is over: its images are let go (the server dropped them with it). */
+    drop: (conversation: string) => {
+      setDrafts(conversation, undefined);
+    },
     /** After a send: the draft starts again empty (the sent images belong to the message now). */
     clear: (conversation: string) => { setDrafts(conversation, { images: [], notice: null }); },
+    /**
+     * After a send: the images it took leave the draft (they belong to the message now); one
+     * attached while it was being sent stays.
+     */
+    sent: (conversation: string, keys: ReadonlySet<string>) => {
+      if (!(conversation in drafts)) return;
+      setDrafts(conversation, { images: imagesOf(conversation).filter((i) => !keys.has(i.key)), notice: null });
+    },
   };
 }
 

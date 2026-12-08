@@ -6,10 +6,11 @@
 
 import { createSignal } from "solid-js";
 import { compactConversation, messageOf } from "./client";
+import { cvt } from "./conversationStrings";
 import { toasts } from "./toasts";
 
 /** What signs the shell's own toasts. */
-const FROM = "Papote";
+const FROM = cvt("toast.from");
 const owner = {};
 
 const [busy, setBusy] = createSignal<ReadonlySet<string>>(new Set());
@@ -30,12 +31,12 @@ export async function compactWithToast(id: string, model?: CompactModel): Promis
   if (compacting(id)) return;
   setBusy((s) => new Set(s).add(id));
   const key = `compact:${id}`;
-  toasts.pushView(owner, key, FROM, { text: "Compacting the conversation…" }, null);
+  toasts.pushView(owner, key, FROM, { text: cvt("compact.running") }, null);
   try {
     await compactConversation(id, model);
-    toasts.pushView(owner, key, FROM, { text: "Conversation compacted: the next message starts from its summary." }, null);
+    toasts.pushView(owner, key, FROM, { text: cvt("compact.done") }, null);
   } catch (error) {
-    toasts.pushView(owner, key, FROM, { text: `The conversation could not be compacted: ${messageOf(error)}`, tone: "danger" }, null);
+    toasts.pushView(owner, key, FROM, { text: cvt("compact.failed", { message: messageOf(error) }), tone: "danger" }, null);
   } finally {
     setBusy((s) => {
       const next = new Set(s);

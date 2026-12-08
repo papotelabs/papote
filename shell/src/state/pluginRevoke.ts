@@ -8,6 +8,7 @@ import { RpcFailure, codes } from "../api/rpc";
 import { readNotFound } from "../api/errorData";
 import { connection } from "./client";
 import { isHostCapability } from "./hostLines";
+import { pc, plainErrorWords, rpcErrorWords } from "./pluginChangeStrings";
 
 /** One entry of a grant, by the row it is in (`PermissionRow.key`) and its value as the grant has it. */
 export interface RevokeTarget {
@@ -79,26 +80,19 @@ export function hostValues(grant: PluginPermissions): HostCapability[] {
 
 /** Why a revoke failed, as a sentence; `plugin` and `workspace` are display names. */
 export function revokeErrorText(error: unknown, plugin: string, workspace: string): string {
-  if (!(error instanceof RpcFailure)) {
-    return error instanceof Error && error.message !== "" ? error.message : "Something went wrong.";
-  }
+  if (!(error instanceof RpcFailure)) return plainErrorWords(error);
+  const fallback = error.message || pc("revoke.failed", { plugin });
   switch (error.code) {
     case codes.conflict:
-      return `${plugin}'s grant changed since this page showed it. The list is read again: look at it, then revoke again.`;
-    case codes.busy:
-      return `Another change to ${workspace}'s plugins is under way. Try again in a moment.`;
+      return pc("revoke.changed", { plugin });
     case codes.notFound: {
       const reason = readNotFound(error.data);
-      if (reason === "not-added") return `${plugin} is not added to ${workspace}.`;
-      if (reason === "unknown-workspace") return `The workspace ${workspace} is no longer found.`;
-      return error.message || `${plugin}'s grant could not be changed.`;
+      if (reason === "not-added") return pc("notFound.notAdded", { plugin, workspace });
+      if (reason === "unknown-workspace") return pc("notFound.unknownWorkspace", { workspace });
+      return fallback;
     }
-    case codes.invalidParams:
-      return `Papote refused the request: ${error.message}`;
-    case codes.disconnected:
-      return "Not connected to Papote's backend. Try again once it is back.";
   }
-  return error.message || `${plugin}'s grant could not be changed.`;
+  return rpcErrorWords(error, workspace) ?? fallback;
 }
 
 /** Takes `permissions` out of `plugin`'s grant in `workspace`; true when the server restarted the plugin. */

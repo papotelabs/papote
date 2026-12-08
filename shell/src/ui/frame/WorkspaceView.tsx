@@ -1,7 +1,9 @@
 // One workspace: the page (left bar and the work area, showing the tab the address names; or
 // another page of the workspace's, such as Settings › This workspace), the splitter, the conversations panel, the Activity
 // pane (`?rpane=activity`, in the conversations' place) or a plugin's right pane (`?rpane=<plugin>:<id>`),
-// the pane bar, the status bar, and the phone's bottom bar.
+// the pane bar, the status bar, and the phone's bottom bar. The conversations panel and the status
+// bar are views a power plugin may replace or wrap (Replaceable); its views placed at
+// `sidebar.top` and `sidebar.bottom` go above and below the panel (InjectPlace).
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Match, Show, Switch, createEffect, createMemo, type JSX } from "solid-js";
@@ -14,7 +16,9 @@ import { rightPanes, usePlugins, useWorkFacts } from "../../state/plugins";
 import { followLink, navigate, pluginQuery, rightPaneParam, route } from "../../state/router";
 import { Dock, type ListSource } from "../dock/Dock";
 import { PageIcon } from "../icons";
+import { InjectPlace } from "../plugins/InjectPlace";
 import { RightPane } from "../plugins/Panes";
+import { Replaceable } from "../plugins/Replaceable";
 import { ActivityPane } from "./ActivityPane";
 import { ConversationsRail, PhoneTabbar, Splitter, collapseRight } from "./PanelChrome";
 import { StatusBar } from "./StatusBar";
@@ -103,7 +107,11 @@ function Frame(props: { snapshot: WorkspaceSnapshot; page: FramePage | undefined
         <Splitter />
 
         <aside class={cx(DOCK, CONVERSATIONS_PANE)} aria-label="Conversations" id="conversations-panel">
-          <Dock workspace={props.snapshot.workspace} list={list()} />
+          <InjectPlace place="sidebar.top" />
+          <Replaceable id="workspace.dock">
+            <Dock workspace={props.snapshot.workspace} list={list()} />
+          </Replaceable>
+          <InjectPlace place="sidebar.bottom" />
         </aside>
 
         {/* Shown in place of the conversations, which stay mounted (Layout.tsx hides them). */}
@@ -128,7 +136,9 @@ function Frame(props: { snapshot: WorkspaceSnapshot; page: FramePage | undefined
         <ConversationsRail needsYou={needsYou()} withActivity panes={right()} />
       </FrameShell>
 
-      <StatusBar snapshot={props.snapshot} />
+      <Replaceable id="shell.statusBar">
+        <StatusBar snapshot={props.snapshot} />
+      </Replaceable>
 
       <PhoneTabbar
         pageLabel={props.page?.label ?? props.snapshot.workspace.name}

@@ -126,8 +126,11 @@ export function placeRefusal(refusal: SourceRefusal, sent: SourceEdit, other: st
   }
 }
 
-/** A fingerprint shortened to its first `head` groups and its last: "7c1e 0a42 … a90d". */
-export function shortFingerprint(fingerprint: string, head = 2): string {
+/**
+ * A fingerprint shortened to its first `head` groups and its last: "7c1e 0a42 … a90d" (the
+ * source rows), "4f9a 33c1 d7e0 … c21e" (an install's Details, `head` 3).
+ */
+export function elidedFingerprint(fingerprint: string, head = 2): string {
   const groups = fingerprint.split(/\s+/).filter((g) => g !== "" && g !== "…");
   if (groups.length <= head + 1) return groups.join(" ");
   return `${groups.slice(0, head).join(" ")} … ${groups.at(-1) ?? ""}`;

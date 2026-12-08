@@ -28,9 +28,14 @@ import { ux, uxCount } from "./pluginUpdateStrings";
 /** Plans the server keeps at once (`plugin.install`'s store, 8): Update all takes at most these. */
 export const MAX_BATCH = 8;
 
-/** Whether an update's plan must be reviewed alone: it adds a permission or names a conflict. */
+/**
+ * Whether an update's plan must be reviewed alone: it adds a permission or names a conflict. An
+ * added item (`addedItems`, the requested items as written) counts even when the drawn block
+ * (`added`) cannot say it, as a new network glob.
+ */
 export function addsPermission(plan: InstallPlan): boolean {
-  return permissionRows(plan.permissions.added).length > 0 || plan.conflicts.length > 0;
+  const p = plan.permissions;
+  return permissionRows(p.added).length > 0 || p.addedItems.length > 0 || plan.conflicts.length > 0;
 }
 
 /** Downloads and plans `offer`'s version; marks the offer for review when its plan adds a permission. */
@@ -133,7 +138,7 @@ export async function confirmUpdateAll(): Promise<void> {
   setBatch("phase", "installing");
   const ready = batch.items.filter((i) => i.status === "ready" && i.planId !== null).map((i) => ({ plugin: i.offer.plugin, name: i.name, planId: i.planId ?? "" }));
   const done: { plugin: string; name: string; result: PluginInstallResult }[] = [];
-  let failed: { name: string; message: string } | null = null;
+  const failed: Failure[] = [];
   for (const r of ready) {
     setItem(r.plugin, { status: "installing" });
     try {
@@ -144,7 +149,7 @@ export async function confirmUpdateAll(): Promise<void> {
       setItem(r.plugin, { status: "installed" });
     } catch (error: unknown) {
       const message = failureText(error, r.name);
-      failed ??= { name: r.name, message };
+      failed.push({ name: r.name, message });
       setItem(r.plugin, { status: "failed", message });
     }
   }
@@ -155,16 +160,29 @@ export async function confirmUpdateAll(): Promise<void> {
 /** The owner of Update all's toasts. */
 const OWNER = {};
 
-function announceBatch(done: readonly { plugin: string; name: string }[], failed: { name: string; message: string } | null): void {
-  const text = failed === null
-    ? uxCount("toast.updatedAll", done.length)
-    : ux("toast.updatedSome", { done: done.length, name: failed.name, message: failed.message });
+/** An install of Update all that failed, named in the toast (its row is gone with the batch). */
+interface Failure {
+  name: string;
+  message: string;
+}
+
+/** The toast's words: the count updated, and every failure by name with its reason. */
+export function batchText(done: number, failed: readonly Failure[]): string {
+  const [only] = failed;
+  if (only === undefined) return uxCount("toast.updatedAll", done);
+  if (failed.length === 1) return ux("toast.updatedSome", { done, name: only.name, message: only.message });
+  const failures = failed.map((f) => ux("toast.failure", { name: f.name, message: f.message })).join(ux("toast.failureSeparator"));
+  return ux("toast.updatedSomeMany", { done, count: failed.length, failures });
+}
+
+function announceBatch(done: readonly { plugin: string; name: string }[], failed: readonly Failure[]): void {
+  const text = batchText(done.length, failed);
   const undo = done.length > 0 ? () => { void undoAll(done); } : null;
   toasts.pushView(
     OWNER,
     "update-all",
     ux("strip.label"),
-    undo ? { text, tone: failed === null ? "success" : "danger", action: { label: ux("toast.undoAll") } } : { text, tone: "danger" },
+    undo ? { text, tone: failed.length === 0 ? "success" : "danger", action: { label: ux("toast.undoAll") } } : { text, tone: "danger" },
     undo,
   );
 }

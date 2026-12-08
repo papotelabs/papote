@@ -9,6 +9,7 @@ import { stepsCount } from "../../state/cardStrings";
 import { formatCost } from "../../state/format";
 import { ACTIONS, LINE_MUTED, REQ } from "./look";
 import { AnswerError, CardTitle, Settled, createAnswer } from "./parts";
+import { cw } from "./cardWords";
 import { Button, Glyph } from "../lib";
 
 type BudgetPausedRecord = Extract<Card, { kind: "budget-paused" }>;
@@ -21,23 +22,31 @@ function amount(value: number, cap: "steps" | "cost" | undefined): string {
 export function BudgetPausedCard(props: { card: BudgetPausedRecord; settings: WorkspaceSettings | null }) {
   const data = () => props.card.data;
   const round = () => amount(data().limit, data().cap);
+  const continued = () => {
+    const o = props.card.outcome;
+    return o !== null && "choice" in o && o.choice === "continued-once";
+  };
   return (
     <Switch>
       <Match when={props.card.status === "pending"}>
         <Pending card={props.card} settings={props.settings} />
       </Match>
       <Match when={props.card.status === "expired"}>
-        <Settled tone="no">■ You stopped the turn at its cap</Settled>
+        <Settled tone="no">{cw("budget.stopped")}</Settled>
+      </Match>
+      <Match when={continued()}>
+        <Settled tone="ok">{cw("budget.continued", { round: round() })}</Settled>
       </Match>
       <Match when={true}>
-        <Settled tone="ok">✓ You continued once: another {round()} for this turn</Settled>
+        {/* Answered without an outcome this shell can read: its plain-text words. */}
+        <Settled tone="no">{props.card.fallback}</Settled>
       </Match>
     </Switch>
   );
 }
 
 function Pending(props: { card: BudgetPausedRecord; settings: WorkspaceSettings | null }) {
-  const answer = createAnswer(() => props.card.id);
+  const answer = createAnswer(() => props.card);
   const data = () => props.card.data;
   // The mockup's per-turn variant: "Turn limit reached: 100 steps in this turn".
   const title = () =>

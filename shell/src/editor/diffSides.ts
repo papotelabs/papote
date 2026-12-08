@@ -1,4 +1,4 @@
-// The two sides of a `ui-diff` (wiki: Code editor widget, "The diff view"): a live document of the
+// The two sides of a `ui-diff` (wiki: Diff widget): a live document of the
 // editor's store, by the `doc` a `ui-code-editor` of the same view opened, or a read-only text the
 // shell reads itself through the placing plugin's `<source>.open` and `.read` with `args` (Git:
 // `{ path, ref }`). No DOM here: DiffView.tsx draws, diffEditors.ts builds the CodeMirror views.

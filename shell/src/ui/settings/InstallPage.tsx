@@ -20,6 +20,7 @@ import { IF_ACTS, IF_ERR, IF_ERR_ICON, IF_PATH } from "./installLook";
 import { InstallPicker } from "./InstallPicker";
 import { InstallView } from "./InstallView";
 import { MP_CRUMB_HERE, MP_CRUMB_LINK, MP_CRUMB_NEXT, MP_CRUMBS, MP_NAV } from "./storeLook";
+import { ins, insAround } from "./installStrings";
 
 const workspaceName = (slug: string) => workspaces.list.find((w) => w.slug === slug)?.name ?? slug;
 
@@ -48,18 +49,21 @@ export function InstallPage(props: { snapshot: WorkspaceSnapshot }) {
         <a class={TOOL_LINK} href={marketHref()} data-action="back-to-marketplace" onClick={(e) => { followLink(e, marketHref()); }}>
           ‹ Marketplace
         </a>
-        <nav aria-label="Breadcrumb">
+        <nav aria-label={ins("page.crumbs")}>
           <ol class={MP_CRUMBS}>
-            <li><a class={MP_CRUMB_LINK} href={settingsHref(DEFAULT_CATEGORY, slug())} onClick={(e) => { followLink(e, settingsHref(DEFAULT_CATEGORY, slug())); }}>Settings</a></li>
-            <li class={MP_CRUMB_NEXT}><a class={MP_CRUMB_LINK} href={marketHref()} onClick={(e) => { followLink(e, marketHref()); }}>Marketplace</a></li>
-            <li class={MP_CRUMB_NEXT}><span class={MP_CRUMB_HERE} aria-current="page">Install from a file</span></li>
+            <li><a class={MP_CRUMB_LINK} href={settingsHref(DEFAULT_CATEGORY, slug())} onClick={(e) => { followLink(e, settingsHref(DEFAULT_CATEGORY, slug())); }}>{ins("page.settings")}</a></li>
+            <li class={MP_CRUMB_NEXT}><a class={MP_CRUMB_LINK} href={marketHref()} onClick={(e) => { followLink(e, marketHref()); }}>{ins("page.marketplace")}</a></li>
+            <li class={MP_CRUMB_NEXT}><span class={MP_CRUMB_HERE} aria-current="page">{ins("page.here")}</span></li>
           </ol>
         </nav>
       </div>
 
       <Switch>
         <Match when={planning()}>
-          {(s) => <output class={LOADING_LINE}>Reading <span class={IF_PATH}>{s().path}</span>…</output>}
+          {(s) => {
+            const [before, after] = insAround("page.reading", "path");
+            return <output class={LOADING_LINE}>{before}<span class={IF_PATH}>{s().path}</span>{after}</output>;
+          }}
         </Match>
         <Match when={ready()}>
           {(s) => <InstallView result={s().result} path={s().path} picked={s().picked} readAt={s().readAt} snapshot={props.snapshot} />}
@@ -71,22 +75,22 @@ export function InstallPage(props: { snapshot: WorkspaceSnapshot }) {
               <h2 id="if-err-h">
                 {(() => {
                   const r = s().refusal;
-                  return r ? refusalText(r, { picked: s().picked, nameOf: (id) => id, workspaceName }) : `The ${s().picked} could not be read: ${s().message}`;
+                  return r ? refusalText(r, { picked: s().picked, nameOf: (id) => id, workspaceName }) : ins("page.readFailed", { picked: s().picked, message: s().message });
                 })()}
               </h2>
-              <p class="text-sm">Nothing was installed.</p>
+              <p class="text-sm">{ins("page.nothingInstalled")}</p>
               <p class="text-xs text-muted"><span class={IF_PATH}>{s().path}</span></p>
               <div class={IF_ACTS}>
-                <ButtonLink size="large" href={marketHref()} onPress={(e) => { followLink(e, marketHref()); }}>‹ Back to Marketplace</ButtonLink>
-                <InstallPicker workspace={slug()} tone="primary" size="large" label="Choose another folder or zip…" />
+                <ButtonLink size="large" href={marketHref()} onPress={(e) => { followLink(e, marketHref()); }}>{ins("page.back")}</ButtonLink>
+                <InstallPicker workspace={slug()} tone="primary" size="large" label={ins("page.another")} />
               </div>
             </section>
           )}
         </Match>
         <Match when={true}>
           <section class={MK_EMPTY} aria-labelledby="if-none-h" data-empty="install">
-            <h2 id="if-none-h">Nothing to install</h2>
-            <p class="text-sm text-muted">Pick a plugin folder or a .zip: Papote reads it and shows what installing it would do.</p>
+            <h2 id="if-none-h">{ins("page.noneTitle")}</h2>
+            <p class="text-sm text-muted">{ins("page.noneBody")}</p>
             <div class={MK_EMPTY_ACTS}>
               <InstallPicker workspace={slug()} tone="primary" size="large" />
             </div>

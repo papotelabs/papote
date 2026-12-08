@@ -3,10 +3,11 @@
 // and clamped to the document; a column past the line's end is its end. In window mode they are
 // the file's lines (page.ts), clamped to the page: the caller loads the page first (window.ts).
 
-import { EditorSelection, StateEffect, StateField, type EditorState, type SelectionRange } from "@codemirror/state";
-import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
+import { EditorSelection, StateEffect, StateField, type EditorState, type Extension, type SelectionRange } from "@codemirror/state";
+import { Decoration, EditorView, ViewPlugin, type DecorationSet } from "@codemirror/view";
 import type { LineCol } from "@papote/plugin";
 import { focusForView, viewMayFocus } from "../ui/lib/focusGate";
+import { isLive } from "./liveView";
 import { fileLine, stateLine } from "./page";
 
 /** How long a ring stays (wiki: "a few seconds"). */
@@ -36,7 +37,7 @@ export const ringField = StateField.define<DecorationSet>({
     }
     return next;
   },
-  provide: (field) => EditorView.decorations.from(field),
+  provide: (field) => [EditorView.decorations.from(field), ringTimerCleanup()],
 });
 
 /** The offset of a line and column, clamped to the document. */
@@ -179,7 +180,20 @@ export function scrollToStart(pos: number, top: number, left: number | null = nu
   return EditorView.scrollIntoView(target, { y: "start" });
 }
 
-let ringTimer: ReturnType<typeof setTimeout> | null = null;
+/** Each view's ring timer: a ring in one editor leaves another's alone. */
+const ringTimers = new WeakMap<EditorView, ReturnType<typeof setTimeout>>();
+
+function clearRingTimer(view: EditorView): void {
+  const timer = ringTimers.get(view);
+  if (timer === undefined) return;
+  clearTimeout(timer);
+  ringTimers.delete(view);
+}
+
+/** Clears a view's ring timer when the view goes, so the timer neither fires on it nor holds it. */
+function ringTimerCleanup(): Extension {
+  return ViewPlugin.define((view) => ({ destroy: () => { clearRingTimer(view); } }));
+}
 
 /**
  * Scrolls to `line` (and `col`) as `align` asks, puts the cursor there unless `cursor` is false,
@@ -193,8 +207,11 @@ export function reveal(view: EditorView, args: RevealArgs): void {
   if (args.ring) effects.push(setRing.of({ from: args.line, to: args.to ?? args.line }));
   view.dispatch(args.cursor ? { selection: EditorSelection.cursor(at), effects } : { effects });
   if (args.ring) {
-    if (ringTimer !== null) clearTimeout(ringTimer);
-    ringTimer = setTimeout(() => { ringTimer = null; view.dispatch({ effects: setRing.of(null) }); }, RING_MS);
+    clearRingTimer(view);
+    ringTimers.set(view, setTimeout(() => {
+      ringTimers.delete(view);
+      if (isLive(view)) view.dispatch({ effects: setRing.of(null) });
+    }, RING_MS));
   }
 }
 

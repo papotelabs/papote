@@ -3,6 +3,7 @@
 // RemoteGraph.tsx's.
 
 import type { GraphEdge, GraphGroup, GraphNode, GraphLegendItem, Tone } from "@papote/plugin";
+import { diagramWords } from "./diagramStrings";
 
 /** A graph with its collapsed groups folded away. */
 export interface Folded {
@@ -19,6 +20,23 @@ export interface Folded {
 function worst(members: GraphNode[]): Tone {
   if (members.some((m) => m.tone === "danger")) return "danger";
   return members.some((m) => m.tone === "warning") ? "warning" : "neutral";
+}
+
+/** `edges` with each end moved to the node that hides it; arrows inside one node go, and those that become the same are kept once. */
+function joinEdges(edges: readonly GraphEdge[], hidden: ReadonlyMap<string, string>): GraphEdge[] {
+  const seen = new Set<string>();
+  const joined: GraphEdge[] = [];
+  for (const e of edges) {
+    const from = hidden.get(e.from) ?? e.from;
+    const to = hidden.get(e.to) ?? e.to;
+    if (from === to) continue;
+    const key = `${from}
+${to}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    joined.push(from === e.from && to === e.to ? e : { ...e, from, to });
+  }
+  return joined;
 }
 
 /**
@@ -40,20 +58,10 @@ export function collapseGroups(nodes: GraphNode[], edges: GraphEdge[], groups: G
     const members = nodes.filter((n) => n.group === g.id);
     for (const m of members) hidden.set(m.id, id);
     boxes.set(id, g.id);
-    made.push({ id, label: g.label, detail: members.length === 1 ? "1 node" : `${String(members.length)} nodes`, tone: worst(members), badge: "+" });
+    made.push({ id, label: g.label, detail: diagramWords.count("graph.members", members.length), tone: worst(members), badge: "+" });
   }
   const kept = nodes.filter((n) => !hidden.has(n.id));
-  const seen = new Set<string>();
-  const joined: GraphEdge[] = [];
-  for (const e of edges) {
-    const from = hidden.get(e.from) ?? e.from;
-    const to = hidden.get(e.to) ?? e.to;
-    if (from === to) continue;
-    const key = `${from}\n${to}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    joined.push(from === e.from && to === e.to ? e : { ...e, from, to });
-  }
+  const joined = joinEdges(edges, hidden);
   const open = groups.filter((g) => g.collapsed !== true);
   return { nodes: [...kept, ...made], edges: joined, groups: open, boxes, hidden };
 }

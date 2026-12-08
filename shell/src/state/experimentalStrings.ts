@@ -3,7 +3,7 @@
 // `.xr-off`), by key, in one place (the shell has no i18n layer yet: wiki, UI component guidelines,
 // "What exists"). `{link}` marks where a link is drawn: the views split the sentence there.
 
-import { fill } from "./catalog";
+import { catalogue } from "./catalog";
 
 const EN = {
   "page.title": "Experimental",
@@ -35,15 +35,13 @@ const EN = {
   "off.updates": "Updates are an experimental feature. Turn them on in {link}.",
   "off.version": "Papote {version} · {channel} channel",
   "off.versionOnly": "Papote {version}",
-  "off.updatesVersion":"{version}. Updates are an experimental feature. Turn them on in {link}.",
+  "off.updatesVersion": "{version}. Updates are an experimental feature. Turn them on in {link}.",
 } as const;
 
 export type ExperimentalKey = keyof typeof EN;
 
 /** The English of `key`, its placeholders filled from `values`. */
-export function xp(key: ExperimentalKey, values: Record<string, string | number> = {}): string {
-  return fill(EN[key], values);
-}
+export const xp = catalogue(EN).t;
 
 /** A sentence split around its `{link}`: the text before, and after (absent when it has none). */
 export function aroundLink(text: string): { before: string; after: string | undefined } {

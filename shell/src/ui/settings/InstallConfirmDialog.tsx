@@ -25,12 +25,13 @@ import { addAfterInstall, type AddOutcome } from "../../state/installAdd";
 import { PAPOTE_BADGE } from "../../state/marketRemote";
 import { installActionLabel, refusalText, type Picked } from "../../state/installStrings";
 import { installPlan } from "../../state/pluginInstall";
-import { shortFingerprint, sx, sxAround } from "../../state/sourceInstallStrings";
+import { fingerprintEnds, six, sixAround } from "../../state/sourceInstallStrings";
 import { permissionRows } from "../../state/storePage";
 import { Button, Dialog, Glyph } from "../lib";
 import { BADGE_FILE, IF_SIGNED, IF_UNSIGNED, IS_FP } from "./installLook";
 import { BADGE_ACCENT, BADGE_CUSTOM } from "./marketLook";
 import { UpdateDiffLines } from "./UpdateDiffLines";
+import { ins, insAround } from "./installStrings";
 
 /** Where the package came from, as the confirmation vouches for it. */
 export type InstallFrom =
@@ -66,8 +67,8 @@ export function InstallConfirmDialog(props: {
   const asks = permissionRows(c.permissions);
   const source = c.from.kind === "source" ? c.from : null;
   const forCard = untrack(() => props.forCard);
-  const asksAround = sxAround("confirm.asks", "list", { workspace: c.workspace.name });
-  const signed = (name: string) => sxAround("confirm.signed", "fingerprint", { source: name });
+  const asksAround = sixAround("confirm.asks", "list", { workspace: c.workspace.name });
+  const signed = (name: string) => sixAround("confirm.signed", "fingerprint", { source: name });
   const [busy, setBusy] = createSignal<"install" | "add" | null>(null);
   const [error, setError] = createSignal<string | null>(null);
 
@@ -98,12 +99,13 @@ export function InstallConfirmDialog(props: {
     props.onDone(result, outcome);
   };
 
+  const named = { name: c.plan.name, version: c.plan.version };
   const title = () => {
     switch (c.plan.kind) {
-      case "new": return `Install ${c.plan.name} ${c.plan.version}?`;
-      case "update": return `Update ${c.plan.name} to ${c.plan.version}?`;
-      case "reinstall": return `Reinstall ${c.plan.name} ${c.plan.version}?`;
-      case "downgrade": return `Downgrade ${c.plan.name} to ${c.plan.version}?`;
+      case "new": return ins("confirm.new", named);
+      case "update": return ins("confirm.update", named);
+      case "reinstall": return ins("confirm.reinstall", named);
+      case "downgrade": return ins("confirm.downgrade", named);
     }
   };
 
@@ -111,14 +113,14 @@ export function InstallConfirmDialog(props: {
     <Dialog open title={title()} class="text-start" aria-describedby="ic-vouch" data-dialog="plugin-install" data-plugin={c.plan.plugin} data-from={c.from.kind} onClose={() => { if (busy() === null) props.onClose(); }}>
       <Show
         when={source}
-        fallback={<p class={IF_UNSIGNED} id="ic-vouch"><Glyph name="triangle-alert" /> No publisher vouches for this plugin: it was not signed.</p>}
+        fallback={<p class={IF_UNSIGNED} id="ic-vouch"><Glyph name="triangle-alert" /> {ins("confirm.unsigned")}</p>}
       >
         {(s) => (
           <p class={IF_SIGNED} id="ic-vouch" data-part="signed">
             <Glyph name="shield-check" />
             <span>
               {signed(s().source.name)[0]}
-              <span class={IS_FP} title={s().source.keyFingerprint}>{shortFingerprint(s().source.keyFingerprint)}</span>
+              <span class={IS_FP} title={s().source.keyFingerprint}>{fingerprintEnds(s().source.keyFingerprint)}</span>
               {signed(s().source.name)[1]}
             </span>
           </p>
@@ -129,42 +131,40 @@ export function InstallConfirmDialog(props: {
           <Match when={source}>
             {(s) => (
               <>
-                <Show when={s().source.badge} fallback={<li>{sx("confirm.noBadge", { source: s().source.name })}</li>}>
+                <Show when={s().source.badge} fallback={<li>{six("confirm.noBadge", { source: s().source.name })}</li>}>
                   {(b) => {
-                    const [before, after] = sxAround("confirm.badge", "badge", { source: s().source.name });
+                    const [before, after] = sixAround("confirm.badge", "badge", { source: s().source.name });
                     return <li data-part="badge">{before}<span class={b() === PAPOTE_BADGE ? BADGE_ACCENT : BADGE_CUSTOM}>{b()}</span>{after}</li>;
                   }}
                 </Show>
                 <Show when={s().replacesOrigin?.kind === "file"}>
-                  <li data-part="switch">{sx("confirm.switch", { source: s().source.name })}</li>
+                  <li data-part="switch">{six("confirm.switch", { source: s().source.name })}</li>
                 </Show>
               </>
             )}
           </Match>
           <Match when={c.from.kind === "file" ? c.from : null}>
-            {(f) => (
-              <li>
-                {f().picked === "zip" ? "Papote copies the zip's plugin into its plugins folder" : "Papote copies the folder into its plugins folder, as it is now"}, with
-                the <span class={BADGE_FILE}><Glyph name="file" /> From a file</span> badge. No source updates it: install a newer file to update it.
-              </li>
-            )}
+            {(f) => {
+              const [before, after] = insAround(f().picked === "zip" ? "confirm.copyZip" : "confirm.copyFolder", "badge");
+              return <li>{before}<span class={BADGE_FILE}><Glyph name="file" /> {ins("view.fromFile")}</span>{after}</li>;
+            }}
           </Match>
         </Switch>
         <Show when={c.plan.replaces}>
-          {(r) => <li>{r()} is kept: Undo puts it back, until the next update.</li>}
+          {(r) => <li>{ins("confirm.kept", { version: r() })}</li>}
         </Show>
         <Show when={c.plan.replaces}>
           {(r) => <UpdateDiffLines diff={c.plan.permissions} replaces={r()} />}
         </Show>
         <Show when={c.plan.kind === "downgrade"}>
-          <li>{c.plan.version} is older than {c.plan.replaces}: what {c.plan.replaces} added may not work with it.</li>
+          <li>{ins("confirm.older", { version: c.plan.version, replaces: c.plan.replaces ?? "" })}</li>
         </Show>
         <Show
           when={isNew}
-          fallback={<li>Where it is added, it restarts with this version; anything it asks for beyond the grant there is asked next.</li>}
+          fallback={<li>{ins("confirm.restarts")}</li>}
         >
           <li data-part="asks">
-            <Show when={asks.length > 0} fallback={sx("confirm.asksNothing", { workspace: c.workspace.name })}>
+            <Show when={asks.length > 0} fallback={six("confirm.asksNothing", { workspace: c.workspace.name })}>
               {asksAround[0]}
               <For each={asks}>
                 {(r, i) => (
@@ -179,21 +179,21 @@ export function InstallConfirmDialog(props: {
           </li>
         </Show>
         <Show when={c.plan.shadowedByLocal}>
-          <li>A local folder's plugin with this id keeps running instead, until it is gone.</li>
+          <li>{ins("confirm.shadowed")}</li>
         </Show>
       </ul>
       <Show when={isNew && !forCard}>
-        <p class="m-0 text-xs text-muted" data-part="add-note">{sx("confirm.addNote", { workspace: c.workspace.name })}</p>
+        <p class="m-0 text-xs text-muted" data-part="add-note">{six("confirm.addNote", { workspace: c.workspace.name })}</p>
       </Show>
       <Show when={error()}>{(m) => <p class="m-0 text-xs text-bad-text" role="alert" data-install-error="true">{m()}</p>}</Show>
       <div class="flex flex-wrap items-center gap-2">
         <span class="flex-1" />
-        <Button size="large" emphasis="low" disabled={busy() !== null} onPress={() => { props.onClose(); }}>{sx("confirm.cancel")}</Button>
+        <Button size="large" emphasis="low" disabled={busy() !== null} onPress={() => { props.onClose(); }}>{six("confirm.cancel")}</Button>
         <Show
           when={!forCard}
           fallback={
             <Button size="large" tone="primary" disabled={busy() !== null} data-action="confirm-install-add" onPress={() => void confirm(true)}>
-              {isNew ? sx("confirm.installAndAdd", { workspace: c.workspace.name }) : label}
+              {isNew ? six("confirm.installAndAdd", { workspace: c.workspace.name }) : label}
             </Button>
           }
         >
@@ -209,7 +209,7 @@ export function InstallConfirmDialog(props: {
         </Show>
         <Show when={isNew && !forCard}>
           <Button size="large" tone="primary" disabled={busy() !== null} data-action="confirm-install-add" onPress={() => void confirm(true)}>
-            {sx("confirm.installAndAdd", { workspace: c.workspace.name })}
+            {six("confirm.installAndAdd", { workspace: c.workspace.name })}
           </Button>
         </Show>
       </div>

@@ -3,7 +3,7 @@
 // focus only as ui/lib/focusGate.ts allows; `find.open` never turns a regular expression on.
 
 import { TERMINAL_COMMANDS } from "@papote/plugin";
-import { viewMatchOptionsOf } from "./find";
+import { viewMatchOptionsOf } from "../log/args";
 import { zoomArgsOf } from "./input";
 import type { TerminalApi } from "./TerminalWidget";
 

@@ -25,9 +25,13 @@ describe("learnable", () => {
     expect(r.rows.map((x) => x.id)).toEqual(["a", "c"]);
     expect(r.why).toBeNull();
   });
-  it("refuses two workspaces, more than ten, or none that fit", () => {
+  it("takes any number", () => {
+    const many = learnable(Array.from({ length: 50 }, (_, i) => row(`c${String(i)}`)));
+    expect(many.rows).toHaveLength(50);
+    expect(many.why).toBeNull();
+  });
+  it("refuses two workspaces or none that fit", () => {
     expect(learnable([row("a"), row("b", { workspace: "other" })]).why).toBe("from one workspace at a time");
-    expect(learnable(Array.from({ length: 11 }, (_, i) => row(`c${String(i)}`))).why).toBe("at most 10 at a time");
     expect(learnable([row("a", { state: "working" })]).why).toBe("once its turn ends");
   });
 });

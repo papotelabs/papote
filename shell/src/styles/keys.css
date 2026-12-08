@@ -19,7 +19,7 @@
 .palette-in > .sico { inline-size: 1rem; block-size: 1rem; color: var(--muted); flex: none; }
 .palette-in input { flex: 1; border: 0; outline: none; font: inherit; font-size: var(--fs-md); background: transparent; color: inherit; min-inline-size: 0; }
 .palette-list { overflow: auto; padding: var(--space-2); display: flex; flex-direction: column; gap: 1px; overscroll-behavior: contain; }
-.pal-group { padding: var(--space-2) 0.6rem var(--space-1); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.pal-group { padding: var(--space-2) 0.6rem var(--space-1); font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
 .pal-group .pal-from { font-weight: 400; text-transform: none; letter-spacing: 0; }
 .pal-row { display: flex; align-items: center; gap: var(--space-3); padding: 0.45rem 0.6rem; border-radius: var(--radius-sm); font-size: var(--fs-sm); cursor: pointer; }
 .pal-row.sel { background: var(--accent-soft); }
@@ -55,12 +55,12 @@
 .ks-panel { padding: 0; overflow-x: auto; }
 table.ks { border-collapse: collapse; inline-size: 100%; font-size: var(--fs-sm); }
 table.ks th, table.ks td { border-block-end: 1px solid var(--border); padding: 0.38rem 0.55rem; text-align: start; vertical-align: middle; }
-table.ks thead th { font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+table.ks thead th { font-size: var(--fs-xs); color: var(--muted); font-weight: 700; }
 table.ks .ks-col-cmd { inline-size: 38%; }
 table.ks .ks-col-reset { inline-size: 7rem; }
 table.ks .ks-hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
 table.ks tbody th { font-weight: 400; }
-table.ks tr.owner th { background: var(--surface-2); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-block: 0.45rem; }
+table.ks tr.owner th { background: var(--surface-2); font-size: var(--fs-xs); font-weight: 700; color: var(--muted); padding-block: 0.45rem; }
 table.ks tr.owner :is(.btn, .ui-button) { text-transform: none; letter-spacing: 0; }
 table.ks .ks-quiet { text-transform: none; letter-spacing: 0; font-weight: 400; }
 table.ks tr.conflict > * { background: var(--pending-bg); }
@@ -78,7 +78,7 @@ table.ks .scope { font: var(--fs-xs) var(--font-mono); color: var(--muted); }
 .keycell .none { color: var(--muted); font-size: var(--fs-xs); font-style: italic; }
 .keycell .ico { inline-size: 0.85rem; block-size: 0.85rem; }
 .ks-legend .keycell { min-inline-size: 0; padding: 0 0.3rem; cursor: default; }
-.overridden { font-size: 0.62rem; font-weight: 700; color: var(--alt-text); background: var(--alt-bg); border-radius: var(--radius-pill); padding: 0 0.4rem; white-space: nowrap; }
+.overridden { font-size: var(--fs-xs); font-weight: 600; color: var(--alt-text); background: var(--alt-bg); border-radius: var(--radius-pill); padding: 0 0.4rem; white-space: nowrap; }
 .ks-clash-line { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; margin-inline-start: var(--space-1); }
 .clash { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.05rem 0.45rem; border-radius: var(--radius-pill); background: var(--pending-bg);
   color: var(--pending-text); border: 1px solid var(--pending-border); font-size: var(--fs-xs); font-weight: 600; }

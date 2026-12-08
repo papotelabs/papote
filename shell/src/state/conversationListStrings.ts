@@ -1,7 +1,7 @@
 // The words of the conversation list's sorts, search and filter chips, by key, in one place (the
 // shell has no i18n layer yet: wiki, UI component guidelines, "What exists").
 
-import { fill, pluralForm } from "./catalog";
+import { catalogue } from "./catalog";
 
 const EN = {
   "sort.state": "State",
@@ -17,6 +17,8 @@ const EN = {
   "filter.ended": "– Ended · {count}",
   "result.one": "{count} conversation shown of {total}",
   "result.other": "{count} conversations shown of {total}",
+  "needsYou.one": "⏸ {count} needs you",
+  "needsYou.other": "⏸ {count} need you",
   "foot.open": "{count} open",
   "foot.done": "{count} done",
   "foot.ended": "{count} ended",
@@ -27,22 +29,19 @@ const EN = {
   "none.showAll": "Show all",
 } as const;
 
-type Key = keyof typeof EN;
+const strings = catalogue(EN);
 
-export function clt(key: Key, values?: Record<string, string | number>): string {
-  return values ? fill(EN[key], values) : EN[key];
-}
+/** The text of `key`, its `{name}` placeholders filled from `values`. */
+export const clt = strings.t;
 
 /** The live line saying how many rows the search and chip leave. */
 export function resultText(count: number, total: number): string {
-  return clt(pluralForm(count) === "one" ? "result.one" : "result.other", { count, total });
+  return strings.count("result", count, { total });
 }
-
-const NEEDS_YOU = { "one": "⏸ {count} needs you", "other": "⏸ {count} need you" } as const;
 
 /** The dock header's badge: `⏸ 1 needs you`, `⏸ 3 need you`. */
 export function needsYouText(count: number): string {
-  return fill(NEEDS_YOU[pluralForm(count)], { count });
+  return strings.count("needsYou", count);
 }
 
 /**

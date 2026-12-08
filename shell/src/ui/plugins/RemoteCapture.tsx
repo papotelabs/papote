@@ -7,7 +7,6 @@
 // crosses to the worker: a key press's picture reaches it as a handle, checked against
 // capture/held.ts.
 
-import type { PluginView } from "@bindings/PluginView";
 import { captureRefusal, lastInput, watchInputs } from "../../capture/grant";
 import { heldCaptures } from "../../capture/held";
 import { acquire, captureRoute, routeNeeds, type Acquired } from "../../capture/route";
@@ -18,14 +17,10 @@ import { captureText } from "../../capture/strings";
 import { usePlugins } from "../../state/plugins";
 import { Capture as LibCapture, windowPicture } from "../lib/capture/Capture";
 import { flag, type Part } from "./remoteCtx";
+import { pluginOf } from "./viewHelpers";
 
 // The person's inputs are noted from the start, so the first capture can see the press before it.
 if (typeof document !== "undefined") watchInputs();
-
-/** The plugin's view in its workspace's snapshot, own keys only. */
-function pluginOf(plugins: Record<string, PluginView | null> | undefined, id: string): PluginView | undefined {
-  return plugins !== undefined && Object.hasOwn(plugins, id) ? (plugins[id] ?? undefined) : undefined;
-}
 
 export const Capture: Part = (props) => {
   const plugins = usePlugins(() => props.ctx.workspace);

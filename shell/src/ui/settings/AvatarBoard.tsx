@@ -90,6 +90,9 @@ export function AvatarBoard(props: AvatarBoardProps) {
       props.onPlace(index, rotated(index, place, e.key.toLowerCase() === "e" ? 45 : -45));
     } else if (e.key.toLowerCase() === "f" && index === PARALLELOGRAM) {
       props.onPlace(index, flipped(index, place));
+    } else if (e.key === "Enter" || e.key === " ") {
+      // A piece is a toggle button: Enter and Space pick it (and Space does not scroll the dialog).
+      props.onSelect(index);
     } else return;
     e.preventDefault();
   };

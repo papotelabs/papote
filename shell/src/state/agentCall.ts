@@ -7,6 +7,7 @@ import type { AgentCallEnd } from "@bindings/AgentCallEnd";
 import type { Card } from "@bindings/Card";
 import type { Turn } from "@bindings/Turn";
 import { createSignal } from "solid-js";
+import { catalogue } from "./catalog";
 import { formatCost } from "./format";
 import { formatDuration } from "./outside";
 
@@ -30,7 +31,7 @@ const EN = {
 export type AgentCallKey = keyof typeof EN;
 
 /** The words of the card, in one place (the shell has no i18n layer yet). */
-export const acs = (key: AgentCallKey): string => EN[key];
+export const acs: (key: AgentCallKey) => string = catalogue(EN).t;
 
 /** The saved outcome of a card, or null while its run is not over. */
 export function savedEnd(outcome: Card["outcome"]): AgentCallEnd | null {
@@ -64,7 +65,10 @@ export function isLive(state: AgentCallState): boolean {
   return state === "running" || state === "waiting";
 }
 
-/** The card as a conversation's "needs you" reads it: never, since it waits for nobody. */
+/**
+ * The card as a conversation's "needs you" reads it: only a `pending` status counts, as for every
+ * card. The core gives this card no status (it waits for nobody), so it never counts in practice.
+ */
 export function agentCallNeedsYou(card: Pick<AgentCallRecord, "status">): boolean {
   return card.status === "pending";
 }

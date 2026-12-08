@@ -7,7 +7,7 @@
 // or the server's machine when the server is remote (`serverPlace`).
 
 import type { ProviderStatus } from "@bindings/ProviderStatus";
-import { For, Match, Show, Switch, onCleanup, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createEffect, on, onCleanup, type JSX } from "solid-js";
 import { loadChoices } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
 import { isTauri, onExternalClick } from "../../state/external";
@@ -15,7 +15,7 @@ import { SERVER_HOST } from "../../api/launch";
 import { createNoProvider, envKey, howKey, kindLine, offeredRows, serverPlace, serverWords, SETUP_GUIDES, statusLine, type NpPhase, type NpProvider, type ServerPlace } from "../../state/noProvider";
 import { stateLabel } from "../../state/providers";
 import { pt, ptParts, type ProviderStringKey } from "../../state/providerStrings";
-import { settingsHref } from "../../state/router";
+import { currentAddress, settingsHref } from "../../state/router";
 import { provDot } from "../dock/look";
 import { providerDot } from "../../state/pame";
 import { Badge, Button, ButtonLink, Code, Dialog, Link } from "../lib";
@@ -41,6 +41,8 @@ export function NoProviderDialog() {
     const s = connection.status();
     return serverPlace({ sidecar, host: SERVER_HOST, helloHost: s.kind === "ready" ? s.server.host : null });
   };
+  // The settings link follows its route itself; the dialog closes once the address moves.
+  createEffect(on(currentAddress, () => { np.close(); }, { defer: true }));
   // Not answered yet (the socket was down): asked again once it is up.
   onCleanup(connection.onReady(np.start));
 
@@ -99,8 +101,7 @@ export function NoProviderDialog() {
         </Show>
 
         <div class={L.NP_ACTS}>
-          {/* The link follows its route itself; the click then bubbles here and closes the dialog. */}
-          <span class={L.NP_ACTS_LINK} onClick={() => { np.close(); }} data-np="settings">
+          <span class={L.NP_ACTS_LINK} data-np="settings">
             <Link href={settingsHref("providers")}>{pt("np.settings")}</Link>
           </span>
           <div class={L.NP_ACTS_BUTTONS}>

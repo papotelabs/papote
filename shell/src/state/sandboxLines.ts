@@ -56,10 +56,27 @@ export function backendOf(value: unknown): BackendKind | null {
   return value === "wasm" || value === "native" ? value : null;
 }
 
-/** A `programs` entry's name without its version: `git>=2.40` → `git` (the core's `parse_program`). */
+/** A line break `.` does not cross. */
+const LINE_BREAK = /[\n\r\u2028\u2029]/;
+
+/**
+ * A `programs` entry as its program and range, cut where the core's `parse_program` cuts: at the
+ * first `<`, `>` or `=` (`node>=18` → `node`, `>=18`), both trimmed. An entry with no name
+ * before the cut, or with a line break in its range, is the program as written, with no range.
+ */
+export function splitProgram(entry: string): { program: string; range: string } {
+  const text = entry.trim();
+  const cut = text.search(/[<>=]/);
+  if (cut === -1) return { program: text, range: "" };
+  const program = text.slice(0, cut).trimEnd();
+  const range = text.slice(cut);
+  if (program === "" || LINE_BREAK.test(range)) return { program: entry, range: "" };
+  return { program, range: range.trim() };
+}
+
+/** A `programs` entry's name without its version: `git>=2.40` → `git`. */
 export function programNameOf(entry: string): string {
-  const cut = entry.search(/[<>=]/);
-  return cut === -1 ? entry : entry.slice(0, cut);
+  return splitProgram(entry).program;
 }
 
 /**

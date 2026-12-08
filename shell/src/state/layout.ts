@@ -121,3 +121,21 @@ export function startNewConversation(): void {
   setStartingNew(true);
   setStartFocus((n) => n + 1);
 }
+
+/** Text the New conversation form takes into its message box as it opens, then clears; null: none. */
+const [startPromptSignal, setStartPrompt] = createSignal<{ text: string } | null>(null);
+export const startPrompt = startPromptSignal;
+
+/** The form took the prompt: it is not given again. */
+export function takeStartPrompt(): void {
+  setStartPrompt(null);
+}
+
+/**
+ * The New conversation form, as `startNewConversation` opens it, with `prompt` in its message box:
+ * nothing is sent (a power plugin's `papote.conversations.start`).
+ */
+export function startNewConversationWith(prompt: string): void {
+  setStartPrompt({ text: prompt });
+  startNewConversation();
+}

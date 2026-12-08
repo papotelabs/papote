@@ -45,7 +45,7 @@ export function MultiPicker(props: MultiPickerProps) {
         caret
         disabled={own.disabled}
         label={text()}
-        aria-label={`${own.label}: ${chosenLabels().length === 0 ? FORM_EN.none : text()}`}
+        aria-label={fill(FORM_EN.named, { label: own.label, value: chosenLabels().length === 0 ? FORM_EN.none : text() })}
         {...noteAttrs(`${id}-note`, own)}
         onPress={() => { if (open()) close(); else setOpen(true); }}
       />
@@ -61,7 +61,7 @@ export function MultiPicker(props: MultiPickerProps) {
             autoFocus
             onInput={(v) => { setQuery(v); }}
           />
-          <div role="group" aria-label={own.label} class="ui-multi-picker-list flex max-block-[16rem] flex-col gap-1 overflow-y-auto">
+          <fieldset aria-label={own.label} class="ui-multi-picker-list m-0 flex min-inline-0 border-0 p-0 max-block-[16rem] flex-col gap-1 overflow-y-auto">
             <For each={shown()}>
               {(o) => (
                 <Checkbox
@@ -77,7 +77,7 @@ export function MultiPicker(props: MultiPickerProps) {
             <Show when={shown().length === 0}>
               <p class="m-0 text-xs text-muted">{FORM_EN.noMatch}</p>
             </Show>
-          </div>
+          </fieldset>
         </div>
       </Popover>
     </div>

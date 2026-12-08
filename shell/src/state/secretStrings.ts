@@ -3,6 +3,8 @@
 // setting, the `secret` card, the locked line and the locked toast. Labels and ids that come
 // from a manifest are the plugin's and are shown as they are.
 
+import { catalogue } from "./catalog";
+
 const EN = {
   // Settings › Secrets
   "page.title": "Secrets",
@@ -26,8 +28,11 @@ const EN = {
   "store.lockNow": "Lock now",
   "store.unlock": "Unlock…",
   "store.holds": "Holds",
-  "store.holdsValue": "{count} secrets, of {plugins} plugins",
-  "store.holdsOne": "1 secret, of 1 plugin",
+  "store.holdsValue": "{secrets}, of {plugins}",
+  "store.secrets.one": "{count} secret",
+  "store.secrets.other": "{count} secrets",
+  "store.plugins.one": "{count} plugin",
+  "store.plugins.other": "{count} plugins",
   "store.holdsLocked": "Unknown while locked",
   "store.encryption": "Encryption",
   "store.file": "File",
@@ -103,9 +108,7 @@ const EN = {
   "refusal.unreadable": "The store's file cannot be read.",
   "refusal.unavailable": "The secret is not available: the plugin was removed or no longer declares it.",
   // A secret setting
-  "setting.whereStart": "Kept in the ",
-  "setting.whereMid": " as ",
-  "setting.whereEnd": "; {plugin}'s code never sees it.",
+  "setting.where": "Kept in the {store} as {reference}; {plugin}'s code never sees it.",
   "setting.store": "secret store",
   "setting.set": "✓ Set",
   "setting.unset": "Not set",
@@ -151,11 +154,8 @@ const EN = {
 
 export type SecretStringKey = keyof typeof EN;
 
+const words = catalogue(EN);
 /** The text of `key`, its `{name}` placeholders filled from `values` (numbers in the locale). */
-export function sx(key: SecretStringKey, values: Record<string, string | number> = {}): string {
-  return EN[key].replace(/\{(\w+)\}/g, (whole, name: string) => {
-    const value = values[name];
-    if (value === undefined) return whole;
-    return typeof value === "number" ? new Intl.NumberFormat().format(value) : value;
-  });
-}
+export const secx = words.t;
+/** The text of `base`'s plural form for `count` (`store.secrets` → `store.secrets.one` / `.other`), `{count}` filled too. */
+export const secxCount = words.count;

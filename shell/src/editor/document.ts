@@ -138,6 +138,18 @@ export class EditorDocument {
     return { version: this.file.version, mode: this.info.mode, lines, eol: this.file.eol, encoding: this.file.encoding };
   }
 
+  /**
+   * Tells the node showing the document `ready`, then `dirty`, once it is loaded: the view lost
+   * any `dirty`/`saved` told while no node showed it (a save that ended after a tab switch), so
+   * the state is said again, clean or not, after every `ready`. Nothing before it is loaded.
+   */
+  announceReady(): void {
+    const ready = this.readyEvent();
+    if (!ready || !this.emit) return;
+    this.emit("ready", ready);
+    this.emit("dirty", { dirty: this.info.dirty, rev: this.rev });
+  }
+
   /** The disk version the buffer started from; null until loaded. */
   get base(): string | null {
     return this.file?.version ?? null;

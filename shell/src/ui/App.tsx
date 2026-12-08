@@ -1,4 +1,7 @@
-// The window: top bar, connection strip, then the page the address names.
+// The window: top bar, connection strip, then the page the address names. The top bar and each
+// page are views a power plugin may replace or wrap (Replaceable); its style sheets, its modules
+// and its overlay layer are mounted last, then the consent layer (ui/consent), which no plugin
+// replaces.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Match, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
@@ -6,6 +9,7 @@ import { useWorkspace, workspaceOf, workspaces } from "../state/client";
 import { dockWidth } from "../state/layout";
 import { entryTarget, followLink, fragment, navigate, route, workspaceParam } from "../state/router";
 import { ConnectionBanner } from "./frame/ConnectionBanner";
+import { SafeModeBanner } from "./frame/SafeModeBanner";
 import { APP_FRAME, PageColumn } from "./frame/Layout";
 import { DevRestartHost } from "./frame/DevRestartHost";
 import { Toasts } from "./frame/Toasts";
@@ -14,6 +18,11 @@ import { LearnDialog } from "./dock/LearnDialog";
 import { NoProviderDialog } from "./frame/NoProviderDialog";
 import { UnlockPrompt } from "./secrets/UnlockPrompt";
 import { ShellMenuHost } from "./plugins/ShellMenu";
+import { InjectPlace } from "./plugins/InjectPlace";
+import { PluginStyles } from "./plugins/PluginStyles";
+import { Replaceable } from "./plugins/Replaceable";
+import { UiModules } from "./plugins/UiModules";
+import { ConsentLayer } from "./consent/ConsentLayer";
 import { ContextMenuHost } from "./lib/ContextMenuHost";
 import { Topbar } from "./frame/Topbar";
 import { WorkspaceView } from "./frame/WorkspaceView";
@@ -56,16 +65,31 @@ export function App() {
       class={APP_FRAME}
       style={dockWidth() === null ? undefined : { "--dock-w-user": `${String(dockWidth() ?? 0)}px` }}
     >
-      <Topbar workspace={current()} settings={settings() !== null} />
+      <Replaceable id="shell.topbar">
+        <Topbar workspace={current()} settings={settings() !== null} />
+      </Replaceable>
       <ConnectionBanner />
+      <SafeModeBanner />
       <Switch>
         <Match when={route().name === "home" || route().name === "conversations"}>
-          <Home full={route().name === "conversations"} />
+          <Replaceable id="shell.home">
+            <Home full={route().name === "conversations"} />
+          </Replaceable>
         </Match>
         <Match when={settings()}>
-          {(r) => <SettingsView category={r().category} plugin={r().plugin} install={r().install === true} installFrom={r().from ?? null} workspace={slug()} />}
+          {(r) => (
+            <Replaceable id="shell.settings">
+              <SettingsView category={r().category} plugin={r().plugin} install={r().install === true} installFrom={r().from ?? null} mcp={r().mcp ?? null} workspace={slug()} />
+            </Replaceable>
+          )}
         </Match>
-        <Match when={slug()}>{(s) => <WorkspaceView slug={s()} />}</Match>
+        <Match when={slug()}>
+          {(s) => (
+            <Replaceable id="workspace.view">
+              <WorkspaceView slug={s()} />
+            </Replaceable>
+          )}
+        </Match>
         <Match when={(() => { const r = route(); return r.name === "entry" ? r.conversation : null; })()}>
           {(id) => <Entry conversation={id()} />}
         </Match>
@@ -89,6 +113,12 @@ export function App() {
       <ShellMenuHost />
       <ContextMenuHost />
       <KeymapHost workspace={slug()} />
+      {/* Power plugins' interface changes: their style sheets, their modules, and the overlay layer last, over everything. */}
+      <PluginStyles />
+      <UiModules />
+      <InjectPlace place="overlay" />
+      {/* The consent cards while plugin code shares the window: outside every Replaceable, in the top layer. */}
+      <ConsentLayer />
     </div>
   );
 }

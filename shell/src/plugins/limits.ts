@@ -161,11 +161,27 @@ function walkObject(c: Count, object: object): void {
     // JSON.stringify writes `{}`, but the clone holds every entry in memory.
     c.total += 2;
     walkEach(c, object);
+  } else if (typeof Blob !== "undefined" && object instanceof Blob) {
+    // A Blob or File has no keys, but the clone holds its bytes.
+    c.total += object.size;
+  } else if (!plainRecord(object)) {
+    // Another clone-only object (an ImageData, an ImageBitmap…): its size cannot be read, so it is refused.
+    c.total = Number.POSITIVE_INFINITY;
   } else {
     c.total += 2;
     walkRecord(c, object as Record<string, unknown>);
   }
   c.ancestors.delete(object);
+}
+
+/**
+ * An object whose keys are all a clone holds: a plain object, or one of the small clonable kinds
+ * (a Date, a RegExp, an Error, a boxed primitive) whose own keys JSON would write.
+ */
+function plainRecord(object: object): boolean {
+  const proto: unknown = Object.getPrototypeOf(object);
+  return proto === Object.prototype || proto === null || object instanceof Date || object instanceof RegExp
+    || object instanceof Error || object instanceof Boolean || object instanceof Number || object instanceof String;
 }
 
 function walkEach(c: Count, items: Iterable<unknown>): void {

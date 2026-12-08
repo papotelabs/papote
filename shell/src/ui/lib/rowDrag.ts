@@ -9,9 +9,8 @@ import { onCleanup } from "solid-js";
 import { startDragGhost, type DragGhost } from "./dragGhost";
 import type { DropSide, ReorderTarget } from "./listOrder";
 import { inControl } from "./native";
+import { DRAG_SLOP } from "./roving";
 
-/** Pixels the pointer travels before a press becomes a drag (a click stays a click). */
-const DRAG_START_PX = 4;
 /** How far a list scrolls in one move for a pointer at `at` between its `first` and `last` edges: toward an edge it is near. */
 function edgeScroll(at: number, first: number, last: number): number {
   if (at < first + EDGE_PX) return -EDGE_STEP_PX;
@@ -106,7 +105,7 @@ export function createRowDrag(opts: RowDragOptions) {
     if (press?.pointer !== e.pointerId) return;
     const list = e.currentTarget;
     if (!ghost) {
-      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_START_PX) return;
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_SLOP) return;
       start(list, press, e.pointerId);
     }
     ghost?.follow(e.clientX - press.x, e.clientY - press.y);

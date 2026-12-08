@@ -159,6 +159,10 @@ export const MK_WITHDRAWN = "text-pending-text";
 
 /* ---------- Advanced › Sources: Add a source (mockup: .mk-form, .mk-grid, .mk-inline, .mk-rootpick, .mk-fpbox, .mk-confirm) ---------- */
 
+/** Edit…'s grid (`.mk-edit .mk-grid`): labels in a 7rem column, one column on a phone. */
+export const EDIT_GRID = "grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm max-regular:grid-cols-[minmax(0,1fr)] [&>label]:text-muted";
+/** `.mk-fixed`: a badge that cannot change, its lock and why. */
+export const EDIT_FIXED = "flex flex-wrap items-center gap-2 text-sm";
 /** The form under the list: dashed, on the second surface. */
 export const ADD_FORM = "flex flex-col gap-3 rounded-md border border-dashed border-border-strong bg-surface-2 px-4 py-3 mbs-3 [&>h3]:m-0 [&>h3]:text-sm";
 /** Labels in a 9rem column; one column on a narrow page. */

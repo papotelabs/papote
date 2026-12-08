@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { keepShellParams, tabHref } from "../src/state/pluginAddress";
-import { keptAddress, lastWorkspacePlace, workspaceOf } from "../src/state/placeMemory";
+import { keptAddress, lastWorkspacePlace, workspaceOfAddress } from "../src/state/placeMemory";
 import { CONVERSATION_ID, PLUGIN_ID, SLUG, keepTab, parseRoute, queryString, safeDecode, workspaceHref } from "../src/state/routes";
 import { statusLinkRoute } from "../src/state/statusLink";
 import { withoutTrailing } from "../src/state/trimEnd";
@@ -104,6 +104,21 @@ describe("withoutTrailing", () => {
   });
 });
 
+describe("the tab segment", () => {
+  it("is refused when it is a dot step or holds a control character, as a plugin path segment is", () => {
+    for (const path of ["/w/dev/%2E%2E", "/w/dev/..", "/w/dev/.", "/w/dev/%0A", "/w/dev/%7F/a"]) {
+      expect(parseRoute(path).name, path).toBe("not-found");
+    }
+    expect(parseRoute("/w/dev/files")).toEqual({ name: "workspace", slug: "dev", tab: "files", path: [] });
+  });
+});
+
+describe("keepTab writes the query as the shell's links do", () => {
+  it("keeps a space as %20, never +", () => {
+    expect(keepTab("/w/dev?c=c_2", { pathname: "/w/dev/files", search: "?q=two%20words" })).toBe("/w/dev/files?q=two%20words&c=c_2");
+  });
+});
+
 describe("workspaceHref, queryString and keepTab: hostile parts", () => {
   it("encodes a slug, a tab and a conversation that hold slashes, quotes, bidi and newlines", () => {
     const href = workspaceHref("a/b?c#d", "c_1&x=2", "t\nab");
@@ -185,10 +200,10 @@ describe("place memory: addresses kept between runs", () => {
   });
 
   it("names the workspace of an address, decoded, and none for a malformed escape", () => {
-    expect(workspaceOf("/w/dev/files")).toBe("dev");
-    expect(workspaceOf("/w/%E0%A4%A")).toBeNull();
-    expect(workspaceOf("/settings")).toBeNull();
-    expect(workspaceOf("/w/..")).toBeNull();
+    expect(workspaceOfAddress("/w/dev/files")).toBe("dev");
+    expect(workspaceOfAddress("/w/%E0%A4%A")).toBeNull();
+    expect(workspaceOfAddress("/settings")).toBeNull();
+    expect(workspaceOfAddress("/w/..")).toBeNull();
   });
 
   it("answers null for a workspace never visited, even when its slug is an Object.prototype name", () => {

@@ -43,6 +43,10 @@ export const Button: Part = (props) => (
   </LibButton>
 );
 
+function rowTabIndex(focused: boolean): 0 | -1 {
+  return focused ? 0 : -1;
+}
+
 /** In a list row (VirtualList's RowContext) it is a tab stop on the focused row only, and a press keeps focus put. */
 export const IconButton: Part = (props) => {
   const row = useContext(RowContext);
@@ -57,7 +61,7 @@ export const IconButton: Part = (props) => {
       disabled={flag(props.node.props.disabled)}
       data-node={props.node.id}
       data-row-button={row ? "" : undefined}
-      tabIndex={row ? (row.focused() ? 0 : -1) : undefined}
+      tabIndex={row ? rowTabIndex(row.focused()) : undefined}
       onMouseDown={row ? (e) => { e.preventDefault(); } : undefined}
       onPress={() => { props.ctx.rt.event(props.node.id, "press"); }}
     />

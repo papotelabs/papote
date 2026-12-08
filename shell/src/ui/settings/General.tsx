@@ -15,16 +15,17 @@ import { LogSettings } from "./LogSettings";
 import { BADGE_NON, PAGE_HEAD, PAGE_TITLE, SETTINGS_MAIN } from "./look";
 import { NewWorkspaces } from "./NewWorkspaces";
 import { PapoteCard } from "./PapoteCard";
+import { gs } from "./generalStrings";
 
 export function General(props: { snapshot: WorkspaceSnapshot }) {
   return (
     <div class={SETTINGS_MAIN} data-settings-page="general">
       <div class={PAGE_HEAD}>
         <div class={PAGE_TITLE}>
-          <h1>General</h1>
-          <span class={BADGE_NON} title="Applies to this Papote, every workspace">every workspace</span>
+          <h1>{gs("page.title")}</h1>
+          <span class={BADGE_NON} title={gs("page.scopeTitle")}>{gs("page.scope")}</span>
         </div>
-        <p>Papote itself: its version, how it updates, and how much output a log keeps.</p>
+        <p>{gs("page.intro")}</p>
       </div>
       {/* Updates off (Settings › Experimental): the card and Advanced are gone, one line in their place. */}
       <Show when={updatesOn()} fallback={<UpdatesOffNote workspace={props.snapshot.workspace.slug} />}>

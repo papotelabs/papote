@@ -6,7 +6,7 @@
 
 import type { InstallOrigin } from "@bindings/InstallOrigin";
 import type { InstallRefusalData } from "@bindings/InstallRefusalData";
-import { fill } from "./catalog";
+import { catalogue } from "./catalog";
 import { refusalText } from "./installStrings";
 
 const EN = {
@@ -80,30 +80,19 @@ const EN = {
 
 export type SourceInstallKey = keyof typeof EN;
 
+const words = catalogue(EN);
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
-export function sx(key: SourceInstallKey, values: Record<string, string | number> = {}): string {
-  return fill(EN[key], values);
-}
-
+export const six = words.t;
 /**
  * The text of `key` cut around its `{slot}` placeholder, the other placeholders filled: what goes
  * before and after an element the view draws there (a badge, a fingerprint, a list).
  */
-export function sxAround(key: SourceInstallKey, slot: string, values: Record<string, string | number> = {}): [string, string] {
-  const [before = "", after = ""] = EN[key].split(`{${slot}}`);
-  return [fill(before, values), fill(after, values)];
-}
+export const sixAround = words.around;
 
-/** A fingerprint as the confirmation shortens it: its first and last four hex digits, "4f9a…c21e". */
-export function shortFingerprint(fingerprint: string): string {
+/** A fingerprint as the install confirmation shortens it: its first and last four hex digits, "4f9a…c21e". */
+export function fingerprintEnds(fingerprint: string): string {
   const hex = fingerprint.replace(/[^0-9a-f]/gi, "");
   return hex.length <= 8 ? fingerprint : `${hex.slice(0, 4)}…${hex.slice(-4)}`;
-}
-
-/** A fingerprint as the Details row shows it: its first three groups and its last, "4f9a 33c1 d7e0 … c21e". */
-export function elidedFingerprint(fingerprint: string): string {
-  const groups = fingerprint.trim().split(/\s+/);
-  return groups.length <= 5 ? fingerprint : `${groups.slice(0, 3).join(" ")} … ${groups.at(-1) ?? ""}`;
 }
 
 /** A 1-based position as the Details row says it: "1st", "2nd", "3rd", "4th", "11th". */
@@ -120,8 +109,8 @@ export function ordinal(n: number): string {
 
 /** The installed version a source plan replaces, as the header's state line says it. */
 export function replacedLine(replaces: string | null, origin: InstallOrigin | null): string {
-  if (replaces === null) return sx("state.notInstalled");
-  return origin?.kind === "file" ? sx("state.fromFile", { version: replaces }) : sx("state.installed", { version: replaces });
+  if (replaces === null) return six("state.notInstalled");
+  return origin?.kind === "file" ? six("state.fromFile", { version: replaces }) : six("state.installed", { version: replaces });
 }
 
 /** A refusal as the source's install view says it: a short heading, and the server's own words under it. */
@@ -144,15 +133,15 @@ export function sourceRefusalWords(
   switch (refusal.reason) {
     case "source-unreachable": {
       const source = sourceName(refusal.source);
-      const title = since === null ? sx("err.unreachable", { name, source }) : sx("err.unreachableSince", { name, source, time: since });
+      const title = since === null ? six("err.unreachable", { name, source }) : six("err.unreachableSince", { name, source, time: since });
       return { title, detail: refusal.message };
     }
     case "source-expired":
-      return { title: sx("err.sourceExpired", { name, source: sourceName(refusal.source) }), detail: refusal.message };
+      return { title: six("err.sourceExpired", { name, source: sourceName(refusal.source) }), detail: refusal.message };
     case "source-untrusted":
-      return { title: sx("err.untrusted", { name, source: sourceName(refusal.source) }), detail: refusal.message };
+      return { title: six("err.untrusted", { name, source: sourceName(refusal.source) }), detail: refusal.message };
     case "plan-expired":
-      return { title: sx("err.expired"), detail: null };
+      return { title: six("err.expired"), detail: null };
     default:
       return { title: refusalText(refusal, { picked: null, nameOf: () => name, workspaceName: (s) => s, sourceName }), detail: null };
   }

@@ -75,3 +75,15 @@ describe("what a render frame may answer", () => {
     expect(view.rootChildren).toHaveLength(1);
   });
 });
+
+describe("a picture's `__proto__` key", () => {
+  it("is a plain prop, never the props' prototype", () => {
+    const answer = readFrameAnswer('{"papoteUi":1,"root":{"tag":"ui-text","props":{"__proto__":{"polluted":true},"tone":{"__proto__":{"deep":1}}}}}');
+    if (answer.kind !== "ui" || answer.node.kind !== "element") throw new Error("expected a tree");
+    const props = answer.node.props;
+    expect("polluted" in props).toBe(false);
+    expect(Object.hasOwn(props, "__proto__")).toBe(true);
+    const tone = props.tone as Record<string, unknown>;
+    expect("deep" in tone).toBe(false);
+  });
+});

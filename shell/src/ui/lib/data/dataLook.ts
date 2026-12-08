@@ -7,17 +7,17 @@ import { cx } from "../native";
 
 /** A key-value list: a `<dl>` in two columns (name, value), or each value under its name. */
 export const KV = {
-  inline: "ui-kv m-0 grid grid-cols-[minmax(6rem,max-content)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 text-sm max-regular:grid-cols-1 max-regular:gap-y-0",
+  inline: "ui-kv m-0 grid grid-cols-[minmax(6rem,max-content)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 text-sm @max-regular:grid-cols-1 @max-regular:gap-y-0",
   stacked: "ui-kv m-0 flex flex-col gap-2 text-sm",
-  dt: "ui-kv-name m-0 text-xs font-bold text-muted max-regular:mbs-2",
+  dt: "ui-kv-name m-0 text-xs font-bold text-muted @max-regular:mbs-2",
   dd: "ui-kv-value m-0 min-inline-0 [overflow-wrap:anywhere]",
   mono: "font-mono text-[0.85em]",
 } as const;
 
 /** A stat tile: a framed block, the value large, the delta under it in its tone. */
 export const STAT = {
-  tile: "ui-stat flex min-inline-0 flex-col gap-[0.15rem] rounded-md border border-border bg-surface p-3",
-  label: "m-0 text-xs font-bold tracking-[0.04em] text-muted uppercase",
+  tile: "ui-stat m-0 flex min-inline-0 flex-col gap-[0.15rem] rounded-md border border-border bg-surface p-3",
+  label: "m-0 text-xs font-bold text-muted",
   value: "m-0 text-xl font-bold tabular-nums [overflow-wrap:anywhere]",
   delta: "m-0 inline-flex items-center gap-1 text-xs font-semibold tabular-nums",
   hint: "m-0 text-xs text-muted",
@@ -62,14 +62,14 @@ export const FINDINGS = {
 
 /** The table's extras: sortable headings, selectable rows, tree guides, total and group rows. */
 export const TABLE_PLUS = {
-  sortButton: cx("inline-flex cursor-pointer items-center gap-1 rounded-[4px] border-0 bg-transparent p-0 font-[inherit] text-[length:inherit] tracking-[inherit] text-[inherit] uppercase hover:text-text", FOCUS_INSET),
+  sortButton: cx("inline-flex cursor-pointer items-center gap-1 rounded-[4px] border-0 bg-transparent p-0 font-[inherit] text-[length:inherit] text-[inherit] hover:text-text", FOCUS_INSET),
   hideRegular: "@max-regular/table:hidden",
   hideWide: "@max-wide/table:hidden",
   container: "@container/table",
   row: "ui-table-row",
   selectable: cx("cursor-default hover:bg-bg aria-selected:bg-accent-soft", FOCUS_INSET),
   total: "font-bold [&>td]:border-bs [&>td]:border-border-strong",
-  group: "bg-surface-2 font-bold [&>td]:text-xs [&>td]:tracking-[0.04em] [&>td]:uppercase",
+  group: "bg-surface-2 font-bold [&>td]:text-xs",
   lead: "inline-flex items-center align-middle",
   guide: "inline-block inline-4 self-stretch border-is border-border block-[1.4rem]",
   chevron: cx("inline-flex inline-4 flex-none cursor-pointer items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-muted hover:text-text", FOCUS_INSET),

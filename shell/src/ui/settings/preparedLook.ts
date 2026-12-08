@@ -7,7 +7,7 @@ import { cx } from "../lib/native";
 export const PC_LIST = "flex flex-col overflow-hidden rounded-md border border-border bg-surface";
 /** A group's head: its name in capitals, then a muted note. */
 export const PC_GROUP = "flex flex-wrap items-baseline gap-2 border-be border-bs border-border bg-surface-2 px-4 py-2 text-xs text-muted first:border-bs-0 @max-regular/page:px-3";
-export const PC_GROUP_NAME = "text-xs font-bold tracking-[0.05em] text-text uppercase";
+export const PC_GROUP_NAME = "text-xs font-bold text-text";
 
 const ROW_BASE = cx(
   "grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 border-be border-border px-4 py-3 last:border-be-0",
@@ -28,11 +28,11 @@ export const PC_FLAG = "m-0 text-xs text-pending-text";
 export const PC_ACTS = "flex flex-wrap items-center gap-1";
 
 /** A place's pill. */
-export const PC_PLACE = "inline-flex items-center rounded-pill border border-border bg-surface px-[0.4rem] text-[0.66rem] whitespace-nowrap text-text";
+export const PC_PLACE = "inline-flex items-center rounded-pill border border-border bg-surface px-[0.4rem] text-xs whitespace-nowrap text-text";
 /** "changed by you". */
-export const PC_MOD = "rounded-pill bg-pending-bg px-[0.4rem] text-[0.66rem] font-semibold text-pending-text";
+export const PC_MOD = "rounded-pill bg-pending-bg px-[0.4rem] text-xs font-semibold text-pending-text";
 /** "hidden", and the source of a row. */
-export const PC_TAG = "rounded-pill border border-border bg-surface-2 px-[0.4rem] text-[0.66rem] font-semibold text-muted";
+export const PC_TAG = "rounded-pill border border-border bg-surface-2 px-[0.4rem] text-xs font-semibold text-muted";
 
 /** The filter chips. */
 export const PC_CHIPS = "flex flex-wrap gap-2";

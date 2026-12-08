@@ -10,6 +10,7 @@ import { classes, cx, type Native } from "./native";
 import { autoFocusField } from "./autoFocus";
 import { fieldLabel } from "./fieldLabel";
 import { Icon } from "./Icon";
+import { lib } from "./libStrings";
 import { FIELD_BARE, FIELD_BOX, FIELD_KEY_HINT } from "./fieldLook";
 import { ChoiceText } from "./RadioGroup";
 
@@ -35,7 +36,7 @@ const SWITCH_TRACK = cx(
   "motion-reduce:transition-none motion-reduce:after:transition-none",
 );
 
-const SEGMENTED = "ui-segmented m-0 inline-flex min-inline-0 p-0 flex-wrap inline-fit max-inline-full overflow-hidden rounded-pill border border-border-strong";
+const SEGMENTED = "ui-segmented m-0 inline-flex min-inline-0 p-0 flex-wrap inline-fit max-inline-full overflow-hidden rounded-sm border border-border-strong";
 const SEGMENT = cx(
   "inline-flex cursor-pointer items-center gap-[0.3rem] border-0 bg-transparent px-[0.7rem] py-1 text-xs text-muted",
   "[&+&]:border-s [&+&]:border-border disabled:cursor-default",
@@ -202,7 +203,7 @@ export function Select(props: SelectProps) {
         onChange={(e) => own.onChange?.(e.currentTarget.value)}
       >
         <Show when={!known()}>
-          <option value="" disabled selected>{own.placeholder ?? "Choose…"}</option>
+          <option value="" disabled selected>{own.placeholder ?? lib("select.choose")}</option>
         </Show>
         <For each={optionRuns(own.options)}>
           {(run) => {

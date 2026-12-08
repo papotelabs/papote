@@ -14,13 +14,16 @@ import { dateText, sinceText } from "../../state/sourceRows";
 import { Button, Glyph } from "../lib";
 import { NOTICE_BAD } from "../look";
 import { MK_WARN, MK_WARN_BAD, MK_WARN_LINK } from "./marketLook";
+import { createNow } from "./now";
 
 export function SourceNotices(props: { onOpenSources: () => void }) {
   const problems = () => problemSources(sourcesState.sources);
+  // "Unreachable for 2 min" moves on while the page is open.
+  const now = createNow();
   const listError = () => (remoteState.load.status === "error" ? remoteState.load.message : null);
   return (
     <>
-      <For each={problems()}>{(view) => <Notice view={view} onOpenSources={props.onOpenSources} />}</For>
+      <For each={problems()}>{(view) => <Notice view={view} now={now()} onOpenSources={props.onOpenSources} />}</For>
       <Show when={listError()}>
         {(message) => (
           <div class={NOTICE_BAD} role="alert" data-view-error="remote-list">
@@ -33,8 +36,7 @@ export function SourceNotices(props: { onOpenSources: () => void }) {
   );
 }
 
-function Notice(props: { view: SourceView; onOpenSources: () => void }) {
-  const now = () => Date.now();
+function Notice(props: { view: SourceView; now: number; onOpenSources: () => void }) {
   const name = () => props.view.name;
   const since = () => props.view.since;
   const link = () => (
@@ -49,7 +51,7 @@ function Notice(props: { view: SourceView; onOpenSources: () => void }) {
           <Glyph name="triangle-alert" />
           <span>
             <b>
-              {(() => { const s = since(); return s === null ? mx("notice.unreachable.lead", { name: name() }) : mx("notice.unreachableSince.lead", { name: name(), since: sinceText(s, now()) }); })()}
+              {(() => { const s = since(); return s === null ? mx("notice.unreachable.lead", { name: name() }) : mx("notice.unreachableSince.lead", { name: name(), since: sinceText(s, props.now) }); })()}
             </b>
             {mx("notice.unreachable.rest")}
           </span>
@@ -61,7 +63,7 @@ function Notice(props: { view: SourceView; onOpenSources: () => void }) {
           <Glyph name="clock" />
           <span>
             <b>
-              {(() => { const s = since(); return s === null ? mx("notice.expired.lead", { name: name() }) : mx("notice.expiredOn.lead", { name: name(), date: dateText(s, now()) }); })()}
+              {(() => { const s = since(); return s === null ? mx("notice.expired.lead", { name: name() }) : mx("notice.expiredOn.lead", { name: name(), date: dateText(s, props.now) }); })()}
             </b>
             {mx("notice.expired.rest")}
           </span>

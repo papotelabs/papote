@@ -21,7 +21,7 @@ export type DiagramDraw = NonNullable<MdDraw["diagram"]>;
 type Fences = Map<string, FenceDrawer>;
 
 /** Whether two fence tables name the same drawers: a snapshot patch elsewhere redraws nothing. */
-export function sameFences(a: Fences, b: Fences): boolean {
+function sameFences(a: Fences, b: Fences): boolean {
   if (a.size !== b.size) return false;
   for (const [lang, x] of a) {
     const y = b.get(lang);

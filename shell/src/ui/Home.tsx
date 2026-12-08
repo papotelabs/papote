@@ -25,7 +25,8 @@ import { WorkspaceAvatar } from "./brand/Avatar";
 import { Logo, Wordmark } from "./brand/Logo";
 import { Button } from "./lib";
 import { PluginLogo } from "./settings/PluginLogo";
-import { wt } from "../state/workspaceStrings";
+import { listText } from "../state/catalog";
+import { wt, wtCount } from "../state/workspaceStrings";
 import { NewWorkspaceDialog } from "./workspace/NewWorkspaceDialog";
 import { createWorkspaceMenu } from "./workspace/WorkspaceMenu";
 
@@ -38,7 +39,9 @@ export function Home(props: { full: boolean }) {
   /** The open conversation's workspace: a workspace card keeps it open only if it is that one's. */
   const openIn = () => {
     const id = conversationParam();
-    return id === null ? null : conversations()[id]?.workspace ?? null;
+    // `Object.hasOwn`: the id comes from the address, so `?c=constructor` must not find a function.
+    const all = conversations();
+    return id !== null && Object.hasOwn(all, id) ? all[id]?.workspace ?? null : null;
   };
   /** The full view's ＋ New: the form opens in the page, which a phone then shows. */
   const startNew = () => {
@@ -79,6 +82,18 @@ const WORKSPACE_CARD = cx(
   "flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 text-start text-inherit no-underline shadow-[0_1px_2px_rgb(40_30_10/0.04)]",
   "hover:border-accent hover:shadow-card",
 );
+
+/**
+ * How many plugin chips a card shows before "+n more": two rows or so, so a big workspace's card
+ * does not tower over the others. One left over is shown rather than "+1 more", which takes as much room.
+ */
+const CARD_PLUGINS = 6;
+function shownPlugins<T>(plugins: readonly T[]): readonly T[] {
+  return plugins.length <= CARD_PLUGINS + 1 ? plugins : plugins.slice(0, CARD_PLUGINS);
+}
+function hiddenPlugins<T>(plugins: readonly T[]): readonly T[] {
+  return plugins.slice(shownPlugins(plugins).length);
+}
 
 function HomePage(props: { openIn: string | null }) {
   /** A card's address: the workspace, with the open conversation if it lives there. */
@@ -139,7 +154,7 @@ function HomePage(props: { openIn: string | null }) {
                     </div>
                     <Show when={ws.plugins.length > 0} fallback={<p class="text-sm text-muted" data-empty="plugins">{wt("card.noPlugins")}</p>}>
                       <ul class="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={wt("card.plugins")} data-plugins>
-                        <For each={ws.plugins}>
+                        <For each={shownPlugins(ws.plugins)}>
                           {(p) => (
                             <li class="flex items-center gap-[0.4rem] rounded-full border border-border bg-bg p-[0.15rem] pe-[0.6rem] text-xs" data-plugin={p.id}>
                               <PluginLogo plugin={p.id} name={p.name} logo={p.logo} icon={p.icon} mark={p.mark} size="xs" />
@@ -147,6 +162,21 @@ function HomePage(props: { openIn: string | null }) {
                             </li>
                           )}
                         </For>
+                        <Show when={hiddenPlugins(ws.plugins).length > 0}>
+                          {(() => {
+                            const names = () => listText(hiddenPlugins(ws.plugins).map((p) => p.name));
+                            return (
+                              <li
+                                class="flex items-center rounded-full border border-dashed border-border px-[0.6rem] py-[0.15rem] text-xs text-muted"
+                                data-plugins-more
+                                title={names()}
+                                aria-label={wt("card.moreLabel", { names: names() })}
+                              >
+                                {wtCount("card.more", hiddenPlugins(ws.plugins).length)}
+                              </li>
+                            );
+                          })()}
+                        </Show>
                       </ul>
                     </Show>
                   </a>

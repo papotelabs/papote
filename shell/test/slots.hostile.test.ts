@@ -13,7 +13,7 @@ function plugin(id: string, over: Partial<PluginView> = {}): PluginView {
   return {
     id, name: id, version: "0.1.0", description: "", added: null, state: "running", keepAlive: false, error: null,
     keywords: [], warnings: [], unusableHere: [], requiredBy: [], tabs: [], status: [], cards: [], panes: [],
-    commands: [], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null, host: [], ...over,
+    commands: [], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null, host: [], ui: null, frames: {}, ...over,
   };
 }
 const snapshot = (...plugins: PluginView[]): PluginsSnapshot => ({ plugins: Object.fromEntries(plugins.map((p) => [p.id, p])) });

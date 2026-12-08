@@ -15,19 +15,17 @@
 // `?show=added` narrows it to the plugins added to that workspace: the workspace's Plugins page,
 // which `/w/<ws>/plugins[/catalogue]` leads to (MarketplaceHead links the two views).
 //
-// The search text is the address's `?q=` (wiki: URL format): read from it on load, Back and a
-// keyword link; written back as one types, debounced, replacing the history entry, and at once on
-// commit (Enter, leaving the field) so a card's link and Back carry what was typed.
+// The search text is the address's `?q=` (wiki: URL format), kept in step by
+// state/searchParamSync.ts. The empty states are MarketplaceEmpty's, the cards MarketplaceResults'.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createMemo, createSignal, onCleanup } from "solid-js";
 import {
   installedFromSource,
   categoriesOf,
   filterItems,
   indexItems,
   marketItems,
-  pluginCount,
   queryWords,
   withRemote,
   withoutExperimental,
@@ -39,25 +37,23 @@ import { xp } from "../../state/experimentalStrings";
 import { mx, mxCount } from "../../state/marketStrings";
 import { sourcesState, watchSources } from "../../state/pluginSources";
 import { remoteState, watchRemote } from "../../state/remotePlugins";
-import { listText } from "../../state/sourceRows";
+import { listText } from "../../state/catalog";
 import { nameIn } from "../../state/pluginAdmin";
 import { usePlugins } from "../../state/plugins";
-import { queryParamOf } from "../../state/query";
-import { pluginsMatch } from "../../state/pluginCountStrings";
-import { followLink, marketplaceHref, navigate, searchParam, showAddedParam, withSearch } from "../../state/router";
-import { EmptyFigure } from "../brand/EmptyFigure";
+import { pluginsCount, pluginsMatch } from "../../state/pluginCountStrings";
+import { marketplaceHref, navigate, searchParam, showAddedParam, withSearch } from "../../state/router";
+import { createSearchParamSync } from "../../state/searchParamSync";
 import { SearchIcon } from "../icons";
 import { MarketplaceAdvanced } from "./MarketplaceAdvanced";
-import { MarketplaceCard } from "./MarketplaceCard";
-import { MarketplaceRemoteCard } from "./MarketplaceRemoteCard";
+import { AddedEmpty, CatalogueEmpty, SearchEmpty } from "./MarketplaceEmpty";
+import { MarketplaceResults } from "./MarketplaceResults";
 import { ExperimentalNote } from "./ExperimentalNote";
 import { SourceNotices } from "./SourceNotices";
-import { UpdatesStrip } from "./UpdatesStrip";
 import { MarketplaceHead } from "./MarketplaceHead";
 import { InstallPicker } from "./InstallPicker";
-import { Button, ButtonLink, Chip, Select, TextField, type Choice } from "../lib";
+import { Chip, Select, TextField, type Choice } from "../lib";
 import { SETTINGS_MAIN } from "./look";
-import { CHIPS, MK_BROWSE_TOOLS, MK_COUNT, MK_EMPTY, MK_EMPTY_ACTS, MK_FILTERS, MK_RESULTS, MK_TOOLS, PLUG_GRID, SEARCH, SEARCH_COUNT } from "./marketLook";
+import { CHIPS, MK_BROWSE_TOOLS, MK_FILTERS, MK_TOOLS, SEARCH, SEARCH_COUNT } from "./marketLook";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
 
 /** How long typing pauses before the address follows the field. */
@@ -90,7 +86,12 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
   /** A card’s name, found or only listed by a source: the Updates strip names plugins by it. */
   const cardName = (id: string) => allItems().find((i) => i.id === id)?.name ?? nameOf(id);
 
-  const [query, setQuery] = createSignal(searchParam() ?? "");
+  const search = createSearchParamSync({
+    param: searchParam,
+    write: (text) => { navigate(withSearch(text), { replace: true }); },
+    debounceMs: TYPING_DEBOUNCE_MS,
+  });
+  const query = search.query;
   const [category, setCategory] = createSignal<string | null>(null);
   const [picked, setSource] = createSignal<string>("all");
   const sourceOptions = createMemo(() => sourceChoices(sourcesState.sources));
@@ -99,40 +100,8 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
   const [sort, setSort] = createSignal<SortOrder>("relevance");
   const [advOpen, setAdvOpen] = createSignal(false);
 
-  // Field → address: debounced while typing, replacing the entry; at once on commit or clear.
-  let pending: ReturnType<typeof setTimeout> | undefined;
-  const cancelWrite = () => {
-    if (pending !== undefined) clearTimeout(pending);
-    pending = undefined;
-  };
-  const writeNow = () => {
-    cancelWrite();
-    navigate(withSearch(query()), { replace: true });
-  };
-  const flushWrite = () => {
-    if (pending !== undefined) writeNow();
-  };
-  const onType = (text: string) => {
-    setQuery(text);
-    cancelWrite();
-    pending = setTimeout(writeNow, TYPING_DEBOUNCE_MS);
-  };
-  onCleanup(cancelWrite);
-  // Address → field: Back and Forward, a keyword link from a store page. Our own writes match
-  // the field already, so typing is never undone.
-  createEffect(
-    on(
-      searchParam,
-      (q) => {
-        if (q === queryParamOf(query())) return;
-        cancelWrite();
-        setQuery(q ?? "");
-      },
-      { defer: true },
-    ),
-  );
   /** The `q` a card's link carries, so the store page's back link restores this search. */
-  const cardQuery = createMemo(() => queryParamOf(query()));
+  const cardQuery = search.carried;
 
   const shown = createMemo(() =>
     filterItems(indexed(), { query: query(), category: category(), source: source(), sort: sort() }),
@@ -165,27 +134,29 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
     });
   };
   const clearSearch = () => {
-    setQuery("");
-    writeNow();
+    search.set("");
     setCategory(null);
     setSource("all");
     searchInput?.focus();
   };
 
   const browseHref = () => marketplaceHref(slug(), cardQuery());
-  /** "12 plugins from 3 sources"; with Remote marketplace off, "12 plugins installed or on this computer". */
+  /** "12 plugins from 3 sources"; with Remote marketplace off, "12 plugins installed or on this computer"; a search's matches. */
   const countLine = () => {
-    const plugins = pluginCount(shown().length);
-    if (addedOnly()) return <>{plugins} added to {props.snapshot.workspace.name}</>;
+    if (searching()) return mx("count.matches", { matches: pluginsMatch(shown().length), query: query().trim() });
+    const plugins = pluginsCount(shown().length);
+    if (addedOnly()) return mx("count.added", { plugins, workspace: props.snapshot.workspace.name });
     return remoteOn() ? mxCount("count.line", groupsShown().length, { plugins }) : mx("count.local", { plugins });
   };
+  const countDetail = () =>
+    searching() ? mxCount("count.searchFrom", groupsShown().length) : mx("count.breakdown", { groups: breakdown(), sorted: mx(`sorted.${sort()}`) });
 
   return (
     <div class={SETTINGS_MAIN} data-settings-page="marketplace" data-show={addedOnly() ? "added" : "all"}>
       <MarketplaceHead workspace={props.snapshot.workspace} added={addedOnly()} query={cardQuery()} />
 
 
-      <section class={MK_BROWSE_TOOLS} aria-label="Search and filters">
+      <section class={MK_BROWSE_TOOLS} aria-label={mx("search.region")}>
         <div class={MK_TOOLS}>
           <div class={SEARCH}>
             <SearchIcon />
@@ -194,14 +165,14 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
               type="search"
               id="mk-search"
               data-refocus
-              aria-label={addedOnly() ? "Search this workspace's plugins" : "Search the marketplace"}
-              placeholder="Search name, description, category, publisher or keyword…"
+              aria-label={addedOnly() ? mx("search.labelAdded") : mx("search.label")}
+              placeholder={mx("search.placeholder")}
               maxLength={200}
               autocomplete="off"
               spellcheck={false}
               value={query()}
-              onInput={onType}
-              onChange={flushWrite}
+              onInput={search.type}
+              onChange={search.commit}
             />
             <span class={SEARCH_COUNT}>{mxCount("sources", groupsAll().length)}</span>
           </div>
@@ -224,9 +195,9 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
         {/* The chips are the categories the plugins have (their manifests' `category`); none, no row. */}
         <Show when={categories().length > 0}>
           <div class={MK_FILTERS}>
-            <fieldset class={`m-0 min-inline-0 border-0 p-0 ${CHIPS}`} aria-label="Category">
+            <fieldset class={`m-0 min-inline-0 border-0 p-0 ${CHIPS}`} aria-label={mx("category.label")}>
               <Chip selected={category() === null} onPress={() => setCategory(null)}>
-                All
+                {mx("category.all")}
               </Chip>
               <For each={categories()}>
                 {(c) => (
@@ -250,101 +221,40 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
       <Switch>
         <Match when={plugins().status === "error"}>
           <div class={NOTICE_BAD} role="alert" data-view-error="marketplace">
-            The plugins could not be listed: {plugins().error}
+            {mx("list.error", { message: plugins().error ?? "" })}
           </div>
         </Match>
         <Match when={plugins().status === "loading"}>
-          <output class={LOADING_LINE}>Loading the plugins…</output>
+          <output class={LOADING_LINE}>{mx("list.loading")}</output>
         </Match>
         <Match when={items().length === 0 && addedOnly()}>
-          <section class={MK_EMPTY} aria-labelledby="mk-none-h" data-empty="workspace-plugins">
-            <EmptyFigure name="fish" area="page" size="stacked" ground="surface" />
-            <h2 id="mk-none-h">No plugin is added to {props.snapshot.workspace.name} yet</h2>
-            <p class="text-sm text-muted">Add one from the marketplace; it shows here once added.</p>
-            <div class={MK_EMPTY_ACTS}>
-              <ButtonLink tone="primary" size="large" href={browseHref()} data-action="browse-marketplace-empty" onPress={(e) => { followLink(e, browseHref()); }}>
-                Browse the marketplace
-              </ButtonLink>
-            </div>
-          </section>
+          <AddedEmpty workspaceName={props.snapshot.workspace.name} browseHref={browseHref()} />
         </Match>
         <Match when={items().length === 0}>
-          <section class={MK_EMPTY} aria-labelledby="mk-none-h" data-empty="catalogue">
-            <h2 id="mk-none-h">No plugin found</h2>
-            <p class="text-sm text-muted">{mx("empty.none")}</p>
-          </section>
+          <CatalogueEmpty />
         </Match>
         <Match when={shown().length === 0}>
-          <section class={MK_EMPTY} aria-labelledby="mk-empty-h" data-empty="search" aria-live="polite">
-            <EmptyFigure name="fish" area="page" size="stacked" ground="surface" />
-            <h2 id="mk-empty-h">
-              <Show when={searching()} fallback="No plugin matches these filters">
-                No plugin matches “{query().trim()}”
-              </Show>
-            </h2>
-            <p class="text-sm text-muted">
-              {searchedLine()} {skippedLine()}{" "}
-              <Button emphasis="low" aria-controls="advanced" data-action="open-sources" onPress={openSources}>
-                Advanced › Sources
-              </Button>
-              .
-            </p>
-            <div class={MK_EMPTY_ACTS}>
-              <Button size="large" emphasis="low" icon="x" onPress={clearSearch}>Clear search</Button>
-            </div>
-          </section>
+          <SearchEmpty
+            query={searching() ? query().trim() : ""}
+            searched={searchedLine()}
+            skipped={skippedLine()}
+            onOpenSources={openSources}
+            onClear={clearSearch}
+          />
         </Match>
         <Match when={true}>
-          <section class={MK_RESULTS} aria-labelledby="mk-count-h">
-            <div class={MK_COUNT} aria-live="polite">
-              <b id="mk-count-h">
-                <Show
-                  when={searching()}
-                  fallback={countLine()}
-                >
-                  {pluginsMatch(shown().length)} “{query().trim()}”
-                </Show>
-              </b>
-              <span class="text-xs text-muted">
-                <Show when={searching()} fallback={<>{breakdown()} · {mx(`sorted.${sort()}`)}</>}>
-                  {mxCount("count.searchFrom", groupsShown().length)}
-                </Show>
-              </span>
-              <Show when={narrowed()}>
-                <span class="flex-1" />
-                <Button emphasis="low" icon="x" onPress={clearSearch}>Clear search</Button>
-              </Show>
-            </div>
-            <UpdatesStrip nameOf={cardName} />
-            <div class={PLUG_GRID} id="mk-grid">
-              <For each={shown()}>
-                {(item) => (
-                  <Show
-                    when={item.kind === "remote" ? item.remote : null}
-                    fallback={
-                      <MarketplaceCard
-                        item={item}
-                        workspace={slug()}
-                        workspaceName={props.snapshot.workspace.name}
-                        query={cardQuery()}
-                        nameOf={nameOf}
-                      />
-                    }
-                  >
-                    {(remote) => (
-                      <MarketplaceRemoteCard
-                        item={item}
-                        remote={remote()}
-                        workspace={slug()}
-                        workspaceName={props.snapshot.workspace.name}
-                        query={cardQuery()}
-                      />
-                    )}
-                  </Show>
-                )}
-              </For>
-            </div>
-          </section>
+          <MarketplaceResults
+            items={shown()}
+            count={countLine()}
+            detail={countDetail()}
+            narrowed={narrowed()}
+            onClear={clearSearch}
+            workspace={slug()}
+            workspaceName={props.snapshot.workspace.name}
+            query={cardQuery()}
+            nameOf={nameOf}
+            cardName={cardName}
+          />
         </Match>
       </Switch>
 

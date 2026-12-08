@@ -9,11 +9,11 @@
 import type { Workspace } from "@bindings/Workspace";
 import { Show, createMemo } from "solid-js";
 import { workspaces } from "../../state/client";
-import { navigate, route, settingsHref, workspaceHref, workspaceParam } from "../../state/router";
+import { framedWorkspace, navigate, settingsHref, workspaceHref } from "../../state/router";
 import { workspaceReturnHref } from "../../state/placeMemory";
 import { DEFAULT_CATEGORY } from "../../state/settingsCategories";
 import { toasts } from "../../state/toasts";
-import { createWorkspaceMenuModel, isOpenWorkspace, workspaceLink, type Focusable } from "../../state/workspaceMenu";
+import { createWorkspaceMenuModel, workspaceLink, type Focusable } from "../../state/workspaceMenu";
 import { wt } from "../../state/workspaceStrings";
 import { Menu, MenuDivider, MenuItem } from "../lib";
 import { menuTriggers } from "../lib/contextMenu";
@@ -93,7 +93,7 @@ export function createWorkspaceMenu(options: {
             workspace={ws()}
             onClose={() => { model.close(); }}
             onDeleted={() => {
-              const wasOpen = isOpenWorkspace(route(), workspaceParam(), ws().slug);
+              const wasOpen = framedWorkspace() === ws().slug;
               model.close();
               if (wasOpen) go("/");
             }}

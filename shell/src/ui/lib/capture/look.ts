@@ -4,7 +4,6 @@
 // The veil is dark in both themes (a scrim over a picture, not a surface): its colours are fixed
 // values rather than tokens, the theme having no black.
 
-import type { Pen } from "../../../capture/annotations";
 import { cx } from "../native";
 
 /** The veil: the whole window, the picture under it, a crosshair to drag with. */
@@ -47,12 +46,6 @@ export const SKETCH_ACTIONS = "ms-auto flex items-center gap-2";
 export const SKETCH_GROUP = "m-0 flex flex-wrap items-center gap-1 border-0 p-0";
 /** A tool or colour button that is the current one. */
 export const SKETCH_PRESSED = "aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent-text";
-/** A colour's swatch: a round button filled with it. */
-const SWATCH = "inline-block block-[1.1rem] inline-[1.1rem] rounded-[50%] border border-[rgb(0_0_0/0.3)]";
-export const SWATCH_FILL: Record<Pen, string> = {
-  red: cx(SWATCH, "bg-[#ff3b30]"),
-  yellow: cx(SWATCH, "bg-[#ffcc00]"),
-  green: cx(SWATCH, "bg-[#34c759]"),
-  blue: cx(SWATCH, "bg-[#0a84ff]"),
-};
+/** A colour's swatch: a round mark, filled with its pen's colour (`PENS`, by its style). */
+export const SWATCH = "inline-block block-[1.1rem] inline-[1.1rem] rounded-[50%] border border-[rgb(0_0_0/0.3)]";
 export const SKETCH_PROBLEM = "m-0 basis-full rounded-sm border border-bad-border bg-bad-bg px-2 py-1 text-sm text-bad-text";

@@ -1,6 +1,7 @@
 // Parts every core card shares: the title row, the settled line, sending an answer.
 
 import type { CardAnswer } from "@bindings/CardAnswer";
+import type { CardStatus } from "@bindings/CardStatus";
 import { Show, createSignal, type JSX } from "solid-js";
 import { answerCard, messageOf } from "../../state/client";
 import { REQ_TITLE, SETTLED_TONE, SETTLED_WHEN } from "./look";
@@ -28,23 +29,34 @@ export function Settled(props: { tone: "ok" | "no" | "bad"; children: JSX.Elemen
   );
 }
 
+/** The card an answer goes to: its id, and whether it still waits (`pending`). */
+export interface AnswerTarget {
+  id: string;
+  status: CardStatus | null;
+}
+
 /**
  * Sending an answer: one at a time, the failure shown on the card, in the words `describe` gives
- * (the shell's usual ones when absent).
+ * (the shell's usual ones when absent). Once an answer is taken the card stays busy while it is
+ * still `pending`: the reply can come before the patch that settles it, and a second press would
+ * only meet "already answered". A card that waits for nobody (`status` null) is free again.
  */
-export function createAnswer(card: () => string, describe: (error: unknown) => string = messageOf) {
-  const [busy, setBusy] = createSignal(false);
+export function createAnswer(card: () => AnswerTarget, describe: (error: unknown) => string = messageOf) {
+  const [sending, setSending] = createSignal(false);
+  const [taken, setTaken] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
+  const busy = () => sending() || (taken() && card().status === "pending");
   const send = async (answer: CardAnswer) => {
     if (busy()) return;
-    setBusy(true);
+    setSending(true);
     setError(null);
     try {
-      await answerCard(card(), answer);
+      await answerCard(card().id, answer);
+      setTaken(true);
     } catch (err) {
       setError(describe(err));
     } finally {
-      setBusy(false);
+      setSending(false);
     }
   };
   return { busy, error, send };

@@ -245,6 +245,45 @@ describe("createBell", () => {
     await one;
   });
 
+  it("keeps a notification that arrives while the first page is on its way, and counts it", async () => {
+    const f = fakeRequests();
+    const bell = createBell(f.requests, String);
+    const loading = bell.load();
+    // Sent after the server built the page, read before its answer.
+    bell.receive(entry(9, { kind: "needs-you" }));
+    bell.receive(entry(2));
+    f.lists[0]?.resolve({ notifications: [entry(3), entry(2), entry(1)], unread: 3, needsYou: 0, more: false });
+    await loading;
+    expect(ids(bell)).toEqual(["n_0009", "n_0003", "n_0002", "n_0001"]);
+    expect([bell.state.unread, bell.state.needsYou]).toEqual([4, 1]);
+    // The next load starts afresh: the page now holds it.
+    const again = bell.load();
+    f.lists[1]?.resolve({ notifications: [entry(9, { kind: "needs-you" }), entry(3)], unread: 4, needsYou: 1, more: true });
+    await again;
+    expect([bell.state.unread, bell.state.needsYou]).toEqual([4, 1]);
+  });
+
+  it("puts loaded entries back unread when the server refuses a mark-all, older pages too", async () => {
+    const f = fakeRequests();
+    const bell = createBell(f.requests, (e) => (e instanceof Error ? e.message : "?"));
+    const first = bell.load();
+    f.lists[0]?.resolve({ notifications: [entry(4), entry(3)], unread: 4, needsYou: 0, more: true });
+    await first;
+    const more = bell.loadMore();
+    f.lists[1]?.resolve({ notifications: [entry(2), entry(1)], unread: 4, needsYou: 0, more: false });
+    await more;
+    const refused = bell.markAllRead(null);
+    expect(bell.state.unread).toBe(0);
+    f.marks[0]?.reject(new Error("no"));
+    await refused;
+    expect(bell.state.entries.map((e) => e.read)).toEqual([false, false, false, false]);
+    expect(bell.state).toMatchObject({ unread: 4, error: "no" });
+    // The reload's first page leaves the older entries as the store holds them: still unread.
+    f.lists[2]?.resolve({ notifications: [entry(4), entry(3)], unread: 4, needsYou: 0, more: true });
+    await tick();
+    expect(filterEntries(bell.state.entries, "unread", "*").map((e) => e.id)).toEqual(["n_0004", "n_0003", "n_0002", "n_0001"]);
+  });
+
   it("reads every entry of a seen conversation, the folded earlier ones too: the count and the Unread filter follow", async () => {
     const f = fakeRequests();
     const bell = createBell(f.requests, String);

@@ -134,9 +134,8 @@ describe("the widget drawn", () => {
     // xterm draws its screen at the measured cell; the box around it does not change.
     xterm.cell = { width: 8, height: 16 };
     if (screen) resized(screen);
-    await settle();
+    await vi.waitFor(() => { expect(frame.dataset.phase).toBe("live"); }, { timeout: 5000 });
     expect(wire.session.attaches).toEqual([{ session: "t_1", cols: Math.floor((800 - 14) / 8), rows: Math.floor(400 / 16), mode: "hold" }]);
-    expect(frame.dataset.phase).toBe("live");
   });
 
   it("loads xterm again after a failed load", async () => {
@@ -152,12 +151,17 @@ describe("the widget drawn", () => {
     expect(host.querySelector(".xterm")).toBeNull();
     expect(frame.dataset.phase).toBe("idle");
     expect(errors).toHaveBeenCalled();
+    // It says so, with the reason and Try again, rather than "No terminal session".
+    const note = frame.querySelector("[data-terminal-note='load-failed']");
+    expect(note?.textContent).toContain("The terminal could not be loaded");
+    expect(note?.querySelectorAll("p")).toHaveLength(2);
+    expect(frame.querySelector("[data-terminal-note='idle']")).toBeNull();
     vi.doMock(XTERM_LOAD, () => xterm.module());
     vi.resetModules();
-    resized(host);
-    await settle();
+    note?.querySelector("button")?.click();
+    // Re-importing the widget's modules takes longer under coverage: wait on the state, not a delay.
+    await vi.waitFor(() => { expect(frame.dataset.phase).toBe("live"); }, { timeout: 5000 });
     expect(host.querySelector(".xterm")).not.toBeNull();
     expect(wire.session.attaches).toHaveLength(1);
-    expect(frame.dataset.phase).toBe("live");
   });
 });

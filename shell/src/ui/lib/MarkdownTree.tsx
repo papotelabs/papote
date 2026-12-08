@@ -9,6 +9,8 @@ import { Dynamic } from "solid-js/web";
 import { externalTitle, onExternalClick } from "../../state/external";
 import type { MdAlign, MdBlock, MdHeadingLevel, MdInline, MdItem } from "../../state/markdown";
 import { Glyph } from "./Icon";
+import { lib } from "./libStrings";
+import { mdt } from "./markdownStrings";
 import { wikiSource } from "./markdownLook";
 import { cx } from "./native";
 
@@ -96,7 +98,7 @@ function MdListItem(props: { item: MdItem; draw: MdDraw }) {
   return (
     <Show when={props.item.checked !== null} fallback={<li><MdBlocks blocks={props.item.blocks} draw={props.draw} /></li>}>
       <li class={props.draw.look.task} data-checked={props.item.checked ? "true" : "false"}>
-        <span role="img" aria-label={props.item.checked ? "Done" : "Not done"}>
+        <span role="img" aria-label={mdt(props.item.checked ? "task.done" : "task.open")}>
           <Glyph name={props.item.checked ? "square-check" : "square"} />
         </span>
         <div><MdBlocks blocks={props.item.blocks} draw={props.draw} /></div>
@@ -157,7 +159,7 @@ export function MdInlines(props: { nodes: MdInline[]; draw: MdDraw }) {
                 onAuxClick={(e) => { onExternalClick(e, a().href); }}
               >
                 <MdInlines nodes={a().children} draw={props.draw} />
-                <span class="sr-only"> (opens outside Papote)</span>
+                <span class="sr-only">{" "}{lib("link.outside")}</span>
               </a>
             )}
           </Match>
@@ -182,9 +184,9 @@ export function MdInlines(props: { nodes: MdInline[]; draw: MdDraw }) {
           <Match when={n.t === "image" && n}>{(i) => props.draw.image(i().path, i().alt)}</Match>
           <Match when={n.t === "picture" && n}>
             {(i) => (
-              <span class={look().picture} role="img" aria-label={i().alt || "Image"} title="Images are not shown here">
+              <span class={look().picture} role="img" aria-label={i().alt || mdt("picture")} title={mdt("picture.hidden")}>
                 <Glyph name="image" />
-                {i().alt || "Image"}
+                {i().alt || mdt("picture")}
               </span>
             )}
           </Match>

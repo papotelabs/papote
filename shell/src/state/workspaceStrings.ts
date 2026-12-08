@@ -6,9 +6,6 @@
 
 import { fill, pluralForm } from "./catalog";
 
-/** The language of the words below. */
-const CATALOGUE_LOCALE = "en";
-
 const EN = {
   "menu.label": "Workspace {name}",
   "menu.open": "Open",
@@ -48,6 +45,9 @@ const EN = {
   "new.creating": "Creating…",
   "card.plugins": "Plugins",
   "card.noPlugins": "No plugins yet: talk to the Assistant in it.",
+  "card.more.one": "+{count} more plugin",
+  "card.more.other": "+{count} more plugins",
+  "card.moreLabel": "and {names}",
   "scope.settings.lead": "in",
   "scope.settings.label": "in {name}. Show another workspace's settings",
   "scope.settings.heading": "Settings of",
@@ -68,15 +68,6 @@ export type WorkspacePluralKey = Plural<WorkspaceStringKey>;
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
 export function wt(key: WorkspaceStringKey, values: Record<string, string | number> = {}): string {
   return fill(EN[key], values);
-}
-
-/**
- * `items` joined as one phrase ("a, b, and c") in the catalogue's language, not the browser's:
- * an English sentence with another language's "and" in it reads wrong. Follows the catalogue
- * once there is one per locale.
- */
-export function wtList(items: readonly string[]): string {
-  return new Intl.ListFormat(CATALOGUE_LOCALE, { type: "conjunction" }).format(items);
 }
 
 /** `key`'s sentence for `count`, in the plural form the locale's rules pick. */

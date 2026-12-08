@@ -15,36 +15,20 @@ import type { Workspace } from "@bindings/Workspace";
 import type { WorkspaceDeleteParams } from "@bindings/WorkspaceDeleteParams";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import type { WorkspacesSnapshot } from "@bindings/WorkspacesSnapshot";
-import { createMemo, createRoot, type Accessor } from "solid-js";
-import { Connection, type SocketLike } from "../api/connection";
+import { createEffect, createMemo, createRoot, untrack, type Accessor } from "solid-js";
+import { Connection } from "../api/connection";
 import { getLaunch } from "../api/launch";
 import { RpcFailure, codes } from "../api/rpc";
 import { Topics, type TopicState } from "../api/topics";
-import { dropDraft, setDraft } from "./drafts";
+import { pruneDrafts, setDraft } from "./drafts";
+import { pruneNotes } from "./preparedNotes";
 import { stopTurn } from "./stop";
 import { useTopicOf } from "./useTopic";
 import { findWorkspaceOf } from "./workspaceOf";
 import { workspaceListOf, type WorkspaceList } from "./workspaceList";
 
-/** The browser's WebSocket behind the connection's small socket interface. */
-function openWebSocket(url: string, protocols: string[]): SocketLike {
-  const ws = new WebSocket(url, protocols);
-  const socket: SocketLike = {
-    send: (data) => { ws.send(data); },
-    close: (code, reason) => { ws.close(code, reason); },
-    onopen: null,
-    onmessage: null,
-    onclose: null,
-    onerror: null,
-  };
-  ws.onopen = (event) => socket.onopen?.(event);
-  ws.onmessage = (event: MessageEvent<unknown>) => socket.onmessage?.({ data: event.data });
-  ws.onclose = (event) => socket.onclose?.({ code: event.code, reason: event.reason });
-  ws.onerror = (event) => socket.onerror?.(event);
-  return socket;
-}
-
-export const connection = new Connection({ getLaunch, openSocket: openWebSocket });
+// The browser's socket, opened with the constructor taken at boot (api/guard.ts, connection.ts's `openWebSocket`).
+export const connection = new Connection({ getLaunch });
 export const topics = new Topics(connection);
 
 /**
@@ -124,9 +108,25 @@ export function knownConversation(id: string): Conversation | undefined {
   return undefined;
 }
 
-/** Every conversation's header, of every workspace and outside any (Home's panel). */
+let draftsPruned = false;
+
+/**
+ * Every conversation's header, of every workspace and outside any (Home's panel). The first
+ * snapshot of the session also prunes the drafts of conversations it no longer lists.
+ */
 export function useConversations(): Accessor<TopicState<ConversationsSnapshot>> {
-  return useTopic<ConversationsSnapshot>(() => "conversations");
+  const state = useTopic<ConversationsSnapshot>(() => "conversations");
+  createEffect(() => {
+    const data = state().data;
+    if (draftsPruned || data === undefined) return;
+    draftsPruned = true;
+    untrack(() => {
+      const listed = (id: string) => (data.conversations[id] ?? null) !== null;
+      pruneDrafts(listed);
+      pruneNotes(listed);
+    });
+  });
+  return state;
 }
 
 // Actions. Each returns what the backend answered, or throws an RpcFailure the view shows.
@@ -201,10 +201,12 @@ export async function compactConversation(conversation: string, with_?: { provid
   await connection.request("conversation.compact", with_ ? { conversation, with: with_ } : { conversation });
 }
 
-/** Deletes a conversation; answers how long, in ms, `restoreConversation` may undo it. */
+/**
+ * Deletes a conversation; answers how long, in ms, `restoreConversation` may undo it. Its draft
+ * stays until that window is over (conversationDelete.ts), so Undo brings it back too.
+ */
 export async function deleteConversation(conversation: string): Promise<number> {
   const result = await connection.request("conversation.delete", { conversation });
-  dropDraft(conversation);
   return result.undoMs;
 }
 
@@ -257,7 +259,10 @@ export async function renameWorkspace(workspace: string, name: string): Promise<
   return result.workspace;
 }
 
-/** Deletes a workspace: its conversations go to no workspace, its folder stays on disk. */
+/**
+ * Deletes a workspace: its conversations go to no workspace; its folder stays on disk, or goes to
+ * the system's trash with `deleteFolder` (wiki: Backend design, `workspace.delete`).
+ */
 export async function deleteWorkspace(params: WorkspaceDeleteParams): Promise<void> {
   await connection.request("workspace.delete", params);
 }

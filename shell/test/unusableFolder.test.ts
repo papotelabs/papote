@@ -126,7 +126,7 @@ const grant = (permissions: PluginPermissions, backend: "wasm" | "native"): Plug
 const view = (id: string, over: Partial<PluginView>): PluginView => ({
   id, name: id, version: "1.0.0", description: "", added: null, state: "idle", keepAlive: false, error: null,
   keywords: [], warnings: [], unusableHere: [], requiredBy: [], tabs: [], status: [], cards: [], panes: [],
-    commands: [], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null, host: [], ...over,
+    commands: [], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null, host: [], ui: null, frames: {}, ...over,
 });
 
 describe("the Marketplace card", () => {

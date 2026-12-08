@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { Connection } from "../src/api/connection";
-import { parseIncoming } from "../src/api/rpc";
+import { parseIncoming } from "../src/api/incomingWire";
 import { FakeSocket, settle } from "./fakes";
 
 const frame = (method: string, params: unknown) => JSON.stringify({ jsonrpc: "2.0", method, params });

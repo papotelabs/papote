@@ -13,7 +13,7 @@ import { detectPrograms, lastDetected, programLook } from "../../state/programs"
 import { DETECT_ANCHOR, programAnchor } from "../../state/settingsAnchor";
 import { Badge, Button, Glyph } from "../lib";
 import { NMAIN, NMETA } from "../look";
-import { SX_DETECT, SX_PROG, SX_PROG_PATH, SX_PROGS } from "../secrets/look";
+import { MP_DETECT, MP_PROG, MP_PROG_PATH, MP_PROGS } from "./storeLook";
 
 export function StorePrograms(props: { plugin: string; workspace: string; workspaceName: string; checks: readonly ProgramCheck[]; optional?: readonly string[] }) {
   const [busy, setBusy] = createSignal(false);
@@ -42,12 +42,12 @@ export function StorePrograms(props: { plugin: string; workspace: string; worksp
         <span class="text-xs font-normal text-muted">{pl("prog.lede")}</span>
       </h3>
       <Show when={checks().length > 0} fallback={<p class="m-0 text-xs text-muted">{pl("prog.none", { workspace: props.workspaceName })}</p>}>
-        <ul class={SX_PROGS}>
+        <ul class={MP_PROGS}>
           <For each={checks()}>
             {(c) => {
               const look = () => programLook(c.state, props.optional?.includes(c.name) ?? false);
               return (
-                <li class={SX_PROG} data-tone={look().frame ?? undefined} data-program={c.name} data-anchor={programAnchor(c.name)} data-program-state={c.state}>
+                <li class={MP_PROG} data-tone={look().frame ?? undefined} data-program={c.name} data-anchor={programAnchor(c.name)} data-program-state={c.state}>
                   <Glyph name="square-terminal" />
                   <div class={NMAIN}>
                     <b>
@@ -55,7 +55,7 @@ export function StorePrograms(props: { plugin: string; workspace: string; worksp
                       <Show when={c.requires}>{(r) => <span class="ms-2 font-mono text-xs font-normal text-muted">{r()}</span>}</Show>
                     </b>
                     <span class={NMETA}>
-                      <Show when={c.path}>{(p) => <span class={SX_PROG_PATH}>{p()}</span>}</Show>
+                      <Show when={c.path}>{(p) => <span class={MP_PROG_PATH}>{p()}</span>}</Show>
                       <Show when={c.version}>{(v) => <span>{c.path ? " · " : ""}{pl("prog.version", { version: v() })}</span>}</Show>
                       <Show when={(c.state === "too-old" || c.state === "too-new") && c.requires}>
                         {(r) => <span>, {pl("prog.needs", { range: r() })}</span>}
@@ -70,7 +70,7 @@ export function StorePrograms(props: { plugin: string; workspace: string; worksp
           </For>
         </ul>
       </Show>
-      <div class={SX_DETECT} data-anchor={DETECT_ANCHOR}>
+      <div class={MP_DETECT} data-anchor={DETECT_ANCHOR}>
         <Button icon="refresh-cw" disabled={busy()} data-action="detect-programs" onPress={() => void detect()}>
           {busy() ? pl("prog.detecting") : pl("prog.detect")}
         </Button>

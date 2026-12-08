@@ -71,6 +71,18 @@ describe("a number field", () => {
     expect(parseNumber("Infinity", {})).toBeNull();
   });
 
+  it("reads commas between groups of three as thousands where the locale's decimal mark is a point", () => {
+    expect(parseNumber("1,000", {}, "en")).toBe(1000);
+    expect(parseNumber("-12,345.5", {}, "en")).toBe(-12345.5);
+    expect(parseNumber("1,5", {}, "en")).toBe(1.5);
+    // Where the comma is the decimal mark, it stays one.
+    expect(parseNumber("1,000", {}, "fr")).toBe(1);
+    expect(parseNumber("1.234", {}, "de")).toBe(1.234);
+    // Two marks that are no grouping are no number.
+    expect(parseNumber("1,2.3", {}, "en")).toBeNull();
+    expect(parseNumber("1,000,0", {}, "en")).toBeNull();
+  });
+
   it("shows a number's text, and nothing for anything else", () => {
     expect(numberText(8080)).toBe("8080");
     expect(numberText(null)).toBe("");

@@ -8,15 +8,11 @@ import type { InstallProblem } from "@bindings/InstallProblem";
 import type { InstallRefusalData } from "@bindings/InstallRefusalData";
 import type { SourcePlanRefusal } from "@bindings/SourcePlanRefusal";
 import type { UnsafeEntry } from "@bindings/UnsafeEntry";
-import { MAX_REFS, readFault, readRef, text as boundedText } from "./errorData";
-import { isRecord } from "./patch";
+import { MAX_REFS, readFault, readRef, text } from "./errorData";
+import { isRecord } from "./json";
 import { RpcFailure, codes } from "./rpc";
 
 const UNSAFE: readonly UnsafeEntry[] = ["outside", "link", "device", "bad-name", "duplicate"];
-
-function str(value: unknown): string | null {
-  return boundedText(value);
-}
 
 function num(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -25,11 +21,11 @@ function num(value: unknown): number | null {
 /** One blocking problem of a plan or a refusal, or `null`. */
 export function readInstallProblem(value: unknown): InstallProblem | null {
   if (!isRecord(value)) return null;
-  const range = str(value.range);
+  const range = text(value.range);
   if (range === null) return null;
   switch (value.kind) {
     case "incompatible": {
-      const papote = str(value.papote);
+      const papote = text(value.papote);
       return papote === null ? null : { kind: "incompatible", papote, range };
     }
     case "unreadable-papote-range":
@@ -58,7 +54,7 @@ function readProblems(value: unknown): InstallProblem[] {
 function readStrings(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.slice(0, MAX_REFS).flatMap((v) => {
-    const s = str(v);
+    const s = text(v);
     return s === null || s === "" ? [] : [s];
   });
 }
@@ -66,7 +62,7 @@ function readStrings(value: unknown): string[] {
 /** An install refusal's data, or `null` when it is not one of the known reasons in full. */
 export function readInstallRefusal(data: unknown): InstallRefusalData | null {
   if (!isRecord(data)) return null;
-  const plugin = str(data.plugin) ?? "";
+  const plugin = text(data.plugin) ?? "";
   switch (data.reason) {
     case "no-manifest":
       return { reason: "no-manifest" };
@@ -74,17 +70,17 @@ export function readInstallRefusal(data: unknown): InstallRefusalData | null {
       return { reason: "plan-expired" };
     case "not-found":
     case "not-a-package": {
-      const path = str(data.path);
+      const path = text(data.path);
       return path === null ? null : { reason: data.reason, path };
     }
     case "bad-zip":
     case "manifest":
     case "unreadable": {
-      const message = str(data.message);
+      const message = text(data.message);
       return message === null ? null : { reason: data.reason, message };
     }
     case "unsafe-entry": {
-      const entry = str(data.entry);
+      const entry = text(data.entry);
       const kind = UNSAFE.find((k) => k === data.kind);
       return entry === null || kind === undefined ? null : { reason: "unsafe-entry", entry, kind };
     }
@@ -102,7 +98,7 @@ export function readInstallRefusal(data: unknown): InstallRefusalData | null {
     case "no-previous":
       return { reason: data.reason, plugin };
     case "undo-breaks": {
-      const version = str(data.version);
+      const version = text(data.version);
       return version === null ? null : { reason: "undo-breaks", plugin, version, problems: readProblems(data.problems) };
     }
     case "in-use":
@@ -113,7 +109,7 @@ export function readInstallRefusal(data: unknown): InstallRefusalData | null {
 
 /** A refusal of `plugin.sourcePlan` that only a source gives (SourcePlanRefusal), or `null`. */
 function readSourceRefusal(data: Record<string, unknown>): SourcePlanRefusal | null {
-  const source = str(data.source);
+  const source = text(data.source);
   switch (data.reason) {
     case "source-off":
     case "source-not-configured":
@@ -121,22 +117,22 @@ function readSourceRefusal(data: Record<string, unknown>): SourcePlanRefusal | n
     case "source-unreachable":
     case "source-expired":
     case "source-untrusted": {
-      const message = str(data.message);
+      const message = text(data.message);
       return source === null || message === null ? null : { reason: data.reason, source, message };
     }
     case "not-offered": {
-      const plugin = str(data.plugin);
-      const version = data.version === null || data.version === undefined ? null : str(data.version);
+      const plugin = text(data.plugin);
+      const version = data.version === null || data.version === undefined ? null : text(data.version);
       return source === null || plugin === null ? null : { reason: "not-offered", source, plugin, version };
     }
     case "yanked": {
-      const plugin = str(data.plugin);
-      const version = str(data.version);
+      const plugin = text(data.plugin);
+      const version = text(data.version);
       return source === null || plugin === null || version === null ? null : { reason: "yanked", source, plugin, version };
     }
     case "package-mismatch": {
-      const expected = str(data.expected);
-      const found = str(data.found);
+      const expected = text(data.expected);
+      const found = text(data.found);
       return expected === null || found === null ? null : { reason: "package-mismatch", expected, found };
     }
   }

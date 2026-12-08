@@ -8,7 +8,7 @@
 // `salt`) is drawn by that plugin's render frame (diagrams/); any other stays code.
 
 import type { MarkdownScroll, MarkdownScrollTo } from "@papote/plugin";
-import { Show, createEffect, createMemo, on, onCleanup, onMount, splitProps } from "solid-js";
+import { Show, createEffect, createMemo, createUniqueId, on, onCleanup, onMount, splitProps } from "solid-js";
 import { wikiHrefs, wikiLinkOf } from "../../state/wikiLinks";
 import { LinkChip } from "../links/LinkChip";
 import { useLinkResolution } from "../links/LinkedText";
@@ -19,6 +19,7 @@ import { createParsedMarkdown } from "../../state/parsedMarkdown";
 import { followLocal, type LocalTarget } from "../../state/markdownLinks";
 import { MarkdownPlain } from "./MarkdownPlain";
 import { MdBlocks, type MdDraw } from "./MarkdownTree";
+import { mdt } from "./markdownStrings";
 import { DOC_BODY, DOC_CUT, DOC_LOOK, DOC_ROOT, wikiSource } from "./markdownLook";
 import { blockBoxes, placeOf, scrollTopOf } from "./markdownScroll";
 import { classes, type Native } from "./native";
@@ -48,12 +49,9 @@ export interface MarkdownProps extends Native<HTMLDivElement> {
 /** How often `onPlace` is told, as the code editor's `scroll`. */
 const PLACE_MS = 100;
 
-let documents = 0;
-
 export function Markdown(props: MarkdownProps) {
   const [own, rest] = splitProps(props, ["text", "path", "headingOffset", "onLink", "wikiLinks", "linkScheme", "onWikiLink", "scrollTo", "onPlace", "class", "ref"]);
-  documents += 1;
-  const prefix = `md${documents}`;
+  const prefix = `md${createUniqueId()}`;
   let root: HTMLDivElement | undefined;
   let body: HTMLElement | undefined;
   // Parsed on the page when small, else in a worker (state/parsedMarkdown.ts).
@@ -152,7 +150,7 @@ export function Markdown(props: MarkdownProps) {
           {(plain) => <MarkdownPlain reason={plain().reason} text={plain().text} />}
         </Show>
         <Show when={own.text.length > MAX_DOCUMENT}>
-          <p class={DOC_CUT} data-md-aside="">Shown up to its first 512 KiB.</p>
+          <p class={DOC_CUT} data-md-aside="">{mdt("cut", { size: MAX_DOCUMENT / 1024 })}</p>
         </Show>
       </article>
     </div>

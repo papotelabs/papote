@@ -4,7 +4,8 @@
 
 import type { SecretStoreStatus } from "@bindings/SecretStoreStatus";
 import { describe, expect, it } from "vitest";
-import { RpcFailure, codes, noticeOf } from "../src/api/rpc";
+import { noticeOf } from "../src/api/incomingWire";
+import { RpcFailure, codes } from "../src/api/rpc";
 import {
   MIN_PASSWORD,
   heldCount,

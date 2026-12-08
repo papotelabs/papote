@@ -1,6 +1,6 @@
 // The words of the shell's default right-click menus (editable text, selected text, links) and
 // of their failures, by key: the shell has no i18n layer yet (wiki: UI component guidelines,
-// "What exists"); catalog.ts fills them. Nothing is concatenated in a component.
+// "How the shell does it"); catalog.ts fills them. Nothing is concatenated in a component.
 
 import { fill } from "../../state/catalog";
 

@@ -10,8 +10,6 @@ import { Show, createEffect, createMemo, createSignal, mapArray, on, onCleanup, 
 import { paneWidth, setPaneWidth } from "../../state/layout";
 import { isRecord } from "../../api/patch";
 import { toneOf } from "../../plugins/components";
-import type { NavigateMessage } from "../../plugins/protocol";
-import { routeMove } from "../../plugins/navigate";
 import type { RouteInfo, Tone } from "@papote/plugin";
 import { connection } from "../../state/client";
 import { isBadgeChanged } from "../../plugins/badgeChanged";
@@ -26,6 +24,7 @@ import { cx } from "../lib/native";
 import { RIGHT_PANE } from "../frame/Layout";
 import { PluginFailed } from "./PluginTabPage";
 import { RemoteView } from "./RemoteView";
+import { goToRoute } from "./viewHelpers";
 import { WandButton } from "./WandButton";
 import { DOCK, DOCK_HEAD } from "../dock/look";
 
@@ -55,12 +54,17 @@ const PANE_MIN_REM = 12;
 const PAGE_MIN_REM = 20;
 const TAB_PANE_HEAD = cx(
   "flex min-block-[2.6rem] flex-none items-center gap-2 border-be border-border ps-3 pe-2",
-  "[&_h2]:text-xs [&_h2]:font-bold [&_h2]:tracking-[0.05em] [&_h2]:text-muted [&_h2]:uppercase",
+  "[&_h2]:text-xs [&_h2]:font-bold [&_h2]:text-muted",
 );
 /** A pane's body: its view fills it and draws its own padding. */
 const PANE_VIEW = "min-block-0 p-0 [&>.remote-view]:min-block-0 [&>.remote-view]:flex-1";
 
-/** A pane's badge, `{ text, tone }` from its handler; null while unknown, empty or failed. Asked again when its plugin restarts. */
+/**
+ * A pane's badge, `{ text, tone }` from its handler; null while unknown, empty or failed. Asked when
+ * its button appears, when its plugin's state changes and on `badge.changed`, but not when the
+ * plugin stops for being idle: a handler call restarts it (wiki: Plugin runtime, "The idle stop"),
+ * so the last badge is kept until it runs again.
+ */
 function usePaneBadge(workspace: () => string, pane: () => PluginPane | undefined): Accessor<{ text: string; tone: Tone } | null> {
   const [badge, setBadge] = createSignal<{ text: string; tone: Tone } | null>(null);
   // Asked again only when the pane, its handler or its plugin's state changes, not on a new snapshot object.
@@ -77,12 +81,14 @@ function usePaneBadge(workspace: () => string, pane: () => PluginPane | undefine
   createEffect(
     on(
       [keyNow, handlerNow, stateNow, again],
-      ([, handler, state]) => {
+      ([key, handler, state, asked], before) => {
         const p = pane();
         if (p === undefined || handler === undefined || state === "failed") {
           setBadge(null);
           return;
         }
+        // Only the state moved, to the idle stop: asking now would wake the plugin again.
+        if (state === "stopped-idle" && before !== undefined && key === before[0] && handler === before[1] && asked === before[3]) return;
         let live = true;
         onCleanup(() => { live = false; });
         callPlugin(workspace(), p.plugin.id, handler, { pane: p.pane.id }).then(
@@ -180,10 +186,6 @@ function PaneHead(props: { workspace: string; snapshot: PluginsSnapshot | undefi
 
 /** A pane's view in its worker, or its plugin's failure with Reload. A pane may only `navigate` to a route. */
 function PaneBody(props: { workspace: string; entry: PluginPane; tab: string | null; route: RouteInfo }) {
-  const onNavigate = (m: NavigateMessage) => {
-    const move = routeMove(m);
-    if (move) navigate(move.to, { replace: move.replace });
-  };
   return (
     <Show
       when={props.entry.plugin.state !== "failed"}
@@ -197,7 +199,7 @@ function PaneBody(props: { workspace: string; entry: PluginPane; tab: string | n
         viewId={props.entry.pane.id}
         slot="shell.pane"
         context={{ pane: props.entry.pane.id, tab: props.tab, route: props.route }}
-        onNavigate={onNavigate}
+        onNavigate={goToRoute}
       />
     </Show>
   );

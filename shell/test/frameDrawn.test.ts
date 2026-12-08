@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+// The frame's parts drawn in a page (review S6): the reserved keys behind a modal dialog, the header
+// tabs' moves as keymap commands, the toast stack's live regions, the boot screen's slow view, and
+// the All tabs list's eye from the keyboard.
+
+import type { PluginTab } from "../src/state/plugins";
+import { createComponent } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+const palette = vi.hoisted(() => ({ toggle: vi.fn(), close: vi.fn() }));
+vi.mock("../src/state/palette", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  togglePalette: palette.toggle,
+  closePalette: palette.close,
+}));
+const address = vi.hoisted(() => ({ conversation: null as string | null }));
+vi.mock("../src/state/router", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  conversationParam: () => address.conversation,
+}));
+
+import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
+import type { Boot } from "../src/state/bootController";
+import { StatusBar } from "../src/ui/frame/StatusBar";
+import { lendTabMove } from "../src/state/tabStripKeys";
+import { toasts } from "../src/state/toasts";
+import { BootPanel } from "../src/ui/boot/BootPanel";
+import { AllTabs } from "../src/ui/frame/AllTabs";
+import { Toasts } from "../src/ui/frame/Toasts";
+import { KeymapHost } from "../src/ui/keys/KeymapHost";
+
+let dispose: (() => void) | undefined;
+beforeAll(() => {
+  vi.stubGlobal("ResizeObserver", class { observe(): void { /* none */ } disconnect(): void { /* none */ } });
+  // The palette scrolls its chosen row into view; jsdom lays nothing out.
+  if (typeof Element.prototype.scrollIntoView !== "function") {
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) { /* nothing to scroll */ };
+  }
+  // jsdom's <dialog> may lack the modal calls: a plain open is enough here.
+  if (typeof HTMLDialogElement.prototype.showModal !== "function") {
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.open = true; };
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.open = false; };
+  }
+});
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+  document.body.innerHTML = "";
+  palette.toggle.mockClear();
+  palette.close.mockClear();
+});
+
+function mount(view: () => unknown): HTMLElement {
+  const host = document.createElement("div");
+  document.body.append(host);
+  dispose = render(() => view() as never, host);
+  return host;
+}
+
+const key = (target: EventTarget, init: KeyboardEventInit) => {
+  const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(e);
+  return e;
+};
+
+describe("the reserved keys behind a modal dialog", () => {
+  it("Mod+K and Mod+, do nothing while a dialog is open, and work once it is closed", () => {
+    mount(() => createComponent(KeymapHost, { workspace: null }));
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("open", "");
+    document.body.append(dialog);
+    const settings = key(document.body, { key: ",", code: "Comma", ctrlKey: true });
+    key(document.body, { key: "k", code: "KeyK", ctrlKey: true });
+    expect(palette.toggle).not.toHaveBeenCalled();
+    expect(palette.close).not.toHaveBeenCalled();
+    expect(settings.defaultPrevented).toBe(false);
+    dialog.remove();
+    key(document.body, { key: "k", code: "KeyK", ctrlKey: true });
+    expect(palette.toggle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the header tabs' moves", () => {
+  it("are keymap commands of the tab strip's scope: Alt+Shift+← moves the focused tab", () => {
+    mount(() => createComponent(KeymapHost, { workspace: null }));
+    const strip = document.createElement("div");
+    strip.dataset.keyScope = "tab-strip";
+    const tab = document.createElement("a");
+    tab.href = "#";
+    tab.dataset.key = "files";
+    strip.append(tab);
+    document.body.append(strip);
+    const move = vi.fn();
+    const giveBack = lendTabMove(move);
+    tab.focus();
+    const e = key(tab, { key: "ArrowLeft", code: "ArrowLeft", altKey: true, shiftKey: true });
+    expect(move).toHaveBeenCalledWith("files", -1);
+    expect(e.defaultPrevented).toBe(true);
+    // Outside the strip the same key is not a tab move.
+    move.mockClear();
+    tab.blur();
+    key(document.body, { key: "ArrowRight", code: "ArrowRight", altKey: true, shiftKey: true });
+    expect(move).not.toHaveBeenCalled();
+    giveBack();
+  });
+});
+
+describe("the toast stack", () => {
+  it("is no live region itself: each toast is its own", () => {
+    const host = mount(() => createComponent(Toasts, {}));
+    const owner = {};
+    const id = toasts.pushView(owner, null, "Dice", { text: "Rolled a 6" }, null);
+    const app = toasts.pushApp(owner, "rebuild", { title: "The rebuild failed" }, null);
+    const stack = host.querySelector("[data-toasts]");
+    expect(stack?.hasAttribute("aria-live")).toBe(false);
+    expect(host.querySelector(`[data-toast="${String(id)}"]`)?.tagName).toBe("OUTPUT");
+    expect(host.querySelector(`[data-toast="${String(app)}"]`)?.getAttribute("role")).toBe("alert");
+    toasts.dismiss(id);
+    toasts.dismiss(app);
+  });
+});
+
+describe("the boot screen's slow view", () => {
+  it("keeps the live region on the step line, not on Show details and the log", () => {
+    const status = { step: "server", phase: { kind: "starting" }, log: [{ atMs: 0, source: "server", level: "info", text: "listening" }] };
+    const boot = { status: () => status, slow: () => true, waiting: () => null } as unknown as Boot;
+    const host = mount(() => createComponent(BootPanel, { boot }));
+    const slow = host.querySelector("[data-boot-state=slow]");
+    expect(slow?.tagName).toBe("DIV");
+    expect(host.querySelectorAll('output, [role="status"], [aria-live]')).toHaveLength(1);
+    host.querySelector<HTMLButtonElement>("[aria-controls=boot-log]")?.click();
+    const log = host.querySelector("#boot-log");
+    expect(log?.textContent).toContain("listening");
+    expect(log?.closest('output, [role="status"], [aria-live]')).toBeNull();
+  });
+});
+
+describe("the All tabs list", () => {
+  const tab = (segment: string, title: string) =>
+    ({ segment, plugin: { id: segment, name: title }, tab: { title, icon: "file" } }) as unknown as PluginTab;
+
+  it("shows or hides the focused row's tab on Space; its eye is out of the option's tree and the tab order", () => {
+    const onHide = vi.fn();
+    const host = mount(() =>
+      createComponent(AllTabs, {
+        slug: "dev",
+        tabs: [tab("files", "Files"), tab("git", "Git")],
+        hidden: new Set(["git"]),
+        current: null,
+        hiddenCurrent: null,
+        status: "ready",
+        error: null,
+        anchorRef: () => undefined,
+        onHide,
+        onMove: () => undefined,
+        onReset: () => undefined,
+      }),
+    );
+    host.querySelector<HTMLButtonElement>("[data-action=all-tabs]")?.click();
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options).toHaveLength(2);
+    const eye = options[0]?.querySelector("[data-action=hide-tab]");
+    expect(eye?.getAttribute("tabindex")).toBe("-1");
+    expect(eye?.getAttribute("aria-hidden")).toBe("true");
+    const space = (row: HTMLElement | undefined) => { if (row) key(row, { key: " ", code: "Space" }); };
+    space(options[0]);
+    expect(onHide).toHaveBeenLastCalledWith("files", true);
+    space(options[1]);
+    expect(onHide).toHaveBeenLastCalledWith("git", false);
+  });
+});
+
+describe("the status bar's model chip", () => {
+  const snapshot = (conversations: Record<string, unknown>) =>
+    ({ workspace: { slug: "dev", settings: { maxStepsPerTurn: 100, maxCostPerTurn: 5 } }, conversations }) as unknown as WorkspaceSnapshot;
+
+  it("reads `?c=` as a conversation id only: `toString` finds none", () => {
+    address.conversation = "toString";
+    const host = mount(() => createComponent(StatusBar, { snapshot: snapshot({}) }));
+    expect(host.querySelector('[data-status="model"]')).toBeNull();
+    address.conversation = null;
+  });
+
+  it("shows the open conversation's provider and model", () => {
+    address.conversation = "c1";
+    const host = mount(() => createComponent(StatusBar, { snapshot: snapshot({ c1: { provider: "claude", model: "opus" } }) }));
+    expect(host.querySelector('[data-status="model"]')?.textContent).toContain("claude · opus");
+    address.conversation = null;
+  });
+});

@@ -9,7 +9,8 @@
 import type { UnusableRoot } from "@bindings/UnusableRoot";
 import { For, Show } from "solid-js";
 import { followLink, settingsHref } from "../../state/router";
-import { blockingRoots, cantStartLine, unusableText, type RootNote } from "../../state/unusable";
+import { cantStartText } from "../../state/pluginCountStrings";
+import { blockingRoots, unusableText, type RootNote } from "../../state/unusable";
 import { TOOL_LINK } from "../dock/look";
 import { PWARN, PWARN_LINE } from "./grantLook";
 import { Glyph } from "../lib";
@@ -70,7 +71,7 @@ export function CantStartLine(props: {
               </>
             )}
           </For>
-          <Show when={blocking().length > 0}>{cantStartLine(props.name, blocking().length)}</Show>
+          <Show when={blocking().length > 0}>{cantStartText(props.name, blocking().length)}</Show>
         </span>
       </p>
     </Show>

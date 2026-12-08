@@ -8,8 +8,6 @@
 import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { StatusValue } from "@bindings/StatusValue";
-import type { NavigateMessage } from "../../plugins/protocol";
-import { routeMove } from "../../plugins/navigate";
 import { For, Match, Show, Switch, createMemo } from "solid-js";
 import { pluginList, statusItems, workFacts, type PluginStatus, type StatusPlace } from "../../state/plugins";
 import { followLink, navigate, pluginSettingsHref } from "../../state/router";
@@ -23,6 +21,7 @@ import { pl } from "../../state/pluginLifeStrings";
 import { SX_IDLE_ITEM } from "../secrets/look";
 import { createPluginReload } from "./pluginReload";
 import { RemoteView } from "./RemoteView";
+import { goToRoute } from "./viewHelpers";
 
 /** The items whose `when` holds; each keeps its view while it stays shown (keyed by plugin and index). */
 export function PluginStatusItems(props: { workspace: string; snapshot: PluginsSnapshot | undefined; place: StatusPlace }) {
@@ -47,12 +46,6 @@ function pluginSettingsMenu(el: HTMLElement, workspace: string, plugin: () => Pl
     const p = plugin();
     return statusEntries({ kind: "plugin", name: p.name }, () => { navigate(pluginSettingsHref(p.id, workspace)); });
   });
-}
-
-/** A status view goes to routes only, as a pane does: a `path` or `query` is a tab's. */
-function onStatusNavigate(m: NavigateMessage): void {
-  const move = routeMove(m);
-  if (move) navigate(move.to, { replace: move.replace });
 }
 
 /** A top-bar item measures the bar: the room the bar has, not the item's own width, says whether it is a phone. */
@@ -99,7 +92,7 @@ function StatusItem(props: { workspace: string; entry: PluginStatus; place: Stat
               pending={<span class="text-muted">{title()} …</span>}
               compact
               sizeFrom={header() ? barOf : undefined}
-              onNavigate={onStatusNavigate}
+              onNavigate={goToRoute}
               closeOnNavigate
             />
           </span>

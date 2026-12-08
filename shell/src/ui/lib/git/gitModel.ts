@@ -14,13 +14,15 @@ import {
   type ConflictChoice,
   type Tone,
 } from "@papote/plugin";
+import { isMoment } from "../meters/timeModel";
 
 const TONES: ReadonlySet<unknown> = new Set<Tone>(["neutral", "primary", "success", "warning", "danger"]);
 const REF_KINDS: ReadonlySet<unknown> = new Set<CommitRefKind>(["head", "branch", "remote", "tag"]);
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, max = 2000): string => (typeof v === "string" ? v.slice(0, max) : "");
-const moment = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+/** A time in milliseconds `Date` can hold; none for anything else (a time in nanoseconds would throw when drawn). */
+const moment = (v: unknown): number | undefined => (isMoment(v) ? v : undefined);
 const toneOf = (v: unknown): Tone | undefined => (TONES.has(v) ? (v as Tone) : undefined);
 
 /** The first characters of a hash, as git shortens it. */
@@ -83,7 +85,7 @@ export interface GraphRow {
  * Lays out the lanes of `commits` (newest first, a parent after its children). A lane holds the
  * hash it waits for: a commit takes the first lane waiting for it (others waiting for it end
  * there), its first parent continues that lane, the other parents wait in a lane that already waits
- * for them or a free one. Linear time in the commits and the lanes.
+ * for them or a free one. Time in the commits times the lanes: each row looks through the lanes.
  */
 export function graphLayout(commits: readonly CommitRow[]): GraphRow[] {
   const lanes: (string | null)[] = [];
@@ -115,7 +117,7 @@ export function graphLayout(commits: readonly CommitRow[]): GraphRow[] {
     });
     const used = [lane, ...through, ...incoming, ...outgoing];
     rows.push({ lane, through, incoming, outgoing, width: Math.max(...used) + 1 });
-    while (lanes.length > 0 && lanes[lanes.length - 1] === null) lanes.pop();
+    while (lanes.length > 0 && lanes.at(-1) === null) lanes.pop();
   }
   return rows;
 }
@@ -146,7 +148,7 @@ export function blameRowsOf(value: unknown): BlameRow[] {
   rows.sort((a, b) => a.from - b.from);
   const out: BlameRow[] = [];
   for (const r of rows) {
-    const last = out[out.length - 1];
+    const last = out.at(-1);
     if (last && r.from <= last.to) continue;
     out.push(r);
   }
@@ -227,36 +229,39 @@ function conflictAt(lines: readonly string[], from: number, oursName: string): {
   const ours: string[] = [];
   const base: string[] = [];
   const theirs: string[] = [];
-  let phase: "ours" | "base" | "theirs" = "ours";
+  const sides = { ours, base, theirs };
+  let phase: keyof typeof sides = "ours";
   let baseName = "";
   let baseMarker: string | null = null;
+  let hasBase = false;
   let middle = "";
   for (let i = from + 1; i < lines.length; i += 1) {
     const line = lines[i] ?? "";
     if (phase === "ours" && BASE.test(line)) {
       phase = "base";
       baseMarker = line;
+      hasBase = true;
       baseName = BASE.exec(line)?.[1] ?? "";
     } else if (phase !== "theirs" && MIDDLE.test(line)) {
       phase = "theirs";
       middle = line;
     } else if (phase === "theirs" && END.test(line)) {
-      return {
-        part: {
-          kind: "conflict",
-          ours,
-          base: baseMarker === null ? null : base,
-          theirs,
-          oursName,
-          theirsName: END.exec(line)?.[1] ?? "",
-          baseName,
-          marker: { start: lines[from] ?? "", base: baseMarker, middle, end: line },
-        },
-        next: i + 1,
+      const part: ConflictPart = {
+        kind: "conflict",
+        ours,
+        base: hasBase ? base : null,
+        theirs,
+        oursName,
+        theirsName: END.exec(line)?.[1] ?? "",
+        baseName,
+        marker: { start: lines[from] ?? "", base: baseMarker, middle, end: line },
       };
+      return { part, next: i + 1 };
     } else if (START.test(line)) {
       return null;
-    } else (phase === "ours" ? ours : phase === "base" ? base : theirs).push(line);
+    } else {
+      sides[phase].push(line);
+    }
   }
   return null;
 }

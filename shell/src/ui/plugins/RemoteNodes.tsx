@@ -3,8 +3,12 @@
 // redraws one thing. Layout and text are here; controls, the tab strip and the overlays have
 // their own files.
 
-import { For } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { replacementOf } from "../../plugins/takeover";
+import type { ElementNode } from "../../plugins/tree";
+import { activeTakeover } from "../../state/takeover";
+import { PageView } from "./PageView";
 import type { Align, Gap } from "@papote/plugin";
 import { chipMaxWidthOf, justifyOf, padStepOf, textOf, toneOf } from "../../plugins/components";
 import { Badge as LibBadge, Chip as LibChip, Code as LibCode, Divider, Heading as LibHeading, Row as LibRow, Spinner as LibSpinner, Stack as LibStack, Text as LibText, type HeadingLevel } from "../lib/layout";
@@ -26,6 +30,7 @@ import { FileDialog, PathField } from "./RemotePath";
 import { Capture } from "./RemoteCapture";
 import { CodeBlock, CopyButton } from "./RemoteCopy";
 import { Browser } from "./RemoteBrowser";
+import { RemoteFrame } from "./RemoteFrame";
 import { Avatar, Empty, Panel, Progress, Scroll, Table } from "./RemoteDisplay";
 import { Callout, Confirm, Disclosure, ErrorState, FormDialog } from "./RemoteFeedback";
 import { Grid, GridHandle } from "./RemoteGrid";
@@ -50,8 +55,39 @@ function RemoteNode(props: { id: string; ctx: Ctx }) {
     <NodeSwitch
       node={props.ctx.rt.tree.nodes[props.id]}
       text={(text) => <>{text.data}</>}
-      element={(el) => <Dynamic component={partFor(el.tag)} node={el} ctx={props.ctx} />}
+      element={(el) => <ReplacedOrOwn node={el} ctx={props.ctx} />}
     />
+  );
+}
+
+/**
+ * A node a power plugin draws instead (`ui.replace` of its `ui-<tag>`, wiki: Plugin sandbox › Changing the interface):
+ * the plugin's page view, told `{ tag, props }` as its context and handing the node's events to
+ * this view (`ctx.emit`). Its failure, or no replacement, draws the shell's own part.
+ */
+function ReplacedOrOwn(props: { node: ElementNode; ctx: Ctx }) {
+  const replacement = createMemo(() => replacementOf(activeTakeover(), props.node.tag), null, {
+    equals: (a, b) => a === b || (a !== null && b !== null && a.plugin === b.plugin && a.view === b.view && a.shadow === b.shadow),
+  });
+  const [failed, setFailed] = createSignal(false);
+  const own = () => <Dynamic component={partFor(props.node.tag)} node={props.node} ctx={props.ctx} />;
+  return (
+    <Show when={!failed() && replacement()} keyed fallback={own()}>
+      {(r) => (
+        <PageView
+          workspace={activeTakeover().workspace ?? ""}
+          plugin={r.plugin}
+          pluginName={r.pluginName}
+          path={r.view}
+          viewId={r.target}
+          slot="ui.replace"
+          context={{ tag: props.node.tag, props: props.node.props }}
+          shadow={r.shadow}
+          emit={(name, payload) => { props.ctx.rt.event(props.node.id, name, payload); }}
+          onFailed={() => setFailed(true)}
+        />
+      )}
+    </Show>
   );
 }
 
@@ -208,6 +244,7 @@ function partFor(tag: string): Part {
     "ui-copy-button": CopyButton,
     "ui-code-block": CodeBlock,
     "ui-browser": Browser,
+    "ui-frame": RemoteFrame,
     "ui-grid": Grid,
     "ui-grid-handle": GridHandle,
     "ui-panel": Panel,

@@ -16,8 +16,9 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { readNotFound, readRefusal, readUnavailable } from "../api/errorData";
 import { RpcFailure, codes } from "../api/rpc";
 import { HOST_LABEL, HOST_WORDS, isHostCapability } from "./hostLines";
+import { pc, plainErrorWords, rpcErrorWords } from "./pluginChangeStrings";
 import { joinNames, pcs, requiredByLine, toolsCount } from "./pluginCountStrings";
-import { SLOT_WORDS } from "./storePage";
+import { slotWords } from "./storePage";
 
 /** "A", "A and B", "A, B and C". */
 export function listWords(items: readonly string[]): string {
@@ -48,10 +49,8 @@ export function refName(ref: PluginRef, nameOf: (id: string) => string): string 
 export function changeErrorText(error: unknown, ctx: ChangeContext): string {
   const name = ctx.nameOf(ctx.plugin);
   const ws = ctx.workspaceName;
-  if (!(error instanceof RpcFailure)) {
-    return error instanceof Error && error.message !== "" ? error.message : "Something went wrong.";
-  }
-  const fallback = error.message || `${name} cannot be ${ctx.action === "remove" ? "removed from" : "added to"} ${ws}.`;
+  if (!(error instanceof RpcFailure)) return plainErrorWords(error);
+  const fallback = error.message || pc(ctx.action === "remove" ? "change.cannotRemove" : "change.cannotAdd", { plugin: name, workspace: ws });
   switch (error.code) {
     case codes.conflict: {
       const refusal = readRefusal(error.data);
@@ -61,35 +60,31 @@ export function changeErrorText(error: unknown, ctx: ChangeContext): string {
       return notFoundText(readNotFound(error.data), ctx) ?? fallback;
     case codes.pluginUnavailable:
       return unavailableText(readUnavailable(error.data), name) ?? fallback;
-    case codes.busy:
-      return `Another change to ${ws}'s plugins is under way. Try again in a moment.`;
-    case codes.invalidParams:
-      return `Papote refused the request: ${error.message}`;
-    case codes.disconnected:
-      return "Not connected to Papote's backend. Try again once it is back.";
   }
-  return fallback;
+  return rpcErrorWords(error, ws) ?? fallback;
 }
 
 /** A `-32001`, by what was not found; `null` for a reason that has no words here. */
 export function notFoundText(reason: NotFoundReason | null, ctx: ChangeContext): string | null {
-  const name = ctx.nameOf(ctx.plugin);
+  const values = { plugin: ctx.nameOf(ctx.plugin), workspace: ctx.workspaceName };
   switch (reason) {
     case "unknown-plugin":
-      return `${name} is not among the plugins found in this Papote.`;
+      return pc("notFound.unknownPlugin", values);
     case "not-added":
-      return `${name} is not added to ${ctx.workspaceName}.`;
+      return pc("notFound.notAdded", values);
     case "unknown-workspace":
-      return `The workspace ${ctx.workspaceName} is no longer found.`;
+      return pc("notFound.unknownWorkspace", values);
     case "unknown-card":
-      return "This card is no longer found: its conversation may have been deleted.";
+      return pc("notFound.unknownCard");
     case "unknown-conversation":
-      return "This conversation is no longer found.";
+      return pc("notFound.unknownConversation");
     case "output-removed":
-      return "This output was removed: saved command outputs are kept for a limited time, see Settings › This workspace › Commands.";
+      return pc("notFound.outputRemoved");
     case "unknown-turn":
     case "unknown-output":
     case "unknown-attachment":
+    case "unknown-level":
+    case "unknown-mcp-link":
     case "undeclared":
     case null:
       return null;
@@ -99,11 +94,11 @@ export function notFoundText(reason: NotFoundReason | null, ctx: ChangeContext):
 function unavailableText(reason: UnavailableReason | null, name: string): string | null {
   switch (reason) {
     case "unavailable":
-      return `${name} could not be started: its plugin.json was refused or its process did not start.`;
+      return pc("unavailable.unavailable", { plugin: name });
     case "timeout":
-      return `${name} did not answer in time.`;
+      return pc("unavailable.timeout", { plugin: name });
     case "protocol":
-      return `${name} answered in a way Papote could not read.`;
+      return pc("unavailable.protocol", { plugin: name });
     case null:
       return null;
   }
@@ -111,22 +106,21 @@ function unavailableText(reason: UnavailableReason | null, name: string): string
 
 /** One refusal of the plugin rules, by name. */
 export function refusalText(r: ChangeRefusalData, ctx: ChangeContext): string {
-  const name = ctx.nameOf(ctx.plugin);
-  const ws = ctx.workspaceName;
+  const plugin = ctx.nameOf(ctx.plugin);
+  const workspace = ctx.workspaceName;
   // The plugin asked for is "it" in its own sentence.
-  const who = (ref: PluginRef) => (ref.id === ctx.plugin ? "it" : refName(ref, ctx.nameOf));
-  const cannot = `${name} cannot be added to ${ws}`;
+  const who = (ref: PluginRef) => (ref.id === ctx.plugin ? pc("refusal.it") : refName(ref, ctx.nameOf));
   switch (r.reason) {
     case "already-added":
-      return `${refName(r.plugin, ctx.nameOf)} is already added to ${ws}.`;
+      return pc("refusal.alreadyAdded", { plugin: refName(r.plugin, ctx.nameOf), workspace });
     case "changed":
-      return `${name} changed since this confirmation was shown. Look at what it asks for now, then confirm again.`;
+      return pc("refusal.changed", { plugin });
     case "requirement":
-      return `${cannot}: ${requirementText(who(r.plugin), refName(r.requires, ctx.nameOf), r.range, r.cause)}`;
+      return pc("refusal.requirement", { plugin, workspace, why: requirementText(who(r.plugin), refName(r.requires, ctx.nameOf), r.range, r.cause) });
     case "conflict":
-      return `${cannot}: ${who(r.plugin)} conflicts with ${who(r.with)}.`;
+      return pc("refusal.conflict", { plugin, workspace, who: who(r.plugin), other: who(r.with) });
     case "required-by":
-      return `${refName(r.plugin, ctx.nameOf)} cannot be removed from ${ws}: ${requiredByText(r.by, ctx.nameOf)}`;
+      return pc("refusal.requiredBy", { plugin: refName(r.plugin, ctx.nameOf), workspace, why: requiredByText(r.by, ctx.nameOf) });
   }
 }
 
@@ -134,11 +128,11 @@ export function refusalText(r: ChangeRefusalData, ctx: ChangeContext): string {
 function requirementText(who: string, required: string, range: string, cause: RequirementFault): string {
   switch (cause.kind) {
     case "wrong-version":
-      return `${who} needs ${required} ${cause.wanted}, but ${cause.found} is found.`;
+      return pc("requirement.wrongVersion", { who, required, wanted: cause.wanted, found: cause.found });
     case "missing":
-      return `${who} needs ${required} ${range}, which is not among the plugins found in this Papote.`;
+      return pc("requirement.missing", { who, required, range });
     case "unreadable-range":
-      return `${who} asks for ${required} at “${range}”, a version range Papote cannot read.`;
+      return pc("requirement.unreadableRange", { who, required, range });
   }
 }
 
@@ -174,34 +168,34 @@ export interface GrantRow {
  */
 export function grantRows(p: PluginPermissions): GrantRow[] {
   const files: GrantChip[] = [
-    ...p.files.read.map((text) => ({ text, note: "read" })),
-    ...p.files.write.map((text) => ({ text, note: "read and write" })),
-    ...p.files.cache.map((text) => ({ text, note: "cache" })),
+    ...p.files.read.map((text) => ({ text, note: pc("grant.read") })),
+    ...p.files.write.map((text) => ({ text, note: pc("grant.write") })),
+    ...p.files.cache.map((text) => ({ text, note: pc("grant.cache") })),
   ];
   const programs: GrantChip[] = [
     ...p.programs.always.map((text) => ({ text, note: null })),
-    ...p.programs.detect.map((text) => ({ text, note: "if the workspace uses it" })),
+    ...p.programs.detect.map((text) => ({ text, note: pc("grant.detect") })),
   ];
   const rows: GrantRow[] = [
-    { key: "files", label: "Folders", icon: "folder", chips: files, none: "none" },
-    { key: "programs", label: "Runs", icon: "square-terminal", chips: programs, none: "no programs" },
-    { key: "network", label: "Network", icon: "globe", chips: p.network.map((text) => ({ text, note: null })), none: "no network" },
+    { key: "files", label: pc("grant.files"), icon: "folder", chips: files, none: pc("grant.none") },
+    { key: "programs", label: pc("grant.programs"), icon: "square-terminal", chips: programs, none: pc("grant.noPrograms") },
+    { key: "network", label: pc("grant.network"), icon: "globe", chips: p.network.map((text) => ({ text, note: null })), none: pc("grant.noNetwork") },
   ];
   if (p.embed.length > 0) {
-    rows.push({ key: "embed", label: "Embeds", icon: "globe", chips: p.embed.map((text) => ({ text, note: null })), none: "none" });
+    rows.push({ key: "embed", label: pc("grant.embed"), icon: "globe", chips: p.embed.map((text) => ({ text, note: null })), none: pc("grant.none") });
   }
   // Absent from a grant recorded before it existed.
   const host = (p.host as HostCapability[] | undefined) ?? [];
   if (host.length > 0) {
     const chips = host.filter(isHostCapability).map((capability) => ({ text: HOST_WORDS[capability], note: null, capability }));
-    rows.push({ key: "host", label: HOST_LABEL, icon: "monitor", chips, none: "none" });
+    rows.push({ key: "host", label: HOST_LABEL, icon: "monitor", chips, none: pc("grant.none") });
   }
   rows.push({
     key: "secrets",
-    label: "Secrets",
+    label: pc("grant.secrets"),
     icon: "key",
     chips: p.secrets.map((s) => ({ text: s.label.trim() || s.id, note: s.description.trim() || null })),
-    none: "no secrets",
+    none: pc("grant.noSecrets"),
   });
   return rows;
 }
@@ -221,16 +215,16 @@ export function lendChips(lends: Lends): string[] {
   // Named contributions one chip each; unnamed ones counted per slot, in first-seen order.
   const unnamed = new Map<string, number>();
   for (const c of lends.contributions) {
-    const words = SLOT_WORDS[c.slot];
+    const words = slotWords(c.slot);
     const name = c.name?.trim() ?? "";
-    if (name !== "") chips.push(`${words?.one ?? c.slot} “${name}”`);
+    if (name !== "") chips.push(pc("lends.named", { slot: words?.one ?? c.slot, name }));
     else unnamed.set(c.slot, (unnamed.get(c.slot) ?? 0) + 1);
   }
   for (const [slot, n] of unnamed) {
-    const words = SLOT_WORDS[slot];
+    const words = slotWords(slot);
     chips.push(words ? pcs("slotChip", { count: n, word: n === 1 ? words.one : words.many }) : pcs("slotUnknown", { count: n, slot }));
   }
-  chips.push(lends.agents.length > 0 ? "agents" : "no agents");
+  chips.push(pc(lends.agents.length > 0 ? "lends.agents" : "lends.noAgents"));
   return chips;
 }
 

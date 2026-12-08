@@ -28,6 +28,7 @@ const saved: WorkspaceSettings = {
   claudeStartSeconds: 60,
   claudeIdleMinutes: 10,
   claudeMaxProcesses: 4,
+  claudeMaxMemoryMb: 4096,
 };
 
 function recorder() {
@@ -52,6 +53,7 @@ describe("the Claude Code fields", () => {
       ["claudeStartSeconds", 5, 600],
       ["claudeIdleMinutes", 1, 240],
       ["claudeMaxProcesses", 1, 16],
+      ["claudeMaxMemoryMb", 512, 32768],
     ]);
   });
   it("have a label and a hint in the catalogue", () => {
@@ -81,18 +83,19 @@ describe("checkClaude", () => {
     });
   });
   it("takes the bounds", () => {
-    expect(checkClaude({ claudeStartSeconds: "5", claudeIdleMinutes: "240", claudeMaxProcesses: "16" }, saved)).toEqual({
+    expect(checkClaude({ claudeStartSeconds: "5", claudeIdleMinutes: "240", claudeMaxProcesses: "16", claudeMaxMemoryMb: "32768" }, saved)).toEqual({
       ok: true,
-      patch: { claudeStartSeconds: 5, claudeIdleMinutes: 240, claudeMaxProcesses: 16 },
+      patch: { claudeStartSeconds: 5, claudeIdleMinutes: 240, claudeMaxProcesses: 16, claudeMaxMemoryMb: 32768 },
     });
   });
   it("refuses a value outside its bounds, with the unit", () => {
-    const r = checkClaude({ claudeStartSeconds: "4", claudeIdleMinutes: "241", claudeMaxProcesses: "0" }, saved);
+    const r = checkClaude({ claudeStartSeconds: "4", claudeIdleMinutes: "241", claudeMaxProcesses: "0", claudeMaxMemoryMb: "511" }, saved);
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.errors.claudeStartSeconds).toContain("5 seconds");
     expect(r.errors.claudeIdleMinutes).toContain("240 minutes");
     expect(r.errors.claudeMaxProcesses).toContain("1 process");
+    expect(r.errors.claudeMaxMemoryMb).toContain("512 MB");
   });
   it("refuses what is not a whole number, and an empty field", () => {
     for (const text of ["", "1.5", "1e2", "-3", "abc"]) {

@@ -52,7 +52,8 @@ const { expireSourceInstall, forgetSourceInstall, isFor, isSourceProblem, prepar
   "../src/state/sourceInstall"
 );
 const { addAfterInstall, addAsksNothingNew } = await import("../src/state/installAdd");
-const { elidedFingerprint, ordinal, replacedLine, shortFingerprint, sourceRefusalWords, sx, sxAround } = await import("../src/state/sourceInstallStrings");
+const { fingerprintEnds, ordinal, replacedLine, sourceRefusalWords, six, sixAround } = await import("../src/state/sourceInstallStrings");
+const { elidedFingerprint } = await import("../src/state/sourceEdit");
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const conflict = (data: unknown) => new RpcFailure({ code: codes.conflict, message: "refused", data });
@@ -61,7 +62,7 @@ function perms(over: Partial<PluginPermissions> = {}): PluginPermissions {
   return { files: { read: [], write: [], cache: [] }, programs: { always: [], detect: [] }, network: [], embed: [], secrets: [], host: [], ...over };
 }
 function planned(id: string, permissions: PluginPermissions, over: Partial<PlannedPlugin> = {}): PlannedPlugin {
-  return { id, name: id, version: "1.0.0", description: "", permissions, unusableHere: [], programFlags: [], hostFlags: [], backend: null, programChecks: [], ...over };
+  return { id, name: id, version: "1.0.0", description: "", permissions, unusableHere: [], programFlags: [], hostFlags: [], backend: null, programChecks: [], power: false, ...over };
 }
 const addPlan = (...plugins: PlannedPlugin[]): AddPlan => ({ plugins });
 const result = { planId: "p1" } as unknown as PluginSourcePlanResult;
@@ -185,19 +186,19 @@ describe("Install and add", () => {
 
 describe("the words", () => {
   it("cuts a sentence around the element drawn in it", () => {
-    expect(sxAround("confirm.badge", "badge", { source: "Papote catalogue" })).toEqual([
+    expect(sixAround("confirm.badge", "badge", { source: "Papote catalogue" })).toEqual([
       "Papote installs it with the ",
       " badge; it updates from Papote catalogue only.",
     ]);
-    expect(sxAround("confirm.signed", "fingerprint", { source: "Acme" })).toEqual(["Signed by Acme's key (", ")"]);
-    expect(sx("confirm.installAndAdd", { workspace: "Dev" })).toBe("Install and add to Dev");
+    expect(sixAround("confirm.signed", "fingerprint", { source: "Acme" })).toEqual(["Signed by Acme's key (", ")"]);
+    expect(six("confirm.installAndAdd", { workspace: "Dev" })).toBe("Install and add to Dev");
   });
 
   it("shortens a fingerprint and ranks a source", () => {
-    expect(shortFingerprint("4f9a 33c1 d7e0 a1b2 c21e")).toBe("4f9a…c21e");
-    expect(shortFingerprint("4f9a")).toBe("4f9a");
-    expect(elidedFingerprint("4f9a 33c1 d7e0 a1b2 0000 c21e")).toBe("4f9a 33c1 d7e0 … c21e");
-    expect(elidedFingerprint("4f9a 33c1")).toBe("4f9a 33c1");
+    expect(fingerprintEnds("4f9a 33c1 d7e0 a1b2 c21e")).toBe("4f9a…c21e");
+    expect(fingerprintEnds("4f9a")).toBe("4f9a");
+    expect(elidedFingerprint("4f9a 33c1 d7e0 a1b2 0000 c21e", 3)).toBe("4f9a 33c1 d7e0 … c21e");
+    expect(elidedFingerprint("4f9a 33c1", 3)).toBe("4f9a 33c1");
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 103].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "103rd"]);
   });
 

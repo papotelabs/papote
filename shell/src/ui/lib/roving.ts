@@ -61,6 +61,40 @@ export function typeaheadIndex(labels: readonly string[], from: number, typed: s
   return null;
 }
 
+/** Letters typed within this many milliseconds make one type-ahead search. */
+export const TYPEAHEAD_MS = 700;
+
+/**
+ * The letters of one type-ahead search (Listbox, VirtualList): a letter typed within
+ * {@link TYPEAHEAD_MS} of the last adds to it, a later one starts a new search.
+ */
+export class Typeahead {
+  private typed = "";
+  private at = Number.NEGATIVE_INFINITY;
+  private readonly now: () => number;
+
+  constructor(now: () => number = () => performance.now()) {
+    this.now = now;
+  }
+
+  /** Adds `char` to the search under way, or starts one with it; answers the whole search. */
+  type(char: string): string {
+    const t = this.now();
+    this.typed = this.typingAt(t) ? this.typed + char : char;
+    this.at = t;
+    return this.typed;
+  }
+
+  /** Whether a search is under way: a letter was typed less than {@link TYPEAHEAD_MS} ago. */
+  typing(): boolean {
+    return this.typingAt(this.now());
+  }
+
+  private typingAt(t: number): boolean {
+    return this.typed !== "" && t - this.at < TYPEAHEAD_MS;
+  }
+}
+
 function fold(text: string): string {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase().trim();
 }

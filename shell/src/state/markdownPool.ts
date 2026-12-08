@@ -7,8 +7,9 @@
 //   the slot starts a fresh worker for the next job, and the caller hears `timeout`.
 // - A worker that fails (it cannot start, or throws outside a parse) is replaced the same way;
 //   its job's caller hears `error`.
-// - A cancelled job never calls back: still waiting, it is dropped; already running, its answer
-//   is. Each answer carries its job's id, and one that is not the slot's current job is dropped.
+// - A cancelled job never calls back: still waiting, it is dropped; already running, its worker
+//   is terminated like a timed-out one, so its slot is free at once. Each answer carries its
+//   job's id, and one that is not the slot's current job is dropped.
 // Workers start on first use. The pool holds no Solid state: parsedMarkdown.ts adapts it.
 
 import type { MdBlock } from "./markdown";
@@ -161,7 +162,15 @@ export function createMarkdownPool(options: PoolOptions): MarkdownPool {
       return () => {
         pending.cancelled = true;
         const at = queue.indexOf(pending);
-        if (at >= 0) queue.splice(at, 1);
+        if (at >= 0) {
+          queue.splice(at, 1);
+          return;
+        }
+        // Running: its worker is stopped, so the slot goes to the next job now, not at the budget's end.
+        const slot = slots.find((s) => s.current === pending);
+        if (!slot) return;
+        drop(slot);
+        finish(slot, { status: "error" });
       };
     },
     dispose() {

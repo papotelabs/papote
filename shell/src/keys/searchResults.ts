@@ -2,7 +2,7 @@
 // `{ seq, results: [{ id, title, group?, detail?, icon?, target | action, score?, secondary?,
 // shortcut? }], more? }`. Anything malformed is left out, never thrown. Pure.
 
-import { isRecord } from "../api/patch";
+import { isRecord } from "../api/json";
 import { canonical } from "./chord";
 
 export type SearchAction = { route: string } | { command: string; args: Record<string, unknown> };

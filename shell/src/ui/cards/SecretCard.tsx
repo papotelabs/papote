@@ -15,7 +15,7 @@ import { messageOf } from "../../state/client";
 import { secretRefOf, secretsErrorText, secretsRefusalOf } from "../../state/secretRules";
 import { createCountdown } from "../../state/secretReveal";
 import { revealSecret, useSecrets } from "../../state/secrets";
-import { sx } from "../../state/secretStrings";
+import { secx } from "../../state/secretStrings";
 import { askUnlock } from "../../state/unlockPrompt";
 import { KSECRET, LINE_MUTED, XCARD, XCARD_BODY, XCARD_FOOT, XCARD_HEAD } from "./look";
 import { Button, Glyph } from "../lib";
@@ -58,7 +58,14 @@ export function SecretCard(props: { card: SecretRecord }) {
       document.removeEventListener("visibilitychange", hidden);
     });
   });
-  onCleanup(hide);
+  // The value may come back after the card went (the person left the conversation) or after
+  // Papote lost focus, when `away` has already run: it is then never written.
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    hide();
+  });
+  const mayShow = () => !disposed && document.hasFocus() && document.visibilityState !== "hidden";
 
   const unlock = () => {
     const ref = secretRefOf(data().secret);
@@ -69,7 +76,7 @@ export function SecretCard(props: { card: SecretRecord }) {
       unlock();
       return;
     }
-    setError(sx("card.failed", { message: secretsErrorText(err, messageOf) }));
+    setError(secx("card.failed", { message: secretsErrorText(err, messageOf) }));
   };
 
   const show = async () => {
@@ -78,6 +85,7 @@ export function SecretCard(props: { card: SecretRecord }) {
     setError(null);
     try {
       const value = await revealSecret(props.card.id, "show");
+      if (!mayShow()) return;
       if (valueEl) valueEl.textContent = value;
       setShown(true);
       countdown.start();
@@ -96,7 +104,7 @@ export function SecretCard(props: { card: SecretRecord }) {
       try {
         await secretClipboard.copy(props.card.id, value);
       } catch (err) {
-        setError(sx("card.copyFailed", { message: messageOf(err) }));
+        setError(secx("card.copyFailed", { message: messageOf(err) }));
       }
     } catch (err) {
       failed(err);
@@ -117,7 +125,7 @@ export function SecretCard(props: { card: SecretRecord }) {
         ));
       }}
       class={cx(XCARD, "m-0 min-inline-0 p-0")}
-      aria-label={sx("card.label", { label: data().label })}
+      aria-label={secx("card.label", { label: data().label })}
       data-secret={data().secret}
       data-secret-shown={shown() ? "" : undefined}
     >
@@ -126,47 +134,47 @@ export function SecretCard(props: { card: SecretRecord }) {
         <b>{data().label}</b>
         <span class="font-mono text-xs text-muted [overflow-wrap:anywhere]">{data().secret}</span>
         <span class="flex-1" />
-        <span class={BADGE_CORE}>{sx("card.badge")}</span>
+        <span class={BADGE_CORE}>{secx("card.badge")}</span>
       </div>
       <div class={XCARD_BODY}>
         <Show when={locked() && !shown()}>
           <div class={SX_CARD_LOCKED} data-secret-locked="">
-            <Glyph name="lock" /> {sx("card.locked")}
+            <Glyph name="lock" /> {secx("card.locked")}
             <span class="flex-1" />
-            <Button tone="primary" data-action="unlock-secret" onPress={unlock}>{sx("setting.unlock")}</Button>
+            <Button tone="primary" data-action="unlock-secret" onPress={unlock}>{secx("setting.unlock")}</Button>
           </div>
         </Show>
         {/* The value is written into this span on Show and wiped on hide; it is never in a signal. */}
         <div class={SX_SHOWN} hidden={!shown()} data-secret-value="" data-no-selection-copy="" onCopy={(e) => { e.preventDefault(); }}>
           <span ref={valueEl} class="min-inline-0 [overflow-wrap:anywhere]" />
-          <span class={SX_LEFT} aria-live="off">{sx("card.hidesIn", { seconds: countdown.left() })}</span>
+          <span class={SX_LEFT} aria-live="off">{secx("card.hidesIn", { seconds: countdown.left() })}</span>
         </div>
         <Show when={!shown() && !locked()}>
-          <div class={KSECRET}><span aria-hidden="true">●●●●●●●●●●●●●●●●●●●●●●●●</span><span class="sr-only">{sx("card.hiddenValue")}</span></div>
+          <div class={KSECRET}><span aria-hidden="true">●●●●●●●●●●●●●●●●●●●●●●●●</span><span class="sr-only">{secx("card.hiddenValue")}</span></div>
         </Show>
         <Switch>
           <Match when={copyLeft() > 0}>
             <output class={SX_COPIED} data-secret-copied="">
-              {sx("card.copied")}
-              <span class={SX_LEFT_ON}>{sx("card.clearsIn", { seconds: copyLeft() })}</span>
+              {secx("card.copied")}
+              <span class={SX_LEFT_ON}>{secx("card.clearsIn", { seconds: copyLeft() })}</span>
             </output>
           </Match>
           <Match when={copyEnded()}>
-            {(ended) => <output class={LINE_MUTED}>{ended() === "cleared" ? sx("card.cleared") : sx("card.kept")}</output>}
+            {(ended) => <output class={LINE_MUTED}>{ended() === "cleared" ? secx("card.cleared") : secx("card.kept")}</output>}
           </Match>
         </Switch>
         <Show when={error()}>{(m) => <span class="text-xs text-bad-text" role="alert">{m()}</span>}</Show>
-        <span class={LINE_MUTED} id={whyId}>{sx("card.rules")} · {sx("card.never")}</span>
+        <span class={LINE_MUTED} id={whyId}>{secx("card.rules")} · {secx("card.never")}</span>
       </div>
       <Show when={!locked() || shown()}>
         <div class={XCARD_FOOT}>
           <Show
             when={shown()}
-            fallback={<Button icon="eye" disabled={busy()} aria-describedby={whyId} data-action="secret-show" onPress={() => void show()}>{sx("card.show")}</Button>}
+            fallback={<Button icon="eye" disabled={busy()} aria-describedby={whyId} data-action="secret-show" onPress={() => void show()}>{secx("card.show")}</Button>}
           >
-            <Button icon="eye" aria-describedby={whyId} data-action="secret-hide" onPress={hide}>{sx("card.hide")}</Button>
+            <Button icon="eye" aria-describedby={whyId} data-action="secret-hide" onPress={hide}>{secx("card.hide")}</Button>
           </Show>
-          <Button icon="copy" disabled={busy()} aria-describedby={whyId} data-action="secret-copy" onPress={() => void copy()}>{sx("card.copy")}</Button>
+          <Button icon="copy" disabled={busy()} aria-describedby={whyId} data-action="secret-copy" onPress={() => void copy()}>{secx("card.copy")}</Button>
         </div>
       </Show>
     </fieldset>

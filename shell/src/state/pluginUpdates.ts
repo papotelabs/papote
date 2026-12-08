@@ -11,10 +11,11 @@ import type { UpdateOffer } from "@bindings/UpdateOffer";
 import type { WithdrawnVersion } from "@bindings/WithdrawnVersion";
 import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { connection, messageOf } from "./client";
-import { noteDisabled, onFlagsChanged, pluginUpdatesOn } from "./experimental";
+import { connection } from "./client";
+import { onFlagsChanged, pluginUpdatesOn } from "./experimental";
+import { createListLoad, type ListLoad } from "./pluginListLoad";
 
-export type UpdatesLoad = { status: "loading" } | { status: "ready" } | { status: "error"; message: string };
+export type UpdatesLoad = ListLoad;
 
 export interface PluginUpdatesState {
   load: UpdatesLoad;
@@ -59,42 +60,34 @@ export function newsMayBeTold(): boolean {
 /** The key an offer's plan findings are kept under: a newer offer starts afresh. */
 export const offerKey = (o: { plugin: string; offered: string }): string => `${o.plugin}@${o.offered}`;
 
-/** Bumped by each read, so an older answer never replaces a newer one. */
-let ticket = 0;
-
 /** With plugin updates off (Settings › Experimental: they need Updates and Remote marketplace): none. */
 function clearUpdates(): void {
   setState({ offers: [], withdrawn: [], checkedAt: null, review: {}, settled: true, load: { status: "ready" } });
 }
 
-/** Reads the offers again; nothing is asked while plugin updates are off. A failure keeps what was shown, and says so. */
-export async function loadUpdates(): Promise<void> {
-  ticket += 1;
-  const mine = ticket;
-  if (!pluginUpdatesOn()) {
-    clearUpdates();
-    return;
-  }
-  try {
-    const result = await connection.request("plugin.updates", {});
-    if (mine !== ticket) return;
+const offersList = createListLoad({
+  request: () => connection.request("plugin.updates", {}),
+  take: (result) => {
     setState("offers", reconcile(result.offers, { key: "plugin" }));
     setState("withdrawn", reconcile(result.withdrawn, { key: "plugin" }));
     setState("checkedAt", result.checkedAt);
-    // An older server answers no `settled`: false, then the bounded wait.
-    const settled = (result as { settled?: boolean }).settled === true;
+    // An older server answers no `settled`: read as false, then the bounded wait.
+    const answered: unknown = result.settled;
+    const settled = answered === true;
     setState("settled", settled);
     if (!settled) waitForSettled();
     setState("review", (review) => reconcile(keptReview(review, result.offers))(review));
-    setState("load", { status: "ready" });
-  } catch (error: unknown) {
-    if (noteDisabled(error)) {
-      if (mine === ticket) clearUpdates();
-      return;
-    }
-    if (mine === ticket) setState("load", { status: "error", message: messageOf(error) });
-  }
-}
+  },
+  clear: clearUpdates,
+  setLoad: (load) => { setState("load", load); },
+  enabled: pluginUpdatesOn,
+  // A reload keeps the offers shown: "loading" is the first read's only.
+  loadingUntilShown: false,
+  failureWhenShown: "say",
+});
+
+/** Reads the offers again; nothing is asked while plugin updates are off. A failure keeps what was shown, and says so. */
+export const loadUpdates = offersList.load;
 
 /** The review marks of the offers still there. Pure. */
 export function keptReview(review: Readonly<Record<string, true | undefined>>, offers: readonly UpdateOffer[]): Record<string, true | undefined> {

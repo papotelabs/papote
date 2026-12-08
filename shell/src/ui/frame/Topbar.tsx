@@ -4,7 +4,8 @@
 // branch chip) right after it, the header tabs plugins lend with their "All tabs" list (HeaderTabs.tsx; on a Settings
 // page, a "Settings" pill), the items plugins lend the header (`shell.status` with `area:
 // "header"`, the Screenshot plugin's camera), Search (the palette), the bell (Bell.tsx) and the
-// Settings gear at the right end.
+// Settings gear at the right end. Power plugins' views placed at `header.start` and `header.end`
+// (InjectPlace) come first and last.
 
 import type { Workspace } from "@bindings/Workspace";
 import { For, Show, createMemo, createSignal } from "solid-js";
@@ -12,6 +13,7 @@ import { workspaces } from "../../state/client";
 import { setSwitcherOpen, switcherOpen } from "../../state/layout";
 import { pluginTabs, statusItems, tabAt, usePlugins, workFacts } from "../../state/plugins";
 import { PaletteOpener } from "../keys/PaletteOpener";
+import { InjectPlace } from "../plugins/InjectPlace";
 import { PluginStatusItems } from "../plugins/StatusItems";
 import { currentSearch, followLink, navigate, pluginSettingsHref, route, settingsHref, workspaceHref } from "../../state/router";
 import { keepConversation } from "../../state/links";
@@ -55,7 +57,7 @@ const HERE = cx(
  * top bar's px-4 plus half this 1.75rem gear (TB_ICON).
  */
 const GEAR = cx(
-  "relative ms-auto regular:me-[calc((3rem-1px)/2-0.875rem-var(--space-4))] wide:me-[calc((3.25rem-1px)/2-0.875rem-var(--space-4))] inline-grid flex-none place-items-center rounded-pill border border-transparent text-[1rem] text-inherit no-underline",
+  "relative ms-auto regular:me-[calc((3rem-1px)/2-0.875rem-var(--space-4))] wide:me-[calc((3.25rem-1px)/2-0.875rem-var(--space-4))] inline-grid flex-none place-items-center rounded-sm border border-transparent text-[1rem] text-inherit no-underline",
   "hover:bg-surface-2 aria-[current=page]:border-accent-line aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent-text",
   "[&_.sico]:block-[1.1rem] [&_.sico]:inline-[1.1rem] max-regular:block-[44px] max-regular:inline-[44px]",
   TB_ICON,
@@ -108,6 +110,7 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
   };
   return (
     <header class={BAR}>
+      <InjectPlace place="header.start" />
       <a class={LOGO} href="/" onClick={(e) => { followLink(e, "/"); }}>
         <Logo size={24} />
         <span class="sr-only">Papote, Home</span>
@@ -140,6 +143,7 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
         <GearIcon />
         <Show when={update()}><span class={UPDATE_DOT} aria-hidden="true" data-part="update-dot" /></Show>
       </a>
+      <InjectPlace place="header.end" />
     </header>
   );
 }
@@ -246,7 +250,7 @@ function WorkspaceSwitcher(props: { current: Workspace | null }) {
       </span>
       {/* The popover sets its anchor's aria-haspopup and aria-expanded. */}
       <Popover open={open()} anchor={anchor()} placement="bottom-start" label="Switch workspace" id="ws-pop" class={SWITCHER} onClose={close}>
-        <h4 class="mbe-2 text-xs tracking-[0.05em] text-muted uppercase">Workspaces</h4>
+        <h4 class="mbe-2 text-xs text-muted">Workspaces</h4>
         <Show when={workspaces.status !== "loading"} fallback={<output class="text-xs text-muted flex items-center gap-1"><Loader size={16} decorative /> Loading…</output>}>
           <Show when={workspaces.status === "ready"} fallback={<p class="text-xs text-bad-text">{workspaces.error}</p>}>
             <For each={workspaces.list} fallback={<p class="text-xs text-muted">No workspace yet.</p>}>

@@ -41,8 +41,9 @@ function BootSlow(props: { boot: Boot }) {
     return w ? waitingLine(step, w.text, w.sinceMs, w.elapsedMs) : null;
   };
   return (
-    <output class="boot-slow" data-boot-state="slow">
-      <p class="boot-now">{stepText(props.boot.status())}</p>
+    // Only the step line is live: the log under Show details grows by the line, and is read on demand.
+    <div class="boot-slow" data-boot-state="slow">
+      <output class="boot-now">{stepText(props.boot.status())}</output>
       <p class="boot-hint">
         This is taking longer than usual.{" "}
         <Button
@@ -68,7 +69,7 @@ function BootSlow(props: { boot: Boot }) {
           <Show when={waiting()}>{(text) => <span class="warn">{text()}</span>}</Show>
         </pre>
       </Show>
-    </output>
+    </div>
   );
 }
 

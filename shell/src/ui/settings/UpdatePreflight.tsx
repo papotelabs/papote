@@ -8,10 +8,12 @@
 // so no plugin can be told incompatible yet.
 
 import { createSignal, type Accessor } from "solid-js";
+import { listWords } from "../../state/pluginAdmin";
 import { decidePreflight } from "../../state/preflightWatch";
 import { runningHeadingText } from "../../state/updateStrings";
 import { updates } from "../../state/updateClient";
 import { PreflightDialog, type PreflightWords } from "../frame/PreflightDialog";
+import { pf } from "./preflightStrings";
 
 export function UpdatePreflight(props: { version: string; now: Accessor<number>; onClose: () => void }) {
   const [shown, setShown] = createSignal(false);
@@ -35,16 +37,16 @@ export function UpdatePreflight(props: { version: string; now: Accessor<number>;
 
 function words(version: string): PreflightWords {
   return {
-    title: `Install Papote ${version}?`,
+    title: pf("title", { version }),
     heading: runningHeadingText,
-    meta: (c, ago) => `${c.workspaceName} · running · last change ${ago}`,
-    unknown: (names) => `Papote cannot tell whether conversations are running in ${names.join(", ")}. If one is, installing now stops it.`,
-    clear: "No conversation is running now.",
-    wait: "Install when they finish",
-    waitNote: (whom) => `Papote waits for ${whom}, then installs.`,
-    now: "Install now",
-    nowNote: "They stop; you can resume them.",
-    nowNoteClear: "Papote closes, installs and reopens.",
-    cancel: "Cancel",
+    meta: (c, ago) => pf("meta", { workspace: c.workspaceName, ago }),
+    unknown: (names) => pf("unknown", { workspaces: listWords(names) }),
+    clear: pf("clear"),
+    wait: pf("wait"),
+    waitNote: (whom) => pf("waitNote", { whom }),
+    now: pf("now"),
+    nowNote: pf("nowNote"),
+    nowNoteClear: pf("nowNoteClear"),
+    cancel: pf("cancel"),
   };
 }

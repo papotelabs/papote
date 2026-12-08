@@ -18,14 +18,15 @@ import { prepareInstall } from "../../state/pluginInstall";
 import { installHref, navigate } from "../../state/router";
 import { Button, FileDialog, Menu, MenuItem } from "../lib";
 import { FolderChoiceDialog } from "./FolderChoiceDialog";
+import { ins } from "./installStrings";
 
 /** Opens the system dialog for a folder or a zip; the path, or null when cancelled. */
 async function systemPick(kind: Picked): Promise<string | null> {
   const { open } = await import("@tauri-apps/plugin-dialog");
   const chosen = await open(
     kind === "folder"
-      ? { directory: true, multiple: false, title: "Choose a plugin folder" }
-      : { directory: false, multiple: false, title: "Choose a plugin zip", filters: [{ name: "Plugin zip", extensions: ["zip"] }] },
+      ? { directory: true, multiple: false, title: ins("pick.folderTitle") }
+      : { directory: false, multiple: false, title: ins("pick.zipTitle"), filters: [{ name: ins("pick.zipFilter"), extensions: ["zip"] }] },
   );
   return typeof chosen === "string" ? chosen : null;
 }
@@ -59,7 +60,7 @@ export function InstallPicker(props: {
       const path = await systemPick(kind);
       if (path !== null) picked(path, kind);
     } catch (error: unknown) {
-      setFailed(`The file dialog could not open: ${error instanceof Error ? error.message : String(error)}`);
+      setFailed(ins("pick.failed", { message: error instanceof Error ? error.message : String(error) }));
     }
   };
 
@@ -75,21 +76,21 @@ export function InstallPicker(props: {
         data-action="install-from-file"
         onPress={() => (native ? setMenuOpen(!menuOpen()) : setBrowsing(true))}
       >
-        {props.label ?? "Install from folder or zip…"}
+        {props.label ?? ins("pick.button")}
       </Button>
       <Show when={native}>
-        <Menu open={menuOpen()} anchor={button()} label="Install from" onClose={() => setMenuOpen(false)}>
-          <MenuItem label="Folder…" icon="folder" data-action="install-pick-folder" onSelect={() => void pickSystem("folder")} />
-          <MenuItem label="Zip…" icon="package" data-action="install-pick-zip" onSelect={() => void pickSystem("zip")} />
+        <Menu open={menuOpen()} anchor={button()} label={ins("pick.menu")} onClose={() => setMenuOpen(false)}>
+          <MenuItem label={ins("pick.folder")} icon="folder" data-action="install-pick-folder" onSelect={() => void pickSystem("folder")} />
+          <MenuItem label={ins("pick.zip")} icon="package" data-action="install-pick-zip" onSelect={() => void pickSystem("zip")} />
         </Menu>
       </Show>
       <Show when={!native && browsing()}>
         <FileDialog
           open
-          title="Install from a folder or a zip"
+          title={ins("pick.dialogTitle")}
           mode="any"
           browser={shellBrowser()}
-          confirm="Choose"
+          confirm={ins("pick.choose")}
           accept={installPickRule}
           data-node="install-from-file"
           onChoose={(path, kind) => {

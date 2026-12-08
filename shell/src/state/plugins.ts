@@ -15,9 +15,14 @@ import { HostCalls } from "../plugins/hostCalls";
 import { ViewEvents, type FeedSink, type ViewEventTarget } from "../plugins/viewEvents";
 import { NO_FACTS, type ShellFacts } from "../plugins/when";
 import type { RuntimeDeps, WorkerLike } from "../plugins/runtime";
+import type { PageDeps, WindowError } from "../plugins/pageRuntime";
+import { reasonOf } from "../plugins/runtimeErrors";
+import { isRecord } from "../api/patch";
+import { nativeAttachShadow } from "../api/guard";
 import { preludeUrl, withPrelude } from "../plugins/workerPrelude";
 import { connection, useTopic } from "./client";
 import { forgetAssets } from "./pluginDetails";
+import { createPromiseCache } from "./promiseCache";
 import { bumpReload } from "./reloadCount";
 import { route } from "./router";
 import { toasts } from "./toasts";
@@ -117,9 +122,12 @@ export function reloadPlugin(key: string): Promise<PluginReloadResult> {
   return connection.request("plugin.reload", { plugin: key });
 }
 
-/** Grants in `workspace` exactly `permissions`, as `reloadPlugin` answered and the person confirmed. */
-export async function grantNewPermissions(workspace: string, plugin: string, permissions: PluginPermissions): Promise<void> {
-  await connection.request("plugin.grantNew", { workspace, plugin, permissions });
+/**
+ * Grants in `workspace` exactly `permissions`, as `reloadPlugin` answered and the person confirmed,
+ * but for the new items they left unticked (`declined`): those are not granted.
+ */
+export async function grantNewPermissions(workspace: string, plugin: string, permissions: PluginPermissions, declined: readonly string[] = []): Promise<void> {
+  await connection.request("plugin.grantNew", { workspace, plugin, permissions, ...(declined.length > 0 ? { declined: [...declined] } : {}) });
 }
 
 /** Kills the plugin's process if any and starts it again: Reload on a failed plugin. */
@@ -149,40 +157,42 @@ export async function removePlugin(workspace: string, plugin: string): Promise<v
   await connection.request("plugin.remove", { workspace, plugin });
   forgetViews(workspace, plugin);
   closePluginDocuments(workspace, plugin);
+  viewEvents.dropFeeds(workspace, plugin);
 }
 
-/** View sources, fetched once per workspace, plugin and path; Reload fetches again. */
-const sources = new Map<string, Promise<string>>();
+/**
+ * View sources, fetched once per workspace, plugin and path; Reload fetches again, and so does a
+ * reconnection: the server may have restarted with a plugin changed on disk, and no
+ * `plugin.reloaded` says so.
+ */
+const sources = createPromiseCache<string>({ forgetOn: (clear) => { connection.onReady(clear); } });
 
 function sourceKey(workspace: string, plugin: string, path: string): string {
   return `${workspace}\n${plugin}\n${path}`;
 }
 
 function loadView(workspace: string, plugin: string, path: string): Promise<string> {
-  const key = sourceKey(workspace, plugin, path);
-  let source = sources.get(key);
-  if (!source) {
-    source = connection.request("plugin.view", { workspace, plugin, path }).then((r) => r.source);
-    // A failure is not kept: the next try asks again.
-    source.catch(() => { sources.delete(key); });
-    sources.set(key, source);
-  }
-  return source;
+  return sources.get(sourceKey(workspace, plugin, path), () =>
+    connection.request("plugin.view", { workspace, plugin, path }).then((r) => r.source));
+}
+
+/**
+ * A file of a power plugin's `ui` (a style sheet, its `module`) from `plugin.view`, through the
+ * views' source cache: Reload and a reconnection fetch it again, as they do a view.
+ */
+export function loadUiFile(workspace: string, plugin: string, path: string): Promise<string> {
+  return loadView(workspace, plugin, path);
 }
 
 /** Forgets a plugin's cached view sources, so the next view loads them again. */
 export function forgetViews(workspace: string, plugin: string): void {
-  for (const key of sources.keys()) {
-    if (key.startsWith(`${workspace}\n${plugin}\n`)) sources.delete(key);
-  }
+  sources.forget((key) => key.startsWith(`${workspace}\n${plugin}\n`));
   stopFrames(plugin, workspace);
 }
 
 /** Forgets a plugin's cached view sources in every workspace: it was read again (`plugin.reloaded`). */
 export function forgetViewsEverywhere(plugin: string): void {
-  for (const key of sources.keys()) {
-    if (key.split("\n")[1] === plugin) sources.delete(key);
-  }
+  sources.forget((key) => key.split("\n")[1] === plugin);
   stopFrames(plugin);
 }
 
@@ -240,6 +250,55 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
     toast: (toast, act) => { toasts.pushView(owner, toast.id ?? null, pluginName, toast, act); },
     endToasts: () => { toasts.endOwner(owner); host.end(); },
     workspace,
+  };
+}
+
+/**
+ * Imports a page view's module from a Blob URL: `script-src 'self' blob:` lets the window run it.
+ * Vite must leave the import as it is: the URL exists only at run time.
+ */
+function importPageModule(url: string): Promise<unknown> {
+  return import(/* @vite-ignore */ url) as Promise<unknown>;
+}
+
+/** The window's errors and unhandled rejections, as the page runtime reads them; answers what stops listening. */
+function listenWindowErrors(fn: (error: WindowError) => void): () => void {
+  const onError = (event: ErrorEvent) => {
+    const stack: unknown = isRecord(event.error) ? event.error.stack : undefined;
+    fn({ message: event.message, filename: event.filename, ...(typeof stack === "string" ? { stack } : {}) });
+  };
+  const onRejection = (event: PromiseRejectionEvent) => {
+    const reason: unknown = event.reason;
+    const stack: unknown = isRecord(reason) ? reason.stack : undefined;
+    fn({ message: reasonOf(reason), ...(typeof stack === "string" ? { stack } : {}) });
+  };
+  window.addEventListener("error", onError);
+  window.addEventListener("unhandledrejection", onRejection);
+  return () => {
+    window.removeEventListener("error", onError);
+    window.removeEventListener("unhandledrejection", onRejection);
+  };
+}
+
+/**
+ * What a page view's runtime needs, bound to one plugin's view in one workspace: the same source
+ * cache, calls and toasts as a worker view's (`viewDeps`), its module imported from a Blob URL, its
+ * shadow root attached with the function taken at boot (api/guard.ts).
+ */
+export function pageDeps(workspace: string, plugin: string, path: string, view: string, pluginName: string = plugin): PageDeps {
+  const worker = viewDeps(workspace, plugin, path, view, pluginName);
+  return {
+    load: worker.load,
+    call: worker.call,
+    ...(worker.toast ? { toast: worker.toast } : {}),
+    ...(worker.endToasts ? { endToasts: worker.endToasts } : {}),
+    workspace,
+    plugin,
+    moduleUrl: (source) => URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
+    revokeUrl: (url) => { URL.revokeObjectURL(url); },
+    importModule: importPageModule,
+    listenErrors: listenWindowErrors,
+    attachShadow: (host) => nativeAttachShadow(host, { mode: "open" }),
   };
 }
 

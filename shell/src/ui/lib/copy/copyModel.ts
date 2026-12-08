@@ -24,6 +24,11 @@ export const COPY_WORDS = {
   "clipboard-failed": "Could not copy: the clipboard refused it.",
 } as const;
 
+/** The failure of a clipboard that refused or threw, in the shell's words. */
+export function clipboardFailed(): CopyFailure {
+  return { code: "clipboard-failed", message: COPY_WORDS["clipboard-failed"] };
+}
+
 /** `value` as a text to copy: a string, cut to {@link COPY_TEXT_MAX} characters; anything else is empty. */
 export function copyTextOf(value: unknown): string {
   return typeof value === "string" ? value.slice(0, COPY_TEXT_MAX) : "";
@@ -50,6 +55,6 @@ export async function copyWithGrant(host: readonly string[] | undefined, text: s
     await clipboard.writeText(text);
     return null;
   } catch {
-    return { code: "clipboard-failed", message: COPY_WORDS["clipboard-failed"] };
+    return clipboardFailed();
   }
 }

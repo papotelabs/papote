@@ -6,6 +6,7 @@
 
 import type { EditorView } from "@codemirror/view";
 import type { EditorDocument, PageInfo, PageText } from "./document";
+import { isLive } from "./liveView";
 import { stateLine } from "./page";
 import { onScreen, scrollToStart } from "./reveal";
 import { errorOf, loadDocument, pageStart, readPage, WINDOW_LINES } from "./session";
@@ -76,7 +77,7 @@ export async function followScroll(doc: EditorDocument, view: EditorView): Promi
   const centre = nextPageCentre(page, at.first, at.last);
   if (centre === null) return;
   const text = await fetchAround(doc, centre);
-  if (!text || doc.dispatcher === null) return;
+  if (!text || !isLive(view)) return;
   // Where the screen is now (it may have moved while the page was read), kept across the swap.
   const now = onScreen(view);
   put(doc, text);

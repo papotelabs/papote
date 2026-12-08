@@ -5,7 +5,9 @@
 // `SplitView` is `ui-splitter`: two regions and the bar, the first region's share in percent.
 
 import { Show, createSignal, splitProps, type JSX } from "solid-js";
+import { percentText } from "./libStrings";
 import { classes, cx, type Native } from "./native";
+import { DRAG_SLOP, clampTo, splitterDrag, splitterKey, type Orientation } from "./roving";
 
 /**
  * The bar: a 1px line in the border colour, set against the scrollbar of the region before
@@ -28,7 +30,6 @@ const BAR_ORIENTATION: Record<Orientation, string> = {
     "hover:shadow-[0_1px_var(--accent)] active:shadow-[0_1px_var(--accent)] data-dragging:shadow-[0_1px_var(--accent)]",
   ),
 };
-import { DRAG_SLOP, clampTo, splitterDrag, splitterKey, type Orientation } from "./roving";
 
 export interface SplitterProps extends Native<HTMLDivElement> {
   /** The accessible name. */
@@ -182,7 +183,7 @@ export function SplitView(props: SplitViewProps) {
         value={value()}
         min={own.share.min}
         max={own.share.max}
-        valueText={`${Math.round(value())}%`}
+        valueText={percentText(value())}
         perPixel={perPixel}
         onMove={setMoving}
         onCommit={(v) => {

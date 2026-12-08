@@ -1,7 +1,6 @@
 // The Settings categories this build has a page for, in the order the left list shows them. A
 // category is one entry here: its address segment, its label and icon, and its page. Pages are
-// listed once their backend exists, with one exception: Marketplace lists the plugins found, but
-// installing, updating and its sources are a preview, drawn disabled. Appearance needs no backend:
+// listed once their backend exists. Appearance needs no backend:
 // the theme is kept in the webview's storage, and so are Notifications' preferences. The
 // mockup's others (Usage & budget, plugins' pages) arrive with theirs.
 
@@ -18,6 +17,8 @@ import { Experimental } from "./Experimental";
 import { General } from "./General";
 import { KeyboardShortcuts } from "./KeyboardShortcuts";
 import { Marketplace } from "./Marketplace";
+import { McpServersRoot } from "./mcp/McpServers";
+import { mcx } from "./mcp/mcpStrings";
 import { Notifications } from "./Notifications";
 import { pst } from "../../state/preparedSettingsStrings";
 import { PreparedConversations } from "./PreparedConversations";
@@ -52,6 +53,10 @@ const ALL: Record<SettingsCategoryId, Omit<SettingsCategory, "id">> = {
   // topic lists the catalogue, and whose tabs Open leads to. First in the list, in a group of its
   // own, so the plugins to add are seen before Papote's own settings.
   marketplace: { label: "Marketplace", icon: "package", group: "Plugins", page: Marketplace },
+  // The external MCP servers (links), for the whole Papote, each turned on per workspace (`?ws`
+  // picks which the switches act on). After Marketplace in the Plugins group, as in the mockup
+  // (mcp-links/servers.html). Its sub pages, add and a link, are drawn by SettingsView from the route.
+  mcp: { label: mcx("nav.label"), icon: "plug", group: "Plugins", page: McpServersRoot },
   // What reaches the person and how (toasts, sounds, desktop, Do not disturb), kept on this
   // computer for every workspace; between Usage & budget (not built) and Appearance, as in the mockup.
   notifications: { label: "Notifications", icon: "bell", group: "Papote", page: Notifications },

@@ -12,33 +12,38 @@ import { keepChange, recordKey, type Recorded, type ShortcutRow as Row } from ".
 import { keyLabel, onMac } from "../../plugins/keys";
 import { keys, overrides, resetBindings, setBindings } from "../../state/keymap";
 import { messageOf } from "../../state/client";
-import { Badge, Button } from "../lib";
+import { Badge, Button, Glyph } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
 import { shortcutEntries } from "./settingsMenus";
+import { catalogue } from "../../state/catalog";
 
-/** English for now, in one place (wiki: UI component guidelines, "Until the layer exists"). */
-export const ROW_T = {
-  cell: (title: string, keysText: string, yours: boolean) => `Keys of ${title}: ${keysText}${yours ? ", set by you" : ""}. Press to change`,
+/** The row's words, as the other `*Strings.ts` (wiki: UI component guidelines › 1): values put in by name (state/catalog.ts). */
+const EN = {
+  cell: "Keys of {title}: {keys}. Press to change",
+  cellYours: "Keys of {title}: {keys}, set by you. Press to change",
   none: "no key",
   recording: "Press the new keys… · Esc cancels · Backspace leaves it empty",
-  recordingName: (title: string) => `Recording the keys of ${title}`,
+  recordingName: "Recording the keys of {title}",
   reserved: "Reserved by Papote",
   reservedNote: "reserved",
-  refused: (key: string) => `${key} is reserved by Papote: it opens the palette, Settings or closes what is open, everywhere. Choose another key.`,
+  refused: "{key} is reserved by Papote: it opens the palette, Settings or closes what is open, everywhere. Choose another key.",
   tryAgain: "Try again",
-  taken: (key: string, who: string, scope: string) => `${key} is ${who}, scope ${scope}. Replace: it loses the key.`,
+  taken: "{key} is {who}, scope {scope}. Replace: it loses the key.",
   replace: "Replace",
   cancel: "Cancel",
-  also: (who: string) => `also ${who}`,
-  wins: (who: string) => `${who} has it`,
+  also: "also {who}",
+  wins: "{who} has it",
   keep: "Keep it here",
-  yours: (defaults: string) => `yours · default: ${defaults}`,
+  yours: "yours · default: {defaults}",
   reset: "Reset",
   global: "System-wide",
   globalNote: "In the desktop app, these keys also work while Papote is not in front.",
+  who: "{owner} · {title}",
 } as const;
 
-const who = (d: KeyCommandDef) => `${d.ownerName} · ${d.title}`;
+const kt = catalogue(EN).t;
+
+const who = (d: KeyCommandDef) => kt("who", { owner: d.ownerName, title: d.title });
 
 export function ShortcutRow(props: {
   row: Row;
@@ -102,8 +107,8 @@ export function ShortcutRow(props: {
     }
   };
 
-  const defaults = () => (props.row.def.defaults.length > 0 ? props.row.def.defaults.map(label).join(", ") : ROW_T.none);
-  const keysText = () => (props.row.keys.length > 0 ? props.row.keys.map(label).join(", ") : ROW_T.none);
+  const defaults = () => (props.row.def.defaults.length > 0 ? props.row.def.defaults.map(label).join(", ") : kt("none"));
+  const keysText = () => (props.row.keys.length > 0 ? props.row.keys.map(label).join(", ") : kt("none"));
   const record = () => {
     setAsked(null);
     setError(null);
@@ -121,17 +126,17 @@ export function ShortcutRow(props: {
         {props.row.def.title}
         <Show when={props.row.def.global}>
           {" "}
-          <Badge class="ms-1 align-middle" title={ROW_T.globalNote}>{ROW_T.global}</Badge>
+          <Badge class="ms-1 align-middle" title={kt("globalNote")}>{kt("global")}</Badge>
         </Show>
         <span class="cid">{props.row.key}</span>
       </th>
       <td>
         <Switch>
           <Match when={props.row.def.locked}>
-            <span class="keycell locked" title={ROW_T.reserved}>
+            <span class="keycell locked" title={kt("reserved")}>
               <For each={props.row.keys}>{(k) => <kbd class="kbd">{label(k)}</kbd>}</For>
               <i class="ico ico-lock" aria-hidden="true" />
-              <span class="sr-only">{ROW_T.reserved}</span>
+              <span class="sr-only">{kt("reserved")}</span>
             </span>
           </Match>
           <Match when={props.recording}>
@@ -139,13 +144,13 @@ export function ShortcutRow(props: {
               ref={(el: HTMLButtonElement) => { queueMicrotask(() => { el.focus(); }); }}
               class="keycell rec"
               data-key-recorder=""
-              aria-label={ROW_T.recordingName(props.row.def.title)}
+              aria-label={kt("recordingName", { title: props.row.def.title })}
               aria-describedby={`rec-${props.row.key}`}
               onKeyDown={onRecorderKey}
               onBlur={() => { stop(false); }}
               onPress={() => { stop(true); }}
             >
-              <output id={`rec-${props.row.key}`}>{ROW_T.recording}</output>
+              <output id={`rec-${props.row.key}`}>{kt("recording")}</output>
             </Button>
           </Match>
           <Match when={true}>
@@ -153,28 +158,28 @@ export function ShortcutRow(props: {
               ref={(el: HTMLButtonElement) => { cell = el; }}
               class={props.row.yours ? "keycell set-by-you" : "keycell"}
               data-keycell={props.row.key}
-              aria-label={ROW_T.cell(props.row.def.title, keysText(), props.row.yours)}
+              aria-label={kt(props.row.yours ? "cellYours" : "cell", { title: props.row.def.title, keys: keysText() })}
               disabled={busy()}
               onPress={record}
             >
-              <For each={props.row.keys} fallback={<span class="none">{ROW_T.none}</span>}>
+              <For each={props.row.keys} fallback={<span class="none">{kt("none")}</span>}>
                 {(k) => <kbd class="kbd">{label(k)}</kbd>}
               </For>
             </Button>
           </Match>
         </Switch>
         <Show when={props.row.yours}>
-          {" "}<span class="overridden">{ROW_T.yours(defaults())}</span>
+          {" "}<span class="overridden">{kt("yours", { defaults: defaults() })}</span>
         </Show>
         <For each={props.row.conflicts}>
           {(c) => (
             <span class="ks-clash-line">
               <span class="clash" data-clash={c.key}>
-                ⚠ {ROW_T.also(c.others.map(who).join(", "))}
-                <Show when={c.winner !== props.row.def}> · <i>{ROW_T.wins(c.winner.ownerName)}</i></Show>
+                <Glyph name="triangle-alert" /> {kt("also", { who: c.others.map(who).join(", ") })}
+                <Show when={c.winner !== props.row.def}> · <i>{kt("wins", { who: c.winner.ownerName })}</i></Show>
               </span>
               <Button emphasis="low" data-action="keep-key" onPress={() => { void apply(keepChange(props.defs, overrides(), props.row.def, c.key, mac)); }}>
-                {ROW_T.keep}
+                {kt("keep")}
               </Button>
             </span>
           )}
@@ -182,26 +187,28 @@ export function ShortcutRow(props: {
         <Show when={asked()}>
           {(a) => (
             <div class="resolve" classList={{ refused: a().kind === "reserved" }} role="alert" data-ask={a().kind}>
-              <Show
-                when={a().kind === "taken" ? a() as Extract<Recorded, { kind: "taken" }> : null}
-                fallback={
-                  <>
-                    <i class="ico ico-lock" aria-hidden="true" />
-                    <span>{ROW_T.refused(label((a() as Extract<Recorded, { kind: "reserved" }>).key))}</span>
-                    <span class="spacer" />
-                    <Button onPress={() => { setAsked(null); props.onRecord(true); }}>{ROW_T.tryAgain}</Button>
-                  </>
-                }
-              >
-                {(t) => (
-                  <>
-                    <span>{ROW_T.taken(label(t().key), t().holders.map(who).join(", "), props.row.def.scope)}</span>
-                    <span class="spacer" />
-                    <Button onPress={() => { setAsked(null); cell?.focus(); }}>{ROW_T.cancel}</Button>
-                    <Button tone="primary" data-action="replace" disabled={busy()} onPress={() => { void bind(t().key); }}>{ROW_T.replace}</Button>
-                  </>
-                )}
-              </Show>
+              <Switch>
+                <Match when={(() => { const v = a(); return v.kind === "taken" ? v : null; })()}>
+                  {(t) => (
+                    <>
+                      <span>{kt("taken", { key: label(t().key), who: t().holders.map(who).join(", "), scope: props.row.def.scope })}</span>
+                      <span class="spacer" />
+                      <Button onPress={() => { setAsked(null); cell?.focus(); }}>{kt("cancel")}</Button>
+                      <Button tone="primary" data-action="replace" disabled={busy()} onPress={() => { void bind(t().key); }}>{kt("replace")}</Button>
+                    </>
+                  )}
+                </Match>
+                <Match when={(() => { const v = a(); return v.kind === "reserved" ? v : null; })()}>
+                  {(r) => (
+                    <>
+                      <i class="ico ico-lock" aria-hidden="true" />
+                      <span>{kt("refused", { key: label(r().key) })}</span>
+                      <span class="spacer" />
+                      <Button onPress={() => { setAsked(null); props.onRecord(true); }}>{kt("tryAgain")}</Button>
+                    </>
+                  )}
+                </Match>
+              </Switch>
             </div>
           )}
         </Show>
@@ -217,11 +224,11 @@ export function ShortcutRow(props: {
               disabled={busy()}
               onPress={resetOne}
             >
-              {ROW_T.reset}
+              {kt("reset")}
             </Button>
           </Show>
         }>
-          <span class="xs muted">{ROW_T.reservedNote}</span>
+          <span class="xs muted">{kt("reservedNote")}</span>
         </Show>
       </td>
     </tr>

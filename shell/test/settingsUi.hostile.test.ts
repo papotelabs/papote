@@ -14,7 +14,7 @@ vi.mock("../src/state/plugins", () => ({ reloadPlugin: (key: string) => fake.rel
 vi.mock("../src/state/pluginSources", () => ({ reloadSourceFolder: (id: string) => fake.sourceReload(id) }));
 vi.mock("../src/ui/lib/textMenu", () => ({ copyText: (text: string) => { fake.copied.push(text); return Promise.resolve(); } }));
 
-const { createFolderReload, createSourceReload } = await import("../src/ui/settings/sourceReload");
+const { createFolderReload, createSourceReload } = await import("../src/state/sourceReload");
 const { keptSecretEntries, pluginCardEntries, secretSettingEntries, smt, storeEntries } = await import("../src/ui/settings/settingsMenus");
 const { st, settingsCount } = await import("../src/ui/settings/pluginSettingsStrings");
 const { lt } = await import("../src/ui/settings/logSettingsStrings");
@@ -133,9 +133,9 @@ describe("string tables with hostile values", () => {
     expect(lt("memory.default", {})).toBe("{n} MiB (default)");
   });
 
-  it("takes a locale it cannot parse without throwing", () => {
-    expect(() => lt("memory.default", { n: 64 }, "not a locale!")).not.toThrow();
-    expect(() => lt("memory.default", { n: 64 }, "")).not.toThrow();
+  // The catalogue takes no locale: numbers are written in the one the engine runs in (state/catalog.ts).
+  it("fills a number without being handed a locale", () => {
+    expect(lt("memory.default", { n: 64 })).toBe("64 MiB (default)");
   });
 });
 

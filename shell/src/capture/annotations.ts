@@ -31,7 +31,8 @@ export interface Stroke {
   color: string;
   /** In the picture's pixels, so it is as thick on a dense screen as on any other. */
   width: number;
-  points: readonly Point[];
+  /** Appended in place while it is drawn (`extend`); never changed once kept. */
+  points: Point[];
 }
 
 /** A rectangle's or an ellipse's outline between opposite corners, or an arrow from tail to head. */
@@ -68,9 +69,16 @@ export function begin(tool: Exclude<Tool, "text">, color: string, width: number,
   return { kind: tool, color, width, from: point, to: point };
 }
 
-/** `annotation` with the pointer now at `point`: a stroke gains it, a shape's far end moves there. */
+/**
+ * `annotation` with the pointer now at `point`: a stroke gains it, a shape's far end moves there.
+ * A stroke's points are appended in place, the stroke object new (the drawing redraws): a long
+ * stroke costs each move one point, not a copy of all of them.
+ */
 export function extend(annotation: Stroke | Shape, point: Point): Stroke | Shape {
-  if (annotation.kind === "stroke") return { ...annotation, points: [...annotation.points, point] };
+  if (annotation.kind === "stroke") {
+    annotation.points.push(point);
+    return { ...annotation };
+  }
   return { ...annotation, to: point };
 }
 

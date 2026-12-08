@@ -9,7 +9,7 @@ import type { Effort } from "@bindings/Effort";
 import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
 import type { ResolvedChoice } from "@bindings/ResolvedChoice";
 import type { SettingsSetGeneralAgentDefaultParams } from "@bindings/SettingsSetGeneralAgentDefaultParams";
-import { APPROVAL_MODES, EFFORTS, modelLabel, modelOf, providerLabel, providerOf } from "./pame";
+import { EFFORTS, modelLabel, modelOf, providerLabel, providerOf } from "./pame";
 
 /** The default without its absent fields; null when nothing is left, which clears it. */
 export function normalizeDefault(value: AgentDefault): AgentDefault | null {
@@ -46,9 +46,9 @@ export function withApproval(current: AgentDefault | null, mode: ApprovalMode | 
   return normalizeDefault(next);
 }
 
-/** A select's value as an approval mode; anything else (the empty "Not set") is null. */
+/** A select's value as an approval level (Papote's or the person's own); the empty "Not set" is null. */
 export function parseApproval(value: string): ApprovalMode | null {
-  return APPROVAL_MODES.find((m) => m === value) ?? null;
+  return value === "" ? null : value;
 }
 
 /**

@@ -37,7 +37,10 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /[0-9a-fA-F]{32,}/g, // the launch token, hashes, keys in hex
 ];
 const AUTHORIZATION = /(\bauthorization\s*:\s*)(?:(?:Bearer|Basic)\s+)?[^\s,;"']+/gi;
-const KEY_VALUE = /(\b(?:token|password|secret|api_key|apikey)(?:\s*=\s*|["']\s*:\s*))("[^"]*"|'[^']*'|[^\s&,;"']+)/gi;
+const KEY_NAME = String.raw`\b(?:token|password|secret|api_?key)`;
+const KEY_SEPARATOR = String.raw`(?:\s*=\s*|["']\s*:\s*)`;
+const KEY_VALUE_TEXT = String.raw`("[^"]*"|'[^']*'|[^\s&,;"']+)`;
+const KEY_VALUE = new RegExp(`(${KEY_NAME}${KEY_SEPARATOR})${KEY_VALUE_TEXT}`, "gi");
 
 /** Replaces what looks like a secret by `[redacted]`: tokens, keys, JWTs, and the value of `token=`, `password=` and the like. */
 export function redact(text: string): string {
@@ -60,7 +63,8 @@ function isNode(value: object): boolean {
   return typeof Node !== "undefined" && value instanceof Node;
 }
 
-function show(value: unknown, depth: number, seen: WeakSet<object>): string {
+/** A value that is not an object as text; `undefined` for an object (or null). */
+function showPrimitive(value: unknown, depth: number): string | undefined {
   switch (typeof value) {
     case "string":
       if (depth === 0) return value;
@@ -77,31 +81,44 @@ function show(value: unknown, depth: number, seen: WeakSet<object>): string {
     case "boolean":
       return String(value);
     default:
-      break;
+      return undefined;
   }
-  if (value === null) return "null";
-  const object = value as object;
+}
+
+/** The first items of an array or the first keys of an object, shown one level deeper. */
+function showMembers(object: object, depth: number, seen: WeakSet<object>): string {
+  const parts: string[] = [];
+  if (Array.isArray(object)) {
+    for (let i = 0; i < Math.min(object.length, ITEMS_MAX); i++) parts.push(safeShow(() => object[i], depth, seen));
+    if (object.length > ITEMS_MAX) parts.push("…");
+    return `[${parts.join(", ")}]`;
+  }
+  const keys = Object.keys(object);
+  for (const key of keys.slice(0, ITEMS_MAX)) {
+    parts.push(`${key}: ${safeShow(() => (object as Record<string, unknown>)[key], depth, seen)}`);
+  }
+  if (keys.length > ITEMS_MAX) parts.push("…");
+  return `{${parts.join(", ")}}`;
+}
+
+function showObject(object: object, depth: number, seen: WeakSet<object>): string {
   if (object instanceof Error) return nameAndMessage(object);
   if (isNode(object)) return `<${(object as Node).nodeName.toLowerCase()}>`;
   if (seen.has(object)) return "[Circular]";
   if (depth >= DEPTH_MAX) return Array.isArray(object) ? "[Array]" : "[Object]";
   seen.add(object);
   try {
-    const parts: string[] = [];
-    if (Array.isArray(object)) {
-      for (let i = 0; i < Math.min(object.length, ITEMS_MAX); i++) parts.push(safeShow(() => object[i], depth, seen));
-      if (object.length > ITEMS_MAX) parts.push("…");
-      return `[${parts.join(", ")}]`;
-    }
-    const keys = Object.keys(object);
-    for (const key of keys.slice(0, ITEMS_MAX)) {
-      parts.push(`${key}: ${safeShow(() => (object as Record<string, unknown>)[key], depth, seen)}`);
-    }
-    if (keys.length > ITEMS_MAX) parts.push("…");
-    return `{${parts.join(", ")}}`;
+    return showMembers(object, depth, seen);
   } finally {
     seen.delete(object);
   }
+}
+
+function show(value: unknown, depth: number, seen: WeakSet<object>): string {
+  const primitive = showPrimitive(value, depth);
+  if (primitive !== undefined) return primitive;
+  if (value === null) return "null";
+  return showObject(value as object, depth, seen);
 }
 
 /** One nested value, read and shown without ever throwing (a getter can). */
@@ -251,14 +268,9 @@ export function createWindowConsole(deps: WindowConsoleDeps = {}): WindowConsole
       });
     };
     internal(() => {
-      let promise: Promise<unknown>;
-      try {
-        promise = current.send({ window: windowId, entries: batch });
-      } catch {
-        done(false);
-        return;
-      }
-      promise.then(() => { done(true); }, (error: unknown) => { done(false, isServerRefusal(error)); });
+      // `Promise.try` is not assumed; an async arrow runs `send` at once, and a synchronous throw becomes a rejection handled below.
+      (async () => current.send({ window: windowId, entries: batch }))()
+        .then(() => { done(true); }, (error: unknown) => { done(false, isServerRefusal(error)); });
     });
   }
 

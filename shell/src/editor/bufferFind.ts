@@ -6,8 +6,13 @@ import { findNext, findPrevious, replaceAll, replaceNext } from "@codemirror/sea
 import { EditorSelection } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { FindOptions } from "@papote/plugin";
-import { createEffect, createMemo, on, onCleanup } from "solid-js";
+import type { SearchQuery } from "@codemirror/search";
+import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import { currentMatch, invalidRegexp, queryOf, scanMatches, setFindMarks, thinned, useQuery, type FindEngine, type FindModel, type MatchList } from "./find";
+import { throttle } from "./throttle";
+
+/** How long typing in the query settles before the buffer is counted again (the count runs on the UI thread). */
+const QUERY_SETTLE_MS = 150;
 
 export interface BufferFindProps {
   view: EditorView;
@@ -23,9 +28,14 @@ export interface BufferFindProps {
 export function createBufferFind(props: BufferFindProps): FindEngine {
   const query = createMemo(() => queryOf({ query: props.model.query, replace: props.model.replace, options: { ...props.model.options } }));
   const invalid = () => invalidRegexp(props.model);
+  // The query the matches are counted for: typing in the bar scans at most once per QUERY_SETTLE_MS.
+  const [counted, setCounted] = createSignal<SearchQuery>(untrack(query));
+  const settle = throttle((q: SearchQuery) => { setCounted(q); }, QUERY_SETTLE_MS, false);
+  createEffect(on(query, (q) => { settle(q); }, { defer: true }));
+  onCleanup(() => { settle.cancel(); });
   const matches = createMemo<MatchList>(() => {
     props.docTick();
-    return scanMatches(props.view.state, query());
+    return scanMatches(props.view.state, counted());
   });
   const current = createMemo(() => {
     props.selTick();

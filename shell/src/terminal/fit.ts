@@ -66,7 +66,7 @@ export function createResizeSettler(send: (cells: Cells) => void, timers: Settle
       cancel();
       pending = timers.later(() => {
         pending = null;
-        if (sent && sent.cols === cells.cols && sent.rows === cells.rows) return;
+        if (sent?.cols === cells.cols && sent.rows === cells.rows) return;
         sent = { ...cells };
         send(cells);
       }, RESIZE_SETTLE_MS);

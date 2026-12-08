@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { LOG_APPEND_MAX_BYTES } from "@papote/plugin";
 import { appendOpOf, dividerOf } from "../src/log/args";
-import { FEED_WAITING_PER_LOG, linesCap, logKey, LogStore, TOTAL_MAX_BYTES } from "../src/log/store";
+import { FEED_WAITING_PER_LOG, linesCap, logKey, LOGS_KEPT, LogStore, TOTAL_MAX_BYTES } from "../src/log/store";
 import { ViewEvents } from "../src/plugins/viewEvents";
 import { ViewRuntime } from "../src/plugins/runtime";
 import { ViewTree } from "../src/plugins/tree";
@@ -17,6 +17,38 @@ const prefs = (p: Partial<LogPrefs> = {}) => {
   let value: LogPrefs = { ...DEFAULT_LOG_PREFS, ...p };
   return { get: () => value, set: (next: LogPrefs) => { value = next; } };
 };
+
+describe("the logs kept", () => {
+  it("forgets the logs of a removed workspace or plugin, but one a node shows", () => {
+    const store = new LogStore(prefs().get);
+    const gone = store.open(logKey("old", "p", "run"));
+    const shown = store.open(logKey("old", "q", "run"));
+    shown.emit = () => undefined;
+    const kept = store.open(logKey("dev", "p", "run"));
+    store.feed("old", "p", { log: "later", text: "x\n" });
+    store.forget((workspace) => workspace === "old");
+    expect(store.get(gone.key)).toBeUndefined();
+    expect(store.get(shown.key)).toBe(shown);
+    expect(store.get(kept.key)).toBe(kept);
+    expect(store.open(logKey("old", "p", "later")).buffer.held).toBe(0); // its waiting notice went too
+    store.forget((_, plugin) => plugin === "p");
+    expect(store.get(kept.key)).toBeUndefined();
+  });
+
+  it("forgets the empty logs no node shows past the count, the longest idle first", () => {
+    let now = 0;
+    const store = new LogStore(prefs().get, () => now);
+    const full = store.open(logKey("w", "p", "full"));
+    store.append(full, { text: "kept\n" });
+    for (let i = 0; i < LOGS_KEPT + 10; i += 1) {
+      now += 1;
+      store.open(logKey("w", "p", `run-${i}`));
+    }
+    expect(store.get(full.key)).toBe(full);
+    expect(store.get(logKey("w", "p", "run-0"))).toBeUndefined();
+    expect(store.get(logKey("w", "p", `run-${LOGS_KEPT + 9}`))).toBeDefined();
+  });
+});
 
 describe("append's arguments", () => {
   it("reads a chunk, lines or close, keeping only known values", () => {

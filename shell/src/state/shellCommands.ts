@@ -10,6 +10,7 @@ import { collapsed, setCollapsed, showConversations, startNewConversation } from
 import { openPalette } from "./palette";
 import { goBack, goForward, homeHref, marketplaceHref, navigate, settingsHref } from "./router";
 import { DEFAULT_CATEGORY } from "./settingsCategories";
+import { TAB_STRIP_SCOPE, moveFocusedTab } from "./tabStripKeys";
 
 /** English for now, in one place (wiki: UI component guidelines, "Until the layer exists"). */
 const TITLES = {
@@ -24,6 +25,8 @@ const TITLES = {
   workspacePlugins: "Show this workspace's plugins",
   back: "Back",
   forward: "Forward",
+  tabLeft: "Move the tab left",
+  tabRight: "Move the tab right",
 } as const;
 
 export const PAPOTE_NAME = "Papote";
@@ -41,6 +44,11 @@ const DISMISS_COMMAND = def("dismiss", TITLES.dismiss, ["Esc"], { locked: true, 
 export const BACK_COMMAND = def("history.back", TITLES.back, ["Alt+ArrowLeft"], { icon: "chevron-left", outsideText: true });
 export const FORWARD_COMMAND = def("history.forward", TITLES.forward, ["Alt+ArrowRight"], { icon: "chevron-right", outsideText: true });
 
+/** The header tabs' moves, with a tab of the strip focused (Alt+Shift+←/→ by default). */
+const tabMove = { scope: TAB_STRIP_SCOPE, palette: false };
+export const TAB_LEFT_COMMAND = def("tab.moveLeft", TITLES.tabLeft, ["Alt+Shift+ArrowLeft"], { ...tabMove, icon: "arrow-left" });
+export const TAB_RIGHT_COMMAND = def("tab.moveRight", TITLES.tabRight, ["Alt+Shift+ArrowRight"], { ...tabMove, icon: "arrow-right" });
+
 /** The shell's commands, for the workspace the window shows (null: none, as on Home). */
 export function shellCommands(workspace: string | null): RunnableCommand[] {
   const go = (href: string) => () => { navigate(href); };
@@ -51,6 +59,8 @@ export function shellCommands(workspace: string | null): RunnableCommand[] {
     { def: DISMISS_COMMAND, run: () => undefined },
     { def: BACK_COMMAND, run: goBack },
     { def: FORWARD_COMMAND, run: goForward },
+    { def: TAB_LEFT_COMMAND, run: () => { moveFocusedTab(-1); } },
+    { def: TAB_RIGHT_COMMAND, run: () => { moveFocusedTab(1); } },
     { def: def("home", TITLES.home, [], { icon: "house" }), run: go(homeHref()) },
     {
       def: def("conversation.new", TITLES.newConversation, ["Mod+Shift+N"], { icon: "plus" }),

@@ -99,3 +99,19 @@ describe("ui-graph layout, pinned", () => {
     expect(summary(layout({ nodes: [n("only")] }))).toMatchSnapshot();
   });
 });
+
+describe("a node's text fields of the wrong type", () => {
+  it("are left out, so the layout neither throws nor places a box at NaN", () => {
+    const nodes = [
+      { id: "a", label: 42, group: 7, detail: ["x"] },
+      { id: "b", group: "g" },
+      { id: "c", group: 3 },
+    ];
+    const placed = layout({ nodes, edges: [{ from: "a", to: "b", label: 5 }], groups: [{ id: "g", label: 9 }] });
+    expect(placed.nodes.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.w))).toBe(true);
+    const a = must(placed.nodes.find((p) => p.node.id === "a")).node;
+    expect([a.label, a.group, a.detail]).toEqual([undefined, undefined, undefined]);
+    expect(placed.edges[0]?.edge.label).toBeUndefined();
+    expect(placed.groups[0]?.group.label).toBe("g");
+  });
+});

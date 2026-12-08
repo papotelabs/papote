@@ -9,7 +9,7 @@
 import { defaultKeymap, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
 import { search } from "@codemirror/search";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, type Extension, type TransactionSpec } from "@codemirror/state";
 import {
   drawSelection,
   dropCursor,
@@ -36,6 +36,7 @@ import { extensionLook, extensionView, languageActionsOf } from "./extensionView
 import { findMarks, seedOf, type FindEngine, type FindModel } from "./find";
 import { FindBar } from "./FindBar";
 import { languageOf, loadLanguage } from "./languages";
+import { isLive, retireView } from "./liveView";
 import { CM_HOST, ED_BODY } from "./look";
 import { fileLine } from "./page";
 import { lineColOf, onScreen, placeOf, reveal, ringField, scrollToStart, startScroll, type OnScreen } from "./reveal";
@@ -208,6 +209,9 @@ export function EditorSurface(props: SurfaceProps) {
       parent: host,
       ...(saved ? { scrollTo: scrollToStart(saved.pos, saved.top, saved.left) } : {}),
       dispatchTransactions: (trs, target) => {
+        // A retired view, or one whose state is no longer the document's (another node drew it
+        // since): what it sends is built on an old state and would undo the edits made since.
+        if (!isLive(target) || trs[0]?.startState !== props.doc.state) return;
         target.update(trs);
         for (const tr of trs) props.doc.track(tr);
       },
@@ -233,7 +237,8 @@ export function EditorSurface(props: SurfaceProps) {
         EditorView.updateListener.of(onUpdate),
       ]),
     });
-    props.doc.dispatcher = (spec) => { v.dispatch(spec); };
+    const dispatcher = (spec: TransactionSpec) => { v.dispatch(spec); };
+    props.doc.dispatcher = dispatcher;
     // The proposal under the pointer | Undo, Redo | Cut, Copy, Paste | Select all, through
     // CodeMirror (editMenu.ts) | Find, Replace. The editor has no Go to line yet.
     contextMenu(v.contentDOM, (facts): MenuEntry[] => {
@@ -270,12 +275,12 @@ export function EditorSurface(props: SurfaceProps) {
     onCleanup(() => {
       if (frame !== null) cancelAnimationFrame(frame);
       if (v.scrollDOM.isConnected) props.doc.scroll = placeOf(v);
-      props.doc.dispatcher = null;
+      if (props.doc.dispatcher === dispatcher) props.doc.dispatcher = null;
       v.scrollDOM.removeEventListener("scroll", onScroll);
       for (const t of [sendChange, sendSelection, sendScroll, recount, sendFind]) t.cancel();
       props.onView(null);
       setView(null);
-      v.destroy();
+      retireView(v);
     });
   });
 
@@ -307,7 +312,7 @@ export function EditorSurface(props: SurfaceProps) {
     const v = view();
     if (!v) return;
     void withLines(props.doc, line, line, () => {
-      reveal(v, { line, to: undefined, col: undefined, ring: false, align: "start", top: 0, cursor: false });
+      if (isLive(v)) reveal(v,{ line, to: undefined, col: undefined, ring: false, align: "start", top: 0, cursor: false });
     });
   };
 

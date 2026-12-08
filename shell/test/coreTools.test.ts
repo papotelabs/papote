@@ -131,7 +131,7 @@ describe("approval mode", () => {
 
   it("offers four modes, each with its line", () => {
     expect(APPROVAL_MODES).toEqual(["ask-every", "ask-large", "important-only", "never"]);
-    for (const m of APPROVAL_MODES) expect(APPROVAL[m].line).not.toBe("");
+    for (const m of APPROVAL_MODES) expect(APPROVAL[m]?.line ?? "").not.toBe("");
   });
 });
 

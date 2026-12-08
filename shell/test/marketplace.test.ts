@@ -3,6 +3,7 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { PluginMark } from "@bindings/PluginMark";
 import type { RemotePlugin } from "@bindings/RemotePlugin";
 import { describe, expect, it } from "vitest";
+import { pluginsCount } from "../src/state/pluginCountStrings";
 import {
   MAX_QUERY,
   MAX_WORDS,
@@ -13,7 +14,6 @@ import {
   initial,
   marketItems,
   matchScore,
-  pluginCount,
   queryWords,
   withRemote,
   type MarketFilter,
@@ -24,7 +24,7 @@ function plugin(id: string, over: Partial<PluginView> = {}): PluginView {
   return {
     id, name: id, version: "0.1.0", description: "", added: null, state: "idle", keepAlive: false, error: null,
     keywords: [], warnings: [], unusableHere: [], requiredBy: [], tabs: [], status: [], cards: [], panes: [],
-    commands: [], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null, host: [], ...over,
+    commands: [], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null, host: [], ui: null, frames: {}, ...over,
   };
 }
 const snapshot = (...plugins: PluginView[]): PluginsSnapshot => ({ plugins: Object.fromEntries(plugins.map((p) => [p.id, p])) });
@@ -203,7 +203,7 @@ describe("text", () => {
 
   it("counts", () => {
     // 0 is left out: the plural form follows the system locale (`pluralForm`), and French counts 0 as "one".
-    expect(pluginCount(1)).toBe("1 plugin");
-    expect(pluginCount(12)).toBe("12 plugins");
+    expect(pluginsCount(1)).toBe("1 plugin");
+    expect(pluginsCount(12)).toBe("12 plugins");
   });
 });

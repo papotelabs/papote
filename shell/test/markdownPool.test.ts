@@ -147,19 +147,42 @@ describe("the Markdown worker pool", () => {
     expect(results).toEqual([{ status: "error" }, { status: "error" }]);
   });
 
-  it("drops a cancelled job still waiting, and a cancelled job's answer", () => {
+  it("drops a cancelled job still waiting, and a cancelled running job's answer", () => {
     const { workers, results, parse } = setup();
     const cancelFirst = parse("first");
     const cancelSecond = parse("second");
     parse("third");
     cancelSecond();
+    const first = workers[0];
     cancelFirst();
-    workers[0]?.answer(para("first"));
+    // Its handler is gone with its worker: an answer already queued reaches no one.
+    first?.send({ id: first.received[0]?.id, blocks: para("first") });
     expect(results).toEqual([]);
-    // "second" never reached the worker.
-    expect(workers[0]?.received.map((r) => r.job.text)).toEqual(["first", "third"]);
-    workers[0]?.answer(para("third"));
+    // "second" never reached a worker.
+    expect(workers.flatMap((w) => w.received.map((r) => r.job.text))).toEqual(["first", "third"]);
+    workers[1]?.answer(para("third"));
     expect(results).toEqual([{ status: "ok", blocks: para("third") }]);
+  });
+
+  it("frees a cancelled running job's slot at once, not when its budget ends", () => {
+    const { workers, results, parse, timers } = setup(2);
+    const cancelA = parse("slow a");
+    const cancelB = parse("slow b");
+    parse("next");
+    // Both slots are taken; "next" waits.
+    expect(workers.map((w) => w.received.length)).toEqual([1, 1]);
+    cancelA();
+    cancelB();
+    expect(workers[0]?.terminated).toBe(true);
+    expect(workers[1]?.terminated).toBe(true);
+    // "next" runs now on a fresh worker, without waiting for the 2 s budgets.
+    expect(workers[2]?.received.map((r) => r.job.text)).toEqual(["next"]);
+    expect(timers.pending).toBe(1);
+    workers[2]?.answer(para("next"));
+    expect(results).toEqual([{ status: "ok", blocks: para("next") }]);
+    // A cancel after the answer changes nothing.
+    cancelA();
+    expect(workers).toHaveLength(3);
   });
 
   it("drops an answer that is not its worker's current job, and a malformed one", () => {

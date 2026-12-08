@@ -25,6 +25,7 @@ import { FORM_ERROR } from "../look";
 import { contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
 import { STATE_ITEM, conversationLink, headEntries } from "./dockMenus";
+import { dmt } from "../../state/dockMenuStrings";
 import { RenameConversationDialog } from "./RenameDialog";
 
 type View = "closed" | "menu" | "move" | "compact" | "rename";
@@ -136,15 +137,15 @@ export function SharedItems(props: {
   return (
     <>
       <Show when={offers().fullView}>
-        <MenuItem icon="maximize-2" label="Open in full view" data-action="open-full-view" onSelect={() => { navigate(conversationsHref(props.conversation.id)); }} />
+        <MenuItem icon="maximize-2" label={dmt("item.fullView")} data-action="open-full-view" onSelect={() => { navigate(conversationsHref(props.conversation.id)); }} />
       </Show>
       <Show when={offers().move}>
-        <MenuItem icon="arrow-right" label="Move to a workspace…" data-action="move" aria-haspopup="dialog" onSelect={() => { props.onMove(); }} />
+        <MenuItem icon="arrow-right" label={dmt("item.move")} data-action="move" aria-haspopup="dialog" onSelect={() => { props.onMove(); }} />
       </Show>
       <MenuDivider />
       <MenuItem
         icon="pencil"
-        label="Rename…"
+        label={dmt("item.rename")}
         detail={offers().renameWhy ?? undefined}
         disabled={offers().renameWhy !== null}
         data-action="rename"
@@ -166,15 +167,15 @@ export function SharedItems(props: {
       <MenuDivider />
       <MenuItem
         icon="shrink"
-        label={compacting(id()) ? "Compacting…" : "Compact"}
-        detail={offers().compactWhy ?? "the model reads a summary from the next message"}
+        label={compacting(id()) ? dmt("item.compacting") : dmt("item.compact")}
+        detail={offers().compactWhy ?? dmt("item.compact.detail")}
         disabled={offers().compactWhy !== null || compacting(id())}
         data-action="compact"
         onSelect={() => { void compactWithToast(id()); }}
       />
       <MenuItem
         icon="shrink"
-        label="Compact with…"
+        label={dmt("item.compactWith")}
         detail={offers().compactWhy ?? undefined}
         disabled={offers().compactWhy !== null || compacting(id())}
         data-action="compact-with"
@@ -183,8 +184,8 @@ export function SharedItems(props: {
       />
       <MenuItem
         icon="graduation-cap"
-        label="Learn from this conversation"
-        detail={offers().learnWhy ?? "the teacher proposes lessons for your agents"}
+        label={dmt("item.learn")}
+        detail={offers().learnWhy ?? dmt("item.learn.detail")}
         disabled={offers().learnWhy !== null}
         data-action="learn"
         aria-haspopup="dialog"
@@ -192,15 +193,15 @@ export function SharedItems(props: {
       />
       <MenuItem
         icon="download"
-        label="Export conversation"
-        detail="a file to attach to a pull request"
+        label={dmt("item.export")}
+        detail={dmt("item.export.detail")}
         data-action="export"
         onSelect={() => { void exportWithToast(id()); }}
       />
       <MenuDivider />
       <MenuItem
         icon="trash-2"
-        label="Delete…"
+        label={dmt("item.delete")}
         danger
         detail={offers().deleteWhy ?? undefined}
         disabled={offers().deleteWhy !== null}

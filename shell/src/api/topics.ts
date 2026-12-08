@@ -197,7 +197,7 @@ export class Topics {
     const entry = this.entries.get(notice.topic);
     if (!entry) return;
     if (entry.loading) {
-      // At most MAX_BUFFERED_NOTICES, the oldest dropped (row 115). Safe: a dropped notice is
+      // At most MAX_BUFFERED_NOTICES, the oldest dropped. Safe: a dropped notice is
       // either in the snapshot already, or leaves a gap the seq check below resubscribes for.
       if (entry.buffer.length >= MAX_BUFFERED_NOTICES) {
         entry.buffer.shift();

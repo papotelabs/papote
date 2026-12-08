@@ -27,7 +27,7 @@ import type { PluginUpdatesResult } from "@bindings/PluginUpdatesResult";
 import type { SourceRefusal } from "@bindings/SourceRefusal";
 import type { SourceView } from "@bindings/SourceView";
 import { text } from "./errorData";
-import { isRecord } from "./patch";
+import { isRecord } from "./json";
 import { RpcFailure, codes } from "./rpc";
 
 /** The sources' methods, merged into `Methods`. All instance-wide. */

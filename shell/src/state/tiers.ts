@@ -91,11 +91,6 @@ export function tierName(tier: Tier): string {
   return pt(`tiers.${tier}`);
 }
 
-/** The model's display name where the provider offers it, else its id. */
-function nameOf(options: ChoiceOptions | null, provider: string, model: string): string {
-  return modelLabel(options, provider, model);
-}
-
 /** Whether the person's saved model is one the provider no longer offers (the options being known). */
 export function savedIsGone(options: ChoiceOptions | null, provider: string, row: TierRow): boolean {
   if (row.saved === null || options === null) return false;
@@ -109,7 +104,7 @@ export function savedIsGone(options: ChoiceOptions | null, provider: string, row
  */
 export function tierChoices(options: ChoiceOptions | null, provider: ProviderTiers, row: TierRow): { value: string; label: string }[] {
   const models = providerOf(options, provider.provider)?.models ?? [];
-  const def = row.suggested === null ? pt("tiers.defaultNone") : pt("tiers.defaultOption", { model: nameOf(options, provider.provider, row.suggested) });
+  const def = row.suggested === null ? pt("tiers.defaultNone") : pt("tiers.defaultOption", { model: modelLabel(options, provider.provider, row.suggested) });
   const list = [{ value: "", label: def }, ...models.map((m) => ({ value: m.id, label: m.label }))];
   if (row.saved !== null && !models.some((m) => m.id === row.saved)) {
     list.push({ value: row.saved, label: pt("tiers.gone", { model: row.saved }) });

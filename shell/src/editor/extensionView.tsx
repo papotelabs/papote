@@ -13,9 +13,10 @@ import { render } from "solid-js/web";
 import { Markdown } from "../ui/lib/Markdown";
 import { GutterMarks, type DiagnosticLook, type LineMark } from "./gutterMarks";
 import type { ExtensionClient } from "./extensionClient";
-import { contributionsOf, diagnosticsAt, diagnosticsByLine, type LineDiagnostics } from "./extensionField";
+import { changesOfState, contributionsOf, diagnosticsAt, diagnosticsByLine, extensionField, type LineChange, type LineDiagnostics } from "./extensionField";
 import type { Definition, DiagnosticMark, HoverSection, PlaceSlot } from "./extensionItems";
 import type { LanguageActions } from "./editorMenus";
+import { isLive } from "./liveView";
 import { lineColOf } from "./reveal";
 import { t, type StringKey } from "./strings";
 
@@ -42,7 +43,7 @@ class ExtMarker extends GutterMarker {
     super();
   }
   override eq(o: ExtMarker): boolean {
-    return o.line === this.line && JSON.stringify([o.marks, o.diag]) === JSON.stringify([this.marks, this.diag]);
+    return o.line === this.line && sameMarks(o.marks, this.marks) && sameDiagnostic(o.diag, this.diag);
   }
   /** What a marker of diagnostics alone says: how many there are, or the one's message. */
   private diagTitle(): string {
@@ -72,6 +73,34 @@ class ExtMarker extends GutterMarker {
 }
 const markerIcons = new WeakMap<HTMLElement, () => void>();
 
+/** Whether two lines' marks draw the same: field by field, the action by reference (mapping keeps it). */
+function sameMarks(a: readonly LineMark[], b: readonly LineMark[]): boolean {
+  return a.length === b.length && a.every((m, i) => {
+    const n = b[i];
+    return n !== undefined && m.plugin === n.plugin && m.icon === n.icon && m.tone === n.tone && m.title === n.title && m.action === n.action;
+  });
+}
+
+function sameDiagnostic(a: LineDiagnostics | null, b: LineDiagnostics | null): boolean {
+  return a === b || (a !== null && b !== null && a.severity === b.severity && a.message === b.message && a.count === b.count);
+}
+
+/**
+ * The last gutter built, per drawn editor and gutter: CodeMirror asks for the markers on every
+ * update (a selection, a scroll), and they are built again only when the marks, the text or (for
+ * the change bars) the part drawn changed.
+ */
+function cachedMarkers<T extends GutterMarker>(cache: WeakMap<EditorView, { key: readonly unknown[]; set: RangeSet<T> }>, view: EditorView, key: readonly unknown[], build: () => RangeSet<T>): RangeSet<T> {
+  const last = cache.get(view);
+  if (last && last.key.length === key.length && last.key.every((k, i) => k === key[i])) return last.set;
+  const set = build();
+  cache.set(view, { key, set });
+  return set;
+}
+
+const extGutters = new WeakMap<EditorView, { key: readonly unknown[]; set: RangeSet<ExtMarker> }>();
+const changeGutters = new WeakMap<EditorView, { key: readonly unknown[]; set: RangeSet<ChangeMarker> }>();
+
 function gutterMarkers(state: EditorState, emit: (name: string, payload: unknown) => void) {
   const lines = new Map<number, LineMark[]>();
   for (const m of contributionsOf(state)) {
@@ -88,8 +117,40 @@ function gutterMarkers(state: EditorState, emit: (name: string, payload: unknown
 /** The gutter column of one drawn editor: `emit` carries a `handler` action to its view. */
 const extGutterOf = (emit: (name: string, payload: unknown) => void) => gutter({
   class: "cm-ext-gutter",
-  markers: (view) => gutterMarkers(view.state, emit),
+  markers: (view) => cachedMarkers(extGutters, view, [view.state.field(extensionField, false), view.state.doc], () => gutterMarkers(view.state, emit)),
   initialSpacer: () => new ExtMarker([], null, 0, emit),
+});
+
+/** One line's change bar: a thin bar, and a wedge at the line's bottom or top where lines were removed. */
+class ChangeMarker extends GutterMarker {
+  constructor(readonly change: LineChange) {
+    super();
+  }
+  override eq(o: ChangeMarker): boolean {
+    return o.change.bar === this.change.bar && o.change.removedBelow === this.change.removedBelow && o.change.removedAbove === this.change.removedAbove && o.change.title === this.change.title;
+  }
+  override toDOM(): Node {
+    const { bar, removedBelow, removedAbove, title } = this.change;
+    const el = document.createElement("span");
+    el.className = ["cm-change", bar && `cm-change-${bar}`, removedBelow && "cm-change-rm-below", removedAbove && "cm-change-rm-above"].filter(Boolean).join(" ");
+    if (title) el.title = title;
+    return el;
+  }
+}
+
+/** The change bars of the lines drawn (`within`, the viewport): a whole-file bar is not walked per update. */
+function changeMarkers(state: EditorState, within: { from: number; to: number }) {
+  const lines = changesOfState(state, within);
+  return RangeSet.of([...lines].sort((a, b) => a[0] - b[0]).map(([pos, change]) => new ChangeMarker(change).range(pos)));
+}
+
+/** The change bars' gutter, beside the line numbers. */
+const changeGutter = gutter({
+  class: "cm-change-gutter",
+  markers: (view) => {
+    const { from, to } = view.viewport;
+    return cachedMarkers(changeGutters, view, [view.state.field(extensionField, false), view.state.doc, from, to], () => changeMarkers(view.state, { from, to }));
+  },
 });
 
 /** The hover card: the diagnostics under the pointer, then the `hover` slot's sections. */
@@ -195,6 +256,8 @@ export function extensionView(client: ExtensionClient, emit: (name: string, payl
   const findDefinition = (view: EditorView, pos: number, name: PlaceSlot = "definition"): boolean => {
     if (!client.slotId(name)) return false;
     void client.places(name, pos).then((defs) => {
+      // The editor went (a tab switch) while the backend looked: its answer is for no one now.
+      if (!isLive(view)) return;
       if (defs.length === 1 && defs[0]) go(defs[0]);
       else if (defs.length > 1) view.dispatch({ effects: showDefs.of({ pos, defs, kind: name }) });
     });
@@ -205,7 +268,7 @@ export function extensionView(client: ExtensionClient, emit: (name: string, payl
   const findReferences = (view: EditorView, pos: number): boolean => {
     if (!client.slotId("references")) return false;
     void client.references(pos).then((items) => {
-      if (items === null) return;
+      if (items === null || !isLive(view)) return;
       const state = view.state;
       const at = lineColOf(state, Math.min(pos, state.doc.length));
       const word = state.wordAt(pos);
@@ -251,6 +314,7 @@ export function extensionView(client: ExtensionClient, emit: (name: string, payl
 
   return [
     Prec.high(extGutterOf(emit)), // Before the line numbers, as the mockup has it.
+    Prec.high(changeGutter), // Then the change bars, next to the line numbers.
     hover,
     defField,
     register,
@@ -295,6 +359,17 @@ export const extensionLook = EditorView.theme({
   "button.cm-ext-lens-item:hover, button.cm-ext-lens-item:focus-visible": { color: "var(--accent-text)", textDecoration: "underline" },
   ".cm-ext-who": { color: "var(--plug)", fontWeight: "600" },
   ".cm-ext-gutter .cm-gutterElement": { display: "flex", alignItems: "center", justifyContent: "center", paddingInline: "2px" },
+  ".cm-change-gutter": { inlineSize: "5px" },
+  ".cm-change-gutter .cm-gutterElement": { position: "relative", padding: "0" },
+  ".cm-change": { position: "absolute", insetBlock: "0", insetInlineStart: "1px", inlineSize: "3px", display: "block" },
+  ".cm-change-added": { backgroundColor: "var(--ok-text)" },
+  ".cm-change-modified": { backgroundColor: "var(--accent)" },
+  ".cm-change-rm-below::after, .cm-change-rm-above::before": {
+    content: '""', position: "absolute", insetInlineStart: "0", inlineSize: "0", blockSize: "0",
+    borderBlock: "3px solid transparent", borderInlineStart: "5px solid var(--bad-text)",
+  },
+  ".cm-change-rm-below::after": { insetBlockEnd: "-3px" },
+  ".cm-change-rm-above::before": { insetBlockStart: "-3px" },
   ".cm-ext-marks": { display: "inline-flex", alignItems: "center", gap: "1px" },
   ".cm-ext-mark": {
     display: "inline-grid", placeItems: "center", inlineSize: "0.95rem", blockSize: "0.95rem", border: "0", borderRadius: "3px",

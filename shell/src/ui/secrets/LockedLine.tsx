@@ -4,7 +4,7 @@
 
 import { Show } from "solid-js";
 import { useSecrets } from "../../state/secrets";
-import { sx } from "../../state/secretStrings";
+import { secx } from "../../state/secretStrings";
 import { askUnlock } from "../../state/unlockPrompt";
 import { Button, Glyph } from "../lib";
 import { BADGE_CORE } from "../look";
@@ -16,15 +16,15 @@ export function LockedLine(props: { tool: string }) {
   return (
     <Show
       when={locked()}
-      fallback={<p class={SX_UNLOCKED_LINE} data-locked-line="unlocked">{sx("line.unlocked")}</p>}
+      fallback={<p class={SX_UNLOCKED_LINE} data-locked-line="unlocked">{secx("line.unlocked")}</p>}
     >
       <div class={SX_LOCKED_LINE} data-locked-line="locked" data-tool={props.tool}>
         <Glyph name="lock" />
-        <span class="text-sm font-semibold">{sx("line.locked")}</span>
-        <span class="text-muted">{sx("line.lockedMeta")}</span>
+        <span class="text-sm font-semibold">{secx("line.locked")}</span>
+        <span class="text-muted">{secx("line.lockedMeta")}</span>
         <span class="flex-1" />
-        <Button tone="primary" data-action="unlock-store" onPress={() => { askUnlock(); }}>{sx("store.unlock")}</Button>
-        <span class={BADGE_CORE}>{sx("line.badge")}</span>
+        <Button tone="primary" data-action="unlock-store" onPress={() => { askUnlock(); }}>{secx("store.unlock")}</Button>
+        <span class={BADGE_CORE}>{secx("line.badge")}</span>
       </div>
     </Show>
   );

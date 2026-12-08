@@ -55,7 +55,7 @@ export const trendOf = (value: unknown): Trend | undefined => (value === "up" ||
 
 const SEVERITIES: readonly Severity[] = ["error", "warning", "info", "hint"];
 
-/** A severity's rank, 0 the worst; an unknown one is the mildest. */
+/** A severity's rank, 0 the worst (an unknown one would be -1, before any: `severityOf` never gives one). */
 export const severityRank = (s: Severity): number => SEVERITIES.indexOf(s);
 
 const severityOf = (value: unknown): Severity => (SEVERITIES as readonly unknown[]).includes(value) ? (value as Severity) : "info";
@@ -83,17 +83,21 @@ function findingOf(value: unknown): Finding | null {
 }
 
 /**
- * A findings list's `groups`, with at most {@link MAX_FINDINGS} findings in all, the findings of
- * a group worst first (ties keep the view's order). A group or finding without a `key` is dropped.
+ * A findings list's `groups`, with at most {@link MAX_FINDINGS} findings in all and as many groups,
+ * the findings of a group worst first (ties keep the view's order). A group or finding without a
+ * `key` is dropped, and so is a group whose key came before (the fold of a group follows its key).
  */
 export function findingGroupsOf(value: unknown): FindingGroup[] {
   if (!Array.isArray(value)) return [];
   let room = MAX_FINDINGS;
   const out: FindingGroup[] = [];
+  const seen = new Set<string>();
   for (const entry of value) {
+    if (out.length >= MAX_FINDINGS) break;
     const r = record(entry);
     const key = r ? textOf(r.key) : "";
-    if (!r || key === "") continue;
+    if (!r || key === "" || seen.has(key)) continue;
+    seen.add(key);
     const items = (Array.isArray(r.items) ? r.items : []).slice(0, room).map(findingOf).filter((f): f is Finding => f !== null);
     room -= items.length;
     out.push({ key, label: textOf(r.label), items: items.map((f, i) => ({ f, i })).sort((a, b) => severityRank(a.f.severity) - severityRank(b.f.severity) || a.i - b.i).map(({ f }) => f) });
@@ -129,12 +133,19 @@ export function itemSortOf(value: unknown): ItemSort | null {
 }
 
 /** A sort key: a finite number or text; anything else is none. */
-export const sortKeyOf = (value: unknown): string | number | undefined =>
-  typeof value === "number" && Number.isFinite(value) ? value : typeof value === "string" ? value : undefined;
+export function sortKeyOf(value: unknown): SortKey | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  return typeof value === "string" ? value : undefined;
+}
+
+export type SortKey = string | number;
 
 /** Compares two sort keys: numbers by value, text by the locale, a missing key after any. */
-export function compareSortKeys(a: string | number | undefined, b: string | number | undefined): number {
-  if (a === undefined || b === undefined) return a === b ? 0 : a === undefined ? 1 : -1;
+export function compareSortKeys(a: SortKey | undefined, b: SortKey | undefined): number {
+  if (a === undefined || b === undefined) {
+    if (a === b) return 0;
+    return a === undefined ? 1 : -1;
+  }
   if (typeof a === "number" && typeof b === "number") return a - b;
   return COLLATOR.compare(String(a), String(b));
 }

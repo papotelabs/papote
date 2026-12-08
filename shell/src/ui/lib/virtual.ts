@@ -4,6 +4,7 @@
 // here, so it is tested alone; VirtualList.tsx draws with it.
 
 import type { Density, ScrollAlign } from "@papote/plugin";
+import { typeaheadIndex } from "./roving";
 
 /** A row's height in CSS pixels, by density: the shell's, never the view's. */
 export const ROW_HEIGHT: Record<Density, number> = { compact: 22, regular: 28 };
@@ -129,19 +130,12 @@ export function parentIndex(index: number, depthAt: (i: number) => number | unde
  * case and accents aside; null when none of them does.
  */
 export function typeaheadAmong(held: readonly number[], from: number, typed: string, labelAt: (i: number) => string): number | null {
-  const want = fold(typed);
-  if (want === "" || held.length === 0) return null;
+  if (held.length === 0) return null;
   const sorted = [...held].sort((a, b) => a - b);
+  // roving.ts's search starts after the place it is given: the one before the first row past `from`.
   const start = sorted.findIndex((i) => i > from);
-  for (let n = 0; n < sorted.length; n += 1) {
-    const i = sorted[(Math.max(start, 0) + n) % sorted.length];
-    if (i !== undefined && fold(labelAt(i)).startsWith(want)) return i;
-  }
-  return null;
-}
-
-function fold(text: string): string {
-  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase();
+  const hit = typeaheadIndex(sorted.map(labelAt), Math.max(start, 0) - 1, typed);
+  return hit === null ? null : (sorted[hit] ?? null);
 }
 
 /**

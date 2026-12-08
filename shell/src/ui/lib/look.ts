@@ -31,6 +31,9 @@ export const DISCLOSURE = cx(
 /** The focus ring inside the box, for a control its container clips (a list row, a tab, a segment). */
 export const FOCUS_INSET = "focus-visible:outline-offset-[-2px]";
 
+/** A directional icon (a chevron that points along the text) turned round in right-to-left text. */
+export const MIRROR_RTL = "rtl:-scale-x-100";
+
 /** A text's colour by tone; `neutral` keeps its parent's. */
 export const TONE_TEXT: Record<Tone, string> = {
   neutral: "",

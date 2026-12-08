@@ -13,7 +13,7 @@
 
 import type { UnusableReason } from "@bindings/UnusableReason";
 import type { UnusableRoot } from "@bindings/UnusableRoot";
-import { cantStartText } from "./pluginCountStrings";
+import { unusableWords as uw } from "./unusableStrings";
 
 /** The OS the shell runs on, as said to the person; null when the user agent does not say. */
 export type HostOs = "Windows" | "macOS" | "Linux";
@@ -30,23 +30,14 @@ export function hostOsOf(userAgent: string): HostOs | null {
 export const HOST_OS: HostOs | null = typeof navigator === "undefined" ? null : hostOsOf(navigator.userAgent);
 
 /** Beside a root the core flags `noFolder`. */
-export const NO_FOLDER_TEXT = "Set this workspace's folder first: the plugin can't start without it";
+export const NO_FOLDER_TEXT = uw.t("note.noFolder");
 
 /** Beside a root the core flags `noHome`. */
-export const NO_HOME_TEXT = "Can't be used: this machine has no home folder";
+export const NO_HOME_TEXT = uw.t("note.noHome");
 
 /** What a root's reason is called beside it. */
 export function unusableText(reason: UnusableReason, os: HostOs | null = HOST_OS): string {
-  switch (reason) {
-    case "os":
-      return `Can't be used on ${os ?? "this system"}`;
-    case "appData":
-      return "Refused: it would reach Papote's own data";
-    case "noHome":
-      return NO_HOME_TEXT;
-    case "noFolder":
-      return NO_FOLDER_TEXT;
-  }
+  return uw.t(`note.${reason}`, { os: os ?? uw.t("thisSystem") });
 }
 
 /** Every reason this shell can name; an entry with any other is dropped by unusableList. */
@@ -102,23 +93,9 @@ export function needsFolder(roots: readonly UnusableRoot[]): boolean {
   return roots.some((r) => r.reason === "noFolder");
 }
 
-/** The line under the plugin's file roots: it cannot start while it asks for them. */
-export function cantStartLine(name: string, count: number): string {
-  return cantStartText(name, count);
-}
-
 /** After a root in a listed plugin's line: why it is blocking (not `noFolder`, which has its own line). */
 function blockingClause(reason: UnusableReason, os: HostOs | null): string {
-  switch (reason) {
-    case "os":
-      return `can't be used on ${os ?? "this system"}`;
-    case "appData":
-      return "would reach Papote's own data";
-    case "noHome":
-      return "needs a home folder this machine doesn't have";
-    case "noFolder":
-      return "needs this workspace's folder";
-  }
+  return uw.t(`clause.${reason}`, { os: os ?? uw.t("thisSystem") });
 }
 
 /** One line for a listed plugin (Settings › Marketplace) on its `os`/`appData`/`noHome` roots; null when none. */
@@ -130,18 +107,14 @@ export function pluginLine(
   const blocking = blockingRoots(roots);
   if (blocking.length === 0) return null;
   const what = blocking
-    .map((r) => `${r.root}, which ${blockingClause(r.reason, os)}`)
-    .join("; ");
-  return added
-    ? `Won't start: it asks for ${what}.`
-    : `Would not start here: it asks for ${what}.`;
+    .map((r) => uw.t("root", { root: r.root, clause: blockingClause(r.reason, os) }))
+    .join(uw.t("rootSeparator"));
+  return uw.t(added ? "line.added" : "line.listed", { roots: what });
 }
 
 /** A listed plugin's line while the core flags a root `noFolder`; the card adds the link. */
 export function folderLine(added: boolean): string {
-  return added
-    ? "Won't start: it uses this workspace's folder, which is not set."
-    : "Would not start here: it uses this workspace's folder, which is not set.";
+  return uw.t(added ? "folder.added" : "folder.listed");
 }
 
 /**

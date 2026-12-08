@@ -1,6 +1,8 @@
 // A plugin's settings page's words, by key, in one place (the shell has no i18n layer yet: wiki,
-// UI component guidelines, "What exists"). Names and text from the manifest (a title, a
+// UI component guidelines › 1, "How the shell does it"). Names and text from the manifest (a title, a
 // description) are the plugin's and are shown as they are; these are the chrome around them.
+
+import { catalogue } from "../../state/catalog";
 
 const EN = {
   "nav.plugins": "Plugins in {workspace}",
@@ -73,6 +75,9 @@ const EN = {
   "touch.stops.host": "{plugin} will no longer be allowed to ask Papote: {entry}.",
   "touch.revoked": "Revoked {entry}.",
   "touch.restarted": "{plugin} was restarted so this applies.",
+  "touch.noneYet": "Nothing is granted to {plugin} here: what it needs asks, or is refused, by the approval level.",
+  "touch.loading": "Loading what it may touch…",
+  "touch.retry": "Try again",
   "users.h": "Who uses it",
   "users.workspaces": "Workspaces it is added to",
   "users.here": "this page",
@@ -90,16 +95,11 @@ const EN = {
 
 export type SettingsStringKey = keyof typeof EN;
 
+const words = catalogue(EN);
 /** The text of `key`, its `{name}` placeholders filled from `values` (numbers in the locale). */
-export function st(key: SettingsStringKey, values: Record<string, string | number> = {}): string {
-  return EN[key].replace(/\{(\w+)\}/g, (whole, name: string) => {
-    const value = values[name];
-    if (value === undefined) return whole;
-    return typeof value === "number" ? new Intl.NumberFormat().format(value) : value;
-  });
-}
+export const st = words.t;
 
 /** "1 setting", "3 settings", in the plural form the locale's rules pick. */
 export function settingsCount(count: number): string {
-  return st(new Intl.PluralRules().select(count) === "one" ? "page.advanced.one" : "page.advanced.other", { count });
+  return words.count("page.advanced", count);
 }

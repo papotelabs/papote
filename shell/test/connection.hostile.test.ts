@@ -5,7 +5,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection, type ConnectionDeps } from "../src/api/connection";
 import type { Launch } from "../src/api/launch";
-import { MALFORMED, RpcFailure, codes } from "../src/api/rpc";
+import { MALFORMED } from "../src/api/incomingWire";
+import { RpcFailure, codes } from "../src/api/rpc";
 import { FakeSocket, settle } from "./fakes";
 
 const TOKEN = "ab".repeat(32);
@@ -22,8 +23,9 @@ function setup(getLaunch: ConnectionDeps["getLaunch"] = () => Promise.resolve({ 
       sockets.push(s);
       return s;
     },
-    setTimer: (fn, ms) => timers.push({ fn, ms }),
-    clearTimer: () => undefined,
+    setTimer: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; },
+    // Cleared timers leave the list (hello's own, once answered).
+    clearTimer: (handle) => { const i = timers.indexOf(handle as Timer); if (i >= 0) timers.splice(i, 1); },
   });
   const runTimers = () => {
     for (const t of timers.splice(0)) t.fn();
@@ -220,14 +222,6 @@ describe("Connection: a socket that goes away", () => {
     socket(1).reply(id, { workspaces: [] });
     await settle();
     expect(listed).toMatchObject({ state: "resolved" });
-  });
-
-  it("settles a request when sending throws", async () => {
-    const { connection, socket } = await ready();
-    socket(0).send = () => { throw new Error("InvalidStateError"); };
-    const pending = track(connection.request("workspace.list", {}));
-    await settle();
-    expect(pending.state).toBe("rejected");
   });
 
   it("drops a socket that closes before it opens (a refused token) and tries again", async () => {

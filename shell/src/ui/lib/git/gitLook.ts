@@ -13,7 +13,8 @@ export const LANE_COLORS = ["text-accent-text", "text-ok-text", "text-pending-te
 
 export const COMMITS = {
   list: "ui-commit-list @container m-0 flex min-inline-0 list-none flex-col p-0 text-sm",
-  item: "m-0 flex min-inline-0 p-0",
+  // A row off screen is not laid out (up to GIT_MAX_COMMITS rows): its height is kept.
+  item: "m-0 flex min-inline-0 p-0 [content-visibility:auto] [contain-intrinsic-block-size:auto_32px]",
   row: `ui-commit flex min-inline-0 flex-1 items-center gap-2 border-0 bg-transparent px-2 text-start text-text hover:bg-surface-2 aria-selected:bg-accent-soft ${FOCUS_INSET}`,
   graph: "ui-commit-graph flex-none self-stretch overflow-visible",
   hash: "ui-commit-hash flex-none font-mono text-xs text-muted",
@@ -34,7 +35,8 @@ export const REF_LOOK: Record<CommitRefKind, string> = {
 
 export const BLAME = {
   region: "ui-blame min-inline-0 overflow-auto font-mono text-xs",
-  line: "ui-blame-line flex min-inline-full min-block-[1.4rem] items-stretch [inline-size:max-content]",
+  // A line off screen is not laid out (up to GIT_MAX_BLAME_LINES lines): its height is kept.
+  line: "ui-blame-line flex min-inline-full min-block-[1.4rem] items-stretch [inline-size:max-content] [content-visibility:auto] [contain-intrinsic-block-size:auto_1.4rem]",
   runStart: "border-bs border-border",
   gutter: "ui-blame-gutter sticky inset-is-0 flex inline-[14rem] flex-none items-center gap-2 border-ie border-border bg-surface px-2 text-muted",
   gutterButton: `flex inline-full min-inline-0 items-center gap-2 border-0 bg-transparent p-0 text-start font-mono text-xs text-muted hover:text-text ${FOCUS_INSET}`,

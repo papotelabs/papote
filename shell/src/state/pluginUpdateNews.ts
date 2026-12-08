@@ -9,7 +9,9 @@
 // them. Each is told once per version per run (updateDigest's memory), whenever the offers change:
 // after a daily check or Check now.
 //
-// The rules are pure; `pluginNews()` reads the stores, for state/updateToast.ts.
+// The rules are pure. `pluginNews()` is not: it reads the stores for state/updateToast.ts and
+// keeps the boot's one-shot state (`booted`, `asked`, `bootTold`), so it answers differently the
+// second time on the same stores. Call it from one memo only (main.tsx's), never twice per change.
 
 import type { PluginUpdatePolicy } from "@bindings/PluginUpdatePolicy";
 import type { UpdateOffer } from "@bindings/UpdateOffer";
@@ -143,6 +145,9 @@ export function resetPluginNews(): void {
  * At boot (D21) it also waits for the server to say the start check ended (`settled`, or a bounded
  * wait for a server that does not): then every piece of news is one digest. News after that goes to
  * the digest, the security toast and the withdrawn toast as each is told, never twice.
+ *
+ * Not pure: it writes the boot's one-shot state and may start `loadSources`/`loadRemote`. Its one
+ * caller is main.tsx's memo; a second reader would see the boot digest already told.
  */
 export function pluginNews(): PluginNews {
   if (pluginUpdates.load.status !== "ready") return NONE;

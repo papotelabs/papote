@@ -8,7 +8,7 @@ import type { OutcomeFilter } from "../../state/activity";
 import { activityHref, entryHref } from "../../state/bellLinks";
 import { fmt } from "../../state/frameMenuStrings";
 import { nt } from "../../state/notificationStrings";
-import { tt } from "../../state/tabStrings";
+import { tabt } from "../../state/tabStrings";
 import { SEPARATOR, type MenuEntry } from "../lib/contextMenu";
 
 /** Puts text on the clipboard (textMenu.ts's `copyText`, which says a refusal in a toast). */
@@ -18,10 +18,10 @@ export type Copy = (text: string) => void;
 export function allTabsEntries(tab: { title: string; hidden: boolean }, act: { toggle: () => void; reset: () => void }): MenuEntry[] {
   return [
     tab.hidden
-      ? { id: "show-tab", label: tt("all.show", { title: tab.title }), icon: "eye", run: act.toggle }
-      : { id: "hide-tab", label: tt("all.hide", { title: tab.title }), icon: "eye-off", run: act.toggle },
+      ? { id: "show-tab", label: tabt("all.show", { title: tab.title }), icon: "eye", keys: "Space", run: act.toggle }
+      : { id: "hide-tab", label: tabt("all.hide", { title: tab.title }), icon: "eye-off", keys: "Space", run: act.toggle },
     SEPARATOR,
-    { id: "reset-tab-order", label: tt("all.reset"), icon: "rotate-ccw", run: act.reset },
+    { id: "reset-tab-order", label: tabt("all.reset"), icon: "rotate-ccw", run: act.reset },
   ];
 }
 

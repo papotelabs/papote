@@ -6,6 +6,7 @@
 import type { GeneralSettingsView } from "@bindings/GeneralSettingsView";
 import { createSignal, untrack } from "solid-js";
 import { connection, messageOf } from "./client";
+import { latestAnswer } from "./latest";
 
 export type GeneralLoad = { status: "loading" } | { status: "ready"; view: GeneralSettingsView } | { status: "error"; message: string };
 
@@ -74,24 +75,21 @@ export const generalView = (): GeneralSettingsView | null => {
   return l.status === "ready" ? l.view : null;
 };
 
-/** Bumped by each read, so an older answer never replaces a newer one or a notification. */
-let ticket = 0;
+/** Each read, save and notification: an older answer never replaces a newer one. */
+const generalAnswer = latestAnswer();
 
 export async function loadGeneral(): Promise<void> {
-  ticket += 1;
-  const mine = ticket;
-  try {
-    const view = await connection.request("general.get", {});
-    if (mine === ticket) setLoad({ status: "ready", view });
-  } catch (error: unknown) {
-    if (mine === ticket && load().status !== "ready") setLoad({ status: "error", message: messageOf(error) });
-  }
+  await generalAnswer.run(
+    () => connection.request("general.get", {}),
+    (view) => { setLoad({ status: "ready", view }); },
+    (error) => { if (untrack(load).status !== "ready") setLoad({ status: "error", message: messageOf(error) }); },
+  );
 }
 
 /** `general.set` through the connection. The view comes back as `general.changed` too. */
 export async function setNewWorkspacesFolder(newWorkspacesFolder: string | null): Promise<GeneralSettingsView> {
   const view = await connection.request("general.set", { newWorkspacesFolder });
-  ticket += 1;
+  generalAnswer.supersede();
   setLoad({ status: "ready", view });
   return view;
 }
@@ -103,7 +101,7 @@ export function startGeneral(): void {
   if (!started) {
     started = true;
     connection.onGeneralChanged((view) => {
-      ticket += 1;
+      generalAnswer.supersede();
       setLoad({ status: "ready", view });
     });
     connection.onReady(readAgain);

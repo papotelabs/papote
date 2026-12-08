@@ -5,7 +5,7 @@
 import type { Card } from "@bindings/Card";
 import type { Question } from "@bindings/Question";
 import type { QuestionOutcome } from "@bindings/QuestionOutcome";
-import { For, Match, Show, Switch, createUniqueId, untrack } from "solid-js";
+import { For, Match, Show, Switch, createSignal, createUniqueId, untrack } from "solid-js";
 import { createStore } from "solid-js/store";
 import {
   answerParts,
@@ -25,6 +25,7 @@ import { MessageMarkdown } from "../dock/MessageMarkdown";
 import { SEPARATOR, contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
 import { cardCopyEntries, questionEntries } from "./cardMenus";
+import { cw } from "./cardWords";
 
 /**
  * A question: its legend on a line of its own (floated, so it sits inside the frame), then its
@@ -37,6 +38,9 @@ const FIELDSET = cx(
 /** A dismissed question: its legend's words and its text struck through and muted (not its Undo button), the rest hidden. */
 const DISMISSED =
   "[&>:not(legend):not([data-question-text])]:hidden [&>legend]:font-normal [&>legend]:text-muted [&>legend>span]:line-through [&>[data-question-text]]:text-muted [&>[data-question-text]]:line-through";
+
+/** An option's preview (Markdown), under the answers: the card's small text in a quiet frame. */
+const PREVIEW = "min-inline-0 rounded-sm border border-border bg-surface-2 px-3 py-2 text-xs";
 
 /** The mark on the first answer, the one the Assistant recommends. */
 const RECOMMENDED = "Recommended";
@@ -90,7 +94,7 @@ export function QuestionCard(props: { card: QuestionCardRecord }) {
 
 function QuestionForm(props: { card: QuestionCardRecord }) {
   const [drafts, setDrafts] = createStore<QuestionDraft[]>(emptyDrafts(untrack(() => props.card.data)));
-  const answer = createAnswer(() => props.card.id);
+  const answer = createAnswer(() => props.card);
   const count = () => props.card.data.questions.length;
   const update = (i: number, next: QuestionDraft) => { setDrafts(i, next); };
   const submit = (e: SubmitEvent) => {
@@ -160,6 +164,15 @@ function QuestionFieldset(props: { question: Question; draft: QuestionDraft; onC
     />
   );
   const bodyId = createUniqueId();
+  // The preview shown beside the option: the chosen one, or the one last ticked of several. With the
+  // keyboard a radio's choice follows the focus, so it is the focused option's.
+  const [lastTicked, setLastTicked] = createSignal<string | null>(null);
+  const previewOf = () => {
+    const single = props.draft.otherOn ? null : props.draft.selected[0];
+    const label = multi() ? lastTicked() : single;
+    const option = props.question.options.find((o) => o.label === label);
+    return option?.preview ? { label: option.label, text: option.preview } : null;
+  };
   return (
     <fieldset
       class={cx(FIELDSET, props.draft.dismissed && DISMISSED)}
@@ -167,7 +180,7 @@ function QuestionFieldset(props: { question: Question; draft: QuestionDraft; onC
       data-dismissed={props.draft.dismissed ? "" : undefined}
     >
       <legend class="float-start flex inline-full flex-wrap items-center gap-2 p-0 text-sm font-semibold">
-        <span class="rounded-pill border border-pending-border bg-pending-bg px-[0.45rem] text-[0.66rem] font-bold text-pending-text">{props.question.header}</span>
+        <span class="rounded-pill border border-pending-border bg-pending-bg px-[0.45rem] text-xs font-semibold text-pending-text">{props.question.header}</span>
         <Show when={multi()}><span class="text-xs font-normal text-muted">Choose any</span></Show>
         <Button
           emphasis="low"
@@ -203,7 +216,10 @@ function QuestionFieldset(props: { question: Question; draft: QuestionDraft; onC
                 detail={o.detail}
                 badge={o.badge}
                 checked={props.draft.selected.includes(o.value)}
-                onChange={() => { props.onChange(choose(props.draft, o.value, true)); }}
+                onChange={(checked) => {
+                  setLastTicked(checked ? o.value : null);
+                  props.onChange(choose(props.draft, o.value, true));
+                }}
               />
             )}
           </For>
@@ -216,6 +232,13 @@ function QuestionFieldset(props: { question: Question; draft: QuestionDraft; onC
             {otherField()}
           </div>
         </fieldset>
+      </Show>
+      <Show when={previewOf()}>
+        {(p) => (
+          <section class={PREVIEW} aria-label={cw("question.preview", { label: p().label })} data-question-preview="">
+            <MessageMarkdown text={p().text} />
+          </section>
+        )}
       </Show>
       <TextArea
         rows={1}

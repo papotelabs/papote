@@ -9,13 +9,12 @@
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { PlanUsage } from "@bindings/PlanUsage";
-import { Show, createSignal } from "solid-js";
+import { Show, createSignal, onMount } from "solid-js";
 import { agentsOf, choices, loadChoices } from "../../state/choices";
 import { messageOf } from "../../state/client";
+import { levelChoices, levelLine, loadLevels } from "../../state/levels";
 import type { ApprovalMode } from "@bindings/ApprovalMode";
 import {
-  APPROVAL,
-  APPROVAL_MODES,
   DEFAULT_APPROVAL,
   EFFORTS,
   agentsHere,
@@ -204,15 +203,17 @@ function EffortSection(props: { id: string; options: ChoiceOptions; value: Pame;
   );
 }
 
-/** A list, as Model's: four long labels in a segmented row wrapped onto a ragged second line. */
-const APPROVAL_CHOICES: FullChoice[] = APPROVAL_MODES.map((m) => ({
-  value: m,
-  label: APPROVAL[m].label,
-  badge: m === DEFAULT_APPROVAL ? "default" : undefined,
-}));
+/** A list, as Model's: long labels in a segmented row wrapped onto a ragged second line. Papote's four, as edited, then the person's own. */
+const approvalChoices = (): FullChoice[] =>
+  levelChoices().map((l) => ({
+    value: l.id,
+    label: l.name,
+    badge: l.id === DEFAULT_APPROVAL ? "default" : undefined,
+  }));
 
-/** When Papote asks for a go-ahead: before commands, and (but in `never`) before marked plugin tools, hosts and confirms (wiki: Core tools and cards › The confirmation gate). */
+/** When Papote asks for a go-ahead: its approval level's rows decide (wiki: Permissions and approval levels). */
 function ApprovalSection(props: { id: string; mode: ApprovalMode; outside: boolean; busy: boolean; onChoose: (mode: ApprovalMode) => void }) {
+  onMount(() => { void loadLevels(); });
   return (
     <div class={L.PP_SEC_NEXT} data-pp="approval">
       <span class={L.POP_LABEL} id={`${props.id}-approval`}>Approval</span>
@@ -221,12 +222,12 @@ function ApprovalSection(props: { id: string; mode: ApprovalMode; outside: boole
         aria-describedby={`${props.id}-approval-line`}
         data-pp-choices="approval"
         value={props.mode}
-        options={APPROVAL_CHOICES}
+        options={approvalChoices()}
         disabled={props.busy}
-        onChange={(mode) => { const m = APPROVAL_MODES.find((x) => x === mode); if (m !== undefined) props.onChoose(m); }}
+        onChange={(mode) => { if (levelChoices().some((l) => l.id === mode)) props.onChoose(mode); }}
       />
       <p class={L.PP_WHY} id={`${props.id}-approval-line`} data-pp="approval-line">
-        {APPROVAL[props.mode].line} From the next turn.
+        {levelLine(props.mode)} From the next turn.
       </p>
       <Show when={props.outside}>
         <p class={L.PP_WHY}>Commands run only in a workspace: this applies once the conversation is moved into one.</p>

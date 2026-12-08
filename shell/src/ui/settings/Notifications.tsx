@@ -14,6 +14,7 @@ import {
   dndUntilTomorrow,
   notificationPrefs,
   updatePrefs,
+  withWorkspaceMode,
   type NotificationPrefs,
   type WorkspaceMode,
 } from "../../state/notificationPrefs";
@@ -165,9 +166,7 @@ function Sounds(props: { change: Change }) {
 function WorkspaceLevels(props: { change: Change }) {
   const setMode = (slug: string, mode: WorkspaceMode) => {
     props.change((p) => {
-      // Everything is the default: kept by leaving the workspace out.
-      const rest = Object.fromEntries(Object.entries(p.workspaces).filter(([s]) => s !== slug));
-      p.workspaces = mode === "everything" ? rest : { ...rest, [slug]: mode };
+      p.workspaces = withWorkspaceMode(p.workspaces, slug, mode, (s) => workspaces.list.some((w) => w.slug === s));
     });
   };
   return (

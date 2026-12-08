@@ -8,8 +8,8 @@
 // (`plugin.sourceReload`), which also finds the plugins the folder gained.
 
 import { createSignal, type Accessor } from "solid-js";
-import { reloadPlugin } from "../../state/plugins";
-import { reloadSourceFolder } from "../../state/pluginSources";
+import { reloadPlugin } from "./plugins";
+import { reloadSourceFolder } from "./pluginSources";
 import {
   newGrantsOf,
   reloadEach,
@@ -19,7 +19,8 @@ import {
   sourceReloadSummary,
   type NewGrant,
   type ReloadOutcome,
-} from "../../state/pluginReload";
+} from "./pluginReload";
+import { rl } from "./pluginReloadStrings";
 
 export interface SourceReload {
   busy: Accessor<boolean>;
@@ -89,7 +90,7 @@ function createReload(reading: Reading): SourceReload {
 /** `keys` and `nameOf` are read when Reload is pressed: the plugins the source holds then. Plugin by plugin. */
 export function createSourceReload(keys: () => readonly string[], nameOf: (key: string) => string): SourceReload {
   return createReload({
-    label: () => "The source",
+    label: () => rl("row.theSource"),
     read: () => reloadEach(keys(), reloadPlugin, nameOf),
     summarize: (outcomes) => reloadSummary(outcomes, nameOf),
   });

@@ -2,10 +2,10 @@ import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { marketItems } from "../src/state/marketplace";
+import { cantStartText } from "../src/state/pluginCountStrings";
 import {
   NO_HOME_TEXT,
   blockingRoots,
-  cantStartLine,
   hostOsOf,
   needsFolder,
   pluginLine,
@@ -73,7 +73,7 @@ describe("a root on a machine with no home folder (noHome)", () => {
       { root: "${workspace}", reason: "noFolder" as const },
     ];
     expect(blockingRoots(roots)).toEqual([{ root: "/opt/tool", reason: "os" }, home]);
-    expect(cantStartLine("Tool", blockingRoots(roots).length)).toBe("Tool can't start while it asks for these folders.");
+    expect(cantStartText("Tool", blockingRoots(roots).length)).toBe("Tool can't start while it asks for these folders.");
     expect(needsFolder([home])).toBe(false);
     expect(pluginLine([home], true, "Linux")).toBe(
       "Won't start: it asks for ${home}/.cargo, which needs a home folder this machine doesn't have.",
@@ -136,8 +136,8 @@ describe("a warning beside its root", () => {
   });
 
   it("says the plugin cannot start", () => {
-    expect(cantStartLine("Tool", 1)).toBe("Tool can't start while it asks for this folder.");
-    expect(cantStartLine("Tool", 2)).toBe("Tool can't start while it asks for these folders.");
+    expect(cantStartText("Tool", 1)).toBe("Tool can't start while it asks for this folder.");
+    expect(cantStartText("Tool", 2)).toBe("Tool can't start while it asks for these folders.");
   });
 });
 
@@ -157,7 +157,7 @@ describe("a listed plugin", () => {
     const view = (id: string, over: Partial<PluginView>): PluginView => ({
       id, name: id, version: "1.0.0", description: "", added: null, state: "idle", keepAlive: false, error: null,
       keywords: [], warnings: [], unusableHere: [], requiredBy: [], tabs: [], status: [], cards: [], panes: [],
-      commands: [], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null, host: [], ...over,
+      commands: [], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null, host: [], ui: null, frames: {}, ...over,
     });
     const old = view("old", {});
     delete (old as Partial<PluginView>).unusableHere;

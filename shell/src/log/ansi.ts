@@ -91,10 +91,33 @@ function clearFlag(next: MutableSgr, c: number): boolean {
   }
 }
 
+const codeOf = (p: string | undefined): number => (p === undefined || p === "" ? 0 : Number.parseInt(p, 10));
+
+/**
+ * One colon group (`38:2::255:0:0`, `4:3`): its sub-parameters belong to its first code. A colour's
+ * colour-space slot (`38:2:<cs>:r:g:b`, five sub-parameters after 38) is skipped.
+ */
+function applyColonGroup(next: MutableSgr, group: readonly string[]): void {
+  const c = codeOf(group[0]);
+  if (c === 38 || c === 48) {
+    const sub = group.slice(1).map(codeOf);
+    const values = sub[0] === 2 && sub.length >= 5 ? [2, ...sub.slice(2)] : sub;
+    applyExtended(next, c === 38 ? "fg" : "bg", values, 0);
+  } else if (c === 4 && codeOf(group[1]) === 0) delete next.underline; // 4:0, no underline
+  else if (c === 0) clear(next);
+  else if (Number.isFinite(c)) applyCode(next, c);
+}
+
 function computeSgr(state: Sgr, params: string): Sgr {
-  const codes = params === "" ? [0] : params.split(/[;:]/).map((p) => (p === "" ? 0 : Number.parseInt(p, 10)));
+  const parts = params === "" ? ["0"] : params.split(";");
+  const codes = parts.map(codeOf);
   const next: MutableSgr = { ...state };
-  for (let i = 0; i < codes.length; i += 1) {
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i] ?? "";
+    if (part.includes(":")) {
+      applyColonGroup(next, part.split(":"));
+      continue;
+    }
     const c = codes[i] ?? 0;
     if (!Number.isFinite(c)) continue;
     if (c === 0) clear(next);
@@ -205,6 +228,8 @@ function escapeAt(text: string, at: number): Escape {
   if (kind === undefined) return { end: text.length };
   if (kind === "]") return oscAt(text, at + 2);
   if (kind === "[") return csiFrom(text, at + 2);
+  // DCS, SOS, PM and APC strings (sixel, kitty graphics, tmux passthrough) run to ST or BEL, as an OSC.
+  if (kind === "P" || kind === "X" || kind === "^" || kind === "_") return { end: oscEnd(text, at + 2) };
   return otherEscape(text, at + 1);
 }
 
@@ -244,7 +269,7 @@ function csiFinal(params: string, final: string | undefined, end: number): Escap
   return { end };
 }
 
-/** The end of an OSC (`ESC ]` … BEL or `ESC `); the text's end when it is not terminated. */
+/** The end of an OSC or another string (`ESC ]`, `ESC P` … BEL or ST); the text's end when it is not terminated. */
 function oscEnd(text: string, from: number): number {
   for (let i = from; i < text.length; i += 1) {
     const ch = text[i];

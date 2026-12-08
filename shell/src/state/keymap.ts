@@ -1,7 +1,7 @@
 // The person's key bindings (`keys.list`, `keys.set`, `keys.reset`; wiki: Plugin manifest, As
 // built) and the commands the keymap runs where the shell stands: the shell's own and the
 // workspace's plugins'. There is no topic: the bindings are loaded on each `hello` and taken
-// from the answer of every change. The window's key listener is ui/keys/KeymapHost.tsx.
+// from the answer of every change, the latest asked winning (latest.ts). The window's key listener is ui/keys/KeymapHost.tsx.
 
 import type { KeyBinding } from "@bindings/KeyBinding";
 import type { KeysListResult } from "@bindings/KeysListResult";
@@ -13,6 +13,7 @@ import { DEFAULT_RESERVED } from "../keys/chord";
 import { canonicalList, overridesOf, type KeyCommandDef } from "../keys/keymap";
 import type { PluginCommand, SearchProvider } from "../plugins/contributions";
 import { connection, messageOf } from "./client";
+import { latestAnswer } from "./latest";
 import { runCommand, type CommandSource } from "./shellMenu";
 
 export interface KeysState {
@@ -33,21 +34,35 @@ function take(result: KeysListResult): void {
   setKeys("reserved", reconcile(result.reserved.length > 0 ? result.reserved : [...DEFAULT_RESERVED]));
 }
 
+/** The list, a set's answer or a reset's: an answer older than another request is dropped. */
+const keysAnswer = latestAnswer();
+
 /** Loads the bindings again: on each `hello`, and when the shortcuts page opens (another window may have changed them). */
 export function loadKeys(): void {
   if (untrack(() => keys.status) === "error") setKeys({ status: "loading", error: null });
-  connection.request("keys.list", {}).then(take, (error: unknown) => {
+  void keysAnswer.run(() => connection.request("keys.list", {}), take, (error) => {
     setKeys({ status: "error", error: messageOf(error) });
   });
 }
 connection.onReady(() => { loadKeys(); });
 
-/** At most this many commands per call, as the core takes. */
-const MAX_PER_CALL = 200;
+/** A change's answer, the new list, taken unless a later request was made meanwhile; its refusal is thrown. */
+async function change(ask: () => Promise<KeysListResult>): Promise<void> {
+  const mine = keysAnswer.take();
+  const result = await ask();
+  if (keysAnswer.holds(mine)) take(result);
+}
 
-/** Sets overrides, all or none (a **Replace** names both commands); the answer is the new list. */
+/** At most this many commands per call, as the core takes. */
+export const MAX_PER_CALL = 200;
+
+/**
+ * Sets overrides, all or none (a **Replace** names both commands); the answer is the new list.
+ * More than MAX_PER_CALL at once is refused whole, as the core would.
+ */
 export async function setBindings(bindings: KeyBinding[]): Promise<void> {
-  take(await connection.request("keys.set", { bindings: bindings.slice(0, MAX_PER_CALL) }));
+  if (bindings.length > MAX_PER_CALL) throw new RangeError(`At most ${String(MAX_PER_CALL)} shortcuts can be set at once.`);
+  await change(() => connection.request("keys.set", { bindings }));
 }
 
 /** Back to the defaults, for some commands or whole owners; split in calls of at most 200. */
@@ -55,11 +70,11 @@ export async function resetBindings(params: KeysResetParams): Promise<void> {
   const commands = params.commands ?? [];
   const owners = params.owners ?? [];
   if (commands.length + owners.length <= MAX_PER_CALL) {
-    take(await connection.request("keys.reset", params));
+    await change(() => connection.request("keys.reset", params));
     return;
   }
-  for (let i = 0; i < owners.length; i += MAX_PER_CALL) take(await connection.request("keys.reset", { owners: owners.slice(i, i + MAX_PER_CALL) }));
-  for (let i = 0; i < commands.length; i += MAX_PER_CALL) take(await connection.request("keys.reset", { commands: commands.slice(i, i + MAX_PER_CALL) }));
+  for (let i = 0; i < owners.length; i += MAX_PER_CALL) await change(() => connection.request("keys.reset", { owners: owners.slice(i, i + MAX_PER_CALL) }));
+  for (let i = 0; i < commands.length; i += MAX_PER_CALL) await change(() => connection.request("keys.reset", { commands: commands.slice(i, i + MAX_PER_CALL) }));
 }
 
 /**

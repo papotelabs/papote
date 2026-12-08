@@ -1,4 +1,4 @@
-// The whitespace option of `ui-diff` (wiki: Code editor widget, "The diff view"): which lines the
+// The whitespace option of `ui-diff` (wiki: Diff widget): which lines the
 // diff counts as equal. `@codemirror/merge` takes our own diff function (`DiffConfig.override`);
 // this one compares the lines as git's `-b`, `-w` and `--ignore-cr-at-eol` do, each line made into
 // one character (equal lines, one character) so the library's diff works on those, and the changes
@@ -6,6 +6,12 @@
 
 import { Change, diff } from "@codemirror/merge";
 import type { DiffWhitespace } from "@papote/plugin";
+
+/**
+ * The diff's settings for `@codemirror/merge` (its own default scan limit is 500), bounded in time:
+ * the diff runs on the UI thread, up to 2 MB a side.
+ */
+export const DIFF_CONFIG = { scanLimit: 2000, timeout: 1000 };
 
 /** What makes two lines equal under `mode`: the line as the option reads it. */
 export function normalizeLine(line: string, mode: DiffWhitespace): string {
@@ -20,7 +26,7 @@ function lineStarts(text: string): number[] {
   const starts = [0];
   for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) starts.push(at + 1);
   // A text that ends with a line break has no last line: its end is the last start.
-  if (starts[starts.length - 1] !== text.length) starts.push(text.length);
+  if (starts.at(-1) !== text.length) starts.push(text.length);
   return starts;
 }
 
@@ -29,7 +35,7 @@ const FIRST = 0x100;
 const SURROGATES = 0x800;
 const LAST = 0xffff - SURROGATES;
 
-const letter = (id: number): string => String.fromCharCode(id + FIRST + (id + FIRST >= 0xd800 ? SURROGATES : 0));
+const letter = (id: number): string => String.fromCodePoint(id + FIRST + (id + FIRST >= 0xd800 ? SURROGATES : 0));
 
 /**
  * The changes between `a` and `b` as lines compare under `mode`, in the texts' own positions (each
@@ -56,8 +62,8 @@ export function whitespaceChanges(a: string, b: string, mode: DiffWhitespace): r
   };
   const ea = encode(a, sa);
   const eb = ea === null ? null : encode(b, sb);
-  if (ea === null || eb === null) return diff(a, b);
-  return diff(ea, eb).map((c) => new Change(sa[c.fromA] ?? a.length, sa[c.toA] ?? a.length, sb[c.fromB] ?? b.length, sb[c.toB] ?? b.length));
+  if (ea === null || eb === null) return diff(a, b, DIFF_CONFIG);
+  return diff(ea, eb, DIFF_CONFIG).map((c) => new Change(sa[c.fromA] ?? a.length, sa[c.toA] ?? a.length, sb[c.fromB] ?? b.length, sb[c.toB] ?? b.length));
 }
 
 /** The `override` for `DiffConfig`, or undefined when whitespace counts (the library's own diff). */

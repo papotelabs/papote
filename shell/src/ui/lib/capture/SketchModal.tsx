@@ -4,7 +4,7 @@
 // why and keeps the drawing. The canvas is pointer-only (decision 10): the tools, colours and
 // actions are labelled buttons. Annotations are a list, painted whole again on each change.
 
-import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createSignal, createUniqueId, onCleanup, onMount } from "solid-js";
 import {
   MIN_SHAPE_LENGTH, PEN_WIDTH, PENS, TEXT_SIZE, TOOLS,
   begin, extend, haloFor, keep, paint, undo,
@@ -16,7 +16,7 @@ import { Button } from "../Button";
 import { cx } from "../native";
 import {
   SKETCH, SKETCH_BAR, SKETCH_CANVAS, SKETCH_GROUP, SKETCH_HEAD, SKETCH_HELP, SKETCH_PRESSED,
-  SKETCH_ACTIONS, SKETCH_PROBLEM, SKETCH_STAGE, SKETCH_TEXT, SWATCH_FILL,
+  SKETCH_ACTIONS, SKETCH_PROBLEM, SKETCH_STAGE, SKETCH_TEXT, SWATCH,
 } from "./look";
 
 export interface SketchModalProps {
@@ -43,7 +43,6 @@ interface TextEdit {
   value: string;
 }
 
-let sketches = 0;
 const px = (n: number) => `${String(n)}px`;
 
 /** Where `e` is on `canvas`, in the picture's pixels: the canvas is drawn smaller to fit. */
@@ -56,8 +55,7 @@ function pointOn(canvas: HTMLCanvasElement, e: PointerEvent): Point {
 }
 
 export function SketchModal(props: SketchModalProps) {
-  sketches += 1;
-  const titleId = `capture-sketch-${String(sketches)}`;
+  const titleId = `capture-sketch-${createUniqueId()}`;
   let dialog: HTMLDialogElement | undefined;
   let canvas: HTMLCanvasElement | undefined;
   let stage: HTMLDivElement | undefined;
@@ -69,7 +67,7 @@ export function SketchModal(props: SketchModalProps) {
   const [copying, setCopying] = createSignal(false);
   const [problem, setProblem] = createSignal<string | null>(null);
   let pressed = false;
-  const color = () => PENS.find((p) => p.pen === pen())?.color ?? "#ff3b30";
+  const color = () => (PENS.find((p) => p.pen === pen()) ?? PENS[0])?.color ?? "";
 
   onMount(() => {
     if (dialog && !dialog.open) dialog.showModal();
@@ -234,7 +232,7 @@ export function SketchModal(props: SketchModalProps) {
                 data-pen={p.pen}
                 onPress={() => { setPen(p.pen); }}
               >
-                <span class={SWATCH_FILL[p.pen]} aria-hidden="true" />
+                <span class={SWATCH} style={{ background: p.color }} aria-hidden="true" />
               </Button>
             )}
           </For>

@@ -6,6 +6,8 @@
 //   owned by a plugin and stay text, as do the core's own `conversation:` and `show:`, which the
 //   shell does not open from a message yet, and `papote:`, a view's link to a page of its own
 //   workspace (state/workspaceLink.ts), which no plugin may own and a message does not open.
+// - The schemes a browser runs or reads inline (`javascript:`, `vbscript:`, `data:`, `blob:`)
+//   are never a plugin's here: such a link in an agent's reply stays text, not a chip.
 // - Text in backticks is code: a link written there stays text.
 // - A link longer than MAX_LINK, or with a control character, stays text (the core refuses it).
 
@@ -20,7 +22,11 @@ export const MAX_LINKS_PER_TEXT = 200;
 
 const SCHEME = /^([A-Za-z][A-Za-z0-9+.-]{0,31}):\S/;
 /** Not a plugin's: the web's, the core's own, and the shell's workspace links (`papote:`, state/workspaceLink.ts). */
-const NOT_OWNED: ReadonlySet<string> = new Set(["http", "https", "mailto", "conversation", "show", WORKSPACE_LINK_SCHEME]);
+const NOT_OWNED: ReadonlySet<string> = new Set([
+  "http", "https", "mailto", "conversation", "show", WORKSPACE_LINK_SCHEME,
+  // A browser's own: running code or inlining content, never a plugin's link.
+  "javascript", "vbscript", "data", "blob",
+]);
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/;
 /**

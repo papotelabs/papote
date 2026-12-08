@@ -3,6 +3,7 @@
 // options (`conversation.choices`), as `takesEffort` is read.
 
 import type { Conversation } from "@bindings/Conversation";
+import { conflictReason } from "../api/errorData";
 import { RpcFailure, codes } from "../api/rpc";
 import { createAttachmentCache } from "./attachmentCache";
 import { choices } from "./choices";
@@ -21,7 +22,7 @@ export function addErrorText(error: unknown): string {
         return why.charAt(0).toUpperCase() + why.slice(1);
       }
       case codes.conflict:
-        return "This conversation has ended.";
+        return conflictReason(error) === "ended" ? "This conversation has ended." : messageOf(error);
       case codes.notFound:
         return "This conversation is no longer found.";
     }

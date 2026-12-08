@@ -12,9 +12,9 @@ export type Copy = (text: string) => void;
 
 /** What each state item says, and its icon: the ⋯ menu's, the row menu's and the header's. */
 export const STATE_ITEM: Record<StateAction, { label: string; icon: string }> = {
-  done: { label: "Mark done", icon: "check" },
-  reopen: { label: "Reopen", icon: "undo-2" },
-  ended: { label: "End conversation", icon: "square" },
+  done: { label: dmt("state.done"), icon: "check" },
+  reopen: { label: dmt("state.reopen"), icon: "undo-2" },
+  ended: { label: dmt("state.ended"), icon: "square" },
 };
 
 /**
@@ -58,11 +58,11 @@ export interface HeadActions {
  */
 export function headEntries(offers: ConversationOffers, act: HeadActions, link: string, id: string, copy: Copy): MenuEntry[] {
   const entries: MenuEntry[] = [];
-  if (offers.fullView) entries.push({ id: "open-full-view", label: "Open in full view", icon: "maximize-2", run: act.fullView });
-  if (offers.move) entries.push({ id: "move", label: "Move to a workspace…", icon: "arrow-right", run: act.move });
+  if (offers.fullView) entries.push({ id: "open-full-view", label: dmt("item.fullView"), icon: "maximize-2", run: act.fullView });
+  if (offers.move) entries.push({ id: "move", label: dmt("item.move"), icon: "arrow-right", run: act.move });
   entries.push(SEPARATOR, {
     id: "rename",
-    label: "Rename…",
+    label: dmt("item.rename"),
     icon: "pencil",
     detail: offers.renameWhy ?? undefined,
     disabled: offers.renameWhy !== null,
@@ -81,14 +81,14 @@ export function headEntries(offers: ConversationOffers, act: HeadActions, link: 
   const compactOff = offers.compactWhy !== null;
   entries.push(
     SEPARATOR,
-    { id: "compact", label: "Compact", icon: "shrink", detail: offers.compactWhy ?? undefined, disabled: compactOff, run: act.compact },
-    { id: "compact-with", label: "Compact with…", icon: "shrink", detail: offers.compactWhy ?? undefined, disabled: compactOff, run: act.compactWith },
-    { id: "learn", label: "Learn from this conversation", icon: "graduation-cap", detail: offers.learnWhy ?? undefined, disabled: offers.learnWhy !== null, run: act.learn },
-    { id: "export", label: "Export conversation", icon: "download", run: act.exportFile },
+    { id: "compact", label: dmt("item.compact"), icon: "shrink", detail: offers.compactWhy ?? undefined, disabled: compactOff, run: act.compact },
+    { id: "compact-with", label: dmt("item.compactWith"), icon: "shrink", detail: offers.compactWhy ?? undefined, disabled: compactOff, run: act.compactWith },
+    { id: "learn", label: dmt("item.learn"), icon: "graduation-cap", detail: offers.learnWhy ?? undefined, disabled: offers.learnWhy !== null, run: act.learn },
+    { id: "export", label: dmt("item.export"), icon: "download", run: act.exportFile },
     SEPARATOR,
     {
       id: "delete",
-      label: "Delete…",
+      label: dmt("item.delete"),
       icon: "trash-2",
       danger: true,
       detail: offers.deleteWhy ?? undefined,

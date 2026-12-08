@@ -3,18 +3,13 @@
 // it, only when the plugin's grant, as the core serves it (`PluginView.host`), holds
 // `clipboard.write`. The view hears `copied` or `error`; no text comes back.
 
-import type { PluginView } from "@bindings/PluginView";
 import { usePlugins } from "../../state/plugins";
 import { textOf, toneOf } from "../../plugins/components";
 import { CodeBlock as LibCodeBlock, CopyButton as LibCopyButton } from "../lib/copy/Copy";
 import { copyTextOf, copyWithGrant, type CopyFailure } from "../lib/copy/copyModel";
 import { sizeOf } from "./RemoteControls";
 import { bind, flag, type Part } from "./remoteCtx";
-
-/** The plugin's view in its workspace's snapshot, own keys only. */
-function pluginOf(plugins: Record<string, PluginView | null> | undefined, id: string): PluginView | undefined {
-  return plugins !== undefined && Object.hasOwn(plugins, id) ? (plugins[id] ?? undefined) : undefined;
-}
+import { pluginOf } from "./viewHelpers";
 
 type PartProps = Parameters<Part>[0];
 

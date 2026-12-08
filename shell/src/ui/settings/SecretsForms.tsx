@@ -7,7 +7,7 @@ import { Show, createSignal, createUniqueId, type JSX } from "solid-js";
 import { messageOf } from "../../state/client";
 import { MIN_PASSWORD, newPasswordProblem, secretsErrorText } from "../../state/secretRules";
 import { moveKeyToVault, setMasterPassword } from "../../state/secrets";
-import { sx } from "../../state/secretStrings";
+import { secx } from "../../state/secretStrings";
 import { Button, Dialog, TextField } from "../lib";
 import { SX_DIALOG_ACTS, SX_ERR, SX_FIELD_WIDE, SX_PWSET } from "../secrets/look";
 
@@ -71,13 +71,13 @@ export function NewPasswordForm(props: { submitLabel: string; note?: string; onC
   };
   return (
     <div class={SX_PWSET} data-form="new-master-password">
-      <PasswordField label={sx("key.newPassword")} ref={(el) => { first = el; }} autocomplete="new-password" name="first-password" describedBy={hintId} />
-      <PasswordField label={sx("key.again")} ref={(el) => { again = el; }} autocomplete="new-password" name="first-password-again" describedBy={hintId} onSubmit={() => void submit()} />
-      <p class="sx-wide text-xs text-muted" id={hintId}>{sx("key.hint", { min: MIN_PASSWORD })}</p>
-      <Show when={error()}>{(m) => <p class={`sx-wide ${SX_ERR}`} role="alert">{m()}</p>}</Show>
-      <div class="sx-wide flex flex-wrap items-center gap-2">
+      <PasswordField label={secx("key.newPassword")} ref={(el) => { first = el; }} autocomplete="new-password" name="first-password" describedBy={hintId} />
+      <PasswordField label={secx("key.again")} ref={(el) => { again = el; }} autocomplete="new-password" name="first-password-again" describedBy={hintId} onSubmit={() => void submit()} />
+      <p class="secx-wide text-xs text-muted" id={hintId}>{secx("key.hint", { min: MIN_PASSWORD })}</p>
+      <Show when={error()}>{(m) => <p class={`secx-wide ${SX_ERR}`} role="alert">{m()}</p>}</Show>
+      <div class="secx-wide flex flex-wrap items-center gap-2">
         <Button tone="primary" disabled={busy()} data-action="use-master-password" onPress={() => void submit()}>{props.submitLabel}</Button>
-        <Show when={props.onCancel}>{(cancel) => <Button emphasis="low" data-action="cancel-master-password" onPress={() => { take(first, again); cancel()(); }}>{sx("key.cancel")}</Button>}</Show>
+        <Show when={props.onCancel}>{(cancel) => <Button emphasis="low" data-action="cancel-master-password" onPress={() => { take(first, again); cancel()(); }}>{secx("key.cancel")}</Button>}</Show>
         <Show when={props.note}>{(n) => <span class="text-xs text-muted">{n()}</span>}</Show>
       </div>
     </div>
@@ -90,7 +90,7 @@ function DialogFoot(props: { error: string | null; busy: boolean; submit: string
     <>
       <Show when={props.error}>{(m) => <p class={`m-0 ${SX_ERR}`} role="alert">{m()}</p>}</Show>
       <div class={SX_DIALOG_ACTS}>
-        <Button emphasis="low" size="large" onPress={() => { props.onCancel(); }}>{sx("key.cancel")}</Button>
+        <Button emphasis="low" size="large" onPress={() => { props.onCancel(); }}>{secx("key.cancel")}</Button>
         <Button tone="primary" size="large" disabled={props.busy} data-action={props.action} onPress={() => { props.onSubmit(); }}>{props.submit}</Button>
       </div>
     </>
@@ -113,7 +113,7 @@ export function ChangePasswordDialog(props: { open: boolean; onClose: () => void
     if (busy()) return;
     const [now, password, repeat] = take(current, first, again);
     if ((now ?? "") === "") {
-      setError(sx("check.empty"));
+      setError(secx("check.empty"));
       current?.focus();
       return;
     }
@@ -134,12 +134,12 @@ export function ChangePasswordDialog(props: { open: boolean; onClose: () => void
     }
   };
   return (
-    <Dialog open={props.open} title={sx("change.title")} size="small" data-dialog="change-master-password" onClose={close}>
-      <PasswordField label={sx("change.current")} ref={(el) => { current = el; }} autocomplete="current-password" name="current-password" />
-      <PasswordField label={sx("change.new")} ref={(el) => { first = el; }} autocomplete="new-password" name="new-password" />
-      <PasswordField label={sx("change.again")} ref={(el) => { again = el; }} autocomplete="new-password" name="new-password-again" onSubmit={() => void submit()} />
-      <p class="m-0 text-xs text-muted">{sx("change.hint", { min: MIN_PASSWORD })}</p>
-      <DialogFoot error={error()} busy={busy()} submit={sx("change.submit")} action="submit-change-password" onCancel={close} onSubmit={() => void submit()} />
+    <Dialog open={props.open} title={secx("change.title")} size="small" data-dialog="change-master-password" onClose={close}>
+      <PasswordField label={secx("change.current")} ref={(el) => { current = el; }} autocomplete="current-password" name="current-password" />
+      <PasswordField label={secx("change.new")} ref={(el) => { first = el; }} autocomplete="new-password" name="new-password" />
+      <PasswordField label={secx("change.again")} ref={(el) => { again = el; }} autocomplete="new-password" name="new-password-again" onSubmit={() => void submit()} />
+      <p class="m-0 text-xs text-muted">{secx("change.hint", { min: MIN_PASSWORD })}</p>
+      <DialogFoot error={error()} busy={busy()} submit={secx("change.submit")} action="submit-change-password" onCancel={close} onSubmit={() => void submit()} />
     </Dialog>
   );
 }
@@ -158,7 +158,7 @@ export function ToVaultDialog(props: { open: boolean; locked: boolean; onClose: 
     if (busy()) return;
     const [password] = take(field);
     if (props.locked && (password ?? "") === "") {
-      setError(sx("check.empty"));
+      setError(secx("check.empty"));
       field?.focus();
       return;
     }
@@ -173,10 +173,10 @@ export function ToVaultDialog(props: { open: boolean; locked: boolean; onClose: 
     }
   };
   return (
-    <Dialog open={props.open} title={sx("toVault.title")} size="small" data-dialog="switch-to-vault" onClose={close}>
-      <p class="m-0 text-sm">{sx("toVault.lede")}</p>
-      <PasswordField label={sx("toVault.password")} ref={(el) => { field = el; }} autocomplete="current-password" name="vault-password" onSubmit={() => void submit()} />
-      <DialogFoot error={error()} busy={busy()} submit={sx("toVault.submit")} action="submit-switch-to-vault" onCancel={close} onSubmit={() => void submit()} />
+    <Dialog open={props.open} title={secx("toVault.title")} size="small" data-dialog="switch-to-vault" onClose={close}>
+      <p class="m-0 text-sm">{secx("toVault.lede")}</p>
+      <PasswordField label={secx("toVault.password")} ref={(el) => { field = el; }} autocomplete="current-password" name="vault-password" onSubmit={() => void submit()} />
+      <DialogFoot error={error()} busy={busy()} submit={secx("toVault.submit")} action="submit-switch-to-vault" onCancel={close} onSubmit={() => void submit()} />
     </Dialog>
   );
 }

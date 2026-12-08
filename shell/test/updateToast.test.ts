@@ -28,8 +28,7 @@ vi.mock("@tauri-apps/api/event", () => {
 const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
 vi.mock("../src/state/router", () => ({
   navigate,
-  route: () => ({ name: "workspace", slug: "dev", tab: null, path: [] }),
-  workspaceParam: () => null,
+  framedWorkspace: () => "dev",
 }));
 
 const AVAILABLE: UpdateState = { kind: "available", version: "0.3.0", notes: null, date: null };

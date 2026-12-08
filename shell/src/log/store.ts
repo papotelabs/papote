@@ -2,7 +2,8 @@
 // `log` id, in memory only. It outlives the node: a tab switched away and back finds its lines,
 // and a log named by a `feed` keeps taking output while hidden. The caps are the person's
 // (Settings › General › Logs); a view may ask for fewer lines, never more. Over all logs, 64 MiB
-// at most: past it, the longest-idle log is emptied from the top.
+// at most: past it, the longest-idle log is emptied from the top. The logs of a removed workspace
+// or plugin are forgotten, and past {@link LOGS_KEPT} logs the empty ones no node shows go first.
 
 import { LOG_LINES, type LogTimestamps } from "@papote/plugin";
 import { LogFilter, NO_FILTER, type FilterState } from "./filter";
@@ -16,6 +17,8 @@ export const TOTAL_MAX_BYTES = 64 * 1024 * 1024;
 /** Feed notices kept for a log no node has drawn yet, and how many such logs. */
 export const FEED_WAITING_PER_LOG = 32;
 export const FEED_WAITING_LOGS = 16;
+/** Logs kept before the empty ones no node shows are forgotten, the longest idle first. */
+export const LOGS_KEPT = 200;
 
 /**
  * What the person chose for a log, kept with it so a tab switched away and back finds it: null
@@ -85,8 +88,33 @@ export class LogStore {
       const held = this.waiting.get(key);
       this.waiting.delete(key);
       for (const data of held ?? []) this.applyData(entry, data);
+      this.evictIdle();
     }
     return entry;
+  }
+
+  /**
+   * Forgets the logs, and the feed notices waiting, of each workspace and plugin `gone` answers
+   * true for (a workspace deleted, a plugin uninstalled); a log a node shows stays.
+   */
+  forget(gone: (workspace: string, plugin: string) => boolean): void {
+    const isGone = (key: string) => {
+      const [workspace = "", plugin = ""] = key.split("\n");
+      return gone(workspace, plugin);
+    };
+    for (const [key, entry] of this.logs) if (entry.emit === null && isGone(key)) this.logs.delete(key);
+    for (const key of [...this.waiting.keys()]) if (isGone(key)) this.waiting.delete(key);
+  }
+
+  /** Past {@link LOGS_KEPT} logs, the empty ones no node shows are forgotten, the longest idle first. */
+  private evictIdle(): void {
+    if (this.logs.size <= LOGS_KEPT) return;
+    const empty = [...this.logs.values()].filter((e) => e.emit === null && e.buffer.held === 0);
+    empty.sort((a, b) => a.buffer.lastActive - b.buffer.lastActive);
+    for (const e of empty) {
+      if (this.logs.size <= LOGS_KEPT) return;
+      this.logs.delete(e.key);
+    }
   }
 
   get(key: string): LogEntry | undefined {
@@ -159,17 +187,31 @@ export class LogStore {
     this.ceiling(entry);
   }
 
-  /** Over the ceiling: the longest-idle logs (the one just fed last) are emptied from the top. */
+  /**
+   * Over the ceiling: the longest-idle logs (the one just fed last) are emptied from the top. Each
+   * is found by a scan, not a sort: at the ceiling, every append of a flood comes here.
+   */
   private ceiling(fed: LogEntry): void {
     let over = this.totalBytes() - TOTAL_MAX_BYTES;
-    if (over <= 0) return;
-    const idle = [...this.logs.values()].filter((e) => e !== fed).sort((a, b) => a.buffer.lastActive - b.buffer.lastActive);
-    for (const e of [...idle, fed]) {
-      if (over <= 0) return;
+    const tried = new Set<LogEntry>();
+    while (over > 0) {
+      const e = this.longestIdle(fed, tried) ?? fed;
+      tried.add(e);
       const before = e.buffer.bytes;
       e.buffer.shrinkTo(Math.max(0, before - over));
       over -= before - e.buffer.bytes;
+      if (e === fed) return;
     }
+  }
+
+  /** The log other than `fed` and those `tried` that holds bytes and took text longest ago. */
+  private longestIdle(fed: LogEntry, tried: ReadonlySet<LogEntry>): LogEntry | null {
+    let best: LogEntry | null = null;
+    for (const e of this.logs.values()) {
+      if (e === fed || tried.has(e) || e.buffer.bytes === 0) continue;
+      if (best === null || e.buffer.lastActive < best.buffer.lastActive) best = e;
+    }
+    return best;
   }
 
   private capsOf(viewMax: number | null): BufferCaps {

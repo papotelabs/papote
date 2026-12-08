@@ -1,15 +1,18 @@
 // The library's feedback family: `ui-callout`, `ui-error-state`, `ui-confirm`, `ui-form-dialog` and
 // `ui-disclosure` of the plugin contract (packages/plugin/src/feedback.ts), for plugin views and the
 // shell alike. The caller owns every state (a callout's details, a disclosure's `open`, a dialog's
-// `open`); each part calls back and draws what it is given.
+// `open`); each part calls back and draws what it is given. A dialog that is `busy` (its answer
+// on its way) cannot be closed: Escape, the backdrop and Cancel wait for it, and it shows a spinner.
 
 import { Show, createUniqueId, type JSX } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import type { Tone } from "@papote/plugin";
 import { Button, IconButton } from "../Button";
 import { Dialog } from "../Dialog";
 import { Empty } from "../display";
 import { Icon } from "../Icon";
 import { Spinner } from "../layout";
+import { MIRROR_RTL } from "../look";
 import { cx, toneAttr } from "../native";
 import type { CloseReason } from "../Menu";
 import { CALLOUT, CALLOUT_ICON, CALLOUT_TONE, DISCLOSURE_LOOK, FEEDBACK_DIALOG } from "./feedbackLook";
@@ -42,7 +45,7 @@ export function Callout(props: CalloutProps) {
   const tone = () => toneAttr(props.tone);
   const detailsId = createUniqueId();
   return (
-    <div class={cx(CALLOUT.box, CALLOUT_TONE[tone()])} role={tone() === "danger" ? "alert" : "status"} data-tone={tone()}>
+    <Dynamic component={tone() === "danger" ? "div" : "output"} class={cx(CALLOUT.box, CALLOUT_TONE[tone()])} role={tone() === "danger" ? "alert" : undefined} data-tone={tone()}>
       <div class={CALLOUT.line}>
         <span class={CALLOUT.mark} aria-hidden="true"><Icon name={props.icon ?? CALLOUT_ICON[tone()]} /></span>
         <div class={CALLOUT.body}>
@@ -55,7 +58,7 @@ export function Callout(props: CalloutProps) {
               emphasis="low"
               size="small"
               aria-expanded={props.detailsOpen === true}
-              aria-controls={detailsId}
+              aria-controls={props.detailsOpen === true ? detailsId : undefined}
               onPress={() => { props.onToggleDetails?.(props.detailsOpen !== true); }}
             >
               {props.detailsOpen === true ? props.hideDetailsLabel || FEEDBACK_WORDS.detailsHide : props.detailsLabel || FEEDBACK_WORDS.detailsShow}
@@ -69,7 +72,7 @@ export function Callout(props: CalloutProps) {
       <Show when={props.details && props.detailsOpen === true}>
         <pre class={CALLOUT.details} id={detailsId}>{props.details}</pre>
       </Show>
-    </div>
+    </Dynamic>
   );
 }
 
@@ -120,13 +123,19 @@ export interface ConfirmProps {
   "data-node"?: string;
 }
 
+/** A dialog's `onClose` that does nothing while `busy`: the answer on its way is not cut off. */
+function unlessBusy(props: { busy?: boolean; onClose: (reason: DialogClose) => void }): (reason: DialogClose) => void {
+  return (reason) => { if (props.busy !== true) props.onClose(reason); };
+}
+
 /** A modal question: a confirm button in `tone` and Cancel. */
 export function Confirm(props: ConfirmProps) {
   return (
-    <Dialog open={props.open} title={props.title} size="small" data-node={props["data-node"]} onClose={props.onClose}>
+    <Dialog open={props.open} title={props.title} size="small" data-node={props["data-node"]} closable={props.busy !== true} onClose={unlessBusy(props)}>
       <Show when={props.text}>{(t) => <p class={FEEDBACK_DIALOG.text}>{t()}</p>}</Show>
       {props.children}
       <div class={FEEDBACK_DIALOG.actions}>
+        <Show when={props.busy === true}><Spinner label={FEEDBACK_WORDS.working} /></Show>
         <Button onPress={() => { props.onClose("button"); }} disabled={props.busy === true}>{props.cancelLabel || FEEDBACK_WORDS.cancel}</Button>
         <Button tone={props.tone ?? "primary"} disabled={props.busy === true} onPress={() => { props.onConfirm(); }}>
           {props.confirmLabel || FEEDBACK_WORDS.confirm}
@@ -156,7 +165,7 @@ export interface FormDialogProps {
 /** A modal form: the fields, an error line, Submit (Enter in a field too) and Cancel. */
 export function FormDialog(props: FormDialogProps) {
   return (
-    <Dialog open={props.open} title={props.title} size={props.size} data-node={props["data-node"]} onClose={props.onClose}>
+    <Dialog open={props.open} title={props.title} size={props.size} data-node={props["data-node"]} closable={props.busy !== true} onClose={unlessBusy(props)}>
       <form
         class={FEEDBACK_DIALOG.form}
         onSubmit={(e) => {
@@ -199,8 +208,8 @@ export function Disclosure(props: DisclosureProps) {
   const bodyId = createUniqueId();
   return (
     <div class={DISCLOSURE_LOOK.box}>
-      <button type="button" class={DISCLOSURE_LOOK.head} aria-expanded={props.open} aria-controls={bodyId} onClick={() => { props.onToggle(!props.open); }}>
-        <span class={DISCLOSURE_LOOK.caret} aria-hidden="true"><Icon name={props.open ? "chevron-down" : "chevron-right"} /></span>
+      <button type="button" class={DISCLOSURE_LOOK.head} aria-expanded={props.open} aria-controls={props.open ? bodyId : undefined} onClick={() => { props.onToggle(!props.open); }}>
+        <span class={DISCLOSURE_LOOK.caret} aria-hidden="true"><Icon name={props.open ? "chevron-down" : "chevron-right"} class={props.open ? undefined : MIRROR_RTL} /></span>
         <Show when={props.icon}>{(name) => <Icon name={name()} />}</Show>
         <span class={DISCLOSURE_LOOK.label}>{props.label}</span>
         <Show when={props.detail}>{(d) => <span class={DISCLOSURE_LOOK.detail}>{d()}</span>}</Show>

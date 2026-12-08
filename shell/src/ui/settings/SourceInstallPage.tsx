@@ -10,18 +10,18 @@ import { Match, Show, Switch, createEffect, createMemo, on, onCleanup, untrack }
 import { sourceName } from "../../state/marketRemote";
 import { sourcesState, watchSources } from "../../state/pluginSources";
 import { remoteOf, useRemoteLogo, watchRemote } from "../../state/remotePlugins";
-import { followLink, marketplaceHref, settingsHref } from "../../state/router";
+import { followLink, marketplaceHref } from "../../state/router";
 import type { SourcePlugin } from "../../state/routes";
-import { DEFAULT_CATEGORY } from "../../state/settingsCategories";
 import { forgetSourceInstall, isFor, isSourceProblem, prepareSourceInstall, shouldAskAgain, sourceInstallState } from "../../state/sourceInstall";
-import { replacedLine, sx } from "../../state/sourceInstallStrings";
+import { replacedLine, six } from "../../state/sourceInstallStrings";
 import { Button, ButtonLink } from "../lib";
-import { TOOL_LINK } from "../dock/look";
 import { SETTINGS_MAIN } from "./look";
 import { IF_ACTS } from "./installLook";
 import { Downloading, SourceHero, SourceRefused } from "./SourceInstallParts";
 import { SourceInstallView } from "./SourceInstallView";
-import { MP_CRUMB_HERE, MP_CRUMB_LINK, MP_CRUMB_NEXT, MP_CRUMBS, MP_NAV, MP_STATELINE } from "./storeLook";
+import { StoreCrumbs } from "./StoreCrumbs";
+import { mp } from "./storeStrings";
+import { MP_STATELINE } from "./storeLook";
 
 export function SourceInstallPage(props: { from: SourcePlugin; snapshot: WorkspaceSnapshot }) {
   onCleanup(watchRemote());
@@ -78,18 +78,12 @@ export function SourceInstallPage(props: { from: SourcePlugin; snapshot: Workspa
       data-plugin={from().plugin}
       data-install-state={state()?.status ?? "downloading"}
     >
-      <div class={MP_NAV}>
-        <a class={TOOL_LINK} href={marketHref()} data-action="back-to-marketplace" onClick={(e) => { followLink(e, marketHref()); }}>
-          ‹ Marketplace
-        </a>
-        <nav aria-label="Breadcrumb">
-          <ol class={MP_CRUMBS}>
-            <li><a class={MP_CRUMB_LINK} href={settingsHref(DEFAULT_CATEGORY, slug())} onClick={(e) => { followLink(e, settingsHref(DEFAULT_CATEGORY, slug())); }}>Settings</a></li>
-            <li class={MP_CRUMB_NEXT}><a class={MP_CRUMB_LINK} href={marketHref()} onClick={(e) => { followLink(e, marketHref()); }}>Marketplace</a></li>
-            <li class={MP_CRUMB_NEXT}><span class={MP_CRUMB_HERE} aria-current="page">{sx("page.crumb", { name: name(), source: source() })}</span></li>
-          </ol>
-        </nav>
-      </div>
+      <StoreCrumbs
+        workspace={slug()}
+        back={{ label: mp("crumbs.marketplace"), href: marketHref() }}
+        trail={[{ label: mp("crumbs.marketplace"), href: marketHref() }]}
+        here={six("page.crumb", { name: name(), source: source() })}
+      />
 
       <Switch>
         <Match when={ready()}>
@@ -99,10 +93,10 @@ export function SourceInstallPage(props: { from: SourcePlugin; snapshot: Workspa
           {(s) => (
             <SourceRefused name={name()} source={from().source} refusal={s().refusal} unknownSource={s().unknownSource} message={s().message}>
               <div class={IF_ACTS}>
-                <ButtonLink size="large" href={marketHref()} onPress={(e) => { followLink(e, marketHref()); }}>{sx("page.back")}</ButtonLink>
+                <ButtonLink size="large" href={marketHref()} onPress={(e) => { followLink(e, marketHref()); }}>{six("page.back")}</ButtonLink>
                 <Show when={!s().unknownSource}>
                   <Button size="large" tone="primary" data-action="retry-download" onPress={retry}>
-                    {sx("err.retry")}
+                    {six("err.retry")}
                   </Button>
                 </Show>
               </div>
@@ -127,7 +121,7 @@ export function SourceInstallPage(props: { from: SourcePlugin; snapshot: Workspa
             checked={false}
             switching={false}
           >
-            <Button size="large" tone="primary" disabled data-action="install-plugin">{sx("dl.button")}</Button>
+            <Button size="large" tone="primary" disabled data-action="install-plugin">{six("dl.button")}</Button>
             <span class={MP_STATELINE} data-state="downloading">{replacedLine(listed()?.r.installed?.version ?? null, listed()?.r.installed?.origin ?? null)}</span>
           </SourceHero>
           <Downloading name={name()} version={listed()?.version ?? null} source={from().source} />

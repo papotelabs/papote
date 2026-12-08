@@ -3,6 +3,8 @@
 // (Detect again, the missing-program toast) and its Usage section. Names, paths and versions are
 // the plugin's or the computer's and are shown as they are.
 
+import { catalogue } from "./catalog";
+
 const EN = {
   // Process states
   "state.running": "Running",
@@ -13,8 +15,8 @@ const EN = {
   "state.idleMeta": "starts when needed",
   "state.stoppedIdle": "Stopped: idle",
   "state.stoppedIdleMeta": "starts again when needed",
-  "state.stoppedIdleTitle": "Stopped after {minutes} idle minutes (Settings › This workspace). Its next tool call, view or status item starts it again.",
-  "state.stoppedIdleTitleOne": "Stopped after {minutes} idle minute (Settings › This workspace). Its next tool call, view or status item starts it again.",
+  "state.stoppedIdleTitle.one": "Stopped after {count} idle minute (Settings › This workspace). Its next tool call, view or status item starts it again.",
+  "state.stoppedIdleTitle.other": "Stopped after {count} idle minutes (Settings › This workspace). Its next tool call, view or status item starts it again.",
   "state.stoppedIdleTitleNever": "Stopped while idle. Its next tool call, view or status item starts it again.",
   "state.failed": "Failed",
   "state.failedMeta": "waits for Reload",
@@ -104,11 +106,12 @@ const EN = {
 
 export type PluginLifeKey = keyof typeof EN;
 
-/** The text of `key`, its `{name}` placeholders filled from `values` (numbers in the locale). */
-export function pl(key: PluginLifeKey, values: Record<string, string | number> = {}): string {
-  return EN[key].replace(/\{(\w+)\}/g, (whole, name: string) => {
-    const value = values[name];
-    if (value === undefined) return whole;
-    return typeof value === "number" ? new Intl.NumberFormat().format(value) : value;
-  });
+const words = catalogue(EN);
+
+/** The text of `key`, its `{name}` placeholders filled from `values`. */
+export const pl = words.t;
+
+/** Why a plugin is stopped, after `minutes` idle (Settings › This workspace); 0 or less: idle with no count. */
+export function idleStoppedTitle(minutes: number): string {
+  return minutes <= 0 ? pl("state.stoppedIdleTitleNever") : words.count("state.stoppedIdleTitle", minutes);
 }

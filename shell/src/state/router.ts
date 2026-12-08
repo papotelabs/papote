@@ -9,10 +9,10 @@ import { canGoBack, canGoForward, parseTop, stateWith, stepsAfterPop, stepsAfter
 import type { RightPane } from "./routes";
 import { parsePluginQuery, sameQuery } from "./pluginAddress";
 import { rememberPlace, restoreLastPlace } from "./placeMemory";
-import { CONVERSATION_ID, SLUG, entryTarget, keepConversationAcross, keepTab, parseActivityPlugin, parsePane, parseRightPane, parseRoute, parseSearchQuery, parseShowAdded, safeDecode, searchWithActivityPlugin, searchWithPane, searchWithQuery, searchWithRightPane } from "./routes";
+import { CONVERSATION_ID, SLUG, entryTarget, framedOf, keepConversationAcross, keepTab, parseActivityPlugin, parsePane, parseRightPane, parseRoute, parseSearchQuery, parseShowAdded, queryString, safeDecode, searchWithActivityPlugin, searchWithPane, searchWithQuery, searchWithRightPane } from "./routes";
 
-export type { RightPane, Route } from "./routes";
-export { conversationsHref, entryTarget, homeHref, installHref, marketplaceHref, sourceInstallHref, pluginSettingsHref, settingsHref, settingsRouteHref, settingsScopeHref, storeHref, workspaceHref } from "./routes";
+export type { McpPage, RightPane, Route } from "./routes";
+export { conversationsHref, entryTarget, homeHref, installHref, marketplaceHref, mcpHref, sourceInstallHref, pluginSettingsHref, settingsHref, settingsRouteHref, settingsScopeHref, storeHref, workspaceHref } from "./routes";
 
 interface Place {
   pathname: string;
@@ -138,14 +138,17 @@ export function navigate(to: string, options: { replace?: boolean } = {}): void 
   setPlace(current());
 }
 
-/** The current address with `?c` set to `conversation` (or removed), other parts kept. */
+/**
+ * The current address with `?c` set to `conversation` (or removed), its other parameters kept.
+ * Unlike the other `with*` builders, the fragment is dropped: it names a message (`#m_…`) of
+ * the conversation being left.
+ */
 export function withConversation(conversation: string | null): string {
   const p = place();
   const params = new URLSearchParams(p.search);
   if (conversation) params.set("c", conversation);
   else params.delete("c");
-  const search = params.toString();
-  return search ? `${p.pathname}?${search}` : p.pathname;
+  return p.pathname + queryString(params);
 }
 
 /** The current address with `?rpane` set to `pane`, or removed (the conversations), other parts kept. */
@@ -183,9 +186,7 @@ export function followLink(event: MouseEvent, href: string): void {
 
 /** The workspace whose panel the page holds: a workspace's tab, or a Settings page framed on it (`?ws`); null elsewhere. */
 export function framedWorkspace(): string | null {
-  const r = route();
-  if (r.name === "workspace") return r.slug;
-  return r.name === "settings" ? workspaceParam() : null;
+  return framedOf(route(), workspaceParam());
 }
 
 /**

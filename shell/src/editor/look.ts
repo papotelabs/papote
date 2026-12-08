@@ -74,7 +74,7 @@ export const FB_IN_BAD = cx(IN, "border-bad-border");
 export const FB_INPUT = "min-inline-0 flex-1 border-0 bg-transparent px-[2px] py-px text-sm text-text outline-none disabled:cursor-not-allowed disabled:opacity-50";
 /** Match case, whole word, expression: the glyph (Aa, ab, .*) is drawn from `data-glyph`, the name is the option's. */
 const TOGGLE = cx(
-  "cursor-pointer rounded-[3px] border px-[0.2rem] py-[0.05rem] font-mono text-[0.62rem] leading-normal font-semibold",
+  "cursor-pointer rounded-[3px] border px-[0.2rem] py-[0.05rem] font-mono text-xs leading-normal font-semibold",
   "focus-visible:outline-offset-1",
 );
 export const FB_TOGGLE = cx(TOGGLE, "border-transparent bg-transparent text-muted");

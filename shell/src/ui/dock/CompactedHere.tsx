@@ -15,13 +15,16 @@ export function compactionLine(c: Compaction): string {
 
 export function CompactedHere(props: { compaction: Compaction }) {
   return (
-    <div class="my-2 flex flex-col gap-1 text-xs text-muted" role="separator" aria-label={compactionLine(props.compaction)} data-compacted-here>
+    <div class="my-2 flex flex-col gap-1 text-xs text-muted" data-compacted-here>
+      {/* The separator is the dashed line alone: a separator's children are presentational, which
+          would hide the summary's disclosure from assistive technology. */}
+      <hr class="m-0 border-0 border-t border-dashed border-current" />
       <Show
         when={props.compaction.summary}
-        fallback={<span class="border-t border-dashed border-current pt-1">{compactionLine(props.compaction)}</span>}
+        fallback={<span>{compactionLine(props.compaction)}</span>}
       >
         {(summary) => (
-          <details class="border-t border-dashed border-current pt-1">
+          <details>
             <summary class="cursor-pointer">{compactionLine(props.compaction)}</summary>
             <p class="mt-1 whitespace-pre-wrap">{summary()}</p>
           </details>

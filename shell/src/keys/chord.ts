@@ -95,6 +95,8 @@ export interface Press {
   shiftKey: boolean;
   altKey: boolean;
   metaKey: boolean;
+  /** A KeyboardEvent's: `AltGraph` says AltGr is down (Windows also sets ctrlKey and altKey for it). */
+  getModifierState?: (key: string) => boolean;
 }
 
 /** Keys that are only a modifier or no key at all: a binding never ends on one. */
@@ -117,6 +119,19 @@ function keyOfPress(press: Press): string | null {
 const stringOf = (value: unknown): string => (typeof value === "string" ? value : "");
 
 /**
+ * AltGr typing a character other than its key's own (`@` on AltGr+Q, `€` on AltGr+E): text, not
+ * `Mod+Alt+Q`. A Ctrl+Alt press whose key types its own letter is still a binding.
+ */
+function typesWithAltGraph(press: Press, key: string): boolean {
+  if (press.getModifierState?.("AltGraph") !== true) return false;
+  const typed = stringOf(press.key);
+  // One character (one code point): a named key (`Enter`, `F4`) is longer.
+  const first = typed.codePointAt(0) ?? 0;
+  const oneCharacter = typed.length === (first > 0xffff ? 2 : 1);
+  return oneCharacter && typed.toUpperCase() !== key;
+}
+
+/**
  * The canonical binding a key press is, or null for a lone modifier or a key no binding can
  * name. A letter or digit is read by its place (`KeyA`, `Digit1`), so Shift+1 is `Shift+1`
  * whatever it types; the primary modifier (Ctrl, ⌘ on macOS) is written `Mod`. The Windows
@@ -125,7 +140,7 @@ const stringOf = (value: unknown): string => (typeof value === "string" ? value 
 export function pressBinding(press: Press, mac: boolean): string | null {
   if (NOT_A_KEY.has(press.key)) return null;
   const key = keyOfPress(press);
-  if (key === null) return null;
+  if (key === null || typesWithAltGraph(press, key)) return null;
   if (!mac && press.metaKey) return null;
   const mods: string[] = [];
   if (mac ? press.metaKey : press.ctrlKey) mods.push("Mod");

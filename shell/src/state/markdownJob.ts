@@ -47,7 +47,7 @@ export function parsesInline(text: string): boolean {
   if (text.length > SYNC_MAX_CHARS) return false;
   let delimiters = 0;
   for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
+    const c = text.codePointAt(i) ?? 0;
     // `[`, `*`, `_`
     if ((c === 0x5b || c === 0x2a || c === 0x5f) && ++delimiters > SYNC_MAX_DELIMITERS) return false;
   }

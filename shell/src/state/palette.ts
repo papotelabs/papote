@@ -7,6 +7,7 @@ import { PaletteSearch, SEARCH_DEFAULTS, searchParams, type ProviderRef } from "
 import type { ProviderAnswer, SearchResult } from "../keys/searchResults";
 import { connection, messageOf } from "./client";
 import { keyPlace } from "./keymap";
+import { ps } from "./paletteStrings";
 import { currentLocale } from "./locale";
 import { currentSearch, navigate } from "./router";
 import { runCommand } from "./shellMenu";
@@ -100,10 +101,10 @@ function failed(sign: string, error: unknown): void {
 async function openTarget(workspace: string, result: SearchResult, sign: string): Promise<void> {
   const answer = await connection.request("link.resolve", { workspace, links: [result.target ?? ""] });
   const first = answer.results[0];
-  if (first === undefined) throw new Error(`Papote could not open “${result.title}”.`);
-  if ("error" in first) throw new Error(first.message ?? `Papote could not open “${result.title}”.`);
+  if (first === undefined) throw new Error(ps("run.cannotOpen", { title: result.title }));
+  if ("error" in first) throw new Error(first.message ?? ps("run.cannotOpen", { title: result.title }));
   const to = statusLinkRoute(first.route);
-  if (to === null) throw new Error(`${sign} answered a link Papote cannot open.`);
+  if (to === null) throw new Error(ps("run.badLink", { plugin: sign }));
   navigate(to);
 }
 
@@ -118,12 +119,12 @@ export async function runResult(result: SearchResult): Promise<void> {
   try {
     if (result.action && "route" in result.action) {
       const to = statusLinkRoute(result.action.route);
-      if (to === null) throw new Error(`${sign} gave an address Papote cannot open.`);
+      if (to === null) throw new Error(ps("run.badRoute", { plugin: sign }));
       navigate(to);
     } else if (result.action) {
       const id = result.action.command;
       const command = provider.plugin.commands.find((c) => c.id === id);
-      if (!command) throw new Error(`${sign} has no command “${id}”.`);
+      if (!command) throw new Error(ps("run.noCommand", { plugin: sign, command: id }));
       await runCommand(workspace, provider.plugin, command, { ...paletteContext(), args: result.action.args });
     } else {
       await openTarget(workspace, result, sign);

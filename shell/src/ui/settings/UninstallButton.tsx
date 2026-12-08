@@ -14,6 +14,7 @@ import { uninstallPlugin } from "../../state/pluginInstall";
 import { marketplaceHref, navigate } from "../../state/router";
 import { toasts } from "../../state/toasts";
 import { Button, Dialog } from "../lib";
+import { ins } from "./installStrings";
 import { MP_BLOCKED } from "./storeLook";
 
 const OWNER = {};
@@ -33,8 +34,8 @@ export function UninstallButton(props: { plugin: string; name: string; version: 
     try {
       const result = await uninstallPlugin(props.plugin);
       setAsking(false);
-      const left = result.warnings.length > 0 ? " Some files are removed at the next start." : "";
-      toasts.pushView(OWNER, props.plugin, props.name, { text: `${props.name} was uninstalled.${left}`, tone: "success" }, null);
+      const text = ins(result.warnings.length > 0 ? "uninstall.doneLeft" : "uninstall.done", { name: props.name });
+      toasts.pushView(OWNER, props.plugin, props.name, { text, tone: "success" }, null);
       navigate(marketplaceHref(props.workspace));
     } catch (err: unknown) {
       const refusal = installRefusalOf(err);
@@ -54,25 +55,24 @@ export function UninstallButton(props: { plugin: string; name: string; version: 
         data-action="uninstall-plugin"
         onPress={() => { setError(null); setAsking(true); }}
       >
-        Uninstall…
+        {ins("uninstall.button")}
       </Button>
       <Show when={blocked()}>
         <span id="mp-uninstall-blocked" class={`${MP_BLOCKED} text-xs text-muted`} data-uninstall-blocked={addedIn().join(" ")}>
-          To uninstall it, remove it from {listWords(addedIn().map(workspaceName))} first.
+          {ins("uninstall.blocked", { workspaces: listWords(addedIn().map(workspaceName)) })}
         </span>
       </Show>
       <Show when={asking()}>
-        <Dialog open title={`Uninstall ${props.name}?`} aria-describedby="un-d" data-dialog="plugin-uninstall" data-plugin={props.plugin} onClose={() => setAsking(false)}>
+        <Dialog open title={ins("uninstall.title", { name: props.name })} aria-describedby="un-d" data-dialog="plugin-uninstall" data-plugin={props.plugin} onClose={() => setAsking(false)}>
           <p id="un-d" class="m-0 text-sm">
-            Every version of {props.name} in Papote's plugins folder is removed: {props.version}, and the one kept for Undo if
-            any. To get it back, install its folder or zip again.
+            {ins("uninstall.text", { name: props.name, version: props.version })}
           </p>
           <Show when={error()}>{(m) => <p class="m-0 text-xs text-bad-text" role="alert" data-uninstall-error="true">{m()}</p>}</Show>
           <div class="flex items-center gap-2">
             <span class="flex-1" />
-            <Button size="large" emphasis="low" autofocus onPress={() => setAsking(false)}>Cancel</Button>
+            <Button size="large" emphasis="low" autofocus onPress={() => setAsking(false)}>{ins("cancel")}</Button>
             <Button size="large" tone="danger" disabled={busy()} data-action="confirm-uninstall" onPress={() => void uninstall()}>
-              Uninstall
+              {ins("uninstall.confirm")}
             </Button>
           </div>
         </Dialog>

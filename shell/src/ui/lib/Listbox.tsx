@@ -5,7 +5,7 @@
 // reachable, so they are read, but cannot be chosen. The caller owns the value: a choice calls back
 // and the caller sets `value` back (and closes its popover). Its looks: listboxLook.ts.
 
-import { Index, Show, createMemo, createSignal, createUniqueId, onCleanup, splitProps, type JSX } from "solid-js";
+import { Index, Show, createMemo, createSignal, createUniqueId, splitProps, type JSX } from "solid-js";
 import { Icon } from "./Icon";
 import { Badge } from "./layout";
 import {
@@ -14,10 +14,7 @@ import {
 } from "./listboxLook";
 import { classes, cx, type Native } from "./native";
 import type { FullChoice } from "./RadioGroup";
-import { moveIndex, typeaheadIndex } from "./roving";
-
-/** Letters typed within this many milliseconds make one search. */
-const TYPEAHEAD_MS = 700;
+import { Typeahead, moveIndex, typeaheadIndex } from "./roving";
 
 export interface ListboxProps extends Native<HTMLDivElement> {
   value?: string;
@@ -67,10 +64,7 @@ export function Listbox(props: ListboxProps) {
     setMoved(i);
     root?.querySelectorAll<HTMLElement>("[role=option]")[i]?.focus();
   };
-  let typed = "";
-  let typedAt = 0;
-  let typedTimer = 0;
-  onCleanup(() => { clearTimeout(typedTimer); });
+  const search = new Typeahead();
   const onKey = (e: KeyboardEvent & { currentTarget: HTMLDivElement; target: Element }) => {
     if (typeof own.onKeyDown === "function") own.onKeyDown(e);
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -87,11 +81,7 @@ export function Listbox(props: ListboxProps) {
       return;
     }
     if (e.key.length !== 1) return;
-    const now = performance.now();
-    typed = now - typedAt < TYPEAHEAD_MS ? typed + e.key : e.key;
-    typedAt = now;
-    clearTimeout(typedTimer);
-    typedTimer = window.setTimeout(() => { typed = ""; }, TYPEAHEAD_MS);
+    const typed = search.type(e.key);
     // A first letter looks past the current item; more letters may match it still.
     const hit = typeaheadIndex(own.options.map((o) => o.label), typed.length > 1 ? at - 1 : at, typed);
     if (hit !== null) {

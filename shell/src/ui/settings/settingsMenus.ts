@@ -1,10 +1,10 @@
 // The right-click menus of Settings' rows (ui/lib/contextMenu.ts): each holds the row's own
 // buttons, as they stand (greyed where the button is), then copies. Built from plain facts, so the
 // tests read them; the rows declare them with `contextMenu`. Text in one place, by key: the shell
-// has no i18n layer yet (wiki: UI component guidelines, "What exists").
+// has no i18n layer yet (wiki: UI component guidelines › 1, "How the shell does it").
 
 import { fill } from "../../state/catalog";
-import { sx } from "../../state/secretStrings";
+import { secx } from "../../state/secretStrings";
 import { SEPARATOR, type MenuEntry } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
 
@@ -74,11 +74,11 @@ function secretOwnEntries(
   f: { locked: boolean; isSet: boolean; busy: boolean; known: boolean | null; editing: boolean },
   ops: { unlock: () => void; open: () => void; clear: () => void },
 ): MenuEntry[] {
-  if (f.locked) return [{ id: "secret.unlock", label: sx("setting.unlock"), icon: "lock", run: ops.unlock }];
+  if (f.locked) return [{ id: "secret.unlock", label: secx("setting.unlock"), icon: "lock", run: ops.unlock }];
   if (f.editing) return [];
   return [
-    { id: f.isSet ? "secret.replace" : "secret.set", label: sx(f.isSet ? "setting.replace" : "setting.setButton"), icon: "pencil", disabled: f.busy || f.known === false, run: ops.open },
-    ...when(f.isSet, { id: "secret.clear", label: sx("setting.clear"), icon: "trash-2", danger: true, disabled: f.busy, run: ops.clear }),
+    { id: f.isSet ? "secret.replace" : "secret.set", label: secx(f.isSet ? "setting.replace" : "setting.setButton"), icon: "pencil", disabled: f.busy || f.known === false, run: ops.open },
+    ...when(f.isSet, { id: "secret.clear", label: secx("setting.clear"), icon: "trash-2", danger: true, disabled: f.busy, run: ops.clear }),
   ];
 }
 
@@ -92,8 +92,8 @@ export function secretSettingEntries(
 
 /** The store card: Unlock… or Lock now, as its button. */
 export function storeEntries(state: string, busy: boolean, ops: { unlock: () => void; lock: () => void }): MenuEntry[] {
-  if (state === "locked") return [{ id: "store.unlock", label: sx("store.unlock"), icon: "lock", run: ops.unlock }];
-  if (state === "open" || state === "novault-open") return [{ id: "store.lock", label: sx("store.lockNow"), icon: "lock", disabled: busy, run: ops.lock }];
+  if (state === "locked") return [{ id: "store.unlock", label: secx("store.unlock"), icon: "lock", run: ops.unlock }];
+  if (state === "open" || state === "novault-open") return [{ id: "store.lock", label: secx("store.lockNow"), icon: "lock", disabled: busy, run: ops.lock }];
   return [];
 }
 

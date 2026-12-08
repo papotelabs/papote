@@ -7,6 +7,7 @@ import { Show, createEffect, createMemo, onCleanup, onMount } from "solid-js";
 import { pressBinding, sameKeys } from "../../keys/chord";
 import { blocksInText, resolveKey, scopeChain } from "../../keys/keymap";
 import { onMac } from "../../plugins/keys";
+import { hostCommands } from "../../state/hostCommands";
 import { keyPlace, overrides, pluginRunnable, setKeyPlace } from "../../state/keymap";
 import { closePalette, paletteContext, togglePalette } from "../../state/palette";
 import { commandList, searchProviders, usePlugins, useWorkFacts } from "../../state/plugins";
@@ -43,8 +44,10 @@ export function KeymapHost(props: { workspace: string | null }) {
   const commands = createMemo(() => {
     const ws = props.workspace;
     const own = shellCommands(ws);
-    if (ws === null) return own;
-    return [...own, ...commandList(plugins().data, facts()).map((c) => pluginRunnable(ws, c))];
+    // What power plugins' page code added (`papote.commands.add`): only while their interface changes are on.
+    const added = hostCommands();
+    if (ws === null) return [...own, ...added];
+    return [...own, ...commandList(plugins().data, facts()).map((c) => pluginRunnable(ws, c)), ...added];
   });
   const providers = createMemo(() => (props.workspace === null ? [] : searchProviders(plugins().data, facts())));
   createEffect(() => { setKeyPlace({ workspace: props.workspace, commands: commands(), providers: providers() }); });
@@ -52,11 +55,12 @@ export function KeymapHost(props: { workspace: string | null }) {
   onMount(() => {
     const mac = onMac();
     const here = () => ({ route: `${window.location.pathname}${currentSearch()}` });
-    // Capture: the reserved keys reach no view, no editor and no field.
+    // Capture: the reserved keys reach no view, no editor and no field. Behind a modal dialog (Delete
+    // workspace, Unlock, the pre-flight) they do nothing, as the other commands do.
     const reserved = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return;
       const target = e.target instanceof Element ? e.target : null;
-      if (recording(target)) return;
+      if (recording(target) || modalOpen()) return;
       const press = pressBinding(e, mac);
       if (press === null) return;
       if (sameKeys(press, "Mod+K", mac)) {

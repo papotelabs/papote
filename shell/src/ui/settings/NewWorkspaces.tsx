@@ -76,7 +76,7 @@ export function NewWorkspaces() {
         <p class={NMETA}>{nwt("intro")}</p>
       </div>
       <Show when={generalLoad().status === "loading"}>
-        <p class={NMETA} role="status">{nwt("loading")}</p>
+        <output class={`${NMETA} block`}>{nwt("loading")}</output>
       </Show>
       <Show when={loadError()}>
         {(message) => (

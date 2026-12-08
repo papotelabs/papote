@@ -9,34 +9,35 @@
 import { createSignal } from "solid-js";
 import { Button, Dialog, RadioGroup, type FullChoice } from "../lib";
 import { IF_PATH } from "./installLook";
+import { ins } from "./installStrings";
 
 const CHOICES: FullChoice[] = [
   {
     value: "copy",
-    label: "Install a copy",
+    label: ins("folder.copy"),
     icon: "package",
-    detail: "A snapshot, into Papote's plugins folder. Later edits to the folder change nothing until you install again.",
+    detail: ins("folder.copy.detail"),
   },
   {
     value: "develop",
-    label: "Use this folder while I develop it",
+    label: ins("folder.develop"),
     icon: "wrench",
-    detail: "Adds the folder as a Local folder source and runs the plugin from there, with Reload.",
+    detail: ins("folder.develop.detail"),
   },
 ];
 
 export function FolderChoiceDialog(props: { path: string; onCopy: () => void; onDevelop: () => void; onClose: () => void }) {
   const [choice, setChoice] = createSignal<string>("copy");
   return (
-    <Dialog open title="Use this folder how?" class="text-start" aria-describedby="fc-d" data-dialog="install-folder-choice" onClose={() => { props.onClose(); }}>
+    <Dialog open title={ins("folder.title")} class="text-start" aria-describedby="fc-d" data-dialog="install-folder-choice" onClose={() => { props.onClose(); }}>
       <p id="fc-d" class="m-0 text-sm">
         <span class={IF_PATH}>{props.path}</span>
       </p>
-      <RadioGroup label="Use this folder how?" value={choice()} options={CHOICES} data-choice="install-folder" onChange={setChoice} />
+      <RadioGroup label={ins("folder.title")} value={choice()} options={CHOICES} data-choice="install-folder" onChange={setChoice} />
       <div class="flex items-center gap-2">
         <span class="flex-1" />
-        <Button size="large" emphasis="low" onPress={() => { props.onClose(); }}>Cancel</Button>
-        <Button size="large" tone="primary" autofocus data-action="install-copy" onPress={() => { if (choice() === "develop") props.onDevelop(); else props.onCopy(); }}>Continue</Button>
+        <Button size="large" emphasis="low" onPress={() => { props.onClose(); }}>{ins("cancel")}</Button>
+        <Button size="large" tone="primary" autofocus data-action="folder-choice-continue" onPress={() => { if (choice() === "develop") props.onDevelop(); else props.onCopy(); }}>{ins("folder.continue")}</Button>
       </div>
     </Dialog>
   );

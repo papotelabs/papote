@@ -29,15 +29,28 @@ export interface SelectionRange {
   end: { x: number; y: number };
 }
 
-// CSI and OSC sequences, then any other C0 control but tab, and DEL.
-// eslint-disable-next-line no-control-regex -- control characters are what it removes
-const ESCAPES = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[@-_]?|[\x00-\x08\x0b-\x1f\x7f]/g;
-const NBSP = new RegExp(String.fromCharCode(0xa0), "g");
-const TRAILING = /[ \t]+$/;
+// CSI and OSC sequences, then any other escape, any C0 control but tab and LF, DEL and the C1
+// controls (\x9b is CSI on its own). One global pass leaves no ESC: an ESC outside a sequence is
+// matched by the third part on its own.
+const ESCAPE_PARTS = [
+  String.raw`\x1b\[[0-?]*[ -/]*[@-~]`, // CSI
+  String.raw`\x1b\][^\x07\x1b\n]*(?:\x07|\x1b\\)?`, // OSC, ended by BEL or ST (or by nothing, up to the line's end)
+  String.raw`\x1b[@-_]?`, // any other escape
+  String.raw`[\x00-\x08\x0b-\x1f\x7f-\x9f]`, // C0 controls but tab and LF, DEL, C1 controls
+];
+const ESCAPES = new RegExp(ESCAPE_PARTS.join("|"), "g");
+const NBSP = new RegExp(String.fromCodePoint(0xa0), "g");
+
+/** `line` without the spaces and tabs that end it. A loop, not a `$`-anchored regex: those are quadratic on a long run of blanks followed by a letter. */
+function trimBlanksEnd(line: string): string {
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === " " || line[end - 1] === "\t")) end -= 1;
+  return line.slice(0, end);
+}
 
 /** One copied line: no escapes or controls, non-breaking spaces as spaces, no trailing blanks. */
 export function cleanLine(line: string): string {
-  return line.replace(ESCAPES, "").replace(NBSP, " ").replace(TRAILING, "");
+  return trimBlanksEnd(line.replace(ESCAPES, "").replace(NBSP, " "));
 }
 
 /**
@@ -65,13 +78,20 @@ export type PastePlan =
   | { kind: "ask"; lines: number; preview: string[]; data: Uint8Array }
   | { kind: "send"; data: Uint8Array };
 
-const NEWLINE = /\r\n|\r|\n/;
+/**
+ * The text a paste may send: newlines as LF, then every escape sequence, ESC and C0/C1 control but
+ * tab and LF removed. No ESC is left, so no pasted bytes can close the bracket early (a marker
+ * rebuilt from the pieces around a removed one included), and the question previews what is sent.
+ */
+function pasteText(text: string): string {
+  return text.replace(/\r\n?/g, "\n").replace(ESCAPES, "");
+}
 
 /**
- * The plan for pasting `text`. Newlines go out as CR, as a typed Enter (xterm does the same);
- * with `bracketed` (the program set mode 2004) the text is wrapped in the markers, any marker
- * inside it removed so a paste cannot close the bracket early. Without it, a text holding a
- * newline is asked about first when `warn`. Over {@link PASTE_MAX_BYTES} it is refused.
+ * The plan for pasting `text`, cleaned by {@link pasteText}. Newlines go out as CR, as a typed
+ * Enter (xterm does the same); with `bracketed` (the program set mode 2004) the text is wrapped in
+ * the markers. Without it, a text holding a newline is asked about first when `warn`. Over
+ * {@link PASTE_MAX_BYTES} it is refused.
  */
 export function pastePlan(text: string, opts: { bracketed: boolean; warn: boolean; max?: number }): PastePlan {
   const max = opts.max ?? PASTE_MAX_BYTES;
@@ -80,18 +100,16 @@ export function pastePlan(text: string, opts: { bracketed: boolean; warn: boolea
   if (text.length > max) return { kind: "refuse", bytes: text.length };
   const size = textBytes(text).length;
   if (size > max) return { kind: "refuse", bytes: size };
-  const body = text.replace(/\r?\n/g, "\r");
-  if (opts.bracketed) {
-    const inner = body.split(BRACKET_OPEN).join("").split(BRACKET_CLOSE).join("");
-    return { kind: "send", data: textBytes(BRACKET_OPEN + inner + BRACKET_CLOSE) };
-  }
+  const clean = pasteText(text);
+  if (clean === "") return { kind: "empty" };
+  const body = clean.replace(/\n/g, "\r");
+  if (opts.bracketed) return { kind: "send", data: textBytes(BRACKET_OPEN + body + BRACKET_CLOSE) };
   const data = textBytes(body);
-  if (!opts.warn || !NEWLINE.test(text)) return { kind: "send", data };
-  const all = text.split(NEWLINE);
-  if (all.length > 1 && all[all.length - 1] === "") all.pop();
-  const preview = all.slice(0, PASTE_PREVIEW_LINES).map((line) => {
-    const shown = line.replace(ESCAPES, "");
-    return shown.length > PASTE_PREVIEW_CHARS ? `${shown.slice(0, PASTE_PREVIEW_CHARS)}…` : shown;
-  });
+  if (!opts.warn || !clean.includes("\n")) return { kind: "send", data };
+  const all = clean.split("\n");
+  if (all.length > 1 && all.at(-1) === "") all.pop();
+  const preview = all.slice(0, PASTE_PREVIEW_LINES).map((line) =>
+    line.length > PASTE_PREVIEW_CHARS ? `${line.slice(0, PASTE_PREVIEW_CHARS)}…` : line,
+  );
   return { kind: "ask", lines: all.length, preview, data };
 }

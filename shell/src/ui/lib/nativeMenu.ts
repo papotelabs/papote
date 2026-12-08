@@ -8,6 +8,8 @@
 // replaces the word, or adds it to the dictionary. When the event does not come in time, the menu
 // opens without them. In a browser, or before the answer, nothing is let through.
 
+import type { NativeItem } from "@bindings/NativeItem";
+import type { NativeMenu } from "@bindings/NativeMenu";
 import type { TauriBridge } from "../../state/tauriBridge";
 import type { MenuEntry } from "./contextMenu";
 
@@ -16,17 +18,11 @@ export const NATIVE_MENU_EVENT = "native-menu";
 /** How long a right-click let through waits for the app's items before the menu opens without. */
 export const NATIVE_WAIT_MS = 400;
 
-export interface NativeItem {
-  command: number;
-  label: string;
-  enabled: boolean;
-}
-
-/** A right-click the app holds (`id`), or one it could not hold (`id` 0: nothing to answer). */
-export interface NativeMenu {
-  id: number;
-  items: NativeItem[];
-}
+/**
+ * How long an answer is still expected for a right-click whose menu opened without it: past this,
+ * the app is taken never to answer it (an event lost), so a later answer is not counted as its.
+ */
+const OWED_MS = 5000;
 
 /** What the shell's menu adds for a right-click let through: its entries, and `done` when it closes. */
 export interface NativeSpelling {
@@ -84,6 +80,14 @@ export interface NativeMenuDeps {
   wait?: number;
   setTimer?: (f: () => void, ms: number) => unknown;
   clearTimer?: (t: unknown) => void;
+  now?: () => number;
+}
+
+/** A right-click let through, owed one answer of the app; `open` until its menu opened. */
+interface Owed {
+  open: ((s: NativeSpelling | null) => void) | null;
+  timer: unknown;
+  at: number;
 }
 
 /** The native menus' state: asks the app whether its hook is in place, and hears its event. */
@@ -93,7 +97,10 @@ export function createNativeMenus(deps: NativeMenuDeps): NativeMenus & { start: 
   const clearTimer = deps.clearTimer ?? ((t: unknown) => { clearTimeout(t as ReturnType<typeof setTimeout>); });
   let bridge: TauriBridge | null = null;
   let ready = false;
-  let waiting: { open: (s: NativeSpelling | null) => void; timer: unknown } | null = null;
+  const now = deps.now ?? Date.now;
+  // The app answers each right-click let through once, in order: the first answer is the first
+  // right-click's, even when a second one came before it and opened the first menu without it.
+  const owed: Owed[] = [];
 
   const pick = (id: number, command: number | null) => {
     if (!bridge || id === 0) return;
@@ -102,24 +109,40 @@ export function createNativeMenus(deps: NativeMenuDeps): NativeMenus & { start: 
     });
   };
 
+  /** The right-click an answer is for: the oldest owed, one whose menu opened long ago dropped. */
+  const ownerOfAnswer = (): Owed | undefined => {
+    while (owed.length > 1) {
+      const first = owed[0];
+      if (first?.open !== null || now() - first.at <= OWED_MS) break;
+      owed.shift();
+    }
+    return owed.shift();
+  };
+
   const arrive = (payload: unknown) => {
     const menu = nativeMenuOf(payload);
-    if (!menu) return;
-    const w = waiting;
-    waiting = null;
-    if (!w) {
+    const owner = ownerOfAnswer();
+    const open = owner?.open ?? null;
+    if (owner) {
+      clearTimer(owner.timer);
+      owner.open = null;
+    }
+    if (!menu) {
+      open?.(null);
+      return;
+    }
+    if (!open) {
       // Came too late: its menu opened without it already. The WebView is let go.
       pick(menu.id, null);
       return;
     }
-    clearTimer(w.timer);
     if (menu.id === 0) {
-      w.open(null);
+      open(null);
       return;
     }
     let chosen: number | null = null;
     let sent = false;
-    w.open({
+    open({
       entries: spellingEntries(menu.items, (command) => { chosen = command; }),
       done: () => {
         if (sent) return;
@@ -133,17 +156,22 @@ export function createNativeMenus(deps: NativeMenuDeps): NativeMenus & { start: 
   return {
     wants: (target) => ready && (deps.editable ?? inEditableText)(target),
     expect: (open) => {
-      if (waiting) {
-        clearTimer(waiting.timer);
-        waiting.open(null);
+      // A menu still waiting opens without its items: this right-click replaces it. Its answer
+      // stays owed, so it is let go when it comes rather than filling this menu.
+      for (const o of owed) {
+        const late = o.open;
+        if (!late) continue;
+        clearTimer(o.timer);
+        o.open = null;
+        late(null);
       }
-      const me = { open, timer: null as unknown };
+      const me: Owed = { open, timer: null, at: now() };
       me.timer = setTimer(() => {
-        if (waiting !== me) return;
-        waiting = null;
-        open(null);
+        const late = me.open;
+        me.open = null;
+        late?.(null);
       }, wait);
-      waiting = me;
+      owed.push(me);
     },
     start: async () => {
       try {

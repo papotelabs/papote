@@ -12,8 +12,10 @@ import { CARD } from "./look";
 
 export const MP_NAV = "flex flex-wrap items-center gap-x-3 gap-y-1 text-sm [&>.tool-link]:font-semibold [&>.tool-link]:no-underline";
 export const MP_CRUMBS = "m-0 flex list-none flex-wrap items-center gap-[0.3rem] p-0 text-xs text-muted";
-/** A crumb after the first: a › before it. */
-export const MP_CRUMB_NEXT = "before:me-[0.3rem] before:content-['›']";
+/** The back link's arrow: it points the other way right to left. */
+export const MP_BACK_ICON = "me-[0.15rem] align-[-0.15em] rtl:-scale-x-100";
+/** A crumb after the first: a › before it (a ‹ right to left). */
+export const MP_CRUMB_NEXT = "before:me-[0.3rem] before:content-['›'] rtl:before:content-['‹']";
 export const MP_CRUMB_LINK = "text-inherit";
 export const MP_CRUMB_HERE = "font-semibold text-text [overflow-wrap:anywhere]";
 /** "Everything on this page comes from its plugin.json." */
@@ -128,7 +130,7 @@ export const MP_ADD_WIDE = cx(ADD, "col-[1/-1]");
 /** Its title, a little lighter than bold. */
 export const MP_ADD_NAME = "font-semibold";
 export const MP_ADD_K = "inline-grid inline-[1.8rem] block-[1.8rem] place-items-center rounded-[0.45rem] bg-alt-bg text-[0.95rem] text-alt-text";
-export const MP_SLOT = "font-mono text-[0.68rem] text-muted";
+export const MP_SLOT = "font-mono text-xs text-muted";
 /** Its tools' names, or a permission's values: small code pills. */
 export const MP_VALS = "mbs-[0.2rem] flex flex-wrap gap-[0.3rem]";
 const VAL = "rounded-[4px] border bg-surface-2 px-[0.35rem] font-mono text-xs [overflow-wrap:anywhere]";
@@ -189,3 +191,27 @@ export const MD_PRE_CODE = "font-mono text-[0.85em]";
 export const MD_HR = "mx-auto my-[0.5em] inline-full border-0 border-bs border-border";
 export const MD_IMG = "block block-auto max-inline-[min(100%,32rem)] rounded-sm border border-border";
 export const MD_IMG_MISSING = "inline-block rounded-sm border border-dashed border-border-strong px-[0.35rem] py-0 text-xs text-muted";
+
+/* ---------- Programs: detected path, version, state ---------- */
+
+export const MP_PROGS = "m-0 flex list-none flex-col gap-2 p-0";
+export const MP_PROG = cx(
+  "grid grid-cols-[1.6rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 rounded-sm border border-border bg-surface px-3 py-2 text-sm",
+  "[&>.ui-glyph]:mx-auto [&>.ui-glyph]:mbs-[0.15rem] [&>.ui-glyph]:text-muted",
+  "data-[tone=bad]:border-bad-border data-[tone=bad]:bg-bad-bg data-[tone=warn]:border-pending-border data-[tone=warn]:bg-pending-bg",
+);
+export const MP_PROG_PATH = "font-mono text-[0.72rem] [overflow-wrap:anywhere]";
+export const MP_DETECT = "flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted";
+
+/* ---------- Usage ---------- */
+
+export const MP_TILES = "grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-2";
+export const MP_TILE = cx(
+  "flex min-inline-0 flex-col gap-[0.15rem] rounded-sm border border-border bg-surface px-3 py-2",
+  "data-[tone=bad]:border-bad-border data-[tone=bad]:[&>.sx-v]:text-bad-text",
+);
+export const MP_TILE_K = "flex items-center gap-[0.35rem] text-xs text-muted";
+export const MP_TILE_V = "sx-v text-lg leading-[1.2] font-bold tabular-nums";
+export const MP_TILE_B = "text-xs text-muted tabular-nums";
+export const MP_USE_HEAD = "flex flex-wrap items-center gap-x-3 gap-y-2 [&_h2]:me-auto";
+export const MP_USE_FOOT = "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted";

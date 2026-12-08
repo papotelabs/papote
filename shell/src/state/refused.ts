@@ -9,17 +9,18 @@ import type { PermissionRefusedOutcome } from "@bindings/PermissionRefusedOutcom
 import type { RefusedChoice } from "@bindings/RefusedChoice";
 import type { RefusedResource } from "@bindings/RefusedResource";
 import { RpcFailure, codes } from "../api/rpc";
+import { pw } from "./permissionStrings";
 import { isLarge } from "./sandboxLines";
 
 /** How each resource reads: the card's title noun, the row's label and icon (as GrantList's rows). */
 export const RESOURCE: Record<RefusedResource, { noun: string; label: string; icon: string }> = {
-  file: { noun: "a file", label: "Files", icon: "folder" },
-  program: { noun: "a program", label: "Runs", icon: "square-terminal" },
-  network: { noun: "a connection", label: "Network", icon: "globe" },
-  secret: { noun: "a secret", label: "Secrets", icon: "key" },
+  file: { noun: pw("resource.file.noun"), label: pw("resource.file.label"), icon: "folder" },
+  program: { noun: pw("resource.program.noun"), label: pw("resource.program.label"), icon: "square-terminal" },
+  network: { noun: pw("resource.network.noun"), label: pw("resource.network.label"), icon: "globe" },
+  secret: { noun: pw("resource.secret.noun"), label: pw("resource.secret.label"), icon: "key" },
 };
 
-const CHOICES: readonly RefusedChoice[] = ["allowed-once", "allowed-always", "refused"];
+const CHOICES: readonly RefusedChoice[] = ["allowed-once", "allowed-always", "refused", "blocked"];
 
 function isRefusedChoice(value: unknown): value is RefusedChoice {
   return (CHOICES as readonly unknown[]).includes(value);
@@ -49,15 +50,13 @@ export function refusedErrorText(
   if (!(err instanceof RpcFailure)) return fallback(err);
   switch (err.code) {
     case codes.invalidParams:
-      return choice === "allow-once" && file
-        ? "Allow once is not offered for a file: its grant applies when the plugin next starts. Choose Always allow or Keep refused."
-        : fallback(err);
+      return choice === "allow-once" && file ? pw("refused.allowOnceFile") : fallback(err);
     case codes.conflict:
-      if (choice === "allow-once") return "The turn has ended, so Allow once no longer applies. Choose Always allow or Keep refused.";
-      if (choice === "reload") return "Nothing is waiting for a reload: the plugin already has this grant.";
-      return "This card was already answered.";
+      if (choice === "allow-once") return pw("refused.turnEnded");
+      if (choice === "reload") return pw("refused.nothingToReload");
+      return pw("refused.answered");
     case codes.busy:
-      return "This card is already being answered. Try again in a moment.";
+      return pw("refused.busy");
     default:
       return fallback(err);
   }
@@ -73,7 +72,7 @@ export function isCoreRefusal(plugin: string): boolean {
 
 /** The refused owner's name: "Papote" for the core, else the plugin's name as `nameOf` gives it. */
 export function ownerName(plugin: string, nameOf: (id: string) => string): string {
-  return isCoreRefusal(plugin) ? "Papote" : nameOf(plugin);
+  return isCoreRefusal(plugin) ? pw("refused.core") : nameOf(plugin);
 }
 
 /**

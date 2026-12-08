@@ -4,20 +4,19 @@
 // "ready", "up to date" and "downloading".
 
 import type { UpdateStatus } from "@bindings/UpdateStatus";
-import { Match, Show, Switch, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
+import { Match, Show, Switch, createMemo, createSignal, type Accessor } from "solid-js";
 import { connection } from "../../state/client";
 import { NOT_DESKTOP_TEXT, updates } from "../../state/updateClient";
 import { preflightWatch } from "../../state/preflightWatch";
 import { updateView, versionLine, waitLine, type UpdateView } from "../../state/updates";
 import { Logo } from "../brand/Logo";
 import { MarkdownView, hasMarkdown } from "./MarkdownView";
+import { createNow } from "./now";
 import { UpdatePreflight } from "./UpdatePreflight";
 import { Button, Glyph } from "../lib";
+import { gs } from "./generalStrings";
 import { CARD, GU_APP, GU_ERRMARK, GU_LINE, GU_LINE_MUTED, GU_LOGO, GU_NEW, GU_NEWS, GU_OKMARK, GU_STATE, NOTE_LINE, PROG, PROG_IND } from "./look";
 import { NMAIN, NMETA, NOTICE_BAD } from "../look";
-
-/** How often the relative time of the last check is written again while the page is open. */
-const NOW_TICK_MS = 30_000;
 
 /** A command is under way: the card's command buttons wait. */
 const busy = () => updates.state.command !== null;
@@ -35,7 +34,7 @@ export function PapoteCard() {
       <div class={GU_APP}>
         <Logo size={40} class={GU_LOGO} />
         <div class={NMAIN}>
-          <h2 id="gu-h">Papote</h2>
+          <h2 id="gu-h">{gs("card.name")}</h2>
           <Show when={updates.state.status} fallback={<BackendVersion />}>{(s) => <span class={NMETA}>{versionLine(s())}</span>}</Show>
         </div>
       </div>
@@ -48,12 +47,12 @@ export function PapoteCard() {
         <Match when={updates.state.status === null && updates.state.loadError}>
           {(err) => (
             <div class={GU_STATE}>
-              <div class={NOTICE_BAD} role="alert">Papote's version could not be read: {err()}</div>
+              <div class={NOTICE_BAD} role="alert">{gs("card.readFailed", { message: err() })}</div>
             </div>
           )}
         </Match>
         <Match when={updates.state.status === null}>
-          <div class={GU_STATE}><output class={GU_LINE_MUTED}>Reading Papote's version…</output></div>
+          <div class={GU_STATE}><output class={GU_LINE_MUTED}>{gs("card.reading")}</output></div>
         </Match>
         <Match when={updates.state.status}>{(s) => <UpdateStatusPanel status={s()} />}</Match>
       </Switch>
@@ -62,7 +61,7 @@ export function PapoteCard() {
       </Show>
       <div class={NOTE_LINE}>
         <Glyph name="lock" />
-        <span>Signed releases only, checked before install.</span>
+        <span>{gs("card.signed")}</span>
       </div>
     </section>
   );
@@ -77,26 +76,26 @@ function BackendVersion() {
     const s = connection.status();
     return !updates.state.desktop && s.kind === "ready" ? s.server.server : null;
   };
-  return <Show when={server()}>{(v) => <span class={NMETA} data-part="backend-version">Backend papote-server {v()}</span>}</Show>;
+  return <Show when={server()}>{(v) => <span class={NMETA} data-part="backend-version">{gs("card.backend", { version: v() })}</span>}</Show>;
 }
 
 /** The update's state under the version line, one branch per kind of UpdateView. */
 function UpdateStatusPanel(props: { status: UpdateStatus }) {
   // The relative times (the last check, the pre-flight's last changes) move on while the page is open.
-  const [now, setNow] = createSignal(Date.now());
-  const timer = setInterval(() => setNow(Date.now()), NOW_TICK_MS);
-  onCleanup(() => { clearInterval(timer); });
+  const now = createNow();
   const view = createMemo(() => updateView(props.status, now()));
   const [preflightOpen, setPreflightOpen] = createSignal(false);
 
   return (
-    <div class={GU_STATE} aria-live="polite">
+    <div class={GU_STATE}>
+      {/* Only the state is announced: the relative times below move on every tick and would be read out again. */}
+      <p class="sr-only" aria-live="polite" aria-atomic="true" data-part="update-live">{liveWords(view())}</p>
       <Switch>
         <Match when={pick(view(), "up-to-date")}>
           {(v) => (
             <div class={GU_LINE}>
               <span class={GU_OKMARK} aria-hidden="true">✓</span>
-              <span><b>Papote is up to date</b> <span class="text-muted">· checked {v().checked}</span></span>
+              <span><b>{gs("card.upToDate")}</b> <span class="text-muted">{gs("card.checked", { ago: v().checked })}</span></span>
               <span class="flex-1" />
               <CheckNowButton />
             </div>
@@ -104,7 +103,7 @@ function UpdateStatusPanel(props: { status: UpdateStatus }) {
         </Match>
         <Match when={pick(view(), "not-checked")}>
           <div class={GU_LINE}>
-            <span class="text-muted">Not checked yet</span>
+            <span class="text-muted">{gs("card.notChecked")}</span>
             <span class="flex-1" />
             <CheckNowButton />
           </div>
@@ -112,7 +111,7 @@ function UpdateStatusPanel(props: { status: UpdateStatus }) {
         <Match when={pick(view(), "checking")}>
           <output class={GU_LINE}>
             <span class="ui-spinner-dot" aria-hidden="true" />
-            <span>Checking for a new version…</span>
+            <span>{gs("card.checking")}</span>
           </output>
         </Match>
         <Match when={pick(view(), "available")}>{(v) => <AvailableState view={v()} />}</Match>
@@ -138,10 +137,25 @@ function UpdateStatusPanel(props: { status: UpdateStatus }) {
   );
 }
 
+/** What the live region says of a state: it changes with the state, not with the clock. */
+function liveWords(view: UpdateView): string {
+  switch (view.kind) {
+    case "available":
+    case "downloading":
+    case "ready":
+      return gs(`update.live.${view.kind}`, { version: view.version });
+    case "error":
+    case "not-configured":
+      return gs(`update.live.${view.kind}`, { message: view.message });
+    default:
+      return gs(`update.live.${view.kind}`);
+  }
+}
+
 function CheckNowButton() {
   return (
     <Button data-action="update-check" disabled={busy()} onPress={() => void updates.check()}>
-      {updates.state.command === "check" ? "Checking…" : "Check now"}
+      {updates.state.command === "check" ? gs("card.checkingShort") : gs("card.checkNow")}
     </Button>
   );
 }
@@ -149,15 +163,15 @@ function CheckNowButton() {
 function AvailableState(props: { view: ViewOf<"available"> }) {
   return (
     <>
-      <div class={GU_LINE}><span class={GU_NEW} aria-hidden="true" /><b>Papote {props.view.version} is ready to download</b></div>
+      <div class={GU_LINE}><span class={GU_NEW} aria-hidden="true" /><b>{gs("card.available", { version: props.view.version })}</b></div>
       <Notes notes={props.view.notes} />
       <div class="flex flex-wrap items-center gap-2">
         <Button size="large" tone="primary" data-action="update-download" disabled={busy()} onPress={() => void updates.download()}>
-          Download
+          {gs("card.download")}
         </Button>
         <LaterButton version={props.view.version} />
       </div>
-      <p class="text-xs text-muted">You can keep working while it downloads. Papote asks before it restarts.</p>
+      <p class="text-xs text-muted">{gs("card.downloadNote")}</p>
     </>
   );
 }
@@ -166,17 +180,17 @@ function DownloadingState(props: { view: ViewOf<"downloading"> }) {
   return (
     <>
       <div class={GU_LINE}>
-        <b>Downloading {props.view.version}</b>
-        <span class="text-muted">· {props.view.size}</span>
+        <b>{gs("card.downloading", { version: props.view.version })}</b>
+        <span class="text-muted">{gs("card.size", { size: props.view.size })}</span>
         <span class="flex-1" />
         <Button emphasis="low" data-action="update-cancel" disabled={busy()} onPress={() => void updates.cancel()}>
-          Cancel
+          {gs("card.cancel")}
         </Button>
       </div>
       <div
         class={props.view.percent === null ? PROG_IND : PROG}
         role="progressbar"
-        aria-label={`Downloading Papote ${props.view.version}`}
+        aria-label={gs("card.downloadingLabel", { version: props.view.version })}
         aria-valuemin={0}
         aria-valuemax={props.view.percent === null ? undefined : 100}
         aria-valuenow={props.view.percent ?? undefined}
@@ -186,8 +200,8 @@ function DownloadingState(props: { view: ViewOf<"downloading"> }) {
       </div>
       <p class="text-xs text-muted">
         {updates.state.installAfterDownload
-          ? "You can keep working. Then it installs and restarts once no conversation is running."
-          : "You can keep working. Papote asks before it restarts."}
+          ? gs("card.thenInstalls")
+          : gs("card.asksFirst")}
       </p>
     </>
   );
@@ -197,7 +211,7 @@ function DownloadingState(props: { view: ViewOf<"downloading"> }) {
 function ReadyState(props: { view: ViewOf<"ready">; now: Accessor<number>; preflightOpen: boolean; onPreflight: (open: boolean) => void }) {
   return (
     <>
-      <div class={GU_LINE}><span class={GU_NEW} aria-hidden="true" /><b>Papote {props.view.version} is ready to install</b></div>
+      <div class={GU_LINE}><span class={GU_NEW} aria-hidden="true" /><b>{gs("card.ready", { version: props.view.version })}</b></div>
       <Notes notes={props.view.notes} />
       <Show
         when={updates.state.installWhenClear}
@@ -211,7 +225,7 @@ function ReadyState(props: { view: ViewOf<"ready">; now: Accessor<number>; prefl
               disabled={busy()}
               onPress={() => { props.onPreflight(true); }}
             >
-              {updates.state.command === "install" ? "Installing…" : "Install and restart"}
+              {updates.state.command === "install" ? gs("card.installing") : gs("card.install")}
             </Button>
             <LaterButton version={props.view.version} />
           </div>
@@ -219,7 +233,7 @@ function ReadyState(props: { view: ViewOf<"ready">; now: Accessor<number>; prefl
       >
         <WaitingLine />
       </Show>
-      <p class="text-xs text-muted">Papote closes while it installs and reopens on its own. Your conversations and settings are kept.</p>
+      <p class="text-xs text-muted">{gs("card.installNote")}</p>
       <Show when={props.preflightOpen}>
         <UpdatePreflight version={props.view.version} now={props.now} onClose={() => { props.onPreflight(false); }} />
       </Show>
@@ -236,7 +250,7 @@ function WaitingLine() {
       <b>{text()}</b>
       <span class="flex-1" />
       <Button emphasis="low" data-action="update-cancel-wait" onPress={() => { updates.cancelInstallWhenClear(); }}>
-        Cancel
+        {gs("card.cancel")}
       </Button>
     </output>
   );
@@ -246,12 +260,12 @@ function LaterButton(props: { version: string }) {
   return (
     <Button
       size="large"
-      title="Takes the dot off the Settings gear until Papote starts again"
+      title={gs("card.laterTitle")}
       data-action="update-later"
       disabled={updates.state.laterVersion === props.version}
       onPress={() => { updates.later(props.version); }}
     >
-      Later
+      {gs("card.later")}
     </Button>
   );
 }
@@ -261,7 +275,7 @@ function Notes(props: { notes: string | null }) {
     <Show when={hasMarkdown(props.notes) ? props.notes : null}>
       {(notes) => (
         <div class={GU_NEWS}>
-          <span class="text-xs text-muted">What's new</span>
+          <span class="text-xs text-muted">{gs("card.news")}</span>
           {/* Release notes carry no images: none is listed, so none loads. */}
           <MarkdownView text={notes()} plugin="papote" look="news" />
         </div>

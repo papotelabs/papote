@@ -14,7 +14,7 @@ const NK_GRID = cx(
 );
 export const NK_HEAD = cx(
   NK_GRID,
-  "border-be border-border pbe-2 text-xs font-bold tracking-[0.05em] text-muted uppercase @max-[40rem]/nk:hidden",
+  "border-be border-border pbe-2 text-xs font-bold text-muted @max-[40rem]/nk:hidden",
 );
 export const NK_ROW = cx(NK_GRID, "py-3 text-sm [&+&]:border-bs [&+&]:border-border");
 export const NK_KIND = "flex min-inline-0 items-start gap-3 @max-[40rem]/nk:pbe-2 [&_b]:text-sm [&_b]:font-semibold";

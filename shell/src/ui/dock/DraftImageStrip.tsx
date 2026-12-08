@@ -5,6 +5,7 @@
 
 import { For, Match, Show, Switch, createSignal } from "solid-js";
 import type { DraftImage } from "../../state/draftImages";
+import { cvt } from "../../state/conversationStrings";
 import { imageAlt } from "../../state/images";
 import { Button, IconButton, Spinner } from "../lib";
 import { ImageDialog } from "./ImageDialog";
@@ -74,13 +75,15 @@ export function DraftImageStrip(props: { images: readonly DraftImage[]; onRemove
                 </Match>
               </Switch>
               <Show when={image.state === "uploading"}>
-                <span class={I.THUMB_BUSY}><Spinner label={undefined} /></span>
+                {/* The spinner for the eye; its state in words for a screen reader, one per tile. */}
+                <span class={I.THUMB_BUSY} aria-hidden="true"><Spinner /></span>
+                <output class="sr-only" data-uploading>{cvt("image.uploading", { n: String(i() + 1) })}</output>
               </Show>
               <IconButton
                 class={I.THUMB_REMOVE}
                 icon="x"
                 size="small"
-                label={`Remove image ${i() + 1}`}
+                label={cvt("image.remove", { n: String(i() + 1) })}
                 data-action="remove-image"
                 onPress={() => { remove(image.key, i()); }}
               />

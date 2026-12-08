@@ -7,6 +7,7 @@
 
 import type { Workspace } from "@bindings/Workspace";
 import { Show } from "solid-js";
+import { mx } from "../../state/marketStrings";
 import { followLink, marketplaceHref } from "../../state/router";
 import { BADGE_NON, PAGE_HEAD, PAGE_TITLE } from "./look";
 import { TOOL_LINK } from "../dock/look";
@@ -26,23 +27,23 @@ export function MarketplaceHead(props: { workspace: Workspace; added: boolean; q
         fallback={
           <>
             <div class={PAGE_TITLE}>
-              <h1>Marketplace</h1>
-              <span class={BADGE_NON} title="Applies to this Papote, every workspace">every workspace</span>
+              <h1>{mx("head.title")}</h1>
+              <span class={BADGE_NON} title={mx("head.scopeTitle")}>{mx("head.scope")}</span>
             </div>
             <p>
-              Plugins from every source this Papote trusts, for any of its workspaces.{" "}
-              {other("This workspace's plugins ›", "show-workspace-plugins")}
+              {mx("head.intro")}{" "}
+              {other(mx("head.toAdded"), "show-workspace-plugins")}
             </p>
           </>
         }
       >
         <div class={PAGE_TITLE}>
-          <h1>This workspace's plugins</h1>
+          <h1>{mx("head.addedTitle")}</h1>
           <WorkspaceScope workspace={props.workspace} />
         </div>
         <p>
-          The plugins added to {props.workspace.name}, from the Marketplace.{" "}
-          {other("Browse the marketplace ›", "browse-marketplace")}
+          {mx("head.addedIntro", { workspace: props.workspace.name })}{" "}
+          {other(mx("head.toAll"), "browse-marketplace")}
         </p>
       </Show>
     </div>

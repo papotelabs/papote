@@ -7,6 +7,7 @@
 import type { CardStatus } from "@bindings/CardStatus";
 import type { FileAccess } from "@bindings/FileAccess";
 import type { LinkChangedParams } from "@bindings/LinkChangedParams";
+import type { MissingProgram } from "@bindings/MissingProgram";
 import type { NotificationKind } from "@bindings/NotificationKind";
 import type { NotificationParams } from "@bindings/NotificationParams";
 import type { NotificationSettled } from "@bindings/NotificationSettled";
@@ -17,11 +18,11 @@ import type { UpdateChange } from "@bindings/UpdateChange";
 import type { NotifyAction } from "@bindings/NotifyAction";
 import type { Refusal } from "@bindings/Refusal";
 import type { RefusedResource } from "@bindings/RefusedResource";
-import { isRecord } from "./patch";
+import { isRecord, membersOf } from "./json";
 
-export const NOTIFICATION_KINDS: readonly NotificationKind[] = ["needs-you", "notify", "turn-finished", "notice", "plugin-updated"];
-const RESOURCES: readonly RefusedResource[] = ["file", "program", "network", "secret"];
-const ACCESSES: readonly FileAccess[] = ["read", "write"];
+export const NOTIFICATION_KINDS = membersOf<NotificationKind>({ "needs-you": true, notify: true, "turn-finished": true, notice: true, "plugin-updated": true });
+const RESOURCES = membersOf<RefusedResource>({ file: true, program: true, network: true, secret: true });
+const ACCESSES = membersOf<FileAccess>({ read: true, write: true });
 /** The statuses a settled card can have (never `pending`). */
 const SETTLED: readonly CardStatus[] = ["answered", "declined", "expired"];
 
@@ -95,6 +96,13 @@ export function pluginUpdatedOf(value: unknown): PluginAutoUpdatedParams | null 
   return { plugin: value.plugin, name, from, to, source, change: kind, security: value.security === true };
 }
 
+/** A missing program (a `notice`'s or a bell entry's), when it reads as one. */
+export function missingProgramOf(value: unknown): MissingProgram | null {
+  if (!isRecord(value)) return null;
+  const { plugin, program, reason } = value;
+  return typeof plugin === "string" && typeof program === "string" && typeof reason === "string" ? { plugin, program, reason } : null;
+}
+
 /** One bell entry; null without its id, kind, title, time or read flag. */
 export function notificationOf(value: unknown): NotificationParams | null {
   if (
@@ -119,6 +127,9 @@ export function notificationOf(value: unknown): NotificationParams | null {
   if (refused) n.refused = refused;
   const settled = settledOf(value.settled);
   if (settled) n.settled = settled;
+  if (value.secretStoreLocked === true) n.secretStoreLocked = true;
+  const missing = missingProgramOf(value.programMissing);
+  if (missing) n.programMissing = missing;
   const updated = pluginUpdatedOf(value.pluginUpdated);
   if (updated) n.pluginUpdated = updated;
   return n;

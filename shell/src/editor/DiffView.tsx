@@ -1,4 +1,4 @@
-// `ui-diff`, as a plugin view places it (wiki: Code editor widget, "The diff view"): two sides,
+// `ui-diff`, as a plugin view places it (wiki: Diff widget): two sides,
 // each a document of the editor's store (by the `doc` an editor of the same view opened) or a text
 // read through the plugin's `<source>.open` and `.read`; the diff is computed here, in the shell.
 // Draws the loading and failed states, the sides' labels, and a bar saying where the person is
@@ -6,6 +6,7 @@
 // **Use b** for the change at hand; the text itself is diffEditors.ts's.
 
 import type { Text } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
 import { DIFF_COMMANDS, DIFF_WHITESPACE, type DiffWhitespace } from "@papote/plugin";
 import { batch, createEffect, createMemo, createSignal, For, Match, on, onCleanup, onMount, Show, Switch, untrack } from "solid-js";
 import { textOf } from "../plugins/components";
@@ -18,6 +19,7 @@ import { createDiffEditors, type DiffEditors, type DiffSideName } from "./diffEd
 import { DIFF, DIFF_BAR, DIFF_COUNT, DIFF_HEAD, DIFF_HEADS, DIFF_HEADS_INLINE, DIFF_HOST, DIFF_LEGEND_A, DIFF_LEGEND_B, DIFF_STATE } from "./diffLook";
 import { checkSides, DiffError, overLimit, readSide, sideOf, tooLarge, type SideSpec } from "./diffSides";
 import { languageOf, loadLanguage } from "./languages";
+import { focusForEditorView } from "./reveal";
 import { docKey, errorOf, findDocument } from "./session";
 import { t } from "./strings";
 
@@ -34,10 +36,10 @@ type Phase = { kind: "loading" } | { kind: "failed"; code: string; message: stri
 
 const failed = (e: unknown): SideState => ({ kind: "failed", ...errorOf(e) });
 
-/** A `doc` side's state, read from the document's reactive info. */
 /** The hunk a step from nowhere lands on: the first going forward, the last going back. */
 const edgeHunk = (by: 1 | -1, count: number): number => (by > 0 ? 0 : count - 1);
 
+/** A `doc` side's state, read from the document's reactive info. */
 function docSide(doc: EditorDocument | undefined, label: string): SideState {
   if (!doc) return { kind: "failed", code: "no-doc", message: `${label || "A side"}: no such document is open.` };
   const phase = doc.info.phase;
@@ -214,15 +216,21 @@ export const DiffView: Part = (props) => {
     });
   }));
 
-  const step = (by: 1 | -1) => {
+  /**
+   * Moves to the next or previous hunk. The person's key or button focuses its side; a view's
+   * `next-hunk`/`previous-hunk` (`fromView`) only as the focus rule allows (focusGate.ts).
+   */
+  const step = (by: 1 | -1, fromView = false) => {
     const ed = editors();
     const n = count();
     if (!ed || n === 0) return;
     const at = current();
     const next = at < 0 ? edgeHunk(by, n) : (at + by + n) % n;
     setCurrent(next);
-    ed.show(next);
+    ed.show(next, fromView ? focusFromView : (side) => { side.focus(); });
   };
+  /** A view's command focuses a side only as the focus rule allows (the view's root, read when it runs). */
+  const focusFromView = (side: EditorView) => { focusForEditorView(side, props.ctx.root()); };
   const hunkKeys = [
     { key: "F7", run: () => { step(1); return true; } },
     { key: "Shift-F7", run: () => { step(-1); return true; } },
@@ -245,8 +253,8 @@ export const DiffView: Part = (props) => {
       if (waiting.length < MAX_WAITING) waiting.push({ name, args });
       return true;
     }
-    if (name === "next-hunk") step(1);
-    else if (name === "previous-hunk") step(-1);
+    if (name === "next-hunk") step(1, true);
+    else if (name === "previous-hunk") step(-1, true);
     else if (args.side !== "a" && args.side !== "b") emit("error", { code: "bad-args", message: "use-all: side must be \"a\" or \"b\"." });
     else if (!resolve()) emit("error", { code: "bad-mode", message: "use-all needs mode \"resolve\"." });
     else ed.useAll(args.side);

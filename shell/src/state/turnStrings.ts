@@ -2,7 +2,7 @@
 // no i18n layer yet (wiki: UI component guidelines, "What exists"), so this is their English
 // catalogue, the pattern of providerStrings.ts: named placeholders, durations by `Intl`.
 
-import { fill, pluralForm } from "./catalog";
+import { catalogue } from "./catalog";
 import { formatDuration } from "./outside";
 
 const EN = {
@@ -24,14 +24,13 @@ const EN = {
 
 export type TurnStringKey = keyof typeof EN;
 
+const words = catalogue(EN);
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
-export function tt(key: TurnStringKey, values: Record<string, string> = {}): string {
-  return EN[key].replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
-}
+export const tt = words.t;
 
 /** How many messages a conversation holds, in the plural form the locale's rules pick: "34 messages". */
 export function messageCountText(count: number): string {
-  return fill(EN[`opening.count.${pluralForm(count)}`], { count });
+  return words.count("opening.count", count);
 }
 
 /** A time spent, in whole seconds, in the locale's units: `3 sec`, `1 min 4 sec`. */

@@ -13,6 +13,7 @@ import { workspaceLinkRoute } from "../../state/workspaceLink";
 import { linkScheme } from "../../state/linkText";
 import { safeHttpsUrl } from "../../state/storePage";
 import { LinkChip, useLinkScope } from "../links/LinkChip";
+import { lib } from "./libStrings";
 import { classes, cx, toneAttr, type Native } from "./native";
 
 const LINK = "ui-link underline underline-offset-2";
@@ -50,7 +51,7 @@ export function Link(props: LinkProps) {
   return (
     <Switch
       fallback={
-        <span {...rest} class={classes(sized(UNRESOLVED), own.class)} data-link-state="unresolved" title="Papote cannot open this link yet">
+        <span {...rest} class={classes(sized(UNRESOLVED), own.class)} data-link-state="unresolved" title={lib("link.unresolved")}>
           {own.children}
         </span>
       }
@@ -79,7 +80,7 @@ export function Link(props: LinkProps) {
             onAuxClick={(e) => { onExternalClick(e, u()); }}
           >
             {own.children}
-            <span class="sr-only"> (opens outside Papote)</span>
+            <span class="sr-only">{" "}{lib("link.outside")}</span>
           </a>
         )}
       </Match>

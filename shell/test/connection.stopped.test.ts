@@ -20,8 +20,9 @@ function setup(getLaunch: ConnectionDeps["getLaunch"] = () => Promise.resolve({ 
       sockets.push(s);
       return s;
     },
-    setTimer: (fn, ms) => timers.push({ fn, ms }),
-    clearTimer: () => undefined,
+    setTimer: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; },
+    // Cleared timers leave the list (hello's own, once answered).
+    clearTimer: (handle) => { const i = timers.indexOf(handle as Timer); if (i >= 0) timers.splice(i, 1); },
   });
   const socket = (i: number): FakeSocket => {
     const s = sockets[i];

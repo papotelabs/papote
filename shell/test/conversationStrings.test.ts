@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentOrAssistant, cvt, titleOrUntitled } from "./conversationStrings";
+import { agentOrAssistant, cvt, titleOrUntitled } from "../src/state/conversationStrings";
 
 describe("titleOrUntitled", () => {
   it("names an empty or blank title Untitled conversation", () => {

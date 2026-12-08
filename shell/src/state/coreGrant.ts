@@ -6,7 +6,23 @@
 // The checks here only catch what is plainly not an entry before asking; the server is the judge
 // (`-32602` with its words). The requests are in ui/settings/CoreGrant.tsx; this file is pure.
 
+import type { CoreGrantChange } from "@bindings/CoreGrantChange";
+import type { ItemsChange } from "@bindings/ItemsChange";
 import { RpcFailure, codes } from "../api/rpc";
+
+/** A change of the lists as `settings.changeCoreGrant` takes it: a program or a host by its name. */
+export function coreChangeOf(change: ItemsChange): CoreGrantChange {
+  const out: CoreGrantChange = {};
+  const names = (items: readonly string[] | undefined, kind: string) =>
+    (items ?? []).filter((i) => i.startsWith(`${kind}:`)).map((i) => i.slice(kind.length + 1));
+  const removePrograms = names(change.remove, "program");
+  const removeNetwork = names(change.remove, "network");
+  if (removePrograms.length > 0) out.removePrograms = removePrograms;
+  if (removeNetwork.length > 0) out.removeNetwork = removeNetwork;
+  if ((change.block ?? []).length > 0) out.block = [...(change.block ?? [])];
+  if ((change.unblock ?? []).length > 0) out.unblock = [...(change.unblock ?? [])];
+  return out;
+}
 
 /** A field's text as an entry to add, or why it is not one. */
 export type Entry = { ok: true; value: string } | { ok: false; error: string };

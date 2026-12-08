@@ -15,8 +15,11 @@ const LOAD_TRIES = 3;
 export const SAVE_PART_BYTES = 1024 * 1024;
 /** Lines of a page in window mode (wiki: `windowLines`, a Files setting, default 2,000). */
 export const WINDOW_LINES = 2000;
-/** A page stops after this much text (two `.read`s), however few lines that is (a minified file). */
-export const PAGE_BYTES = 2 * 1024 * 1024;
+/**
+ * A page stops after this much text, in UTF-16 units (two `.read`s; about 2 MiB of ASCII), however
+ * few lines that is (a minified file).
+ */
+export const PAGE_UNITS = 2 * 1024 * 1024;
 /** A line longer than this turns wrapping and syntax colours off for its page (wiki: 10,000). */
 export const LONG_LINE = 10_000;
 
@@ -57,12 +60,12 @@ export function openDocument(key: string, path: string, source: string, call: Ca
 /**
  * Keeps at most {@link MAX_IDLE_DOCUMENTS} clean documents that no node shows, dropping the least
  * recently used first. Never drops one with unsaved edits or a save running, one a node shows
- * (`emit` set), or `keep` (the one just opened). Checked when a document is opened and when a
+ * (`emit` set) or a `ui-diff` side follows (an observer), or `keep` (the one just opened). Checked when a document is opened and when a
  * node stops showing one. A dropped document is opened again from disk by the next node that
  * names it (the contract of `doc.close`).
  */
 export function trimDocuments(keep?: string, max = MAX_IDLE_DOCUMENTS): void {
-  const idle = [...documents.values()].filter((d) => d.emit === null && !d.info.dirty && !d.info.saving);
+  const idle = [...documents.values()].filter((d) => d.emit === null && d.observers.size === 0 && !d.info.dirty && !d.info.saving);
   if (idle.length <= max) return;
   idle.sort((a, b) => (lastUsed.get(a.key) ?? 0) - (lastUsed.get(b.key) ?? 0));
   for (const d of idle.slice(0, idle.length - max)) if (d.key !== keep) closeDocument(d.key);
@@ -134,12 +137,12 @@ async function loadOnce(doc: EditorDocument): Promise<void> {
     const page = await readPage(doc, opened.version, 1, opened.lines);
     const file = { version: opened.version, eol: opened.eol, encoding: opened.encoding };
     doc.loadedWindow(page, file, opened.lines);
-    doc.emit?.("ready", doc.readyEvent());
+    doc.announceReady();
     return;
   }
   const text = await textOf(doc, opened, (progress) => { doc.setPhase({ kind: "loading", progress }); });
   doc.loaded(text, { version: opened.version, eol: opened.eol, encoding: opened.encoding }, opened.readOnly === true);
-  doc.emit?.("ready", doc.readyEvent());
+  doc.announceReady();
 }
 
 type Opened = Exclude<EditorOpenResult, { binary: true }>;
@@ -185,20 +188,20 @@ export function pageStart(line: number, lines: number): number {
 
 /**
  * Window mode: lines `from` to at most `from + WINDOW_LINES - 1` of the file at `version`, in
- * `.read`s of at most 1 MiB, stopping after {@link PAGE_BYTES}. Fails with `changed` when the
+ * `.read`s of at most 1 MiB, stopping after {@link PAGE_UNITS} UTF-16 units. Fails with `changed` when the
  * file is no longer `version`.
  */
 export async function readPage(doc: EditorDocument, version: string, from: number, lines: number): Promise<PageText> {
   const last = Math.min(lines, from + WINDOW_LINES - 1);
   const parts: string[] = [];
   let at = from;
-  let bytes = 0;
-  while (at <= last && bytes < PAGE_BYTES) {
+  let units = 0;
+  while (at <= last && units < PAGE_UNITS) {
     const part = readPart(await doc.call(`${doc.source}.read`, { path: doc.path, version, from: at, to: last }));
     if (part.version !== version) throw Object.assign(new Error("The file changed while it was read."), { code: "changed" });
     if (part.from !== at || part.to < at) throw new BadAnswer(`read answered lines ${part.from} to ${part.to} for ${at}.`);
     parts.push(part.text);
-    bytes += part.text.length;
+    units += part.text.length;
     at = part.to + 1;
   }
   const text = parts.join("\n");
@@ -234,6 +237,8 @@ export async function saveDocument(doc: EditorDocument, onConflict?: (theirs: st
     answer = readSave(await sendSave(doc, job));
   } catch (error) {
     doc.saveFailed();
+    // A save asked meanwhile is not run after a failure: the next save is the person's.
+    doc.saveAgain = false;
     doc.emit?.("error", errorOf(error));
     return;
   }

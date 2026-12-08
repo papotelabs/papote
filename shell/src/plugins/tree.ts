@@ -138,9 +138,12 @@ export class ViewTree {
       return bad("bad-node", record.parent, `${parent.tag} holds no children.`);
     }
     if (record.index > parent.children.length) return bad("bad-node", record.parent, `No index ${record.index}.`);
-    const held = parent.children.map((c) => { const n = nodes[c]; return n?.kind === "element" ? n.tag : ""; });
-    const over = tooMany(parent.tag, [...held, record.node.kind === "element" ? record.node.tag : ""]);
-    if (over !== null) return bad("bad-node", record.node.id, over);
+    // The children's tags are read only for a parent that caps some: a list built row by row stays linear.
+    if (componentSpec(parent.tag)?.most) {
+      const held = parent.children.map((c) => { const n = nodes[c]; return n?.kind === "element" ? n.tag : ""; });
+      const over = tooMany(parent.tag, [...held, record.node.kind === "element" ? record.node.tag : ""]);
+      if (over !== null) return bad("bad-node", record.node.id, over);
+    }
     const flat: [TreeNode, number][] = [];
     const top = record.parent === ROOT_ID ? 0 : (this.depth.get(record.parent) ?? 0) + 1;
     const refusal = this.check(nodes, record.node, parent.tag, top, flat, new Set());

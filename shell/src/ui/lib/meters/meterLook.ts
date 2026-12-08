@@ -2,7 +2,6 @@
 // the bar's parts and mark, the meter's rows, the gauge's ring, the state dot.
 
 import type { Tone } from "@papote/plugin";
-import { cx } from "../native";
 
 /** A segmented bar: the plain bar's look, its parts side by side. */
 export const BAR_SEGMENTED = "ui-progress relative flex block-[6px] overflow-hidden rounded-[2px] bg-surface-2 [&>i]:block [&>i]:block-full";
@@ -59,7 +58,7 @@ export const GAUGE_STROKE: Record<Tone, string> = {
 };
 
 /** The state dot, 0.6rem across; a running one pulses unless motion is reduced. */
-export const DOT = "ui-status-dot inline-block inline-[0.6rem] block-[0.6rem] shrink-0 rounded-full";
+export const DOT = "ui-status-dot relative inline-block inline-[0.6rem] block-[0.6rem] shrink-0 rounded-full";
 export const DOT_PULSE = "animate-pulse motion-reduce:animate-none";
 
 /** The dot's fill by tone: `neutral` is a quiet grey. */
@@ -75,4 +74,4 @@ export const DOT_FILL: Record<Tone, string> = {
 export const STATUS_DETAIL = "font-normal opacity-80";
 
 /** A time: figures that do not jiggle as they change. */
-export const TIME = cx("ui-time tabular-nums");
+export const TIME = "ui-time tabular-nums";

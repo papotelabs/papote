@@ -12,6 +12,8 @@ import { sourceName } from "../../state/marketRemote";
 import { mx } from "../../state/marketStrings";
 import { sourcesState } from "../../state/pluginSources";
 import { offerFor } from "../../state/pluginUpdates";
+import { formatDay } from "../../state/format";
+import { currentLocale } from "../../state/locale";
 import { Glyph } from "../lib";
 import { NMETA } from "../look";
 import { MK_FP } from "./marketLook";
@@ -54,7 +56,7 @@ export function StoreSourceRows(props: {
               {(at) => (
                 <div class={MP_DL_ROW} data-part="published">
                   <dt class={MP_DT}>{mx("store.published")}</dt>
-                  <dd class={MP_DD}>{new Date(at()).toLocaleDateString(undefined, { dateStyle: "medium" })}</dd>
+                  <dd class={MP_DD}>{formatDay(at(), currentLocale())}</dd>
                 </div>
               )}
             </Show>

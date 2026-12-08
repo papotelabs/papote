@@ -5,7 +5,7 @@
 import type { SourceView } from "@bindings/SourceView";
 import { Show, createSignal } from "solid-js";
 import { removeSource } from "../../state/pluginSources";
-import { listText } from "../../state/sourceRows";
+import { listText } from "../../state/catalog";
 import { sx, sxCount } from "../../state/sourceStrings";
 import { Button, Dialog } from "../lib";
 

@@ -81,7 +81,7 @@ export function pickerFilters(filter: unknown, optionCount: number): boolean {
 }
 
 /** The options whose label, detail or value holds every word of `query`, ignoring case; all of them when it is blank. */
-export function filterOptions<T extends { value: string; label: string; detail?: string | undefined }>(options: readonly T[], query: string): T[] {
+export function filterOptions<T extends { value: string; label: string; detail?: string }>(options: readonly T[], query: string): T[] {
   const words = query.toLowerCase().split(/\s+/).filter((w) => w !== "");
   if (words.length === 0) return [...options];
   return options.filter((o) => {

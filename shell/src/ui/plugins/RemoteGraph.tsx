@@ -8,9 +8,9 @@
 // drawn from props. The drawing is made again only when the graph changes, so a view reading the
 // same graph again keeps the zoom; `selected`, `focus` and `edgeLabels` only restyle it.
 
-import { For, Show, createEffect, createMemo } from "solid-js";
+import { For, Show, createEffect, createMemo, untrack } from "solid-js";
 import type { Tone } from "@papote/plugin";
-import { textOf } from "../../plugins/components";
+import { textOf, toneOf } from "../../plugins/components";
 import { DiagramViewer } from "../lib/diagrams/DiagramViewer";
 import { clean, layout, type Layout } from "../lib/diagrams/graphLayout";
 import { collapseGroups, legendOf, neighbourhood } from "../lib/diagrams/graphModel";
@@ -51,10 +51,6 @@ const HEAD: Record<Tone, string> = {
 const TONES: ReadonlySet<Tone> = new Set<Tone>(["neutral", "primary", "success", "warning", "danger"]);
 const MINI_W = 150;
 const MINI_H = 100;
-
-function toneOf(value: unknown): Tone {
-  return TONES.has(value as Tone) ? (value as Tone) : "neutral";
-}
 
 function make<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element): SVGElementTagNameMap[K] {
   const e = document.createElementNS(SVG, tag);
@@ -108,7 +104,7 @@ function drawNode(svg: SVGSVGElement, p: Layout["nodes"][number]): void {
   const detail = p.node.detail;
   const dim: Record<string, number> = p.node.dim ? { opacity: 0.45 } : {};
   const badge = typeof p.node.badge === "string" && p.node.badge.trim() !== "" ? p.node.badge.trim() : "";
-  const spoken = [words, detail, badge].filter((s) => s).join(", ");
+  const spoken = [words, detail, badge].filter(Boolean).join(", ");
   const node = make("g", {
     class: "ui-graph-node cursor-pointer outline-none",
     "data-graph-node": p.node.id,
@@ -163,19 +159,32 @@ function outline(svg: SVGSVGElement, selected: string, width: [string, string]):
 
 let drawn = 0;
 
+/** Dims the nodes and arrows outside `near` (when given), and hides the arrow labels not touching `id` when `onlySelected`. */
+function applyFocus(root: SVGElement, id: string, near: Set<string> | null, onlySelected: boolean): void {
+  for (const n of root.querySelectorAll<SVGElement>("[data-graph-node]")) n.style.opacity = near && !near.has(n.dataset.graphNode ?? "") ? "0.25" : "";
+  for (const e of root.querySelectorAll<SVGElement>(".ui-graph-edge")) {
+    const touches = id !== "" && (e.dataset.from === id || e.dataset.to === id);
+    e.style.opacity = near && !touches ? "0.15" : "";
+    for (const l of e.querySelectorAll<SVGElement>("[data-graph-edge-label]")) l.style.display = onlySelected && !touches ? "none" : "";
+  }
+}
+
 export const RemoteGraph: Part = (props) => {
   const prefix = `graph-${++drawn}`;
   // The graph as text: equal text, same drawing (a view reading it again keeps the zoom).
   const key = createMemo(() => JSON.stringify([props.node.props.nodes, props.node.props.edges, props.node.props.groups, props.node.props.direction]));
+  // Only `key` is tracked: a prop record with equal JSON must not draw the graph again.
   const folded = createMemo(() => {
     key();
-    const p = props.node.props;
-    const c = clean(p.nodes, p.edges, p.groups);
-    return { ...collapseGroups(c.nodes, c.edges, c.groups), notes: c.notes };
+    return untrack(() => {
+      const p = props.node.props;
+      const c = clean(p.nodes, p.edges, p.groups);
+      return { ...collapseGroups(c.nodes, c.edges, c.groups), notes: c.notes, direction: p.direction };
+    });
   });
   const graph = createMemo(() => {
     const f = folded();
-    const l = layout({ nodes: f.nodes, edges: f.edges, groups: f.groups, direction: props.node.props.direction });
+    const l = layout({ nodes: f.nodes, edges: f.edges, groups: f.groups, direction: f.direction });
     return { ...l, notes: [...f.notes, ...l.notes] };
   });
   const label = () => textOf(props.node.props.label) || "Graph";
@@ -204,12 +213,7 @@ export const RemoteGraph: Part = (props) => {
     const g = graph();
     const near = props.node.props.focus === "neighbours" && id !== "" ? neighbourhood(id, g.nodes.map((p) => p.node), g.edges.map((e) => e.edge)) : null;
     const onlySelected = props.node.props.edgeLabels === "selected";
-    for (const n of root.querySelectorAll<SVGElement>("[data-graph-node]")) n.style.opacity = near && !near.has(n.dataset.graphNode ?? "") ? "0.25" : "";
-    for (const e of root.querySelectorAll<SVGElement>(".ui-graph-edge")) {
-      const touches = id !== "" && (e.dataset.from === id || e.dataset.to === id);
-      e.style.opacity = near && !touches ? "0.15" : "";
-      for (const l of e.querySelectorAll<SVGElement>("[data-graph-edge-label]")) l.style.display = onlySelected && !touches ? "none" : "";
-    }
+    applyFocus(root, id, near, onlySelected);
   });
 
   /** The node or group heading `target` is in, as what pressing it means. */

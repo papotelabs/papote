@@ -15,12 +15,14 @@ import type { SourceView } from "@bindings/SourceView";
 import { createStore, reconcile } from "solid-js/store";
 import { sourceRefusalOf } from "../api/sourcesWire";
 import { connection, messageOf } from "./client";
-import { noteDisabled, onFlagsChanged, remoteOn } from "./experimental";
+import { onFlagsChanged, remoteOn } from "./experimental";
+import { createListLoad, type ListLoad } from "./pluginListLoad";
 import { sx, sxCount } from "./sourceStrings";
-import { isOnThisComputer, listText, moveTarget } from "./sourceRows";
+import { listText } from "./catalog";
+import { isOnThisComputer, moveTarget } from "./sourceRows";
 import { type Placed, type SourceEdit, placeRefusal } from "./sourceEdit";
 
-export type SourcesLoad = { status: "loading" } | { status: "ready" } | { status: "error"; message: string };
+export type SourcesLoad = ListLoad;
 
 /** What the last removal left: its line, and what could not be cleaned up yet. */
 export interface RemovedNote {
@@ -59,69 +61,40 @@ const initial = (): SourcesState => ({
 const [state, setState] = createStore<SourcesState>(initial());
 export { state as sourcesState };
 
-/** A list was read once: a later failure leaves it shown, stale until the next read. */
-let shown = false;
-
-/** Bumped by each read, so an older answer never replaces a newer one. */
-let ticket = 0;
-
-/** The server refused the read: no source and no update settings. */
-function clearSources(): void {
-  setState({ sources: [], updates: null, busy: {}, errors: {}, removed: null, load: { status: "ready" } });
-  shown = false;
-}
-
 /** The sources kept in the list: with Remote marketplace off the server lists the sources on this computer (local folders, offline exports) only; this drops any other. Pure. */
 export function visibleSources(sources: readonly SourceView[], remote: boolean): SourceView[] {
   return remote ? [...sources] : sources.filter((s) => isOnThisComputer(s.kind));
 }
 
-/** Reads the sources and the update settings again; with Remote marketplace off the server answers the sources on this computer only. */
-export async function loadSources(): Promise<void> {
-  ticket += 1;
-  const mine = ticket;
-  if (!shown) setState("load", { status: "loading" });
-  try {
-    const result = await connection.request("plugin.sources", {});
-    if (mine !== ticket) return;
+// A failure once a list is shown leaves it, stale until the next read, without a word.
+const sourcesList = createListLoad({
+  request: () => connection.request("plugin.sources", {}),
+  take: (result) => {
     setState("sources", reconcile(visibleSources(result.sources, remoteOn()), { key: "id" }));
     setState("updates", remoteOn() ? result.updates : null);
-    setState("load", { status: "ready" });
-    shown = true;
-  } catch (error: unknown) {
-    if (noteDisabled(error)) {
-      if (mine === ticket) clearSources();
-      return;
-    }
-    // A list already shown stays: it is only stale until the next read.
-    if (mine === ticket && !shown) setState("load", { status: "error", message: messageOf(error) });
-  }
-}
+  },
+  // The server refused the read: no source and no update settings.
+  clear: () => { setState({ sources: [], updates: null, busy: {}, errors: {}, removed: null, load: { status: "ready" } }); },
+  setLoad: (load) => { setState("load", load); },
+  failureWhenShown: "quiet",
+  listen: (reload) => {
+    const offs = [
+      connection.onPluginSourcesChanged(reload),
+      connection.onReady(reload),
+      onFlagsChanged((_, changed) => { if (changed.includes("remoteMarketplace")) reload(); }),
+    ];
+    return () => { for (const off of offs) off(); };
+  },
+});
 
-let watchers = 0;
-let unwatch: (() => void) | null = null;
+/** Reads the sources and the update settings again; with Remote marketplace off the server answers the sources on this computer only. */
+export const loadSources = sourcesList.load;
 
 /**
  * Keeps the store current while a view shows it: reads now, again on each
  * `plugin.sourcesChanged` and after a reconnect. Returns the view's cleanup.
  */
-export function watchSources(): () => void {
-  watchers += 1;
-  if (watchers === 1) {
-    const offChanged = connection.onPluginSourcesChanged(() => void loadSources());
-    const offReady = connection.onReady(() => void loadSources());
-    const offFlags = onFlagsChanged((_, changed) => { if (changed.includes("remoteMarketplace")) void loadSources(); });
-    unwatch = () => { offChanged(); offReady(); offFlags(); };
-  }
-  void loadSources();
-  return () => {
-    watchers -= 1;
-    if (watchers === 0) {
-      unwatch?.();
-      unwatch = null;
-    }
-  };
-}
+export const watchSources = sourcesList.watch;
 
 /** The words for a refusal, or for any other failure. */
 export function sourceErrorText(error: unknown, name: string): string {

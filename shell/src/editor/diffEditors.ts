@@ -1,4 +1,4 @@
-// The CodeMirror side of `ui-diff` (wiki: Code editor widget, "The diff view"), on
+// The CodeMirror side of `ui-diff` (wiki: Diff widget), on
 // `@codemirror/merge`: `split` is its `MergeView` (a beside b, unchanged lines aligned), `inline`
 // its `unifiedMergeView` on b's text with a's lines shown above each change. Both answer the same
 // controller: the hunks, moving to one, and settling one (`Use a` puts a's lines in b, `Use b`
@@ -14,7 +14,7 @@ import { EditorView, keymap, lineNumbers, type KeyBinding } from "@codemirror/vi
 import type { EditorDocument } from "./document";
 import type { DiffWhitespace } from "@papote/plugin";
 import { diffTheme } from "./diffLook";
-import { whitespaceOverride } from "./diffWhitespace";
+import { DIFF_CONFIG, whitespaceOverride } from "./diffWhitespace";
 import { editorTheme } from "./theme";
 import { editorMenu } from "./editMenu";
 import { contextMenu, SEPARATOR, type MenuFacts } from "../ui/lib/contextMenu";
@@ -23,8 +23,6 @@ import { diffUseEntries, menuPos } from "./editorMenus";
 /** Marks a transaction that copies the document's change into the diff (not to be sent back). */
 const mirrored = Annotation.define<boolean>();
 
-/** The diff's settings for `@codemirror/merge`: its own default scan limit is 500. */
-const DIFF_CONFIG = { scanLimit: 2000, timeout: 1000 };
 
 export type DiffSideName = "a" | "b";
 
@@ -56,8 +54,11 @@ export interface DiffSetup {
 export interface DiffEditors {
   /** The hunks now, in b's order. */
   chunks(): readonly Chunk[];
-  /** Puts the cursor on hunk `index` and scrolls it into view. */
-  show(index: number): void;
+  /**
+   * Puts the cursor on hunk `index` and scrolls it into view; `focus` then focuses the side that
+   * holds it (the person's keys and buttons focus it, a view's command only as the focus rule allows).
+   */
+  show(index: number, focus: (side: EditorView) => void): void;
   /** Settles hunk `index`: false when there is none. */
   use(index: number, side: DiffSideName): boolean;
   /** Settles every hunk with one side's lines. */
@@ -201,13 +202,13 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
 
   return {
     chunks,
-    show(index) {
+    show(index, focus) {
       const c = chunks()[index];
       if (!c) return;
       const target = c.fromB === c.endB && a ? a : b;
       const pos = target === b ? c.fromB : c.fromA;
       target.dispatch({ selection: { anchor: Math.min(pos, target.state.doc.length) }, effects: EditorView.scrollIntoView(Math.min(pos, target.state.doc.length), { y: "center" }) });
-      target.focus();
+      focus(target);
     },
     use(index, side) {
       const c = chunks()[index];

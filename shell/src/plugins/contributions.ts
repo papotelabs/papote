@@ -26,8 +26,6 @@ export function addedPlugins(snapshot: PluginsSnapshot | undefined): PluginView[
     });
 }
 
-
-
 // ---------- Links ----------
 
 export interface LinkOwner {

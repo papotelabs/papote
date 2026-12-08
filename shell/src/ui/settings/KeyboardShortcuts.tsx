@@ -10,7 +10,7 @@ import { keyLabel, onMac } from "../../plugins/keys";
 import { shortcutList, type ShortcutFilter } from "../../keys/shortcutRows";
 import { connection, messageOf } from "../../state/client";
 import { keyPlace, keys, loadKeys, overrides, resetBindings } from "../../state/keymap";
-import { Button, Chip, LucideIcon, TextField } from "../lib";
+import { Button, Chip, Glyph, LucideIcon, TextField } from "../lib";
 import { ShortcutRow } from "./ShortcutRow";
 import { WorkspaceScope } from "./WorkspaceScope";
 
@@ -137,7 +137,7 @@ export function KeyboardShortcuts(props: { snapshot: WorkspaceSnapshot }) {
       <div class="ks-legend" aria-hidden="true">
         <span><i class="ico ico-lock" /> {T.legendLocked}</span>
         <span><span class="keycell set-by-you">…</span> {T.legendYours}</span>
-        <span><span class="clash">⚠</span> {T.legendClash}</span>
+        <span><span class="clash"><Glyph name="triangle-alert" /></span> {T.legendClash}</span>
       </div>
 
       <section class="panel ks-panel" aria-label={T.title}>

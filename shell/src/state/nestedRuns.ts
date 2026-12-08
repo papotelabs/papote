@@ -11,7 +11,7 @@ export interface NestedRun {
   agent: string;
   /** The agent that called it: the calling run's, or the conversation's for a top turn. */
   caller: string;
-  /** 1 for a call from a top turn, 2 under that, at most 3. */
+  /** 1 for a call from a top turn, 2 under that; the engine nests at most 3, a broken record is cut at 8. */
   depth: number;
 }
 

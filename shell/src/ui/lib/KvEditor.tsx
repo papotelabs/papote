@@ -12,7 +12,7 @@ import { FieldFrame, noteAttrs, type Notes } from "./FieldNote";
 import { FORM_EN } from "./formStrings";
 import { classes, type Native } from "./native";
 
-export interface KvEditorProps extends Notes, Native<HTMLDivElement> {
+export interface KvEditorProps extends Notes, Native<HTMLFieldSetElement> {
   label: string;
   entries: readonly KvEntry[];
   nameLabel?: string;
@@ -32,7 +32,7 @@ export function KvEditor(props: KvEditorProps) {
     "label", "entries", "nameLabel", "valueLabel", "addLabel", "removeLabel", "removeUnnamedLabel", "disabled", "max", "hint", "error", "onChange", "class",
   ]);
   const id = createUniqueId();
-  let root: HTMLDivElement | undefined;
+  let root: HTMLFieldSetElement | undefined;
   const edit = (index: number, part: keyof KvEntry, value: string) => {
     own.onChange?.(own.entries.map((e, i) => (i === index ? { ...e, [part]: value } : e)));
   };
@@ -45,14 +45,13 @@ export function KvEditor(props: KvEditorProps) {
   const removeName = (e: KvEntry) => (e.name.trim() === "" ? (own.removeUnnamedLabel ?? FORM_EN.removeUnnamed) : fill(own.removeLabel ?? FORM_EN.remove, { name: e.name.trim() }));
   return (
     <FieldFrame id={`${id}-note`} label={own.label} hint={own.hint} error={own.error}>
-      <div
+      <fieldset
         {...rest}
         ref={(el) => {
           root = el;
           if (typeof rest.ref === "function") rest.ref(el);
         }}
-        class={classes("ui-kv-editor flex min-inline-0 flex-col gap-2", own.class)}
-        role="group"
+        class={classes("ui-kv-editor m-0 flex min-inline-0 flex-col gap-2 border-0 p-0", own.class)}
         aria-label={own.label}
         {...noteAttrs(`${id}-note`, own)}
       >
@@ -90,7 +89,7 @@ export function KvEditor(props: KvEditorProps) {
             {own.addLabel ?? FORM_EN.add}
           </Button>
         </div>
-      </div>
+      </fieldset>
     </FieldFrame>
   );
 }

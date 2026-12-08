@@ -13,12 +13,13 @@ import { themeMode } from "../../../state/theme";
 import { DOC_LOOK } from "../markdownLook";
 import { DiagramViewer } from "./DiagramViewer";
 import { diagramTheme } from "./diagramTheme";
+import { diagramWords } from "./diagramStrings";
 import { readFrameAnswer } from "./frameAnswer";
 import { svgOf } from "./svgClean";
 import { UiPicture } from "./UiPicture";
 
 const FIGURE = "md-diagram relative m-0 grid place-items-center rounded-sm border border-border bg-surface px-3 pbs-5 pbe-3";
-const LANG = "absolute inset-bs-[0.3rem] inset-e-[0.45rem] font-mono text-[0.6rem] font-semibold uppercase tracking-[0.04em] text-muted";
+const LANG = "absolute inset-bs-[0.3rem] inset-e-[0.45rem] font-mono text-xs font-semibold uppercase tracking-[0.04em] text-muted";
 const NOTE = "m-0 -mbs-1 text-sm text-muted";
 const BUSY = "py-3 text-sm text-muted";
 
@@ -27,7 +28,7 @@ function Undrawn(props: { lang: string; source: string; reason: string }) {
   return (
     <div class="flex flex-col gap-2" data-diagram-failed={props.lang}>
       <pre class={DOC_LOOK.pre} tabindex="0" data-lang={props.lang}><code class={DOC_LOOK.preCode}>{props.source}</code></pre>
-      <p class={NOTE}>This {props.lang === "salt" ? "wireframe" : "diagram"} could not be drawn: {props.reason}</p>
+      <p class={NOTE}>{diagramWords.t(props.lang === "salt" ? "fence.failedWireframe" : "fence.failed", { reason: props.reason })}</p>
     </div>
   );
 }
@@ -35,7 +36,7 @@ function Undrawn(props: { lang: string; source: string; reason: string }) {
 /** The frame while drawing: the language in the corner and a busy line. */
 function Busy(props: { lang: string; children: JSX.Element }) {
   return (
-    <figure class={FIGURE} data-diagram={props.lang} aria-label="Diagram">
+    <figure class={FIGURE} data-diagram={props.lang} aria-label={diagramWords.t("fence.label")}>
       <span class={LANG} aria-hidden="true">{props.lang}</span>
       {props.children}
     </figure>
@@ -57,13 +58,13 @@ export type Picture = { kind: "svg"; svg: SVGSVGElement } | { kind: "ui"; width:
  * plugin of this workspace that draws another language (`others`): the Mockups plugin's wireframes go to
  * the Diagrams plugin's `salt`, so Mockups carries none of its code.
  */
-export async function pictureOf(drawer: FenceDrawer, lang: string, source: string, others: (lang: string) => FenceDrawer | undefined, handedOver = false): Promise<Picture> {
+async function pictureOf(drawer: FenceDrawer, lang: string, source: string, others: (lang: string) => FenceDrawer | undefined, handedOver = false): Promise<Picture> {
   const answer = readFrameAnswer(await drawInFrame(drawer, { lang, source, theme: diagramTheme() }));
   if (answer.kind === "svg") return { kind: "svg", svg: svgOf(answer.text) };
   if (answer.kind === "ui") return answer;
-  if (handedOver) throw new Error("The drawing frame handed the block over to another frame that handed it over again.");
+  if (handedOver) throw new Error(diagramWords.t("fence.handedTwice"));
   const to = others(answer.lang);
-  if (to === undefined) throw new Error(`No plugin of this workspace draws ${answer.lang} blocks: add the plugin that does.`);
+  if (to === undefined) throw new Error(diagramWords.t("fence.noDrawer", { lang: answer.lang }));
   return pictureOf(to, answer.lang, answer.source, others, true);
 }
 
@@ -74,15 +75,17 @@ export function FrameDiagram(props: { lang: string; source: string; drawer: Fenc
   );
   const picture = () => { const d = drawing.latest; return d?.ok === true ? d.value : null; };
   const reason = () => { const d = drawing.latest; return d?.ok === false ? d.message : null; };
-  const label = (el: SVGSVGElement) => el.getAttribute("aria-label") || el.querySelector("title")?.textContent || "Diagram";
+  const label = (el: SVGSVGElement) => el.getAttribute("aria-label") || el.querySelector("title")?.textContent || diagramWords.t("fence.label");
   const svg = () => { const p = picture(); return p?.kind === "svg" ? p.svg : null; };
   const tree = () => { const p = picture(); return p?.kind === "ui" ? p : null; };
   return (
-    <Switch fallback={<Busy lang={props.lang}><p class={BUSY} aria-busy="true">Drawing the diagram…</p></Busy>}>
+    <Switch fallback={<Busy lang={props.lang}><p class={BUSY} aria-busy="true">{diagramWords.t("fence.busy")}</p></Busy>}>
       <Match when={reason()}>{(r) => <Undrawn lang={props.lang} source={props.source} reason={r()} />}</Match>
-      <Match when={svg()}>{(el) => <DiagramViewer svg={el()} lang={props.lang} label={label(el())} />}</Match>
+      {/* Keyed: a viewer reads its drawing once, so a new drawing (a theme switch, a new source or
+          drawer) must make a new viewer. Not keyed, Switch keeps the child while `svg()` stays truthy. */}
+      <Match when={svg()} keyed>{(el) => <DiagramViewer svg={el} lang={props.lang} label={label(el)} />}</Match>
       <Match when={tree()}>
-        {(t) => <UiPicture workspace={props.drawer.workspace} plugin={props.drawer.plugin} lang={props.lang} width={t().width} node={t().node} label="Mockup" />}
+        {(t) => <UiPicture workspace={props.drawer.workspace} plugin={props.drawer.plugin} lang={props.lang} width={t().width} node={t().node} label={diagramWords.t("fence.picture")} />}
       </Match>
     </Switch>
   );

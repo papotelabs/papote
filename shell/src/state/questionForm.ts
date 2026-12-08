@@ -4,6 +4,7 @@
 import type { CardAnswer } from "@bindings/CardAnswer";
 import type { QuestionAnswer } from "@bindings/QuestionAnswer";
 import type { QuestionData } from "@bindings/QuestionData";
+import { qs } from "./questionStrings";
 
 export interface QuestionDraft {
   /** Labels chosen; one at most for a single-choice question. */
@@ -61,17 +62,16 @@ export interface AnswerPart {
 /** The parts of "Colour Violet · note “…” · Tests dismissed", from a card's outcome. */
 export function answerParts(data: QuestionData, answers: readonly QuestionAnswer[]): AnswerPart[] {
   return answers.map((a) => {
-    const header = data.questions[a.index]?.header ?? `Question ${a.index + 1}`;
-    if (a.dismissed) return { header, text: "dismissed" };
-    const chosen = [...a.selected, ...(a.other !== null ? [`“${a.other}”`] : [])].join(", ");
-    const note = a.notes !== null ? ` · note “${a.notes}”` : "";
-    return { header, text: `${chosen}${note}` };
+    const header = data.questions[a.index]?.header ?? qs("answer.header", { n: a.index + 1 });
+    if (a.dismissed) return { header, text: qs("answer.dismissed") };
+    const chosen = [...a.selected, ...(a.other !== null ? [qs("answer.other", { text: a.other })] : [])].join(qs("answer.chosenSep"));
+    return { header, text: a.notes !== null ? qs("answer.note", { chosen, note: a.notes }) : chosen };
   });
 }
 
 /** The same as plain text, for a label or a screen reader. */
 export function describeAnswers(data: QuestionData, answers: readonly QuestionAnswer[]): string {
   return answerParts(data, answers)
-    .map((p) => `${p.header}: ${p.text}`)
-    .join(" · ");
+    .map((p) => qs("answer.line", { header: p.header, text: p.text }))
+    .join(qs("answer.sep"));
 }

@@ -1,8 +1,8 @@
 // The bytes of sent images, from `attachment.get`, kept as `data:` URLs (the page's policy has no
 // `blob:`) in a small cache: a message scrolled back into view does not ask again, and two views
-// of one image share one request. Least recently used goes first past a total size. An image the
-// server no longer has is remembered as gone; any other failure is not kept, so a later view asks
-// again.
+// of one image share one request. Least recently used goes first past a total size, or past a
+// number of entries (a `gone` one weighs nothing, but counts). An image the server no longer has
+// is remembered as gone; any other failure is not kept, so a later view asks again.
 
 import type { AttachmentGetResult } from "@bindings/AttachmentGetResult";
 import { RpcFailure, codes } from "../api/rpc";
@@ -15,9 +15,12 @@ export type Loaded = { kind: "ready"; src: string } | { kind: "gone" } | { kind:
 /** Characters of `data:` URLs kept at most: about 48 MB of text, some seven large images. */
 export const CACHE_LIMIT = 48 * 1024 * 1024;
 
+/** Entries kept at most, whatever their size: what bounds the `gone` ones. */
+export const CACHE_ENTRIES = 2000;
+
 export type FetchImage = (conversation: string, attachment: string) => Promise<AttachmentGetResult>;
 
-export function createAttachmentCache(fetchImage: FetchImage, limit: number = CACHE_LIMIT) {
+export function createAttachmentCache(fetchImage: FetchImage, limit: number = CACHE_LIMIT, entries: number = CACHE_ENTRIES) {
   /** Settled entries, oldest use first (a Map keeps insertion order). */
   const kept = new Map<string, Loaded & { kind: "ready" | "gone" }>();
   const pending = new Map<string, Promise<Loaded>>();
@@ -35,7 +38,7 @@ export function createAttachmentCache(fetchImage: FetchImage, limit: number = CA
     kept.set(attachment, entry);
     size += weigh(entry);
     for (const [id, e] of kept) {
-      if (size <= limit) break;
+      if (size <= limit && kept.size <= entries) break;
       kept.delete(id);
       size -= weigh(e);
     }

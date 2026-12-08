@@ -10,7 +10,7 @@ import { followLink, settingsHref } from "../../state/router";
 import { secretsErrorText, secretsRefusalOf } from "../../state/secretRules";
 import { clearSecret, listSecrets, setSecret, useSecrets } from "../../state/secrets";
 import { settingAnchor } from "../../state/settingsAnchor";
-import { sx } from "../../state/secretStrings";
+import { secx } from "../../state/secretStrings";
 import { askUnlock } from "../../state/unlockPrompt";
 import { Badge, Button, Glyph, TextField } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
@@ -18,6 +18,7 @@ import { TOOL_LINK } from "../dock/look";
 import { NMAIN, NMETA } from "../look";
 import { SX_DOTS, SX_EDIT, SX_SECROW, SX_SECSET } from "../secrets/look";
 import { secretSettingEntries } from "./settingsMenus";
+import { RichText } from "./WithPart";
 
 export interface SecretSettingProps {
   plugin: string;
@@ -72,7 +73,7 @@ export function SecretSetting(props: SecretSettingProps) {
     const value = field.value;
     field.value = "";
     if (value === "") {
-      setError(sx("setting.empty"));
+      setError(secx("setting.empty"));
       field.focus();
       return;
     }
@@ -81,7 +82,7 @@ export function SecretSetting(props: SecretSettingProps) {
     try {
       await setSecret(props.plugin, props.setting, value);
       setEditing(false);
-      setSaid(sx("setting.saved"));
+      setSaid(secx("setting.saved"));
     } catch (err) {
       fail(err);
     } finally {
@@ -95,7 +96,7 @@ export function SecretSetting(props: SecretSettingProps) {
     setSaid(null);
     try {
       await clearSecret(props.plugin, props.setting);
-      setSaid(sx("setting.cleared"));
+      setSaid(secx("setting.cleared"));
     } catch (err) {
       fail(err);
     } finally {
@@ -114,36 +115,39 @@ export function SecretSetting(props: SecretSettingProps) {
         <b id={`${id}-label`}>{props.title}</b>
         <span class={NMETA} id={`${id}-hint`}>
           <Show when={props.description}>{(d) => <>{d()} </>}</Show>
-          {sx("setting.whereStart")}
-          <a class={TOOL_LINK} href={secretsHref()} onClick={(e) => { followLink(e, secretsHref()); }}>{sx("setting.store")}</a>
-          {sx("setting.whereMid")}
-          <span class="font-mono">{reference()}</span>
-          {sx("setting.whereEnd", { plugin: props.pluginName })}
+          <RichText
+            text={secx("setting.where")}
+            values={{ plugin: props.pluginName }}
+            parts={{
+              store: () => <a class={TOOL_LINK} href={secretsHref()} onClick={(e) => { followLink(e, secretsHref()); }}>{secx("setting.store")}</a>,
+              reference: () => <span class="font-mono">{reference()}</span>,
+            }}
+          />
         </span>
         <Show when={known() === false}>
-          <span class="text-xs text-bad-text">{sx("setting.undeclared", { plugin: props.pluginName })}</span>
+          <span class="text-xs text-bad-text">{secx("setting.undeclared", { plugin: props.pluginName })}</span>
         </Show>
       </div>
       <div class={SX_SECSET}>
         <Switch>
           <Match when={topic().status === "loading"}>
-            <output class="text-xs text-muted">{sx("setting.loading")}</output>
+            <output class="text-xs text-muted">{secx("setting.loading")}</output>
           </Match>
           <Match when={locked()}>
-            <Badge tone="warning" icon="lock">{sx("setting.locked")}</Badge>
-            <Button data-action="unlock-secret" onPress={unlock}>{sx("setting.unlock")}</Button>
+            <Badge tone="warning" icon="lock">{secx("setting.locked")}</Badge>
+            <Button data-action="unlock-secret" onPress={unlock}>{secx("setting.unlock")}</Button>
           </Match>
           <Match when={isSet()}>
-            <Badge tone="success">{sx("setting.set")}</Badge>
+            <Badge tone="success">{secx("setting.set")}</Badge>
             <span class={SX_DOTS} aria-hidden="true">●●●●●●●●</span>
-            <span class="sr-only">{sx("setting.hidden")}</span>
-            <Button disabled={busy() || known() === false} data-action="replace-secret" aria-describedby={`${id}-label`} onPress={open}>{sx("setting.replace")}</Button>
-            <Button tone="danger" disabled={busy()} data-action="clear-secret" aria-describedby={`${id}-label`} onPress={() => void clear()}>{sx("setting.clear")}</Button>
+            <span class="sr-only">{secx("setting.hidden")}</span>
+            <Button disabled={busy() || known() === false} data-action="replace-secret" aria-describedby={`${id}-label`} onPress={open}>{secx("setting.replace")}</Button>
+            <Button tone="danger" disabled={busy()} data-action="clear-secret" aria-describedby={`${id}-label`} onPress={() => void clear()}>{secx("setting.clear")}</Button>
           </Match>
           <Match when={true}>
-            <Badge>{sx("setting.unset")}</Badge>
+            <Badge>{secx("setting.unset")}</Badge>
             <Show when={!editing()}>
-              <Button tone="primary" disabled={busy() || known() === false} data-action="set-secret" aria-describedby={`${id}-label`} onPress={open}>{sx("setting.setButton")}</Button>
+              <Button tone="primary" disabled={busy() || known() === false} data-action="set-secret" aria-describedby={`${id}-label`} onPress={open}>{secx("setting.setButton")}</Button>
             </Show>
           </Match>
         </Switch>
@@ -155,7 +159,7 @@ export function SecretSetting(props: SecretSettingProps) {
             type="password"
             autocomplete="off"
             spellcheck={false}
-            placeholder={sx("setting.placeholder")}
+            placeholder={secx("setting.placeholder")}
             aria-labelledby={`${id}-label`}
             aria-describedby={`${id}-note`}
             data-field="secret-value"
@@ -167,9 +171,9 @@ export function SecretSetting(props: SecretSettingProps) {
               }
             }}
           />
-          <Button tone="primary" disabled={busy()} data-action="save-secret" onPress={() => void save()}>{sx("setting.save")}</Button>
-          <Button emphasis="low" data-action="cancel-secret" onPress={cancel}>{sx("setting.cancel")}</Button>
-          <p class="text-xs text-muted" id={`${id}-note`}>{sx("setting.editNote")}</p>
+          <Button tone="primary" disabled={busy()} data-action="save-secret" onPress={() => void save()}>{secx("setting.save")}</Button>
+          <Button emphasis="low" data-action="cancel-secret" onPress={cancel}>{secx("setting.cancel")}</Button>
+          <p class="text-xs text-muted" id={`${id}-note`}>{secx("setting.editNote")}</p>
         </div>
       </Show>
       <Show when={error()}>

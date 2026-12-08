@@ -1,7 +1,7 @@
 // Markdown turned into a small tree of safe nodes the page renders with Solid, never as an HTML
-// string parsed by the page. Two kinds of text use it: a plugin's store page (`about`,
-// `releaseNotes`, Papote's own news: `renderableMarkdown`) and a document a plugin view shows
-// (`ui-markdown`, a README: `documentMarkdown`).
+// string parsed by the page. Three kinds of text use it: a plugin's store page (`about`,
+// `releaseNotes`, Papote's own news: `renderableMarkdown`), a document a plugin view shows
+// (`ui-markdown`, a README: `documentMarkdown`), and an agent's reply (`messageMarkdown`).
 //
 // - Parsed as CommonMark with GitHub's extensions (tables, task lists, strikethrough, autolinks,
 //   footnotes) by mdast-util-from-markdown.
@@ -10,6 +10,9 @@
 //   document also keeps its relative links and `#anchors` as `local` links (markdownLinks.ts);
 //   any other (javascript:, data:, vbscript:, file:, http:, mailto:) keeps its text and loses
 //   the link. Reference-style links resolve through their definitions and pass the same check.
+//   A reply also draws a link of a plugin's scheme (`file:`) as a chip, as linkText.ts reads
+//   them (never `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's
+//   MAX_WIKI_LINKS, `[[…]]` and `[words](scheme:x)` counted together.
 // - Images: a store page shows only a relative path the manifest lists in `aboutImages`, any
 //   other keeps its alt text; a document loads none (a view serves no file, and a remote image
 //   would tell its host who reads) and shows each as a placeholder with its alt text.
@@ -221,6 +224,9 @@ function linkNodes(node: Extract<Nodes, { type: "link" | "linkReference" }>, ctx
     ? { url: node.url, title: node.title ?? null }
     : ctx.definitions.get(label(node.identifier));
   if (target && ctx.policy.chip?.(target.url.trim()) === true) {
+    // Past the document's allowance of links, its words.
+    if (ctx.wiki !== null && ctx.wiki.left <= 0) return [{ t: "text", value: textOf(node) }];
+    if (ctx.wiki !== null) ctx.wiki.left -= 1;
     return [{ t: "wiki", href: target.url.trim(), label: textOf(node).trim() || null }];
   }
   const outer = ctx.inLink;

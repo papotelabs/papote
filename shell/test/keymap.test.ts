@@ -46,6 +46,16 @@ describe("chord", () => {
     // The Windows key is no modifier.
     expect(pressBinding(press({ key: "e", code: "KeyE", metaKey: true }), false)).toBeNull();
   });
+
+  it("reads AltGr typing a character as text, not Mod+Alt", () => {
+    const altGr = (key: string, code: string) => press({ key, code, ctrlKey: true, altKey: true, getModifierState: (m: string) => m === "AltGraph" });
+    expect(pressBinding(altGr("@", "KeyQ"), false)).toBeNull();
+    expect(pressBinding(altGr("€", "KeyE"), false)).toBeNull();
+    expect(pressBinding(altGr("²", "Digit2"), false)).toBeNull();
+    // Ctrl+Alt on a key that types its own letter stays a binding.
+    expect(pressBinding(altGr("k", "KeyK"), false)).toBe("Mod+Alt+K");
+    expect(pressBinding(press({ key: "@", code: "KeyQ", ctrlKey: true, altKey: true }), false)).toBe("Mod+Alt+Q");
+  });
 });
 
 describe("keymap", () => {

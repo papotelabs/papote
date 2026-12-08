@@ -6,7 +6,7 @@
 //
 // Install asks for the confirmation (InstallFlow: Install, or Install and add to the workspace, row
 // 203 D14); once installed, the toast and the grants follow (state/installFlow.ts) and the view
-// gives way to the plugin's store page. The plan expires at `expiresAt`: the view then says so and
+// gives way to the plugin's store page. The plan expires `expiresInMs` after it arrived: the view then says so and
 // offers to pick again (InstallPage). When a saved source offers the same plugin, a note says so
 // with "Install from <source>…" (row 202 D4), which opens that source's install view.
 
@@ -15,6 +15,7 @@ import type { PluginInstallResult } from "@bindings/PluginInstallResult";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Match, Show, Switch, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { installActionLabel, type Picked } from "../../state/installStrings";
+import { expiryLeftMs } from "../../state/installExpiry";
 import { expireInstall } from "../../state/pluginInstall";
 import { navigate, storeHref } from "../../state/router";
 import { imageDataUrl } from "../../state/storePage";
@@ -27,6 +28,7 @@ import { InstallDetails, InstallPermissions, InstallPowers, InstallProblems, Pla
 import { PluginLogo } from "./PluginLogo";
 import { AddsSection, DependenciesSection } from "./StoreSections";
 import { MP_ACT, MP_BY, MP_COLS, MP_FACTS, MP_HERO, MP_ID, MP_MAIN, MP_NAME, MP_SEP, MP_SHORT, MP_STATELINE } from "./storeLook";
+import { ins, insAround } from "./installStrings";
 
 export function InstallView(props: { result: PluginInstallPlanResult; path: string; picked: Picked; readAt: number; snapshot: WorkspaceSnapshot }) {
   const slug = () => props.snapshot.workspace.slug;
@@ -36,10 +38,12 @@ export function InstallView(props: { result: PluginInstallPlanResult; path: stri
   const logo = createMemo(() => (props.result.logo ? imageDataUrl(props.result.logo) : null));
   const blocked = () => plan().problems.length > 0;
   const [confirming, setConfirming] = createSignal(false);
+  const zipLine = () => insAround("view.fromZip", "path");
+  const folderLine = () => insAround("view.fromFolder", "path");
 
-  // The plan is dropped by the server at `expiresAt`: say so then, rather than at the press.
+  // The plan is dropped by the server `expiresInMs` after it answered: say so then, rather than at the press.
   createEffect(() => {
-    const left = props.result.expiresAt - Date.now();
+    const left = expiryLeftMs(props.result.expiresInMs, props.readAt, Date.now());
     if (left <= 0) return;
     const timer = setTimeout(expireInstall, left);
     onCleanup(() => { clearTimeout(timer); });
@@ -57,17 +61,17 @@ export function InstallView(props: { result: PluginInstallPlanResult; path: stri
         <div class={MP_ID}>
           <h1 id="mp-name" class={MP_NAME}>{plan().name}</h1>
           <span class={MP_BY}>
-            <Show when={details().publisher}>{(p) => <>by {p().name} </>}</Show>
-            <span class={BADGE_FILE} title="Installed from a file, unsigned: no source or publisher vouches for it" data-origin="file">
-              <Glyph name="file" /> From a file
+            <Show when={details().publisher}>{(p) => <>{ins("view.by", { publisher: p().name })} </>}</Show>
+            <span class={BADGE_FILE} title={ins("view.fromFileTitle")} data-origin="file">
+              <Glyph name="file" /> {ins("view.fromFile")}
             </span>
           </span>
           <div class={MP_FACTS}>
             <Show when={details().category}>{(c) => <span class={BADGE_NON}>{c()}</span>}</Show>
-            <span>v{plan().version}</span>
+            <span>{ins("view.version", { version: plan().version })}</span>
             <Show when={details().license}>{(l) => <><span class={MP_SEP} aria-hidden="true">·</span><span>{l()}</span></>}</Show>
             <span class={MP_SEP} aria-hidden="true">·</span>
-            <span>plugin API {details().api}</span>
+            <span>{ins("view.api", { api: details().api })}</span>
           </div>
         </div>
         <div class={MP_ACT}>
@@ -83,8 +87,10 @@ export function InstallView(props: { result: PluginInstallPlanResult; path: stri
           </Button>
           <span class={MP_STATELINE} data-state={plan().kind}>
             <Switch>
-              <Match when={plan().replaces === null}>Not installed</Match>
-              <Match when={plan().replaces}>{(r) => <><span class={BADGE_NON}>{r()}</span> installed</>}</Match>
+              <Match when={plan().replaces === null}>{ins("view.notInstalled")}</Match>
+              <Match when={plan().replaces}>
+                {(r) => { const [before, after] = insAround("view.installed", "version"); return <>{before}<span class={BADGE_NON}>{r()}</span>{after}</>; }}
+              </Match>
             </Switch>
           </span>
         </div>
@@ -92,9 +98,9 @@ export function InstallView(props: { result: PluginInstallPlanResult; path: stri
         <p class={IF_FROM} data-picked={props.picked}>
           <Show
             when={props.picked === "folder"}
-            fallback={<><Glyph name="package" /> From the zip <span class={IF_PATH}>{props.path}</span></>}
+            fallback={<><Glyph name="package" /> {zipLine()[0]}<span class={IF_PATH}>{props.path}</span>{zipLine()[1]}</>}
           >
-            <Glyph name="folder" /> A copy of the folder <span class={IF_PATH}>{props.path}</span> · later edits to the folder change nothing until you install again
+            <Glyph name="folder" /> {folderLine()[0]}<span class={IF_PATH}>{props.path}</span>{folderLine()[1]}
           </Show>
         </p>
       </header>

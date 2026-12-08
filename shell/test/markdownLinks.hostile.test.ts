@@ -278,7 +278,8 @@ describe("wikiHrefs and wikiLinkOf", () => {
   it("resolves a scheme-less href through the plugin's scheme only when it holds no scheme of its own", () => {
     expect(wikiLinkOf("src/a.rs", "file")).toBe("file:src/a.rs");
     expect(wikiLinkOf("src/a.rs", null)).toBeNull();
-    expect(wikiLinkOf("javascript:alert(1)", "file")).toBe("javascript:alert(1)");
+    // A browser's own scheme is no plugin's (linkText.ts), nor put under the plugin's.
+    expect(wikiLinkOf("javascript:alert(1)", "file")).toBeNull();
     expect(wikiLinkOf("a b", "file")).toBe("file:a b");
     expect(wikiLinkOf("file:a", null)).toBe("file:a");
     expect(wikiLinkOf("x".repeat(3000), "file")).toBeNull();

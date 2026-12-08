@@ -7,7 +7,9 @@
 // same button is followed the same way from the bell and its toast (notifyRun.ts). An app action
 // (`papote.request_restart`'s Rebuild and restart, mockup restart-request.html) records the press
 // first, then asks the dev loop (the pre-flight); outside the loop it is greyed with where to
-// restart, and a refused restart shows its message under it.
+// restart, and a refused restart shows its message under it. A notice the core raised about an MCP
+// link (`data.mcpLink`, mockup mcp-links/notice.html) offers what the link's status needs instead:
+// Sign in, Set token… or Review (LinkMcpSignIn.tsx).
 
 import type { Card } from "@bindings/Card";
 import { cx } from "../lib/native";
@@ -17,6 +19,7 @@ import { messageOf } from "../../state/client";
 import { dl } from "../../state/devLoopStrings";
 import { nt } from "../../state/notificationStrings";
 import { DevRestartNote } from "./DevRestartNote";
+import { McpNoticeAction, McpNoticeFollow } from "./LinkMcpSignIn";
 import { followNotify, useNotifyRun } from "./notifyRun";
 import { KLINE, KLINE_TITLE, LINE_MUTED } from "./look";
 import { AnswerError, Settled, createAnswer } from "./parts";
@@ -25,7 +28,7 @@ import { BADGE_CORE } from "../look";
 
 type NotificationRecord = Extract<Card, { kind: "notification" }>;
 
-export function NotificationCard(props: { card: NotificationRecord; workspace: string | null }) {
+export function NotificationCard(props: { card: NotificationRecord; workspace: string | null; workspaceName: string }) {
   const data = () => props.card.data;
   const target = createMemo(() => {
     const action = data().action;
@@ -40,8 +43,10 @@ export function NotificationCard(props: { card: NotificationRecord; workspace: s
         <Show when={data().body}>{(b) => <span class="text-muted whitespace-pre-wrap">{b()}</span>}</Show>
         <span class="flex-1" />
         <Show when={target()}>{(t) => <ActionButton card={props.card} target={t()} workspace={props.workspace} />}</Show>
+        <Show when={data().mcpLink}>{(link) => <McpNoticeAction link={link()} workspace={props.workspace} workspaceName={props.workspaceName} />}</Show>
         <span class={BADGE_CORE}>notification · Papote</span>
       </fieldset>
+      <Show when={data().mcpLink}>{(link) => <McpNoticeFollow link={link()} />}</Show>
       <Show when={pressed() && target()}>
         {(t) => (
           <Settled tone="ok">
@@ -60,7 +65,7 @@ function commandOf(t: NotifyTarget): string | null {
 }
 
 function ActionButton(props: { card: NotificationRecord; target: NotifyTarget; workspace: string | null }) {
-  const answer = createAnswer(() => props.card.id, (err) => cardAnswerErrorText(err, messageOf));
+  const answer = createAnswer(() => props.card, (err) => cardAnswerErrorText(err, messageOf));
   const action = useNotifyRun(() => props.workspace, () => props.card.data.action, () => props.card.id);
   const why = action.why;
   const whyId = createUniqueId();

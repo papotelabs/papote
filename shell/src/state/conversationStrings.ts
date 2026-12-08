@@ -3,7 +3,7 @@
 // conversation"), and the agent's name inside a confirmation card and the composer's placeholder.
 // English catalogue in the pattern of turnStrings.ts (the shell has no i18n layer yet).
 
-import { fill } from "./catalog";
+import { catalogue } from "./catalog";
 
 const EN = {
   "untitled": "Untitled conversation",
@@ -32,14 +32,24 @@ const EN = {
   "card.hostSettledOnce": "allowed once",
   "card.hostSettledAlways": "{host} always allowed in {workspace}",
   "composer.reply": "Reply to {agent}…",
+  "composer.working": "While {agent} works, you can write; send once it is your turn.",
+  "composer.needsYou": "Answer the card above to let {agent} go on.",
+  "image.uploading": "Uploading image {n}",
+  "image.remove": "Remove image {n}",
+  "toast.from": "Papote",
+  "delete.done": "Conversation deleted",
+  "delete.undo": "Undo",
+  "restore.expired": "The conversation can no longer be restored: the time to undo has passed.",
+  "restore.failed": "The conversation could not be restored: {message}",
+  "compact.running": "Compacting the conversation…",
+  "compact.done": "Conversation compacted: the next message starts from its summary.",
+  "compact.failed": "The conversation could not be compacted: {message}",
 } as const;
 
 export type ConversationStringKey = keyof typeof EN;
 
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
-export function cvt(key: ConversationStringKey, values: Record<string, string> = {}): string {
-  return fill(EN[key], values);
-}
+export const cvt = catalogue(EN).t;
 
 /** A conversation's title, or "Untitled conversation" when it has none. */
 export function titleOrUntitled(title: string): string {

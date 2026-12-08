@@ -1,20 +1,25 @@
 // The header tabs (wiki: App shell and workspace, the top bar): one per plugin tab whose `when`
 // holds, in the person's order (state/tabOrder.ts), less those they hid, then the "All tabs"
 // button. Each tab leads back to where it was left. A tab moves by a drag along the strip (a
-// line shows where it lands), by Alt+Shift+←/→, or by its menu's Move left and Move right; its
+// line shows where it lands), by the keymap's Move left / Move right of the `tab-strip` scope
+// (Alt+Shift+←/→ by default, state/tabStripKeys.ts), or by its menu's Move left and Move right; its
 // menu (right-click, the Menu key, Shift+F10) has Hide tab too, then the `shell.menu` items
 // plugins lend its title (`tab:<id>/title`). The "All tabs" list (AllTabs.tsx) holds every tab,
 // hidden ones too. The addresses keep pluginTabs' order: `/w/<ws>` is still its first tab.
 
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, createMemo, onCleanup } from "solid-js";
+import { keysOf, type KeyCommandDef } from "../../keys/keymap";
 import { keyLabel, onMac } from "../../plugins/keys";
+import { overrides } from "../../state/keymap";
+import { TAB_LEFT_COMMAND, TAB_RIGHT_COMMAND } from "../../state/shellCommands";
+import { TAB_STRIP_SCOPE, lendTabMove } from "../../state/tabStripKeys";
 import { lentLabel } from "../../plugins/viewLabel";
 import { pluginTabs, tabAt, usePlugins, useWorkFacts, type PluginTab } from "../../state/plugins";
 import { conversationParam, followLink, route } from "../../state/router";
 import { openShellMenu } from "../../state/shellMenu";
 import { arrangeTabs, movedBefore, movedTo, resetOrder, saveTabPrefs, steppedTo, tabPrefs, withHidden, type TabPrefs } from "../../state/tabOrder";
 import { tabPlaceHref } from "../../state/tabPlaces";
-import { tt } from "../../state/tabStrings";
+import { tabt } from "../../state/tabStrings";
 import { LucideIcon } from "../lib/Icon";
 import { dropTarget, type ReorderTarget } from "../lib/listOrder";
 import { cx } from "../lib/native";
@@ -36,10 +41,10 @@ const STRIP = "flex min-inline-0 items-stretch gap-[2px] overflow-x-auto [scroll
 
 const segments = (tabs: readonly PluginTab[]) => tabs.map((t) => t.segment);
 
-/** Which way a key moves a tab: -1 left, 1 right, 0 neither. */
-function arrowStep(key: string): -1 | 0 | 1 {
-  if (key === "ArrowLeft") return -1;
-  return key === "ArrowRight" ? 1 : 0;
+/** A command's first key now, as the menu shows it; none once the person unbound it. */
+function keysLabel(def: KeyCommandDef, mac: boolean): string | undefined {
+  const key = keysOf(def, overrides())[0];
+  return key === undefined ? undefined : keyLabel(key, mac);
 }
 
 export function HeaderTabs(props: { slug: string }) {
@@ -74,6 +79,9 @@ export function HeaderTabs(props: { slug: string }) {
     if (save(steppedTo(prefs(), segments(all()), segment, by, segments(shown())))) refocus(segment);
   };
   const hide = (segment: string, on: boolean) => { save(withHidden(prefs(), segment, on)); };
+  // Move left / Move right (Alt+Shift+←/→ by default) are keymap commands of the strip's scope.
+  // eslint-disable-next-line solid/reactivity -- the move runs from the keymap's keydown, an event handler
+  onCleanup(lendTabMove((segment, by) => { step(segment, by); }));
 
   const drag = createRowDrag({
     axis: "x",
@@ -101,11 +109,11 @@ export function HeaderTabs(props: { slug: string }) {
       at,
       returnFocus: from,
       shellItems: [
-        { id: "tab-move-left", label: tt("menu.left"), icon: "arrow-left", keys: keyLabel("Alt+Shift+ArrowLeft", mac), disabled: i <= 0, run: () => { step(t.segment, -1); } },
-        { id: "tab-move-right", label: tt("menu.right"), icon: "arrow-right", keys: keyLabel("Alt+Shift+ArrowRight", mac), disabled: i < 0 || i >= visible.length - 1, run: () => { step(t.segment, 1); } },
+        { id: "tab-move-left", label: tabt("menu.left"), icon: "arrow-left", keys: keysLabel(TAB_LEFT_COMMAND, mac), disabled: i <= 0, run: () => { step(t.segment, -1); } },
+        { id: "tab-move-right", label: tabt("menu.right"), icon: "arrow-right", keys: keysLabel(TAB_RIGHT_COMMAND, mac), disabled: i < 0 || i >= visible.length - 1, run: () => { step(t.segment, 1); } },
         {
           id: "tab-hide",
-          label: tt("menu.hide"),
+          label: tabt("menu.hide"),
           icon: "eye-off",
           // The tab leaves the strip: the focus goes to the "All tabs" button, which lists it.
           run: () => { hide(t.segment, true); queueMicrotask(() => { allButton?.focus(); }); },
@@ -116,20 +124,13 @@ export function HeaderTabs(props: { slug: string }) {
   };
 
   return (
-    <nav class={NAV} aria-label={tt("strip.label")} data-slot="shell.tab">
+    <nav class={NAV} aria-label={tabt("strip.label")} data-slot="shell.tab">
       <div
         ref={strip}
         class={STRIP}
         data-part="tab-strip"
+        data-key-scope={TAB_STRIP_SCOPE}
         {...drag.handlers}
-        onKeyDown={(e) => {
-          // Alt+Shift+←/→ on a focused tab moves it.
-          const arrow = arrowStep(e.key);
-          const segment = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>("[data-key]")?.dataset.key : undefined;
-          if (arrow === 0 || segment === undefined || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
-          e.preventDefault();
-          step(segment, arrow);
-        }}
       >
         <For each={shown()}>
           {(t) => {

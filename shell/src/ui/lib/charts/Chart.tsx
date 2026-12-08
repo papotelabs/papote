@@ -8,8 +8,10 @@ import { For, Show, createMemo, createSignal, onCleanup, onMount, type JSX } fro
 import { currentLocale } from "../../../state/locale";
 import { themeMode } from "../../../state/theme";
 import { anchorOf, barRects, donutArcs, donutBox, frameOf, heatCells, hitTest, n1, seriesPaths, valuePos, xPos, xTicks, yBandTicks, type Frame } from "./chartGeometry";
-import { formatTime, formatValue, peakOf, summaryOf, tipOf, type ChartModel } from "./chartModel";
+import { keyTarget, stopCount } from "./chartKeys";
+import { formatTime, formatValue, heatWidth, peakOf, summaryOf, tipOf, type ChartModel } from "./chartModel";
 import { paintOf } from "./chartPaint";
+import { charts, listText } from "./chartStrings";
 import { Legend } from "./Legend";
 
 const AXIS_TEXT = { "font-size": "10", fill: "var(--muted)" } as const;
@@ -22,11 +24,10 @@ interface Hover {
   keys: boolean;
 }
 
-/** How many indexes the keys can move over: points, bars, slices or cells. */
-function countOf(m: ChartModel): number {
-  if (m.kind === "donut") return m.series.length;
-  if (m.kind === "heatmap") return m.grid.reduce((sum, r) => sum + r.length, 0);
-  return m.points;
+/** The tooltip as the live region says it: its title, then each row's name and value. */
+function tipSpeech(title: string, rows: readonly { name: string; value: string }[], locale: string): string {
+  const said = listText(rows.map((r) => charts.t("tip.row", { name: r.name, value: r.value }).trim()), locale);
+  return charts.t("tip.speech", { title, rows: said }).trim();
 }
 
 /** The chart `model` draws, `model.height` tall and as wide as its box. */
@@ -54,6 +55,9 @@ export function Chart(props: { model: ChartModel }) {
   const filled = () => m().kind === "area" || m().kind === "sparkline";
   const paint = (i: number) => paintOf(m().series[i]?.color ?? i, mode());
   const paths = createMemo(() => (xy() ? seriesPaths(m(), frame()) : []));
+  const donut = createMemo(() => donutBox(frame().width, frame().height));
+  /** A heatmap's width in cells: a cell's index is `row * cols + col`. */
+  const cols = createMemo(() => heatWidth(m()));
   const peak = createMemo(() => (m().peak && xy() ? peakOf(m()) : null));
   const tip = createMemo(() => {
     const h = hover();
@@ -82,32 +86,21 @@ export function Chart(props: { model: ChartModel }) {
     setHover(index === null ? null : { index, x: px, y: py, keys: false });
   };
   const key = (e: KeyboardEvent) => {
-    const total = countOf(m());
-    if (!m().tooltip || total === 0) return;
-    const cols = m().kind === "heatmap" ? Math.max(1, ...m().grid.map((r) => r.length)) : 1;
+    if (!m().tooltip) return;
     const now = hover()?.index ?? -1;
-    let next: number | null;
-    switch (e.key) {
-      case "ArrowRight": next = Math.min(total - 1, now + 1); break;
-      case "ArrowLeft": next = Math.max(0, now < 0 ? 0 : now - 1); break;
-      case "ArrowDown": next = Math.min(total - 1, now + cols); break;
-      case "ArrowUp": next = Math.max(0, now < 0 ? 0 : now - cols); break;
-      case "Home": next = 0; break;
-      case "End": next = total - 1; break;
-      case "Escape": next = null; break;
-      default: return;
-    }
-    if (next === null && now < 0) return;
+    const next = keyTarget(m(), now, e.key);
+    if (next === undefined || (next === null && now < 0)) return;
     e.preventDefault();
     if (next === null) { setHover(null); return; }
     const at = anchorOf(m(), frame(), next);
     setHover({ index: next, x: at.x, y: at.y, keys: true });
   };
 
+  // Physical sides on purpose: the plot is not mirrored in right-to-left, and `h.x` is measured from its left.
   const tipStyle = (h: Hover): JSX.CSSProperties => {
     const right = h.x > frame().width / 2;
     const top = xy() || m().kind === "bar" ? 0 : Math.max(0, h.y - 12);
-    return right ? { "inset-inline-end": `${n1(frame().width - h.x + 12)}px`, "inset-block-start": `${n1(top)}px` } : { "inset-inline-start": `${n1(h.x + 12)}px`, "inset-block-start": `${n1(top)}px` };
+    return right ? { right: `${n1(frame().width - h.x + 12)}px`, top: `${n1(top)}px` } : { left: `${n1(h.x + 12)}px`, top: `${n1(top)}px` };
   };
 
   return (
@@ -117,7 +110,7 @@ export function Chart(props: { model: ChartModel }) {
         class="relative min-inline-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus"
         role={m().tooltip ? "group" : "img"}
         aria-label={summaryOf(m(), locale())}
-        tabindex={m().tooltip && countOf(m()) > 0 ? 0 : undefined}
+        tabindex={m().tooltip && stopCount(m()) > 0 ? 0 : undefined}
         onKeyDown={key}
         onBlur={() => { if (hover()?.keys === true) setHover(null); }}
       >
@@ -170,9 +163,9 @@ export function Chart(props: { model: ChartModel }) {
                 </>
               )}
             </For>
-            <Show when={m().points === 1}>
-              <For each={paths()}>{(p, i) => <circle cx={p.tops[0]?.x} cy={p.tops[0]?.y} r="2.5" fill={paint(i())} />}</For>
-            </Show>
+            <For each={paths()}>
+              {(p, i) => <For each={p.dots}>{(d) => <circle cx={n1(d.x)} cy={n1(d.y)} r="2.5" fill={paint(i())} data-chart-dot />}</For>}
+            </For>
           </Show>
 
           <Show when={m().kind === "bar"}>
@@ -186,13 +179,13 @@ export function Chart(props: { model: ChartModel }) {
 
           <Show when={m().kind === "donut"}>
             <Show when={donutArcs(m(), frame().width).length === 0}>
-              <circle cx={donutBox(frame().width, frame().height).cx} cy={donutBox(frame().width, frame().height).cy} r={(donutBox(frame().width, frame().height).outer + donutBox(frame().width, frame().height).inner) / 2} fill="none" stroke="var(--surface-2)" stroke-width={donutBox(frame().width, frame().height).outer - donutBox(frame().width, frame().height).inner} />
+              <circle cx={donut().cx} cy={donut().cy} r={(donut().outer + donut().inner) / 2} fill="none" stroke="var(--surface-2)" stroke-width={donut().outer - donut().inner} />
             </Show>
             <For each={donutArcs(m(), frame().width)}>
               {(a) => <path d={a.path} fill={paint(a.series)} stroke="var(--surface)" stroke-width="1" opacity={hover() === null || hover()?.index === a.series ? 1 : 0.55} />}
             </For>
             <Show when={m().center !== ""}>
-              <text x={donutBox(frame().width, frame().height).cx} y={donutBox(frame().width, frame().height).cy} text-anchor="middle" dominant-baseline="central" font-size="15" font-weight="600" fill="var(--text)">{m().center}</text>
+              <text x={donut().cx} y={donut().cy} text-anchor="middle" dominant-baseline="central" font-size="15" font-weight="600" fill="var(--text)">{m().center}</text>
             </Show>
           </Show>
 
@@ -203,7 +196,7 @@ export function Chart(props: { model: ChartModel }) {
                   x={n1(c.x)} y={n1(c.y)} width={n1(c.w)} height={n1(c.h)} rx="1.5"
                   fill={c.level === 0 ? "var(--surface-2)" : paint(0)}
                   fill-opacity={c.level === 0 ? 1 : 0.2 + (0.8 * c.level) / m().levels}
-                  stroke={hover()?.index === c.row * Math.max(1, ...m().grid.map((r) => r.length)) + c.col ? "var(--text)" : "none"}
+                  stroke={hover()?.index === c.row * cols() + c.col ? "var(--text)" : "none"}
                 />
               )}
             </For>
@@ -234,7 +227,11 @@ export function Chart(props: { model: ChartModel }) {
               <>
                 <line x1={xPos(m(), frame(), m().x[h().index] ?? 0)} x2={xPos(m(), frame(), m().x[h().index] ?? 0)} y1={frame().top} y2={frame().top + frame().ph} stroke="var(--border-strong)" stroke-width="1" />
                 <For each={paths()}>
-                  {(p, i) => <circle cx={p.tops[h().index]?.x} cy={p.tops[h().index]?.y} r="3" fill={paint(i())} stroke="var(--surface)" stroke-width="1.5" />}
+                  {(p, i) => (
+                    <Show when={p.tops[h().index]}>
+                      {(at) => <circle cx={at().x} cy={at().y} r="3" fill={paint(i())} stroke="var(--surface)" stroke-width="1.5" />}
+                    </Show>
+                  )}
                 </For>
               </>
             )}
@@ -261,7 +258,7 @@ export function Chart(props: { model: ChartModel }) {
           )}
         </Show>
         <span class="sr-only" aria-live="polite">
-          <Show when={hover()?.keys === true && tip()}>{(t) => `${t().title} ${t().rows.map((r) => `${r.name} ${r.value}`).join(", ")}`}</Show>
+          <Show when={hover()?.keys === true && tip()}>{(t) => tipSpeech(t().title, t().rows, locale())}</Show>
         </span>
       </div>
       <Show when={legend().length > 0}>

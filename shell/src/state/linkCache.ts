@@ -1,8 +1,11 @@
 // What each link resolved to, for the session (wiki: Core slot handlers, "Cache and change"):
 // keyed by workspace and link text, filled by `link.resolve` in batches of at most 200, dropped
-// by `link.changed` and when a plugin leaves the workspace. A dropped entry that is on screen
-// is asked again by the component reading it. The socket is the caller's (`request`): this is
-// testable without one.
+// by `link.changed`, when a plugin leaves the workspace, and all of them when the connection is
+// ready again (a reconnect may have missed a `link.changed`, and a call cut by the drop answered
+// `unavailable`). A dropped entry that is on screen is asked again by the component reading it.
+// Entries that drawn text holds (`retain`) stay; of the others, the IDLE_LINKS last let go stay
+// and older ones are dropped, so the cache is bounded by what is on screen. The socket is the
+// caller's (`request`): this is testable without one.
 
 import type { LinkChangedParams } from "@bindings/LinkChangedParams";
 import type { LinkFailure } from "@bindings/LinkFailure";
@@ -21,6 +24,9 @@ export type LinkState =
 /** At most this many links in one `link.resolve` (`-32602` beyond). */
 export const RESOLVE_BATCH = 200;
 
+/** Entries no drawn text holds that are kept, the least recently let go dropped first. */
+export const IDLE_LINKS = 1000;
+
 export type ResolveRequest = (params: LinkResolveParams) => Promise<LinkResolveResult>;
 
 const keyOf = (workspace: string, link: string) => `${workspace}\n${link}`;
@@ -34,8 +40,42 @@ function ownerOf(state: LinkState): string | null {
 
 export function createLinkCache(request: ResolveRequest) {
   const [entries, setEntries] = createStore<Record<string, LinkState | undefined>>({});
+  /** How many drawn texts hold each key (`retain`). */
+  const holds = new Map<string, number>();
+  /** Keys held by none, in the order they were let go: the first are dropped past IDLE_LINKS. */
+  const idle = new Set<string>();
+  let sweeping = false;
+
   /** Replaces an entry whole (a path set would merge the old fields into the new). */
-  const put = (key: string, state: LinkState | undefined) => { setEntries({ [key]: state }); };
+  const put = (key: string, state: LinkState | undefined) => {
+    if (state === undefined) idle.delete(key);
+    setEntries({ [key]: state });
+  };
+
+  /**
+   * Drops the idle entries past IDLE_LINKS, oldest first, once the current update is over (a text
+   * redrawn takes its links back first). One still asked waits for its answer.
+   */
+  const sweep = () => {
+    sweeping = false;
+    let over = idle.size - IDLE_LINKS;
+    for (const key of [...idle]) {
+      if (over <= 0) return;
+      if (entries[key]?.kind === "pending") continue;
+      put(key, undefined);
+      over -= 1;
+    }
+  };
+  const sweepSoon = () => {
+    if (sweeping || idle.size <= IDLE_LINKS) return;
+    sweeping = true;
+    queueMicrotask(sweep);
+  };
+  const letGo = (key: string) => {
+    idle.delete(key);
+    idle.add(key);
+    sweepSoon();
+  };
 
   /** What `link` resolved to in `workspace`; undefined when never asked or dropped. Tracks. */
   const get = (workspace: string, link: string): LinkState | undefined => entries[keyOf(workspace, link)];
@@ -67,6 +107,7 @@ export function createLinkCache(request: ResolveRequest) {
       else if ("error" in r) put(key, { kind: "failed", failure: r });
       else put(key, { kind: "resolved", link: r });
     });
+    sweepSoon();
   };
 
   const flush = async (): Promise<void> => {
@@ -77,7 +118,9 @@ export function createLinkCache(request: ResolveRequest) {
     const calls: Promise<void>[] = [];
     for (const g of groups) {
       for (let i = 0; i < g.links.length; i += RESOLVE_BATCH) {
-        const batch = g.links.slice(i, i + RESOLVE_BATCH);
+        // Not one dropped while queued (`link.changed`): its reader asks it again.
+        const batch = g.links.slice(i, i + RESOLVE_BATCH).filter((l) => entries[keyOf(g.workspace, l)]?.kind === "pending");
+        if (batch.length === 0) continue;
         const id = ++asks;
         for (const l of batch) put(keyOf(g.workspace, l), { kind: "pending", ask: id });
         calls.push(ask(g.workspace, g.conversation, batch, id));
@@ -99,8 +142,10 @@ ${conversation ?? ""}`;
     const g = queue.get(group) ?? { workspace, conversation, links: [] };
     queue.set(group, g);
     for (const l of wanted) {
+      const key = keyOf(workspace, l);
       // Marked at once, so a second caller in this tick does not queue it again.
-      put(keyOf(workspace, l), { kind: "pending", ask: 0 });
+      put(key, { kind: "pending", ask: 0 });
+      if (!holds.has(key)) letGo(key);
       g.links.push(l);
     }
     flushing ??= flush();
@@ -150,7 +195,44 @@ ${conversation ?? ""}`;
     });
   };
 
-  return { get, resolve, changed, pluginsAre };
+  /**
+   * `links` of `workspace` are drawn: their entries stay until the returned function lets them
+   * go (the text is gone or redrawn); then they join the idle ones.
+   */
+  const retain = (workspace: string, links: readonly string[]): (() => void) => {
+    const keys = [...new Set(links)].map((l) => keyOf(workspace, l));
+    for (const key of keys) {
+      holds.set(key, (holds.get(key) ?? 0) + 1);
+      idle.delete(key);
+    }
+    return () => {
+      for (const key of keys) {
+        const n = (holds.get(key) ?? 1) - 1;
+        if (n > 0) holds.set(key, n);
+        else {
+          holds.delete(key);
+          if (entries[key] !== undefined) letGo(key);
+        }
+      }
+    };
+  };
+
+  /** The connection is ready again: every entry is dropped; those on screen are asked again. */
+  const reconnected = () => { dropWhere(() => true); };
+
+  return { get, resolve, changed, pluginsAre, retain, reconnected };
 }
 
 export type LinkCache = ReturnType<typeof createLinkCache>;
+
+/** What the cache follows of the connection. */
+export interface LinkConnection {
+  onReady(handler: () => void): unknown;
+  onLinkChanged(handler: (change: LinkChangedParams) => void): unknown;
+}
+
+/** Keeps `cache` current: `link.changed` drops what it names, each `hello` drops everything. */
+export function followConnection(cache: Pick<LinkCache, "changed" | "reconnected">, connection: LinkConnection): void {
+  connection.onLinkChanged((change) => { cache.changed(change); });
+  connection.onReady(() => { cache.reconnected(); });
+}

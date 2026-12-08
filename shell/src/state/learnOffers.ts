@@ -1,11 +1,8 @@
 // Which conversations can be learned from (wiki: Learning from conversations, 1. What the person
-// does): once their turn has ended, in a workspace, a selection of one workspace and at most ten.
+// does): once their turn has ended, in a workspace, a selection of one workspace, any number.
 // No DOM and no connection here, so the menus' offers and their tests read it alone.
 
 import type { Conversation } from "@bindings/Conversation";
-
-/** Most conversations one run reads (the core's `MAX_SELECTED`). */
-export const MAX_LEARN = 10;
 
 /** What the checks read of a conversation. */
 export type LearnRow = Pick<Conversation, "id" | "title" | "workspace" | "state"> & Partial<Pick<Conversation, "messageCount">>;
@@ -19,13 +16,12 @@ export function learnWhy(c: Pick<LearnRow, "workspace" | "state" | "messageCount
   return null;
 }
 
-/** The selection's rows that can be learned from, all of one workspace and at most `MAX_LEARN`; else why none. */
+/** The selection's rows that can be learned from, all of one workspace; else why none. */
 export function learnable(rows: readonly LearnRow[]): { rows: LearnRow[]; why: string | null } {
   const fit = rows.filter((r) => learnWhy(r) === null);
   if (fit.length === 0) return { rows: [], why: learnWhy(rows[0] ?? { workspace: null, state: "your-turn" }) };
   const ws = fit[0]?.workspace ?? null;
   if (fit.some((r) => r.workspace !== ws)) return { rows: [], why: "from one workspace at a time" };
-  if (fit.length > MAX_LEARN) return { rows: [], why: `at most ${String(MAX_LEARN)} at a time` };
   return { rows: fit, why: null };
 }
 

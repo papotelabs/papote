@@ -7,7 +7,7 @@ import type { LinkTarget } from "@bindings/LinkTarget";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { ResolvedLink } from "@bindings/ResolvedLink";
 import { connection } from "./client";
-import { createLinkCache } from "./linkCache";
+import { createLinkCache, followConnection } from "./linkCache";
 import { linkScheme } from "./linkText";
 import { joinNames, pcs } from "./pluginCountStrings";
 import { pluginList, pluginTabs } from "../plugins/slots";
@@ -18,7 +18,7 @@ import { toasts } from "./toasts";
 import { queryWithDrawings } from "../ui/lib/diagrams/drawingRoot";
 
 export const linkCache = createLinkCache((params) => connection.request("link.resolve", params));
-connection.onLinkChanged((change) => { linkCache.changed(change); });
+followConnection(linkCache, connection);
 
 /** How long a target stays ringed, and how long the shell waits for it to be drawn. */
 export const RING_MS = 2400;

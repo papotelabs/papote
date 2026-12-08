@@ -54,6 +54,14 @@ describe("paths in the server's form", () => {
     expect(relativeTo("/srv/app", "/srv/app/src/main.rs")).toBe("src/main.rs");
   });
 
+  it("resolves `.` and `..` before it compares, so a path that climbs out is outside", () => {
+    expect(relativeTo("C:\\ws", "C:\\ws\\..\\x")).toBeNull();
+    expect(relativeTo("C:\\ws", "C:\\ws\\..\\..\\..")).toBeNull();
+    expect(relativeTo("/srv/app", "/srv/app/../other/x")).toBeNull();
+    expect(relativeTo("C:\\ws", "C:\\ws\\sub\\..\\.\\x")).toBe("x");
+    expect(relativeTo("C:\\ws\\sub\\..", "C:\\ws\\x")).toBe("x");
+  });
+
   it("resolves a setting's relative path in the workspace folder", () => {
     expect(resolveIn("C:\\work\\papote", "target/debug")).toBe("C:\\work\\papote\\target\\debug");
     expect(resolveIn("/srv/app", ".cache/")).toBe("/srv/app/.cache");

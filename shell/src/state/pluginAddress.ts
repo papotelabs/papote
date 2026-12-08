@@ -5,7 +5,7 @@
 import { queryString, workspaceHref } from "./routes";
 
 /** The shell's own parameters: never the plugin's, and kept when a plugin navigates. */
-export const SHELL_PARAMS: ReadonlySet<string> = new Set(["c", "pane", "rpane", "palette", "preview", "ws", "q", "plugin"]);
+export const SHELL_PARAMS: ReadonlySet<string> = new Set(["c", "pane", "rpane", "palette", "preview", "ws", "q", "plugin", "show"]);
 /** At most this many plugin parameters; the rest are dropped. */
 export const MAX_QUERY_KEYS = 20;
 /** A longer value (in characters) drops its parameter. */

@@ -15,11 +15,15 @@
 //
 // What it asks Papote itself to do (`permissions.host`: screenshots, the clipboard, a system-wide
 // key) is a line of sentences, each with the large mark when the core flagged it (`hostFlags`).
+// A power plugin that claims part of Papote's interface (`ui`) gets its warning and lines under
+// the sandbox's (UiClaimsNote).
 
 import type { BackendKind } from "@bindings/BackendKind";
 import type { HostFlag } from "@bindings/HostFlag";
 import type { PluginPermissions } from "@bindings/PluginPermissions";
 import type { ProgramFlag } from "@bindings/ProgramFlag";
+import type { RequestView } from "@bindings/RequestView";
+import type { ToolView } from "@bindings/ToolView";
 import type { UnusableRoot } from "@bindings/UnusableRoot";
 import { For, Show, createMemo, type JSX } from "solid-js";
 import { grantRows } from "../../state/pluginAdmin";
@@ -28,6 +32,8 @@ import { HOME_WORDS, LARGE_WORDS, RUNS_AS_YOU, SANDBOX_LINE, flagFor, homesFor }
 import { rootNote, unmatched } from "../../state/unusable";
 import { CantStartLine, RootWarning } from "./UnusableNote";
 import { NoSandboxNote } from "./NoSandboxNote";
+import { UiClaimsNote } from "./UiClaimsNote";
+import { RequestList } from "./RequestList";
 import { PCHIP, PCHIP_UNUSABLE, PHOST, PERMS, PERMS_NONE, PGRANT, PGRANT_HEAD, PITEM, PITEM_FLAGGED, PLABEL, PLABEL_BIG, PLABELS, SANDBOX_NOTE } from "./grantLook";
 import { Glyph } from "../lib";
 
@@ -42,16 +48,27 @@ export function GrantList(props: {
   workspace?: string | null;
   /** The backend's kind (`backend`): `wasm` gets the sandbox line. */
   backend?: BackendKind | null;
+  /** What a power plugin claims of Papote's interface (`ui`): its warning and lines (UiClaimsNote). */
+  ui?: unknown;
   /** Each program with its large class (`programFlags`), read with `programFlagsOf`. */
   programFlags?: readonly ProgramFlag[];
   /** Each host capability with its large mark (`hostFlags`), read with `hostFlagsOf`. */
   hostFlags?: readonly HostFlag[];
+  /** The items it requests, each with its size (`requests`): drawn in place of the rows when any. */
+  requests?: readonly RequestView[];
+  /** Its tools with the size each declares. */
+  tools?: readonly ToolView[];
+  /** The requested items left unticked, and what ticking one does: without it the list is read only. */
+  declined?: readonly string[];
+  onToggle?: (item: string, ticked: boolean) => void;
 }) {
   const rows = createMemo(() => grantRows(props.permissions));
   const unusable = () => props.unusable ?? [];
+  // A list of requests says what the rows say, with sizes and boxes: it stands in for them.
+  const asked = () => (props.requests?.length ?? 0) > 0;
   const extra = createMemo(() => {
     const files = rows().find((r) => r.key === "files");
-    return unmatched(unusable(), files ? files.chips.map((c) => c.text) : []);
+    return unmatched(unusable(), files && !asked() ? files.chips.map((c) => c.text) : []);
   });
   return (
     <div class={PGRANT} data-grants={props.plugin}>
@@ -66,6 +83,11 @@ export function GrantList(props: {
         </p>
       </Show>
       <NoSandboxNote backend={props.backend} />
+      <UiClaimsNote ui={props.ui} />
+      <Show when={asked()}>
+        <RequestList plugin={props.plugin} requests={props.requests ?? []} tools={props.tools} declined={props.declined} onToggle={props.onToggle} />
+      </Show>
+      <Show when={!asked()}>
       <dl class={PERMS}>
         <For each={rows()}>
           {(row) => (
@@ -132,6 +154,7 @@ export function GrantList(props: {
           )}
         </For>
       </dl>
+      </Show>
       <CantStartLine plugin={props.plugin} name={props.name ?? "The plugin"} unusable={unusable()} extra={extra()} />
     </div>
   );

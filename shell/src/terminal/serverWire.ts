@@ -20,6 +20,7 @@ import {
   type TerminalStream,
   type TerminalWire,
 } from "./wire";
+import { joined } from "./writeQueue";
 
 /** What the router needs of the connection; `Connection` fits, tests pass a fake. */
 export interface PtyPort {
@@ -45,23 +46,13 @@ export const PTY_SIZE = { minCols: 20, maxCols: 400, minRows: 5, maxRows: 200 } 
 
 /** The most base64 text kept for streams whose answer is not read yet (a snapshot is about 2 MB). */
 const EARLY_MAX_BYTES = 16 * 1024 * 1024;
+/** Attaches made again for a stream whose start was cut, before the attach is refused. */
+const CUT_RETRIES = 2;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)));
 
 /** A request whose answer the widget does not wait on: a refusal (a viewer's late key) changes nothing. */
 const quietly = (p: Promise<unknown>) => { p.catch(() => undefined); };
-
-/** Joins `pieces` into one array. */
-function joined(pieces: Uint8Array[]): Uint8Array {
-  if (pieces.length === 1 && pieces[0]) return pieces[0];
-  const out = new Uint8Array(pieces.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const p of pieces) {
-    out.set(p, at);
-    at += p.length;
-  }
-  return out;
-}
 
 /**
  * Sends a stream's input one `pty.input` at a time, in the order typed: the server answers each
@@ -122,6 +113,8 @@ export function createPtyRouter(port: PtyPort): PtyRouter {
    */
   let early: PtyNote[] = [];
   let earlyBytes = 0;
+  /** Streams whose early notes passed the cap and were dropped: their start is incomplete. */
+  const cut = new Set<string>();
 
   const deliver = (sink: TerminalSink, note: PtyNote) => {
     switch (note.type) {
@@ -154,8 +147,16 @@ export function createPtyRouter(port: PtyPort): PtyRouter {
     }
     if (asking === 0) return;
     earlyBytes += note.type === "data" ? note.params.data.length : 0;
-    // A stream that floods before its answer is read is cut; its session asks again on `lost`.
+    // A stream that floods before its answer is read is cut: its attach is made again (`attach`).
     if (earlyBytes <= EARLY_MAX_BYTES) early.push(note);
+    else cut.add(note.params.stream);
+  };
+
+  /** Forgets `stream`'s early notes, and their bytes. */
+  const forgetEarly = (stream: string) => {
+    early = early.filter((n) => n.params.stream !== stream);
+    earlyBytes = early.reduce((n, e) => n + (e.type === "data" ? e.params.data.length : 0), 0);
+    cut.delete(stream);
   };
 
   /** Hands `stream`'s early notes to its sink, in order, and forgets them. */
@@ -173,6 +174,7 @@ export function createPtyRouter(port: PtyPort): PtyRouter {
     if (asking === 0) {
       early = [];
       earlyBytes = 0;
+      cut.clear();
     }
   };
 
@@ -181,12 +183,13 @@ export function createPtyRouter(port: PtyPort): PtyRouter {
     sinks.clear();
     early = [];
     earlyBytes = 0;
+    cut.clear();
     for (const sink of gone) sink.lost("dropped");
   };
 
   const unlisten = [port.onPty(onNote), port.onLost(onLost)];
 
-  const attach = async (place: PtyPlace, request: TerminalAttach, sink: TerminalSink): Promise<TerminalStream> => {
+  const attach = async (place: PtyPlace, request: TerminalAttach, sink: TerminalSink, retries = CUT_RETRIES): Promise<TerminalStream> => {
     if (!port.isReady()) throw new TerminalRefusalError(NO_SOCKET, "Not connected to Papote's backend.");
     let answer: unknown;
     asking += 1;
@@ -204,6 +207,15 @@ export function createPtyRouter(port: PtyPort): PtyRouter {
       throw new TerminalRefusalError(-32603, "The server's answer to pty.attach could not be read.");
     }
     const stream = attached.stream;
+    // Its start was cut (notes dropped over the cap, `replayed` among them): that stream could never
+    // go live, so it is let go and the attach made again.
+    if (cut.has(stream)) {
+      forgetEarly(stream);
+      doneAsking();
+      quietly(port.request("pty.detach", { stream }));
+      if (retries <= 0) throw new TerminalRefusalError(-32603, "The terminal sent more than could be kept before its attach was answered.");
+      return attach(place, request, sink, retries - 1);
+    }
     sinks.set(stream, sink);
     // What came before the answer was read goes first, once the caller has the stream.
     queueMicrotask(() => {

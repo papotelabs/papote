@@ -10,6 +10,7 @@ import type { Box } from "../../plugins/placement";
 import { Icon } from "./Icon";
 import { DISABLED, FOCUS_INSET, OVERLAY, PANEL, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
+import { MENU_ITEMS, boxOf, focusFirst, layerFor, menuKeys, useOverlay, usePosition } from "./overlay";
 import { popoverWidthLook, popoverWidthStyle } from "./popoverLook";
 
 /** A menu panel's look; the shell's `shell.menu` (ui/plugins/ShellMenu.tsx) draws its panel with it too. */
@@ -28,14 +29,13 @@ const MENU_ITEM = cx(
 /** What an item adds to its label (why it is disabled, how many it fits): a quieter second line. */
 const MENU_DETAIL = "ui-menu-detail block truncate text-xs text-muted";
 /** Keys and the submenu mark, at the end of the row. */
-const MENU_KEYS = "ms-auto font-mono text-[0.62rem] font-semibold text-muted";
+const MENU_KEYS = "ms-auto font-mono text-xs font-semibold text-muted";
 const POPOVER = cx(
   OVERLAY,
   // Its width is popoverLook.ts's.
   "ui-popover max-block-[calc(100vh-16px)] overflow-auto p-3 border-border",
   PANEL,
 );
-import { MENU_ITEMS, boxOf, focusFirst, layerFor, menuKeys, useOverlay, usePosition } from "./overlay";
 
 export type CloseReason = ClosePayload["reason"];
 

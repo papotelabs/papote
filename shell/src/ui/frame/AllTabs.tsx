@@ -1,16 +1,16 @@
 // The "All tabs" button at the end of the header's tab strip and its list (the library's
 // popover, as the workspace switcher's): every tab, hidden ones dimmed, in the person's order.
-// A click selects a row, a double-click or Enter opens its tab; its eye shows or hides it in the strip; rows move by a drag or Alt+↑/↓
+// A click selects a row, a double-click or Enter opens its tab; its eye (Space, from the keyboard) shows or hides it in the strip; rows move by a drag or Alt+↑/↓
 // (SelectList's own moves); Reset order goes back to the plugins' order. A row's right-click menu
 // has the eye's Show or Hide and Reset order (frameMenus.ts). While a hidden tab is
 // the open one, the button is current (the accent underline) and shows that tab's icon.
 
-import { Match, Show, Switch, createSignal } from "solid-js";
+import { Match, Show, Switch, createSignal, createUniqueId } from "solid-js";
 import type { TopicState } from "../../api/topics";
 import type { PluginTab } from "../../state/plugins";
 import { conversationParam, navigate } from "../../state/router";
 import { tabPlaceHref } from "../../state/tabPlaces";
-import { tt } from "../../state/tabStrings";
+import { tabt } from "../../state/tabStrings";
 import { Button, IconButton, Popover, SelectList } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
 import { Icon, LucideIcon } from "../lib/Icon";
@@ -58,7 +58,17 @@ export function AllTabs(props: AllTabsProps) {
   };
   const label = () => {
     const t = props.hiddenCurrent;
-    return t ? tt("all.buttonHidden", { title: t.tab.title }) : tt("all.button");
+    return t ? tabt("all.buttonHidden", { title: t.tab.title }) : tabt("all.button");
+  };
+  const keysHintId = createUniqueId();
+  /** Space on a row shows or hides its tab, the eye's action (the list keeps Enter, the arrows and Alt+arrows). */
+  const toggleByKey = (e: KeyboardEvent) => {
+    if (e.key !== " " || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const target = e.target instanceof Element ? e.target : null;
+    const segment = target?.closest('[role="option"]')?.querySelector<HTMLElement>("[data-tab]")?.dataset.tab;
+    if (segment === undefined) return;
+    e.preventDefault();
+    props.onHide(segment, !props.hidden.has(segment));
   };
   return (
     <>
@@ -82,21 +92,22 @@ export function AllTabs(props: AllTabsProps) {
         </Button>
       </span>
       {/* The popover sets the button's aria-haspopup and aria-expanded. */}
-      <Popover open={open()} anchor={button()} placement="bottom-end" label={tt("all.list")} id="all-tabs-pop" class={LIST_POP} onClose={close}>
-        <h4 class={POP_LABEL}>{tt("all.list")}</h4>
+      <Popover open={open()} anchor={button()} placement="bottom-end" label={tabt("all.list")} id="all-tabs-pop" class={LIST_POP} onClose={close}>
+        <h4 class={POP_LABEL}>{tabt("all.list")}</h4>
+        <span class="sr-only" id={keysHintId}>{tabt("all.keys")}</span>
         <Switch>
           <Match when={props.status === "loading" && props.tabs.length === 0}>
-            <output class="px-2 text-xs text-muted block">{tt("all.loading")}</output>
+            <output class="px-2 text-xs text-muted block">{tabt("all.loading")}</output>
           </Match>
           <Match when={props.status === "error" && props.tabs.length === 0}>
             <p class="px-2 text-xs text-bad-text" role="alert">{props.error}</p>
           </Match>
           <Match when={props.tabs.length === 0}>
-            <p class="px-2 text-xs text-muted">{tt("all.none")}</p>
+            <p class="px-2 text-xs text-muted">{tabt("all.none")}</p>
           </Match>
           <Match when={props.tabs.length > 0}>
             <SelectList
-              label={tt("all.list")}
+              label={tabt("all.list")}
               items={props.tabs}
               itemKey={(t) => t.segment}
               multiple={false}
@@ -106,6 +117,8 @@ export function AllTabs(props: AllTabsProps) {
                 const key = keys[0];
                 if (key !== undefined) props.onMove(key, to);
               }}
+              onKeyDown={toggleByKey}
+              aria-describedby={keysHintId}
               data-part="all-tabs-list"
             >
               {(t) => {
@@ -123,12 +136,15 @@ export function AllTabs(props: AllTabsProps) {
                     <span class={ROW_TEXT} data-off={off() ? "" : undefined}>
                       <span class={TAB_ICON}><LucideIcon name={t.tab.icon} /></span>
                       <span class={ROW_TITLE}>{title}</span>
-                      <Show when={off()}><span class={ROW_NOTE}>{tt("all.hidden")}</span></Show>
+                      <Show when={off()}><span class={ROW_NOTE}>{tabt("all.hidden")}</span></Show>
                     </span>
+                    {/* For the pointer: an option holds no control, so the keyboard's way is Space on the row. */}
                     <IconButton
                       size="small"
                       icon={off() ? "eye-off" : "eye"}
-                      label={off() ? tt("all.show", { title }) : tt("all.hide", { title })}
+                      label={off() ? tabt("all.show", { title }) : tabt("all.hide", { title })}
+                      tabindex={-1}
+                      aria-hidden="true"
                       data-action={off() ? "show-tab" : "hide-tab"}
                       onPress={(e) => {
                         e.stopPropagation();
@@ -143,7 +159,7 @@ export function AllTabs(props: AllTabsProps) {
         </Switch>
         <span class={POP_SEP} />
         <Button size="large" emphasis="low" icon="rotate-ccw" class="justify-start text-start" data-action="reset-tab-order" onPress={props.onReset}>
-          <span class={POP_ITEM_TEXT}>{tt("all.reset")}</span>
+          <span class={POP_ITEM_TEXT}>{tabt("all.reset")}</span>
         </Button>
       </Popover>
     </>

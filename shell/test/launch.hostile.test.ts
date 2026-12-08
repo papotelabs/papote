@@ -3,13 +3,15 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection } from "../src/api/connection";
-import { LaunchUnavailable, getLaunch, launchFailureText, type Launch } from "../src/api/launch";
+import { LaunchUnavailable, getLaunch, launchFailureText, takeLaunchSeam, type Launch } from "../src/api/launch";
 import { settle } from "./fakes";
 
 const TOKEN = "0123456789abcdef".repeat(2);
 
+/** The app's hook on `window`, taken as launch.ts takes it at boot. */
 function withApp(launch: () => Promise<unknown>) {
   vi.stubGlobal("window", { __PAPOTE_LAUNCH__: launch });
+  takeLaunchSeam();
 }
 
 afterEach(() => {

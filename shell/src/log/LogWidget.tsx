@@ -18,7 +18,7 @@ import type { LogBuffer } from "./buffer";
 import { parseColor, type Rgb } from "./contrast";
 import { filterRanges } from "./filter";
 import { atEnd } from "./follow";
-import { RowLayout } from "./layout";
+import { nearestTop, RowLayout } from "./layout";
 import { createWrapEstimate, findMarks, measureDrawnRows } from "./rowsMeasure";
 import type { LogWidgetProps } from "./widgetTypes";
 import { LinkChoiceMenu } from "./LinkChoiceMenu";
@@ -41,15 +41,10 @@ const EXTRA_SCREENS = 1;
 
 export type { LogApi, LogWidgetProps } from "./widgetTypes";
 
-/** Where to scroll to bring a row at `top`, `h` high, into a view `viewH` high at `scrollTop`: null when it is in view already. */
-function nearestTop(top: number, h: number, scrollTop: number, viewH: number): number | null {
-  if (top < scrollTop) return top;
-  return top + h > scrollTop + viewH ? top + h - viewH : null;
-}
-
 export function LogWidget(props: LogWidgetProps) {
+  // One log per widget: RemoteLog draws another widget when its node names another log.
   const entry = untrack(() => props.entry);
-  const buffer = () => props.entry.buffer;
+  const buffer = () => entry.buffer;
   const rowH = () => ROW_HEIGHT[props.density];
   const emit = untrack(() => props.emit);
   let scroller: HTMLDivElement | undefined;
@@ -177,6 +172,8 @@ export function LogWidget(props: LogWidgetProps) {
   let lostSaid = false;
   let filterByPerson = false;
   let pendingReveal: number | null = null; // A find jump waiting for the rows to be placed.
+  /** The buffer's epoch at the last frame: it rises at each `clear`. */
+  let epoch = untrack(buffer).epoch;
   const keep = (anchor: { line: number; offset: number } | null, cleared: boolean) => {
     if (!scroller) return;
     if (following()) toEnd();
@@ -193,7 +190,8 @@ export function LogWidget(props: LogWidgetProps) {
     frame = 0;
     const b = buffer();
     const anchor = anchorNow();
-    const cleared = b.total < total() && b.first <= first();
+    const cleared = b.epoch !== epoch;
+    epoch = b.epoch;
     const filterMoved = entry.filter.update(b);
     const findMoved = entry.finder.update(b, entry.filter.active ? shown : undefined);
     publish(b, filterMoved || findMoved, cleared);
@@ -246,7 +244,15 @@ export function LogWidget(props: LogWidgetProps) {
   createEffect(on(() => props.wrap, (v) => { model.setWrap(v, "view"); }, { defer: true }));
   createEffect(on(() => props.timestamps, (v) => { model.setTimestamps(v, "view"); }, { defer: true }));
   createEffect(on(() => [props.density, model.wrap(), model.filter(), model.find()], () => { layout.forgetMeasured(); schedule(); }, { defer: true }));
-  createEffect(() => { entry.ansi = props.ansi; });
+  // The text find and the filter match is the text as shown: another `ansi` indexes them again.
+  createEffect(() => {
+    const ansi = props.ansi;
+    if (entry.ansi === ansi) return;
+    entry.ansi = ansi;
+    entry.finder.restart();
+    entry.filter.set(entry.filter.filter);
+    schedule();
+  });
 
   // The ground's colour, read again when the theme changes.
   createEffect(on(themeMode, () => {
@@ -291,8 +297,7 @@ export function LogWidget(props: LogWidgetProps) {
     locale: () => props.locale,
     ansi: () => props.ansi,
     cwd: () => props.cwd,
-    timestamps: model.timestamps,
-    timeOf: time.timeOf,
+    timePrefix: time.prefix,
     emit,
     say,
     rowCount,

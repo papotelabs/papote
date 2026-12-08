@@ -4,6 +4,7 @@
 // follows a thumb as it moves, `onChange` comes when it is let go or a key moved it.
 
 import { Show, createUniqueId, splitProps } from "solid-js";
+import { fill } from "../../state/catalog";
 import { FieldFrame, noteAttrs, type Notes } from "./FieldNote";
 import { FORM_EN } from "./formStrings";
 import { moveThumb, shareOf, snapTo, type Track } from "./formModel";
@@ -68,7 +69,7 @@ const THUMB = cx(
   "disabled:cursor-not-allowed disabled:opacity-45",
 );
 
-export interface RangeSliderProps extends Notes, Omit<Native<HTMLDivElement>, "onInput"> {
+export interface RangeSliderProps extends Notes, Omit<Native<HTMLFieldSetElement>, "onInput"> {
   label: string;
   low: number;
   high: number;
@@ -98,7 +99,7 @@ export function RangeSlider(props: RangeSliderProps) {
       max={own.track.max}
       step={own.track.step}
       value={thumb === "low" ? own.low : own.high}
-      aria-label={thumb === "low" ? (own.lowLabel ?? `${own.label}: ${FORM_EN.low}`) : (own.highLabel ?? `${own.label}: ${FORM_EN.high}`)}
+      aria-label={thumb === "low" ? (own.lowLabel ?? fill(FORM_EN.named, { label: own.label, value: FORM_EN.low })) : (own.highLabel ?? fill(FORM_EN.named, { label: own.label, value: FORM_EN.high }))}
       disabled={own.disabled ?? false}
       {...noteAttrs(`${id}-note`, own)}
       onInput={(e) => {
@@ -113,10 +114,9 @@ export function RangeSlider(props: RangeSliderProps) {
   );
   return (
     <FieldFrame id={`${id}-note`} label={own.label} labelHidden hint={own.hint} error={own.error}>
-      <div
+      <fieldset
         {...rest}
-        class={classes(cx("ui-range-slider flex items-center gap-2", TOUCH, DISABLED), own.class)}
-        role="group"
+        class={classes(cx("ui-range-slider m-0 flex min-inline-0 items-center gap-2 border-0 p-0", TOUCH, DISABLED), own.class)}
         aria-label={own.label}
         on:change={() => { own.onChange?.(range()); }}
       >
@@ -130,10 +130,10 @@ export function RangeSlider(props: RangeSliderProps) {
           {input("low")}
           {input("high")}
         </div>
-        <Show when={own.valueText ?? `${String(own.low)} – ${String(own.high)}`}>
+        <Show when={own.valueText ?? fill(FORM_EN.range, { low: own.low, high: own.high })}>
           {(t) => <span class={READING} aria-hidden="true">{t()}</span>}
         </Show>
-      </div>
+      </fieldset>
     </FieldFrame>
   );
 }

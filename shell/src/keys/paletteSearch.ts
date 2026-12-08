@@ -46,7 +46,7 @@ export function searchParams(
   return params;
 }
 
-export const SEARCH_DEFAULTS ={ pauseMs: 120, timeoutMs: 1500, limit: 8, total: 50 } as const;
+export const SEARCH_DEFAULTS = { pauseMs: 120, timeoutMs: 1500, limit: 8, total: 50 } as const;
 
 export class PaletteSearch {
   private seq = 0;

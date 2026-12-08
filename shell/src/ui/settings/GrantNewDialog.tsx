@@ -11,6 +11,7 @@ import { For, Match, Show, Switch, untrack } from "solid-js";
 import { createStore, produce, unwrap } from "solid-js/store";
 import { workspaces } from "../../state/client";
 import { grantNewPermissions, reloadPlugin } from "../../state/plugins";
+import { defaultDeclined, toggled } from "../../state/requests";
 import { grantFailureOf, grantKey, reloadErrorText, replaceGrants, type GrantFailure, type NewGrant } from "../../state/pluginReload";
 import { rl } from "../../state/pluginReloadStrings";
 import { GrantList } from "../plugins/GrantList";
@@ -31,11 +32,22 @@ interface Reloaded {
 
 export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id: string) => string; onClose: (left: NewGrant[]) => void }) {
   // The grants are fixed when it opens; a reload again from here changes them in its own store.
-  const [state, setState] = createStore<{ grants: NewGrant[]; entries: Record<string, EntryState>; reloaded: Record<string, Reloaded> }>({
+  const [state, setState] = createStore<{
+    grants: NewGrant[];
+    entries: Record<string, EntryState>;
+    reloaded: Record<string, Reloaded>;
+    /** The new items the person unticked, by grant: the optional ones until they choose. */
+    declined: Record<string, string[]>;
+  }>({
     grants: [...untrack(() => props.grants)],
     entries: {},
     reloaded: {},
+    declined: {},
   });
+  const declinedOf = (g: NewGrant): readonly string[] => state.declined[grantKey(g)] ?? defaultDeclined(g.requests);
+  const toggle = (g: NewGrant) => (item: string, ticked: boolean) => {
+    setState("declined", grantKey(g), toggled(declinedOf(g), item, ticked));
+  };
   const entryOf = (g: NewGrant): EntryState => state.entries[grantKey(g)] ?? { kind: "open" };
   const wsName = (slug: string) => workspaces.list.find((w) => w.slug === slug)?.name ?? slug;
   const allSettled = () => state.grants.every((g) => entryOf(g).kind === "granted");
@@ -45,7 +57,7 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
     if (entryOf(g).kind === "busy") return;
     setState("entries", key, { kind: "busy" });
     try {
-      await grantNewPermissions(g.workspace, g.plugin, g.permissions);
+      await grantNewPermissions(g.workspace, g.plugin, g.permissions, declinedOf(g));
       setState("entries", key, { kind: "granted" });
     } catch (error: unknown) {
       setState("entries", key, { kind: "failed", failure: grantFailureOf(error, props.nameOf(g.plugin), wsName(g.workspace)) });
@@ -61,6 +73,7 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
         s.grants = replaceGrants(s.grants, result);
         // Its entries start over: what is shown now is the new answer.
         for (const key of Object.keys(s.entries)) if (key.startsWith(`${plugin}\n`)) s.entries[key] = { kind: "open" };
+        s.declined = Object.fromEntries(Object.entries(s.declined).filter(([key]) => !key.startsWith(`${plugin}\n`)));
         s.reloaded[plugin] = { busy: false, error: null, nothingNew: result.ungranted.length === 0 };
       }));
     } catch (error: unknown) {
@@ -87,6 +100,9 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
                     name={name()}
                     permissions={g.permissions}
                     workspace={g.workspace}
+                    requests={g.requests}
+                    declined={declinedOf(g)}
+                    onToggle={toggle(g)}
                     title={<>{name()} <span class={BADGE_NON}>{g.version}</span> <span class="text-xs text-muted">{rl("dlg.in", { workspace: workspace() })}</span></>}
                   />
                   <div class="flex flex-wrap items-center gap-2">

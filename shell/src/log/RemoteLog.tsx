@@ -136,6 +136,8 @@ export const RemoteLog: Part = (props) => {
   const shown = (a: LogApi) => {
     setApi(a);
     onCleanup(props.ctx.rt.registerTarget(id(), command));
+    // The widget of another log replaces this one: this one's moves are no longer the node's.
+    onCleanup(() => { if (api() === a) setApi(null); });
   };
   // An invalid node takes no drawing: it still answers commands (and refuses unknown ones).
   createEffect(() => {
@@ -149,6 +151,7 @@ export const RemoteLog: Part = (props) => {
   return (
     <Show
       when={entry()}
+      keyed
       fallback={
         <div class={LOG} data-node={id()}>
           <p class={LOG_STATE} role="alert">{t("log.invalid", { missing: missing() ?? "log" })}</p>
@@ -157,7 +160,7 @@ export const RemoteLog: Part = (props) => {
     >
       {(e) => (
         <LogWidget
-          entry={e()}
+          entry={e}
           id={`${props.ctx.domId}-log-${id()}`}
           label={label()}
           placeholder={textOf(p().placeholder)}

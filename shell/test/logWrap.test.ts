@@ -72,4 +72,28 @@ describe("row layout", () => {
     expect(l.top(i + 1)).toBeGreaterThan(h / 2);
     expect(performance.now() - start).toBeLessThan(200);
   });
+
+  it("places appended rows at the cost of the new rows, and builds whole when the front moved", () => {
+    const lengths = Array.from({ length: 1000 }, () => 10);
+    let first = 1;
+    let estimates = 0;
+    const src = () => ({
+      count: lengths.length - (first - 1),
+      lineAt: (i: number) => i + first,
+      estimate: (line: number) => { estimates += 1; return estimateHeight(lengths[line - 1] ?? 0, 80, 22); },
+    });
+    const l = new RowLayout();
+    l.configure(src(), 22, true);
+    expect(l.height).toBe(1000 * 22);
+    estimates = 0;
+    lengths.push(10, 10, 200);
+    l.configure(src(), 22, true);
+    expect(l.height).toBe(1002 * 22 + 3 * 22);
+    expect(estimates).toBe(4); // the last row built (it may have grown), and the three new ones
+    first = 3; // two lines dropped from the front
+    estimates = 0;
+    l.configure(src(), 22, true);
+    expect(l.height).toBe(1000 * 22 + 3 * 22);
+    expect(estimates).toBe(1001);
+  });
 });

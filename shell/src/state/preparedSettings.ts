@@ -15,7 +15,7 @@ import type { PresetEdit } from "@bindings/PresetEdit";
 import { addedPlugins, normalizePlace } from "../plugins/contributions";
 import { EFFORTS, modelOf, providerOf } from "./pame";
 import { MAX_PROMPT_CHARS, placeholdersOf } from "./prepared";
-import { OWN } from "./preparedMenu";
+import { OWN, placeOfPreset } from "./preparedMenu";
 import { pst } from "./preparedSettingsStrings";
 
 /** The facts every place gives, the shell adding them (wiki: Placeholders). */
@@ -37,11 +37,6 @@ export function placeRowId(place: string): string {
 export const PRESET_ICONS: readonly string[] = [
   "wand", "search", "book-open", "git-branch", "play", "bot", "pencil", "eye", "layout-dashboard", "file-code", "message-square", "wrench",
 ];
-
-/** A place as the shell opens it: a plugin's bare pane id is its own, a tab id lower case. */
-export function placeOfPreset(preset: Pick<PreparedPreset, "plugin" | "place">): string {
-  return preset.plugin === OWN ? preset.place : normalizePlace(preset.plugin, preset.place);
-}
 
 /**
  * The facts a core place gives besides ALWAYS_FACTS, as the backend's reader knows them
@@ -260,9 +255,10 @@ function checkPrompt(prompt: string, facts: string[] | null): string | undefined
 
 /** Facts to preview the template with: the workspace and the source as they are, any other as `‹name›`. */
 export function sampleFacts(prompt: string, workspace: string, plugin: string): Record<string, string> {
-  const facts: Record<string, string> = { workspace, plugin };
-  for (const name of placeholdersOf(prompt) ?? []) if (!(name in facts)) facts[name] = `‹${name}›`;
-  return facts;
+  // A Map, then own properties: `{constructor}` is not "in" it, and `{__proto__}` becomes a fact, not the prototype.
+  const facts = new Map<string, string>([["workspace", workspace], ["plugin", plugin]]);
+  for (const name of placeholdersOf(prompt) ?? []) if (!facts.has(name)) facts.set(name, `‹${name}›`);
+  return Object.fromEntries(facts);
 }
 
 /* ---------- What `prepared.set` gets ---------- */

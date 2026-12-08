@@ -7,15 +7,15 @@
 import type { PatchOp } from "@bindings/PatchOp";
 import type { PatchNotice } from "@bindings/PatchNotice";
 import type { PathSeg } from "@bindings/PathSeg";
+import { isRecord } from "./json";
 
 /** An op that does not fit the snapshot: the caller treats it as a lost patch and resubscribes. */
 export class PatchError extends Error {
   override name = "PatchError";
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+// The guard lives in json.ts; kept exported here for the readers outside api/ that import it from this module.
+export { isRecord };
 
 /** A `patch` notification's params, when they read as one. */
 export function isPatchNotice(value: unknown): value is PatchNotice {

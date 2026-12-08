@@ -5,10 +5,11 @@
 
 import type { TerminalLinkEvent } from "@papote/plugin";
 import { describe, expect, it, vi } from "vitest";
-import { isLinkClick, linksAtRow, linkTooltip, oscLinkUrl, terminalLinkEvent, type LinkBuffer, type LinkRow } from "../src/terminal/links";
+import { isLinkClick, linksAtRow, linkTooltip, terminalLinkEvent, type LinkBuffer, type LinkRow } from "../src/terminal/links";
 import { activateLink, oscLinkHandler, terminalLinkProvider, type LinkRoute } from "../src/terminal/linkProvider";
 import type { ILink } from "@xterm/xterm";
 import type { OpenResult } from "../src/state/external";
+import { logUrlOf } from "../src/log/links";
 
 /** A buffer of rows `cols` wide: each string one logical line, wrapped; a `＊`-wide char takes two cells. */
 function buffer(lines: string[], cols = 80): LinkBuffer {
@@ -224,11 +225,11 @@ describe("OSC 8", () => {
   const range = { start: { x: 1, y: 4 }, end: { x: 5, y: 4 } };
 
   it("follows the same rule as a URL in the text", () => {
-    expect(oscLinkUrl("https://example.com/")).toBe("https://example.com/");
-    expect(oscLinkUrl("http://localhost:3000/")).toBe("http://localhost:3000/");
-    expect(oscLinkUrl("http://example.com/")).toBeNull();
-    expect(oscLinkUrl("file:///etc/passwd")).toBeNull();
-    expect(oscLinkUrl("https://user:pw@example.com/")).toBeNull();
+    expect(logUrlOf("https://example.com/")).toBe("https://example.com/");
+    expect(logUrlOf("http://localhost:3000/")).toBe("http://localhost:3000/");
+    expect(logUrlOf("http://example.com/")).toBeNull();
+    expect(logUrlOf("file:///etc/passwd")).toBeNull();
+    expect(logUrlOf("https://user:pw@example.com/")).toBeNull();
   });
 
   it("opens an allowed address on Ctrl click, and neither shows nor opens another", () => {

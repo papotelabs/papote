@@ -40,8 +40,8 @@ export interface PresetPlace {
   file: string | null;
 }
 
-/** The place a preset is offered at, as the shell opens it (a bare pane id is its plugin's own). */
-function placeOf(preset: PreparedPreset): string {
+/** The place a preset is offered at, as the shell opens it: a plugin's bare pane id is its own, a tab id lower case. */
+export function placeOfPreset(preset: Pick<PreparedPreset, "plugin" | "place">): string {
   return preset.plugin === OWN ? preset.place : normalizePlace(preset.plugin, preset.place);
 }
 
@@ -71,7 +71,7 @@ export function presetsAt(presets: readonly PreparedPreset[] | undefined, snapsh
   for (const p of addedPlugins(snapshot)) if (p.state !== "failed") running.set(p.id, p);
   const facts = { file: at.file, context: at.context };
   const shown = presets.filter((p) => {
-    if (p.hidden || placeOf(p) !== at.place) return false;
+    if (p.hidden || placeOfPreset(p) !== at.place) return false;
     if (p.plugin === OWN) return true;
     const plugin = running.get(p.plugin);
     return plugin !== undefined && whenHolds(p.when, plugin, facts);

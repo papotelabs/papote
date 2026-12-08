@@ -9,7 +9,6 @@ import {
   type Probe,
   addBlocked,
   addParams,
-  addressIsFolder,
   addressProblem,
   folderName,
   hasRoot,
@@ -22,6 +21,7 @@ import {
   probeParams,
   sameProbeKey,
 } from "../src/state/sourceAdd";
+import { isOnThisComputer } from "../src/state/sourceRows";
 
 const FP = "9d42 e1b7 0c55 31fa 6e08 1111 2222 e0b8";
 
@@ -65,9 +65,9 @@ describe("sourceAdd kinds and addresses", () => {
   });
 
   it("takes a folder for an offline export and a local folder, a URL otherwise; a local folder has no root", () => {
-    expect(addressIsFolder("offline-export")).toBe(true);
-    expect(addressIsFolder("local-folder")).toBe(true);
-    expect(addressIsFolder("company-copy")).toBe(false);
+    expect(isOnThisComputer("offline-export")).toBe(true);
+    expect(isOnThisComputer("local-folder")).toBe(true);
+    expect(isOnThisComputer("company-copy")).toBe(false);
     expect(hasRoot("local-folder")).toBe(false);
     expect(hasRoot("offline-export")).toBe(true);
   });

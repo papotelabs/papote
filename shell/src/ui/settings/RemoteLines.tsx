@@ -10,7 +10,7 @@ import type { RemoteFacts } from "../../state/marketRemote";
 import { problemOf, sourceName } from "../../state/marketRemote";
 import { mx } from "../../state/marketStrings";
 import { sourcesState } from "../../state/pluginSources";
-import { listText } from "../../state/sourceRows";
+import { listText } from "../../state/catalog";
 import { offerFor, withdrawnFor } from "../../state/pluginUpdates";
 import { ux } from "../../state/pluginUpdateStrings";
 import { Glyph } from "../lib";

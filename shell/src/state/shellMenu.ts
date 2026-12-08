@@ -8,11 +8,14 @@ import type { PluginRunResult } from "@bindings/PluginRunResult";
 import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { createSignal } from "solid-js";
+import { unwrap } from "solid-js/store";
 import { isRecord } from "../api/patch";
 import { linkOwners, deliverViewEvent, pluginTabs, viewersFor, type MenuItem } from "./plugins";
 import { callPlugin } from "./plugins";
 import { keepShellParams, tabHref } from "./pluginAddress";
-import { connection, messageOf } from "./client";
+import { connection, messageOf, workspaces } from "./client";
+import { runMenuCopy } from "./menuCopy";
+import type { TextClipboard } from "../ui/lib/copy/copyModel";
 import { currentSearch, navigate } from "./router";
 import { statusLinkRoute } from "./statusLink";
 import { toasts } from "./toasts";
@@ -64,9 +67,21 @@ export function closeShellMenu(): void {
   if (r?.returnFocus?.isConnected) r.returnFocus.focus();
 }
 
-/** A menu's facts from a node's `menuContext`: an object, else none. */
+/** A menu's facts from a node's `menuContext`: a copy of an object (factsOf), else none. */
 export function menuContextOf(value: unknown): Record<string, unknown> {
-  return isRecord(value) ? value : {};
+  return isRecord(value) ? factsOf(value) : {};
+}
+
+/**
+ * A deep copy of facts taken now: a view's store moves on while its menu is open, and the item
+ * chosen must run with the facts it was opened with. None when they cannot be copied.
+ */
+export function factsOf(value: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  try {
+    return structuredClone(unwrap(value));
+  } catch {
+    return {};
+  }
 }
 
 /** Errors of menu actions are said in a toast, signed by the plugin. */
@@ -103,7 +118,8 @@ export function commandViewEvent(source: CommandSource, capture?: string): Recor
 /**
  * Runs a plugin's command: its `link` (an in-app route, checked as a status link is), its
  * `handler` through `plugin.runCommand`, following the route it answers, or its `event`, sent
- * to the plugin's own running views as a notice (no backend is involved).
+ * to the plugin's own running views as a notice (no backend is involved). A link, like a
+ * handler's route, keeps the shell's own parameters (`c`, `pane`…).
  */
 export async function runCommand(
   workspace: string,
@@ -119,7 +135,7 @@ export async function runCommand(
   }
   if (command.link !== undefined) {
     const to = statusLinkRoute(command.link);
-    if (to !== null) navigate(to);
+    if (to !== null) navigate(keepShellParams(to, currentSearch()));
     else failed(plugin.name, new Error(`The command “${command.title}” has no address Papote can open.`));
     return;
   }
@@ -136,6 +152,13 @@ export async function runCommand(
  * through `plugin.runMenuItem`, following the route either answers.
  */
 export async function runMenuItem(r: MenuRequest, item: MenuItem): Promise<void> {
+  if (item.entry.copy !== undefined) {
+    // Started before any await: the browser wants the clipboard write inside the click.
+    const folder = workspaces.list.find((w) => w.slug === r.workspace)?.folder;
+    const failure = await runMenuCopy(item.entry.copy, r.context, folder, item.plugin.host, navigator.clipboard as TextClipboard | undefined);
+    if (failure !== null) failed(item.plugin.name, new Error(failure.message));
+    return;
+  }
   if (item.command) {
     await runCommand(r.workspace, item.plugin, item.command, r.context);
     return;

@@ -80,6 +80,12 @@ describe("a findings list's groups", () => {
     expect(groups.reduce((n, g) => n + g.items.length, 0)).toBe(MAX_FINDINGS);
   });
 
+  it("keeps at most MAX_FINDINGS groups, and one group per key", () => {
+    const empty = Array.from({ length: MAX_FINDINGS + 50 }, (_, i) => ({ key: String(i), items: [] }));
+    expect(findingGroupsOf(empty)).toHaveLength(MAX_FINDINGS);
+    expect(findingGroupsOf([{ key: "a", label: "first" }, { key: "a", label: "again" }]).map((g) => g.label)).toEqual(["first"]);
+  });
+
   it("counts the severities present, the worst first", () => {
     const [group] = findingGroupsOf([{ key: "g", items }]);
     expect(severityCounts(group?.items ?? [])).toEqual([{ severity: "error", count: 2 }, { severity: "info", count: 1 }, { severity: "hint", count: 1 }]);

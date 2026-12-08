@@ -253,4 +253,25 @@ describe("removing", () => {
     expect(draft.imagesOf("c1")).toHaveLength(0);
     expect(draft.imagesOf("c2")).toHaveLength(1);
   });
+
+  it("after a send, keeps an image attached while it went", async () => {
+    const { draft } = harness();
+    await draft.attach("c1", [png()], "paste", OK);
+    const sent = new Set(draft.ready("c1").map((i) => i.key));
+    await draft.attach("c1", [png()], "paste", OK);
+    draft.sent("c1", sent);
+    expect(draft.imagesOf("c1")).toHaveLength(1);
+    expect(sent.has(draft.imagesOf("c1")[0]?.key ?? "")).toBe(false);
+  });
+});
+
+describe("a deleted conversation's draft images", () => {
+  it("are let go with drop, their data URLs with them", async () => {
+    const { draft } = harness();
+    await draft.attach("c1", [png()], "pick", OK);
+    await draft.attach("c2", [png()], "pick", OK);
+    draft.drop("c1");
+    expect(draft.imagesOf("c1")).toEqual([]);
+    expect(draft.imagesOf("c2")).toHaveLength(1);
+  });
 });

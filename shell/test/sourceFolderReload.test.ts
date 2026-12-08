@@ -13,7 +13,7 @@ const fake = vi.hoisted(() => ({ reload: vi.fn<(id: string) => Promise<unknown>>
 vi.mock("../src/state/plugins", () => ({ reloadPlugin: () => Promise.reject(new Error("not used")) }));
 vi.mock("../src/state/pluginSources", () => ({ reloadSourceFolder: (id: string) => fake.reload(id) }));
 
-const { createFolderReload } = await import("../src/ui/settings/sourceReload");
+const { createFolderReload } = await import("../src/state/sourceReload");
 const { sourceReloadOutcomes, sourceReloadSummary, newGrantsOf } = await import("../src/state/pluginReload");
 const { listsCommandLineFolder, moveTarget } = await import("../src/state/sourceRows");
 

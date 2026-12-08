@@ -82,7 +82,7 @@ export const SCROLL = cx("ui-scroll min-block-0 min-inline-0 overflow-auto max-b
 export const TABLE = {
   wrap: cx("ui-table max-inline-full overflow-x-auto", FOCUS_INSET),
   table: "inline-full border-collapse text-sm",
-  th: "border-be border-border px-2 py-[0.4rem] text-xs font-bold tracking-[0.04em] text-muted uppercase whitespace-nowrap",
+  th: "border-be border-border px-2 py-[0.4rem] text-xs font-bold text-muted whitespace-nowrap",
   td: "border-be border-border p-2 align-middle [overflow-wrap:anywhere]",
   /** A column aligned at the end: numbers, in tabular figures. */
   end: "text-end tabular-nums",

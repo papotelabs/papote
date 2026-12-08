@@ -84,7 +84,7 @@ export interface TerminalWidgetProps {
   emit: Emit;
   onApi?: (api: TerminalApi) => void;
   /** The frame element, once drawn (a view's anchor for its tooltips and menus). */
-  frameRef?: (el: HTMLDivElement) => void;
+  frameRef?: (el: HTMLFieldSetElement) => void;
 }
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
@@ -104,7 +104,7 @@ function reducedMotion() {
 }
 
 export function TerminalWidget(props: TerminalWidgetProps) {
-  let frame: HTMLDivElement | undefined;
+  let frame: HTMLFieldSetElement | undefined;
   let host: HTMLDivElement | undefined;
   let term: Terminal | null = null;
   let disposed = false;
@@ -185,8 +185,8 @@ export function TerminalWidget(props: TerminalWidgetProps) {
     if (!term || !host) return;
     const style = getComputedStyle(host);
     const box = {
-      width: host.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd),
-      height: host.clientHeight - parseFloat(style.paddingBlockStart) - parseFloat(style.paddingBlockEnd),
+      width: host.clientWidth - Number.parseFloat(style.paddingInlineStart) - Number.parseFloat(style.paddingInlineEnd),
+      height: host.clientHeight - Number.parseFloat(style.paddingBlockStart) - Number.parseFloat(style.paddingBlockEnd),
     };
     const cells = fitCells(box, cellOf(host.querySelector(".xterm-screen"), { cols: term.cols, rows: term.rows }) ?? { width: 0, height: 0 });
     if (cells) session.fit(cells);
@@ -280,6 +280,8 @@ export function TerminalWidget(props: TerminalWidgetProps) {
 
   let loading = false;
   let shown = true;
+  /** Why xterm could not be loaded; null once it loads, or while it is tried again. */
+  const [loadError, setLoadError] = createSignal<string | null>(null);
   /** Watches the box and xterm's screen: either one resized, the widget opens xterm or fits again. */
   let observer: ResizeObserver | undefined;
   /** xterm's screen element, watched while xterm is open. */
@@ -289,14 +291,16 @@ export function TerminalWidget(props: TerminalWidgetProps) {
     if (term) { fit(); return; }
     if (loading || !shown || !host || host.clientWidth === 0 || host.clientHeight === 0) return;
     loading = true;
+    setLoadError(null);
     void import("./xtermLoad").then((x) => {
       loading = false;
       if (!disposed && shown && !term) open(x);
     }, (err: unknown) => {
-      // A failed load (a chunk the server no longer has, a dropped connection) is tried again at
-      // the next resize or showing; until then the placeholder stays.
+      // A failed load (a chunk the server no longer has, a dropped connection) says so, with Try
+      // again; the next resize or showing tries again too.
       loading = false;
       console.error("terminal: xterm could not be loaded", err);
+      if (!disposed) setLoadError(err instanceof Error ? err.message : String(err));
     });
   };
   /** Out of sight long enough: the stream and the xterm go; memory follows what is on screen. */
@@ -382,11 +386,10 @@ export function TerminalWidget(props: TerminalWidgetProps) {
     return session.state.heldElsewhere ? t("term.heldElsewhere") : t("term.unheld");
   };
   return (
-    <div
+    <fieldset
       ref={(el) => { frame = el; props.frameRef?.(el); }}
       id={props.id}
       class={TERM}
-      role="group"
       aria-label={props.label}
       title={linkTip() ?? undefined}
       data-terminal=""
@@ -399,7 +402,7 @@ export function TerminalWidget(props: TerminalWidgetProps) {
     >
       <Show when={(phase() === "live" || phase() === "ended") && !session.state.holder}>
         <div class={`${TERM_BAR} ${TERM_BAR_TOP}`} data-terminal-viewer="">
-          <p class={TERM_BAR_TEXT} role="status">{viewerText()}</p>
+          <output class={TERM_BAR_TEXT}>{viewerText()}</output>
           <Show when={!props.readOnly && phase() === "live"}>
             <Button emphasis="low" data-terminal-hold="" onPress={() => { session.hold(); }}>
               {t("term.hold")}
@@ -421,8 +424,17 @@ export function TerminalWidget(props: TerminalWidgetProps) {
         {(note) => <p class={TERM_PASTE_NOTE} data-terminal-note="paste">{note()}</p>}
       </Show>
       <TerminalPasteDialog question={clip.question()} locale={props.locale} onAnswer={clip.answer} />
-      <p class={TERM_LIVE} role="status" aria-live="polite" aria-atomic="true" data-terminal-live="">{announcer.spoken().polite}</p>
+      <output class={TERM_LIVE} aria-live="polite" aria-atomic="true" data-terminal-live="">{announcer.spoken().polite}</output>
       <Switch>
+        <Match when={loadError()}>
+          {(why) => (
+            <div class={TERM_NOTE} data-terminal-note="load-failed" role="alert">
+              <p>{t("term.loadFailed")}</p>
+              <p>{why()}</p>
+              <Button emphasis="low" icon="refresh-cw" onPress={ensureOpen}>{t("term.retry")}</Button>
+            </div>
+          )}
+        </Match>
         <Match when={phase() === "idle"}>
           <div class={TERM_NOTE} data-terminal-note="idle"><p>{props.placeholder || t("term.placeholder")}</p></div>
         </Match>
@@ -438,10 +450,10 @@ export function TerminalWidget(props: TerminalWidgetProps) {
         </Match>
       </Switch>
       <Show when={phase() === "ended"}>
-        <p class={`${TERM_BAR} ${TERM_BAR_BOTTOM}`} role="status" data-terminal-ended="">
+        <output class={`${TERM_BAR} ${TERM_BAR_BOTTOM}`} data-terminal-ended="">
           {session.state.exitCode === null ? t("term.ended") : t("term.endedCode", { code: session.state.exitCode }, props.locale)}
-        </p>
+        </output>
       </Show>
-    </div>
+    </fieldset>
   );
 }

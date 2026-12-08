@@ -42,7 +42,8 @@ describe("loading a document", () => {
     expect(doc.info.phase).toEqual({ kind: "ready" });
     expect(text(doc)).toBe("hello\nworld");
     expect(doc.base).toBe("v1");
-    expect(events).toEqual([["ready", { version: "v1", mode: "buffer", lines: 2, eol: "\n", encoding: "utf-8" }]]);
+    // `dirty` right after every `ready` (wiki: Code editor widget, "Events").
+    expect(events).toEqual([["ready", { version: "v1", mode: "buffer", lines: 2, eol: "\n", encoding: "utf-8" }], ["dirty", { dirty: false, rev: 0 }]]);
   });
 
   it("reads in parts when open sends no text, and starts again when the file changed between parts", async () => {
@@ -81,7 +82,7 @@ describe("dirty state", () => {
     expect(doc.info.dirty).toBe(true);
     doc.apply({ changes: { from: 0, to: 1 } });
     expect(doc.info.dirty).toBe(false);
-    expect(events.slice(1)).toEqual([["dirty", { dirty: true, rev: 1 }], ["dirty", { dirty: false, rev: 2 }]]);
+    expect(events.slice(2)).toEqual([["dirty", { dirty: true, rev: 1 }], ["dirty", { dirty: false, rev: 2 }]]);
   });
 });
 

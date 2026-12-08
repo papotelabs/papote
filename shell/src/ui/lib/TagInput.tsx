@@ -13,7 +13,7 @@ import { DISABLED, FOCUS_INSET, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
 
 const BOX = cx(
-  "ui-tag-input flex min-inline-0 flex-wrap items-center gap-1 rounded-sm border border-border-strong bg-surface px-[0.4rem] py-[0.25rem] text-sm text-text",
+  "ui-tag-input m-0 flex min-inline-0 flex-wrap items-center gap-1 rounded-sm border border-border-strong bg-surface px-[0.4rem] py-[0.25rem] text-sm text-text",
   "focus-within:border-accent has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-accent has-[input:focus-visible]:outline-solid",
   "data-[disabled=true]:opacity-60",
   TOUCH,
@@ -21,7 +21,7 @@ const BOX = cx(
 const TAG = "ui-tag inline-flex max-inline-full items-center gap-1 rounded-pill bg-surface-2 py-[0.1rem] ps-2 pe-1 text-xs text-text";
 const TAG_REMOVE = cx("inline-flex flex-none cursor-pointer items-center rounded-pill border-0 bg-transparent p-[0.1rem] text-muted hover:text-text", FOCUS_INSET, DISABLED);
 
-export interface TagInputProps extends Notes, Omit<Native<HTMLDivElement>, "onInput"> {
+export interface TagInputProps extends Notes, Omit<Native<HTMLFieldSetElement>, "onInput"> {
   label: string;
   value: readonly string[];
   placeholder?: string;
@@ -44,13 +44,15 @@ export function TagInput(props: TagInputProps) {
     if (field) field.value = "";
     if (next.length !== own.value.length) own.onChange?.(next);
   };
+  /** At the tag limit the field takes no more text, but keeps the focus and Backspace still takes the last tag back. */
+  const full = () => own.value.length >= own.maxTags;
   const remove = (tag: string) => {
     own.onChange?.(own.value.filter((t) => t !== tag));
     field?.focus();
   };
   return (
     <FieldFrame id={`${id}-note`} label={own.label} hint={own.hint} error={own.error}>
-      <div {...rest} class={classes(BOX, own.class)} role="group" aria-label={own.label} data-disabled={own.disabled === true ? "true" : undefined}>
+      <fieldset {...rest} class={classes(BOX, own.class)} aria-label={own.label} data-disabled={own.disabled === true ? "true" : undefined}>
         <For each={own.value}>
           {(tag) => (
             <span class={TAG} data-tag={tag}>
@@ -76,7 +78,8 @@ export function TagInput(props: TagInputProps) {
           placeholder={own.value.length === 0 ? (own.placeholder ?? FORM_EN.tagPlaceholder) : undefined}
           value={text()}
           maxLength={own.maxLength}
-          disabled={(own.disabled ?? false) || own.value.length >= own.maxTags}
+          disabled={own.disabled ?? false}
+          readOnly={full()}
           {...noteAttrs(`${id}-note`, own)}
           onInput={(e) => {
             const v = e.currentTarget.value;
@@ -96,7 +99,7 @@ export function TagInput(props: TagInputProps) {
           }}
           onBlur={() => { if (text().trim() !== "") add(text()); }}
         />
-      </div>
+      </fieldset>
     </FieldFrame>
   );
 }

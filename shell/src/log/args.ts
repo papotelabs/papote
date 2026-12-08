@@ -3,6 +3,7 @@
 
 import type { LogLevel, LogLine, LogMatchOptions, LogStream } from "@papote/plugin";
 import { LOG_APPEND_MAX_BYTES } from "@papote/plugin";
+import { isRecord } from "../api/json";
 import type { DividerTone } from "./buffer";
 
 export type AppendOp =
@@ -26,10 +27,6 @@ export function streamOf(v: unknown): LogStream | undefined {
 
 function tsOf(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /** Bytes of `value`'s JSON text, UTF-8. */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WORKSPACE_PLACES_KEY, keptAddress, parseWorkspacePlaces, workspaceCardHref, workspaceOf } from "../src/state/placeMemory";
+import { WORKSPACE_PLACES_KEY, keptAddress, parseWorkspacePlaces, workspaceCardHref, workspaceOfAddress } from "../src/state/placeMemory";
 
 class MemoryStorage implements Storage {
   private items = new Map<string, string>();
@@ -22,10 +22,10 @@ describe("placeMemory", () => {
   });
 
   it("reads the workspace of an address", () => {
-    expect(workspaceOf("/w/dev")).toBe("dev");
-    expect(workspaceOf("/w/dev/wiki?c=c_1")).toBe("dev");
-    expect(workspaceOf("/settings/general?ws=dev")).toBeNull();
-    expect(workspaceOf("/")).toBeNull();
+    expect(workspaceOfAddress("/w/dev")).toBe("dev");
+    expect(workspaceOfAddress("/w/dev/wiki?c=c_1")).toBe("dev");
+    expect(workspaceOfAddress("/settings/general?ws=dev")).toBeNull();
+    expect(workspaceOfAddress("/")).toBeNull();
   });
 
   it("drops stored places that do not belong to their workspace", () => {

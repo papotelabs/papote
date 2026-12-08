@@ -2,7 +2,7 @@
 // shell has no i18n layer yet: wiki, UI component guidelines, "What exists"). A count picks its
 // plural form by the locale's rules (catalog.ts); nothing is concatenated.
 
-import { fill, pluralForm } from "./catalog";
+import { catalogue } from "./catalog";
 
 const EN = {
   "done.one": "Mark {count} conversation done",
@@ -18,6 +18,8 @@ const EN = {
   "endNone": "End conversations",
   "deleteNone": "Delete conversations…",
   "moveNone": "Move to a workspace…",
+  "learnNone": "Learn from them",
+  "learn": "Learn from {count}",
   "of": "{count} of {total} selected",
   "why.stop": "stop them first",
   "why.answer": "answer them first",
@@ -46,12 +48,12 @@ export type BulkStringKey = keyof typeof EN;
 type Plural<K extends string> = K extends `${infer P}.one` ? P : never;
 export type BulkPluralKey = Plural<BulkStringKey>;
 
-/** The text of `key`, its `{name}` placeholders filled from `values` (numbers in the locale). */
-export function bt(key: BulkStringKey, values: Record<string, string | number> = {}): string {
-  return fill(EN[key], values);
-}
+const strings = catalogue(EN);
 
-/** `key`'s sentence for `count`, in the plural form the locale's rules pick. */
+/** The text of `key`, its `{name}` placeholders filled from `values`. */
+export const bt = strings.t;
+
+/** `key`'s sentence for `count`, in the plural form English picks. */
 export function btCount(key: BulkPluralKey, count: number, values: Record<string, string | number> = {}): string {
-  return bt(`${key}.${pluralForm(count)}`, { ...values, count });
+  return strings.count(key, count, values);
 }

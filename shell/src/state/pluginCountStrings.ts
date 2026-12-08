@@ -2,7 +2,7 @@
 // unusable notes, links), by key, in one place (the shell has no i18n layer yet: wiki, UI component
 // guidelines, "What exists"). A count's two forms are `<base>.one` and `<base>.other`.
 
-import { fill, plural } from "./catalog";
+import { fill, plural, pluralForm } from "./catalog";
 
 const EN = {
   "plugins.one": "{count} plugin",
@@ -22,6 +22,8 @@ const EN = {
   "tile.tool.other": "{count} tools for agents",
   "requiredBy.one": "{names} requires it; remove {names} first.",
   "requiredBy.other": "{names} require it; remove {names} first.",
+  "requiredByLinks.one": "{links} requires it; remove {names} first.",
+  "requiredByLinks.other": "{links} require it; remove {names} first.",
   "requiredBy.unnamed": "another plugin added here requires it; remove that one first.",
   "cantStart.one": "{name} can't start while it asks for this folder.",
   "cantStart.other": "{name} can't start while it asks for these folders.",
@@ -87,9 +89,9 @@ export function joinNames(items: readonly string[], conjunction: "and" | "or"): 
   });
 }
 
-/** The required-by sentence cut at its `{names}` placeholders, for a view that draws links for them: text, names, text, names, text. */
-export function requiredByParts(count: number): string[] {
-  return (forms[`requiredBy.${count === 1 ? "one" : "other"}`] ?? "").split("{names}");
+/** The required-by sentence, unfilled, for a view that draws the names as links at `{links}` and fills `{names}` (RichText). */
+export function requiredByLinks(count: number): string {
+  return forms[`requiredByLinks.${pluralForm(count)}`] ?? "";
 }
 
 /** What goes before item `i` of `total` in an "A, B and C" list a view draws item by item. */

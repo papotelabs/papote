@@ -7,7 +7,7 @@ import type { ExperimentalFlag } from "@bindings/ExperimentalFlag";
 import type { ExperimentalFlags } from "@bindings/ExperimentalFlags";
 import type { ExperimentalGetParams } from "@bindings/ExperimentalGetParams";
 import type { ExperimentalSetParams } from "@bindings/ExperimentalSetParams";
-import { isRecord } from "./patch";
+import { isRecord } from "./json";
 import { RpcFailure, codes } from "./rpc";
 
 /** The flags' methods, merged into `Methods`. Instance-wide. */

@@ -6,71 +6,41 @@
 // `backend.keepAlive` (a request for the Rust side).
 
 import type { Workspace } from "@bindings/Workspace";
-import { For, Match, Show, Switch, createEffect, createSignal, on } from "solid-js";
-import { messageOf, setSettings } from "../../state/client";
+import { For, Match, Show, Switch } from "solid-js";
 import { pl } from "../../state/pluginLifeStrings";
 import { pluginList, usePlugins } from "../../state/plugins";
 import { followLink, pluginSettingsHref } from "../../state/router";
-import { DEFAULT_IDLE_MINUTES, IDLE_MINUTES_RANGE, saveIdle } from "../../state/settingsForm";
-import { Button, ButtonLink, Checkbox, TextField } from "../lib";
+import { DEFAULT_IDLE_MINUTES, IDLE_MINUTES_RANGE, saveIdle, type IdleDraft } from "../../state/settingsForm";
+import { ButtonLink, Checkbox, TextField } from "../lib";
 import { LOADING_LINE, NMAIN, NMETA } from "../look";
-import { SX_PLIST, SX_PROW } from "../secrets/look";
-import { CARD, SETROW_STACK, WS_ACTIONS, WS_FIELD, WS_FIELD_ERROR, WS_UNIT } from "./look";
+import { LimitsActions, createLimitsForm } from "./LimitsForm";
+import { CARD, PROC_LIST, PROC_ROW, SETROW_STACK, WS_FIELD, WS_FIELD_ERROR, WS_UNIT } from "./look";
 import { ProcessLine } from "./ProcessLine";
 
 export function IdleStop(props: { workspace: Workspace }) {
   const saved = () => props.workspace.settings;
-  const [minutes, setMinutes] = createSignal<string | null>(null);
-  const [never, setNever] = createSignal<boolean | null>(null);
-  const [error, setError] = createSignal<string | null>(null);
-  const [saveError, setSaveError] = createSignal<string | null>(null);
-  const [saving, setSaving] = createSignal(false);
-  const [done, setDone] = createSignal<string | null>(null);
-
-  // Another workspace in `?ws=`: what was typed for the previous one must not be saved to this one.
-  createEffect(on(() => props.workspace.slug, () => {
-    setMinutes(null);
-    setNever(null);
-    setError(null);
-    setSaveError(null);
-    setDone(null);
-  }, { defer: true }));
-
-  const isNever = () => never() ?? saved().pluginIdleMinutes === 0;
-  const fieldText = () => minutes() ?? String(saved().pluginIdleMinutes === 0 ? DEFAULT_IDLE_MINUTES : saved().pluginIdleMinutes);
-  const edited = () => {
-    setDone(null);
-    setSaveError(null);
+  const form = createLimitsForm<IdleDraft, { minutes: string | null }>({
+    slug: () => props.workspace.slug,
+    blank: () => ({ drafts: { minutes: null, never: null }, errors: { minutes: null } }),
+    save: (slug, draft, request) => saveIdle(slug, draft, saved(), request),
+    doneText: (outcome) => (outcome === "saved" ? pl("idle.saved") : pl("idle.unchanged")),
+  });
+  const error = () => form.errors().minutes;
+  /** A change of the field or of Never: its error goes with it. */
+  const edit = (next: Partial<IdleDraft>) => {
+    form.setDrafts({ ...form.drafts(), ...next });
+    form.setErrors({ minutes: null });
   };
 
-  const save = async (event: SubmitEvent) => {
-    event.preventDefault();
-    if (saving()) return;
-    edited();
-    setSaving(true);
-    const slug = props.workspace.slug;
-    const outcome = await saveIdle(slug, { minutes: minutes(), never: never() }, saved(), setSettings);
-    setSaving(false);
-    if (props.workspace.slug !== slug) return;
-    switch (outcome.kind) {
-      case "invalid":
-        setError(outcome.errors.minutes);
-        return;
-      case "failed":
-        setError(null);
-        setSaveError(messageOf(outcome.error));
-        return;
-      case "unchanged":
-      case "saved":
-        setError(null);
-        setMinutes(null);
-        setNever(null);
-        setDone(outcome.kind === "saved" ? pl("idle.saved") : pl("idle.unchanged"));
-    }
+  const isNever = () => form.drafts().never ?? saved().pluginIdleMinutes === 0;
+  const fieldText = () => form.drafts().minutes ?? String(saved().pluginIdleMinutes === 0 ? DEFAULT_IDLE_MINUTES : saved().pluginIdleMinutes);
+  const failed = () => {
+    const m = form.saveError();
+    return m === null ? null : pl("idle.failed", { message: m });
   };
 
   return (
-    <form class={CARD} id="idle-stop" aria-labelledby="idle-h" novalidate onSubmit={(e) => void save(e)}>
+    <form class={CARD} id="idle-stop" aria-labelledby="idle-h" novalidate onSubmit={(e) => void form.submit(e)}>
       <div>
         <h2 id="idle-h">{pl("idle.h")}</h2>
         <p class="text-xs text-muted">{pl("idle.lede")}</p>
@@ -98,7 +68,7 @@ export function IdleStop(props: { workspace: Workspace }) {
                   aria-invalid={error() ? "true" : undefined}
                   disabled={isNever()}
                   value={fieldText()}
-                  onInput={(v) => { setMinutes(v); setError(null); edited(); }}
+                  onInput={(v) => { edit({ minutes: v }); }}
                 />{" "}
                 {pl("idle.unit")}
               </label>
@@ -107,20 +77,21 @@ export function IdleStop(props: { workspace: Workspace }) {
                 aria-label={pl("idle.neverLabel")}
                 checked={isNever()}
                 data-setting="pluginIdleNever"
-                onChange={(on) => { setNever(on); setError(null); edited(); }}
+                onChange={(on) => { edit({ never: on }); }}
               />
             </div>
             <Show when={error()}>{(m) => <p class={WS_FIELD_ERROR} id="idle-error">{m()}</p>}</Show>
           </div>
         </div>
       </div>
-      <div class={WS_ACTIONS}>
-        <Button type="submit" tone="primary" size="large" disabled={saving()} data-action="save-idle-stop">
-          {saving() ? pl("idle.saving") : pl("idle.save")}
-        </Button>
-        <Show when={saveError()}>{(m) => <p class="text-xs text-bad-text" role="alert" data-save-error="">{pl("idle.failed", { message: m() })}</p>}</Show>
-        <output class="block text-xs text-muted">{done() ?? ""}</output>
-      </div>
+      <LimitsActions
+        action="save-idle-stop"
+        saving={form.saving()}
+        save={pl("idle.save")}
+        savingText={pl("idle.saving")}
+        failed={failed()}
+        done={form.done()}
+      />
       <PluginStates workspace={props.workspace} />
     </form>
   );
@@ -144,10 +115,10 @@ function PluginStates(props: { workspace: Workspace }) {
           <p class="m-0 text-sm text-muted">{pl("idle.listEmpty", { workspace: props.workspace.name })}</p>
         </Match>
         <Match when={true}>
-          <ul class={SX_PLIST} aria-label={pl("idle.listLabel", { workspace: props.workspace.name })} data-plugin-states="">
+          <ul class={PROC_LIST} aria-label={pl("idle.listLabel", { workspace: props.workspace.name })} data-plugin-states="">
             <For each={added()}>
               {(p) => (
-                <li class={SX_PROW} data-plugin-row={p.id}>
+                <li class={PROC_ROW} data-plugin-row={p.id}>
                   <b>{p.name}</b>
                   <ProcessLine plugin={p} workspace={props.workspace.slug} idleMinutes={props.workspace.settings.pluginIdleMinutes} />
                   <Show when={p.settings !== null} fallback={<span />}>

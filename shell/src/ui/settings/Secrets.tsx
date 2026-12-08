@@ -14,7 +14,7 @@ import { usePlugins } from "../../state/plugins";
 import { followLink, navigate, pluginSettingsHref } from "../../state/router";
 import { heldCount, secretsErrorText, storeStateOf } from "../../state/secretRules";
 import { listSecrets, lockStore, useSecrets } from "../../state/secrets";
-import { sx } from "../../state/secretStrings";
+import { secx, secxCount } from "../../state/secretStrings";
 import { askUnlock } from "../../state/unlockPrompt";
 import { Button, ButtonLink, Glyph, RadioGroup } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
@@ -31,14 +31,14 @@ export function Secrets(props: { snapshot: WorkspaceSnapshot }) {
     <div class={SETTINGS_MAIN} data-settings-page="secrets">
       <div class={PAGE_HEAD}>
         <div class={PAGE_TITLE}>
-          <h1>{sx("page.title")}</h1>
-          <span class={BADGE_NON} title={sx("page.scopeTitle")}>{sx("page.scope")}</span>
+          <h1>{secx("page.title")}</h1>
+          <span class={BADGE_NON} title={secx("page.scopeTitle")}>{secx("page.scope")}</span>
         </div>
-        <p>{sx("page.lede")}</p>
+        <p>{secx("page.lede")}</p>
       </div>
       <Switch>
         <Match when={topic().status === "error"}>
-          <div class={NOTICE_BAD} role="alert" data-view-error="secrets">{sx("page.failed", { message: topic().error ?? "" })}</div>
+          <div class={NOTICE_BAD} role="alert" data-view-error="secrets">{secx("page.failed", { message: topic().error ?? "" })}</div>
         </Match>
         <Match when={topic().data}>
           {(data) => (
@@ -50,7 +50,7 @@ export function Secrets(props: { snapshot: WorkspaceSnapshot }) {
           )}
         </Match>
         <Match when={true}>
-          <output class={LOADING_LINE}>{sx("page.loading")}</output>
+          <output class={LOADING_LINE}>{secx("page.loading")}</output>
         </Match>
       </Switch>
     </div>
@@ -74,9 +74,9 @@ function StoreCard(props: { status: SecretStoreStatus; set: Record<string, strin
   };
   const held = () => heldCount(props.set);
   const holds = () => {
-    if (props.status.locked) return sx("store.holdsLocked");
+    if (props.status.locked) return secx("store.holdsLocked");
     const h = held();
-    return h.count === 1 ? sx("store.holdsOne") : sx("store.holdsValue", { count: h.count, plugins: h.plugins });
+    return secx("store.holdsValue", { secrets: secxCount("store.secrets", h.count), plugins: secxCount("store.plugins", h.plugins) });
   };
   // Amber when something must be done first (unlock, or set a password with no vault); not before
   // a store in the vault exists, which the first secret creates by itself.
@@ -87,8 +87,8 @@ function StoreCard(props: { status: SecretStoreStatus; set: Record<string, strin
     return "ok";
   };
   return (
-    <section class={CARD} aria-labelledby="sx-store-h" id="secret-store">
-      <h2 id="sx-store-h">{sx("store.h")}</h2>
+    <section class={CARD} aria-labelledby="secx-store-h" id="secret-store">
+      <h2 id="secx-store-h">{secx("store.h")}</h2>
       <div
         class={SX_STATE}
         data-tone={tone()}
@@ -99,38 +99,38 @@ function StoreCard(props: { status: SecretStoreStatus; set: Record<string, strin
         <div class={NMAIN}>
           <Switch>
             <Match when={state() === "problem" && props.status.problem}>
-              {(p) => <b>{sx(`problem.${p()}`)}</b>}
+              {(p) => <b>{secx(`problem.${p()}`)}</b>}
             </Match>
             <Match when={state() === "not-created"}>
-              <b>{sx("store.notCreated")}</b>
-              <span class={NMETA}>{props.status.mode === "vault" ? sx("store.notCreatedVault") : sx("store.notCreatedMeta")}</span>
+              <b>{secx("store.notCreated")}</b>
+              <span class={NMETA}>{props.status.mode === "vault" ? secx("store.notCreatedVault") : secx("store.notCreatedMeta")}</span>
             </Match>
             <Match when={state() === "locked"}>
-              <b>{sx("store.locked")}</b>
-              <span class={NMETA}>{sx("store.lockedMeta")}</span>
+              <b>{secx("store.locked")}</b>
+              <span class={NMETA}>{secx("store.lockedMeta")}</span>
             </Match>
             <Match when={state() === "vault"}>
-              <b>{sx("store.vault")}</b>
-              <span class={NMETA}>{sx("store.vaultMeta")}</span>
+              <b>{secx("store.vault")}</b>
+              <span class={NMETA}>{secx("store.vaultMeta")}</span>
             </Match>
             <Match when={true}>
-              <b>{sx("store.open")}</b>
-              <span class={NMETA}>{state() === "novault-open" ? sx("store.novault") : sx("store.openMeta")}</span>
+              <b>{secx("store.open")}</b>
+              <span class={NMETA}>{state() === "novault-open" ? secx("store.novault") : secx("store.openMeta")}</span>
             </Match>
           </Switch>
         </div>
         <Show when={state() === "locked"}>
-          <Button tone="primary" data-action="unlock-store" onPress={() => { askUnlock(); }}>{sx("store.unlock")}</Button>
+          <Button tone="primary" data-action="unlock-store" onPress={() => { askUnlock(); }}>{secx("store.unlock")}</Button>
         </Show>
         <Show when={state() === "open" || state() === "novault-open"}>
-          <Button disabled={busy()} data-action="lock-store" onPress={() => void lock()}>{sx("store.lockNow")}</Button>
+          <Button disabled={busy()} data-action="lock-store" onPress={() => void lock()}>{secx("store.lockNow")}</Button>
         </Show>
       </div>
       <Show when={error()}>{(m) => <p class="m-0 text-xs text-bad-text" role="alert">{m()}</p>}</Show>
       <dl class={SX_FACTS}>
-        <div><dt>{sx("store.file")}</dt><dd>{sx("store.fileValue")}</dd></div>
-        <div><dt>{sx("store.holds")}</dt><dd data-held={held().count}>{holds()}</dd></div>
-        <div><dt>{sx("store.encryption")}</dt><dd>XChaCha20-Poly1305</dd></div>
+        <div><dt>{secx("store.file")}</dt><dd>{secx("store.fileValue")}</dd></div>
+        <div><dt>{secx("store.holds")}</dt><dd data-held={held().count}>{holds()}</dd></div>
+        <div><dt>{secx("store.encryption")}</dt><dd>XChaCha20-Poly1305</dd></div>
       </dl>
     </section>
   );
@@ -144,54 +144,54 @@ function KeyCard(props: { status: SecretStoreStatus }) {
   const vaultMode = () => props.status.mode === "vault";
   const done = () => {
     setPicking(false);
-    setSaid(sx("key.saved"));
+    setSaid(secx("key.saved"));
   };
   const options = () => [
-    { value: "vault", label: sx("key.vault"), badge: sx("key.vaultDefault"), detail: sx("key.vaultMeta") },
-    { value: "password", label: sx("key.password"), detail: sx("key.passwordMeta") },
+    { value: "vault", label: secx("key.vault"), badge: secx("key.vaultDefault"), detail: secx("key.vaultMeta") },
+    { value: "password", label: secx("key.password"), detail: secx("key.passwordMeta") },
   ];
   return (
-    <section class={CARD} aria-labelledby="sx-key-h" id="secret-key">
+    <section class={CARD} aria-labelledby="secx-key-h" id="secret-key">
       <div>
-        <h2 id="sx-key-h">{sx("key.h")}</h2>
-        <p class="text-xs text-muted">{sx("key.lede")}</p>
+        <h2 id="secx-key-h">{secx("key.h")}</h2>
+        <p class="text-xs text-muted">{secx("key.lede")}</p>
       </div>
       <Switch>
         <Match when={vaultMode()}>
           <RadioGroup
-            aria-labelledby="sx-key-h"
+            aria-labelledby="secx-key-h"
             value={picking() ? "password" : "vault"}
             options={options()}
             data-field="key-mode"
             onChange={(v) => { setPicking(v === "password"); setSaid(null); }}
           />
           <Show when={picking()}>
-            <NewPasswordForm submitLabel={sx("key.use")} note={sx("key.useNote")} onCancel={() => { setPicking(false); }} onDone={done} />
+            <NewPasswordForm submitLabel={secx("key.use")} note={secx("key.useNote")} onCancel={() => { setPicking(false); }} onDone={done} />
           </Show>
         </Match>
         <Match when={!props.status.created}>
           <Show when={!props.status.vaultAvailable}>
-            <div class={SX_WARN}><Glyph name="triangle-alert" /><span>{sx("key.noVault")}</span></div>
+            <div class={SX_WARN}><Glyph name="triangle-alert" /><span>{secx("key.noVault")}</span></div>
           </Show>
-          <NewPasswordForm submitLabel={sx("key.use")} onDone={done} />
+          <NewPasswordForm submitLabel={secx("key.use")} onDone={done} />
         </Match>
         <Match when={true}>
           <Show when={!props.status.vaultAvailable}>
-            <div class={SX_WARN}><Glyph name="triangle-alert" /><span>{sx("key.noVault")}</span></div>
+            <div class={SX_WARN}><Glyph name="triangle-alert" /><span>{secx("key.noVault")}</span></div>
           </Show>
           <div>
             <div class={SETROW}>
-              <div class={NMAIN}><b>{sx("key.passwordRow")}</b><span class={NMETA}>{sx("key.passwordRowMeta")}</span></div>
-              <Button data-action="change-master-password" onPress={() => { setChanging(true); setSaid(null); }}>{sx("key.change")}</Button>
+              <div class={NMAIN}><b>{secx("key.passwordRow")}</b><span class={NMETA}>{secx("key.passwordRowMeta")}</span></div>
+              <Button data-action="change-master-password" onPress={() => { setChanging(true); setSaid(null); }}>{secx("key.change")}</Button>
             </div>
             <Show when={props.status.vaultAvailable}>
               <div class={SETROW}>
-                <div class={NMAIN}><b>{sx("key.toVault")}</b><span class={NMETA}>{sx("key.toVaultMeta")}</span></div>
-                <Button data-action="switch-to-vault" onPress={() => { setToVault(true); setSaid(null); }}>{sx("key.toVaultButton")}</Button>
+                <div class={NMAIN}><b>{secx("key.toVault")}</b><span class={NMETA}>{secx("key.toVaultMeta")}</span></div>
+                <Button data-action="switch-to-vault" onPress={() => { setToVault(true); setSaid(null); }}>{secx("key.toVaultButton")}</Button>
               </div>
             </Show>
           </div>
-          <div class={SX_WARN}><Glyph name="triangle-alert" /><span>{sx("key.forgot")}</span></div>
+          <div class={SX_WARN}><Glyph name="triangle-alert" /><span>{secx("key.forgot")}</span></div>
         </Match>
       </Switch>
       <output class="block m-0 text-xs text-muted">{said() ?? ""}</output>
@@ -206,17 +206,17 @@ function KeptCard(props: { status: SecretStoreStatus; set: Record<string, string
   const plugins = usePlugins(slug);
   const owners = () => Object.keys(props.set).filter((p) => (props.set[p]?.length ?? 0) > 0).sort((a, b) => a.localeCompare(b));
   return (
-    <section class={CARD} aria-labelledby="sx-list-h" id="secrets-kept">
+    <section class={CARD} aria-labelledby="secx-list-h" id="secrets-kept">
       <div class="flex flex-wrap items-baseline gap-2">
-        <h2 id="sx-list-h">{sx("list.h")}</h2>
-        <span class="text-xs text-muted">{sx("list.lede")}</span>
+        <h2 id="secx-list-h">{secx("list.h")}</h2>
+        <span class="text-xs text-muted">{secx("list.lede")}</span>
       </div>
       <Switch>
         <Match when={props.status.locked}>
-          <p class="m-0 text-sm text-muted">{sx("list.locked")}</p>
+          <p class="m-0 text-sm text-muted">{secx("list.locked")}</p>
         </Match>
         <Match when={owners().length === 0}>
-          <p class="m-0 text-sm text-muted" data-empty="secrets">{sx("list.empty")}</p>
+          <p class="m-0 text-sm text-muted" data-empty="secrets">{secx("list.empty")}</p>
         </Match>
         <Match when={true}>
           <ul class={SX_LIST}>
@@ -237,7 +237,7 @@ function KeptCard(props: { status: SecretStoreStatus; set: Record<string, string
           </ul>
         </Match>
       </Switch>
-      <div class={NOTE_LINE}><Glyph name="lock" /><span>{sx("list.note")}</span></div>
+      <div class={NOTE_LINE}><Glyph name="lock" /><span>{secx("list.note")}</span></div>
     </section>
   );
 }
@@ -265,13 +265,13 @@ function PluginKept(props: { plugin: string; ids: string[]; name: string; logo: 
             <b>{labelOf(id)}</b>
             <span class={SX_REF}>secret:{props.plugin}/{id}</span>
           </div>
-          <div class="sx-acts flex flex-wrap justify-end gap-1">
+          <div class="secx-acts flex flex-wrap justify-end gap-1">
             <ButtonLink
               href={href()}
-              aria-label={sx("list.openLabel", { plugin: props.name, workspace: props.workspaceName })}
+              aria-label={secx("list.openLabel", { plugin: props.name, workspace: props.workspaceName })}
               onPress={(e) => { followLink(e, href()); }}
             >
-              {sx("list.open", { plugin: props.name })}
+              {secx("list.open", { plugin: props.name })}
             </ButtonLink>
           </div>
         </li>

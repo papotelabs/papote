@@ -5,7 +5,8 @@
 
 import { describe, expect, it } from "vitest";
 import { base64OfBytes, bytesOfBase64, ptyAttachedOf, ptyIncomingOf, type PtyNote } from "../src/api/ptyWire";
-import { parseIncoming, type Methods } from "../src/api/rpc";
+import { parseIncoming } from "../src/api/incomingWire";
+import type { Methods } from "../src/api/rpc";
 import { createInputSender, createPtyRouter, type PtyPort } from "../src/terminal/serverWire";
 import { createTerminalSession, type TermScreen } from "../src/terminal/session";
 import { createWriteQueue } from "../src/terminal/writeQueue";
@@ -219,6 +220,28 @@ describe("the router and a session on it", () => {
     await settle();
     expect(session.state.phase).toBe("live");
     expect(s.text).toBe("\x1bcearly");
+  });
+
+  it("lets go of a stream whose start passed the early cap, and attaches again", async () => {
+    let streams = 0;
+    const fake = fakePort((method) => (method === "pty.attach" ? attachResult({ stream: `pty_${++streams}` }) : {}));
+    const router = createPtyRouter(fake.port);
+    const { s, scr } = screen();
+    const session = createTerminalSession({ wire: router.wire(place), screen: scr, emit: () => undefined, frame: (fn) => { fn(); return () => undefined; } });
+    session.fit({ cols: 80, rows: 24 });
+    const attaching = session.attach("t_1", false);
+    // More than 16 MiB before the answer is read: the start is cut, `replayed` with it.
+    fake.note("pty.data", { stream: "pty_1", seq: 10, data: "QUFB".repeat(4 * 1024 * 1024 + 1), snapshot: true });
+    fake.note("pty.replayed", { stream: "pty_1", seq: 10 });
+    await settle();
+    const methods = fake.calls.map(([m, p]) => [m, (p as { stream?: string }).stream]);
+    expect(methods).toContainEqual(["pty.detach", "pty_1"]);
+    expect(fake.calls.filter(([m]) => m === "pty.attach")).toHaveLength(2);
+    fake.note("pty.data", { stream: "pty_2", seq: 10, data: b64("\x1bcagain"), snapshot: true });
+    fake.note("pty.replayed", { stream: "pty_2", seq: 10 });
+    await attaching;
+    expect(session.state.phase).toBe("live");
+    expect(s.text).toBe("\x1bcagain");
   });
 
   it("after a dropped socket it waits, then resumes from what it received", async () => {

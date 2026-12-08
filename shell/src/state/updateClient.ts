@@ -92,16 +92,22 @@ export class UpdatesController {
    */
   async refresh(): Promise<void> {
     if (this.starting === null) return this.start();
-    await this.starting;
-    if (this.bridge === null) return;
-    await Promise.all([this.loadStatus(), this.loadSettings()]);
+    const starting = this.starting;
+    await starting;
+    if (this.bridge !== null) {
+      await Promise.all([this.loadStatus(), this.loadSettings()]);
+      return;
+    }
+    if (this.loadBridge === null || this.stopped) return;
+    // The bridge failed to load (`loadError` says why): try it again, once for overlapping calls.
+    if (this.starting === starting) this.starting = this.begin();
+    return this.starting;
   }
 
   private async begin(): Promise<void> {
     if (this.loadBridge === null) return;
     try {
       const bridge = await this.loadBridge();
-      this.bridge = bridge;
       // Listening first, so no change between the read and the listen is lost.
       const unlisten = await bridge.listen("update-status", (payload) => {
         const status = asUpdateStatus(payload);
@@ -115,6 +121,8 @@ export class UpdatesController {
           this.set("command", null);
         }
       });
+      // Kept only once listening, so a failed `listen` is tried again by `refresh`.
+      this.bridge = bridge;
       if (this.stopped) unlisten();
       else this.unlisten = unlisten;
     } catch (err: unknown) {

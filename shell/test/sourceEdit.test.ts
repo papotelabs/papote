@@ -10,7 +10,7 @@ import {
   isNoChange,
   labelProblem,
   placeRefusal,
-  shortFingerprint,
+  elidedFingerprint,
 } from "../src/state/sourceEdit";
 import { source } from "./sourceFixtures";
 
@@ -69,8 +69,8 @@ describe("sourceEdit", () => {
   });
 
   it("shortens a fingerprint to its first groups and its last", () => {
-    expect(shortFingerprint("7c1e 0a42 9f13 1111 a90d")).toBe("7c1e 0a42 … a90d");
-    expect(shortFingerprint("4f9a 33c1 d7e0 … c21e", 1)).toBe("4f9a … c21e");
-    expect(shortFingerprint("abcd ef01")).toBe("abcd ef01");
+    expect(elidedFingerprint("7c1e 0a42 9f13 1111 a90d")).toBe("7c1e 0a42 … a90d");
+    expect(elidedFingerprint("4f9a 33c1 d7e0 … c21e", 1)).toBe("4f9a … c21e");
+    expect(elidedFingerprint("abcd ef01")).toBe("abcd ef01");
   });
 });

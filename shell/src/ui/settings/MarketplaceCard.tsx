@@ -22,16 +22,17 @@ import { sourceName } from "../../state/marketRemote";
 import { sourcesState } from "../../state/pluginSources";
 import { AlsoLines, StateExtras } from "./RemoteLines";
 import { UpdateAction } from "./UpdateAction";
+import { mx } from "../../state/marketStrings";
 import { followLink, navigate, pluginSettingsHref, showAddedParam, storeHref, workspaceHref } from "../../state/router";
 import { toasts } from "../../state/toasts";
 import { folderLine, needsFolder, pluginLine } from "../../state/unusable";
 import { PWARN_LINE } from "../plugins/grantLook";
 import { SetFolderLink } from "../plugins/UnusableNote";
 import { BADGE_NON } from "./look";
-import { MK_ACTS2, MK_BLOCKED, MK_CARD, MK_DESC, MK_DESC_BAD, MK_FOOT, MK_ID, MK_META, MK_OPEN, MK_STATE, MK_TOP } from "./marketLook";
-import { PluginChangeButton } from "./PluginChangeButton";
+import { MK_ACTS2, MK_BLOCKED, MK_CARD, MK_DESC, MK_DESC_BAD, MK_FOOT, MK_META, MK_STATE } from "./marketLook";
+import { CardHead, cardClick } from "./MarketplaceCardHead";
+import { PluginChangeButton, createPluginChange } from "./PluginChangeButton";
 import { OriginBadge, ShadowNotice } from "./OriginBadge";
-import { PluginLogo } from "./PluginLogo";
 import { RequiredByNote } from "./RequiredByNote";
 import { BADGE_BAD, BADGE_CORE, BADGE_OK } from "../look";
 import { xp } from "../../state/experimentalStrings";
@@ -39,7 +40,7 @@ import { ButtonLink, Glyph } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
 import { GrantNewDialog } from "./GrantNewDialog";
 import { pluginCardEntries } from "./settingsMenus";
-import { createSourceReload } from "./sourceReload";
+import { createSourceReload } from "../../state/sourceReload";
 
 /** The card's state word, for `data-state`: refused wins over added. */
 function cardState(item: MarketItem): "refused" | "added" | "available" {
@@ -77,6 +78,9 @@ export function MarketplaceCard(props: {
     name: props.item.name,
     nameOf: props.nameOf,
   });
+  // The card's Add or Remove, opened by its button or by the right-click menu.
+  const changing = createPluginChange();
+  const removeBlocked = () => props.item.added && props.item.requiredBy.length > 0;
   const reload = createSourceReload(() => [props.item.id], (key) => props.nameOf(key));
   // What a Reload did, said once it is done (the card has no line for it).
   createEffect(on(reload.summary, (line) => {
@@ -84,13 +88,13 @@ export function MarketplaceCard(props: {
     const error = reload.errors()[0]?.text;
     toasts.pushView(reload, "reload", props.item.name, { text: error ?? line, tone: error ? "danger" : "success" }, null);
   }, { defer: true }));
-  const menu = (card: HTMLElement) => pluginCardEntries(
+  const menu = () => pluginCardEntries(
     {
       id: props.item.id,
       added: props.item.added,
       refused: props.item.refused,
       hasTab: openHref() !== null,
-      removeBlocked: props.item.requiredBy.length > 0,
+      removeBlocked: removeBlocked(),
       reloading: reload.busy(),
       workspaceName: props.workspaceName,
     },
@@ -99,49 +103,40 @@ export function MarketplaceCard(props: {
       page: () => { navigate(pageHref()); },
       settings: () => { navigate(pluginSettingsHref(props.item.id, props.workspace)); },
       reload: () => void reload.reload(),
-      // As a press on the card's own Add… or Remove…, whose confirmation it opens.
-      change: () => { card.querySelector<HTMLButtonElement>('[data-action="add-plugin"], [data-action="remove-plugin"]')?.click(); },
+      // As a press on the card's own Add… or Remove…: the same confirmation.
+      change: () => { if (!props.item.refused && !removeBlocked()) changing.open(); },
     },
   );
-  // A click on the card's body (not on a link, a button or selected text) opens the store page.
-  const onCardClick = (e: MouseEvent) => {
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    if (e.target instanceof Element && e.target.closest("a, button, input, select, textarea, dialog")) return;
-    if ((window.getSelection()?.toString() ?? "") !== "") return;
-    navigate(pageHref());
-  };
   return (
     <article
       class={MK_CARD}
       aria-label={props.item.name}
       data-plugin={props.item.id}
       data-added={props.item.added ? "true" : "false"}
-      onClick={onCardClick}
-      ref={(el) => { contextMenu(el, () => menu(el)); }}
+      onClick={(e) => { cardClick(e, pageHref()); }}
+      ref={(el) => { contextMenu(el, menu); }}
     >
       <Show when={reload.asking()}>
         <GrantNewDialog grants={reload.grants()} nameOf={(key) => props.nameOf(key)} onClose={reload.answered} />
       </Show>
-      <div class={MK_TOP}>
-        <PluginLogo plugin={props.item.id} name={props.item.name} logo={props.item.logo} icon={props.item.icon} mark={props.item.mark} size="md" />
-        <div class={MK_ID}>
-          <b>
-            <a class={MK_OPEN} href={pageHref()} data-action="open-store-page" onClick={(e) => { followLink(e, pageHref()); }}>
-              {props.item.name}
-            </a>
-          </b>
-          <Show when={props.item.publisher} fallback={<span class="truncate font-mono text-xs text-muted">{props.item.id}</span>}>
-            {(p) => <span class="truncate text-xs text-muted" title={p()}>by {p()}</span>}
-          </Show>
-        </div>
+      <CardHead
+        plugin={props.item.id}
+        name={props.item.name}
+        publisher={props.item.publisher}
+        href={pageHref()}
+        action="open-store-page"
+        logo={props.item.logo}
+        icon={props.item.icon}
+        mark={props.item.mark}
+      >
         <OriginBadge origin={props.item.origin} />
-      </div>
+      </CardHead>
       <Show
         when={!props.item.refused}
-        fallback={<p class={MK_DESC_BAD} title={props.item.error ?? undefined}>{props.item.error ?? "Its plugin.json was refused."}</p>}
+        fallback={<p class={MK_DESC_BAD} title={props.item.error ?? undefined}>{props.item.error ?? mx("card.refusedManifest")}</p>}
       >
         <p class={MK_DESC} title={props.item.description}>
-          {props.item.description || "No description."}
+          {props.item.description || mx("card.noDescription")}
         </p>
       </Show>
       <Show when={!props.item.refused && pluginLine(props.item.unusable, props.item.added)}>
@@ -176,16 +171,16 @@ export function MarketplaceCard(props: {
         <span class={MK_STATE} data-state={cardState(props.item)}>
           <Switch>
             <Match when={props.item.refused}>
-              <span class={BADGE_BAD}>refused</span> not loaded
+              <span class={BADGE_BAD}>{mx("card.refused")}</span> {mx("card.notLoaded")}
             </Match>
             <Match when={props.item.added && props.item.state === "failed"}>
-              <span class={BADGE_OK}>✓ Added</span>
-              <span class={BADGE_BAD} title={props.item.error ?? undefined}>failed in {props.workspaceName}</span>
+              <span class={BADGE_OK}>{mx("card.added")}</span>
+              <span class={BADGE_BAD} title={props.item.error ?? undefined}>{mx("card.failedIn", { workspace: props.workspaceName })}</span>
             </Match>
             <Match when={props.item.added}>
-              <span class={BADGE_OK}>✓ Added</span> to {props.workspaceName}
+              <span class={BADGE_OK}>{mx("card.added")}</span> {mx("card.addedTo", { workspace: props.workspaceName })}
             </Match>
-            <Match when={true}>Not added to {props.workspaceName}</Match>
+            <Match when={true}>{mx("card.notAdded", { workspace: props.workspaceName })}</Match>
           </Switch>
           <StateExtras plugin={props.item.id} remote={props.item.remote} ownSource={ownSource()} />
         </span>
@@ -193,23 +188,24 @@ export function MarketplaceCard(props: {
           <div class={MK_ACTS2}>
             <Show
               when={props.item.added}
-              fallback={<PluginChangeButton tone="primary" change={change("add")} />}
+              fallback={<PluginChangeButton tone="primary" change={change("add")} control={changing} />}
             >
               <Show when={openHref()}>
                 {(href) => (
                   <ButtonLink
                     href={href()}
-                    aria-label={`Open ${props.item.name}`}
+                    aria-label={mx("card.openLabel", { name: props.item.name })}
                     data-action="open-plugin"
                     onPress={(e) => { followLink(e, href()); }}
                   >
-                    Open
+                    {mx("card.open")}
                   </ButtonLink>
                 )}
               </Show>
               <PluginChangeButton
                 emphasis="low"
                 change={change("remove")}
+                control={changing}
                 blockedBy={props.item.requiredBy}
                 describedBy={blockedId()}
               />

@@ -1,4 +1,5 @@
-// The JSON-RPC 2.0 messages of the WebSocket, typed from the Rust types (bindings/, by ts-rs).
+// The JSON-RPC 2.0 messages of the WebSocket, typed from the Rust types (bindings/, by ts-rs): the
+// methods, the error codes and the request; what arrives is read in incomingWire.ts.
 
 import type { ActivityListParams } from "@bindings/ActivityListParams";
 import type { ActivityListResult } from "@bindings/ActivityListResult";
@@ -32,7 +33,6 @@ import type { ConversationSetStateResult } from "@bindings/ConversationSetStateR
 import type { ConversationCompactParams } from "@bindings/ConversationCompactParams";
 import type { ConversationCompactResult } from "@bindings/ConversationCompactResult";
 import type { CoreGrantView } from "@bindings/CoreGrantView";
-import type { ExperimentalFlags } from "@bindings/ExperimentalFlags";
 import type { OutputPage } from "@bindings/OutputPage";
 import type { PluginSourcePlanParams } from "@bindings/PluginSourcePlanParams";
 import type { PluginSourcePlanResult } from "@bindings/PluginSourcePlanResult";
@@ -55,18 +55,13 @@ import type { HelloResult } from "@bindings/HelloResult";
 import type { KeysListResult } from "@bindings/KeysListResult";
 import type { KeysResetParams } from "@bindings/KeysResetParams";
 import type { KeysSetParams } from "@bindings/KeysSetParams";
-import type { LinkChangedParams } from "@bindings/LinkChangedParams";
 import type { LinkResolveParams } from "@bindings/LinkResolveParams";
 import type { LinkResolveResult } from "@bindings/LinkResolveResult";
-import type { NoticeParams } from "@bindings/NoticeParams";
-import type { NotificationParams } from "@bindings/NotificationParams";
 import type { NotificationsListParams } from "@bindings/NotificationsListParams";
 import type { NotificationsListResult } from "@bindings/NotificationsListResult";
 import type { NotificationsMarkAllReadParams } from "@bindings/NotificationsMarkAllReadParams";
 import type { NotificationsMarkReadParams } from "@bindings/NotificationsMarkReadParams";
 import type { NotificationsReadParams } from "@bindings/NotificationsReadParams";
-import type { NotificationsSettledParams } from "@bindings/NotificationsSettledParams";
-import type { PatchNotice } from "@bindings/PatchNotice";
 import type { PluginAddParams } from "@bindings/PluginAddParams";
 import type { PluginAddPlanParams } from "@bindings/PluginAddPlanParams";
 import type { PluginAddPlanResult } from "@bindings/PluginAddPlanResult";
@@ -81,14 +76,12 @@ import type { PluginInstallParams } from "@bindings/PluginInstallParams";
 import type { PluginInstallPlanParams } from "@bindings/PluginInstallPlanParams";
 import type { PluginInstallPlanResult } from "@bindings/PluginInstallPlanResult";
 import type { PluginInstallResult } from "@bindings/PluginInstallResult";
-import type { PluginInstalledChangedParams } from "@bindings/PluginInstalledChangedParams";
 import type { PluginUndoInstallParams } from "@bindings/PluginUndoInstallParams";
 import type { PluginUninstallParams } from "@bindings/PluginUninstallParams";
 import type { PluginUninstallResult } from "@bindings/PluginUninstallResult";
 import type { PluginDetailsResult } from "@bindings/PluginDetailsResult";
 import type { PluginDetectProgramsParams } from "@bindings/PluginDetectProgramsParams";
 import type { PluginDetectProgramsResult } from "@bindings/PluginDetectProgramsResult";
-import type { PluginEventParams } from "@bindings/PluginEventParams";
 import type { PluginListParams } from "@bindings/PluginListParams";
 import type { PluginRefreshStatusParams } from "@bindings/PluginRefreshStatusParams";
 import type { PluginRefreshStatusResult } from "@bindings/PluginRefreshStatusResult";
@@ -103,7 +96,6 @@ import type { PluginSettingsApproveParams } from "@bindings/PluginSettingsApprov
 import type { PluginSettingsParams } from "@bindings/PluginSettingsParams";
 import type { PluginSettingsResetParams } from "@bindings/PluginSettingsResetParams";
 import type { PluginSettingsSetParams } from "@bindings/PluginSettingsSetParams";
-import type { PluginReloadedParams } from "@bindings/PluginReloadedParams";
 import type { PluginReloadParams } from "@bindings/PluginReloadParams";
 import type { PluginReloadResult } from "@bindings/PluginReloadResult";
 import type { PluginRestartParams } from "@bindings/PluginRestartParams";
@@ -125,7 +117,6 @@ import type { SecretsSetParams } from "@bindings/SecretsSetParams";
 import type { SecretsSetPasswordParams } from "@bindings/SecretsSetPasswordParams";
 import type { SecretsUnlockParams } from "@bindings/SecretsUnlockParams";
 import type { SecretsUseVaultParams } from "@bindings/SecretsUseVaultParams";
-import type { MissingProgram } from "@bindings/MissingProgram";
 import type { RpcError } from "@bindings/RpcError";
 import type { SettingsPage } from "@bindings/SettingsPage";
 import type { SettingsAgentsParams } from "@bindings/SettingsAgentsParams";
@@ -144,15 +135,15 @@ import type { WorkspaceDeleteParams } from "@bindings/WorkspaceDeleteParams";
 import type { WorkspaceListResult } from "@bindings/WorkspaceListResult";
 import type { WorkspaceRenameParams } from "@bindings/WorkspaceRenameParams";
 import type { WorkspaceResult } from "@bindings/WorkspaceResult";
-import { experimentalFlagsOf, type ExperimentalMethods } from "./experimentalWire";
+import type { ExperimentalMethods } from "./experimentalWire";
 import type { PreparedMethods } from "./preparedWire";
-import { linkChangedOf, notificationOf, notificationsReadOf, notificationsSettledOf, refusalOf } from "./notificationWire";
-import { generalChangedOf, type GeneralIncoming, type GeneralMethods } from "./generalWire";
-import { isPatchNotice, isRecord } from "./patch";
-import { ptyIncomingOf, type PtyIncoming, type PtyMethods } from "./ptyWire";
-import { screencastIncomingOf, type ScreencastIncoming, type ScreencastMethods } from "./screencastWire";
+import type { GeneralMethods } from "./generalWire";
+import type { PtyMethods } from "./ptyWire";
+import type { ScreencastMethods } from "./screencastWire";
 import type { SourceMethods } from "./sourcesWire";
 import type { LearnMethods } from "./learnWire";
+import type { LevelMethods } from "./levelWire";
+import type { McpMethods } from "./mcpWire";
 import type { WindowConsoleMethods } from "./windowConsoleWire";
 /** The API version this shell speaks, sent in `hello`. */
 export const API_VERSION = 1;
@@ -178,10 +169,12 @@ export const codes = {
   featureDisabled: -32008,
   /** Not the server's: the socket closed before the answer came. */
   disconnected: -1,
+  /** Not the server's: no answer came in the time the caller gave (`request`'s `timeoutMs`, `hello`). */
+  timeout: -2,
 } as const;
 
 /** Every method: its params and its result (the plugin sources' in sourcesWire.ts). */
-export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, WindowConsoleMethods {
+export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, WindowConsoleMethods {
   hello: { params: HelloParams; result: HelloResult };
   sub: { params: TopicParams; result: SubResult };
   unsub: { params: TopicParams; result: unknown };
@@ -273,7 +266,6 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "plugin.revoke": { params: PluginRevokeParams; result: PluginRevokeResult };
   /** The workspace's plugins, as the topic's snapshot. */
   "plugin.list": { params: PluginListParams; result: PluginsSnapshot };
-  /** The person's key bindings (overrides of the defaults) and the reserved keys; instance-wide. */
   /**
    * Reads a folder or a zip and says what installing it would do (instance-wide); kept under
    * `planId` for 10 minutes. `-32002` with InstallRefusalData when it cannot be read.
@@ -287,6 +279,7 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "plugin.undoInstall": { params: PluginUndoInstallParams; result: PluginInstallResult };
   /** Removes an installed plugin from disk; refused `in-use` while workspaces have it added. */
   "plugin.uninstall": { params: PluginUninstallParams; result: PluginUninstallResult };
+  /** The person's key bindings (overrides of the defaults) and the reserved keys; instance-wide. */
   "keys.list": { params: Record<string, never>; result: KeysListResult };
   /** Sets overrides, all or none; answers the whole list. */
   "keys.set": { params: KeysSetParams; result: KeysListResult };
@@ -360,154 +353,6 @@ export class RpcFailure extends Error {
     this.code = error.code;
     this.data = error.data;
   }
-}
-
-/** What arrived on the socket, sorted. Anything else is ignored. */
-export type Incoming =
-  | { kind: "response"; id: number; result: unknown }
-  | { kind: "error"; id: number; error: RpcError }
-  | { kind: "patch"; notice: PatchNotice }
-  /** A plugin backend's `view.event`, for that plugin's views: not a patch, no `seq`. */
-  | { kind: "plugin-event"; event: PluginEventParams }
-  /** Something for the person in a workspace, outside any conversation, shown as a toast: no `seq`. */
-  | { kind: "notice"; notice: NoticeParams }
-  /** A scheme owner's links to forget (`link.changed`): not a patch, no `seq`. */
-  | { kind: "link-changed"; change: LinkChangedParams }
-  /** A plugin read again (`plugin.reloaded`), sent to every connection: not a patch, no `seq`. */
-  | { kind: "plugin-reloaded"; reloaded: PluginReloadedParams }
-  /** An installed plugin was installed, undone or removed (`plugin.installedChanged`), to every connection: no `seq`. */
-  | { kind: "plugin-installed-changed"; changed: PluginInstalledChangedParams }
-  /** A source's list, order, state or the update settings changed (`plugin.sourcesChanged {}`): no `seq`. */
-  | { kind: "plugin-sources-changed" }
-  /** The plugin update offers changed (`plugin.updatesChanged { count }`): read `plugin.updates` again; no `seq`. */
-  | { kind: "plugin-updates-changed"; count: number }
-  /** A flag of Settings › Experimental changed (`experimental.changed`, every flag), to every connection: no `seq`. */
-  | { kind: "experimental-changed"; flags: ExperimentalFlags }
-  /** A bell entry, sent to every connection (`notification`): no `seq`, listed again on reconnect. */
-  | { kind: "notification"; notification: NotificationParams }
-  /** Entries that became read in any window (`notifications.read`). */
-  | { kind: "notifications-read"; read: NotificationsReadParams }
-  /** Needs-you entries whose card settled, in any window (`notifications.settled`). */
-  | { kind: "notifications-settled"; settled: NotificationsSettledParams }
-  | GeneralIncoming
-  | ScreencastIncoming
-  /** A terminal stream's message (`pty.*`), to this connection only: no patch `seq`. */
-  | PtyIncoming;
-
-function isRpcError(value: unknown): value is RpcError {
-  return isRecord(value) && typeof value.code === "number" && typeof value.message === "string";
-}
-
-function isPluginEvent(value: unknown): value is PluginEventParams {
-  return (
-    isRecord(value) &&
-    typeof value.workspace === "string" &&
-    typeof value.plugin === "string" &&
-    typeof value.name === "string"
-  );
-}
-
-/** A `notice`'s missing program, when it reads as one. */
-function missingProgramOf(value: unknown): MissingProgram | null {
-  if (!isRecord(value)) return null;
-  const { plugin, program, reason } = value;
-  return typeof plugin === "string" && typeof program === "string" && typeof reason === "string" ? { plugin, program, reason } : null;
-}
-
-/**
- * A `notice`: its workspace and title, and what was refused, the locked store or the missing
- * program only when they read as such (else left out).
- */
-export function noticeOf(value: unknown): NoticeParams | null {
-  if (!isRecord(value) || typeof value.workspace !== "string" || typeof value.title !== "string") return null;
-  const notice: NoticeParams = { workspace: value.workspace, title: value.title };
-  if (typeof value.body === "string") notice.body = value.body;
-  const refused = refusalOf(value.refused);
-  if (refused) notice.refused = refused;
-  if (value.secretStoreLocked === true) notice.secretStoreLocked = true;
-  const missing = missingProgramOf(value.programMissing);
-  if (missing) notice.programMissing = missing;
-  return notice;
-}
-
-const INSTALLED_CHANGES = ["installed", "undone", "uninstalled"] as const;
-
-/** A `plugin.installedChanged`, when it reads as one. */
-export function installedChangedOf(value: unknown): PluginInstalledChangedParams | null {
-  if (!isRecord(value) || typeof value.plugin !== "string" || value.plugin === "") return null;
-  const change = INSTALLED_CHANGES.find((c) => c === value.change);
-  if (change === undefined) return null;
-  const version = typeof value.version === "string" ? value.version : null;
-  return { plugin: value.plugin, change, version };
-}
-
-/** Why a request failed when the backend's answer to it had no readable result or error. */
-export const MALFORMED = "The backend sent an answer the shell could not read.";
-
-/** What an answer (a frame with a numeric `id`) settles: it settles its request whatever its shape, or the caller would wait for good on a malformed one. */
-function parseAnswer(message: Record<string, unknown>, id: number): Incoming {
-  const malformed: Incoming = { kind: "error", id, error: { code: codes.internal, message: MALFORMED } };
-  if ("error" in message) return isRpcError(message.error) ? { kind: "error", id, error: message.error } : malformed;
-  return "result" in message ? { kind: "response", id, result: message.result } : malformed;
-}
-
-function pluginReloadedOf(params: unknown): Incoming | null {
-  if (!isRecord(params) || typeof params.plugin !== "string" || params.plugin === "") return null;
-  return { kind: "plugin-reloaded", reloaded: { plugin: params.plugin } };
-}
-
-function updatesChangedOf(params: unknown): Incoming | null {
-  if (!isRecord(params) || typeof params.count !== "number" || !Number.isInteger(params.count) || params.count < 0) return null;
-  return { kind: "plugin-updates-changed", count: params.count };
-}
-
-function pluginEventOf(params: unknown): Incoming | null {
-  if (!isPluginEvent(params)) return null;
-  const { workspace, plugin, name, data } = params;
-  return { kind: "plugin-event", event: { workspace, plugin, name, data: data ?? null } };
-}
-
-/** Wraps a reader of a notification's params as a reader of an `Incoming`: a params that does not read is dropped. */
-function reading<T>(read: (params: unknown) => T | null, make: (value: T) => Incoming): (params: unknown) => Incoming | null {
-  return (params) => {
-    const value = read(params);
-    return value === null ? null : make(value);
-  };
-}
-
-/** The notifications the server pushes, by method, each read from its params (`null`: it did not read). */
-const NOTIFICATIONS: ReadonlyMap<string, (params: unknown) => Incoming | null> = new Map([
-  ["patch", (params) => (isPatchNotice(params) ? { kind: "patch", notice: params } : null)],
-  ["plugin.event", pluginEventOf],
-  ["link.changed", reading(linkChangedOf, (change) => ({ kind: "link-changed", change }))],
-  ["plugin.reloaded", pluginReloadedOf],
-  ["plugin.installedChanged", reading(installedChangedOf, (changed) => ({ kind: "plugin-installed-changed", changed }))],
-  ["plugin.sourcesChanged", () => ({ kind: "plugin-sources-changed" })],
-  ["plugin.updatesChanged", updatesChangedOf],
-  ["experimental.changed", reading(experimentalFlagsOf, (flags) => ({ kind: "experimental-changed", flags }))],
-  ["general.changed", reading(generalChangedOf, (view) => ({ kind: "general-changed", view }))],
-  ["notice", reading(noticeOf, (notice) => ({ kind: "notice", notice }))],
-  ["notification", reading(notificationOf, (notification) => ({ kind: "notification", notification }))],
-  ["notifications.read", reading(notificationsReadOf, (read) => ({ kind: "notifications-read", read }))],
-  ["notifications.settled", reading(notificationsSettledOf, (settled) => ({ kind: "notifications-settled", settled }))],
-]);
-
-/** Parses one text frame; `null` for anything that is not a response, an error or a notification the shell reads (`NOTIFICATIONS`, or a screencast message). */
-export function parseIncoming(text: string): Incoming | null {
-  let message: unknown;
-  try {
-    message = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (!isRecord(message)) return null;
-  if (typeof message.id === "number") return parseAnswer(message, message.id);
-  const cast = screencastIncomingOf(message.method, message.params);
-  if (cast !== undefined) return cast;
-  const pty = ptyIncomingOf(message.method, message.params);
-  if (pty !== undefined) return pty;
-  if (typeof message.method !== "string") return null;
-  return NOTIFICATIONS.get(message.method)?.(message.params) ?? null;
 }
 
 export function encodeRequest(id: number, method: string, params: unknown): string {

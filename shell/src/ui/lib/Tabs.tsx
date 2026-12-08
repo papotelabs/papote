@@ -51,7 +51,7 @@ const TAB_LABEL = "ui-tab-label min-inline-0 max-inline-[16rem] overflow-hidden 
 /** A tab's second mark: the Terminal mockup's `.tm-agent` pill. */
 const TAB_MARK = cx(
   "ui-tab-mark inline-flex flex-none items-center gap-[0.2rem] rounded-pill bg-accent-soft ps-[0.3rem] pe-[0.4rem] py-[0.05rem]",
-  "text-[0.62rem] font-bold text-accent-text [&_.ui-icon]:inline-[0.75rem] [&_.ui-icon]:block-[0.75rem]",
+  "text-xs font-semibold text-accent-text [&_.ui-icon]:inline-[0.75rem] [&_.ui-icon]:block-[0.75rem]",
 );
 /** The mark's text, cut with an ellipsis past 10rem (the label's limit is 16rem). */
 const TAB_MARK_TEXT = "ui-tab-mark-text min-inline-0 max-inline-[10rem] overflow-hidden text-ellipsis";
@@ -75,7 +75,7 @@ export interface TabItem {
   /** The longest name the rename field takes (1 to 10,000; 256 when absent). */
   maxLength?: number;
   /** A second mark after the label; its `label` joins the tab's name and tooltip. */
-  mark?: TabMark | undefined;
+  mark?: TabMark;
 }
 
 /** Where a tab's menu was asked for: a right-click's point, or below the tab for a key. */
@@ -104,9 +104,6 @@ export interface TabsProps extends Native<HTMLDivElement> {
   /** A plugin view's strip: its view's root, so a rename field takes the focus only as focusGate.ts allows. */
   focusRoot?: () => Element | undefined;
 }
-
-/** The Menu key or Shift+F10. */
-export { isMenuKey };
 
 export function Tabs(props: TabsProps) {
   const [own, rest] = splitProps(props, ["label", "tabs", "reorderable", "onSelect", "onClose", "onReorder", "onContextMenu", "onActivate", "onRename", "focusRoot", "class"]);

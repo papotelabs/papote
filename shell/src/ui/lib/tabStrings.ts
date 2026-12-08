@@ -24,7 +24,7 @@ export function tabText(key: TabStringKey, values: Record<string, string | numbe
 }
 
 /** A tab's tooltip: its whole label, `not saved`, and its mark's label. */
-export function tabTitle(tab: { label: string; dot?: boolean | undefined; mark?: TabMark | undefined }): string {
+export function tabTitle(tab: { label: string; dot?: boolean; mark?: TabMark }): string {
   const title = tab.dot === true ? tabText("notSavedTitle", { label: tab.label }) : tab.label;
   return tab.mark ? tabText("markedTitle", { title, mark: tab.mark.label }) : title;
 }

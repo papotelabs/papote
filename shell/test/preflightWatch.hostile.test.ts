@@ -24,6 +24,7 @@ vi.mock("../src/state/client", async () => {
   return {
     topics: new T(transport, (fn: () => void) => { fn(); }),
     workspaces: { status: "ready", list: [fixture("dev")] },
+    connection: { isReady: () => true },
   };
 });
 

@@ -17,7 +17,7 @@ import type { PtyReplayedParams } from "@bindings/PtyReplayedParams";
 import type { PtyResizeParams } from "@bindings/PtyResizeParams";
 import type { PtyRunState } from "@bindings/PtyRunState";
 import type { PtyStateParams } from "@bindings/PtyStateParams";
-import { isRecord } from "./patch";
+import { isRecord } from "./json";
 
 type Empty = Record<string, never>;
 
@@ -127,7 +127,7 @@ export function bytesOfBase64(text: string): Uint8Array | null {
   try {
     const bin = atob(text);
     const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+    for (let i = 0; i < bin.length; i += 1) out[i] = bin.codePointAt(i) ?? 0;
     return out;
   } catch {
     return null;
@@ -139,7 +139,7 @@ export function base64OfBytes(bytes: Uint8Array): string {
   let bin = "";
   const STEP = 0x8000;
   for (let at = 0; at < bytes.length; at += STEP) {
-    bin += String.fromCharCode(...bytes.subarray(at, at + STEP));
+    bin += String.fromCodePoint(...bytes.subarray(at, at + STEP));
   }
   return btoa(bin);
 }

@@ -6,16 +6,14 @@
 // selects, Enter activates, → ← open, close and climb a tree, letters type ahead. The caller owns
 // `selected` and `focusKey`; a change calls back and the caller sets them back.
 
-import { For, Show, createContext, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
-import type { Density, Mods, RowRef, ScrollTo, SelectVia } from "@papote/plugin";
+import { For, Show, createContext, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
+import type { Density, Mods, RowRef, ScrollTo, SelectVia, Tone } from "@papote/plugin";
 import { Icon } from "./Icon";
-import { FOCUS_INSET } from "./look";
+import { FOCUS_INSET, TONE_TEXT } from "./look";
 import { cx, inControl } from "./native";
-import { isMenuKey } from "./Tabs";
+import { isMenuKey } from "./menuKey";
+import { Typeahead } from "./roving";
 import { ROW_HEIGHT, alignOf, drawnIndexes, listKeyAction, parentIndex, type ListKeyAction, scrollTopFor, selectionAfter, typeaheadAmong, windowOf } from "./virtual";
-
-/** Letters typed within this many milliseconds make one search. */
-const TYPEAHEAD_MS = 700;
 
 /** What the list draws of a row the caller holds. */
 export interface RowInfo {
@@ -26,6 +24,10 @@ export interface RowInfo {
   expanded: boolean | null;
   dim: boolean;
   icon: string | undefined;
+  /** Colours the label. */
+  tone?: Tone;
+  /** A letter at the row's end, in its tone. */
+  decoration?: { letter: string; tone: Tone; title: string | undefined };
   /** Cannot be chosen (`aria-disabled`); still focusable, and opened as the caller says. */
   disabled?: boolean;
 }
@@ -124,8 +126,9 @@ export function VirtualList(props: VirtualListProps) {
   const page = () => Math.max(1, Math.floor(viewport() / rowHeight()));
 
   // Ask for rows: on mount and when the range moves, at most once per frame (scroll is read per frame).
+  // The caller's callbacks run untracked here and below: what they read is not the list's to follow.
   const range = createMemo(() => ({ from: win().from, to: win().to }), undefined, { equals: (a, b) => a.from === b.from && a.to === b.to });
-  createEffect(() => { const r = range(); props.onRange(r.from, r.to); });
+  createEffect(() => { const r = range(); untrack(() => { props.onRange(r.from, r.to); }); });
 
   let frame = 0;
   const onScroll = () => {
@@ -160,11 +163,13 @@ export function VirtualList(props: VirtualListProps) {
     if (key === null) return;
     const index = props.indexOfKey(key);
     if (index === undefined) return;
-    setWantedKey(null);
-    if (index !== focusIndex()) {
-      setFocusIndex(index);
-      reveal(index);
-    }
+    untrack(() => {
+      setWantedKey(null);
+      if (index !== focusIndex()) {
+        setFocusIndex(index);
+        reveal(index);
+      }
+    });
   });
   // A `scrollTo` is followed once per `seq`.
   createEffect(on(() => props.scrollTo?.seq, () => {
@@ -185,6 +190,8 @@ export function VirtualList(props: VirtualListProps) {
       setPending({ index, mods, extend, via });
       return;
     }
+    // A held row is chosen now: a row asked for earlier and not come yet is no longer wanted.
+    setPending(null);
     const next = selectionAfter({
       selected: props.selected,
       anchor: anchor(),
@@ -201,24 +208,25 @@ export function VirtualList(props: VirtualListProps) {
   createEffect(() => {
     const p = pending();
     if (p === null || !props.row(p.index)) return;
-    setPending(null);
-    props.onFocusKey(props.row(p.index)?.key ?? "");
-    select(p.index, p.mods, p.extend, p.via);
+    untrack(() => {
+      setPending(null);
+      props.onFocusKey(props.row(p.index)?.key ?? "");
+      select(p.index, p.mods, p.extend, p.via);
+    });
   });
 
   const focusTo = (index: number) => {
+    // The focus moved on: a selection waiting for another row is dropped (a select after this sets it again).
+    setPending(null);
     setFocusIndex(index);
     reveal(index);
     const r = props.row(index);
     if (r) props.onFocusKey(r.key);
   };
 
-  let typed = "";
-  let typedAt = 0;
+  const search = new Typeahead();
   const typeahead = (char: string) => {
-    const now = Date.now();
-    typed = now - typedAt > TYPEAHEAD_MS ? char : typed + char;
-    typedAt = now;
+    const typed = search.type(char);
     // A repeated single letter cycles through the rows that start with it.
     const from = typed.length === 1 ? focusIndex() : focusIndex() - 1;
     const labelAt = (i: number) => props.row(i)?.label ?? "";
@@ -264,7 +272,7 @@ export function VirtualList(props: VirtualListProps) {
     const action = listKeyAction({
       key: e.key, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey, alt: e.altKey,
       at, count: props.count, page: page(), tree: props.tree, multiselect: props.multiselect,
-      typeahead: props.typeahead, held: current !== null, typing: typed !== "",
+      typeahead: props.typeahead, held: current !== null, typing: search.typing(),
     });
     if (action === null) return;
     take();
@@ -298,6 +306,7 @@ export function VirtualList(props: VirtualListProps) {
   const onRowClick = (index: number, e: MouseEvent) => {
     if (inControl(e)) return;
     const mods: SelectMods = { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey };
+    setPending(null);
     setFocusIndex(index);
     const r = props.row(index);
     if (r) props.onFocusKey(r.key);
@@ -406,9 +415,16 @@ export function VirtualList(props: VirtualListProps) {
                     </span>
                   </Show>
                   <Show when={r().icon}>{(name) => <Icon name={name()} />}</Show>
-                  <span class="min-inline-0 truncate">{r().label}</span>
+                  <span class={cx("min-inline-0 truncate", r().tone && TONE_TEXT[r().tone as Tone])} data-tone={r().tone}>{r().label}</span>
                   <span class="ms-auto flex flex-none items-center gap-1 ps-2">
                     <RowContext.Provider value={{ focused: () => focusIndex() === index }}>{props.content?.(index)}</RowContext.Provider>
+                    <Show when={r().decoration}>
+                      {(d) => (
+                        <span class={cx("flex-none text-xs font-semibold", TONE_TEXT[d().tone])} data-row-decoration={d().letter} title={d().title}>
+                          {d().letter}
+                        </span>
+                      )}
+                    </Show>
                   </span>
                 </div>
               )}

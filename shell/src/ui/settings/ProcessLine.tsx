@@ -6,11 +6,11 @@
 
 import type { PluginView } from "@bindings/PluginView";
 import { Match, Show, Switch } from "solid-js";
-import { pl } from "../../state/pluginLifeStrings";
+import { idleStoppedTitle, pl } from "../../state/pluginLifeStrings";
 import { Button } from "../lib";
 import { BADGE, DOT_RUN } from "../look";
+import { PROC_DOT_FAIL, PROC_DOT_IDLE, PROC_DOT_OFF, PROC_STATE } from "./look";
 import { createPluginReload } from "../plugins/pluginReload";
-import { SX_DOT_FAIL, SX_DOT_IDLE, SX_DOT_OFF, SX_PSTATE } from "../secrets/look";
 
 export function ProcessLine(props: {
   plugin: PluginView;
@@ -21,14 +21,9 @@ export function ProcessLine(props: {
 }) {
   const { busy, error, reload } = createPluginReload(() => props.workspace, () => props.plugin.id);
   const where = () => (props.workspaceName === undefined ? null : pl("state.in", { workspace: props.workspaceName }));
-  const idleTitle = () => {
-    const minutes = props.idleMinutes;
-    if (minutes <= 0) return pl("state.stoppedIdleTitleNever");
-    const one = new Intl.PluralRules().select(minutes) === "one";
-    return pl(one ? "state.stoppedIdleTitleOne" : "state.stoppedIdleTitle", { minutes });
-  };
+  const idleTitle = () => idleStoppedTitle(props.idleMinutes);
   return (
-    <span class={`sx-pstate ${SX_PSTATE}`} data-state={props.plugin.state} data-process={props.plugin.id}>
+    <span class={`sx-pstate ${PROC_STATE}`} data-state={props.plugin.state} data-process={props.plugin.id}>
       <Switch>
         <Match when={props.plugin.state === "running"}>
           <span class={DOT_RUN} aria-hidden="true" />
@@ -44,14 +39,14 @@ export function ProcessLine(props: {
           <Show when={where()}>{(w) => <span>{w()}</span>}</Show>
         </Match>
         <Match when={props.plugin.state === "stopped-idle"}>
-          <span class={SX_DOT_IDLE} aria-hidden="true" />
+          <span class={PROC_DOT_IDLE} aria-hidden="true" />
           <b title={idleTitle()}>{pl("state.stoppedIdle")}</b>
           <Show when={where()}>{(w) => <span>{w()}</span>}</Show>
           <span>· {pl("state.stoppedIdleMeta")}</span>
           <span class="sr-only">{idleTitle()}</span>
         </Match>
         <Match when={props.plugin.state === "failed"}>
-          <span class={SX_DOT_FAIL} aria-hidden="true" />
+          <span class={PROC_DOT_FAIL} aria-hidden="true" />
           <b>{pl("state.failed")}</b>
           <Show when={where()}>{(w) => <span>{w()}</span>}</Show>
           <span class="[overflow-wrap:anywhere]">· {error() ?? props.plugin.error ?? pl("state.failedMeta")}</span>
@@ -60,12 +55,12 @@ export function ProcessLine(props: {
           </Button>
         </Match>
         <Match when={props.plugin.state === "no-backend"}>
-          <span class={SX_DOT_OFF} aria-hidden="true" />
+          <span class={PROC_DOT_OFF} aria-hidden="true" />
           <b>{pl("state.noBackend")}</b>
           <span>· {pl("state.noBackendMeta")}</span>
         </Match>
         <Match when={true}>
-          <span class={SX_DOT_OFF} aria-hidden="true" />
+          <span class={PROC_DOT_OFF} aria-hidden="true" />
           <b>{pl("state.idle")}</b>
           <Show when={where()}>{(w) => <span>{w()}</span>}</Show>
           <span>· {pl("state.idleMeta")}</span>

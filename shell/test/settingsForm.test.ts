@@ -24,7 +24,7 @@ import { DEFAULT_CATEGORY, SETTINGS_CATEGORY_IDS, findCategory } from "../src/st
 const LIST = SETTINGS_CATEGORY_IDS.map((id) => ({ id }));
 const categoryOf = (id: string | null) => findCategory(LIST, id);
 
-const saved: WorkspaceSettings = { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4 };
+const saved: WorkspaceSettings = { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4, claudeMaxMemoryMb: 4096 };
 
 /** A `settings.set` that records what it was sent. */
 function recorder() {
@@ -153,7 +153,7 @@ describe("Settings addresses and categories", () => {
     expect(route).toEqual({ name: "settings", category: "marketplace", plugin: null });
     expect(route.name === "settings" ? categoryOf(route.category)?.id : null).toBe("marketplace");
     expect(settingsHref("marketplace", "dev")).toBe("/settings/marketplace?ws=dev");
-    expect(SETTINGS_CATEGORY_IDS).toEqual(["marketplace", "general", "this-workspace", "providers", "agents", "secrets", "notifications", "appearance", "keyboard-shortcuts", "prepared-conversations", "experimental"]);
+    expect(SETTINGS_CATEGORY_IDS).toEqual(["marketplace", "mcp", "general", "this-workspace", "providers", "agents", "secrets", "notifications", "appearance", "keyboard-shortcuts", "prepared-conversations", "experimental"]);
     expect(DEFAULT_CATEGORY).toBe("this-workspace");
   });
 });

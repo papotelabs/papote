@@ -10,6 +10,7 @@ import type { Effort } from "@bindings/Effort";
 import type { ModelOption } from "@bindings/ModelOption";
 import type { ProviderOption } from "@bindings/ProviderOption";
 import type { ResolvedChoice } from "@bindings/ResolvedChoice";
+import { pm } from "./pameStrings";
 
 /** What the chip shows: a conversation's four values, or the New-conversation form's. */
 export interface Pame {
@@ -114,9 +115,9 @@ export function chipEffort(options: ChoiceOptions | null, value: Pame): Effort |
 /** The chip's full text, for its tooltip and accessible name. */
 export function chipTitle(options: ChoiceOptions | null, value: Pame): string {
   const effort = chipEffort(options, value);
-  const effortText = effort ?? (takesEffort(options, value) ? "the provider's default effort" : "no effort");
+  const effortText = effort ?? pm(takesEffort(options, value) ? "chip.defaultEffort" : "chip.noEffort");
   const model = modelLabel(options, value.provider, value.model);
-  return `${agentLabel(value.agent, options?.agents)} · ${providerLabel(options, value.provider)} ${model} · ${effortText}`;
+  return pm("chip.title", { agent: agentLabel(value.agent, options?.agents), provider: providerLabel(options, value.provider), model, effort: effortText });
 }
 
 /** The values a new conversation gets when nothing is chosen; null until the options are known. */
@@ -160,39 +161,40 @@ export function fromResolved(agent: string, resolved: ResolvedChoice): Pame {
   return { agent, provider: resolved.provider, model: resolved.model, effort: resolved.effort };
 }
 
+/** Papote's own approval levels, in the panel's order. */
+const BUILT_IN_APPROVAL = ["ask-every", "ask-large", "important-only", "never"] as const;
+
 /** The approval modes, in the panel's order; `important-only` is a new conversation's. */
-export const APPROVAL_MODES: readonly ApprovalMode[] = ["ask-every", "ask-large", "important-only", "never"];
+export const APPROVAL_MODES: readonly ApprovalMode[] = BUILT_IN_APPROVAL;
 export const DEFAULT_APPROVAL: ApprovalMode = "important-only";
 
 /**
  * Each mode's segment, its one-line explanation (wiki: Core tools and cards › The confirmation
- * gate) and what the chip adds when it is not the default.
+ * gate) and what the chip adds when it is not the default (pameStrings.ts).
  */
-export const APPROVAL: Record<ApprovalMode, { label: string; line: string; chip: string }> = {
-  "ask-every": {
-    label: "Ask every command",
-    line: "Papote asks before every command the Assistant runs.",
-    chip: "asks every command",
-  },
-  "ask-large": {
-    label: "Ask for shells",
-    line: "Papote asks once a turn before a shell or an interpreter runs (they can run any code); other granted programs run without asking.",
-    chip: "asks for shells",
-  },
-  "important-only": {
-    label: "Only most important",
-    line: "Commands never ask; Papote still asks before a plugin tool marked to confirm (a file write, a removal), a host the browser has not been allowed, and the Assistant's own confirmations.",
-    chip: "",
-  },
-  never: {
-    label: "Never ask",
-    line: "Papote never asks anything: commands, plugin tools, browser hosts and the Assistant's confirmations all go ahead. Programs and paths not granted are still refused.",
-    chip: "never asks",
-  },
-};
+export const APPROVAL: Record<string, { label: string; line: string; chip: string }> = Object.fromEntries(
+  BUILT_IN_APPROVAL.map((mode) => [mode, {
+    label: pm(`approval.${mode}.label`),
+    line: pm(`approval.${mode}.line`),
+    chip: pm(`approval.${mode}.chip`),
+  }]),
+);
 
-/** The chip's approval part, or null for the default or a value it does not have. */
+/**
+ * A level's words: Papote's four as above; a level of the person's own (the id is all this shell
+ * knows of it until Settings lists them) reads as its id.
+ */
+export function approvalWords(mode: ApprovalMode): { label: string; line: string; chip: string } {
+  // Own keys only: a level the person named `constructor` must not read Object's.
+  if (Object.hasOwn(APPROVAL, mode)) {
+    const words = APPROVAL[mode];
+    if (words) return words;
+  }
+  return { label: mode, line: pm("approval.own.line"), chip: mode };
+}
+
+/** The chip's approval part, or null for the default. */
 export function chipApproval(value: Pame): string | null {
   const mode = value.approvalMode;
-  return mode === undefined || mode === DEFAULT_APPROVAL ? null : APPROVAL[mode].chip;
+  return mode === undefined || mode === DEFAULT_APPROVAL ? null : approvalWords(mode).chip;
 }

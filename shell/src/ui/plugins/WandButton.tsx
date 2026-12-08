@@ -11,7 +11,7 @@ import { presetsAt } from "../../state/preparedMenu";
 import { usePresets, wandHiddenAt } from "../../state/preparedPresets";
 import { runPreset } from "../../state/preparedStart";
 import { prt } from "../../state/preparedStrings";
-import { openShellMenu } from "../../state/shellMenu";
+import { factsOf, openShellMenu } from "../../state/shellMenu";
 import { IconButton } from "../lib";
 import { belowOf } from "./remoteCtx";
 
@@ -56,8 +56,8 @@ export function WandButton(props: WandProps) {
   const press = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
     const workspace = props.workspace;
     if (workspace === null) return;
-    // A copy: the facts a view's store holds may move while the conversation is made.
-    const context = { ...props.context, ...props.fill?.() };
+    // A deep copy: the facts a view's store holds may move while the conversation is made.
+    const context = factsOf({ ...props.context, ...props.fill?.() });
     const only = single();
     const onStarted = props.onStarted;
     if (only !== undefined && only.missing.length === 0) {

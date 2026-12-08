@@ -97,6 +97,33 @@ describe("a drawing's style sheet", () => {
     }
     expect(svgOf("<svg><style>rect { fill: url(#grad); }</style></svg>").querySelector("style")).not.toBeNull();
   });
+
+  it("is removed when it names an address through image-set() or a CSS-escaped url(", () => {
+    for (const css of [
+      'rect { background-image: image-set("https://example.com/y.png" 1x); }',
+      'rect { background-image: -webkit-image-set("https://example.com/y.png" 1x); }',
+      'rect { background-image: image("https://example.com/y.png"); }',
+      "rect { fill: u\\72l(https://example.com/a.svg#x); }",
+      "rect { fill: \\75rl(https://example.com/a.svg#x); }",
+    ]) {
+      const svg = svgOf(`<svg><style>${css}</style><rect/></svg>`);
+      expect(svg.querySelector("style"), css).toBeNull();
+    }
+    // An escape with no function after it (a character in a string) loads nothing: the sheet stays.
+    expect(svgOf('<svg><style>text::after { content: "\\2014"; }</style></svg>').querySelector("style")).not.toBeNull();
+  });
+});
+
+describe("a drawing's attributes", () => {
+  it("lose a value that names an address through image-set() or a CSS-escaped url(", () => {
+    const svg = svgOf(
+      '<svg><rect id="a" style="background-image: image-set(\'https://example.com/y.png\' 1x)"/>' +
+        '<rect id="b" fill="u\\72l(https://example.com/a.svg#x)"/><rect id="c" fill="url(#grad)"/></svg>',
+    );
+    expect(svg.querySelector("#a")?.hasAttribute("style")).toBe(false);
+    expect(svg.querySelector("#b")?.hasAttribute("fill")).toBe(false);
+    expect(svg.querySelector("#c")?.getAttribute("fill")).toBe("url(#grad)");
+  });
 });
 
 describe("a drawing's animations", () => {

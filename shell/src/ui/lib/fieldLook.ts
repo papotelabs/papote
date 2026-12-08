@@ -22,4 +22,4 @@ export const FIELD_BARE = cx(
 );
 
 /** The key hint at the box's end (the mockup's `.kbd`). */
-export const FIELD_KEY_HINT = "ui-text-field-key flex-none rounded-[4px] border border-border-strong bg-surface px-[0.3rem] py-[0.15rem] font-mono text-[0.625rem] leading-none font-semibold text-muted";
+export const FIELD_KEY_HINT = "ui-text-field-key flex-none rounded-[4px] border border-border-strong bg-surface px-[0.3rem] py-[0.15rem] font-mono text-xs leading-none font-semibold text-muted";

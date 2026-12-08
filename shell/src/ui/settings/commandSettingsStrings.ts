@@ -1,6 +1,8 @@
 // Settings › This workspace › Commands' words, as logSettingsStrings.ts: the shell's English
 // catalogue for this card, values put in by name, numbers in the locale.
 
+import { catalogue } from "../../state/catalog";
+
 const EN = {
   "main.title": "Commands",
   "main.intro": "The limits of the command tool the agent runs programs with, and how long its saved output is kept.",
@@ -24,24 +26,11 @@ const EN = {
   "commandReadLines.hint": "Most lines one read of a saved output returns.",
   "commandTrimLines.label": "Lines of trim_log",
   "commandTrimLines.hint": "Error lines shown when the call gives no maximum.",
-  range: "{min} to {max}. Default {default}.",
-  reset: "Reset to default",
-  resetLabel: "Reset {field} to its default",
-  save: "Save",
-  saving: "Saving…",
-  saved: "Saved.",
-  unchanged: "Nothing to save: these are the values in use.",
   failed: "The command settings were not saved: {error}",
-  note: "Kept on this computer, in Papote's own database (SQLite), not in the workspace's files in git. A change applies to the next run.",
+  applies: "A change applies to the next run.",
 } as const;
 
 export type CommandSettingsKey = keyof typeof EN;
 
 /** The text of `key`, with `{name}` put in from `values` (numbers in the locale). */
-export function cs(key: CommandSettingsKey, values: Record<string, string | number> = {}, locale?: string): string {
-  return EN[key].replace(/\{(\w+)\}/g, (whole, name: string) => {
-    const value = values[name];
-    if (value === undefined) return whole;
-    return typeof value === "number" ? value.toLocaleString(locale ?? "en-US") : value;
-  });
-}
+export const cs = catalogue(EN).t;

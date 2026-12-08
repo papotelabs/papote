@@ -11,7 +11,7 @@
 import type { FsEntry } from "@bindings/FsEntry";
 import type { FsKind } from "@bindings/FsKind";
 import type { FsListResult } from "@bindings/FsListResult";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, createUniqueId, on, onCleanup } from "solid-js";
 import { Button, IconButton } from "./Button";
 import { SEPARATOR, contextMenu, type MenuEntry } from "./contextMenu";
 import { fileDialogEntries, type FileMenuFacts } from "./fileDialogMenu";
@@ -90,8 +90,6 @@ export interface FileDialogProps {
   "data-node"?: string;
 }
 
-let dialogs = 0;
-
 /** The icon of a listed entry: a link wins over its kind. */
 function entryIcon(e: FsEntry): string {
   if (e.link === true) return "link";
@@ -128,8 +126,7 @@ function whyText(why: ChooseWhy): string | null {
 }
 
 export function FileDialog(props: FileDialogProps) {
-  dialogs += 1;
-  const domId = `ui-file-dialog-${String(dialogs)}`;
+  const domId = `ui-file-dialog-${createUniqueId()}`;
   const compare = nameCompare();
   const [listing, setListing] = createSignal<Listing>({ status: "loading", path: "" });
   const [top, setTop] = createSignal<Top>({ kind: "machine" });

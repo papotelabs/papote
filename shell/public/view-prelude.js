@@ -5,11 +5,14 @@
 "use strict";
 (function () {
   var REMOVED_GLOBALS = [
-    "fetch", "XMLHttpRequest", "WebSocket", "EventSource", "WebTransport", "RTCPeerConnection",
-    "webkitRTCPeerConnection", "caches", "Worker", "SharedWorker", "indexedDB", "BroadcastChannel",
-    "importScripts",
+    "fetch", "XMLHttpRequest", "WebSocket", "WebSocketStream", "EventSource", "WebTransport", "RTCPeerConnection",
+    "webkitRTCPeerConnection", "TCPSocket", "UDPSocket", "TCPServerSocket", "caches", "Worker", "SharedWorker",
+    "indexedDB", "BroadcastChannel", "importScripts", "webkitRequestFileSystem", "webkitRequestFileSystemSync",
+    "webkitResolveLocalFileSystemURL", "webkitResolveLocalFileSystemSyncURL", "cookieStore",
   ];
-  var REMOVED_NAVIGATOR = ["storage", "locks", "serviceWorker"];
+  var REMOVED_NAVIGATOR = ["storage", "storageBuckets", "locks", "serviceWorker", "usb", "hid", "serial"];
+  // Any other global named for a connection (a socket or transport API a later WebView2 ships).
+  var REMOVED_PATTERN = /socket|transport/i;
   var has = Object.prototype.hasOwnProperty;
 
   // Removes `name` from `target` and every prototype it inherits from; true when it is gone.
@@ -25,9 +28,22 @@
     return target[name] === undefined;
   }
 
+  // The names of `target` and its prototypes that match REMOVED_PATTERN.
+  function matching(target) {
+    var out = [];
+    for (var o = target; o !== null; o = Object.getPrototypeOf(o)) {
+      var names = Object.getOwnPropertyNames(o);
+      for (var k = 0; k < names.length; k++) {
+        if (REMOVED_PATTERN.test(names[k]) && out.indexOf(names[k]) < 0) out.push(names[k]);
+      }
+    }
+    return out;
+  }
+
   var left = [];
-  for (var i = 0; i < REMOVED_GLOBALS.length; i++) {
-    if (!strip(globalThis, REMOVED_GLOBALS[i])) left.push(REMOVED_GLOBALS[i]);
+  var names = REMOVED_GLOBALS.concat(matching(globalThis).filter(function (n) { return REMOVED_GLOBALS.indexOf(n) < 0; }));
+  for (var i = 0; i < names.length; i++) {
+    if (!strip(globalThis, names[i])) left.push(names[i]);
   }
   for (var j = 0; j < REMOVED_NAVIGATOR.length; j++) {
     if (!strip(globalThis.navigator, REMOVED_NAVIGATOR[j])) left.push("navigator." + REMOVED_NAVIGATOR[j]);

@@ -11,16 +11,16 @@ import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
 import { createStore } from "solid-js/store";
 import { withoutTrailing } from "./trimEnd";
-import { formatReset } from "./outside";
+import { formatPast } from "./outside";
 import { pt, type ProviderStringKey } from "./providerStrings";
 
 /** What is running: Detect, or a change of the default (`provider` null: back to automatic). */
 export type ProvidersBusy = { kind: "detect" } | { kind: "default"; provider: string | null };
 
 export interface ProvidersPageState {
-  /** The first list: loading until it answers; `error` when it failed and nothing is shown. */
+  /** The first list: loading until it answers; `error` when it failed and nothing is shown. A reload keeps `ready`. */
   status: "loading" | "ready" | "error";
-  /** Why the list failed. */
+  /** Why the last list failed (with a view shown, the page keeps it). */
   error: string | null;
   view: ProvidersView | null;
   busy: ProvidersBusy | null;
@@ -47,28 +47,43 @@ export interface ProvidersPage {
   setDefault: (provider: string | null) => void;
 }
 
-/** The page's state and actions. A late answer to an older call never overwrites a newer one. */
+/**
+ * The page's state and actions. A late list answer never overwrites a view a newer action gave,
+ * and an action never drops a list in flight: one that fails leaves the list to answer.
+ */
 export function createProvidersPage(deps: ProvidersDeps): ProvidersPage {
   const [state, setState] = createStore<ProvidersPageState>({ status: "loading", error: null, view: null, busy: null, actionError: null });
-  let latest = 0;
+  /** Bumped by each `load`: only the newest list answers. */
+  let listTicket = 0;
+  /** Bumped by each view an action gives: a list asked before it is older. */
+  let actionViews = 0;
 
   const load = () => {
-    const ticket = ++latest;
-    setState({ status: "loading", error: null });
+    const ticket = ++listTicket;
+    const since = actionViews;
+    // A reload (Try again, a reconnection) keeps the view shown, and Detect usable, while it runs.
+    if (state.view === null) setState({ status: "loading", error: null });
     deps.list().then(
-      (view) => { if (ticket === latest) setState({ status: "ready", error: null, view }); },
-      (error: unknown) => { if (ticket === latest) setState({ status: "error", error: deps.messageOf(error) }); },
+      (view) => {
+        if (ticket !== listTicket) return;
+        if (since === actionViews) setState({ status: "ready", error: null, view });
+        else setState({ status: "ready", error: null });
+      },
+      (error: unknown) => {
+        if (ticket !== listTicket) return;
+        // With a view shown, the page keeps it: the next reconnection or action lists again.
+        setState({ status: state.view === null ? "error" : "ready", error: deps.messageOf(error) });
+      },
     );
   };
 
   const act = (busy: ProvidersBusy, call: () => Promise<ProvidersView>) => {
     if (state.busy !== null) return;
-    const ticket = ++latest;
     setState({ busy, actionError: null });
     call().then(
       (view) => {
-        setState({ busy: null });
-        if (ticket === latest) setState({ status: "ready", error: null, view });
+        actionViews += 1;
+        setState({ busy: null, status: "ready", error: null, view });
         deps.changed();
       },
       (error: unknown) => { setState({ busy: null, actionError: { kind: busy.kind, message: deps.messageOf(error) } }); },
@@ -165,5 +180,5 @@ export function unavailableDefaultLine(view: ProvidersView): string | null {
 /** "Last detected 14:02 · …", or that no detection has ended yet. `at` in milliseconds. */
 export function detectedLine(at: number | null, now: number = Date.now(), locale?: string): string {
   if (at === null) return pt("detect.never");
-  return pt("detect.at", { when: formatReset(Math.floor(at / 1000), now, locale) });
+  return pt("detect.at", { when: formatPast(at, now, locale) });
 }

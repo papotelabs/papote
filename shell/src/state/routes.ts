@@ -20,9 +20,10 @@ export type Route =
    * `install`: the install view of a folder or a zip, `/settings/marketplace/install/file`
    * (four segments, so no plugin id's store page can be it); absent elsewhere. With `from`, the
    * install view of a plugin a source lists, `/settings/marketplace/install/<source>/<plugin>`
-   * (five segments; wiki: Updates and distribution › Installing from a source).
+   * (five segments; wiki: Updates and distribution › Installing from a source). `mcp`: a sub page of
+   * Settings › MCP servers, `/settings/mcp/add` or `/settings/mcp/<link>`; absent elsewhere.
    */
-  | { name: "settings"; category: string | null; plugin: string | null; install?: true; from?: SourcePlugin }
+  | { name: "settings"; category: string | null; plugin: string | null; install?: true; from?: SourcePlugin; mcp?: McpPage }
   /**
    * An address that now lives elsewhere, which the app replaces with `to`: the workspace's Plugins
    * page, `/w/<ws>/plugins[/catalogue]`, is the Marketplace showing that workspace's plugins.
@@ -55,10 +56,10 @@ export function safeDecode(text: string): string | null {
 }
 
 /**
- * A segment of a plugin path the shell refuses: `.` and `..` (a URL resolves them as steps)
+ * A segment of a tab or plugin path the shell refuses: `.` and `..` (a URL resolves them as steps)
  * and any control character. An empty one is refused before decoding.
  */
-function badPluginSegment(segment: string): boolean {
+function badSegment(segment: string): boolean {
   // eslint-disable-next-line no-control-regex
   return segment === "." || segment === ".." || /[\u0000-\u001f\u007f]/.test(segment);
 }
@@ -95,7 +96,7 @@ function workspaceRoute(parts: readonly string[]): Route | null {
   if (third === "plugins" && (path.length === 0 || (path.length === 1 && path[0] === "catalogue"))) {
     return { name: "redirect", to: marketplaceHref(second, null, true) };
   }
-  if (path.some(badPluginSegment)) return null;
+  if ((third !== undefined && badSegment(third)) || path.some(badSegment)) return null;
   return { name: "workspace", slug: second, tab: third ?? null, path };
 }
 
@@ -115,6 +116,10 @@ function settingsRoute(parts: readonly string[]): Route | null {
   if ((second === "marketplace" || second === "plugins") && parts.length === 3 && third !== undefined && PLUGIN_ID.test(third)) {
     return { name: "settings", category: second, plugin: third };
   }
+  if (second === "mcp" && parts.length === 3 && third !== undefined) {
+    const mcp = mcpPageOf(third);
+    return mcp === null ? null : { name: "settings", category: "mcp", plugin: null, mcp };
+  }
   if (second !== "marketplace" || third !== "install") return null;
   if (parts.length === 4 && parts[3] === "file") {
     return { name: "settings", category: "marketplace", plugin: null, install: true };
@@ -124,6 +129,18 @@ function settingsRoute(parts: readonly string[]): Route | null {
     return { name: "settings", category: "marketplace", plugin: null, install: true, from: { source, plugin } };
   }
   return null;
+}
+
+/** A sub page of Settings › MCP servers: the add form, or one link's page. */
+export type McpPage = { page: "add" } | { page: "link"; link: string };
+
+/** A link id as the server allows it (`LinkId`): a lower-case letter, then up to 23 of `[a-z0-9-]`. */
+export const LINK_ID = /^[a-z][a-z0-9-]{0,23}$/;
+
+/** `add`, or a link's id; null for anything else. `add` wins over a link of that id. */
+function mcpPageOf(segment: string): McpPage | null {
+  if (segment === "add") return { page: "add" };
+  return LINK_ID.test(segment) ? { page: "link", link: segment } : null;
 }
 
 /** The address of a workspace, with a conversation open in its panel or none. */
@@ -145,7 +162,7 @@ const LINK_PARAMS = ["c", "rpane", "plugin"] as const;
  * conversation or Activity there in place.
  */
 export function keepTab(to: string, here: { pathname: string; search: string }, framed: string | null = null): string {
-  const target = new URL(to, "http://papote.invalid");
+  const target = new URL(to, "https://papote.invalid");
   const r = parseRoute(here.pathname);
   const slug = r.name === "workspace" ? r.slug : framed;
   if (slug === null || target.pathname !== workspaceHref(slug)) return to;
@@ -156,18 +173,22 @@ export function keepTab(to: string, here: { pathname: string; search: string }, 
     if (value === null) params.delete(key);
     else params.set(key, value);
   }
-  const search = params.toString();
-  const query = search ? "?" + search : "";
-  return `${here.pathname}${query}${target.hash}`;
+  return `${here.pathname}${queryString(params)}${target.hash}`;
 }
 
-/** The workspace whose panel an address holds: a workspace's tab, or a Settings page framed on it (`?ws`); null elsewhere. */
+/**
+ * The workspace whose panel a page holds: a workspace's tab, or a Settings page framed on it;
+ * null elsewhere. `ws` is the page's `?ws`, already checked against SLUG (null when absent).
+ */
+export function framedOf(route: Route, ws: string | null): string | null {
+  if (route.name === "workspace") return route.slug;
+  return route.name === "settings" ? ws : null;
+}
+
+/** `framedOf` for an address, its `?ws` read and checked. */
 function framedBy(pathname: string, search: string): string | null {
-  const r = parseRoute(pathname);
-  if (r.name === "workspace") return r.slug;
-  if (r.name !== "settings") return null;
   const ws = new URLSearchParams(search).get("ws");
-  return ws !== null && SLUG.test(ws) ? ws : null;
+  return framedOf(parseRoute(pathname), ws !== null && SLUG.test(ws) ? ws : null);
 }
 
 /**
@@ -180,7 +201,7 @@ function framedBy(pathname: string, search: string): string | null {
 export function keepConversationAcross(to: string, here: { pathname: string; search: string }): string {
   const open = new URLSearchParams(here.search).get("c");
   if (open === null) return to;
-  const target = new URL(to, "http://papote.invalid");
+  const target = new URL(to, "https://papote.invalid");
   if (target.searchParams.has("c") || target.pathname === here.pathname) return to;
   const frame = framedBy(here.pathname, here.search);
   if (frame === null || frame !== framedBy(target.pathname, target.search)) return to;
@@ -274,6 +295,14 @@ export function sourceInstallHref(from: SourcePlugin, ws: string | null = null):
   return `/settings/marketplace/install/${encodeURIComponent(from.source)}/${encodeURIComponent(from.plugin)}${settingsSearch(ws, null)}`;
 }
 
+/** Settings › MCP servers, its add form or a link's page, in the frame of `ws`. */
+export function mcpHref(page: McpPage | null, ws: string | null = null): string {
+  let tail = "";
+  if (page?.page === "add") tail = "/add";
+  else if (page?.page === "link") tail = `/${encodeURIComponent(page.link)}`;
+  return `/settings/mcp${tail}${settingsSearch(ws, null)}`;
+}
+
 /** A plugin's settings page in the workspace `ws`, `/settings/plugins/<plugin>?ws=<ws>`. */
 export function pluginSettingsHref(plugin: string, ws: string | null = null): string {
   return `/settings/plugins/${encodeURIComponent(plugin)}${settingsSearch(ws, null)}`;
@@ -305,13 +334,14 @@ export function searchWithQuery(search: string, text: string): string {
  * and the Marketplace's search `q` and filter `added` on the Marketplace and its store pages.
  */
 export function settingsRouteHref(
-  route: { category: string | null; plugin: string | null; install?: true; from?: SourcePlugin },
+  route: { category: string | null; plugin: string | null; install?: true; from?: SourcePlugin; mcp?: McpPage },
   fallback: string,
   ws: string | null,
   q: string | null = null,
   added = false,
 ): string {
   if (route.category === "plugins" && route.plugin !== null) return pluginSettingsHref(route.plugin, ws);
+  if (route.category === "mcp" && route.mcp) return mcpHref(route.mcp, ws);
   if (route.category === "marketplace" && route.install) return route.from ? sourceInstallHref(route.from, ws) : installHref(ws);
   if (route.category === "marketplace") return route.plugin !== null ? storeHref(route.plugin, ws, q, added) : marketplaceHref(ws, q, added);
   return settingsHref(route.category ?? fallback, ws);

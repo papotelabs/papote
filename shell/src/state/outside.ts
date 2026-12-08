@@ -96,6 +96,23 @@ export function formatReset(unixSeconds: number, now: number = Date.now(), local
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(at);
 }
 
+/**
+ * A past time as the person reads it: the clock today, the weekday and clock within the last six
+ * days, else the date (with the year when it is not this one) and clock.
+ */
+export function formatPast(ms: number, now: number = Date.now(), locale?: string): string {
+  const at = new Date(ms);
+  const today = new Date(now);
+  if (at.toDateString() === today.toDateString()) {
+    return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(at);
+  }
+  if (now - ms < 6 * DAY_MS && ms <= now) {
+    return new Intl.DateTimeFormat(locale, { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(at);
+  }
+  const year = at.getFullYear() === today.getFullYear() ? {} : { year: "numeric" as const };
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", ...year, hour: "2-digit", minute: "2-digit" }).format(at);
+}
+
 function unit(value: number, name: "day" | "hour" | "minute" | "second", locale: string | undefined): string {
   return new Intl.NumberFormat(locale, { style: "unit", unit: name, unitDisplay: "short" }).format(value);
 }

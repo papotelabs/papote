@@ -91,9 +91,9 @@ export const CLIST_FOOT ="flex flex-none items-center gap-2 border-bs border-bor
 /* ---------- Popovers and menus ---------- */
 
 /** A popover's or menu's small heading ("Move to", "Agent"). */
-export const POP_LABEL = "px-2 py-1 text-xs font-bold tracking-[0.05em] text-muted uppercase";
+export const POP_LABEL = "px-2 py-1 text-xs font-bold text-muted";
 /** A menu's error line, in the label's place. */
-export const POP_LABEL_ERROR = "px-2 py-1 text-xs font-bold tracking-[0.05em] text-bad-text uppercase";
+export const POP_LABEL_ERROR = "px-2 py-1 text-xs font-bold text-bad-text";
 /** A menu row drawn by hand (the workspace switcher's Home); its words take `POP_ITEM_TEXT`. */
 export const POP_ITEM = cx(
   "flex inline-full items-center gap-2 rounded-sm border border-transparent bg-transparent px-[0.5rem] py-[0.35rem] text-start text-sm text-inherit no-underline",
@@ -193,11 +193,18 @@ export const MESSAGES = cx(
   "@max-[26rem]/dock:p-3",
   "@max-[26rem]/dock:[&_[data-owner=papote]_.ui-button]:text-start @max-[26rem]/dock:[&_[data-owner=papote]_.ui-button]:whitespace-normal",
 );
+/**
+ * A message off screen is not laid out (Frontend performance principles 12): `content-visibility`,
+ * with the height it last had kept as its size, a few lines before it is first drawn.
+ */
+const MSG_SKIPPED = "[content-visibility:auto] [contain-intrinsic-block-size:auto_4rem]";
 export const MSG_USER = cx(
+  MSG_SKIPPED,
   "max-inline-[94%] self-end rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm bg-accent px-3 py-2 text-sm text-on-accent [&_a]:text-on-accent",
   "@max-[26rem]/dock:max-inline-[88%]",
 );
 export const MSG_AGENT = cx(
+  MSG_SKIPPED,
   "flex inline-[94%] max-inline-[94%] gap-2 self-start text-sm",
   "@max-[26rem]/dock:inline-full @max-[26rem]/dock:max-inline-full",
 );

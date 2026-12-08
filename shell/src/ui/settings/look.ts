@@ -51,7 +51,7 @@ export const SIDENAV = cx(
   "@max-regular/page:[&::-webkit-scrollbar]:hidden",
 );
 /** A group's label; gone at compact width. */
-export const SIDENAV_LABEL = "px-[0.7rem] pbs-3 pbe-1 text-xs font-bold tracking-[0.05em] text-muted uppercase @max-regular/page:hidden";
+export const SIDENAV_LABEL = "px-[0.7rem] pbs-3 pbe-1 text-xs font-bold text-muted @max-regular/page:hidden";
 /** A category; the open one (`aria-current`) tinted. A pill at compact width. */
 /** Settings › Marketplace’s count of plugin updates in the left list (wiki: "a badge on Plugins"). */
 export const NAV_COUNT = "ms-auto inline-flex min-inline-[1.25rem] justify-center rounded-pill bg-accent px-[0.4rem] text-xs font-semibold text-on-accent";
@@ -59,7 +59,7 @@ export const SIDENAV_LINK = cx(
   "flex items-center gap-2 rounded-sm border-0 bg-transparent px-[0.7rem] py-[0.45rem] text-start text-sm text-inherit no-underline",
   "hover:bg-surface-2 aria-[current]:bg-accent-soft aria-[current]:font-semibold aria-[current]:text-accent-text",
   "[&>.ui-glyph]:inline-[1.1em]! [&>.ui-glyph]:block-[1.1em]! [&>.ui-glyph]:align-[0]!",
-  "@max-regular/page:min-block-[40px] @max-regular/page:flex-none @max-regular/page:rounded-pill @max-regular/page:border",
+  "@max-regular/page:min-block-[40px] @max-regular/page:flex-none @max-regular/page:rounded-sm @max-regular/page:border",
   "@max-regular/page:border-border @max-regular/page:bg-surface @max-regular/page:px-[0.9rem] @max-regular/page:py-0 @max-regular/page:whitespace-nowrap",
   "@max-regular/page:aria-[current]:border-accent @max-regular/page:aria-[current]:bg-accent-soft",
 );
@@ -129,7 +129,7 @@ export const AG_CARD = cx(CARD_BASE, "py-2 @max-regular/page:py-2");
 const AG_GRID = "grid grid-cols-[minmax(0,1fr)_22rem] gap-4 @max-[56rem]/page:grid-cols-[minmax(0,1fr)]";
 export const AG_COLS = cx(
   AG_GRID,
-  "border-be border-border py-1 text-xs font-bold tracking-[0.04em] text-muted uppercase @max-[56rem]/page:hidden",
+  "border-be border-border py-1 text-xs font-bold text-muted @max-[56rem]/page:hidden",
 );
 const AG_ROW_BASE = cx(AG_GRID, "items-start border-be border-border py-3 last:border-be-0 @max-[56rem]/page:gap-2");
 export const AG_ROW = AG_ROW_BASE;
@@ -156,7 +156,7 @@ export const AG_SHOW = "min-block-0 border-0 bg-transparent p-0 font-sans text-x
 export const AG_INH = "text-muted italic";
 /** The ignored-things toggle beside the name, and the list it opens. */
 export const AG_WARN = cx(
-  "min-block-0 rounded-pill border border-pending-border bg-pending-bg px-2 py-0 text-xs font-semibold leading-[1.6] text-pending-text",
+  "min-block-0 rounded-sm border border-pending-border bg-pending-bg px-2 py-0 text-xs font-semibold leading-[1.6] text-pending-text",
   "hover:border-pending-text hover:bg-pending-bg",
 );
 export const AG_WARNS = "m-0 mbs-1 flex flex-col gap-[0.15rem] rounded-sm bg-pending-bg py-2 pe-3 ps-[1.6rem] text-xs text-pending-text list-disc";
@@ -283,3 +283,15 @@ export const TV_ERR = "col-span-full m-0 text-xs text-bad-text";
 export const AG_TIER = "m-0 text-xs text-muted";
 export const AG_TIER_WARN = "m-0 rounded-sm border border-pending-border bg-pending-bg px-2 py-1 text-xs text-pending-text";
 export const AG_TIER_LINK = "text-accent-text underline underline-offset-2";
+
+/* ---------- A plugin's process state (ProcessLine, IdleStop's list) ---------- */
+
+export const PROC_STATE = "inline-flex flex-wrap items-center gap-[0.4rem] text-xs text-muted [&_b]:font-semibold [&_b]:text-text data-[state=failed]:[&_b]:text-bad-text";
+export const PROC_DOT_IDLE = "inline-block inline-[8px] block-[8px] flex-none rounded-[50%] border-[1.5px] border-muted";
+export const PROC_DOT_FAIL = "inline-block inline-[8px] block-[8px] flex-none rounded-[50%] bg-bad-text";
+export const PROC_DOT_OFF = "inline-block inline-[8px] block-[8px] flex-none rounded-[50%] bg-border-strong";
+export const PROC_LIST = "m-0 flex list-none flex-col p-0";
+export const PROC_ROW = cx(
+  "grid grid-cols-[minmax(7rem,9rem)_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-bs border-border py-2 text-sm first:border-bs-0 [&>b]:font-semibold",
+  "@max-[35rem]/page:grid-cols-[minmax(0,1fr)_auto] @max-[35rem]/page:[&>.sx-pstate]:col-span-full @max-[35rem]/page:[&>.sx-pstate]:row-start-2",
+);

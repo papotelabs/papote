@@ -51,7 +51,7 @@ export function RenameWorkspaceDialog(props: { open: boolean; workspace: Workspa
         <p class={DIALOG_NOTE} id="ws-rename-note">{wt("rename.note", { slug: props.workspace.slug })}</p>
         <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p>}</Show>
         <div class={DIALOG_ACTIONS}>
-          <Button size="large" data-action="cancel-rename" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
+          <Button size="large" disabled={saving()} data-action="cancel-rename" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
           <Button size="large" type="submit" tone="primary" disabled={saving()} data-action="confirm-rename">
             {saving() ? wt("rename.saving") : wt("rename.save")}
           </Button>
@@ -124,7 +124,7 @@ export function DeleteWorkspaceDialog(props: { open: boolean; workspace: Workspa
       </Show>
       <Show when={failure()}>{(m) => <p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p>}</Show>
       <div class={DIALOG_ACTIONS}>
-        <Button size="large" autofocus data-action="cancel-delete" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
+        <Button size="large" autofocus disabled={deleting()} data-action="cancel-delete" onPress={() => { props.onClose(); }}>{wt("cancel")}</Button>
         <Button size="large" tone="danger" disabled={deleting()} data-action="confirm-delete" onPress={() => void confirm()}>
           {deleting() ? wt("delete.deleting") : wt("delete.confirm")}
         </Button>

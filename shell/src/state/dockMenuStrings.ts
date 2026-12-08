@@ -2,7 +2,7 @@
 // command steps, cards, images, the agent chip, tags), by key: the shell has no i18n layer yet
 // (wiki: UI component guidelines, "What exists"); catalog.ts fills them. Nothing is concatenated.
 
-import { fill } from "./catalog";
+import { catalogue } from "./catalog";
 
 const EN = {
   "copy.link": "Copy link",
@@ -16,6 +16,21 @@ const EN = {
   "copy.name": "Copy name",
   "copy.tag": "Copy tag",
   "copy.image": "Copy image",
+  "state.done": "Mark done",
+  "state.reopen": "Reopen",
+  "state.ended": "End conversation",
+  "item.fullView": "Open in full view",
+  "item.move": "Move to a workspace…",
+  "item.rename": "Rename…",
+  "item.compact": "Compact",
+  "item.compacting": "Compacting…",
+  "item.compact.detail": "the model reads a summary from the next message",
+  "item.compactWith": "Compact with…",
+  "item.learn": "Learn from this conversation",
+  "item.learn.detail": "the teacher proposes lessons for your agents",
+  "item.export": "Export conversation",
+  "item.export.detail": "a file to attach to a pull request",
+  "item.delete": "Delete…",
   "output.show": "Show output",
   "output.hide": "Hide output",
   "image.open": "Open",
@@ -35,10 +50,15 @@ const EN = {
   "refused.once": "Allow once",
   "refused.always": "Always allow",
   "refused.keep": "Keep refused",
+  "refused.never": "Never",
+  "refused.onceHeld": "Only this time",
+  "refused.alwaysHeld": "Add and continue",
+  "refused.keepHeld": "Decline",
   "secret.show": "Show",
   "secret.hide": "Hide",
   "secret.copy": "Copy",
   "error.output": "The output could not be read: {message}",
+  "output.cut": "Copied the first {lines} of {total} lines: the output is longer than a copy takes.",
   "error.image": "The image could not be copied: {message}",
   "error.noImageClipboard": "this browser cannot put an image on the clipboard",
   "error.png": "it could not be turned into a PNG",
@@ -47,6 +67,4 @@ const EN = {
 export type DockMenuKey = keyof typeof EN;
 
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
-export function dmt(key: DockMenuKey, values: Record<string, string | number> = {}): string {
-  return fill(EN[key], values);
-}
+export const dmt = catalogue(EN).t;

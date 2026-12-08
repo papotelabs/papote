@@ -43,7 +43,6 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
   const name = () => view()?.name ?? props.plugin;
   const [load, setLoad] = createSignal<Load>({ status: "loading" });
   const details = usePluginDetails(() => props.plugin, slug);
-  const flags = () => { const d = details.state(); return d.status === "ready" ? d.details.programFlags : []; };
   const [drafts, setDrafts] = createStore<Record<string, Draft | undefined>>({});
   const [errors, setErrors] = createStore<Record<string, string | undefined>>({});
   const [saving, setSaving] = createSignal(false);
@@ -271,7 +270,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
         {(grant) => (
           <>
             <PluginLends details={details.state()} name={name()} workspaceName={ws().name} onRetry={details.retry} />
-            <PluginGrants plugin={props.plugin} name={name()} grant={grant()} flags={flags()} workspace={slug()} workspaceName={ws().name} />
+            <PluginGrants plugin={props.plugin} name={name()} grant={grant()} workspace={slug()} workspaceName={ws().name} />
             <PluginUsers plugin={props.plugin} name={name()} workspace={slug()} workspaceName={ws().name} requiredBy={view()?.requiredBy ?? []} />
             <PluginLog plugin={props.plugin} name={name()} workspace={slug()} workspaceName={ws().name} />
           </>

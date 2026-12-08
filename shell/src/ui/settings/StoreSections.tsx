@@ -1,15 +1,14 @@
 // The parts of a plugin's store page under its header (mockup marketplace-plugin; wiki: Plugin
 // anatomy › Store page): About, Dependencies, What it adds, Permissions, and the Details column.
-// A part whose keys are absent is left out. Everything here is the plugin's plugin.json.
+// A part whose keys are absent is left out. Everything here is the plugin's plugin.json. The
+// Details column is StoreDetails.tsx.
 
 import type { PluginDetails } from "@bindings/PluginDetails";
 import type { Screenshot } from "@bindings/Screenshot";
 import type { UnusableRoot } from "@bindings/UnusableRoot";
 import { For, Match, Show, Switch, createMemo, type JSX } from "solid-js";
-import { LOCAL_SOURCE } from "../../state/marketplace";
 import { usePluginAsset } from "../../state/pluginDetails";
 import { usePlugins } from "../../state/plugins";
-import { onExternalClick } from "../../state/external";
 import { queryParamOf } from "../../state/query";
 import { followLink, marketplaceHref, searchParam, showAddedParam, storeHref } from "../../state/router";
 import {
@@ -19,13 +18,14 @@ import {
   programRows,
   requirementNote,
   requirementState,
-  safeHttpsUrl,
 } from "../../state/storePage";
 import { LARGE_WORDS, RUNS_AS_YOU, SANDBOX_LINE, backendOf, flagFor, programFlagsOf } from "../../state/sandboxLines";
 import { rootNote, unmatched } from "../../state/unusable";
 import { Loader } from "../brand/Loader";
 import { CantStartLine, RootWarning } from "../plugins/UnusableNote";
 import { MarkdownView } from "./MarkdownView";
+import { RichText } from "./WithPart";
+import { mp } from "./storeStrings";
 import { TOOL_LINK } from "../dock/look";
 import { Badge, ButtonLink, Glyph } from "../lib";
 import { cx } from "../lib/native";
@@ -33,6 +33,7 @@ import { NMAIN, NMETA } from "../look";
 import { BADGE_NON } from "./look";
 import { PLABEL, PLABEL_BIG, PLABELS, SANDBOX_NOTE } from "../plugins/grantLook";
 import { NoSandboxNote } from "../plugins/NoSandboxNote";
+import { UiClaimsNote } from "../plugins/UiClaimsNote";
 import {
   BADGE_PROP,
   MP_ADD,
@@ -42,9 +43,6 @@ import {
   MP_ADD_WIDE,
   MP_BAD,
   MP_CAPTION,
-  MP_CATNOTE,
-  MP_DD,
-  MP_DD_MONO,
   MP_DEP,
   MP_DEP_ADDS,
   MP_DEP_END,
@@ -57,10 +55,7 @@ import {
   MP_DEPS,
   MP_DGROUP,
   MP_DGROUP_H,
-  MP_DL,
-  MP_DL_ROW,
   MP_DLIST,
-  MP_DT,
   MP_FIGURE,
   MP_H_NOTE,
   MP_KW,
@@ -68,8 +63,6 @@ import {
   MP_KW_LINK,
   MP_KW_LIST,
   MP_KW_TEXT,
-  MP_LINK,
-  MP_LINKS,
   MP_NONE,
   MP_PERM,
   MP_PERM_ICON,
@@ -80,13 +73,11 @@ import {
   MP_SHOT_IMG,
   MP_SHOT_PH,
   MP_SHOTS,
-  MP_SIDE,
   MP_SLOT,
   MP_VAL,
   MP_VAL_UNUSABLE,
   MP_VALS,
   MP_VER,
-  MP_WARN,
 } from "./storeLook";
 
 type P = { details: PluginDetails; workspace: string; workspaceName: string };
@@ -95,19 +86,19 @@ export function AboutSection(props: P) {
   const text = () => props.details.about ?? props.details.description;
   return (
     <section class={MP_SEC} aria-labelledby="mp-about-h" data-part="about">
-      <h2 id="mp-about-h">About</h2>
-      <Show when={text().trim() !== ""} fallback={<p class={MP_NONE}>No description.</p>}>
+      <h2 id="mp-about-h">{mp("about.title")}</h2>
+      <Show when={text().trim() !== ""} fallback={<p class={MP_NONE}>{mp("about.none")}</p>}>
         <MarkdownView text={text()} plugin={props.details.id} aboutImages={props.details.aboutImages} />
       </Show>
       <Show when={props.details.screenshots.length > 0}>
-        <h3>Screenshots</h3>
-        <ul class={MP_SHOTS} aria-label="Screenshots">
+        <h3>{mp("shots.title")}</h3>
+        <ul class={MP_SHOTS} aria-label={mp("shots.title")}>
           <For each={props.details.screenshots}>{(s) => <Shot plugin={props.details.id} shot={s} />}</For>
         </ul>
       </Show>
       <Show when={props.details.keywords.length > 0}>
         <div class={MP_KW}>
-          <span class={MP_KW_LABEL} id="mp-kw-l">Keywords</span>
+          <span class={MP_KW_LABEL} id="mp-kw-l">{mp("keywords")}</span>
           <ul class={MP_KW_LIST} aria-labelledby="mp-kw-l">
             <For each={props.details.keywords}>{(k) => <KeywordChip keyword={k} workspace={props.workspace} />}</For>
           </ul>
@@ -133,7 +124,7 @@ function KeywordChip(props: { keyword: string; workspace: string }) {
               class={MP_KW_LINK}
               href={href()}
               data-keyword={text()}
-              aria-label={`Search the Marketplace for ${text()}`}
+              aria-label={mp("keyword.search", { keyword: text() })}
               onClick={(e) => { followLink(e, href()); }}
             >
               {props.keyword}
@@ -151,10 +142,10 @@ function Shot(props: { plugin: string; shot: Screenshot }) {
     <li class={MP_SHOT} data-screenshot={props.shot.path}>
       <figure class={MP_FIGURE}>
         <Switch
-          fallback={<div class={MP_SHOT_PH} role="img" aria-label={`Screenshot not available: ${props.shot.caption}`}>Screenshot not available</div>}
+          fallback={<div class={MP_SHOT_PH} role="img" aria-label={mp("shots.missingLabel", { caption: props.shot.caption })}>{mp("shots.missing")}</div>}
         >
           <Match when={asset().status === "loading"}>
-            <div class={MP_SHOT_PH} aria-busy="true"><Loader size={32} label="Loading the screenshot" /></div>
+            <div class={MP_SHOT_PH} aria-busy="true"><Loader size={32} label={mp("shots.loading")} /></div>
           </Match>
           <Match when={(() => { const a = asset(); return a.status === "ready" ? a.url : null; })()}>
             {(src) => <img class={MP_SHOT_IMG} src={src()} alt={props.shot.caption} loading="lazy" decoding="async" />}
@@ -185,11 +176,11 @@ export function DependenciesSection(props: P) {
   return (
     <Show when={any()}>
       <section class={MP_SEC} aria-labelledby="mp-deps-h" data-part="dependencies">
-        <h2 id="mp-deps-h">Dependencies <span class={MP_H_NOTE}>checked against the plugins found in this Papote and added to {props.workspaceName}</span></h2>
+        <h2 id="mp-deps-h">{mp("deps.title")} <span class={MP_H_NOTE}>{mp("deps.note", { workspace: props.workspaceName })}</span></h2>
         <div class={MP_DEPS}>
           <Show when={props.details.requires.length > 0}>
             <div class={MP_DGROUP} data-group="requires">
-              <h3 class={MP_DGROUP_H}>Requires</h3>
+              <h3 class={MP_DGROUP_H}>{mp("deps.requires")}</h3>
               <ul class={MP_DLIST}>
                 <For each={props.details.requires}>
                   {(r) => {
@@ -206,10 +197,10 @@ export function DependenciesSection(props: P) {
                           <span class={state() === "would-add" ? MP_DEP_NOTE_ADDS : NMETA}>{requirementNote(r, addedHere(r.plugin), props.workspaceName)}</span>
                         </div>
                         <Switch>
-                          <Match when={state() === "added"}><Badge tone="success" class={MP_DEP_END}>✓ added</Badge></Match>
-                          <Match when={state() === "mismatch"}><Badge tone="danger" class={MP_DEP_END}>wrong version</Badge></Match>
-                          <Match when={state() === "missing"}><Badge tone="danger" class={MP_DEP_END}>not found</Badge></Match>
-                          <Match when={true}><span class={cx(BADGE_PROP, MP_DEP_END)}>would be added</span></Match>
+                          <Match when={state() === "added"}><Badge tone="success" class={MP_DEP_END}>{mp("dep.added")}</Badge></Match>
+                          <Match when={state() === "mismatch"}><Badge tone="danger" class={MP_DEP_END}>{mp("dep.mismatch")}</Badge></Match>
+                          <Match when={state() === "missing"}><Badge tone="danger" class={MP_DEP_END}>{mp("dep.missing")}</Badge></Match>
+                          <Match when={true}><span class={cx(BADGE_PROP, MP_DEP_END)}>{mp("dep.wouldAdd")}</span></Match>
                         </Switch>
                       </li>
                     );
@@ -220,22 +211,27 @@ export function DependenciesSection(props: P) {
           </Show>
           <Show when={props.details.requiredBy.length > 0}>
             <div class={MP_DGROUP} data-group="required-by">
-              <h3 class={MP_DGROUP_H}>Required by <span class={MP_H_NOTE}>plugins found here</span></h3>
+              <h3 class={MP_DGROUP_H}>{mp("deps.requiredBy")} <span class={MP_H_NOTE}>{mp("deps.requiredByNote")}</span></h3>
               <ul class={MP_DLIST}>
                 <For each={props.details.requiredBy}>
                   {(d) => (
                     <li class={MP_DEP} data-required-by={d.plugin}>
                       <div class={NMAIN}>
                         <b class={MP_DEP_NAME}>{d.name} <span class={MP_DEP_ID}>{d.plugin}</span></b>
-                        <span class={NMETA}>requires <span class={MP_DEP_ID}>{props.details.id}</span> <span class={MP_VER}>{d.range}</span></span>
+                        <span class={NMETA}>
+                          <RichText
+                            text={mp("dep.requiresThis")}
+                            parts={{ plugin: () => <span class={MP_DEP_ID}>{props.details.id}</span>, range: () => <span class={MP_VER}>{d.range}</span> }}
+                          />
+                        </span>
                       </div>
                       <ButtonLink
                         class={MP_DEP_END}
                         href={storeHref(d.plugin, props.workspace, searchParam(), showAddedParam())}
-                        aria-label={`View ${d.name}`}
+                        aria-label={mp("dep.viewLabel", { name: d.name })}
                         onPress={(e) => { followLink(e, storeHref(d.plugin, props.workspace, searchParam(), showAddedParam())); }}
                       >
-                        View
+                        {mp("dep.view")}
                       </ButtonLink>
                     </li>
                   )}
@@ -245,7 +241,7 @@ export function DependenciesSection(props: P) {
           </Show>
           <Show when={ordering().length > 0}>
             <div class={MP_DGROUP} data-group="ordering">
-              <h3 class={MP_DGROUP_H}>Order and conflicts</h3>
+              <h3 class={MP_DGROUP_H}>{mp("deps.ordering")}</h3>
               <ul class={MP_DLIST}>
                 <For each={ordering()}>
                   {(o) => (
@@ -253,10 +249,10 @@ export function DependenciesSection(props: P) {
                       <div class={NMAIN}>
                         <b class={MP_DEP_NAME}><span class={MP_DEP_ID}>{o.slot}</span><Show when={o.entry}>{(e) => <span class={MP_DEP_ID}>· {e()}</span>}</Show></b>
                         <span class={NMETA}>
-                          <Show when={o.priority !== undefined}><span>priority {o.priority} </span></Show>
-                          <Show when={o.before.length > 0}><span>before <span class={MP_DEP_ID}>{o.before.join(", ")}</span> </span></Show>
-                          <Show when={o.after.length > 0}><span>after <span class={MP_DEP_ID}>{o.after.join(", ")}</span> </span></Show>
-                          <Show when={o.conflicts.length > 0}><span class={MP_BAD}>conflicts with <span class={MP_DEP_ID}>{o.conflicts.join(", ")}</span></span></Show>
+                          <Show when={o.priority}>{(n) => <span>{mp("order.priority", { priority: n() })} </span>}</Show>
+                          <Show when={o.before.length > 0}><span><Ids text={mp("order.before")} ids={o.before} /> </span></Show>
+                          <Show when={o.after.length > 0}><span><Ids text={mp("order.after")} ids={o.after} /> </span></Show>
+                          <Show when={o.conflicts.length > 0}><span class={MP_BAD}><Ids text={mp("order.conflicts")} ids={o.conflicts} /></span></Show>
                         </span>
                       </div>
                     </li>
@@ -267,7 +263,7 @@ export function DependenciesSection(props: P) {
           </Show>
           <Show when={programs().length > 0}>
             <div class={MP_DGROUP} data-group="programs">
-              <h3 class={MP_DGROUP_H}>Programs it needs</h3>
+              <h3 class={MP_DGROUP_H}>{mp("deps.programs")}</h3>
               <ul class={MP_DLIST}>
                 <For each={programs()}>
                   {(p) => (
@@ -276,10 +272,10 @@ export function DependenciesSection(props: P) {
                       <div class={NMAIN}>
                         <b class={MP_DEP_NAME}><span class={MP_DEP_ID}>{p.program}</span> <Show when={p.range}>{(r) => <span class={MP_VER}>{r()}</span>}</Show></b>
                         <span class={NMETA}>
-                          {p.always ? "Needed in every workspace." : "Used when the workspace uses it."} A program on this computer, not a plugin.
+                          {mp(p.always ? "program.always" : "program.optional")}
                         </span>
                       </div>
-                      <Show when={!p.always} fallback={<span class={cx(BADGE_NON, MP_DEP_END_ICON)}>required</span>}><span class={cx(BADGE_NON, MP_DEP_END_ICON)}>optional</span></Show>
+                      <span class={cx(BADGE_NON, MP_DEP_END_ICON)}>{mp(p.always ? "program.required" : "program.optionalTag")}</span>
                     </li>
                   )}
                 </For>
@@ -297,7 +293,7 @@ export function AddsSection(props: P) {
   return (
     <Show when={rows().length > 0}>
       <section class={MP_SEC} aria-labelledby="mp-adds-h" data-part="adds">
-        <h2 id="mp-adds-h">What it adds</h2>
+        <h2 id="mp-adds-h">{mp("adds.title")}</h2>
         <ul class={MP_ADDS}>
           <For each={rows()}>
             {(r) => (
@@ -308,7 +304,7 @@ export function AddsSection(props: P) {
                   <Show when={r.names.length > 0}>
                     <span class={MP_VALS}>
                       <For each={r.names.slice(0, MAX_NAMES)}>{(n) => <span class={MP_VAL}>{n}</span>}</For>
-                      <Show when={r.names.length > MAX_NAMES}><span class={NMETA}>+{r.names.length - MAX_NAMES} more</span></Show>
+                      <Show when={r.names.length > MAX_NAMES}><span class={NMETA}>{mp("adds.more", { count: r.names.length - MAX_NAMES })}</span></Show>
                     </span>
                   </Show>
                   <span class={MP_SLOT}>{r.from}</span>
@@ -322,8 +318,10 @@ export function AddsSection(props: P) {
   );
 }
 
-/** `unusable`: the roots it cannot start with here, as the store page picks them (storePageUnusable). */
-/** `children`: drawn last in the section (the programs as detected in the workspace, StorePrograms). */
+/**
+ * `unusable`: the roots it cannot start with here, as the store page picks them (storePageUnusable);
+ * `children`: drawn last in the section (the programs as detected in the workspace, StorePrograms).
+ */
 export function PermissionsSection(props: P & { unusable: readonly UnusableRoot[]; children?: JSX.Element }) {
   const rows = createMemo(() => permissionRows(props.details.permissions));
   const unusable = () => props.unusable;
@@ -333,10 +331,11 @@ export function PermissionsSection(props: P & { unusable: readonly UnusableRoot[
   const extra = createMemo(() => unmatched(unusable(), rows().filter((r) => r.key.startsWith("files.")).flatMap((r) => r.values)));
   return (
     <section class={MP_SEC} aria-labelledby="mp-perm-h" data-part="permissions">
-      <h2 id="mp-perm-h">Permissions</h2>
+      <h2 id="mp-perm-h">{mp("perms.title")}</h2>
       <NoSandboxNote backend={backendOf(props.details.backend)} />
-      <Show when={rows().length > 0 || backendOf(props.details.backend) === "native"} fallback={<p class={MP_NONE}>None: it reads no file, runs no program and reaches no address.</p>}>
-        <p class={MP_PERM_LEAD}><Glyph name="lock" /> Granted when it is added.</p>
+      <UiClaimsNote ui={props.details.ui} />
+      <Show when={rows().length > 0 || backendOf(props.details.backend) === "native"} fallback={<p class={MP_NONE}>{mp("perms.none")}</p>}>
+        <p class={MP_PERM_LEAD}><Glyph name="lock" /> {mp("perms.lead")}</p>
         <Show when={backendOf(props.details.backend) === "wasm"}>
           <p class={SANDBOX_NOTE} data-sandbox="wasm">
             <Glyph name="lock" /> <em>{SANDBOX_LINE}</em>
@@ -386,74 +385,7 @@ export function PermissionsSection(props: P & { unusable: readonly UnusableRoot[
   );
 }
 
-const LINKS = [
-  { key: "homepage", label: "Homepage", icon: "house" },
-  { key: "repository", label: "Repository", icon: "file" },
-  { key: "support", label: "Support", icon: "circle-help" },
-] as const;
-
-/** `source`: the Source row's content for an installed plugin; the local folder's when absent. */
-/** `source`: the Source row's value (a local folder's by default); `sourceRows`: the rows its source owns after it. */
-export function DetailsSection(props: P & { source?: JSX.Element; sourceRows?: JSX.Element }) {
-  const links = createMemo(() =>
-    LINKS.map((l) => ({ ...l, href: safeHttpsUrl(props.details[l.key]) })).filter((l): l is typeof l & { href: string } => l.href !== null),
-  );
-  return (
-    <aside class={MP_SIDE} aria-label="Details">
-      <section class={MP_SEC} aria-labelledby="mp-det-h" data-part="details">
-        <h2 id="mp-det-h">Details</h2>
-        <dl class={MP_DL}>
-          <div class={MP_DL_ROW}><dt class={MP_DT}>Version</dt><dd class={MP_DD}><b>{props.details.version}</b> <span class={NMETA}>· plugin API {props.details.api}</span></dd></div>
-          <Show when={props.details.releaseNotes}>
-            {(notes) => (
-              <div class={MP_DL_ROW} data-part="release-notes">
-                <dt class={MP_DT}>What's new in {props.details.version}</dt>
-                <dd class={MP_DD}><MarkdownView text={notes()} plugin={props.details.id} look="notes" /></dd>
-              </div>
-            )}
-          </Show>
-          <Show when={links().length > 0}>
-            <div class={MP_DL_ROW}>
-              <dt class={MP_DT}>Links</dt>
-              <dd class={MP_LINKS}>
-                <For each={links()}>
-                  {(l) => (
-                    <a
-                      class={cx(TOOL_LINK, MP_LINK)}
-                      href={l.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={l.href}
-                      data-link={l.key}
-                      onClick={(e) => { onExternalClick(e, l.href); }}
-                      onAuxClick={(e) => { onExternalClick(e, l.href); }}
-                    >
-                      <Glyph name={l.icon} />{l.label}
-                    </a>
-                  )}
-                </For>
-              </dd>
-            </div>
-          </Show>
-          <Show when={props.details.license}>{(l) => <div class={MP_DL_ROW}><dt class={MP_DT}>License</dt><dd class={MP_DD}>{l()}</dd></div>}</Show>
-          <div class={MP_DL_ROW} data-part="source">
-            <dt class={MP_DT}>Source</dt>
-            <dd class={MP_DD}>{props.source ?? <>{LOCAL_SOURCE.label} <span class={NMETA}>· unsigned</span></>}</dd>
-          </div>
-          {props.sourceRows}
-          <div class={MP_DL_ROW}><dt class={MP_DT}>Id</dt><dd class={MP_DD_MONO}>{props.details.id}</dd></div>
-        </dl>
-        <p class={MP_CATNOTE}>Read from the local folder this Papote was started with; local folders are not signed, so it grants only the local origin.</p>
-      </section>
-      <Show when={props.details.warnings.length > 0}>
-        <section class={MP_WARN} aria-labelledby="mp-warn-h" data-part="warnings">
-          <h2 id="mp-warn-h"><Glyph name="triangle-alert" /> Dropped from its plugin.json</h2>
-          <ul>
-            <For each={props.details.warnings}>{(w) => <li>{w}</li>}</For>
-          </ul>
-          <p class="text-xs">The plugin still loads; these fields are left out of this page.</p>
-        </section>
-      </Show>
-    </aside>
-  );
+/** A sentence naming plugin ids (`before {plugins}`), the ids in code type. */
+function Ids(props: { text: string; ids: readonly string[] }) {
+  return <RichText text={props.text} parts={{ plugins: () => <span class={MP_DEP_ID}>{props.ids.join(", ")}</span> }} />;
 }

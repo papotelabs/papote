@@ -112,7 +112,7 @@ describe("loading a document from a backend", () => {
     const a = document(() => Promise.resolve({ version: "v", size: whole.length, lines: 10_001, mode: "buffer", text: whole }));
     await loadDocument(a.doc);
     expect(a.doc.info.phase.kind).toBe("ready");
-    expect(a.events.at(-1)?.[0]).toBe("ready");
+    expect(a.events.map((e) => e[0])).toEqual(["ready", "dirty"]);
     const parts = (from: number) => Array.from({ length: 10 }, (_, i) => `line ${from + i}`).join("\n");
     const b = document((handler, args) => {
       if (handler === "ed.open") return Promise.resolve({ version: "v", size: 1, lines: 10_000, mode: "buffer" });

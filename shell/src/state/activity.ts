@@ -53,6 +53,7 @@ export const INTERFACE_LABEL: Record<ActivityInterface, string> = {
   proxy: "Proxy",
   filesystem: "Files",
   grant: "Grant",
+  mcp: "MCP server",
 };
 
 export const OUTCOME_LABEL: Record<ActivityOutcome, string> = {

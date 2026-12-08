@@ -10,8 +10,11 @@ import { For, Show, type JSX } from "solid-js";
 import { PAPOTE_BADGE, sourceName } from "../../state/marketRemote";
 import { sourcesState } from "../../state/pluginSources";
 import { remoteOf } from "../../state/remotePlugins";
+import { formatDay } from "../../state/format";
+import { currentLocale } from "../../state/locale";
 import { isSourceProblem } from "../../state/sourceInstall";
-import { elidedFingerprint, ordinal, sourceRefusalWords, sx, sxAround, type RefusalWords } from "../../state/sourceInstallStrings";
+import { elidedFingerprint } from "../../state/sourceEdit";
+import { ordinal, sourceRefusalWords, six, type RefusalWords } from "../../state/sourceInstallStrings";
 import { Glyph } from "../lib";
 import { NMETA } from "../look";
 import { BADGE_NON } from "./look";
@@ -20,6 +23,8 @@ import { InstallFromLink } from "./InstallFromLink";
 import { BADGE_ACCENT, BADGE_CUSTOM } from "./marketLook";
 import { PluginLogo } from "./PluginLogo";
 import { SourceBadge } from "./SourceBadge";
+import { mp } from "./storeStrings";
+import { RichText } from "./WithPart";
 import { MP_ACT, MP_BY, MP_CATNOTE, MP_DD, MP_DD_MONO, MP_DL, MP_DL_ROW, MP_DT, MP_FACTS, MP_HERO, MP_ID, MP_NAME, MP_SEC, MP_SEP, MP_SHORT, MP_SIDE } from "./storeLook";
 
 const nameOf = (id: string) => sourceName(id, sourcesState.sources);
@@ -54,32 +59,31 @@ export function SourceHero(props: {
 }) {
   const published = () => {
     const at = props.facts.published;
-    return at === null ? null : new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" });
+    return at === null ? null : formatDay(at, currentLocale());
   };
-  const fromLine = () => sxAround("from.line", "source");
   return (
     <header class={MP_HERO} aria-labelledby="mp-name" data-part="hero" data-checked={props.checked ? "true" : "false"}>
       <PluginLogo plugin={props.facts.plugin} name={props.facts.name} logo={null} src={props.facts.logo} icon={props.facts.icon} mark={props.facts.mark} size="lg" />
       <div class={MP_ID}>
         <h1 id="mp-name" class={MP_NAME}>{props.facts.name}</h1>
         <span class={MP_BY}>
-          <Show when={props.facts.publisher}>{(p) => <>by {p()} </>}</Show>
+          <Show when={props.facts.publisher}>{(p) => <>{mp("by", { publisher: p() })} </>}</Show>
           <SourceBadge source={props.source} />
         </span>
         <div class={MP_FACTS}>
           <Show when={props.facts.category}>{(c) => <span class={BADGE_NON}>{c()}</span>}</Show>
-          <Show when={props.facts.version}>{(v) => <span>v{v()}</span>}</Show>
+          <Show when={props.facts.version}>{(v) => <span>{mp("version", { version: v() })}</span>}</Show>
           <Show when={props.facts.license}>{(l) => <><span class={MP_SEP} aria-hidden="true">·</span><span>{l()}</span></>}</Show>
-          <Show when={props.facts.api}>{(a) => <><span class={MP_SEP} aria-hidden="true">·</span><span>plugin API {a()}</span></>}</Show>
-          <Show when={published()}>{(d) => <><span class={MP_SEP} aria-hidden="true">·</span><span>{sx("facts.published", { date: d() })}</span></>}</Show>
+          <Show when={props.facts.api}>{(a) => <><span class={MP_SEP} aria-hidden="true">·</span><span>{mp("details.api", { api: a() })}</span></>}</Show>
+          <Show when={published()}>{(d) => <><span class={MP_SEP} aria-hidden="true">·</span><span>{six("facts.published", { date: d() })}</span></>}</Show>
         </div>
       </div>
       <div class={MP_ACT}>{props.children}</div>
       <Show when={props.facts.description}>{(d) => <p class={MP_SHORT}>{d()}</p>}</Show>
       <p class={IF_FROM} data-part="from">
-        <span><Glyph name="package" /> {fromLine()[0]}<b>{nameOf(props.source)}</b>{fromLine()[1]}</span>
-        <Show when={props.checked}><span>{sx("from.checked")}</span></Show>
-        <Show when={props.switching}><span data-part="switch">{sx("from.switch", { source: nameOf(props.source) })}</span></Show>
+        <span><Glyph name="package" /> <RichText text={six("from.line")} parts={{ source: () => <b>{nameOf(props.source)}</b> }} /></span>
+        <Show when={props.checked}><span>{six("from.checked")}</span></Show>
+        <Show when={props.switching}><span data-part="switch">{six("from.switch", { source: nameOf(props.source) })}</span></Show>
       </p>
     </header>
   );
@@ -89,12 +93,12 @@ export function SourceHero(props: {
 export function Downloading(props: { name: string; version: string | null; source: string }) {
   const line = () =>
     props.version !== null
-      ? sx("dl.line", { name: props.name, version: props.version, source: nameOf(props.source) })
-      : sx("dl.lineAny", { name: props.name, source: nameOf(props.source) });
+      ? six("dl.line", { name: props.name, version: props.version, source: nameOf(props.source) })
+      : six("dl.lineAny", { name: props.name, source: nameOf(props.source) });
   return (
     <output class={IS_DL} data-part="downloading">
-      <span><b>{line()}</b> {sx("dl.checked")}</span>
-      <span class="text-xs text-muted">{sx("dl.note")}</span>
+      <span><b>{line()}</b> {six("dl.checked")}</span>
+      <span class="text-xs text-muted">{six("dl.note")}</span>
     </output>
   );
 }
@@ -110,8 +114,8 @@ export interface Refused {
 
 /** A refusal in words: a heading, and the server's detail when there is one. */
 export function refusedWords(r: Refused): RefusalWords {
-  if (r.unknownSource) return { title: sx("err.unknownSource", { source: r.source }), detail: null };
-  if (r.refusal === null) return { title: sx("err.failed", { name: r.name, message: r.message }), detail: null };
+  if (r.unknownSource) return { title: six("err.unknownSource", { source: r.source }), detail: null };
+  if (r.refusal === null) return { title: six("err.failed", { name: r.name, message: r.message }), detail: null };
   // Since when the source has been unreachable, as its row says, as a time of day.
   const at = sourcesState.sources.find((s) => s.id === r.source)?.since ?? null;
   const since = at === null ? null : new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" });
@@ -129,8 +133,8 @@ export function SourceRefused(props: Refused & {
       <Glyph name="triangle-alert" class={IF_ERR_ICON} />
       <h2 id="is-err-h">{words().title}</h2>
       <p class="text-sm">
-        {sx("err.nothing")}
-        <Show when={isSourceProblem(props.refusal)}> {sx("err.sourceProblem")}</Show>
+        {six("err.nothing")}
+        <Show when={isSourceProblem(props.refusal)}> {six("err.sourceProblem")}</Show>
       </p>
       <Show when={words().detail}>{(d) => <p class="text-xs text-muted [overflow-wrap:anywhere]" data-part="detail">{d()}</p>}</Show>
       {props.children}
@@ -160,41 +164,41 @@ export function SourceDetails(props: {
     return [{ source: r.source, version: r.version }, ...r.offers].filter((o) => o.source !== props.source.id);
   };
   return (
-    <aside class={MP_SIDE} aria-label="Details">
+    <aside class={MP_SIDE} aria-label={mp("details.title")}>
       <section class={MP_SEC} aria-labelledby="is-det-h" data-part="details">
-        <h2 id="is-det-h">Details</h2>
+        <h2 id="is-det-h">{mp("details.title")}</h2>
         <dl class={MP_DL}>
           <div class={MP_DL_ROW}>
-            <dt class={MP_DT}>Version</dt>
+            <dt class={MP_DT}>{mp("details.version")}</dt>
             <dd class={MP_DD}>
               <b>{props.version}</b>
-              <Show when={props.replaces}>{(r) => <span class={NMETA}> · replaces {r()}</span>}</Show>
-              <span class={NMETA}> · plugin API {props.api}</span>
+              <Show when={props.replaces}>{(r) => <span class={NMETA}> · {mp("details.replaces", { version: r() })}</span>}</Show>
+              <span class={NMETA}> · {mp("details.api", { api: props.api })}</span>
             </dd>
           </div>
           <div class={MP_DL_ROW} data-part="source">
-            <dt class={MP_DT}>{sx("det.source")}</dt>
+            <dt class={MP_DT}>{six("det.source")}</dt>
             <dd class={MP_DD}>
               {props.source.name}
-              <Show when={rank()}>{(n) => <span class={NMETA}> · {sx("det.rank", { rank: n() })}</span>}</Show>
+              <Show when={rank()}>{(n) => <span class={NMETA}> · {six("det.rank", { rank: n() })}</span>}</Show>
             </dd>
           </div>
           <div class={MP_DL_ROW} data-part="signature">
-            <dt class={MP_DT}>{sx("det.signature")}</dt>
+            <dt class={MP_DT}>{six("det.signature")}</dt>
             <dd class={MP_DD}>
-              <span class={IS_FP} title={props.source.keyFingerprint}>{sx("det.key", { source: props.source.name, fingerprint: elidedFingerprint(props.source.keyFingerprint) })}</span>
-              <Show when={props.source.badge} fallback={<span class={NMETA}>{sx("det.noBadge")}</span>}>
-                {(b) => <span class={NMETA}>{sx("det.grants")} <span class={b() === PAPOTE_BADGE ? BADGE_ACCENT : BADGE_CUSTOM}>{b()}</span></span>}
+              <span class={IS_FP} title={props.source.keyFingerprint}>{six("det.key", { source: props.source.name, fingerprint: elidedFingerprint(props.source.keyFingerprint, 3) })}</span>
+              <Show when={props.source.badge} fallback={<span class={NMETA}>{six("det.noBadge")}</span>}>
+                {(b) => <span class={NMETA}>{six("det.grants")} <span class={b() === PAPOTE_BADGE ? BADGE_ACCENT : BADGE_CUSTOM}>{b()}</span></span>}
               </Show>
             </dd>
           </div>
           <div class={MP_DL_ROW} data-part="updates">
-            <dt class={MP_DT}>{sx("det.updates")}</dt>
-            <dd class={MP_DD}><span class="text-xs">{sx("det.updatesFrom", { source: props.source.name })}</span></dd>
+            <dt class={MP_DT}>{six("det.updates")}</dt>
+            <dd class={MP_DD}><span class="text-xs">{six("det.updatesFrom", { source: props.source.name })}</span></dd>
           </div>
           <Show when={others().length > 0}>
             <div class={MP_DL_ROW} data-part="also-in">
-              <dt class={MP_DT}>{sx("det.alsoIn")}</dt>
+              <dt class={MP_DT}>{six("det.alsoIn")}</dt>
               <dd class={MP_DD}>
                 <For each={others()}>
                   {(o) => (
@@ -207,10 +211,10 @@ export function SourceDetails(props: {
               </dd>
             </div>
           </Show>
-          <Show when={props.license}>{(l) => <div class={MP_DL_ROW}><dt class={MP_DT}>License</dt><dd class={MP_DD}>{l()}</dd></div>}</Show>
-          <div class={MP_DL_ROW}><dt class={MP_DT}>Id</dt><dd class={MP_DD_MONO}>{props.plugin}</dd></div>
+          <Show when={props.license}>{(l) => <div class={MP_DL_ROW}><dt class={MP_DT}>{mp("details.license")}</dt><dd class={MP_DD}>{l()}</dd></div>}</Show>
+          <div class={MP_DL_ROW}><dt class={MP_DT}>{mp("details.id")}</dt><dd class={MP_DD_MONO}>{props.plugin}</dd></div>
         </dl>
-        <p class={MP_CATNOTE}>{sx("det.legend")}</p>
+        <p class={MP_CATNOTE}>{six("det.legend")}</p>
       </section>
     </aside>
   );

@@ -3,7 +3,7 @@
 // "Update both"), and the Settings list's count. Pure, so tested without a page.
 
 import type { UpdateOffer } from "@bindings/UpdateOffer";
-import { listText } from "./sourceRows";
+import { listText } from "./catalog";
 import { ux, uxCount } from "./pluginUpdateStrings";
 
 /** "Git 2.4.1 → 2.5.0", ", a security fix", ", 2.4.1 withdrawn by its source" or ", applied by the update policy" after it. */

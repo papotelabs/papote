@@ -7,13 +7,15 @@
 import type { RemotePlugin } from "@bindings/RemotePlugin";
 import { createResource, type Accessor } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { connection, messageOf } from "./client";
-import { noteDisabled, onFlagsChanged, remoteOn } from "./experimental";
+import { connection } from "./client";
+import { onFlagsChanged, remoteOn } from "./experimental";
+import { createListLoad, type ListLoad } from "./pluginListLoad";
 import { sourcesState } from "./pluginSources";
+import { createPromiseCache } from "./promiseCache";
 import { isOnThisComputer } from "./sourceRows";
 import { imageDataUrl } from "./storePage";
 
-export type RemoteLoad = { status: "loading" } | { status: "ready" } | { status: "error"; message: string };
+export type RemoteLoad = ListLoad;
 
 export interface RemoteState {
   load: RemoteLoad;
@@ -24,62 +26,33 @@ export interface RemoteState {
 const [state, setState] = createStore<RemoteState>({ load: { status: "loading" }, plugins: [] });
 export { state as remoteState };
 
-/** A list was read once: a later failure keeps it, stale until the next read, and says so. */
-let shown = false;
-/** Bumped by each read, so an older answer never replaces a newer one. */
-let ticket = 0;
-
-/** The server refuses the listing (flag turned off under us): nothing listed. */
-function clearRemote(): void {
-  setState({ plugins: [], load: { status: "ready" } });
-  shown = false;
-}
+// A later failure keeps the list, stale until the next read, and says so.
+const listing = createListLoad({
+  request: () => connection.request("plugin.remoteList", {}),
+  take: (result) => { setState("plugins", reconcile(result.plugins, { key: "id" })); },
+  // The server refuses the listing (flag turned off under us): nothing listed.
+  clear: () => { setState({ plugins: [], load: { status: "ready" } }); },
+  setLoad: (load) => { setState("load", load); },
+  failureWhenShown: "say",
+  listen: (reload) => {
+    const offs = [
+      connection.onPluginSourcesChanged(reload),
+      connection.onPluginInstalledChanged(reload),
+      connection.onReady(reload),
+      onFlagsChanged((_, changed) => { if (changed.includes("remoteMarketplace")) reload(); }),
+    ];
+    return () => { for (const off of offs) off(); };
+  },
+});
 
 /** Reads the listing again; with Remote marketplace off the server lists offline exports only. */
-export async function loadRemote(): Promise<void> {
-  ticket += 1;
-  const mine = ticket;
-  if (!shown) setState("load", { status: "loading" });
-  try {
-    const result = await connection.request("plugin.remoteList", {});
-    if (mine !== ticket) return;
-    setState("plugins", reconcile(result.plugins, { key: "id" }));
-    setState("load", { status: "ready" });
-    shown = true;
-  } catch (error: unknown) {
-    if (noteDisabled(error)) {
-      if (mine === ticket) clearRemote();
-      return;
-    }
-    if (mine === ticket) setState("load", { status: "error", message: messageOf(error) });
-  }
-}
-
-let watchers = 0;
-let unwatch: (() => void) | null = null;
+export const loadRemote = listing.load;
 
 /**
  * Keeps the listing current while a view shows it: reads now, and again on each change the
  * server announces and after a reconnect. Returns the view's cleanup.
  */
-export function watchRemote(): () => void {
-  watchers += 1;
-  if (watchers === 1) {
-    const offSources = connection.onPluginSourcesChanged(() => void loadRemote());
-    const offInstalled = connection.onPluginInstalledChanged(() => void loadRemote());
-    const offReady = connection.onReady(() => void loadRemote());
-    const offFlags = onFlagsChanged((_, changed) => { if (changed.includes("remoteMarketplace")) void loadRemote(); });
-    unwatch = () => { offSources(); offInstalled(); offReady(); offFlags(); };
-  }
-  void loadRemote();
-  return () => {
-    watchers -= 1;
-    if (watchers === 0) {
-      unwatch?.();
-      unwatch = null;
-    }
-  };
-}
+export const watchRemote = listing.watch;
 
 /** The listed plugin of `id`, if a source offers it. */
 export function remoteOf(id: string): RemotePlugin | null {
@@ -89,30 +62,15 @@ export function remoteOf(id: string): RemotePlugin | null {
 /** Logos kept, newest last; the oldest goes past this many. */
 const MAX_LOGOS = 64;
 /** Data URLs by source, plugin and version (a version's logo never changes: packages are immutable). */
-const logos = new Map<string, Promise<string | null>>();
+// A failure or none is asked again next time: the source may be reachable then.
+const logos = createPromiseCache<string | null>({ max: MAX_LOGOS, keep: (url) => url !== null });
 
 function loadLogo(source: string, plugin: string, version: string): Promise<string | null> {
   // Off, only an offline export's logo is asked for: the server refuses a network source's.
   if (!remoteOn() && !isOnThisComputer(sourcesState.sources.find((s) => s.id === source)?.kind)) return Promise.resolve(null);
-  const key = `${source}\n${plugin}\n${version}`;
-  const cached = logos.get(key);
-  if (cached) {
-    logos.delete(key);
-    logos.set(key, cached);
-    return cached;
-  }
-  const loading = connection
+  return logos.get(`${source}\n${plugin}\n${version}`, () => connection
     .request("plugin.remoteLogo", { source, plugin, version })
-    .then((r) => (r === null ? null : imageDataUrl(r)));
-  // A failure or none is asked again next time: the source may be reachable then.
-  loading.then((url) => { if (url === null) logos.delete(key); }, () => { logos.delete(key); });
-  logos.set(key, loading);
-  while (logos.size > MAX_LOGOS) {
-    const oldest = logos.keys().next();
-    if (oldest.done) break;
-    logos.delete(oldest.value);
-  }
-  return loading;
+    .then((r) => (r === null ? null : imageDataUrl(r))));
 }
 
 /** What a listed version's logo is: none to ask for, being read, or its `data:` URL (null: the letter). */

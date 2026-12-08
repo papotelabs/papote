@@ -59,7 +59,7 @@ describe("opening a huge file", () => {
     expect(doc.info.page).toEqual({ from: 1, to: WINDOW_LINES, lines: LINES, long: false });
     expect(doc.state?.doc.lines).toBe(WINDOW_LINES);
     expect(calls.filter((c) => c.handler === "ed.read").map((c) => c.args.from)).toEqual([1, 701, 1401]);
-    expect(events).toEqual([["ready", { version: "v1", mode: "window", lines: LINES, eol: "\n", encoding: "utf-8" }]]);
+    expect(events).toEqual([["ready", { version: "v1", mode: "window", lines: LINES, eol: "\n", encoding: "utf-8" }], ["dirty", { dirty: false, rev: 0 }]]);
   });
 
   it("opens a window for a node that asks for one, whatever open says", async () => {

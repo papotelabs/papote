@@ -27,7 +27,7 @@ export const CHECK_END = "ui-listbox-check inline-[0.9rem] flex-none text-center
 /** `check: "start"`: a leading column holding the chosen item's check, or the item's icon, muted. */
 export const LEAD_COLUMN = "ui-listbox-lead flex inline-[1rem] flex-none items-center justify-center text-xs font-bold text-accent-text [&_.ui-icon]:text-muted";
 /** A group heading: small capitals, muted, its trailing text at the end in plain case (the mockup's `.pop-label`). */
-export const GROUP_HEADING = "ui-listbox-heading flex items-center gap-2 px-2 pbs-2 pbe-1 text-xs font-bold tracking-[0.05em] text-muted uppercase";
+export const GROUP_HEADING = "ui-listbox-heading flex items-center gap-2 px-2 pbs-2 pbe-1 text-xs font-bold text-muted";
 export const GROUP_TRAILING = "ui-listbox-heading-trailing ms-auto font-medium tracking-normal normal-case";
 
 /** A heading as the list box reads it. */

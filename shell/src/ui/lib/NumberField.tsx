@@ -2,7 +2,7 @@
 // the field is left or Enter is pressed; then it is read, kept within the bounds and given to
 // `onChange` (`null` for an empty field). The caller owns `value` and sets it back.
 
-import { Show, createEffect, createSignal, createUniqueId, on, splitProps } from "solid-js";
+import { Show, createEffect, createSignal, createUniqueId, on, splitProps, untrack } from "solid-js";
 import { autoFocusField } from "./autoFocus";
 import { FieldNote, noteAttrs, type Notes } from "./FieldNote";
 import { fieldLabel } from "./fieldLabel";
@@ -30,14 +30,26 @@ export interface NumberFieldProps extends Notes, Omit<Native<HTMLInputElement>, 
 export function NumberField(props: NumberFieldProps) {
   const [own, rest] = splitProps(props, ["label", "labelHidden", "value", "min", "max", "step", "placeholder", "unit", "disabled", "autoFocus", "focusRoot", "hint", "error", "onChange", "ref", "class"]);
   const id = createUniqueId();
-  const [text, setText] = createSignal(numberText(own.value));
+  // The value when the field is made is where its text starts; later values come by the effect below.
+  const [text, setText] = createSignal(untrack(() => numberText(own.value)));
   const bounds = () => ({ min: own.min, max: own.max });
+  /**
+   * The number last given to `onChange`, until the person types or the value changes: Enter then
+   * leaving the field, or a step then leaving it, give it once (a view's value comes back later,
+   * by a round trip, so `own.value` alone does not tell).
+   */
+  let sent: number | null | undefined;
   // The view's value wins when it changes (it clamped, or reset the form).
-  createEffect(on(() => own.value, (v) => { if (parseNumber(text(), bounds()) !== v) setText(numberText(v)); }, { defer: true }));
+  createEffect(on(() => own.value, (v) => {
+    sent = undefined;
+    if (parseNumber(text(), bounds()) !== v) setText(numberText(v));
+  }, { defer: true }));
   const commit = (raw: string) => {
     const n = parseNumber(raw, bounds());
     setText(numberText(n));
-    if (n !== own.value) own.onChange?.(n);
+    if (n === own.value || n === sent) return;
+    sent = n;
+    own.onChange?.(n);
   };
   const step = (dir: 1 | -1) => {
     const now = parseNumber(text(), bounds()) ?? own.min ?? 0;
@@ -63,8 +75,11 @@ export function NumberField(props: NumberFieldProps) {
           value={text()}
           disabled={own.disabled ?? false}
           {...noteAttrs(`${id}-note`, own)}
-          onInput={(e) => { setText(e.currentTarget.value); }}
-          onChange={(e) => { commit(e.currentTarget.value); }}
+          onInput={(e) => {
+            sent = undefined;
+            setText(e.currentTarget.value);
+          }}
+          // Leaving the field commits (the native `change` would only repeat it), and so does Enter.
           onBlur={(e) => { commit(e.currentTarget.value); }}
           onKeyDown={(e) => {
             if (e.isComposing) return;

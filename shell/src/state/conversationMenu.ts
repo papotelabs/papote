@@ -41,11 +41,15 @@ export interface ConversationOffers {
   learnWhy: string | null;
 }
 
+/** What to do first, as every item disabled by a running turn or a waiting card says it. */
+const STOP_FIRST = "stop it first";
+const ANSWER_FIRST = "answer it first";
+
 /** Why a conversation cannot be compacted now, `null` when it can: only on the person's turn. */
 export function compactWhy(state: ConversationState, messageCount: number | undefined): string | null {
   switch (state) {
     case "working":
-      return "on your turn only";
+      return STOP_FIRST;
     case "needs-you":
       return ANSWER_FIRST;
     case "ended":
@@ -54,9 +58,6 @@ export function compactWhy(state: ConversationState, messageCount: number | unde
       return messageCount === 0 ? "nothing to compact yet" : null;
   }
 }
-
-const STOP_FIRST = "stop it first";
-const ANSWER_FIRST = "answer it first";
 
 /**
  * The state items of each state. While a turn runs or waits on a card, only End shows, disabled

@@ -4,8 +4,9 @@
 // result is never used. A refused path shows the server's message as it is.
 
 import type { Workspace } from "@bindings/Workspace";
-import { Show, createEffect, createSignal, on, onMount } from "solid-js";
+import { Show, createEffect, createSignal, on } from "solid-js";
 import { messageOf, setSettings } from "../../state/client";
+import { fragment } from "../../state/router";
 import { HOST_OS } from "../../state/unusable";
 import {
   clearButton,
@@ -19,14 +20,16 @@ import { shellBrowser } from "../../state/fs";
 import { Button, PathField } from "../lib";
 import { CARD, SETROW_STACK, WS_ACTIONS, WS_FOLDER_FIELD, WS_FOLDER_NOW } from "./look";
 import { NMAIN } from "../look";
+import { lim } from "./limitStrings";
+import { tw } from "./thisWorkspaceStrings";
 
-/** The address fragment the plugin warnings link here with (UnusableNote's folderSettingHref). */
-const ANCHOR = "#workspace-folder";
+/** The address fragment the plugin warnings link here with (UnusableNote's folderSettingHref), without `#`. */
+const ANCHOR = "workspace-folder";
 
 /** What the page says after a save that went through. */
 function savedNote(outcome: { kind: "unchanged" | "saved"; folder?: string | null }): string {
-  if (outcome.kind === "unchanged") return "Nothing to save: this is the folder in use.";
-  return outcome.folder === null ? "Folder cleared." : "Saved.";
+  if (outcome.kind === "unchanged") return tw("folder.unchanged");
+  return outcome.folder === null ? tw("folder.cleared") : lim("saved");
 }
 
 export function WorkspaceFolder(props: { workspace: Workspace }) {
@@ -51,13 +54,14 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
     setPending(undefined);
   }, { defer: true }));
 
-  // Reached from a plugin's "Set the folder" link: brought into view, its field focused.
+  // Reached from a plugin's "Set the folder" link, at once or later on the same page: brought into
+  // view, its field focused (the page rings the card, SettingsView).
   let input: HTMLInputElement | undefined;
-  onMount(() => {
-    if (window.location.hash !== ANCHOR) return;
+  createEffect(on(fragment, (f) => {
+    if (f !== ANCHOR) return;
     input?.scrollIntoView({ block: "center" });
     input?.focus({ preventScroll: true });
-  });
+  }));
 
   const fieldText = () => folderFieldText(draft(), pending(), saved());
   const current = () => shownFolder(pending(), saved());
@@ -102,16 +106,14 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
       onSubmit={(e) => { e.preventDefault(); void send(false); }}
     >
       <div>
-        <h2 id="folder-h">Folder</h2>
-        <p class="text-xs text-muted" id="folder-hint">
-          Plugins that use the workspace folder need it set to start.
-        </p>
+        <h2 id="folder-h">{tw("folder.title")}</h2>
+        <p class="text-xs text-muted" id="folder-hint">{tw("folder.intro")}</p>
       </div>
       <div class={SETROW_STACK}>
         <div class={NMAIN}>
-          <b>Current folder</b>
+          <b>{tw("folder.current")}</b>
           <span class={WS_FOLDER_NOW} data-folder-current="">
-            <Show when={current()} fallback={<span class="text-muted">None</span>}>
+            <Show when={current()} fallback={<span class="text-muted">{tw("folder.none")}</span>}>
               {(path) => path()}
             </Show>
           </span>
@@ -123,7 +125,7 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
         <PathField
           ref={(el) => { input = el; }}
           id="folder-input"
-          label="Folder path"
+          label={tw("folder.path")}
           mode="folder"
           browser={browser}
           verify={false}
@@ -140,7 +142,7 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
       </div>
       <div class={WS_ACTIONS}>
         <Button type="submit" tone="primary" size="large" disabled={saving()} data-action="save-workspace-folder">
-          {saving() ? "Saving…" : "Save"}
+          {saving() ? lim("saving") : lim("save")}
         </Button>
         <Show when={clearState() !== "hidden"}>
           <Button
@@ -149,7 +151,7 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
             data-action="clear-workspace-folder"
             onPress={() => void send(true)}
           >
-            Clear
+            {tw("folder.clear")}
           </Button>
         </Show>
         <Show when={error()}>

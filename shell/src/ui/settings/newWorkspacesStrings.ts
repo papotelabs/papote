@@ -1,6 +1,8 @@
 // Settings › General › New workspaces' words (mockup generic/settings-general.html), as
 // logSettingsStrings.ts: the shell's English catalogue for this card.
 
+import { catalogue } from "../../state/catalog";
+
 const EN = {
   title: "New workspaces",
   intro: "When a conversation on Home needs files, the Assistant creates a workspace for it, at once, and goes on in it.",
@@ -20,6 +22,5 @@ const EN = {
 
 export type NewWorkspacesKey = keyof typeof EN;
 
-export function nwt(key: NewWorkspacesKey, values: Record<string, string> = {}): string {
-  return EN[key].replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
-}
+/** The text of `key`, with `{name}` put in from `values`. */
+export const nwt = catalogue(EN).t;

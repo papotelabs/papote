@@ -11,7 +11,7 @@ import { DISABLED, DISABLED_HELD, TOUCH } from "./look";
 import { classes, cx, toneAttr, type Native } from "./native";
 
 const BUTTON = cx(
-  "ui-button inline-flex items-center gap-2 rounded-pill border font-medium whitespace-nowrap [&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]",
+  "ui-button inline-flex items-center gap-2 rounded-sm border font-medium whitespace-nowrap [&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]",
   DISABLED,
   DISABLED_HELD,
   TOUCH,
@@ -41,7 +41,7 @@ const BUTTON_LOOK: Record<"normal" | "low", Record<Tone, string>> = {
 };
 
 const ICON_BUTTON = cx(
-  "ui-icon-button relative inline-grid flex-none place-items-center rounded-pill border border-transparent bg-transparent text-[1rem] hover:bg-surface-2",
+  "ui-icon-button relative inline-grid flex-none place-items-center rounded-sm border border-transparent bg-transparent text-[1rem] hover:bg-surface-2",
   // A toggle that is on (a log's Follow): pressed, ringed.
   "aria-pressed:border-border-strong aria-pressed:bg-surface-2",
   "[&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]",

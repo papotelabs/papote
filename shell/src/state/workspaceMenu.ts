@@ -12,10 +12,11 @@ import type { WorkspaceDeleteParams } from "@bindings/WorkspaceDeleteParams";
 import { createSignal } from "solid-js";
 import { readWorkspaceDeleteRefusal } from "../api/errorData";
 import { RpcFailure, codes } from "../api/rpc";
-import type { Route } from "./routes";
 import { titleOrUntitled } from "./conversationStrings";
 import type { HostOs } from "./unusable";
-import { wt, wtCount, wtList } from "./workspaceStrings";
+import { withoutTrailingDots } from "./trailingDots";
+import { listText } from "./catalog";
+import { wt, wtCount } from "./workspaceStrings";
 
 /** What focus can go back to: an element, in the page. */
 export interface Focusable {
@@ -62,13 +63,6 @@ export function createWorkspaceMenuModel<E extends Focusable>(fallback: () => Fo
 /** The whole address of a workspace, for Copy link: this window's origin and `/w/<slug>`. */
 export function workspaceLink(origin: string, href: string): string {
   return new URL(href, origin).href;
-}
-
-/** Whether `slug` is the workspace this window shows (its pages, or its Settings frame). */
-export function isOpenWorkspace(route: Route, workspaceParam: string | null, slug: string): boolean {
-  if (route.name === "workspace") return route.slug === slug;
-  if (route.name === "settings") return workspaceParam === slug;
-  return false;
 }
 
 /** A name as the server takes it, trimmed; `null` when nothing is left. */
@@ -146,11 +140,11 @@ export function deleteFailure(error: unknown, nameOf: (id: string) => string, ex
     const refusal = readWorkspaceDeleteRefusal(error.data);
     if (refusal?.reason === "folder") {
       // The sentence ends with its own full stop: one the trash's message brings is dropped.
-      const message = refusal.message.trim().replace(/\.+$/, "");
+      const message = withoutTrailingDots(refusal.message.trim());
       return wt("delete.folderRefused", { trash: trashName(os), message });
     }
     if (refusal !== null && refusal.conversations.length > 0) {
-      const names = wtList(refusal.conversations.map(nameOf));
+      const names = listText(refusal.conversations.map(nameOf));
       return wtCount("delete.running", refusal.conversations.length, { names });
     }
   }

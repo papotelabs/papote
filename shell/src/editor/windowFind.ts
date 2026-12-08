@@ -13,8 +13,10 @@ import { createStore, produce } from "solid-js/store";
 import { isRecord } from "../api/patch";
 import type { EditorDocument } from "./document";
 import { invalidRegexp, MAX_MATCHES, setFindMarks, thinned, type FindEngine, type FindModel } from "./find";
+import { isLive } from "./liveView";
 import { lineColOf, offsetOf } from "./reveal";
 import { BadAnswer, errorOf, loadDocument } from "./session";
+import { t } from "./strings";
 import { throttle } from "./throttle";
 import { withLines } from "./window";
 
@@ -148,6 +150,11 @@ export function createWindowFind(props: WindowFindProps): FindEngine {
       take(answer);
       if (waitingNext) goNext();
       if (scan.done) return;
+      if (answer.cursor === cursor) {
+        // The backend answered the same place again: asking once more would never end.
+        setScan({ done: true, failure: t("find.stuck") });
+        return;
+      }
       cursor = answer.cursor;
     }
   };
@@ -196,6 +203,7 @@ export function createWindowFind(props: WindowFindProps): FindEngine {
     void withLines(props.doc, m.line, m.line, () => {
       if (aiming === m) aiming = null;
       const v = props.view;
+      if (!isLive(v)) return;
       const from = offsetOf(v.state, { line: m.line, col: m.from });
       const to = offsetOf(v.state, { line: m.line, col: m.to });
       v.dispatch({ selection: EditorSelection.single(from, to), effects: EditorView.scrollIntoView(from, { y: "center" }), userEvent: "select.search" });

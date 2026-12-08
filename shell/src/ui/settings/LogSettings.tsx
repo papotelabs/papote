@@ -38,7 +38,7 @@ export function LogSettings() {
     setTyped(null);
     save({ ...logPrefs(), maxLines: n });
   };
-  const memoryChoices = () => LOG_MIB_CHOICES.map((n) => ({ value: String(n), label: lt(n === LOG_MIB.default ? "memory.default" : "memory.option", { n }, locale()) }));
+  const memoryChoices = () => LOG_MIB_CHOICES.map((n) => ({ value: String(n), label: lt(n === LOG_MIB.default ? "memory.default" : "memory.option", { n }) }));
 
   return (
     <section class={CARD} id="logs" aria-labelledby="logs-h" data-settings-card="logs">
@@ -50,7 +50,7 @@ export function LogSettings() {
         <div class={SETROW_STACK}>
           <div class={NMAIN}>
             <b id="log-lines-label">{lt("lines.label")}</b>
-            <span class={NMETA} id="log-lines-hint">{lt("lines.hint", { min: LOG_LINES.min, max: LOG_LINES.max }, locale())}</span>
+            <span class={NMETA} id="log-lines-hint">{lt("lines.hint", { min: LOG_LINES.min, max: LOG_LINES.max })}</span>
           </div>
           <div class={WS_FIELD}>
             <label class={WS_UNIT}>
@@ -71,7 +71,7 @@ export function LogSettings() {
             </label>
             <Show when={invalid()}>
               <p class={WS_FIELD_ERROR} id="log-lines-error">
-                {lt("lines.invalid", { min: LOG_LINES.min, max: LOG_LINES.max, current: logPrefs().maxLines }, locale())}
+                {lt("lines.invalid", { min: LOG_LINES.min, max: LOG_LINES.max, current: logPrefs().maxLines })}
               </p>
             </Show>
           </div>
@@ -79,7 +79,7 @@ export function LogSettings() {
         <div class={SETROW_STACK}>
           <div class={NMAIN}>
             <b id="log-memory-label">{lt("memory.label")}</b>
-            <span class={NMETA} id="log-memory-hint">{lt("memory.hint", { min: LOG_MIB.min, max: LOG_MIB.max }, locale())}</span>
+            <span class={NMETA} id="log-memory-hint">{lt("memory.hint", { min: LOG_MIB.min, max: LOG_MIB.max })}</span>
           </div>
           <div class={WS_FIELD}>
             <span class={WS_UNIT}>

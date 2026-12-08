@@ -184,6 +184,32 @@ describe("UpdatesController: a backend that refuses everything", () => {
     expect(c.state.status).toBeNull();
   });
 
+  it("loads the bridge again on refresh after it failed, and reads the status then", async () => {
+    let loads = 0;
+    let listens = 0;
+    const bridge: UpdateBridge = {
+      invoke: <T,>(command: string) => Promise.resolve((command === "update_status" ? READY : SETTINGS) as T),
+      listen: () => {
+        listens += 1;
+        return listens === 1 ? Promise.reject(new Error("event plugin missing")) : Promise.resolve(() => undefined);
+      },
+    };
+    const c = new UpdatesController(() => {
+      loads += 1;
+      return loads === 1 ? Promise.reject(new Error("chunk failed")) : Promise.resolve(bridge);
+    });
+    await c.start();
+    expect(c.state.loadError).toBe("chunk failed");
+    await Promise.all([c.refresh(), c.refresh()]);
+    expect(loads).toBe(2);
+    expect(c.state.loadError).toBe("event plugin missing");
+    await c.refresh();
+    expect(listens).toBe(2);
+    expect(c.state.loadError).toBeNull();
+    expect(c.state.status?.state.kind).toBe("ready");
+    expect(c.state.settings).toEqual(SETTINGS);
+  });
+
   it("says why when the Tauri modules cannot be loaded", async () => {
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- what a broken import may reject with
     const c = new UpdatesController(() => Promise.reject({ toString: () => "chunk failed" }));

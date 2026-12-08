@@ -23,10 +23,10 @@ export interface Track {
 }
 
 /** `min` 0, `max` 100, `step` 1 when absent or bad; a `max` under `min` is `min`; a step that is not above 0 is 1. */
-export function trackOf(props: Record<string, unknown>): Track {
-  const min = finiteOf(props.min, 0);
-  const max = Math.max(min, finiteOf(props.max, 100));
-  const step = finiteOf(props.step, 1);
+export function trackOf(fields: Record<string, unknown>): Track {
+  const min = finiteOf(fields.min, 0);
+  const max = Math.max(min, finiteOf(fields.max, 100));
+  const step = finiteOf(fields.step, 1);
   return { min, max, step: step > 0 ? step : 1 };
 }
 
@@ -58,11 +58,11 @@ export function shareOf(value: number, t: Track): number {
 }
 
 /** A number field's bounds: only the finite ones given; `step` only above 0. */
-export function boundsOf(props: Record<string, unknown>): { min?: number; max?: number; step?: number } {
+export function boundsOf(fields: Record<string, unknown>): { min?: number; max?: number; step?: number } {
   const out: { min?: number; max?: number; step?: number } = {};
-  if (typeof props.min === "number" && Number.isFinite(props.min)) out.min = props.min;
-  if (typeof props.max === "number" && Number.isFinite(props.max)) out.max = props.max;
-  if (typeof props.step === "number" && Number.isFinite(props.step) && props.step > 0) out.step = props.step;
+  if (typeof fields.min === "number" && Number.isFinite(fields.min)) out.min = fields.min;
+  if (typeof fields.max === "number" && Number.isFinite(fields.max)) out.max = fields.max;
+  if (typeof fields.step === "number" && Number.isFinite(fields.step) && fields.step > 0) out.step = fields.step;
   return out;
 }
 
@@ -71,10 +71,34 @@ export function numberText(value: unknown): string {
   return typeof value === "number" && Number.isFinite(value) ? String(value) : "";
 }
 
-/** A typed text as a number kept within the bounds; `null` when it is empty or not a number. */
-export function parseNumber(text: string, bounds: { min?: number; max?: number }): number | null {
-  const t = text.trim().replace(",", ".");
-  if (t === "") return null;
+const DECIMALS = new Map<string, string>();
+
+/** The mark `locale` writes before a number's decimals (`.` in English, `,` in French). */
+function decimalMark(locale: string | undefined): string {
+  const key = locale ?? "";
+  let mark = DECIMALS.get(key);
+  if (mark === undefined) {
+    mark = new Intl.NumberFormat(locale).formatToParts(1.5).find((p) => p.type === "decimal")?.value ?? ".";
+    DECIMALS.set(key, mark);
+  }
+  return mark;
+}
+
+/** Thousands grouped with commas, as English writes them: `1,000`, `-12,345.5`. */
+const COMMA_GROUPED = /^[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
+
+/**
+ * A typed text as a number kept within the bounds; `null` when it is empty or not a number. A
+ * comma is the decimal mark (`1,5`), but where `locale` writes `.` for it, commas between
+ * groups of three figures are thousands (`1,000`). Two marks otherwise (`1,2.3`) are no number.
+ */
+export function parseNumber(text: string, bounds: { min?: number; max?: number }, locale?: string): number | null {
+  const typed = text.trim();
+  if (typed === "") return null;
+  let t: string;
+  if (decimalMark(locale) === "." && COMMA_GROUPED.test(typed)) t = typed.replaceAll(",", "");
+  else if ((typed.match(/[.,]/g)?.length ?? 0) > 1) return null;
+  else t = typed.replace(",", ".");
   const n = Number(t);
   if (!Number.isFinite(n)) return null;
   const hi = bounds.max === undefined ? n : Math.min(bounds.max, n);
@@ -164,7 +188,7 @@ export function toggled(options: readonly { value: string }[], chosen: readonly 
 /** The text on a multi-picker's chip: the labels when few, else a count (`summary` with `{count}`), else the placeholder. */
 export function chipText(labels: readonly string[], summary: string | undefined, placeholder: string, countText: (count: number) => string): string {
   if (labels.length === 0) return placeholder;
-  if (summary !== undefined && summary.includes("{count}")) return summary.replace("{count}", String(labels.length));
+  if (summary?.includes("{count}") === true) return summary.replace("{count}", String(labels.length));
   const joined = labels.join(", ");
   return labels.length <= 2 && joined.length <= 40 ? joined : countText(labels.length);
 }
@@ -200,10 +224,10 @@ export function iconName(name: string, labels: Readonly<Record<string, string>>)
 }
 
 /** A field's `hint` and `error`: non-empty text, cut; none for anything else. */
-export function notesOf(props: Record<string, unknown>): { hint?: string; error?: string } {
+export function notesOf(fields: Record<string, unknown>): { hint?: string; error?: string } {
   const out: { hint?: string; error?: string } = {};
-  const hint = optional(props.hint);
-  const error = optional(props.error);
+  const hint = optional(fields.hint);
+  const error = optional(fields.error);
   if (hint !== undefined) out.hint = cut(hint);
   if (error !== undefined) out.error = cut(error);
   return out;

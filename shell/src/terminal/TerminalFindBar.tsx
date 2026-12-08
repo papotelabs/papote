@@ -5,7 +5,7 @@
 // says it, paced (find.ts). Drawn from the component library.
 
 import type { TerminalMatchOptions } from "@papote/plugin";
-import { For } from "solid-js";
+import { For, onCleanup } from "solid-js";
 import { IconButton } from "../ui/lib/Button";
 import { TextField } from "../ui/lib/fields";
 import { Icon } from "../ui/lib/Icon";
@@ -32,7 +32,8 @@ export function TerminalFindBar(props: TerminalFindBarProps) {
   let field: HTMLInputElement | undefined;
   const none = () => (props.find.results()?.count ?? 0) === 0;
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Enter") {
+    // Enter moves from the query field only: on a button it presses that button.
+    if (e.key === "Enter" && e.target === field) {
       e.preventDefault();
       props.find.go(!e.shiftKey, true);
     } else if (e.key === "Escape") {
@@ -45,7 +46,17 @@ export function TerminalFindBar(props: TerminalFindBarProps) {
     }
   };
   return (
-    <div class={TERM_FINDBAR} role="search" aria-label={t("term.find.region")} data-terminal-find-bar="" onKeyDown={onKey}>
+    <div
+      ref={(bar) => {
+        // Keys of every control in the bar are handled once here; the bar itself is not interactive.
+        bar.addEventListener("keydown", onKey);
+        onCleanup(() => { bar.removeEventListener("keydown", onKey); });
+      }}
+      class={TERM_FINDBAR}
+      role="search"
+      aria-label={t("term.find.region")}
+      data-terminal-find-bar=""
+    >
       <div class={cx(TERM_FIND_FIELD, props.find.invalid() && TERM_FIND_FIELD_BAD)}>
         <Icon name="search" />
         <TextField

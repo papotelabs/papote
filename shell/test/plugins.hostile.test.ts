@@ -31,7 +31,7 @@ function plugin(id: string, over: Partial<PluginView> = {}): PluginView {
   return {
     id, name: id, version: "0.1.0", description: "", added: { addedAt: 1 } as PluginView["added"], state: "running", keepAlive: false, error: null,
     keywords: [], warnings: [], unusableHere: [], requiredBy: [], tabs: [], status: [], cards: [], panes: [],
-    commands: [], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null, host: [], ...over,
+    commands: [], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null, host: [], ui: null, frames: {}, ...over,
   };
 }
 

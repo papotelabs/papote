@@ -10,6 +10,7 @@ import type { CardAnswer } from "@bindings/CardAnswer";
 import type { PluginPermissions } from "@bindings/PluginPermissions";
 import { RpcFailure, codes } from "../api/rpc";
 import { planAfterInstall } from "./installAdd";
+import { declinedOfPlan, planDeclining } from "./requests";
 
 /** Where the card's own steps stand, beside the source plan's (downloading, refused, ready). */
 export type CardInstallStep =
@@ -26,7 +27,8 @@ export type CardInstallStep =
 
 /** **Add**'s answer for a card whose plugin was installed: the plan the person saw. */
 export function addWithPlan(plan: AddPlan): CardAnswer {
-  return { kind: "add-plugin", choice: "add", plan };
+  // Nothing was asked of the person here, so the optional requests stay unticked, as on any add card.
+  return { kind: "add-plugin", choice: "add", plan: planDeclining(plan, declinedOfPlan(plan)) };
 }
 
 /**

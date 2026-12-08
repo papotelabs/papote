@@ -378,9 +378,10 @@ describe("fileBrowse: hostile paths", () => {
     expect(relativeTo("", "/a")).toBeNull();
     expect(relativeTo("work", "work/a")).toBeNull();
     expect(relativeTo("\\\\srv\\share\\d", "//SRV/Share/D/f.txt")).toBe("f.txt");
-    // A dot-dot is a name here, never a way out of the folder.
-    expect(relativeTo("/srv/work", "/srv/work/../etc")).toBe("../etc");
-    expect(relativeTo("/srv/work", "/srv/other/../work/a")).toBeNull();
+    // A dot-dot is resolved first: one that climbs out of the folder is outside it (the core refuses
+    // a stored `..`, wiki: File selector), one that comes back in is inside.
+    expect(relativeTo("/srv/work", "/srv/work/../etc")).toBeNull();
+    expect(relativeTo("/srv/work", "/srv/other/../work/a")).toBe("a");
   });
 
   it("joins a name to a folder with the folder's own separator, whatever the name holds", () => {

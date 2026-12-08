@@ -11,8 +11,9 @@ import { RpcFailure, codes } from "../src/api/rpc";
 import type { TopicState } from "../src/api/topics";
 import type { WorkspacesSnapshot } from "@bindings/WorkspacesSnapshot";
 import { workspaceListOf } from "../src/state/workspaceList";
+import { framedOf } from "../src/state/routes";
 import {
-  cleanName, conversationName, createWorkspaceMenuModel, deleteFailure, deleteParams, isOpenWorkspace, submitCreate, submitRename, trashOffer,
+  cleanName, conversationName, createWorkspaceMenuModel, deleteFailure, deleteParams, submitCreate, submitRename, trashOffer,
   workspaceLink,
   type Focusable,
 } from "../src/state/workspaceMenu";
@@ -23,7 +24,7 @@ function ws(slug: string, name = slug): Workspace {
     name,
     folder: null,
     avatar: null,
-    settings: { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4 },
+    settings: { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4, claudeMaxMemoryMb: 4096 },
   };
 }
 
@@ -122,11 +123,11 @@ describe("the menu's places", () => {
     expect(workspaceLink("http://127.0.0.1:1430", "/w/dev")).toBe("http://127.0.0.1:1430/w/dev");
   });
 
-  it("knows the workspace this window shows: its pages or its Settings frame", () => {
-    expect(isOpenWorkspace({ name: "workspace", slug: "dev", tab: null, path: [] }, null, "dev")).toBe(true);
-    expect(isOpenWorkspace({ name: "workspace", slug: "other", tab: null, path: [] }, null, "dev")).toBe(false);
-    expect(isOpenWorkspace({ name: "settings", category: "this-workspace", plugin: null }, "dev", "dev")).toBe(true);
-    expect(isOpenWorkspace({ name: "home" }, "dev", "dev")).toBe(false);
+  it("knows the workspace a page frames: its pages or its Settings frame", () => {
+    expect(framedOf({ name: "workspace", slug: "dev", tab: null, path: [] }, null)).toBe("dev");
+    expect(framedOf({ name: "workspace", slug: "other", tab: null, path: [] }, "dev")).toBe("other");
+    expect(framedOf({ name: "settings", category: "this-workspace", plugin: null }, "dev")).toBe("dev");
+    expect(framedOf({ name: "home" }, "dev")).toBeNull();
   });
 });
 

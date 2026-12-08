@@ -39,6 +39,8 @@ let views = 0;
 export class HostCalls {
   private readonly prefix = `v${String(++views)}.`;
   private readonly watching = new Set<string>();
+  /** The view ended: a watch the server grants after this is ended at once. */
+  private ended = false;
 
   constructor(
     private readonly ports: HostPorts,
@@ -67,10 +69,13 @@ export class HostCalls {
 
   /** The view ended: its watches end. */
   end(): void {
-    for (const id of this.watching) {
-      this.ports.unwatch({ workspace: this.workspace, plugin: this.plugin, id }).catch(() => undefined);
-    }
+    this.ended = true;
+    for (const id of this.watching) this.stopWatch(id);
     this.watching.clear();
+  }
+
+  private stopWatch(id: string): void {
+    this.ports.unwatch({ workspace: this.workspace, plugin: this.plugin, id }).catch(() => undefined);
   }
 
   private async watch(args: Record<string, unknown>): Promise<{ id: string }> {
@@ -79,6 +84,11 @@ export class HostCalls {
     if (!Array.isArray(paths) || !paths.every((p): p is string => typeof p === "string")) throw new Error("papote:watch: `paths` is a list of paths");
     const full = this.prefix + id;
     await this.ports.watch({ workspace: this.workspace, plugin: this.plugin, id: full, paths });
+    if (this.ended) {
+      // The view went while the server set the watch up: nothing will end it later.
+      this.stopWatch(full);
+      throw new Error("papote:watch: the view has ended");
+    }
     this.watching.add(full);
     return { id: full };
   }

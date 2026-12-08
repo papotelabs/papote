@@ -42,19 +42,18 @@ function agoText(lastChecked: number | null, now: number): string {
   return lastChecked === null ? sx("state.never") : relativeTime(lastChecked, now);
 }
 
-/** A kind read from a folder on this computer, never fetched: it stays usable with Remote marketplace off. */
+/**
+ * A kind read from a folder on this computer (offline export, local folder), never fetched: its
+ * address is a folder, not an https URL; it stays usable with Remote marketplace off; and its
+ * `since` on an `ok` row is the date its copy was made.
+ */
 export function isOnThisComputer(kind: SourceView["kind"] | undefined): boolean {
   return kind === "offline-export" || kind === "local-folder";
 }
 
-/** The folder kinds, whose `since` on an `ok` row is the date their copy was made. */
-function isFolder(view: SourceView): boolean {
-  return isOnThisComputer(view.kind);
-}
-
 /** The State line of a source that is fine: a folder says when its copy was made. */
 function okLine(view: SourceView, now: number, ago: string, plugins: string | null): StateLine {
-  if (isFolder(view) && view.since !== null) {
+  if (isOnThisComputer(view.kind) && view.since !== null) {
     const date = dateText(view.since, now);
     return { tone: "run", text: plugins === null ? sx("state.madeOn", { date, ago }) : sx("state.madeOnCount", { date, ago, plugins }) };
   }
@@ -119,11 +118,6 @@ export function moveTarget(sources: readonly SourceView[], id: string, direction
   const below = sources[i + 1];
   if (below === undefined || !movable(below)) return undefined;
   return sources[i + 2]?.id ?? null;
-}
-
-/** "Files and Git": in English, as the words around it, until there is a catalogue per locale. */
-export function listText(names: readonly string[]): string {
-  return new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(names);
 }
 
 function checksHint(updates: PluginUpdateSettings): string {

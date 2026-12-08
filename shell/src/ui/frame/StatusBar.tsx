@@ -1,7 +1,8 @@
 // The status bar: Papote's own items, then what plugins lend on each side (`shell.status`), and
 // a failed plugin's error with Reload; at its end, while Do not disturb holds, "Do not disturb until
 // HH:MM" (the moon alone on a phone), leading to it in Settings › Notifications. An item with a
-// settings page has it in its right-click menu (frameMenus.ts).
+// settings page has it in its right-click menu (frameMenus.ts). Power plugins' views placed at
+// `statusBar.left` and `statusBar.right` (InjectPlace) are at its two ends.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Show } from "solid-js";
@@ -15,6 +16,7 @@ import { nt } from "../../state/notificationStrings";
 import { dndUntilNow } from "../../state/notifications";
 import { Glyph } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
+import { InjectPlace } from "../plugins/InjectPlace";
 import { FailedPlugins, PluginStatusItems } from "../plugins/StatusItems";
 import { connectionLabel } from "./connectionText";
 import { statusEntries } from "./frameMenus";
@@ -30,11 +32,14 @@ export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
   const capHref = () => settingsHref(DEFAULT_CATEGORY, slug());
   const open = () => {
     const id = conversationParam();
-    return id === null ? undefined : props.snapshot.conversations[id];
+    // `Object.hasOwn`: the id comes from the address, so `?c=toString` must not find a function.
+    const all = props.snapshot.conversations;
+    return id !== null && Object.hasOwn(all, id) ? all[id] : undefined;
   };
   const connected = () => connection.status().kind === "ready";
   return (
     <footer class={STATUS_BAR} aria-label="Status bar">
+      <InjectPlace place="statusBar.left" />
       <span class={OWN_ITEM} data-from="Papote: the backend" data-status="connection">
         <span class={connected() ? "block-[7px] inline-[7px] rounded-[50%] bg-run" : "block-[7px] inline-[7px] rounded-[50%] bg-need"} aria-hidden="true" />
         {connectionLabel(connection.status())}
@@ -80,6 +85,7 @@ export function StatusBar(props: { snapshot: WorkspaceSnapshot }) {
           );
         }}
       </Show>
+      <InjectPlace place="statusBar.right" />
     </footer>
   );
 }

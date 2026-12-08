@@ -4,7 +4,8 @@
 
 import type { SourceView } from "@bindings/SourceView";
 import { describe, expect, it } from "vitest";
-import { RpcFailure, codes, parseIncoming } from "../src/api/rpc";
+import { RpcFailure, codes } from "../src/api/rpc";
+import { parseIncoming } from "../src/api/incomingWire";
 import { sourceRefusalOf } from "../src/api/sourcesWire";
 import { installedFromSource, type MarketItem } from "../src/state/marketplace";
 import { advancedHint, hasProblem, moveTarget, stateLine } from "../src/state/sourceRows";

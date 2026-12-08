@@ -14,9 +14,11 @@
 import type { AddPlan } from "@bindings/AddPlan";
 import { For, Match, Show, Switch, createSignal, onMount, untrack } from "solid-js";
 import { isPlanChanged } from "../../api/errorData";
+import { mx } from "../../state/marketStrings";
 import { changeErrorText, listWords, type ChangeContext } from "../../state/pluginAdmin";
 import { useWorkspace } from "../../state/client";
 import { addPlugin, planAdd, removePlugin } from "../../state/plugins";
+import { declinedOfPlan, planDeclining, toggled, type Declined } from "../../state/requests";
 import { backendOf, programFlagsOf } from "../../state/sandboxLines";
 import { hostFlagsOf } from "../../state/hostLines";
 import { folderOf, liveUnusable, unusableList } from "../../state/unusable";
@@ -63,10 +65,16 @@ export function PluginChangeDialog(props: {
   // Set when Add was refused as `changed`: the plan shown now is the new one.
   const [changed, setChanged] = createSignal<string | null>(null);
 
+  // The requested items left unticked, by plugin: the optional ones at first. What stays unticked is not granted.
+  const [declined, setDeclined] = createSignal<Declined>({});
+  const toggleFor = (id: string) => (item: string, ticked: boolean) => {
+    setDeclined({ ...declined(), [id]: toggled(declined()[id] ?? [], item, ticked) });
+  };
+
   const loadPlan = () => {
     setPlan({ status: "loading" });
     planAdd(change.workspace, change.plugin).then(
-      (p) => setPlan({ status: "ready", plan: p }),
+      (p) => { setDeclined(declinedOfPlan(p)); setPlan({ status: "ready", plan: p }); },
       (err: unknown) => setPlan({ status: "error", message: changeErrorText(err, ctx("plan")) }),
     );
   };
@@ -87,8 +95,9 @@ export function PluginChangeDialog(props: {
     setError(null);
     try {
       if (change.mode === "add") {
-        const shown = ready();
-        if (shown === null) return;
+        const plan = ready();
+        if (plan === null) return;
+        const shown = planDeclining(plan, declined());
         setChanged(null);
         if (handOver) handOver(shown);
         else await addPlugin(change.workspace, change.plugin, shown);
@@ -108,7 +117,8 @@ export function PluginChangeDialog(props: {
     }
   };
   const canConfirm = () => !busy() && (change.mode === "remove" || ready() !== null);
-  const title = () => (change.mode === "add" ? `Add ${change.name} to ${change.workspaceName}?` : `Remove ${change.name} from ${change.workspaceName}?`);
+  const named = { name: change.name, workspace: change.workspaceName };
+  const title = () => mx(change.mode === "add" ? "change.addTitle" : "change.removeTitle", named);
 
   return (
     <Dialog
@@ -118,27 +128,24 @@ export function PluginChangeDialog(props: {
       aria-describedby="pc-d"
       data-dialog={`plugin-${change.mode}`}
       data-plugin={change.plugin}
-      onClose={close}
+      onClose={() => { if (!busy()) close(); }}
     >
 
       <Show when={changed()}>{(m) => <p class="text-xs text-bad-text" role="alert" data-plan-changed="true">{m()}</p>}</Show>
 
       <Switch>
         <Match when={change.mode === "remove"}>
-          <p id="pc-d" class="text-sm">
-            Its process stops in {change.workspaceName}, and its tabs, status items, cards and tools leave it. Its
-            cards already in conversations show as plain text. Adding it again asks for its permissions again.
-          </p>
+          <p id="pc-d" class="text-sm">{mx("change.removeBody", named)}</p>
         </Match>
         <Match when={plan().status === "loading"}>
-          <output id="pc-d" class={LOADING_LINE}>Reading what {change.name} asks for…</output>
+          <output id="pc-d" class={LOADING_LINE}>{mx("change.reading", named)}</output>
         </Match>
         <Match when={(() => { const p = plan(); return p.status === "error" ? p.message : null; })()}>
           {(message) => (
             <div class="flex flex-col gap-3">
               <p id="pc-d" class="text-xs text-bad-text" role="alert">{message()}</p>
               <div class="flex items-center gap-2">
-                <Button data-action="retry-plan" onPress={loadPlan}>Try again</Button>
+                <Button data-action="retry-plan" onPress={loadPlan}>{mx("change.retry")}</Button>
               </div>
             </div>
           )}
@@ -147,9 +154,9 @@ export function PluginChangeDialog(props: {
           {(shown) => (
             <>
               <p id="pc-d" class="text-sm">
-                Adding it grants everything below at once, in {change.workspaceName} only.
+                {mx("change.addBody", named)}
                 <Show when={requirements().length > 0}>
-                  {" "}It also adds {listWords(requirements().map((r) => r.name))}, which it requires.
+                  {mx("change.requires", { plugins: listWords(requirements().map((r) => r.name)) })}
                 </Show>
               </p>
               <div class={PLUG_PLAN} data-plan={shown().plugins.map((p) => p.id).join(" ")}>
@@ -162,12 +169,17 @@ export function PluginChangeDialog(props: {
                       unusable={liveUnusable(unusableList(p.unusableHere), folder())}
                       workspace={change.workspace}
                       backend={backendOf(p.backend)}
+                      ui={p.ui}
                       programFlags={programFlagsOf(p.programFlags)}
                       hostFlags={hostFlagsOf(p.hostFlags)}
+                      requests={p.requests}
+                      tools={p.tools}
+                      declined={declined()[p.id] ?? []}
+                      onToggle={toggleFor(p.id)}
                       title={
                         <>
                           {p.name} <span class={BADGE_NON}>{p.version}</span>
-                          <Show when={p.id !== change.plugin}> <span class="text-xs text-muted">added with it</span></Show>
+                          <Show when={p.id !== change.plugin}> <span class="text-xs text-muted">{mx("change.addedWith")}</span></Show>
                         </>
                       }
                     />
@@ -183,8 +195,8 @@ export function PluginChangeDialog(props: {
 
       <div class="flex items-center gap-2">
         <span class="flex-1" />
-        <Button size="large" emphasis="low" autofocus={change.mode === "remove"} onPress={close}>
-          Cancel
+        <Button size="large" emphasis="low" autofocus={change.mode === "remove"} disabled={busy()} onPress={close}>
+          {mx("change.cancel")}
         </Button>
         <Button
           size="large"
@@ -193,7 +205,7 @@ export function PluginChangeDialog(props: {
           data-action={change.mode === "add" ? "confirm-add" : "confirm-remove"}
           onPress={() => void confirm()}
         >
-          {change.mode === "add" ? `Add ${change.name}` : "Remove"}
+          {change.mode === "add" ? mx("change.add", named) : mx("change.remove")}
         </Button>
       </div>
     </Dialog>

@@ -3,35 +3,73 @@
 // for the backend's `undoMs` (wiki: App shell and workspace, The panel; Conversations and agents,
 // Deleting). Undo calls `conversation.restore`; its failure is said in a toast. Several selected
 // rows (the bulk row menu) are deleted after a dialog, with one toast whose Undo restores them all.
+// A deleted conversation's draft (its text and images) stays until the undo window is over, so a
+// restored one comes back as it was left; it is forgotten then, or at once when a restore fails.
 
 import { RpcFailure, codes } from "../api/rpc";
+import { draftImages } from "./attach";
 import { deleteConversation, messageOf, restoreConversation } from "./client";
+import { dropDraft } from "./drafts";
 import { conversationParam, navigate, withConversation } from "./router";
 import { toasts } from "./toasts";
 import { bt, btCount } from "./bulkStrings";
+import { cvt } from "./conversationStrings";
 import { runEach, type BulkResult } from "./conversationBulk";
 
 /** What signs the shell's own toasts, said to a screen reader and on hover. */
-const FROM = "Papote";
+const FROM = cvt("toast.from");
 const owner = {};
 
 function restoreFailed(error: unknown): string {
   return error instanceof RpcFailure && error.code === codes.conflict
-    ? "The conversation can no longer be restored: the time to undo has passed."
-    : `The conversation could not be restored: ${messageOf(error)}`;
+    ? cvt("restore.expired")
+    : cvt("restore.failed", { message: messageOf(error) });
+}
+
+/** The timer that forgets each deleted conversation's draft when its undo window ends. */
+const forgetting = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Forgets the draft of a conversation that is gone for good, in memory and in storage. */
+function forgetDraft(id: string): void {
+  const timer = forgetting.get(id);
+  if (timer !== undefined) clearTimeout(timer);
+  forgetting.delete(id);
+  dropDraft(id);
+  draftImages.drop(id);
+}
+
+/** Forgets the drafts of `ids` once `undoMs` have passed, unless an Undo keeps them first. */
+function forgetLater(ids: readonly string[], undoMs: number): void {
+  for (const id of ids) {
+    const old = forgetting.get(id);
+    if (old !== undefined) clearTimeout(old);
+    forgetting.set(id, setTimeout(() => { forgetDraft(id); }, undoMs));
+  }
+}
+
+/** Undo was pressed: the drafts of `ids` stay while they are restored. */
+function keepDrafts(ids: readonly string[]): void {
+  for (const id of ids) {
+    const timer = forgetting.get(id);
+    if (timer !== undefined) clearTimeout(timer);
+    forgetting.delete(id);
+  }
 }
 
 /** Deletes it; throws the backend's refusal (a running turn) for the menu to show. */
 export async function deleteWithUndo(id: string): Promise<void> {
   const undoMs = await deleteConversation(id);
+  forgetLater([id], undoMs);
   if (conversationParam() === id) navigate(withConversation(null));
   toasts.pushView(
     owner,
     `delete:${id}`,
     FROM,
-    { text: "Conversation deleted", action: { label: "Undo" }, timeoutMs: undoMs },
+    { text: cvt("delete.done"), action: { label: cvt("delete.undo") }, timeoutMs: undoMs },
     () => {
+      keepDrafts([id]);
       restoreConversation(id).catch((error: unknown) => {
+        forgetDraft(id);
         toasts.pushView(owner, `restore:${id}`, FROM, { text: restoreFailed(error), tone: "danger" }, null);
       });
     },
@@ -51,13 +89,16 @@ export async function deleteManyWithUndo(ids: readonly string[]): Promise<BulkRe
   const open = conversationParam();
   if (open !== null && gone.includes(open)) navigate(withConversation(null));
   const undoMs = Math.min(...result.done.map((d) => d.value));
+  forgetLater(gone, undoMs);
   toasts.pushView(
     owner,
     `delete:${gone.join(",")}`,
     FROM,
-    { text: btCount("toast.deleted", gone.length), action: { label: "Undo" }, timeoutMs: undoMs },
+    { text: btCount("toast.deleted", gone.length), action: { label: cvt("delete.undo") }, timeoutMs: undoMs },
     () => {
+      keepDrafts(gone);
       void runEach(gone, restoreConversation).then((restored) => {
+        for (const f of restored.failed) forgetDraft(f.id);
         const first = restored.failed[0];
         if (first === undefined) return;
         const text = bt("toast.restoreFailed", { failed: restored.failed.length, count: gone.length, message: messageOf(first.error) });

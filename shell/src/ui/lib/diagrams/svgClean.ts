@@ -17,6 +17,13 @@ function isLinkAttribute(name: string): boolean {
   return local === "href" || local === "src" || local === "action" || local === "formaction";
 }
 
+/**
+ * A CSS value that names something to load: a `url()` that is not a `#fragment`, an `image()` or
+ * `image-set()` (which take a bare string as an address), or a backslash escape before a `(`, which
+ * the CSS tokenizer may read as one of those (`u\72l(`).
+ */
+export const LOADS = /url\((?!#)|image(?:-set)?\(|\\[^;{}(\\]*\(/i;
+
 /** A `<set>` or `<animate>` that changes a link or a handler: its `to` and `values` are checked by nothing. */
 function animatesUnsafe(el: Element): boolean {
   const target = (el.getAttribute("attributeName") ?? "").trim();
@@ -25,7 +32,7 @@ function animatesUnsafe(el: Element): boolean {
 
 /**
  * Takes out of `svg` what could run or reach out: unsafe elements, `on…` handlers, links that are
- * not `#fragments`, `url()` that is not a `#fragment`, an animation of a link or a handler, and a
+ * not `#fragments`, a value that loads something (`LOADS`), an animation of a link or a handler, and a
  * style sheet that loads something or defines a name for the whole page.
  */
 export function clean(svg: Element): void {
@@ -34,7 +41,7 @@ export function clean(svg: Element): void {
   for (const el of [svg, ...svg.querySelectorAll("*")]) {
     for (const attr of [...el.attributes]) {
       const name = attr.name.toLowerCase();
-      const unsafe = name.startsWith("on") || (isLinkAttribute(name) && !attr.value.trim().startsWith("#")) || /url\(\s*['"]?\s*(?!#)/i.test(attr.value);
+      const unsafe = name.startsWith("on") || (isLinkAttribute(name) && !attr.value.trim().startsWith("#")) || LOADS.test(attr.value);
       if (unsafe) el.removeAttribute(attr.name);
     }
   }
@@ -42,7 +49,7 @@ export function clean(svg: Element): void {
   // or a font face: the specification makes those global even from a shadow root. An at-rule's
   // name written with an escape (`@\69mport`) is one of these in disguise.
   for (const style of svg.querySelectorAll("style")) {
-    if (/@\\|@import|@property|@font-face|url\(\s*['"]?\s*(?!#)/i.test(style.textContent)) style.remove();
+    if (/@\\|@import|@property|@font-face/i.test(style.textContent) || LOADS.test(style.textContent)) style.remove();
   }
 }
 

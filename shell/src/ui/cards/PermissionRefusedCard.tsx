@@ -8,7 +8,7 @@
 //
 // Once answered it collapses to one line. Always allow on a file card says the grant applies
 // when the plugin next starts and offers Reload (`choice: "reload"`), after which it says so. A
-// right-click on the waiting card offers Copy text first, then its three buttons (cardMenus.ts):
+// right-click on the waiting card offers Copy text first, then its buttons, in their words (cardMenus.ts):
 // the Menu key or Shift+F10 focuses the first item, so an habitual Enter there must not grant.
 
 import type { Card } from "@bindings/Card";
@@ -25,11 +25,14 @@ import { LARGE_WORDS, RUNS_AS_YOU } from "../../state/sandboxLines";
 import { ACTIONS, LINE, LINE_MUTED, REQ_BAD } from "./look";
 import { AnswerError, CardTitle, Settled, createAnswer } from "./parts";
 import { Button, Glyph } from "../lib";
+import { SizeChip } from "../settings/SizeChip";
 import { TOOL_LINK } from "../dock/look";
 import { PCHIP, PCHIP_BIG, PERMS, PLABEL, PLABEL_BIG } from "../plugins/grantLook";
 import { SEPARATOR, contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
-import { cardCopyEntries, refusedEntries } from "./cardMenus";
+import { cardCopyEntries, refusedEntries, refusedLabel } from "./cardMenus";
+import { useAskerName } from "./askerContext";
+import { cw } from "./cardWords";
 
 type RefusedRecord = Extract<Card, { kind: "permission-refused" }>;
 
@@ -71,6 +74,13 @@ export function PermissionRefusedCard(props: Props) {
       <Match when={outcome()?.choice === "refused"}>
         <Settled tone="no"><span>✕ Kept refused: <b>{data().target}</b></span></Settled>
       </Match>
+      <Match when={outcome()?.choice === "blocked"}>
+        <Settled tone="no">
+          <span>
+            <Glyph name="x" /> Blocked for {isCoreRefusal(data().plugin) ? "commands" : name()} in {props.workspaceName}: <b>{data().target}</b>
+          </span>
+        </Settled>
+      </Match>
       <Match when={true}>
         {/* Answered without an outcome this shell can read: say so rather than nothing. */}
         <Settled tone="no">{props.card.fallback || `${data().plugin}: answered`}</Settled>
@@ -81,8 +91,9 @@ export function PermissionRefusedCard(props: Props) {
 
 /** After Always allow on a file card: the grant waits for the plugin's next start. */
 function ReloadLine(props: { card: RefusedRecord; name: string }) {
+  // The card is already answered; what waits here is the reload, until `reload` turns `done`.
   const answer = createAnswer(
-    () => props.card.id,
+    () => ({ id: props.card.id, status: refusedOutcomeOf(props.card.outcome)?.reload === "pending" ? "pending" : null }),
     (err) => refusedErrorText(err, "reload", true, messageOf),
   );
   return (
@@ -103,12 +114,14 @@ function ReloadLine(props: { card: RefusedRecord; name: string }) {
 
 function Pending(props: Props & { name: string }) {
   const data = () => props.card.data;
+  const asker = useAskerName();
+  const held = () => data().waiting === true;
   const res = () => RESOURCE[data().resource];
   const titleId = createUniqueId();
   // The words of a failure name the button pressed: the last one sent.
   let last: PermissionChoice = "keep-refused";
   const answer = createAnswer(
-    () => props.card.id,
+    () => props.card,
     (err) => refusedErrorText(err, last, data().resource === "file", messageOf),
   );
   const press = (choice: PermissionChoice) => {
@@ -126,7 +139,10 @@ function Pending(props: Props & { name: string }) {
         contextMenu(el, () => [
           ...cardCopyEntries(props.card, (t) => { void copyText(t); }),
           SEPARATOR,
-          ...refusedEntries({ answered: props.card.status !== "pending", busy: answer.busy(), allowOnce: data().allowOnce }, press),
+          ...refusedEntries(
+            { answered: props.card.status !== "pending", busy: answer.busy(), allowOnce: data().allowOnce, waiting: held(), file: data().resource === "file" },
+            press,
+          ),
         ]);
       }}
       class={cx(REQ_BAD, "min-inline-0")}
@@ -146,6 +162,7 @@ function Pending(props: Props & { name: string }) {
             {data().target}
             <Show when={data().access}>{(a) => <i>{a()}</i>}</Show>
           </span>
+          <Show when={data().size}>{(size) => <SizeChip size={size()} />}</Show>
           <Show when={data().resource === "program"}>
             <span class={PLABEL}>{RUNS_AS_YOU}</span>
           </Show>
@@ -166,7 +183,12 @@ function Pending(props: Props & { name: string }) {
         <Show when={core()} fallback={<>{props.name}'s permissions in {props.workspaceName} don't list this.</>}>
           The commands Papote may run in {props.workspaceName} don't include this{data().resource === "network" ? " host" : ""}.
         </Show>{" "}
-        The call has already failed; the Assistant goes on and is told your answer at its next step.
+        <Show
+          when={data().waiting}
+          fallback={<>{cw("refused.failed", { agent: asker() })}</>}
+        >
+          The call is waiting for your answer: it goes on if you allow this, and is refused if you don't.
+        </Show>
       </p>
       <Show when={!data().allowOnce}>
         <p class={LINE_MUTED}>
@@ -182,7 +204,7 @@ function Pending(props: Props & { name: string }) {
             data-action="allow-once"
             onPress={() => { press("allow-once"); }}
           >
-            Allow once
+            {refusedLabel("allow-once", held())}
           </Button>
         </Show>
         <Button
@@ -190,7 +212,7 @@ function Pending(props: Props & { name: string }) {
           data-action="always-allow"
           onPress={() => { press("always-allow"); }}
         >
-          Always allow
+          {refusedLabel("always-allow", held())}
         </Button>
         <Button
           emphasis="low"
@@ -198,8 +220,19 @@ function Pending(props: Props & { name: string }) {
           data-action="keep-refused"
           onPress={() => { press("keep-refused"); }}
         >
-          Keep refused
+          {refusedLabel("keep-refused", held())}
         </Button>
+        <Show when={data().resource !== "file"}>
+          <Button
+            emphasis="low"
+            disabled={answer.busy()}
+            data-action="never"
+            title="Refuse this at once from now on, with no card"
+            onPress={() => { press("never"); }}
+          >
+            {refusedLabel("never", held())}
+          </Button>
+        </Show>
       </div>
       <Show
         when={core()}
@@ -207,7 +240,7 @@ function Pending(props: Props & { name: string }) {
           <p class={LINE_MUTED}>
             <Show when={data().allowOnce}><b>Allow once</b>: for the rest of this turn. </Show>
             <b>Always allow</b>: added to {props.name}'s granted permissions in {props.workspaceName} (its manifest is not
-            changed), listed under{" "}
+            changed). <Show when={data().resource !== "file"}><b>Never</b>: added to what it may not touch, so it is refused with no card. </Show>Listed under{" "}
             <a class={TOOL_LINK} href={grants()} data-link="plugin-grants" onClick={(e) => { followLink(e, grants()); }}>
               What it may touch
             </a>{" "}

@@ -62,25 +62,6 @@ export function invalidQuery(query: string, options: TerminalMatchOptions): bool
   }
 }
 
-/**
- * A view's `find.open` options, its booleans only; anything else is left as it is. A view never
- * runs a regular expression: xterm's search runs on the UI thread, where a pattern that backtracks
- * (`(a+)+$`) hangs the window, and the watchdog watches only the view's worker. So `regexp` is left
- * out, and a view that sets the query sets it as literal text (`regexp: false`), even when the person
- * had turned regular expressions on. Only the person's own find bar turns them on (log/args.ts).
- */
-export function viewMatchOptionsOf(value: unknown, setsQuery: boolean): Partial<TerminalMatchOptions> | undefined {
-  const out: Partial<TerminalMatchOptions> = {};
-  if (typeof value === "object" && value !== null) {
-    for (const key of ["caseSensitive", "wholeWord"] as const) {
-      const v = (value as Record<string, unknown>)[key];
-      if (typeof v === "boolean") out[key] = v;
-    }
-  }
-  if (setsQuery) out.regexp = false;
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
 /** What the count says: nothing for no query, the regex's fault, "No matches", "3 of 12", "12 found", "1,000+ found". */
 export function findCountText(p: { query: string; invalid: boolean; results: FindResults | null }, locale?: string): string {
   if (p.query === "") return "";

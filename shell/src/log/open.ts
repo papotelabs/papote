@@ -16,7 +16,7 @@ export async function openLogUrl(url: string): Promise<OpenResult> {
       await openUrl(href);
       return "tauri";
     } catch (err: unknown) {
-      // The opener's capability allows `https://*` only so far: a loopback `http:` needs it widened.
+      // The opener's capability (capabilities/default.json) allows `https://*` and loopback `http:`.
       console.error("The link could not be opened in the system browser:", err instanceof Error ? err.message : String(err));
       return "failed";
     }

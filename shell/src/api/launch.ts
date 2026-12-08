@@ -3,13 +3,16 @@
 //
 // - In Tauri: the app starts papote-server, writes the token to its stdin, reads the ready
 //   line, and hands `{ port, token }` to the page. The hook is `window.__PAPOTE_LAUNCH__`, a
-//   function the app provides (see the report: a Tauri command behind it). Nothing else here
-//   changes when it lands.
+//   function the app provides, a Tauri command behind it.
 // - In `pnpm dev`: scripts/papote-dev.mjs starts the sidecar and Vite serves the values as a virtual
 //   module. The import sits under `import.meta.env.DEV`, so a production build drops it.
 //
 // The token is kept only in the object this returns, read by the connection when it opens the
 // socket; it is never logged, stored or put in a URL.
+//
+// The app's hook is taken off `window` when this module is evaluated (guard.ts imports it before
+// the rest of the shell), and kept here only: plugin code that runs later in the window (a power
+// plugin's page view) finds no seam to ask for the token. A reload evaluates this again first.
 
 /**
  * The host the shell reaches its server on. Always this machine today: the Tauri app's sidecar,
@@ -50,9 +53,25 @@ function isLaunch(value: unknown): value is Launch {
   );
 }
 
+/** The app's hook, taken off `window` at boot; null where the app gave none (a browser, `pnpm dev`). */
+let fromApp: (() => Promise<Launch>) | null = null;
+
+/**
+ * Takes the app's hook off `window` and keeps it here: run once when this module is evaluated.
+ * A hook that cannot be deleted (an app that defined it non-configurable) is still taken. Tests
+ * call it again after putting a fake hook on `window`; nothing else does.
+ */
+export function takeLaunchSeam(): void {
+  if (typeof window === "undefined") return;
+  const hook = window.__PAPOTE_LAUNCH__;
+  if (typeof hook !== "function") return;
+  fromApp = hook;
+  Reflect.deleteProperty(window, "__PAPOTE_LAUNCH__");
+}
+takeLaunchSeam();
+
 /** Asks for the port and token; called again on each reconnect, as the sidecar may restart. */
 export async function getLaunch(): Promise<Launch> {
-  const fromApp = window.__PAPOTE_LAUNCH__;
   if (fromApp) {
     const launch = await fromApp();
     if (!isLaunch(launch)) throw new LaunchUnavailable("The app gave no valid port and token.");

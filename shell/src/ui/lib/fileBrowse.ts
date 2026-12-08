@@ -97,17 +97,31 @@ function sameNameExact(a: string, b: string): boolean {
 /**
  * `path` relative to `folder`, folder by folder, `/`-separated whatever the OS, ignoring case on
  * Windows (as the server's `root_paths::within`); `""` for the folder itself, null outside it.
+ * `.` and `..` are resolved first, so `C:\ws\..\x` is outside `C:\ws`.
  */
 export function relativeTo(folder: string, path: string): string | null {
   const sameName = isWindowsPath(folder) || isWindowsPath(path) ? sameNameFolded : sameNameExact;
   const a = splitPath(folder);
   const b = splitPath(path);
   if (a.root === "" || !sameName(a.root.replaceAll("/", "\\"), b.root.replaceAll("/", "\\"))) return null;
-  if (b.parts.length < a.parts.length) return null;
-  for (let i = 0; i < a.parts.length; i += 1) {
-    if (!sameName(a.parts[i] ?? "", b.parts[i] ?? "")) return null;
+  const inside = resolvedParts(a.parts);
+  const parts = resolvedParts(b.parts);
+  if (inside === null || parts === null || parts.length < inside.length) return null;
+  for (let i = 0; i < inside.length; i += 1) {
+    if (!sameName(inside[i] ?? "", parts[i] ?? "")) return null;
   }
-  return b.parts.slice(a.parts.length).join("/");
+  return parts.slice(inside.length).join("/");
+}
+
+/** `parts` with each `.` left out and each `..` taking the name before it away; null when a `..` climbs above the root. */
+function resolvedParts(parts: readonly string[]): string[] | null {
+  const out: string[] = [];
+  for (const part of parts) {
+    if (part === ".") continue;
+    if (part !== "..") out.push(part);
+    else if (out.pop() === undefined) return null;
+  }
+  return out;
 }
 
 /** A path relative to `folder` (`/`-separated, from a setting) as a whole path in the server's form. */

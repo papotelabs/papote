@@ -3,6 +3,7 @@
 
 import type { Card } from "@bindings/Card";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
+import { catalogue } from "./catalog";
 import { modelLabel } from "./pame";
 
 type TurnFailedRecord = Extract<Card, { kind: "turn-failed" }>;
@@ -19,13 +20,13 @@ const EN = {
   "switch.none": "No model is offered.",
   "providers.link": "Settings › Providers & models",
   "providers.hint": "Map a model to the tier there, or switch to another model here.",
+  "providers.authHint": "Sign in again or change the key in the provider's settings:",
 } as const;
 
 export type TurnFailedKey = keyof typeof EN;
 
-export function tfs(key: TurnFailedKey, values: Readonly<Record<string, string>> = {}): string {
-  return EN[key].replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
-}
+/** The text of `key`, its `{name}` placeholders filled from `values`. */
+export const tfs = catalogue(EN).t;
 
 export interface SettledLine {
   tone: "ok" | "no";

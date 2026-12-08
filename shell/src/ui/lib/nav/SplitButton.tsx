@@ -6,8 +6,9 @@ import type { SplitOption, Tone } from "@papote/plugin";
 import { Button, IconButton } from "../Button";
 import { Menu, MenuItem } from "../Menu";
 import { classes, type Native } from "../native";
+import { navWords } from "./navStrings";
 
-export interface SplitButtonProps extends Native<HTMLDivElement> {
+export interface SplitButtonProps extends Native<HTMLFieldSetElement> {
   /** The main button's label. */
   text: string;
   icon?: string;
@@ -24,9 +25,10 @@ export function SplitButton(props: SplitButtonProps) {
   const [own, rest] = splitProps(props, ["text", "icon", "tone", "disabled", "options", "menuLabel", "onPress", "onSelect", "class"]);
   const [open, setOpen] = createSignal(false);
   const [anchor, setAnchor] = createSignal<HTMLElement>();
-  const name = () => own.menuLabel ?? "More actions";
+  const name = () => own.menuLabel ?? navWords.t("moreActions");
   return (
-    <div {...rest} role="group" class={classes("ui-split-button inline-flex flex-none items-stretch", own.class)}>
+    // The group is named by the caller's `aria-label`, else by its main action.
+    <fieldset {...rest} aria-label={rest["aria-label"] || own.text} class={classes("ui-split-button m-0 inline-flex min-inline-0 flex-none items-stretch border-0 p-0", own.class)}>
       <Button tone={own.tone} icon={own.icon} disabled={own.disabled} class="rounded-e-none" onPress={() => { own.onPress?.(); }}>
         {own.text}
       </Button>
@@ -45,6 +47,6 @@ export function SplitButton(props: SplitButtonProps) {
           {(o) => <MenuItem label={o.label} icon={o.icon} detail={o.detail} danger={o.danger} disabled={o.disabled} onSelect={() => { own.onSelect?.(o.key); }} />}
         </For>
       </Menu>
-    </div>
+    </fieldset>
   );
 }

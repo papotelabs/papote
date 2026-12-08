@@ -9,7 +9,7 @@ import { sourceName } from "../../state/marketRemote";
 import { sourcesState, watchSources } from "../../state/pluginSources";
 import { remoteOf, watchRemote } from "../../state/remotePlugins";
 import { followLink, sourceInstallHref } from "../../state/router";
-import { sx } from "../../state/sourceInstallStrings";
+import { six } from "../../state/sourceInstallStrings";
 import { Glyph } from "../lib";
 import { TOOL_LINK } from "../dock/look";
 import { IF_NOTE } from "./installLook";
@@ -21,12 +21,12 @@ export function InstallFromLink(props: { source: string; plugin: string; name: s
     <a
       class={TOOL_LINK}
       href={href()}
-      aria-label={sx("link.installFromLabel", { name: props.name, source: source() })}
+      aria-label={six("link.installFromLabel", { name: props.name, source: source() })}
       data-action="install-from-source"
       data-source={props.source}
       onClick={(e) => { followLink(e, href()); }}
     >
-      {sx("link.installFrom", { source: source() })}
+      {six("link.installFrom", { source: source() })}
     </a>
   );
 }
@@ -46,10 +46,10 @@ export function AvailableFromNote(props: { plugin: string; name: string; workspa
         <p class={IF_NOTE} role="note" data-note="available-from" data-source={o().source}>
           <Glyph name="package" />
           <span>
-            <b>{sx("note.availableFrom", { source: sourceName(o().source, sourcesState.sources), version: o().version })}</b>{" "}
-            {sx("note.availableFromRest")}{" "}
+            <b>{six("note.availableFrom", { source: sourceName(o().source, sourcesState.sources), version: o().version })}</b>{" "}
+            {six("note.availableFromRest")}{" "}
             <InstallFromLink source={o().source} plugin={props.plugin} name={props.name} workspace={props.workspace} />{" "}
-            {sx("note.switches")}
+            {six("note.switches")}
           </span>
         </p>
       )}

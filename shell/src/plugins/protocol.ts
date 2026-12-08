@@ -101,7 +101,7 @@ export const TOAST_LABEL_MAX = 40;
  * Reads a `toast`: a blank text is no toast; a bad id, tone or time is left out; an action
  * without a usable id is left out (its press could not be told back).
  */
-function parseToast(data: Record<string, unknown>): ToastMessage | null {
+export function parseToast(data: Record<string, unknown>): ToastMessage | null {
   if (typeof data.text !== "string" || data.text.trim() === "") return null;
   const toast: ToastMessage = { t: "toast", text: data.text.trim().slice(0, TOAST_TEXT_MAX) };
   if (typeof data.id === "string" && data.id !== "" && data.id.length <= TOAST_ID_MAX) toast.id = data.id;

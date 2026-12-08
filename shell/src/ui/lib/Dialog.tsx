@@ -4,11 +4,14 @@
 // dialog's `open`; Escape, a press on the backdrop and the close button call `onClose` with the
 // reason, and the caller closes it. Focus goes back to what had it.
 
-import { Show, createEffect, createSignal, on, onCleanup, splitProps, type JSX } from "solid-js";
+import { Show, createEffect, createSignal, createUniqueId, on, onCleanup, splitProps, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { IconButton } from "./Button";
+import { lib } from "./libStrings";
 import { OVERLAY } from "./look";
+import type { CloseReason } from "./Menu";
 import { classes, cx, type Native } from "./native";
+import { boxOf, layerFor, usePosition } from "./overlay";
 import { TipGate } from "./tipGate";
 
 /** A native modal `<dialog>` on the mockup's scrim; its box has no padding (see the click below). */
@@ -25,10 +28,6 @@ const TOOLTIP = cx(
   OVERLAY,
   "ui-tooltip pointer-events-none max-inline-[18rem] rounded-sm bg-tip-bg px-2 py-[0.3rem] text-xs leading-[1.35] text-tip-text shadow-pop",
 );
-import { boxOf, layerFor, usePosition } from "./overlay";
-import type { CloseReason } from "./Menu";
-
-let dialogs = 0;
 
 export interface DialogProps extends Omit<Native<HTMLDialogElement>, "tabindex"> {
   open: boolean;
@@ -49,8 +48,11 @@ export function Dialog(props: DialogProps) {
   const [own, rest] = splitProps(props, ["open", "title", "size", "mark", "closable", "onClose", "children", "class"]);
   let dialog: HTMLDialogElement | undefined;
   let returnTo: Element | null = null;
-  dialogs += 1;
-  const titleId = `ui-dialog-${dialogs}-title`;
+  const titleId = `ui-dialog-${createUniqueId()}-title`;
+  // Whether the press that ends in the next click began on the backdrop: a drag from inside the box
+  // (a text selection, a slider) that is released on the backdrop clicks the dialog too, and must
+  // not close it.
+  let pressedOutside = false;
   // Closed by the caller's `open`, or by unmounting it while open: focus goes back either way.
   const close = () => {
     if (!dialog?.open) return;
@@ -86,14 +88,20 @@ export function Dialog(props: DialogProps) {
         own.onClose("escape");
       }}
       // The dialog box has no padding of its own: a press on the dialog itself is on its backdrop.
-      onClick={(e) => { if (e.target === e.currentTarget) own.onClose("outside"); }}
+      // It closes only when both the press and the release were there.
+      onPointerDown={(e) => { pressedOutside = e.target === e.currentTarget; }}
+      onClick={(e) => {
+        const outside = pressedOutside && e.target === e.currentTarget;
+        pressedOutside = false;
+        if (outside) own.onClose("outside");
+      }}
     >
       <div class="ui-dialog-in flex flex-col gap-4 p-5">
         <header class="ui-dialog-head flex items-center justify-between gap-3">
           {/* A long unbroken title wraps anywhere rather than widening the dialog. */}
           <h2 class="m-0 flex min-inline-0 items-center gap-2 text-lg [overflow-wrap:anywhere]" id={titleId}>{own.mark}<span class="min-inline-0">{own.title}</span></h2>
           <Show when={own.closable !== false}>
-            <IconButton icon="x" label="Close" data-action="close-dialog" onPress={() => { own.onClose("button"); }} />
+            <IconButton icon="x" label={lib("dialog.close")} data-action="close-dialog" onPress={() => { own.onClose("button"); }} />
           </Show>
         </header>
         <div class="ui-dialog-body flex flex-col gap-3">{own.children}</div>
@@ -105,14 +113,11 @@ export function Dialog(props: DialogProps) {
 /** How long the pointer rests on a target before its tooltip shows. */
 export const TOOLTIP_DELAY_MS = 400;
 
-let tips = 0;
-
 /** Shown on hover (after a rest) or keyboard focus of `target`, and its accessible description. */
 export function Tooltip(props: { target: HTMLElement | undefined; text: string; "data-node"?: string }) {
   const [shown, setShown] = createSignal(false);
   const [panel, setPanel] = createSignal<HTMLElement>();
-  tips += 1;
-  const tipId = `ui-tip-${tips}`;
+  const tipId = `ui-tip-${createUniqueId()}`;
   createEffect(() => {
     const el = props.target;
     if (!el) return;

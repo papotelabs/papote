@@ -15,6 +15,8 @@
 import { Show, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { IconButton } from "../Button";
+import { DRAG_SLOP } from "../roving";
+import { diagramWords } from "./diagramStrings";
 import { drawInShadow } from "./drawingRoot";
 import { PAN_STEP, ZOOM_STEP, clampView, fitView, naturalSize, panBy, zoomAt, type Size, type View } from "./zoom";
 
@@ -24,7 +26,7 @@ const BOX = "relative overflow-hidden touch-none select-none";
 const STAGE = "absolute inset-bs-0 inset-s-0 origin-top-left [&>svg]:block [&>svg]:max-inline-none";
 const BAR = "absolute inset-bs-1 inset-e-1 z-1 flex gap-0.5 rounded-sm border border-border bg-surface/95 p-0.5 shadow-pop";
 const BAR_HIDDEN = "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none";
-const LANG = "pointer-events-none absolute inset-bs-[0.3rem] inset-s-[0.45rem] font-mono text-[0.6rem] font-semibold uppercase tracking-[0.04em] text-muted";
+const LANG = "pointer-events-none absolute inset-bs-[0.3rem] inset-s-[0.45rem] font-mono text-xs font-semibold uppercase tracking-[0.04em] text-muted";
 const DIALOG = "m-0 block-full inline-full max-block-none max-inline-none border-0 bg-surface p-0 text-inherit backdrop:bg-backdrop";
 
 export interface DiagramViewerProps {
@@ -44,13 +46,13 @@ export interface DiagramViewerProps {
   inPage?: boolean;
 }
 
-/** The drawing's own size, read once; its width and height set to it so the stage scales it. */
 /** How many pixels a wheel step of `mode` (0 pixels, 1 lines, 2 pages) counts for. */
 function wheelUnit(mode: number, pageHeight: number): number {
   if (mode === 1) return 33;
   return mode === 2 ? pageHeight : 1;
 }
 
+/** The drawing's own size, read once; its width and height set to it so the stage scales it. */
 function prepare(svg: SVGSVGElement): Size {
   const size = naturalSize(svg.getAttribute("viewBox"), svg.getAttribute("width"), svg.getAttribute("height")) ?? { w: 800, h: 600 };
   svg.setAttribute("width", String(size.w));
@@ -111,8 +113,14 @@ function Pane(props: {
     if (!el) return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
+    // The box's height follows the window's (at most 70% of it), which the box's own size does not tell.
+    window.addEventListener("resize", measure);
     measure();
-    if (!props.gestures) { onCleanup(() => { observer.disconnect(); }); return; }
+    onCleanup(() => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    });
+    if (!props.gestures) return;
     const onWheel = (e: WheelEvent) => {
       if (!props.plainWheel && !e.ctrlKey) return;
       e.preventDefault();
@@ -120,17 +128,22 @@ function Pane(props: {
       const unit = wheelUnit(e.deltaMode, r.height);
       set(zoomAt(view(), Math.exp((-e.deltaY * unit) / 300), e.clientX - r.left, e.clientY - r.top, props.size, boxSize()));
     };
-    let drag: { id: number; x: number; y: number } | null = null;
+    // The pointer is captured only once it moved past the slop: a capture from the press would
+    // send the click that follows to the box, not to the node pressed (RemoteGraph's node clicks).
+    let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      el.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
     };
     const onMove = (e: PointerEvent) => {
       if (drag?.id !== e.pointerId) return;
       const dx = e.clientX - drag.x;
       const dy = e.clientY - drag.y;
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      if (!drag.moved) {
+        if (Math.hypot(dx, dy) < DRAG_SLOP) return;
+        el.setPointerCapture(e.pointerId);
+      }
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: true };
       set(panBy(view(), dx, dy, props.size, boxSize()));
     };
     const onUp = (e: PointerEvent) => { if (drag?.id === e.pointerId) drag = null; };
@@ -141,7 +154,6 @@ function Pane(props: {
     el.addEventListener("pointercancel", onUp);
     el.addEventListener("dblclick", fit);
     onCleanup(() => {
-      observer.disconnect();
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onMove);
@@ -180,10 +192,10 @@ function onKey(e: KeyboardEvent, api: PaneApi | undefined, maximise: (() => void
 
 function Bar(props: { api: () => PaneApi | undefined; children?: JSX.Element; class?: string }) {
   return (
-    <div class={`${BAR} ${props.class ?? ""}`} role="toolbar" aria-label="Zoom">
-      <IconButton size="small" icon="zoom-out" label="Zoom out" onPress={() => props.api()?.zoom(1 / ZOOM_STEP)} />
-      <IconButton size="small" icon="zoom-in" label="Zoom in" onPress={() => props.api()?.zoom(ZOOM_STEP)} />
-      <IconButton size="small" icon="scan" label="Fit" onPress={() => props.api()?.fit()} />
+    <div class={`${BAR} ${props.class ?? ""}`} role="toolbar" aria-label={diagramWords.t("viewer.zoom")}>
+      <IconButton size="small" icon="zoom-out" label={diagramWords.t("viewer.zoomOut")} onPress={() => props.api()?.zoom(1 / ZOOM_STEP)} />
+      <IconButton size="small" icon="zoom-in" label={diagramWords.t("viewer.zoomIn")} onPress={() => props.api()?.zoom(ZOOM_STEP)} />
+      <IconButton size="small" icon="scan" label={diagramWords.t("viewer.fit")} onPress={() => props.api()?.fit()} />
       {props.children}
     </div>
   );
@@ -221,13 +233,13 @@ export function DiagramViewer(props: DiagramViewerProps) {
       <Show when={props.lang}>{(l) => <span class={LANG} aria-hidden="true">{l()}</span>}</Show>
       <Show
         when={!maximised()}
-        fallback={<div style={{ "block-size": "6rem" }} class="grid place-items-center text-sm text-muted">Shown maximised.</div>}
+        fallback={<div style={{ "block-size": "6rem" }} class="grid place-items-center text-sm text-muted">{diagramWords.t("viewer.maximised")}</div>}
       >
         <Pane svg={props.svg} size={size} height={docHeight} cap={1} plainWheel={false} gestures={zoomable()} inPage={props.inPage === true} api={(a) => { docApi = a; }} />
       </Show>
       <Show when={zoomable()}>
         <Bar api={() => docApi} class={BAR_HIDDEN}>
-          <IconButton ref={(el: HTMLButtonElement) => { maximiseButton = el; }} size="small" icon="maximize-2" label="Maximise" onPress={open} />
+          <IconButton ref={(el: HTMLButtonElement) => { maximiseButton = el; }} size="small" icon="maximize-2" label={diagramWords.t("viewer.maximise")} onPress={open} />
         </Bar>
       </Show>
       <Show when={maximised()}>
@@ -242,8 +254,8 @@ export function DiagramViewer(props: DiagramViewerProps) {
             <div class="relative block-full inline-full" tabindex="-1">
               <Pane svg={props.svg} size={size} height={() => null} cap={4} plainWheel gestures inPage={props.inPage === true} api={(a) => { maxApi = a; }} class="block-full inline-full" />
               <Bar api={() => maxApi}>
-                <IconButton size="small" icon="minimize-2" label="Actual size (100%)" onPress={() => maxApi?.actual()} />
-                <IconButton size="small" icon="x" label="Close" onPress={close} />
+                <IconButton size="small" icon="minimize-2" label={diagramWords.t("viewer.actual")} onPress={() => maxApi?.actual()} />
+                <IconButton size="small" icon="x" label={diagramWords.t("viewer.close")} onPress={close} />
               </Bar>
             </div>
           </dialog>

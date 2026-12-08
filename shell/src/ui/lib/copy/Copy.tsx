@@ -8,12 +8,12 @@ import { Show, createSignal, onCleanup } from "solid-js";
 import type { Size, Tone } from "@papote/plugin";
 import { Button, IconButton } from "../Button";
 import { cx } from "../native";
-import { COPIED_MS, COPY_WORDS, type CopyFailure } from "./copyModel";
+import { COPIED_MS, COPY_WORDS, clipboardFailed, type CopyFailure } from "./copyModel";
 
 export interface CopyButtonProps {
   /** What a press copies. */
   text: string;
-  /** Writes it: `null` when it is on the clipboard, else why not. */
+  /** Writes it: `null` when it is on the clipboard, else why not. A rejection (or a throw) is a `clipboard-failed`. */
   copy: (text: string) => Promise<CopyFailure | null>;
   /** The button's words; without it the button is an icon alone. */
   label?: string;
@@ -35,15 +35,20 @@ export function CopyButton(props: CopyButtonProps) {
   const [failure, setFailure] = createSignal<CopyFailure | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => { clearTimeout(timer); });
+  const settle = (failed: CopyFailure | null) => {
+    clearTimeout(timer);
+    setFailure(failed);
+    setCopied(failed === null);
+    if (failed === null) props.onCopied?.(); else props.onError?.(failed);
+    timer = setTimeout(() => { setCopied(false); setFailure(null); }, COPIED_MS);
+  };
   const press = () => {
     // Called inside the click: the clipboard write starts in the person's gesture.
-    void props.copy(props.text).then((failed) => {
-      clearTimeout(timer);
-      setFailure(failed);
-      setCopied(failed === null);
-      if (failed === null) props.onCopied?.(); else props.onError?.(failed);
-      timer = setTimeout(() => { setCopied(false); setFailure(null); }, COPIED_MS);
-    });
+    // The async arrow runs at once, so the write starts in the gesture; a throw or a rejection both land in `catch`.
+    const [copy, text] = [props.copy, props.text];
+    void (async () => copy(text))()
+      .catch(clipboardFailed)
+      .then(settle);
   };
   const copyName = () => props.copyLabel || COPY_WORDS.copy;
   const copiedName = () => props.copiedLabel || COPY_WORDS.copied;
@@ -82,7 +87,7 @@ export function CopyButton(props: CopyButtonProps) {
           {copied() ? copiedName() : props.label}
         </Button>
       </Show>
-      <span class="sr-only" role="status">{copied() ? copiedName() : failure()?.message ?? ""}</span>
+      <output class="sr-only">{copied() ? copiedName() : failure()?.message ?? ""}</output>
     </>
   );
 }
@@ -109,11 +114,10 @@ export interface CodeBlockProps {
 
 export function CodeBlock(props: CodeBlockProps) {
   return (
-    <div ref={(el) => { props.ref?.(el); }} class={cx(BLOCK)} data-node={props["data-node"]}>
+    <div ref={(el) => { props.ref?.(el); }} class={BLOCK} data-node={props["data-node"]}>
       <pre
         class={cx(PRE, props.wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}
         tabindex="0"
-        role="group"
         aria-label={props.label || undefined}
         data-language={props.language || undefined}
       >

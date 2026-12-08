@@ -17,4 +17,8 @@ export const FORM_EN = {
   low: "Minimum",
   high: "Maximum",
   none: "Nothing chosen",
+  /** A control's name with what it holds: a picker's choice, a range slider's thumb. */
+  named: "{label}: {value}",
+  /** A range slider's reading, low to high. */
+  range: "{low} – {high}",
 } as const;

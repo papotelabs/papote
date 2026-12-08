@@ -4,6 +4,7 @@
 // RemoteGraph.tsx's.
 
 import { MAX_GRAPH_EDGES, MAX_GRAPH_NODES, type GraphEdge, type GraphGroup, type GraphNode } from "@papote/plugin";
+import { diagramWords } from "./diagramStrings";
 
 export interface PlacedNode {
   node: GraphNode;
@@ -55,6 +56,8 @@ export function sizeOf(node: GraphNode): { w: number; h: number } {
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+/** A text field of a view's node: kept when it is text, else none (a number would break the sizes and the sort). */
+const textOrNone = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
 /** The props as given, made safe: unique nodes, edges between them, no self-loop, within caps. */
 export function clean(nodes: unknown, edges: unknown, groups: unknown): { nodes: GraphNode[]; edges: GraphEdge[]; groups: GraphGroup[]; notes: string[] } {
@@ -64,22 +67,24 @@ export function clean(nodes: unknown, edges: unknown, groups: unknown): { nodes:
   for (const node of Array.isArray(nodes) ? nodes : []) {
     if (!isObject(node) || typeof node.id !== "string" || seen.has(node.id)) continue;
     if (n.length >= MAX_GRAPH_NODES) {
-      notes.push(`Only the first ${MAX_GRAPH_NODES} nodes are drawn.`);
+      notes.push(diagramWords.t("graph.nodesCut", { max: MAX_GRAPH_NODES }));
       break;
     }
     seen.add(node.id);
-    n.push(node as unknown as GraphNode);
+    n.push({ ...(node as unknown as GraphNode), label: textOrNone(node.label), detail: textOrNone(node.detail), group: textOrNone(node.group) });
   }
   const e: GraphEdge[] = [];
   for (const edge of Array.isArray(edges) ? edges : []) {
     if (!isObject(edge) || typeof edge.from !== "string" || typeof edge.to !== "string" || !seen.has(edge.from) || !seen.has(edge.to) || edge.from === edge.to) continue;
     if (e.length >= MAX_GRAPH_EDGES) {
-      notes.push(`Only the first ${MAX_GRAPH_EDGES} arrows are drawn.`);
+      notes.push(diagramWords.t("graph.edgesCut", { max: MAX_GRAPH_EDGES }));
       break;
     }
-    e.push(edge as unknown as GraphEdge);
+    e.push({ ...(edge as unknown as GraphEdge), label: textOrNone(edge.label) });
   }
-  const g = (Array.isArray(groups) ? groups : []).filter((x: unknown): x is GraphGroup => isObject(x) && typeof x.id === "string" && n.some((node) => node.group === x.id));
+  const g = (Array.isArray(groups) ? groups : [])
+    .filter((x: unknown): x is Record<string, unknown> & { id: string } => isObject(x) && typeof x.id === "string" && n.some((node) => node.group === x.id))
+    .map((x): GraphGroup => ({ ...(x as unknown as GraphGroup), label: textOrNone(x.label) ?? x.id }));
   return { nodes: n, edges: e, groups: g, notes };
 }
 

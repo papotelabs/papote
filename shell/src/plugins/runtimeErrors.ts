@@ -2,6 +2,9 @@
 
 import { RpcFailure } from "../api/rpc";
 
+/** The JSON-RPC code of a handler that answered an error: only its `data` is the handler's own. */
+export const HANDLER_ERROR = -32006;
+
 /** A handler's `data` over this many bytes of JSON is not passed on: it is for a `reason`, not a payload. */
 export const MAX_ERROR_DATA = 4096;
 
@@ -15,9 +18,10 @@ export interface CallFailure {
 /** A failed relay as the worker gets it: the handler's own error when it threw one. */
 export function callError(error: unknown): CallFailure {
   if (error instanceof RpcFailure) {
-    // -32006: the handler answered an error; `data` is its own { code, message, data? }.
+    // -32006: the handler answered an error; `data` is its own { code, message, data? }. Any other
+    // failure's `data` is the server's, not the handler's (wiki: Remote rendering, "Calls and errors").
     const data = error.data;
-    if (typeof data === "object" && data !== null && "message" in data && typeof data.message === "string") {
+    if (error.code === HANDLER_ERROR && typeof data === "object" && data !== null && "message" in data && typeof data.message === "string") {
       const own = "data" in data ? smallObject(data.data) : undefined;
       return { code: codeOf(data, error.code), message: data.message, ...(own === undefined ? {} : { data: own }) };
     }

@@ -6,6 +6,7 @@ import type { ActivityListParams } from "@bindings/ActivityListParams";
 import type { ActivityListResult } from "@bindings/ActivityListResult";
 import type { ActivitySnapshot } from "@bindings/ActivitySnapshot";
 import { createRoot, createSignal } from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
 import { describe, expect, it } from "vitest";
 import { Topics } from "../src/api/topics";
 import type { ActivityFilter } from "../src/state/activity";
@@ -102,6 +103,35 @@ describe("createOlderActivity", () => {
     expect(t.all()).toEqual([17, 16, 15, 14, 13, 12, 11, 10, 9, 8]);
     t.older.load();
     expect(t.calls[1]?.params.before).toBe(8);
+    t.dispose();
+  });
+
+  it("keeps what left the window as it was, though a resubscribe reuses the window's objects in place", async () => {
+    const [store, setStore] = createStore<{ entries: ActivityEntry[] }>({ entries: range(11, 15) });
+    const p = pager();
+    let dispose = () => {};
+    const older = createRoot((d) => {
+      dispose = d;
+      return createOlderActivity({ slug: () => "dev", filter: () => ({ plugin: null, outcome: "all" }), live: () => store.entries, request: p.request, messageOf: String, limit: 3 });
+    });
+    older.load();
+    p.calls[0]?.resolve({ entries: [entry(10)] });
+    await settle();
+    // A snapshot of 13..17 reconciled by position (ActivityEntry has no `id`): the first object
+    // now reads 13, and 11, 12 have left the window.
+    setStore("entries", reconcile(range(13, 17), { key: "id" }));
+    expect(older.extra().map((e) => e.number)).toEqual([12, 11, 10]);
+    expect(older.extra()[0]?.target).toBe("https://example.com:443/12");
+    dispose();
+  });
+
+  it("holds, besides the pages, only what left the window, not what is still in it", async () => {
+    const t = setup(range(11, 15));
+    t.older.load();
+    t.calls[0]?.resolve({ entries: [entry(10)] });
+    await settle();
+    for (let n = 16; n <= 60; n += 1) t.setLive(range(n - 4, n));
+    expect(t.older.extra().map((e) => e.number)).toEqual([...range(11, 55).map((e) => e.number).reverse(), 10]);
     t.dispose();
   });
 

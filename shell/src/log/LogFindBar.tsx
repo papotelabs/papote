@@ -2,7 +2,8 @@
 // `.lg-find`): `role="search"`, under the toolbar. The query with match case, whole word and
 // regular expression, "3 of 12" (a polite status), previous and next, close. Enter and Shift
 // Enter, F3 and Shift F3 move; Esc closes and gives the log the focus. What it counts is
-// finder.ts's, over the lines shown. Drawn from the component library.
+// finder.ts's, over the lines shown. Drawn from the component library. F3 on the bar's buttons is
+// caught by the bar; in the field, by the field only, so one press moves one match.
 
 import type { LogMatchOptions } from "@papote/plugin";
 import { For } from "solid-js";
@@ -60,7 +61,7 @@ export function LogFindBar(props: FindBarProps) {
   };
   const count = () => findCountText({ query: props.state.query, invalid: props.invalid, total: props.total, overflow: props.overflow, current: props.current }, props.locale);
   return (
-    <div class={LOG_FINDBAR} role="search" aria-label={t("find.region")} data-log-find-bar onKeyDown={(e) => { if (e.key === "F3") onKey(e); }}>
+    <div class={LOG_FINDBAR} role="search" aria-label={t("find.region")} data-log-find-bar onKeyDown={(e) => { if (e.key === "F3" && e.target !== field) onKey(e); }}>
       <div class={cx(LOG_FIELD, LOG_FIND_FIELD, props.invalid && LOG_FIELD_BAD)}>
         <Icon name="search" />
         <TextField

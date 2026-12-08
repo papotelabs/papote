@@ -20,6 +20,7 @@ import { xp } from "../../state/experimentalStrings";
 import { advancedHint, listsCommandLineFolder } from "../../state/sourceRows";
 import { sx } from "../../state/sourceStrings";
 import { Advanced } from "./Advanced";
+import { createNow } from "./now";
 import { ExperimentalNote } from "./ExperimentalNote";
 import { LocalFolderRow } from "./LocalFolderRow";
 import { PluginUpdatesSection } from "./PluginUpdatesSection";
@@ -31,9 +32,6 @@ import { Button, Glyph, IconButton } from "../lib";
 import { ADV_SEC, NOTE_LINE } from "./look";
 import { LOADING_LINE } from "../look";
 import { BADGE_ACCENT, MK_HEADROW, MK_LIST, MK_ROW_ERR, MK_SRC_H, MK_STATUS } from "./marketLook";
-
-/** How often the "3 min ago" lines are counted again. */
-const NOW_TICK_MS = 30_000;
 
 export function MarketplaceAdvanced(props: {
   open: boolean;
@@ -50,9 +48,7 @@ export function MarketplaceAdvanced(props: {
   sourcesRef: (el: HTMLHeadingElement) => void;
 }) {
   onCleanup(watchSources());
-  const [now, setNow] = createSignal(Date.now());
-  const timer = setInterval(() => setNow(Date.now()), NOW_TICK_MS);
-  onCleanup(() => { clearInterval(timer); });
+  const now = createNow();
   const [removing, setRemoving] = createSignal<SourceView | null>(null);
   const [editing, setEditing] = createSignal<SourceView | null>(null);
   const [addOpen, setAddOpen] = createSignal(false);
@@ -171,7 +167,7 @@ export function MarketplaceAdvanced(props: {
       </section>
       {/* Plugin updates need both flags: they come from sources. */}
       <Show when={pluginUpdatesOn()}>
-        <PluginUpdatesSection />
+        <PluginUpdatesSection now={now()} />
       </Show>
     </Advanced>
   );

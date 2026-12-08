@@ -61,16 +61,20 @@ describe("the fallback of a card: links in hostile text", () => {
     }
   });
 
-  it("holds a javascript: or data: link inside one link token: a chip is asked of the core, never written as an address", () => {
-    // They are plugin-scheme shaped, so the chip asks the core, which refuses a route outside the
-    // owner's tabs (links.rs). What the shell keeps: the text around never swallows the link.
-    for (const link of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "data:text/html,<script>alert(1)</script>", "vbscript:x", "file:///etc/passwd"]) {
-      const segments = splitLinks(`before [[${link}|label]] after`);
-      const links = segments.filter((s) => s.t === "link");
-      expect(links.length).toBeLessThanOrEqual(1);
-      for (const l of links) expect(l.link).toBe(link);
-      expect(segments.map((s) => (s.t === "text" ? s.value : "")).join("")).not.toContain(link);
+  it("keeps a javascript:, vbscript:, data: or blob: link as text, never a chip", () => {
+    for (const link of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "data:text/html,<script>alert(1)</script>", "vbscript:x", "blob:https://x/1"]) {
+      const text = `before [[${link}|label]] after`;
+      expect(splitLinks(text)).toEqual([{ t: "text", value: text }]);
     }
+  });
+
+  it("holds a plugin-shaped hostile link inside one link token: a chip is asked of the core, never written as an address", () => {
+    // It is plugin-scheme shaped, so the chip asks the core, which refuses a route outside the
+    // owner's tabs (links.rs). What the shell keeps: the text around never swallows the link.
+    const link = "file:///etc/passwd";
+    const segments = splitLinks(`before [[${link}|label]] after`);
+    expect(segments.flatMap((s) => (s.t === "link" ? [s.link] : []))).toEqual([link]);
+    expect(segments.map((s) => (s.t === "text" ? s.value : "")).join("")).not.toContain(link);
   });
 
   it("leaves a link with a control character or over the limit as text", () => {

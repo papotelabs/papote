@@ -42,7 +42,7 @@ export const SETTLED_TONE = {
 } as const;
 
 /** The "Settled" word before the line. */
-export const SETTLED_WHEN = "text-[0.6rem] font-bold tracking-[0.05em] text-muted uppercase";
+export const SETTLED_WHEN = "text-xs font-semibold text-muted";
 
 /** A provider's message, as the code block of the conversation draws one, wrapped. */
 export const CODE_BLOCK =

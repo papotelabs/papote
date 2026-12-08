@@ -2,7 +2,7 @@
 // tangram figures they show, by key, in one place: the shell has no i18n layer yet (wiki, UI
 // component guidelines, "What exists"). Nothing is concatenated.
 
-import { fill } from "./catalog";
+import { catalogue } from "./catalog";
 
 const EN = {
   "figure.cat": "A sitting cat, waiting",
@@ -42,6 +42,4 @@ const EN = {
 export type EmptyStringKey = keyof typeof EN;
 
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
-export function et(key: EmptyStringKey, values: Record<string, string | number> = {}): string {
-  return fill(EN[key], values);
-}
+export const et = catalogue(EN).t;

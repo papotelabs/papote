@@ -10,8 +10,9 @@ import { Glyph } from "../ui/lib/Icon";
 import { Popover } from "../ui/lib/Menu";
 import { follow, linkOf } from "./extensionActions";
 import type { GutterMark } from "./extensionItems";
+import { t } from "./strings";
 
-/** At most this many marks of one line are drawn; the rest are in the first one's tooltip only. */
+/** At most this many marks of one line are drawn; the last drawn one's title and name list the rest. */
 export const MAX_LINE_MARKS = 3;
 
 /** What a mark needs beside its own fields: whose it is, and where it stands. */
@@ -93,12 +94,21 @@ function Mark(props: { mark: LineMark; line: number; title: string; emit: Emit }
   );
 }
 
+/** A mark's title; the last one drawn also names the marks left out, so none is lost. */
+export function markTitle(marks: readonly LineMark[], index: number, titleOf: (mark: LineMark) => string): string {
+  const mark = marks[index];
+  if (!mark) return "";
+  const own = titleOf(mark);
+  const rest = marks.slice(MAX_LINE_MARKS);
+  return index === MAX_LINE_MARKS - 1 && rest.length > 0 ? t("ext.markerMore", { title: own, more: rest.map(titleOf).join("; ") }) : own;
+}
+
 /** The whole marker of a line: its marks (up to {@link MAX_LINE_MARKS}), or the diagnostic's icon. */
 export function GutterMarks(props: { marks: readonly LineMark[]; diagnostic: DiagnosticLook | null; line: number; titleOf: (mark: LineMark) => string; emit: Emit }) {
   return (
     <>
       <For each={props.marks.slice(0, MAX_LINE_MARKS)}>
-        {(mark) => <Mark mark={mark} line={props.line} title={props.titleOf(mark)} emit={props.emit} />}
+        {(mark, i) => <Mark mark={mark} line={props.line} title={markTitle(props.marks, i(), props.titleOf)} emit={props.emit} />}
       </For>
       <Show when={props.marks.length === 0 ? props.diagnostic : null}>
         {(d) => (

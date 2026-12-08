@@ -6,7 +6,7 @@ import type { SecretStoreStatus } from "@bindings/SecretStoreStatus";
 import type { SecretsRefusal } from "@bindings/SecretsRefusal";
 import { RpcFailure, codes } from "../api/rpc";
 import { isRecord } from "../api/patch";
-import { sx } from "./secretStrings";
+import { secx } from "./secretStrings";
 
 /** The server's minimum for a master password (wiki: Secrets › As built, departures). */
 export const MIN_PASSWORD = 8;
@@ -31,7 +31,7 @@ export function secretsRefusalOf(error: unknown): SecretsRefusal | null {
 
 /** A refusal in words. */
 export function refusalText(reason: SecretsRefusal): string {
-  return sx(`refusal.${reason}`, { min: MIN_PASSWORD });
+  return secx(`refusal.${reason}`, { min: MIN_PASSWORD });
 }
 
 /** A `secrets.*` failure in words: the refusal's own, else what the server said. */
@@ -42,9 +42,9 @@ export function secretsErrorText(error: unknown, fallback: (error: unknown) => s
 
 /** Why a new password (typed twice) cannot be sent, or null when it can. Never says the password. */
 export function newPasswordProblem(password: string, again: string): string | null {
-  if (password === "") return sx("check.empty");
-  if (Array.from(password).length < MIN_PASSWORD) return sx("check.short", { min: MIN_PASSWORD });
-  if (password !== again) return sx("check.mismatch");
+  if (password === "") return secx("check.empty");
+  if (Array.from(password).length < MIN_PASSWORD) return secx("check.short", { min: MIN_PASSWORD });
+  if (password !== again) return secx("check.mismatch");
   return null;
 }
 

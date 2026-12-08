@@ -10,8 +10,8 @@ import type { GonePreset } from "@bindings/GonePreset";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import { For, Show } from "solid-js";
 import { agentLabel, modelLabel, providerLabel } from "../../state/pame";
-import { OWN, WAND } from "../../state/preparedMenu";
-import { missingText, placeLabel, placeOfPreset } from "../../state/preparedSettings";
+import { OWN, WAND, placeOfPreset } from "../../state/preparedMenu";
+import { missingText, placeLabel } from "../../state/preparedSettings";
 import { pst } from "../../state/preparedSettingsStrings";
 import { Button, Glyph, IconButton, SwitchControl } from "../lib";
 import {

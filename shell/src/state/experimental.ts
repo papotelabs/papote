@@ -11,9 +11,11 @@
 
 import type { ExperimentalFlag } from "@bindings/ExperimentalFlag";
 import type { ExperimentalFlags } from "@bindings/ExperimentalFlags";
+import { untrack } from "solid-js";
 import { createStore } from "solid-js/store";
 import { EXPERIMENTAL_FLAGS, featureDisabledOf } from "../api/experimentalWire";
 import { connection, messageOf } from "./client";
+import { latestAnswer } from "./latest";
 
 export type FlagsLoad = { status: "loading" } | { status: "ready" } | { status: "error"; message: string };
 
@@ -81,31 +83,25 @@ export function noteDisabled(error: unknown): boolean {
   return true;
 }
 
-/** Bumped by each read and set, so an older answer never replaces a newer one. */
-let ticket = 0;
+/** Each read and set, and each notice: an older answer never replaces a newer one. */
+const flagsAnswer = latestAnswer();
 
 /** Reads the flags again. A failure keeps the flags held (off until first read) and says so. */
 export async function loadFlags(): Promise<void> {
-  ticket += 1;
-  const mine = ticket;
-  try {
-    const flags = await connection.request("experimental.get", {});
-    if (mine === ticket) takeFlags(flags);
-  } catch (error: unknown) {
-    if (mine === ticket && state.load.status !== "ready") setState("load", { status: "error", message: messageOf(error) });
-  }
+  await flagsAnswer.run(() => connection.request("experimental.get", {}), takeFlags, (error) => {
+    if (untrack(() => state.load.status) !== "ready") setState("load", { status: "error", message: messageOf(error) });
+  });
 }
 
 /** Turns `flag` on or off. A refusal leaves the flag as it was, with its words on that row. */
 export async function setFlag(flag: ExperimentalFlag, enabled: boolean): Promise<void> {
   if (state.saving[flag] === true) return;
-  ticket += 1;
-  const mine = ticket;
+  const mine = flagsAnswer.take();
   setState("saving", flag, true);
   setState("errors", flag, undefined);
   try {
     const flags = await connection.request("experimental.set", { flag, enabled });
-    if (mine === ticket) takeFlags(flags);
+    if (flagsAnswer.holds(mine)) takeFlags(flags);
   } catch (error: unknown) {
     setState("errors", flag, messageOf(error));
   } finally {
@@ -125,7 +121,7 @@ export function startExperimental(): void {
 
 /** `experimental.changed`: newer than any answer still on its way. */
 function takeNotice(flags: ExperimentalFlags): void {
-  ticket += 1;
+  flagsAnswer.supersede();
   takeFlags(flags);
 }
 

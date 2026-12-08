@@ -59,11 +59,6 @@ export function fractionOf(model: BarModel): number {
   return model.progress ? model.progress.value / model.progress.max : 0;
 }
 
-/** The `valueText` a bar says to assistive software: the prop, else the reading's own text. */
-export function valueTextOf(fields: Record<string, unknown>): string | undefined {
-  return textOf(fields.valueText) || textOf(fields.text) || undefined;
-}
-
 /** A state prop as a state, or `null` for anything else. */
 export function stateOf(value: unknown): StatusState | null {
   return isStatusState(value) ? value : null;

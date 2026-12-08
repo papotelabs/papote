@@ -4,6 +4,8 @@
 
 import type { SettingsPatch } from "@bindings/SettingsPatch";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
+import type { WholeSettingKey } from "./fieldLimits";
+import { settingsFormWords as sf } from "./settingsFormStrings";
 
 /** The defaults the wiki sets, shown in the hints. */
 export const DEFAULT_MAX_STEPS = 100;
@@ -19,30 +21,51 @@ const INTEGER = /^\d+$/;
 /** A plain decimal: `5`, `5.`, `5.50`, `.5`; no sign, no exponent, no thousands separator. */
 const DECIMAL = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
 
+/**
+ * A whole number from `min` to `max`, counted in `unit` (singular, plural), for the error messages.
+ * `open`: `max` is only a storage limit, not a choice, so the messages name it only once it is
+ * passed ("Enter a whole number of steps, 1 or more.").
+ */
+export function parseWholeInRange(
+  text: string,
+  range: { min: number; max: number },
+  unit: { one: string; many: string },
+  open = false,
+): Parsed {
+  const t = text.trim();
+  const of = (count: number) => ({ count, unit: count === 1 ? unit.one : unit.many });
+  const span = { units: unit.many, min: range.min, max: range.max };
+  const fail = (error: string): Parsed => ({ ok: false, error });
+  if (t === "") return fail(sf.t(open ? "whole.emptyOpen" : "whole.empty", span));
+  if (/^-\s*\d/.test(t)) return fail(sf.t("whole.atLeast", of(range.min)));
+  if (!INTEGER.test(t)) return fail(sf.t(open ? "whole.notWholeOpen" : "whole.notWhole", span));
+  const value = Number(t);
+  if (!Number.isSafeInteger(value) || value > range.max) return fail(sf.t("whole.atMost", of(range.max)));
+  if (value < range.min) return fail(sf.t("whole.atLeast", of(range.min)));
+  return { ok: true, value };
+}
+
+/** A unit of this file's fields, from the catalogue. */
+function unitOf(one: "step" | "day" | "entry" | "minute", many: "steps" | "days" | "entries" | "minutes") {
+  return { one: sf.t(`unit.${one}`), many: sf.t(`unit.${many}`) };
+}
+
 /** Max steps per turn: a whole number from 1 to the backend's limit. */
 export function parseSteps(text: string): Parsed {
-  const t = text.trim();
-  if (t === "") return { ok: false, error: "Enter a number of steps." };
-  if (/^-\s*\d/.test(t)) return { ok: false, error: "Enter at least 1 step." };
-  if (!INTEGER.test(t)) return { ok: false, error: "Enter a whole number of steps, 1 or more." };
-  const value = Number(t);
-  if (!Number.isSafeInteger(value) || value > MAX_STEPS_LIMIT) {
-    return { ok: false, error: `Enter at most ${MAX_STEPS_LIMIT.toLocaleString("en-US")} steps.` };
-  }
-  if (value < 1) return { ok: false, error: "Enter at least 1 step." };
-  return { ok: true, value };
+  return parseWholeInRange(text, { min: 1, max: MAX_STEPS_LIMIT }, unitOf("step", "steps"), true);
 }
 
 /** Max cost per turn, in US dollars: above 0, as the backend counts it (whole millionths). */
 export function parseCost(text: string): Parsed {
   const t = text.trim().replace(/^\$\s*/, "");
-  if (t === "") return { ok: false, error: "Enter an amount in dollars." };
-  if (/^-\s*[\d.]/.test(t)) return { ok: false, error: "Enter an amount above $0." };
-  if (!DECIMAL.test(t)) return { ok: false, error: "Enter an amount in dollars, such as 5.00." };
+  const fail = (error: string): Parsed => ({ ok: false, error });
+  if (t === "") return fail(sf.t("cost.empty"));
+  if (/^-\s*[\d.]/.test(t)) return fail(sf.t("cost.aboveZero"));
+  if (!DECIMAL.test(t)) return fail(sf.t("cost.notDecimal"));
   const value = Number(t);
-  if (!Number.isFinite(value)) return { ok: false, error: "Enter a smaller amount." };
+  if (!Number.isFinite(value)) return fail(sf.t("cost.tooLarge"));
   // The backend rounds to millionths of a dollar and refuses a cap that rounds to nothing.
-  if (Math.round(value * 1_000_000) < 1) return { ok: false, error: "Enter an amount above $0." };
+  if (Math.round(value * 1_000_000) < 1) return fail(sf.t("cost.aboveZero"));
   return { ok: true, value };
 }
 
@@ -51,34 +74,47 @@ export function costText(usd: number): string {
   return Number.isInteger(Math.round(usd * 100 * 1e6) / 1e6) ? usd.toFixed(2) : String(usd);
 }
 
-export interface CapDrafts {
-  /** What the person typed, or null while the field shows the saved value. */
-  steps: string | null;
-  cost: string | null;
+/** What the person typed per field, or null while the field shows the saved value. */
+export type PairDrafts<K extends string> = Record<K, string | null>;
+/** Each field's error, or null when it reads well. */
+export type PairErrors<K extends string> = Record<K, string | null>;
+export type PairCheck<K extends string> = { ok: true; patch: SettingsPatch } | { ok: false; errors: PairErrors<K> };
+
+/** How a field of a pair reads its draft, and the setting it changes. */
+interface PairField {
+  parse: (text: string) => Parsed;
+  key: WholeSettingKey;
 }
 
-export interface CapErrors {
-  steps: string | null;
-  cost: string | null;
+/** Checks every field of a pair; the patch holds only the fields that differ from what is saved. */
+function checkPair<K extends string>(drafts: PairDrafts<K>, fields: Record<K, PairField>, saved: WorkspaceSettings): PairCheck<K> {
+  const names = Object.keys(fields) as K[];
+  const parsed = names.map((name) => {
+    const draft = drafts[name];
+    return { name, field: fields[name], result: draft === null ? null : fields[name].parse(draft) };
+  });
+  const errors = {} as PairErrors<K>;
+  for (const { name, result } of parsed) errors[name] = result && !result.ok ? result.error : null;
+  if (parsed.some(({ result }) => result?.ok === false)) return { ok: false, errors };
+  const patch: SettingsPatch = {};
+  for (const { field, result } of parsed) {
+    if (result?.ok && result.value !== saved[field.key]) patch[field.key] = result.value;
+  }
+  return { ok: true, patch };
 }
 
-export type CapCheck =
-  | { ok: true; patch: SettingsPatch }
-  | { ok: false; errors: CapErrors };
+export type CapDrafts = PairDrafts<"steps" | "cost">;
+export type CapErrors = PairErrors<"steps" | "cost">;
+export type CapCheck = PairCheck<"steps" | "cost">;
+
+const CAP_FIELDS: Record<"steps" | "cost", PairField> = {
+  steps: { parse: parseSteps, key: "maxStepsPerTurn" },
+  cost: { parse: parseCost, key: "maxCostPerTurn" },
+};
 
 /** Checks both fields; the patch holds only the fields that differ from what is saved. */
 export function checkCaps(drafts: CapDrafts, saved: WorkspaceSettings): CapCheck {
-  const steps = drafts.steps === null ? null : parseSteps(drafts.steps);
-  const cost = drafts.cost === null ? null : parseCost(drafts.cost);
-  const errors: CapErrors = {
-    steps: steps && !steps.ok ? steps.error : null,
-    cost: cost && !cost.ok ? cost.error : null,
-  };
-  if (errors.steps !== null || errors.cost !== null) return { ok: false, errors };
-  const patch: SettingsPatch = {};
-  if (steps?.ok && steps.value !== saved.maxStepsPerTurn) patch.maxStepsPerTurn = steps.value;
-  if (cost?.ok && cost.value !== saved.maxCostPerTurn) patch.maxCostPerTurn = cost.value;
-  return { ok: true, patch };
+  return checkPair(drafts, CAP_FIELDS, saved);
 }
 
 export type SaveOutcome<E = CapErrors> =
@@ -127,59 +163,21 @@ export const KEEP_DAYS_RANGE = { min: 1, max: 3650 } as const;
 export const DEFAULT_MAX_ENTRIES = 10_000;
 export const MAX_ENTRIES_RANGE = { min: 1000, max: 1_000_000 } as const;
 
-const grouped = (n: number) => n.toLocaleString("en-US");
+export const parseKeepDays = (text: string): Parsed => parseWholeInRange(text, KEEP_DAYS_RANGE, unitOf("day", "days"));
+export const parseMaxEntries = (text: string): Parsed => parseWholeInRange(text, MAX_ENTRIES_RANGE, unitOf("entry", "entries"));
 
-/** A whole number from `min` to `max`, counted in `unit` (singular, plural), for the error messages. */
-export function parseWholeInRange(
-  text: string,
-  range: { min: number; max: number },
-  unit: { one: string; many: string },
-): Parsed {
-  const t = text.trim();
-  const of = (n: number) => `${grouped(n)} ${n === 1 ? unit.one : unit.many}`;
-  const span = `${grouped(range.min)} to ${grouped(range.max)}`;
-  if (t === "") return { ok: false, error: `Enter a number of ${unit.many}, ${span}.` };
-  if (/^-\s*\d/.test(t)) return { ok: false, error: `Enter at least ${of(range.min)}.` };
-  if (!INTEGER.test(t)) return { ok: false, error: `Enter a whole number of ${unit.many}, ${span}.` };
-  const value = Number(t);
-  if (!Number.isSafeInteger(value) || value > range.max) {
-    return { ok: false, error: `Enter at most ${of(range.max)}.` };
-  }
-  if (value < range.min) return { ok: false, error: `Enter at least ${of(range.min)}.` };
-  return { ok: true, value };
-}
+export type RetentionDrafts = PairDrafts<"days" | "entries">;
+export type RetentionErrors = PairErrors<"days" | "entries">;
+export type RetentionCheck = PairCheck<"days" | "entries">;
 
-export const parseKeepDays = (text: string): Parsed => parseWholeInRange(text, KEEP_DAYS_RANGE, { one: "day", many: "days" });
-export const parseMaxEntries = (text: string): Parsed => parseWholeInRange(text, MAX_ENTRIES_RANGE, { one: "entry", many: "entries" });
-
-export interface RetentionDrafts {
-  /** What the person typed, or null while the field shows the saved value. */
-  days: string | null;
-  entries: string | null;
-}
-
-export interface RetentionErrors {
-  days: string | null;
-  entries: string | null;
-}
-
-export type RetentionCheck =
-  | { ok: true; patch: SettingsPatch }
-  | { ok: false; errors: RetentionErrors };
+const RETENTION_FIELDS: Record<"days" | "entries", PairField> = {
+  days: { parse: parseKeepDays, key: "activityKeepDays" },
+  entries: { parse: parseMaxEntries, key: "activityMaxEntries" },
+};
 
 /** Checks both retention fields; the patch holds only those that differ from what is saved. */
 export function checkRetention(drafts: RetentionDrafts, saved: WorkspaceSettings): RetentionCheck {
-  const days = drafts.days === null ? null : parseKeepDays(drafts.days);
-  const entries = drafts.entries === null ? null : parseMaxEntries(drafts.entries);
-  const errors: RetentionErrors = {
-    days: days && !days.ok ? days.error : null,
-    entries: entries && !entries.ok ? entries.error : null,
-  };
-  if (errors.days !== null || errors.entries !== null) return { ok: false, errors };
-  const patch: SettingsPatch = {};
-  if (days?.ok && days.value !== saved.activityKeepDays) patch.activityKeepDays = days.value;
-  if (entries?.ok && entries.value !== saved.activityMaxEntries) patch.activityMaxEntries = entries.value;
-  return { ok: true, patch };
+  return checkPair(drafts, RETENTION_FIELDS, saved);
 }
 
 /** As saveCaps, for the Activity retention fields. */
@@ -214,7 +212,7 @@ export function checkIdle(draft: IdleDraft, saved: WorkspaceSettings): IdleCheck
   if (never) value = 0;
   else if (draft.minutes === null) value = saved.pluginIdleMinutes === 0 ? DEFAULT_IDLE_MINUTES : saved.pluginIdleMinutes;
   else {
-    const parsed = parseWholeInRange(draft.minutes, IDLE_MINUTES_RANGE, { one: "minute", many: "minutes" });
+    const parsed = parseWholeInRange(draft.minutes, IDLE_MINUTES_RANGE, unitOf("minute", "minutes"));
     if (!parsed.ok) return { ok: false, errors: { minutes: parsed.error } };
     value = parsed.value;
   }

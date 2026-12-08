@@ -3,7 +3,7 @@
 // stays in place while the text scrolls sideways; pressing it selects the commit. Plain text: no
 // syntax colours (the editor's gutter markers are the other face of blame).
 
-import { For, Show, splitProps } from "solid-js";
+import { For, Show, createMemo, splitProps } from "solid-js";
 import type { BlameRow } from "@papote/plugin";
 import { classes, cx, type Native } from "../native";
 import { Time } from "../meters/Meters";
@@ -27,9 +27,9 @@ function titleOf(row: BlameRow): string {
 
 export function Blame(props: BlameProps) {
   const [own, rest] = splitProps(props, ["label", "text", "rows", "selected", "onSelect", "class"]);
-  const model = () => blameLines(own.text, own.rows);
+  const model = createMemo(() => blameLines(own.text, own.rows));
   return (
-    <section {...rest} class={classes(BLAME.region, own.class)} role="region" aria-label={own.label}>
+    <section {...rest} class={classes(BLAME.region, own.class)} aria-label={own.label}>
       <For each={model().lines}>
         {(line) => (
           <div class={cx(BLAME.line, line.first && BLAME.runStart, line.row && line.row.hash !== "" && line.row.hash === own.selected && BLAME.selected)} data-line={line.number}>

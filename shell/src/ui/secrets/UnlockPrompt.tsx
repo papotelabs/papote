@@ -1,4 +1,4 @@
-// The unlock prompt (mockups generic/settings-secrets.html and core-cards.html, #sx-unlock): what
+// The unlock prompt (mockups generic/settings-secrets.html and core-cards.html, #secx-unlock): what
 // needs a secret, the master password, Not now and Unlock. One for the app, opened by
 // `askUnlock` (state/unlockPrompt.ts). The password is read from the field when Unlock is pressed
 // and the field emptied at once: it is never in a signal, a store or a log. Unlock lasts until
@@ -9,7 +9,7 @@ import { messageOf } from "../../state/client";
 import { followLink, settingsHref } from "../../state/router";
 import { secretsErrorText, secretsRefusalOf } from "../../state/secretRules";
 import { unlockStore } from "../../state/secrets";
-import { sx } from "../../state/secretStrings";
+import { secx } from "../../state/secretStrings";
 import { closeUnlock, unlockRequest } from "../../state/unlockPrompt";
 import { Button, Dialog, Glyph, TextField } from "../lib";
 import { TOOL_LINK } from "../dock/look";
@@ -39,7 +39,7 @@ export function UnlockPrompt() {
     setWrong(false);
     setError(null);
     if (password === "") {
-      setError(sx("check.empty"));
+      setError(secx("check.empty"));
       field.focus();
       return;
     }
@@ -59,7 +59,7 @@ export function UnlockPrompt() {
   const secretsHref = () => settingsHref("secrets");
 
   return (
-    <Dialog open={unlockRequest() !== null} title={sx("unlock.title")} size="small" data-dialog="unlock-secrets" onClose={close}>
+    <Dialog open={unlockRequest() !== null} title={secx("unlock.title")} size="small" data-dialog="unlock-secrets" onClose={close}>
       <Show when={unlockRequest()?.plugin ?? unlockRequest()?.secret}>
         <div class={SX_WHO} data-unlock-who="">
           <Glyph name="key" />
@@ -68,19 +68,19 @@ export function UnlockPrompt() {
               {(plugin) => (
                 <>
                   <b>{plugin()}</b>{" "}
-                  {sx("unlock.needs")}{" "}
+                  {secx("unlock.needs")}{" "}
                   <span class="font-mono">{unlockRequest()?.secret ?? ""}</span>
                 </>
               )}
             </Show>
             <Show when={unlockRequest()?.workspace}>
-              {(ws) => <span class="text-muted"> {sx("unlock.where", { workspace: ws() })}</span>}
+              {(ws) => <span class="text-muted"> {secx("unlock.where", { workspace: ws() })}</span>}
             </Show>
           </span>
         </div>
       </Show>
       <label class={SX_FIELD_WIDE} for={fieldId}>
-        {sx("unlock.password")}
+        {secx("unlock.password")}
         <TextField
           ref={field}
           id={fieldId}
@@ -88,7 +88,7 @@ export function UnlockPrompt() {
           autocomplete="current-password"
           // The modal dialog focuses it when it opens: the person came here to type it.
           autofocus
-          placeholder={sx("unlock.placeholder")}
+          placeholder={secx("unlock.placeholder")}
           aria-invalid={wrong() || error() !== null ? "true" : undefined}
           aria-describedby={`${fieldId}-said`}
           data-field="master-password"
@@ -97,21 +97,21 @@ export function UnlockPrompt() {
       </label>
       <div id={`${fieldId}-said`} role="alert">
         <Show when={wrong()}>
-          <span class={SX_ERR}>{sx("unlock.wrong")}</span> <span class="text-xs text-muted">{sx("unlock.wrongMore")}</span>
+          <span class={SX_ERR}>{secx("unlock.wrong")}</span> <span class="text-xs text-muted">{secx("unlock.wrongMore")}</span>
         </Show>
         <Show when={error()}>{(m) => <span class={SX_ERR}>{m()}</span>}</Show>
       </div>
       <p class="m-0 text-xs text-muted">
-        {sx("unlock.noteStart")}
+        {secx("unlock.noteStart")}
         <a class={TOOL_LINK} href={secretsHref()} data-link="settings-secrets" onClick={(e) => { close(); followLink(e, secretsHref()); }}>
-          {sx("unlock.settings")}
+          {secx("unlock.settings")}
         </a>
-        {sx("unlock.noteEnd")}
+        {secx("unlock.noteEnd")}
       </p>
       <div class={SX_DIALOG_ACTS}>
-        <Button emphasis="low" size="large" data-action="unlock-not-now" onPress={close}>{sx("unlock.notNow")}</Button>
+        <Button emphasis="low" size="large" data-action="unlock-not-now" onPress={close}>{secx("unlock.notNow")}</Button>
         <Button tone="primary" size="large" disabled={busy()} data-action="unlock-store" onPress={() => void submit()}>
-          {busy() ? sx("unlock.busy") : sx("unlock.submit")}
+          {busy() ? secx("unlock.busy") : secx("unlock.submit")}
         </Button>
       </div>
     </Dialog>

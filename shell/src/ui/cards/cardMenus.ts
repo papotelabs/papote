@@ -69,18 +69,35 @@ export function confirmationEntries(
   ];
 }
 
-/** Allow once (when the card offers it), Always allow | Keep refused. */
-export function refusedEntries(f: AnswerFacts & { allowOnce: boolean }, press: (choice: PermissionChoice) => void): MenuEntry[] {
+/** What a permission-refused card offers: Allow once only where it may, Never not for a file; a held card (`waiting`) words them its own way. */
+export interface RefusedOffer {
+  allowOnce: boolean;
+  waiting: boolean;
+  file: boolean;
+}
+
+/** The words of a permission-refused card's button, for its buttons and its menu alike. */
+export function refusedLabel(choice: Exclude<PermissionChoice, "reload">, waiting: boolean): string {
+  if (choice === "allow-once") return dmt(waiting ? "refused.onceHeld" : "refused.once");
+  if (choice === "always-allow") return dmt(waiting ? "refused.alwaysHeld" : "refused.always");
+  if (choice === "keep-refused") return dmt(waiting ? "refused.keepHeld" : "refused.keep");
+  return dmt("refused.never");
+}
+
+/** The card's buttons as items: Allow once (when offered), Always allow | Keep refused, Never (not for a file). */
+export function refusedEntries(f: AnswerFacts & RefusedOffer, press: (choice: PermissionChoice) => void): MenuEntry[] {
   const why = whyNot(f);
   const off = why !== undefined;
-  const entries: MenuEntry[] = [];
-  if (f.allowOnce) entries.push({ id: "allow-once", label: dmt("refused.once"), disabled: off, detail: why, run: () => { press("allow-once"); } });
-  entries.push(
-    { id: "always-allow", label: dmt("refused.always"), icon: "check", disabled: off, detail: why, run: () => { press("always-allow"); } },
+  const item = (choice: Exclude<PermissionChoice, "reload">, icon?: string): MenuEntry => ({
+    id: choice, label: refusedLabel(choice, f.waiting), icon, disabled: off, detail: why, run: () => { press(choice); },
+  });
+  return [
+    ...(f.allowOnce ? [item("allow-once")] : []),
+    item("always-allow", "check"),
     SEPARATOR,
-    { id: "keep-refused", label: dmt("refused.keep"), icon: "lock", disabled: off, detail: why, run: () => { press("keep-refused"); } },
-  );
-  return entries;
+    item("keep-refused", "lock"),
+    ...(f.file ? [] : [item("never", "x")]),
+  ];
 }
 
 /** Show or Hide, as the value is, then Copy (the card's own, through its clipboard guard). */
@@ -137,8 +154,8 @@ function answeredEntries(card: Card): MenuEntry[] {
   }
   if (card.kind === "confirmation") return confirmationEntries(ANSWERED, { confirm: nothing, decline: nothing });
   if (card.kind === "permission-refused") {
-    const { allowOnce } = (card as Extract<Card, { kind: "permission-refused" }>).data;
-    return refusedEntries({ ...ANSWERED, allowOnce }, nothing);
+    const { allowOnce, waiting, resource } = (card as Extract<Card, { kind: "permission-refused" }>).data;
+    return refusedEntries({ ...ANSWERED, allowOnce, waiting: waiting === true, file: resource === "file" }, nothing);
   }
   return [];
 }

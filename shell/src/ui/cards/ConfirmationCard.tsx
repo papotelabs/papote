@@ -104,7 +104,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
     if (host()) return cvt("card.hostOnce");
     return firstUse() ? "Allow once" : "Confirm";
   };
-  const answer = createAnswer(() => props.card.id, (err) => cardAnswerErrorText(err, messageOf));
+  const answer = createAnswer(() => props.card, (err) => cardAnswerErrorText(err, messageOf));
   const [declining, setDeclining] = createSignal(false);
   const [reason, setReason] = createSignal("");
   const reasonId = createUniqueId();

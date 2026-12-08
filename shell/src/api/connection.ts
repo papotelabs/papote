@@ -19,17 +19,10 @@ import type { ScreencastFrameParams } from "@bindings/ScreencastFrameParams";
 import type { ScreencastLiveParams } from "@bindings/ScreencastLiveParams";
 import type { PtyNote } from "./ptyWire";
 import { createSignal, type Accessor } from "solid-js";
+import { nativeClose, nativeSend, openNativeSocket } from "./guard";
 import { LaunchUnavailable, SERVER_HOST, launchFailureText, type Launch } from "./launch";
-import {
-  API_VERSION,
-  RpcFailure,
-  codes,
-  encodeRequest,
-  parseIncoming,
-  type Incoming,
-  type Method,
-  type Methods,
-} from "./rpc";
+import { parseIncoming, type Incoming } from "./incomingWire";
+import { API_VERSION, RpcFailure, codes, encodeRequest, type Method, type Methods } from "./rpc";
 
 export type ConnectionStatus =
   | { kind: "connecting" }
@@ -49,9 +42,32 @@ export interface SocketLike {
   onerror: ((event: unknown) => void) | null;
 }
 
+/**
+ * The browser's WebSocket behind the connection's small socket interface: opened with the
+ * constructor guard.ts took at boot, and sent to and closed with its `send` and `close`, so page
+ * code of a power plugin that replaces them later never sees the token or the requests.
+ */
+export function openWebSocket(url: string, protocols: string[]): SocketLike {
+  const ws = openNativeSocket(url, protocols);
+  const socket: SocketLike = {
+    send: (data) => { nativeSend(ws, data); },
+    close: (code, reason) => { nativeClose(ws, code, reason); },
+    onopen: null,
+    onmessage: null,
+    onclose: null,
+    onerror: null,
+  };
+  ws.onopen = (event) => socket.onopen?.(event);
+  ws.onmessage = (event: MessageEvent<unknown>) => socket.onmessage?.({ data: event.data });
+  ws.onclose = (event) => socket.onclose?.({ code: event.code, reason: event.reason });
+  ws.onerror = (event) => socket.onerror?.(event);
+  return socket;
+}
+
 export interface ConnectionDeps {
   getLaunch: () => Promise<Launch>;
-  openSocket: (url: string, protocols: string[]) => SocketLike;
+  /** Opens the socket; by default the browser's, with the functions taken at boot (`openWebSocket`). Tests pass a fake. */
+  openSocket?: (url: string, protocols: string[]) => SocketLike;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   /** Where an `onReady` handler's error goes; by default thrown again from a microtask. */
@@ -62,10 +78,19 @@ export interface ConnectionDeps {
 export const PROTOCOL = "papote.v1";
 const BACKOFF_MS = [300, 1000, 2000, 4000, 8000];
 const MAX_BACKOFF_MS = 10000;
+/** A server that took the socket but does not answer `hello` in this time is closed, and retried. */
+export const HELLO_TIMEOUT_MS = 10000;
 
 interface Pending {
   resolve: (value: unknown) => void;
   reject: (error: RpcFailure) => void;
+  /** The timer of a request given a time limit, cleared when it settles. */
+  timer: unknown;
+}
+
+/** What a request may be given: a time after which it rejects with `codes.timeout`. */
+export interface RequestOptions {
+  timeoutMs?: number;
 }
 
 /** What the server pushes, as opposed to the answer to a request. */
@@ -107,6 +132,7 @@ export class Connection {
 
   constructor(deps: ConnectionDeps) {
     this.deps = {
+      openSocket: openWebSocket,
       setTimer: (fn, ms) => setTimeout(fn, ms),
       clearTimer: (handle) => {
         clearTimeout(handle as ReturnType<typeof setTimeout>);
@@ -295,26 +321,58 @@ export class Connection {
     return () => handlers.delete(handler);
   }
 
-  /** Sends a request once `hello` has succeeded; rejects with `RpcFailure` otherwise. */
-  request<M extends Method>(method: M, params: Methods[M]["params"]): Promise<Methods[M]["result"]> {
+  /**
+   * Sends a request once `hello` has succeeded; rejects with `RpcFailure` otherwise, and with
+   * `codes.timeout` when `opts.timeoutMs` passes without an answer.
+   */
+  request<M extends Method>(method: M, params: Methods[M]["params"], opts: RequestOptions = {}): Promise<Methods[M]["result"]> {
     if (!this.isReady()) {
       return Promise.reject(
         new RpcFailure({ code: codes.disconnected, message: "Not connected to Papote's backend." }),
       );
     }
-    return this.send(method, params);
+    return this.send(method, params, opts.timeoutMs);
   }
 
-  private send<M extends Method>(method: M, params: Methods[M]["params"]): Promise<Methods[M]["result"]> {
+  private send<M extends Method>(method: M, params: Methods[M]["params"], timeoutMs?: number): Promise<Methods[M]["result"]> {
     const socket = this.socket;
     if (!socket) {
       return Promise.reject(new RpcFailure({ code: codes.disconnected, message: "No socket." }));
     }
     const id = this.nextId++;
     return new Promise<Methods[M]["result"]>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve, reject });
-      socket.send(encodeRequest(id, method, params));
+      const timer = timeoutMs === undefined ? null : this.deps.setTimer(() => {
+        if (!this.pending.delete(id)) return;
+        reject(new RpcFailure({ code: codes.timeout, message: `No answer to ${method} came in time.` }));
+      }, timeoutMs);
+      this.pending.set(id, { resolve: resolve, reject, timer });
+      try {
+        socket.send(encodeRequest(id, method, params));
+      } catch {
+        this.settle(id);
+        reject(new RpcFailure({ code: codes.disconnected, message: "The request could not be sent." }));
+      }
     });
+  }
+
+  /** Takes request `id` out of the waiting ones, its timer cleared; undefined when it was not there. */
+  private settle(id: number): Pending | undefined {
+    const waiting = this.pending.get(id);
+    if (!waiting) return undefined;
+    this.pending.delete(id);
+    if (waiting.timer !== null) this.deps.clearTimer(waiting.timer);
+    return waiting;
+  }
+
+  /** Runs each handler with `arg`; one that throws goes to `reportError`, and the others still run. */
+  private each<T>(handlers: Iterable<(arg: T) => void>, arg: T): void {
+    for (const handler of handlers) {
+      try {
+        handler(arg);
+      } catch (error) {
+        this.deps.reportError(error);
+      }
+    }
   }
 
   private async open(): Promise<void> {
@@ -364,7 +422,8 @@ export class Connection {
   private async hello(socket: SocketLike): Promise<void> {
     let server: HelloResult;
     try {
-      server = await this.send("hello", { api: API_VERSION });
+      // A server that took the socket but never answers: the timeout closes it, and onclose retries.
+      server = await this.send("hello", { api: API_VERSION }, HELLO_TIMEOUT_MS);
       if (server.api !== API_VERSION) throw new Error(`api ${server.api}`);
     } catch (error) {
       if (this.socket !== socket) return;
@@ -389,13 +448,7 @@ export class Connection {
     this.setStatus({ kind: "ready", server });
     // Outside the `try`: a handler that throws is its own bug, not an API mismatch, and the
     // handlers after it still run.
-    for (const handler of this.readyHandlers) {
-      try {
-        handler();
-      } catch (error) {
-        this.deps.reportError(error);
-      }
-    }
+    this.each(this.readyHandlers, undefined);
   }
 
   private receive(text: string): void {
@@ -403,29 +456,20 @@ export class Connection {
     if (!message) return;
     if (message.kind !== "response" && message.kind !== "error") {
       // The table maps the kind to its handlers; the cast joins what the mapped type keeps apart.
-      const handlers = this.listeners[message.kind] as unknown as Set<(message: Pushed) => void>;
-      for (const handler of handlers) handler(message);
+      this.each(this.listeners[message.kind] as unknown as Set<(message: Pushed) => void>, message);
       return;
     }
-    const waiting = this.pending.get(message.id);
+    const waiting = this.settle(message.id);
     if (!waiting) return;
-    this.pending.delete(message.id);
     if (message.kind === "response") waiting.resolve(message.result);
     else waiting.reject(new RpcFailure(message.error));
   }
 
   /** Fails every request still waiting: their answers will never come. */
   private drop(reason: string): void {
-    const pending = [...this.pending.values()];
-    this.pending.clear();
-    for (const p of pending) p.reject(new RpcFailure({ code: codes.disconnected, message: reason }));
-    for (const handler of this.lostHandlers) {
-      try {
-        handler();
-      } catch (error) {
-        this.deps.reportError(error);
-      }
-    }
+    const pending = [...this.pending.keys()].map((id) => this.settle(id));
+    for (const p of pending) p?.reject(new RpcFailure({ code: codes.disconnected, message: reason }));
+    this.each(this.lostHandlers, undefined);
   }
 
   private retry(reason: string): void {

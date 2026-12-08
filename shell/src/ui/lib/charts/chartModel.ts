@@ -6,16 +6,20 @@
 /* eslint-disable solid/reactivity -- `chartOf` reads a props object once, as a plain function; it is no component. */
 
 import { CHART_HEIGHT, CHART_KINDS, CHART_LIMITS, CHART_PALETTE_SIZE, TONES, niceScale, type ChartColor, type ChartFormat, type ChartKind, type Tone } from "@papote/plugin";
+import { charts, listText } from "./chartStrings";
 
 /** The most characters of a name, a category, a unit or a label kept. */
 export const CHART_TEXT_MAX = 80;
 /** The most rows of a heatmap and the most columns of one row. */
 export const HEAT_MAX = 200;
 
-/** A series, checked: a name (maybe empty) and one finite value per point. */
+/**
+ * A series, checked: a name (maybe empty) and one value per point, finite or `null` for a sample
+ * that is missing (a monitor asleep): a line breaks there, a bar is not drawn, a donut counts 0.
+ */
 export interface ModelSeries {
   name: string;
-  values: number[];
+  values: (number | null)[];
   color: ChartColor;
 }
 
@@ -60,6 +64,11 @@ function numbers(v: unknown, max: number): number[] {
   return Array.isArray(v) ? v.slice(0, max).map((n) => finite(n) ?? 0) : [];
 }
 
+/** A series' values: `null` kept as a missing sample, anything else not finite read as 0. */
+function samples(v: unknown, max: number): (number | null)[] {
+  return Array.isArray(v) ? v.slice(0, max).map((n) => (n === null ? null : finite(n) ?? 0)) : [];
+}
+
 function strings(v: unknown, max: number): string[] {
   return Array.isArray(v) ? v.slice(0, max).map((s) => text(s)) : [];
 }
@@ -76,7 +85,7 @@ function seriesOf(value: unknown, kind: ChartKind): ModelSeries[] {
   const out: ModelSeries[] = [];
   for (const item of value.slice(0, CHART_LIMITS.series)) {
     if (!isObject(item)) continue;
-    const values = numbers(item["values"], kind === "donut" ? 1 : CHART_LIMITS.points);
+    const values = samples(item["values"], kind === "donut" ? 1 : CHART_LIMITS.points);
     out.push({ name: text(item["name"]), values, color: chartColorOf(item["color"]) ?? out.length % CHART_PALETTE_SIZE });
   }
   return out;
@@ -91,6 +100,67 @@ function flag(v: unknown): boolean | undefined {
   return typeof v === "boolean" ? v : undefined;
 }
 
+function isStacked(kind: ChartKind, value: unknown): boolean {
+  if (kind === "area" || kind === "sparkline") return flag(value) !== false;
+  return kind === "bar" && flag(value) === true;
+}
+
+function pointCount(kind: ChartKind, xy: boolean, givenX: readonly number[], categories: readonly string[], series: readonly { values: readonly (number | null)[] }[]): number {
+  const longest = Math.max(0, ...series.map((s) => s.values.length));
+  if (xy) return givenX.length > 0 ? givenX.length : longest;
+  return kind === "bar" ? Math.max(categories.length, longest) : 0;
+}
+
+function gridOf(value: unknown): number[][] {
+  const grid: number[][] = [];
+  if (!Array.isArray(value)) return grid;
+  let cells = 0;
+  for (const row of value.slice(0, HEAT_MAX)) {
+    const r = numbers(row, HEAT_MAX);
+    cells += r.length;
+    if (cells > CHART_LIMITS.cells) break;
+    grid.push(r);
+  }
+  return grid;
+}
+
+/** The highest and lowest value the data reaches (never past 0 on either side); a missing sample counts for neither. */
+function dataExtent(kind: ChartKind, series: readonly { values: readonly (number | null)[] }[], grid: readonly (readonly number[])[], stacked: boolean, points: number): { min: number; max: number } {
+  if (kind === "donut") return { min: 0, max: series.reduce((sum, s) => sum + Math.max(0, s.values[0] ?? 0), 0) };
+  if (kind === "heatmap") return { min: 0, max: Math.max(0, ...grid.map((r) => Math.max(0, ...r))) };
+  let max = 0;
+  let min = 0;
+  if (stacked) {
+    for (let i = 0; i < points; i += 1) max = Math.max(max, series.reduce((sum, s) => sum + Math.max(0, s.values[i] ?? 0), 0));
+    return { min, max };
+  }
+  for (const s of series) for (const v of s.values) { if (v !== null) { max = Math.max(max, v); min = Math.min(min, v); } }
+  return { min, max };
+}
+
+function thresholdToneOf(value: unknown): Tone {
+  return (TONES as readonly unknown[]).includes(value) ? (value as Tone) : "warning";
+}
+
+/** The main axis: the view's `min` and `max` when given, else from 0 (or the data's lowest) to a round top above the data and the threshold. */
+function valueRange(props: Readonly<Record<string, unknown>>, extent: { min: number; max: number }, threshold: number | undefined): { min: number; max: number; ticks: number[] } {
+  const dataMax = threshold === undefined ? extent.max : Math.max(extent.max, threshold);
+  let min = finite(props["min"]) ?? extent.min;
+  let max = finite(props["max"]);
+  const scale = niceScale(min, max ?? dataMax);
+  max ??= scale.max;
+  if (finite(props["min"]) === undefined) min = Math.min(min, scale.min);
+  if (!(max > min)) max = min + 1;
+  const top = max;
+  const bottom = min;
+  const ticks = niceScale(bottom, top).ticks.filter((t) => t >= bottom - 1e-9 && t <= top + 1e-9);
+  return { min, max, ticks };
+}
+
+function heightOf(asked: unknown, kind: ChartKind): number {
+  return Math.round(Math.min(CHART_HEIGHT.max, Math.max(CHART_HEIGHT.min, finite(asked) ?? (CHART_HEIGHT as Record<string, number>)[kind] ?? CHART_HEIGHT.line)));
+}
+
 /** The chart `props` of a `ui-chart` node describe, checked and cut to the library's limits. */
 export function chartOf(props: Readonly<Record<string, unknown>>): ChartModel {
   const kind: ChartKind = (CHART_KINDS as readonly unknown[]).includes(props["kind"]) ? (props["kind"] as ChartKind) : "line";
@@ -99,31 +169,17 @@ export function chartOf(props: Readonly<Record<string, unknown>>): ChartModel {
   const series = kind === "heatmap" ? [] : seriesOf(props["series"], kind);
   const categories = strings(props["categories"], CHART_LIMITS.categories);
   const rows = strings(props["rows"], HEAT_MAX);
-  const stacked = kind === "area" || sparkline ? flag(props["stacked"]) !== false : kind === "bar" ? flag(props["stacked"]) === true : false;
+  const stacked = isStacked(kind, props["stacked"]);
   const horizontal = kind === "bar" && flag(props["horizontal"]) === true;
 
   // The points: one per entry of `x`, else one per value of the longest series.
   const givenX = xy ? numbers(props["x"], CHART_LIMITS.points) : [];
-  let points = 0;
-  if (xy) points = givenX.length > 0 ? givenX.length : Math.max(0, ...series.map((s) => s.values.length));
-  else if (kind === "bar") points = Math.max(categories.length, ...series.map((s) => s.values.length));
-  points = Math.min(points, kind === "bar" ? CHART_LIMITS.categories : CHART_LIMITS.points);
+  const points = Math.min(pointCount(kind, xy, givenX, categories, series), kind === "bar" ? CHART_LIMITS.categories : CHART_LIMITS.points);
   const x = xy ? Array.from({ length: points }, (_, i) => givenX[i] ?? i) : [];
-  for (const s of series) {
-    if (kind === "donut") continue;
-    s.values = Array.from({ length: points }, (_, i) => s.values[i] ?? 0);
-  }
+  // A series shorter than the points is padded with 0; a `null` it gives stays a missing sample.
+  if (kind !== "donut") for (const s of series) s.values = Array.from({ length: points }, (_, i) => (i < s.values.length ? s.values[i] ?? null : 0));
 
-  const grid: number[][] = [];
-  if (kind === "heatmap" && Array.isArray(props["grid"])) {
-    let cells = 0;
-    for (const row of props["grid"].slice(0, HEAT_MAX)) {
-      const r = numbers(row, HEAT_MAX);
-      cells += r.length;
-      if (cells > CHART_LIMITS.cells) break;
-      grid.push(r);
-    }
-  }
+  const grid = kind === "heatmap" ? gridOf(props["grid"]) : [];
 
   let from = finite(props["from"]) ?? x[0] ?? 0;
   let to = finite(props["to"]) ?? x[points - 1] ?? from + 1;
@@ -132,30 +188,9 @@ export function chartOf(props: Readonly<Record<string, unknown>>): ChartModel {
 
   // The value range: from 0 (or the data's lowest, when negative) to a round top above the data.
   const threshold = finite(props["threshold"]);
-  const toneProp = props["thresholdTone"];
-  const thresholdTone: Tone = (TONES as readonly unknown[]).includes(toneProp) ? (toneProp as Tone) : "warning";
-  let dataMax = 0;
-  let dataMin = 0;
-  if (kind === "donut") {
-    dataMax = series.reduce((sum, s) => sum + Math.max(0, s.values[0] ?? 0), 0);
-  } else if (kind === "heatmap") {
-    dataMax = Math.max(0, ...grid.map((r) => Math.max(0, ...r)));
-  } else if (stacked) {
-    for (let i = 0; i < points; i += 1) dataMax = Math.max(dataMax, series.reduce((sum, s) => sum + Math.max(0, s.values[i] ?? 0), 0));
-  } else {
-    for (const s of series) for (const v of s.values) { dataMax = Math.max(dataMax, v); dataMin = Math.min(dataMin, v); }
-  }
-  if (threshold !== undefined) dataMax = Math.max(dataMax, threshold);
-  let min = finite(props["min"]) ?? dataMin;
-  let max = finite(props["max"]);
-  const scale = niceScale(min, max ?? dataMax);
-  if (max === undefined) max = scale.max;
-  if (finite(props["min"]) === undefined) min = Math.min(min, scale.min);
-  if (!(max > min)) max = min + 1;
-  const ticks = niceScale(min, max).ticks.filter((t) => t >= min - 1e-9 && t <= max + 1e-9);
-
-  const asked = finite(props["height"]);
-  const height = Math.round(Math.min(CHART_HEIGHT.max, Math.max(CHART_HEIGHT.min, asked ?? (CHART_HEIGHT as Record<string, number>)[kind] ?? CHART_HEIGHT.line)));
+  const thresholdTone = thresholdToneOf(props["thresholdTone"]);
+  const { min, max, ticks } = valueRange(props, dataExtent(kind, series, grid, stacked, points), threshold);
+  const height = heightOf(props["height"], kind);
   const levels = Math.min(10, Math.max(1, Math.trunc(finite(props["levels"]) ?? 5)));
   return {
     kind, label: text(props["label"], 200), series, x, points, from, to, time: flag(props["time"]) === true,
@@ -189,6 +224,12 @@ export function legendEntriesOf(value: unknown): LegendEntry[] {
   return out;
 }
 
+/** 0 decimals from `zeroAt`, 1 from `oneAt`, else 2. */
+function decimalsFor(n: number, zeroAt: number, oneAt: number): number {
+  if (n >= zeroAt) return 0;
+  return n >= oneAt ? 1 : 2;
+}
+
 const BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"] as const;
 
 /**
@@ -203,12 +244,12 @@ export function formatValue(value: number, format: ChartFormat, unit: string, lo
     let n = Math.abs(v);
     let i = 0;
     while (n >= 1024 && i < BYTE_UNITS.length - 1) { n /= 1024; i += 1; }
-    const places = i === 0 || n >= 100 ? 0 : n >= 10 ? 1 : 2;
+    const places = i === 0 ? 0 : decimalsFor(n, 100, 10);
     return `${v < 0 ? "-" : ""}${digits(n, places)} ${BYTE_UNITS[i] ?? "B"}`;
   }
-  if (format === "percent") return `${digits(v, Math.abs(v) < 10 ? 1 : 0)}%`;
+  if (format === "percent") return new Intl.NumberFormat(locale, { style: "unit", unit: "percent", maximumFractionDigits: Math.abs(v) < 10 ? 1 : 0 }).format(v);
   const abs = Math.abs(v);
-  const n = digits(v, abs >= 1000 ? 0 : abs >= 100 ? 1 : 2);
+  const n = digits(v, decimalsFor(abs, 1000, 100));
   return unit === "" ? n : `${n} ${unit}`;
 }
 
@@ -250,8 +291,8 @@ export function peakOf(m: ChartModel): { index: number; value: number; series: n
       if (best === null || total > best.value) best = { index: i, value: total, series: m.series.length - 1 };
     } else {
       m.series.forEach((s, k) => {
-        const v = s.values[i] ?? 0;
-        if (best === null || v > best.value) best = { index: i, value: v, series: k };
+        const v = s.values[i] ?? null;
+        if (v !== null && (best === null || v > best.value)) best = { index: i, value: v, series: k };
       });
     }
   }
@@ -266,11 +307,13 @@ export function tipOf(m: ChartModel, index: number, locale: string): Tip | null 
     if (!s) return null;
     const total = m.series.reduce((sum, t) => sum + Math.max(0, t.values[0] ?? 0), 0);
     const v = s.values[0] ?? 0;
-    const share = total > 0 ? ` (${new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(Math.max(0, v) / total)})` : "";
-    return { title: "", rows: [{ name: s.name, value: `${fmt(v)}${share}`, color: s.color }] };
+    const value = total > 0
+      ? charts.t("tip.share", { value: fmt(v), share: new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(Math.max(0, v) / total) })
+      : fmt(v);
+    return { title: "", rows: [{ name: s.name, value, color: s.color }] };
   }
   if (m.kind === "heatmap") {
-    const cols = Math.max(0, ...m.grid.map((r) => r.length));
+    const cols = heatWidth(m);
     if (cols === 0) return null;
     const r = Math.floor(index / cols);
     const c = index % cols;
@@ -282,18 +325,33 @@ export function tipOf(m: ChartModel, index: number, locale: string): Tip | null 
   if (index < 0 || index >= m.points) return null;
   const span = m.to - m.from;
   const at = m.x[index] ?? index;
-  const title = m.kind === "bar" ? m.categories[index] ?? "" : m.time ? formatTimeLong(at, span, locale) : new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(at);
-  return { title, rows: m.series.map((s) => ({ name: s.name, value: fmt(s.values[index] ?? 0), color: s.color })) };
+  let title: string;
+  if (m.kind === "bar") title = m.categories[index] ?? "";
+  else if (m.time) title = formatTimeLong(at, span, locale);
+  else title = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(at);
+  return { title, rows: m.series.map((s) => { const v = s.values[index] ?? null; return { name: s.name, value: v === null ? charts.t("tip.missing") : fmt(v), color: s.color }; }) };
 }
 
-/** The chart in words for assistive software: its label, its size, and its peak when it has one. */
+/** The cells of a heatmap's widest row: its rows are this many columns wide, a shorter row left with holes. */
+export function heatWidth(m: ChartModel): number {
+  return Math.max(0, ...m.grid.map((r) => r.length));
+}
+
+/**
+ * The chart in words for assistive software: its label, then its size (a donut's slices with their
+ * values, a heatmap's rows by columns, else its points) and the highest value when it has points.
+ */
 export function summaryOf(m: ChartModel, locale: string): string {
   const fmt = (v: number) => formatValue(v, m.format, m.unit, locale);
   const parts = [m.label];
   if (m.kind === "donut") {
-    parts.push(m.series.map((s) => `${s.name}: ${fmt(s.values[0] ?? 0)}`).join(", "));
+    parts.push(...m.series.map((s) => charts.t("summary.slice", { name: s.name, value: fmt(s.values[0] ?? 0) })));
   } else if (m.kind === "heatmap") {
-    parts.push(`${String(m.grid.length)} × ${String(Math.max(0, ...m.grid.map((r) => r.length)))}`);
+    parts.push(charts.t("summary.grid", { rows: m.grid.length, cols: heatWidth(m) }));
+  } else if (m.points > 0) {
+    parts.push(charts.count("summary.points", m.points));
+    const peak = peakOf(m);
+    if (peak !== null) parts.push(charts.t("summary.peak", { value: fmt(peak.value) }));
   }
-  return parts.filter((p) => p !== "").join(", ");
+  return listText(parts, locale);
 }

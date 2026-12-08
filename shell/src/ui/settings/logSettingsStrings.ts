@@ -2,6 +2,8 @@
 // generic/log-settings.html), as editor/strings.ts: the shell's English catalogue for this card,
 // values put in by name, numbers in the locale.
 
+import { catalogue } from "../../state/catalog";
+
 const EN = {
   title: "Logs",
   intro: "The output panes of Runner, Git, Tests and other plugins. Papote keeps the newest lines of each log in memory and drops the oldest past these limits; a plugin can keep the whole output on disk.",
@@ -20,19 +22,5 @@ const EN = {
 
 export type LogSettingsKey = keyof typeof EN;
 
-/** `value` in the locale; a locale the engine cannot read (a hostile or damaged setting) falls back to the default. */
-function formatNumber(value: number, locale: string | undefined): string {
-  try {
-    return new Intl.NumberFormat(locale).format(value);
-  } catch {
-    return new Intl.NumberFormat().format(value);
-  }
-}
-
-export function lt(key: LogSettingsKey, values: Record<string, string | number> = {}, locale?: string): string {
-  return EN[key].replace(/\{(\w+)\}/g, (whole, name: string) => {
-    const value = values[name];
-    if (value === undefined) return whole;
-    return typeof value === "number" ? formatNumber(value, locale) : value;
-  });
-}
+/** The text of `key`, with `{name}` put in from `values` (numbers in the locale). */
+export const lt = catalogue(EN).t;

@@ -55,6 +55,8 @@ function watch(slug: string): Omit<Held, "readers"> {
     const changes = () => JSON.stringify(workspace().data?.prepared ?? null);
     const pluginsNow = () => pluginsKey(plugins().data);
     let asked = 0;
+    // Gone with the last reader: an answer still on its way must not write the list back.
+    onCleanup(() => { asked += 1; });
     const ask = () => {
       const mine = ++asked;
       connection.request("prepared.list", { workspace: slug }).then(
@@ -68,7 +70,10 @@ function watch(slug: string): Omit<Held, "readers"> {
         },
       );
     };
-    createEffect(on([changes, pluginsNow, () => workspace().status], ask));
+    // Asked once the snapshot is in (or failed): before it, the answer would lack the person's changes.
+    createEffect(on([changes, pluginsNow, () => workspace().status], ([, , status]) => {
+      if (status !== "loading") ask();
+    }));
     return { dispose, ask };
   });
 }

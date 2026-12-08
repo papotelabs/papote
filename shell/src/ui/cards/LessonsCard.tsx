@@ -12,7 +12,7 @@ import type { Lesson } from "@bindings/Lesson";
 import type { LessonChoice } from "@bindings/LessonChoice";
 import type { LessonOutcome } from "@bindings/LessonOutcome";
 import { For, Index, Match, Show, Switch, createSignal } from "solid-js";
-import { entryTarget, navigate } from "../../state/router";
+import { entryTarget, followLink } from "../../state/router";
 import { Button, Glyph, TextArea } from "../lib";
 import { cx } from "../lib/native";
 import { ACTIONS, LINE_MUTED, REQ } from "./look";
@@ -47,7 +47,7 @@ function Source(props: { lesson: Lesson; workspace: string | null }) {
       class="text-xs"
       href={href()}
       data-source={props.lesson.source.message}
-      onClick={(e) => { e.preventDefault(); navigate(href()); }}
+      onClick={(e) => { followLink(e, href()); }}
     >
       the message
     </a>
@@ -76,7 +76,7 @@ export function LessonsCard(props: { card: LessonsRecord; workspace: string | nu
 
 function Pending(props: { card: LessonsRecord; workspace: string | null }) {
   const lessons = () => props.card.data.lessons;
-  const answer = createAnswer(() => props.card.id);
+  const answer = createAnswer(() => props.card);
   const [choices, setChoices] = createSignal<(LessonChoice | null)[]>(lessons().map(() => null));
   const [texts, setTexts] = createSignal<(string | null)[]>(lessons().map(() => null));
   const [comments, setComments] = createSignal<string[]>(lessons().map(() => ""));

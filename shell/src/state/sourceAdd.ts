@@ -77,11 +77,6 @@ export function isAddKind(value: string): value is AddKind {
   return (ADD_KINDS as readonly unknown[]).includes(value);
 }
 
-/** Whether `kind`'s address is a folder (offline export, local folder) rather than an https URL. */
-export function addressIsFolder(kind: AddKind): boolean {
-  return kind === "offline-export" || kind === "local-folder";
-}
-
 /** Whether `kind` is a repository with a root to read and confirm: all but a local folder. */
 export function hasRoot(kind: AddKind): boolean {
   return kind !== "local-folder";
@@ -93,8 +88,8 @@ export function hasRoot(kind: AddKind): boolean {
  */
 export function addressProblem(kind: AddKind, address: string): string | null {
   const text = address.trim();
-  if (text === "") return addressIsFolder(kind) ? sx("add.emptyFolder") : sx("add.emptyUrl");
-  if (addressIsFolder(kind)) return null;
+  if (text === "") return isOnThisComputer(kind) ? sx("add.emptyFolder") : sx("add.emptyUrl");
+  if (isOnThisComputer(kind)) return null;
   const lower = text.toLowerCase();
   if (lower.startsWith("http://")) return sx("add.http");
   if (!lower.startsWith("https://") || lower.length <= "https://".length) return sx("add.notUrl");

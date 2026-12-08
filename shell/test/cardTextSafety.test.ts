@@ -1,15 +1,20 @@
+// @vitest-environment jsdom
 // What a person approves reads as what is approved: a confirmation's title and details isolated
 // from a bidi character and wrapped anywhere, its right-click menu opening on Copy text rather
 // than on Confirm, an external link's tooltip naming the address it opens, and a setting value
 // shown for Approve with its hidden characters written out.
 
+import type { SettingIssue } from "@bindings/SettingIssue";
+import type { SettingSchema } from "@bindings/SettingSchema";
+import { createComponent } from "solid-js";
+import { render } from "solid-js/web";
 import { describe, expect, it } from "vitest";
 import { escapeHidden } from "../src/state/escapeHidden";
 import { externalTitle } from "../src/state/external";
 import { CONFIRM_DETAILS, CONFIRM_TITLE } from "../src/ui/cards/look";
 import confirmationSource from "../src/ui/cards/ConfirmationCard.tsx?raw";
 import refusedSource from "../src/ui/cards/PermissionRefusedCard.tsx?raw";
-import settingRowSource from "../src/ui/settings/SettingRow.tsx?raw";
+import { SettingRow } from "../src/ui/settings/SettingRow";
 
 describe("the confirmation card's text", () => {
   it("isolates the title and the details, and wraps a long path anywhere", () => {
@@ -51,7 +56,17 @@ describe("a value shown for Approve", () => {
     expect(escapeHidden("cargo build --release")).toBe("cargo build --release");
   });
 
-  it("is how the setting row shows a value", () => {
-    expect(settingRowSource).toMatch(/return escapeHidden\(/);
+  it("is how the setting row shows a value waiting for approval", () => {
+    const host = document.createElement("div");
+    const issue = { kind: "needsApproval", value: `run${String.fromCodePoint(0x202e)}exe.txt` } as unknown as SettingIssue;
+    const dispose = render(() => createComponent(SettingRow, {
+      setting: "command", schema: { type: "string", title: "Command" } as unknown as SettingSchema, draft: "", overridden: false, issue,
+      error: undefined, disabled: false, file: ".papote/settings.json", browse: {} as never,
+      onDraft: () => { /* none */ }, onReset: () => { /* none */ }, onApprove: () => { /* none */ },
+    }), host);
+    const line = host.querySelector("[data-issue]")?.textContent ?? "";
+    dispose();
+    expect(line).toContain("run\\u{202E}exe.txt");
+    expect(line).not.toContain(String.fromCodePoint(0x202e));
   });
 });

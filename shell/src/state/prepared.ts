@@ -77,9 +77,14 @@ export function factText(value: unknown): string | undefined {
   }
 }
 
+/** The fact `name`, from `facts`' own keys only: `{__proto__}` or `{constructor}` is absent, not Object's. */
+function factOf(facts: Facts, name: string): unknown {
+  return Object.hasOwn(facts, name) ? facts[name] : undefined;
+}
+
 /** The names the template uses that `facts` lacks: the menu greys the item with "needs `name`". */
 export function missingFacts(template: string, facts: Facts): string[] {
-  return (placeholdersOf(template) ?? []).filter((name) => factText(facts[name]) === undefined);
+  return (placeholdersOf(template) ?? []).filter((name) => factText(factOf(facts, name)) === undefined);
 }
 
 /** Counted in code points, as the Rust side counts `chars`, so a cut never splits a pair. */
@@ -129,7 +134,7 @@ export function expandPrompt(template: string, facts: Facts): Expansion {
   const missing = missingFacts(template, facts);
   if (missing.length > 0) return { ok: false, reason: "missing", missing };
   const text = parts
-    .map((part) => ("fact" in part ? cutFact(part.fact, factText(facts[part.fact]) ?? "") : part.text))
+    .map((part) => ("fact" in part ? cutFact(part.fact, factText(factOf(facts, part.fact)) ?? "") : part.text))
     .join("");
   return { ok: true, ...cutPrompt(text) };
 }

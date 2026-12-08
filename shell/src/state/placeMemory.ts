@@ -10,6 +10,8 @@ import { SLUG, keepTab, workspaceHref } from "./routes";
 
 export const LAST_PLACE_KEY = "papote.place.last";
 export const WORKSPACE_PLACES_KEY = "papote.place.ws";
+/** Most workspaces whose last place is kept: the least recently left goes first (deleted ones fade out so). */
+export const MAX_WORKSPACE_PLACES = 50;
 /** sessionStorage: this tab already opened (a reload keeps it, a restart does not). */
 const OPENED_KEY = "papote.place.opened";
 
@@ -21,7 +23,7 @@ export function keptAddress(value: unknown): string | null {
 }
 
 /** The workspace an address is inside (`/w/<slug>…`); null for any other page. */
-export function workspaceOf(address: string): string | null {
+export function workspaceOfAddress(address: string): string | null {
   const m = /^\/w\/([^/?#]+)/.exec(address);
   if (!m?.[1]) return null;
   let slug: string;
@@ -39,7 +41,7 @@ export function parseWorkspacePlaces(value: unknown): Record<string, string> {
   if (!isRecord(value)) return out;
   for (const [slug, address] of Object.entries(value)) {
     const a = keptAddress(address);
-    if (a !== null && workspaceOf(a) === slug) out[slug] = a;
+    if (a !== null && workspaceOfAddress(a) === slug) out[slug] = a;
   }
   return out;
 }
@@ -69,9 +71,15 @@ let restoredAtStart: string | null = null;
  * storage): forgets it and tells the caller to go Home. False for any address the person chose.
  */
 export function dropStaleRestore(): boolean {
-  const stale = restoredAtStart !== null && restoredAtStart === window.location.pathname + window.location.search + window.location.hash;
+  const restored = restoredAtStart;
   restoredAtStart = null;
-  if (stale) writeStored(LAST_PLACE_KEY, "/"); // restore ignores "/"
+  const stale = restored !== null && restored === window.location.pathname + window.location.search + window.location.hash;
+  if (stale) {
+    writeStored(LAST_PLACE_KEY, "/"); // restore ignores "/"
+    // The workspace is gone: its own last place goes too.
+    const slug = workspaceOfAddress(restored);
+    if (slug !== null) forgetWorkspacePlace(slug);
+  }
   return stale;
 }
 
@@ -80,12 +88,23 @@ export function rememberPlace(address: string): void {
   const a = keptAddress(address);
   if (a === null) return;
   writeStored(LAST_PLACE_KEY, a);
-  const slug = workspaceOf(a);
+  const slug = workspaceOfAddress(a);
   if (slug === null) return;
   const places = parseWorkspacePlaces(readStoredJson(WORKSPACE_PLACES_KEY));
-  if (Object.hasOwn(places, slug) && places[slug] === a) return;
-  places[slug] = a;
-  writeStored(WORKSPACE_PLACES_KEY, JSON.stringify(places));
+  const kept = Object.keys(places);
+  if (kept.at(-1) === slug && places[slug] === a) return;
+  // Most recent last: the slug moves to the end, and the oldest past the cap go.
+  const order = [...kept.filter((k) => k !== slug), slug].slice(-MAX_WORKSPACE_PLACES);
+  const next = new Map(order.map((k) => [k, k === slug ? a : (places[k] ?? "")]));
+  writeStored(WORKSPACE_PLACES_KEY, JSON.stringify(Object.fromEntries(next)));
+}
+
+/** Forgets where the workspace `slug` was left: it is gone. */
+export function forgetWorkspacePlace(slug: string): void {
+  const places = parseWorkspacePlaces(readStoredJson(WORKSPACE_PLACES_KEY));
+  if (!Object.hasOwn(places, slug)) return;
+  const rest = Object.fromEntries(Object.entries(places).filter(([k]) => k !== slug));
+  writeStored(WORKSPACE_PLACES_KEY, JSON.stringify(rest));
 }
 
 /** Where the workspace `slug` was last left (its tab, conversation, panes); null when never visited. */

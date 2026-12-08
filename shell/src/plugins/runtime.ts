@@ -8,7 +8,7 @@ import { Announcer } from "./announce";
 import { ViewLimits } from "./limits";
 import { resolveNavigate } from "./navigate";
 import { callError, reasonOf } from "./runtimeErrors";
-import { VIEW_API, parseWorkerMessage, type NavigateMessage, type ShellMessage, type ThemeInfo, type ToastMessage, type ViewSize } from "./protocol";
+import { VIEW_API, parseWorkerMessage, type NavigateMessage, type RefusalCode, type ShellMessage, type ThemeInfo, type ToastMessage, type ViewSize } from "./protocol";
 import { SuggestionStore } from "./suggestions";
 import { ViewTree } from "./tree";
 import { PONG_TIMEOUT_MS, Watchdog } from "./watchdog";
@@ -370,6 +370,10 @@ export class ViewRuntime {
     for (const r of this.tree.apply(records)) {
       this.post({ t: "error", code: r.code, node: r.node, message: r.message });
     }
+    // A node removed before it was drawn never takes its commands: they go with it.
+    for (const node of this.waitingCommands.keys()) {
+      if (this.tree.nodes[node] === undefined) this.waitingCommands.delete(node);
+    }
     const s = this.state();
     if (s.kind === "running" && !s.drawn) this.setState({ kind: "running", drawn: true });
   }
@@ -395,7 +399,7 @@ export class ViewRuntime {
   private command(node: string, name: string, args: Record<string, unknown>): void {
     const el = this.tree.nodes[node];
     if (el?.kind !== "element" || !COMMAND_TAGS.has(el.tag)) {
-      this.refuseCommand(node, `Node ${node} takes no commands.`);
+      this.refuse(node, "bad-command", `Node ${node} takes no commands.`);
       return;
     }
     if (this.targets.has(node)) {
@@ -409,11 +413,12 @@ export class ViewRuntime {
 
   private runCommand(node: string, name: string, args: Record<string, unknown>): void {
     const target = this.targets.get(node);
-    if (target && !target(name, args)) this.refuseCommand(node, `Unknown command ${name}.`);
+    if (target && !target(name, args)) this.refuse(node, "bad-command", `Unknown command ${name}.`);
   }
 
-  private refuseCommand(node: string, message: string): void {
-    this.post({ t: "error", code: "bad-command", node, message });
+  /** Tells the view the shell refused what `node` asked for: a command, or a part's check as it drew it (`bad-frame`). */
+  refuse(node: string, code: RefusalCode, message: string): void {
+    this.post({ t: "error", code, node, message });
   }
 
   private async relay(id: number, handler: string, args: Record<string, unknown>): Promise<void> {
@@ -466,7 +471,7 @@ export class ViewRuntime {
  * A plain copy of data that may be a reactive store proxy: `postMessage` cannot clone a proxy,
  * and the context is compared by its JSON already.
  */
-function plainCopy<T>(value: T): T {
+export function plainCopy<T>(value: T): T {
   const json: unknown = JSON.stringify(value);
   return typeof json === "string" ? (JSON.parse(json) as T) : value;
 }

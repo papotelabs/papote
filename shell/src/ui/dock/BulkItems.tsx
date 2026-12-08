@@ -43,7 +43,7 @@ export function BulkItems(props: {
     <>
       <MenuItem
         icon="graduation-cap"
-        label={props.learn.count === 0 ? "Learn from them" : `Learn from ${String(props.learn.count)}`}
+        label={props.learn.count === 0 ? bt("learnNone") : bt("learn", { count: props.learn.count })}
         detail={props.learn.why ?? (props.learn.count < props.offers.total ? bt("of", { count: props.learn.count, total: props.offers.total }) : undefined)}
         disabled={props.learn.why !== null}
         data-action="learn"

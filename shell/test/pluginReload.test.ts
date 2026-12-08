@@ -3,7 +3,8 @@ import type { PluginReloadResult } from "@bindings/PluginReloadResult";
 import { createEffect, createRoot } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { Connection } from "../src/api/connection";
-import { RpcFailure, codes, parseIncoming } from "../src/api/rpc";
+import { RpcFailure, codes } from "../src/api/rpc";
+import { parseIncoming } from "../src/api/incomingWire";
 import {
   grantFailureOf,
   grantKey,

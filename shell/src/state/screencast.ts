@@ -130,6 +130,8 @@ export class ScreencastReader {
   private token = 0;
   /** A frame that came before its stream's `screencast.start` answer, kept until it comes. */
   private early: ScreencastFrameParams | null = null;
+  /** `screencast.live` notices that came before the start answer, the latest per stream. */
+  private earlyLive = new Map<number, boolean>();
   private resizeTimer: unknown = null;
   private readonly unlisten: (() => void)[];
 
@@ -219,7 +221,7 @@ export class ScreencastReader {
     const token = this.current?.token;
     const full = { ...params, stream } as Methods[M]["params"];
     this.port.request(method, full).then(
-      () => { if (this.state.inputError !== null) this.set("inputError", null); },
+      () => { if (this.current?.token === token && this.state.inputError !== null) this.set("inputError", null); },
       (error: unknown) => {
         if (this.current?.token !== token) return;
         if (error instanceof RpcFailure && error.code === codes.disconnected) return;
@@ -276,6 +278,7 @@ export class ScreencastReader {
     const current: Current = { token, target, size, stream: null, lastFrame: -1 };
     this.current = current;
     this.early = null;
+    this.earlyLive.clear();
     this.set("phase", "starting");
     const params = {
       workspace: target.workspace,
@@ -294,7 +297,10 @@ export class ScreencastReader {
           return;
         }
         current.stream = result.stream;
-        this.set({ phase: "streaming", live: result.live });
+        // A notice sent after the server built its answer is newer than `result.live`.
+        const live = this.earlyLive.get(result.stream) ?? result.live;
+        this.earlyLive.clear();
+        this.set({ phase: "streaming", live });
         const early = this.early;
         this.early = null;
         if (early) this.onFrame(early);
@@ -316,6 +322,7 @@ export class ScreencastReader {
   private end(): void {
     this.cancelResize();
     this.early = null;
+    this.earlyLive.clear();
     // The server releases a taken page with its stream.
     if (this.state.held) this.set("held", false);
     const current = this.current;
@@ -359,7 +366,14 @@ export class ScreencastReader {
   }
 
   private onLive(live: ScreencastLiveParams): void {
-    if (this.current?.stream !== live.stream) return;
+    const current = this.current;
+    if (!current) return;
+    if (current.stream === null) {
+      // Before `screencast.start` answered: may be this stream's, applied with the answer.
+      this.earlyLive.set(live.stream, live.live);
+      return;
+    }
+    if (current.stream !== live.stream) return;
     this.set("live", live.live);
   }
 }

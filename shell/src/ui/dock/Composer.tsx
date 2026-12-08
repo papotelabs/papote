@@ -10,29 +10,30 @@
 
 import type { Conversation } from "@bindings/Conversation";
 import { For, Show, createEffect, createSignal } from "solid-js";
+import { conflictReason } from "../../api/errorData";
 import { stateOffers, type StateAction, type StateOffer } from "../../state/conversationMenu";
 import { STATE_ITEM } from "./dockMenus";
-import { RpcFailure, codes } from "../../api/rpc";
 import { messageOf, sendMessage, setConversationState } from "../../state/client";
 import { admitImages, attachmentCache, draftImages } from "../../state/attach";
 import type { Source } from "../../state/draftImages";
 import { cvt } from "../../state/conversationStrings";
-import { draftOf, setDraft } from "../../state/drafts";
+import { draftAfterSend, draftOf, setDraft } from "../../state/drafts";
 import { dropNote, takeComposerFocus } from "../../state/preparedNotes";
 import { PreparedNote } from "./PreparedNote";
 import { NextMessage } from "./NextMessage";
 import { useAskerName } from "../cards/askerContext";
-import { WORDS, dragHasFiles, pastedImages } from "../../state/images";
+import { WORDS } from "../../state/images";
 import { composerHeight, setComposerHeight } from "../../state/layout";
 import { Button, Chip, Splitter, TextArea, pickFiles } from "../lib";
 import { cx } from "../lib/native";
 import { DraftImageStrip } from "./DraftImageStrip";
+import { createImageDrop } from "./imageDrop";
 import * as I from "./imageLook";
 import * as L from "./look";
 import { DemoStrip } from "./ProviderNotes";
 import { FORM_ERROR } from "../look";
 
-/** Why an ended conversation takes no message (also `-32002` on send). */
+/** Why an ended conversation takes no message: its foot says so. */
 const ENDED = "This conversation has ended. Reopen it to go on.";
 
 /** The tooltips of the state buttons beside Send. */
@@ -87,7 +88,6 @@ function EndedFoot(props: { conversation: Conversation }) {
 function MessageForm(props: { conversation: Conversation; onBack?: (() => void) }) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
-  const [dragging, setDragging] = createSignal(false);
   const asker = useAskerName();
   const id = () => props.conversation.id;
   const text = () => draftOf(id());
@@ -129,14 +129,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
     }
     attach(await pickFiles({ accept: IMAGE_TYPES, multiple: true }), "pick");
   };
-  // dragenter and dragleave fire for each child crossed: a count says when the drag left the form.
-  let depth = 0;
-  const onDrag = (e: DragEvent, step: 1 | -1 | 0) => {
-    if (!dragHasFiles(Array.from(e.dataTransfer?.types ?? []))) return;
-    e.preventDefault();
-    depth = Math.max(0, depth + step);
-    setDragging(depth > 0);
-  };
+  const drop = createImageDrop((files) => { attach(files, "drop"); }, (pasted) => { attach(pasted, "paste"); });
 
   const send = async () => {
     if (!canSend()) return;
@@ -149,12 +142,15 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
       await sendMessage(conversation, message, sent.map((i) => i.attachment));
       // The message shows them at once, without asking the server for what the shell holds.
       for (const image of sent) if (image.src) attachmentCache.put(image.attachment, image.src);
-      setDraft(conversation, "");
+      // Only what was sent leaves the draft: the box stays editable while it goes, and what was
+      // typed or attached meanwhile stays.
+      setDraft(conversation, draftAfterSend(draftOf(conversation), message));
       dropNote(conversation);
-      draftImages.clear(conversation);
+      draftImages.sent(conversation, new Set(sent.map((i) => i.key)));
     } catch (err) {
-      // `-32002` is also "a turn is already running": the ended words only for "the conversation is ended".
-      setError(err instanceof RpcFailure && err.code === codes.conflict && /is ended/.test(err.message) ? ENDED : messageOf(err));
+      // A conversation ended meanwhile (`-32002`, reason `ended`) says so in the foot's words;
+      // once its state arrives, this form gives way to the ended foot.
+      setError(conflictReason(err) === "ended" ? ENDED : messageOf(err));
     } finally {
       setBusy(false);
     }
@@ -207,9 +203,9 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
   const hint = () => {
     switch (props.conversation.state) {
       case "working":
-        return "The Assistant is working; you can write, and send once it is your turn.";
+        return cvt("composer.working", { agent: asker() });
       case "needs-you":
-        return "Answer the card above to let the Assistant go on.";
+        return cvt("composer.needsYou", { agent: asker() });
       default:
         return null;
     }
@@ -219,18 +215,12 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
     <form
       ref={form}
       class={L.COMPOSER_FORM}
-      data-dropping={dragging() ? "" : undefined}
+      data-dropping={drop.dragging() ? "" : undefined}
       onSubmit={(e) => { e.preventDefault(); void send(); }}
-      onDragEnter={(e) => { onDrag(e, 1); }}
-      onDragOver={(e) => { onDrag(e, 0); }}
-      onDragLeave={(e) => { onDrag(e, -1); }}
-      onDrop={(e) => {
-        if (!dragHasFiles(Array.from(e.dataTransfer?.types ?? []))) return;
-        e.preventDefault();
-        depth = 0;
-        setDragging(false);
-        attach(Array.from(e.dataTransfer?.files ?? []), "drop");
-      }}
+      onDragEnter={drop.onDragEnter}
+      onDragOver={drop.onDragOver}
+      onDragLeave={drop.onDragLeave}
+      onDrop={drop.onDrop}
     >
       <Splitter
         class={L.COMPOSER_SPLITTER}
@@ -250,20 +240,14 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
       <PreparedNote conversation={props.conversation} />
       <NextMessage conversation={props.conversation} draft={text()} onTake={take} />
       <div
-        class={cx(L.COMPOSER_BOX, dragging() && I.DROPPING)}
+        class={cx(L.COMPOSER_BOX, drop.dragging() && I.DROPPING)}
         style={composerHeight() === null ? undefined : { "--composer-h": `${height()}px` }}
       >
         <Show when={images().length > 0}>
           <DraftImageStrip images={images()} onRemove={(key) => { draftImages.remove(id(), key); }} />
         </Show>
         <TextArea
-          onPaste={(e: ClipboardEvent) => {
-            if (!e.clipboardData) return;
-            const pasted = pastedImages(e.clipboardData);
-            if (pasted.length === 0) return;
-            e.preventDefault();
-            attach(pasted, "paste");
-          }}
+          onPaste={drop.onPaste}
           rows={2}
           aria-label="Message"
           id="composer-input"
@@ -297,7 +281,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
           <Button tone="primary" type="submit" disabled={!canSend()} data-action="send">Send ↵</Button>
         </div>
       </div>
-      <Show when={dragging()}><p class={I.DROP_HINT} aria-hidden="true">{WORDS.dropHint}</p></Show>
+      <Show when={drop.dragging()}><p class={I.DROP_HINT} aria-hidden="true">{WORDS.dropHint}</p></Show>
       <Show when={refused() ?? draftImages.noticeOf(id())}>{(m) => <p class={I.NOTICE} role="alert" data-image-notice>{m()}</p>}</Show>
       <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert">{m()}</p>}</Show>
       <Show when={hint()}>{(h) => <output class={cx(L.HINT, "block")}>{h()}</output>}</Show>

@@ -37,7 +37,7 @@ export function Providers() {
   const forced = () => forcedLine(s.view?.forcedBy ?? null);
   const unavailable = () => (s.view === null ? null : unavailableDefaultLine(s.view));
   // The providers offered and their models: the Tiers card reads again when they change.
-  const offeredKey = () => JSON.stringify(s.view?.providers.map((p) => [p.id, p.state, p.models.map((m) => m.id)]) ?? null);
+  const offeredKey = () => (s.view === null ? null : JSON.stringify(s.view.providers.map((p) => [p.id, p.state, p.models.map((m) => m.id)])));
   const automaticBusy = () => s.busy?.kind === "default" && s.busy.provider === null;
 
   return (

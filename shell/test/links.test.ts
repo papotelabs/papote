@@ -2,9 +2,9 @@ import type { LinkResolveParams } from "@bindings/LinkResolveParams";
 import type { LinkResolveResult } from "@bindings/LinkResolveResult";
 import { createRoot } from "solid-js";
 import { describe, expect, it } from "vitest";
-import { RESOLVE_BATCH, createLinkCache } from "../src/state/linkCache";
+import { IDLE_LINKS, RESOLVE_BATCH, createLinkCache, followConnection } from "../src/state/linkCache";
 import { linkScheme, linksOf, splitLinks } from "../src/state/linkText";
-import { parseIncoming } from "../src/api/rpc";
+import { parseIncoming } from "../src/api/incomingWire";
 
 describe("finding links in a text", () => {
   it("reads [[link]], [[link|label]] and [label](link) of a plugin's scheme", () => {
@@ -140,5 +140,47 @@ describe("link.changed on the wire", () => {
     expect(parseIncoming(JSON.stringify({ jsonrpc: "2.0", method: "link.changed", params: { workspace: "dev", plugin: "files", schemes: ["file"], links: [3] } })))
       .toEqual({ kind: "link-changed", change: { workspace: "dev", plugin: "files", schemes: ["file"] } });
     expect(parseIncoming(JSON.stringify({ jsonrpc: "2.0", method: "link.changed", params: { plugin: "files" } }))).toBeNull();
+  });
+});
+
+describe("the link cache over a reconnect and a long session", () => {
+  it("asks again, once the connection is ready, a link that failed while it was down", async () => {
+    let down = true;
+    const handlers: { ready: (() => void)[] } = { ready: [] };
+    await createRoot(async (dispose) => {
+      const cache = createLinkCache((params) => (down ? Promise.reject(new Error("disconnected")) : Promise.resolve({ results: params.links.map(ok) })));
+      followConnection(cache, { onReady: (h) => handlers.ready.push(h), onLinkChanged: () => undefined });
+      await cache.resolve("dev", ["file:a"]);
+      expect(cache.get("dev", "file:a")?.kind).toBe("failed");
+      down = false;
+      for (const h of handlers.ready) h();
+      expect(cache.get("dev", "file:a")).toBeUndefined();
+      await cache.resolve("dev", ["file:a"]);
+      expect(cache.get("dev", "file:a")).toEqual({ kind: "resolved", link: ok("file:a") });
+      dispose();
+    });
+  });
+
+  it("keeps what drawn text holds, and only the last IDLE_LINKS of the rest", async () => {
+    const { request } = fakeBackend();
+    await createRoot(async (dispose) => {
+      const cache = createLinkCache(request);
+      const links = Array.from({ length: IDLE_LINKS + 10 }, (_, i) => `file:f${String(i)}`);
+      const release = cache.retain("dev", ["file:f0"]);
+      await cache.resolve("dev", links);
+      await Promise.resolve();
+      // f0 is held; of the 1009 others, f1..f9 were let go first and are dropped.
+      expect(cache.get("dev", "file:f0")?.kind).toBe("resolved");
+      expect(cache.get("dev", "file:f1")).toBeUndefined();
+      expect(cache.get("dev", "file:f9")).toBeUndefined();
+      expect(cache.get("dev", "file:f10")?.kind).toBe("resolved");
+      expect(cache.get("dev", `file:f${String(IDLE_LINKS + 9)}`)?.kind).toBe("resolved");
+      // Let go, f0 is the newest idle entry: the oldest one goes in its place.
+      release();
+      await Promise.resolve();
+      expect(cache.get("dev", "file:f0")?.kind).toBe("resolved");
+      expect(cache.get("dev", "file:f10")).toBeUndefined();
+      dispose();
+    });
   });
 });

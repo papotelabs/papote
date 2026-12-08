@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorDocument, type Call } from "../src/editor/document";
 import { extensionClientOf, type ExtensionConfig } from "../src/editor/extensionClient";
-import { contributionsOf, diagnosticsAt, diagnosticsByLine } from "../src/editor/extensionField";
+import { changesByLine, contributionsOf, diagnosticsAt, diagnosticsByLine } from "../src/editor/extensionField";
 import { definitionsOf, referencesOf, hoversOf, marksOf, contributorOf, slotNameOf } from "../src/editor/extensionItems";
 import { loadDocument, saveDocument } from "../src/editor/session";
 import { Text } from "@codemirror/state";
@@ -64,6 +64,55 @@ describe("reading what contributors answered", () => {
     expect(placed.diagnostics).toEqual([{ from: 20, to: 21, severity: "error", message: "no", source: null, code: null }]);
     expect(marksOf(by, "not a list", frame).diagnostics).toEqual([]);
     expect(contributorOf({ slot: "files.editor.diagnostics" }, false)).toBeNull();
+  });
+
+  it("places change bars, dropping bad items and capping their count", () => {
+    expect(slotNameOf("git.editor.changes")).toBe("changes");
+    const by = contributorOf({ slot: "files.editor.changes", plugin: "git" }, true);
+    if (!by) throw new Error("no contributor");
+    const frame = { doc: Text.of(TEXT.split("\n")), toBuffer: null };
+    const placed = marksOf(by, [
+      { kind: "added", from: 2, to: 3, title: "Added" },
+      { kind: "modified", from: 1, to: 1 },
+      { kind: "removed", from: 0, to: 0 },
+      { kind: "removed", from: 4, to: 4, count: 2 },
+      { kind: "added", from: 3, to: 99 },
+      { kind: "added", from: 3, to: 2 },
+      { kind: "removed", from: 5, to: 5 },
+      { kind: "weird", from: 1, to: 1 },
+      { kind: "added", from: 0, to: 1 },
+      { kind: "added", from: 1.5, to: 2 },
+      null,
+      "x",
+    ], frame);
+    expect(placed.changes).toEqual([
+      { kind: "added", from: 12, to: 27, below: false, title: "Added" },
+      { kind: "modified", from: 0, to: 0, below: false, title: null },
+      { kind: "removed", from: 0, to: 0, below: false, title: null },
+      { kind: "removed", from: 39, to: 39, below: true, title: null },
+      { kind: "added", from: 27, to: 39, below: false, title: null },
+    ]);
+    expect(marksOf(by, "not a list", frame).changes).toEqual([]);
+    expect(marksOf(by, Array.from({ length: 6000 }, () => ({ kind: "added", from: 1, to: 1 })), frame).changes).toHaveLength(5000);
+    // Other slots place no change bars.
+    const lens = contributorOf({ slot: "files.editor.lens", plugin: "x" }, false);
+    if (lens) expect(marksOf(lens, [{ kind: "added", from: 1, to: 1 }], frame).changes).toEqual([]);
+  });
+
+  it("draws change bars per line: modified over added, wedges apart", () => {
+    const by = contributorOf({ slot: "files.editor.changes", plugin: "git" }, true);
+    if (!by) throw new Error("no contributor");
+    const doc = Text.of(TEXT.split("\n"));
+    const placed = marksOf(by, [
+      { kind: "added", from: 1, to: 2 },
+      { kind: "modified", from: 2, to: 2, title: "Changed" },
+      { kind: "removed", from: 2, to: 2 },
+      { kind: "removed", from: 0, to: 0 },
+    ], { doc, toBuffer: null });
+    const lines = changesByLine([placed], doc);
+    expect(lines.get(0)).toEqual({ bar: "added", removedBelow: false, removedAbove: true, title: null });
+    expect(lines.get(12)).toEqual({ bar: "modified", removedBelow: true, removedAbove: false, title: "Changed" });
+    expect(lines.size).toBe(2);
   });
 
   it("merges definitions by priority, one per place", () => {

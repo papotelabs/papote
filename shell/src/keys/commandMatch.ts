@@ -4,7 +4,8 @@
 
 import type { KeyCommandDef } from "./keymap";
 
-const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+/** `s` for matching typed words: accents dropped, lower case. */
+export const fold = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 
 export interface CommandMatch<T> {
   item: T;

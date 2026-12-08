@@ -6,12 +6,13 @@
 import type { PluginRef } from "@bindings/PluginRef";
 import { For } from "solid-js";
 import { listWords, refName } from "../../state/pluginAdmin";
-import { nameSeparator, requiredByParts } from "../../state/pluginCountStrings";
+import { nameSeparator, requiredByLinks } from "../../state/pluginCountStrings";
 import { followLink, showAddedParam, storeHref } from "../../state/router";
 import { TOOL_LINK } from "../dock/look";
 import { cx } from "../lib/native";
 import { PLUG_BLOCKED } from "./marketLook";
 import { Glyph } from "../lib";
+import { RichText } from "./WithPart";
 
 export function RequiredByNote(props: {
   id: string;
@@ -23,25 +24,31 @@ export function RequiredByNote(props: {
   class?: string;
 }) {
   const names = () => props.by.map((p) => refName(p, props.nameOf));
-  const parts = () => requiredByParts(props.by.length);
   return (
     <p id={props.id} class={cx(PLUG_BLOCKED, props.class)} data-required-by={props.by.map((p) => p.id).join(" ")}>
       <Glyph name="lock" />
       <span>
-        <For each={props.by}>
-          {(p, i) => {
-            const href = () => storeHref(p.id, props.workspace, props.query, showAddedParam());
-            return (
-              <>
-                {nameSeparator(i(), props.by.length)}
-                <a class={TOOL_LINK} href={href()} data-action="open-requirer" onClick={(e) => { followLink(e, href()); }}>
-                  {refName(p, props.nameOf)}
-                </a>
-              </>
-            );
+        <RichText
+          text={requiredByLinks(props.by.length)}
+          values={{ names: listWords(names()) }}
+          parts={{
+            links: () => (
+              <For each={props.by}>
+                {(p, i) => {
+                  const href = () => storeHref(p.id, props.workspace, props.query, showAddedParam());
+                  return (
+                    <>
+                      {nameSeparator(i(), props.by.length)}
+                      <a class={TOOL_LINK} href={href()} data-action="open-requirer" onClick={(e) => { followLink(e, href()); }}>
+                        {refName(p, props.nameOf)}
+                      </a>
+                    </>
+                  );
+                }}
+              </For>
+            ),
           }}
-        </For>{" "}
-        {parts()[1]}{listWords(names())}{parts()[2]}
+        />
       </span>
     </p>
   );

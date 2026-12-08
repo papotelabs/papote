@@ -5,6 +5,7 @@ import type { PluginDetails } from "@bindings/PluginDetails";
 import { createResource, type Accessor } from "solid-js";
 import { RpcFailure } from "../api/rpc";
 import { connection, messageOf } from "./client";
+import { createPromiseCache } from "./promiseCache";
 import { installsOf, reloadsOf } from "./reloadCount";
 import { failureOf, imageDataUrl, type DetailsFailure } from "./storePage";
 
@@ -41,34 +42,23 @@ export function usePluginDetails(plugin: Accessor<string>, workspace: Accessor<s
 
 /** Images kept, newest last; the oldest goes past this many. */
 const MAX_CACHED = 48;
-/** Data URLs by plugin and path, shared by the cards and the store page. A failure is not kept. */
-const assets = new Map<string, Promise<string | null>>();
+/**
+ * Data URLs by plugin and path, shared by the cards and the store page. A failure is not kept,
+ * and a reconnection forgets them all: the server may have restarted with a plugin changed on disk.
+ */
+const assets = createPromiseCache<string | null>({
+  max: MAX_CACHED,
+  keep: (url) => url !== null,
+  forgetOn: (clear) => { connection.onReady(clear); },
+});
 
 function loadAsset(plugin: string, path: string): Promise<string | null> {
-  const key = `${plugin}\n${path}`;
-  const cached = assets.get(key);
-  if (cached) {
-    // Most recently used goes last.
-    assets.delete(key);
-    assets.set(key, cached);
-    return cached;
-  }
-  const loading = connection.request("plugin.asset", { plugin, path }).then((r) => imageDataUrl(r));
-  loading.then((url) => { if (url === null) assets.delete(key); }, () => { assets.delete(key); });
-  assets.set(key, loading);
-  while (assets.size > MAX_CACHED) {
-    const oldest = assets.keys().next();
-    if (oldest.done) break;
-    assets.delete(oldest.value);
-  }
-  return loading;
+  return assets.get(`${plugin}\n${path}`, () => connection.request("plugin.asset", { plugin, path }).then((r) => imageDataUrl(r)));
 }
 
 /** Forgets a plugin's images: it was read again, and its logo may have changed. */
 export function forgetAssets(plugin: string): void {
-  for (const key of assets.keys()) {
-    if (key.startsWith(`${plugin}\n`)) assets.delete(key);
-  }
+  assets.forget((key) => key.startsWith(`${plugin}\n`));
 }
 
 export type AssetState = { status: "none" } | { status: "loading" } | { status: "ready"; url: string } | { status: "failed" };

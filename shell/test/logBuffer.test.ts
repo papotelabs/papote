@@ -191,6 +191,20 @@ describe("ANSI", () => {
     expect(plainOf("tab\there")).toBe("tab\there");
   });
 
+  it("drops DCS, SOS, PM and APC strings whole, up to ST or BEL (sixel, kitty graphics, tmux)", () => {
+    expect(plainOf("a\x1bPq#0;2;0;0;0~~~\x1b\\b")).toBe("ab");
+    expect(plainOf("a\x1b_Gf=100;QUJDRA==\x1b\\b")).toBe("ab");
+    expect(plainOf("a\x1b^private\x07b\x1bXsos\x1b\\c")).toBe("abc");
+  });
+
+  it("reads colon sub-parameters as one group, skipping a colour's colour-space slot", () => {
+    expect(applySgr(PLAIN, "38:2::255:0:0")).toEqual({ fg: [255, 0, 0] });
+    expect(applySgr(PLAIN, "38:2:0:0:255:0")).toEqual({ fg: [0, 255, 0] });
+    expect(applySgr(PLAIN, "48:2:1:2:3")).toEqual({ bg: [1, 2, 3] });
+    expect(applySgr(PLAIN, "1;38:5:208;4:3")).toEqual({ bold: true, fg: [255, 135, 0], underline: true });
+    expect(applySgr(applySgr(PLAIN, "4"), "4:0")).toBe(PLAIN);
+  });
+
   it("erases the line before ESC [ 2 K, and strips everything with ansi off", () => {
     expect(plainOf("progress 10%\x1b[2Kprogress 20%")).toBe("progress 20%");
     expect(parseLine("\x1b[31mred", PLAIN, false)).toEqual([{ text: "red", style: PLAIN }]);

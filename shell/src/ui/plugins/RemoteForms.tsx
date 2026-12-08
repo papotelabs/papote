@@ -7,7 +7,7 @@
 
 import { onCleanup } from "solid-js";
 import { FORM_MAX_ITEMS } from "@papote/plugin";
-import { maxLengthOf, textOf } from "../../plugins/components";
+import { choiceOptionsOf, maxLengthOf, textOf } from "../../plugins/components";
 import { Combobox as LibCombobox } from "../lib/Combobox";
 import { IconPicker as LibIconPicker } from "../lib/IconPicker";
 import { KvEditor as LibKvEditor } from "../lib/KvEditor";
@@ -18,49 +18,65 @@ import { TagInput as LibTagInput } from "../lib/TagInput";
 import {
   boundsOf, comboOptionsOf, iconLabelsOf, iconListOf, iconsWithChosen, kvEntriesOf, maxTagsOf, notesOf, rangeOf, snapTo, textListOf, trackOf,
 } from "../lib/formModel";
-import { choiceOptionsOf } from "../../plugins/components";
 import { pickerWidthOf } from "../lib/nav/navModel";
+import type { ViewRuntime } from "../../plugins/runtime";
 import { bind, flag, type Part } from "./remoteCtx";
 
 type PartProps = Parameters<Part>[0];
 
-/** `fn` at most every `ms`: the first call at once, then the latest of those that came meanwhile. */
-function throttled<T>(ms: number, fn: (value: T) => void): (value: T) => void {
+interface InputThrottle {
+  /** Sends `input` now, or once `ms` have passed since the last one if no later one comes first. */
+  send: (rt: ViewRuntime, id: string, payload: Record<string, unknown>) => void;
+  /** Drops the `input` waiting, if any: a `change` sent must not be followed by a late `input`. */
+  cancel: () => void;
+}
+
+/** A slider's `input` at most every `ms`: the first at once, then the latest of those that came meanwhile. */
+export function inputThrottle(ms: number): InputThrottle {
   let last = Number.NEGATIVE_INFINITY;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let pending: { value: T } | undefined;
-  onCleanup(() => { clearTimeout(timer); });
-  return (value) => {
-    const wait = last + ms - Date.now();
-    if (wait <= 0) {
-      last = Date.now();
-      pending = undefined;
-      fn(value);
-      return;
-    }
-    pending = { value };
-    timer ??= setTimeout(() => {
-      timer = undefined;
-      last = Date.now();
-      const p = pending;
-      pending = undefined;
-      if (p) fn(p.value);
-    }, wait);
+  let pending: (() => void) | undefined;
+  const cancel = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    pending = undefined;
+  };
+  onCleanup(cancel);
+  return {
+    cancel,
+    send: (rt, id, payload) => {
+      const job = () => { rt.event(id, "input", payload); };
+      const wait = last + ms - Date.now();
+      if (wait <= 0) {
+        last = Date.now();
+        pending = undefined;
+        job();
+        return;
+      }
+      pending = job;
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        last = Date.now();
+        const p = pending;
+        pending = undefined;
+        p?.();
+      }, wait);
+    },
   };
 }
 
 /** Shows `value` in the tree at once, then tells the view. */
-function commit(props: PartProps, name: string, prop: string, value: unknown, payload: Record<string, unknown>): void {
-  props.ctx.rt.tree.local(props.node.id, prop, value);
-  props.ctx.rt.event(props.node.id, name, payload);
+function commit(part: PartProps, name: string, prop: string, value: unknown, payload: Record<string, unknown>): void {
+  part.ctx.rt.tree.local(part.node.id, prop, value);
+  part.ctx.rt.event(part.node.id, name, payload);
 }
 
-const notes = (props: PartProps) => notesOf(props.node.props);
-const label = (props: PartProps, fallback: string) => textOf(props.node.props.label) || fallback;
+const notes = (part: PartProps) => notesOf(part.node.props);
+const label = (part: PartProps, fallback: string) => textOf(part.node.props.label) || fallback;
 
 export const Slider: Part = (props) => {
   const track = () => trackOf(props.node.props);
-  const live = throttled(100, (value: number) => { props.ctx.rt.event(props.node.id, "input", { value }); });
+  const live = inputThrottle(100);
   return (
     <SliderField
       ref={(el: HTMLElement) => { bind(el, props.node.id, props.ctx); }}
@@ -74,9 +90,12 @@ export const Slider: Part = (props) => {
       data-node={props.node.id}
       onInput={(value) => {
         props.ctx.rt.tree.local(props.node.id, "value", value);
-        live(value);
+        live.send(props.ctx.rt, props.node.id, { value });
       }}
-      onChange={(value) => { commit(props, "change", "value", value, { value }); }}
+      onChange={(value) => {
+        live.cancel();
+        commit(props, "change", "value", value, { value });
+      }}
     />
   );
 };
@@ -84,7 +103,7 @@ export const Slider: Part = (props) => {
 export const RangeSlider: Part = (props) => {
   const track = () => trackOf(props.node.props);
   const range = () => rangeOf(props.node.props.low, props.node.props.high, track());
-  const live = throttled(100, (r: { low: number; high: number }) => { props.ctx.rt.event(props.node.id, "input", r); });
+  const live = inputThrottle(100);
   return (
     <LibRangeSlider
       ref={(el: HTMLElement) => { bind(el, props.node.id, props.ctx); }}
@@ -102,9 +121,12 @@ export const RangeSlider: Part = (props) => {
       onInput={(r) => {
         props.ctx.rt.tree.local(props.node.id, "low", r.low);
         props.ctx.rt.tree.local(props.node.id, "high", r.high);
-        live(r);
+        live.send(props.ctx.rt, props.node.id, r);
       }}
-      onChange={(r) => { props.ctx.rt.event(props.node.id, "change", r); }}
+      onChange={(r) => {
+        live.cancel();
+        props.ctx.rt.event(props.node.id, "change", r);
+      }}
     />
   );
 };

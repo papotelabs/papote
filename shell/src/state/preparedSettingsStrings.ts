@@ -43,6 +43,7 @@ const EN = {
   "missing.provider": "Provider {value} is not configured here: it opens with the default provider.",
   "missing.model": "Model {value} is not offered here: it opens with the default model.",
   "busy.error": "Not saved: {message}",
+  "edit.gone": "The preset you were editing is gone: it was deleted or reset in another window, or its plugin was removed.",
   "wand.title": "The wand button",
   "wand.intro": "Per place: whether the wand shows there. The right-click items follow each preset's switch, not this.",
   "wand.switch": "Show the wand button at {place}",

@@ -127,6 +127,53 @@ describe("the page's state", () => {
   });
 });
 
+describe("a list overlapping an action", () => {
+  it("lets the list answer when Detect fails meanwhile, rather than staying on loading", async () => {
+    const f = fakeDeps();
+    const page = createProvidersPage(f.deps);
+    page.load();
+    page.detect();
+    f.calls.detect[0]?.reject(new Error("boom"));
+    await settle();
+    expect(page.state.actionError).toEqual({ kind: "detect", message: "boom" });
+    f.calls.list[0]?.resolve(view({ detectedAt: 1 }));
+    await settle();
+    expect(page.state.status).toBe("ready");
+    expect(page.state.view?.detectedAt).toBe(1);
+  });
+
+  it("keeps the view and Detect usable while a reconnection lists again, and after that list fails", async () => {
+    const f = fakeDeps();
+    const page = createProvidersPage(f.deps);
+    page.load();
+    f.calls.list[0]?.resolve(view({ detectedAt: 1 }));
+    await settle();
+    page.load();
+    expect(page.state.status).toBe("ready");
+    expect(page.state.view?.detectedAt).toBe(1);
+    page.detect();
+    f.calls.detect[0]?.reject(new Error("boom"));
+    f.calls.list[1]?.reject(new Error("Not connected"));
+    await settle();
+    expect(page.state.status).toBe("ready");
+    expect(page.state.view?.detectedAt).toBe(1);
+    expect(page.state.error).toBe("Not connected");
+  });
+
+  it("drops a list asked before an action's view, but not its readiness", async () => {
+    const f = fakeDeps();
+    const page = createProvidersPage(f.deps);
+    page.load();
+    page.setDefault("demo");
+    f.answers[0]?.resolve(view({ savedDefault: "demo" }));
+    await settle();
+    f.calls.list[0]?.resolve(view());
+    await settle();
+    expect(page.state.view?.savedDefault).toBe("demo");
+    expect(page.state.status).toBe("ready");
+  });
+});
+
 describe("the readings of a view", () => {
   it("names states and kinds in the person's words", () => {
     expect(stateLabel("available")).toBe("available");
@@ -181,6 +228,10 @@ describe("the readings of a view", () => {
     expect(detectedLine(null)).toBe("Not detected yet");
     const at = new Date(2026, 10, 18, 14, 2).getTime();
     expect(detectedLine(at, at + 60_000, "en-GB")).toBe("Last detected 14:02 · from the environment Papote started with");
+    // In the past: three weeks ago reads as a date, not as a weekday of this week.
+    expect(detectedLine(at, at + 21 * 86_400_000, "en-GB")).toBe("Last detected 18 Nov, 14:02 · from the environment Papote started with");
+    expect(detectedLine(at, at + 2 * 86_400_000, "en-GB")).toBe("Last detected Wed 14:02 · from the environment Papote started with");
+    expect(detectedLine(at, new Date(2027, 0, 5).getTime(), "en-GB")).toBe("Last detected 18 Nov 2026, 14:02 · from the environment Papote started with");
     expect(actionErrorLine({ kind: "detect", message: "boom" })).toBe("Detect failed: boom.");
     expect(actionErrorLine({ kind: "default", message: "boom" })).toBe("The default could not be changed: boom.");
     expect(actionErrorLine({ kind: "detect", message: "Not connected. Try again once it is back." })).toBe("Detect failed: Not connected. Try again once it is back.");

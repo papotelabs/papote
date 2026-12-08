@@ -4,7 +4,7 @@
 // and F3, Esc; a click on a link (never after a drag), the right-click menu, Ctrl A as a kept
 // selection, copy built from the model, and the `selection` event. The drawing's state is given.
 
-import type { LogMatchOptions, LogTimestamps } from "@papote/plugin";
+import type { LogMatchOptions } from "@papote/plugin";
 import type { Accessor, Setter } from "solid-js";
 import type { Throttled } from "../editor/throttle";
 import type { MenuEntry, MenuFacts } from "../ui/lib/contextMenu";
@@ -28,6 +28,8 @@ export interface LinkChoice {
 
 /** A pointer that moved this far since it went down selected text: no link opens. */
 const DRAG_PX = 4;
+/** The `selection` event once nothing is selected (wiki: Log widget, "Events"). */
+const NO_SELECTION = { from: 0, to: 0, lines: 0 } as const;
 
 export interface KeysContext {
   scroller: () => HTMLDivElement | undefined;
@@ -37,8 +39,8 @@ export interface KeysContext {
   locale: () => string;
   ansi: () => boolean;
   cwd: () => string;
-  timestamps: Accessor<LogTimestamps>;
-  timeOf: (line: HeldLine) => { text: string; title: string } | null;
+  /** What a copied line starts with: its time and a space, when the time column is shown (timeColumn.ts). */
+  timePrefix: (line: HeldLine) => string;
   emit: (name: string, payload: unknown) => void;
   say: (text: string) => void;
   rowCount: Accessor<number>;
@@ -69,11 +71,10 @@ export function createLogKeys(c: KeysContext) {
   const buffer = () => c.entry.buffer;
   let findField: HTMLInputElement | undefined;
   let down: { x: number; y: number } | null = null;
+  /** The browser's selection had an end in this log's rows at the last `selectionchange`. */
+  let selectedHere = false;
 
-  const prefix = (line: HeldLine): string => {
-    const time = c.timestamps() === "off" ? null : c.timeOf(line);
-    return time ? `${time.text} ` : "";
-  };
+  const prefix = c.timePrefix;
   const shownOnly = () => (c.entry.filter.active ? c.shown : undefined);
   /** The browser's selection's two ends in the model, when both are in this log's rows. */
   const selectionEnds = (): [LogPoint, LogPoint] | null => {
@@ -112,9 +113,11 @@ export function createLogKeys(c: KeysContext) {
   };
   const selectAll = () => {
     const b = buffer();
-    if (b.held === 0) return;
+    // Nothing shown (an empty log, or a filter that hides every line): nothing to select.
+    const count = b.held === 0 ? 0 : countShown(b.first, b.total);
+    if (count === 0) return;
     select(b.first, b.total);
-    c.say(tn("say.selectedAll", countShown(b.first, b.total), c.locale()));
+    c.say(tn("say.selectedAll", count, c.locale()));
   };
 
   // The rows holding the browser selection's two ends stay drawn, so it keeps the selection.
@@ -123,11 +126,15 @@ export function createLogKeys(c: KeysContext) {
     const el = c.scroller();
     if (!sel || sel.isCollapsed || !el?.contains(sel.anchorNode)) {
       c.setPins((p) => (p.length > 0 ? [] : p));
+      // A selection in this log is gone (not replaced by a kept one, which sent its own range).
+      if (selectedHere && !c.modelSel()) c.sendSelection(NO_SELECTION);
+      selectedHere = false;
       return;
     }
     const ends = [pointOf(sel.anchorNode, sel.anchorOffset), pointOf(sel.focusNode, sel.focusOffset)];
     const lines = ends.flatMap((p) => (p ? [p.line] : []));
     c.setPins(lines);
+    selectedHere = lines.length > 0;
     if (c.modelSel()) c.setModelSel(null);
     const [a, b] = [Math.min(...lines), Math.max(...lines)];
     if (lines.length === 2) c.sendSelection({ from: a, to: b, lines: countShown(a, b) });
@@ -226,7 +233,7 @@ export function createLogKeys(c: KeysContext) {
       return;
     }
     if (e.key === "Escape") {
-      if (c.modelSel()) { c.setModelSel(null); c.sendSelection({ from: 0, to: 0, lines: 0 }); }
+      if (c.modelSel()) { c.setModelSel(null); c.sendSelection(NO_SELECTION); }
       else if (c.model.find().open) closeFind(true);
       return;
     }
@@ -249,7 +256,7 @@ export function createLogKeys(c: KeysContext) {
 
   const onPointerDown = (e: PointerEvent) => {
     down = { x: e.clientX, y: e.clientY };
-    if (c.modelSel()) c.setModelSel(null);
+    if (c.modelSel()) { c.setModelSel(null); c.sendSelection(NO_SELECTION); }
   };
   /** A click (or a middle click) on a link activates it, unless the pointer moved to select. */
   const onClick = (e: MouseEvent) => {

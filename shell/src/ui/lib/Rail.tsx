@@ -9,6 +9,7 @@ import { Index, Show, createUniqueId, splitProps, type JSX } from "solid-js";
 import type { Tone } from "@papote/plugin";
 import { contextMenu, type MenuEntry } from "./contextMenu";
 import { Icon } from "./Icon";
+import { lib } from "./libStrings";
 import { FOCUS_INSET } from "./look";
 import { classes, cx, type Native } from "./native";
 import { moveIndex, type Orientation } from "./roving";
@@ -146,7 +147,7 @@ export function Rail(props: RailProps) {
         {(item, i) => {
           const tip = `${prefix}-${i}`;
           const badge = () => item().badge?.trim().slice(0, RAIL_BADGE_MAX) ?? "";
-          const name = () => item().name ?? (badge() !== "" ? `${item().label}: ${badge()}` : item().label);
+          const name = () => item().name ?? (badge() !== "" ? lib("rail.badge", { label: item().label, badge: badge() }) : item().label);
           const horizontal = () => orientation() === "horizontal";
           return (
             <>

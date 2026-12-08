@@ -82,14 +82,22 @@ export interface MatchList {
 
 const NONE: MatchList = { ranges: [], total: 0, capped: false };
 
-/** The matches of `query` in the buffer, in order, at most {@link MAX_MATCHES}. */
-export function scanMatches(state: EditorState, query: SearchQuery): MatchList {
+/** How long one count of the buffer's matches may take on the UI thread before it stops (capped). */
+export const SCAN_BUDGET_MS = 50;
+
+/**
+ * The matches of `query` in the buffer, in order, at most {@link MAX_MATCHES}, and those found in
+ * `budgetMs`: past it the list is capped ("n+ found"), so a large buffer does not hold the input.
+ */
+export function scanMatches(state: EditorState, query: SearchQuery, budgetMs = SCAN_BUDGET_MS, now: () => number = () => performance.now()): MatchList {
   if (!query.valid) return NONE;
   const ranges: { from: number; to: number }[] = [];
   const cursor = query.getCursor(state);
+  const end = now() + budgetMs;
   for (let next = cursor.next(); !next.done; next = cursor.next()) {
     if (ranges.length >= MAX_MATCHES) return { ranges, total: MAX_MATCHES, capped: true };
     ranges.push({ from: next.value.from, to: next.value.to });
+    if (ranges.length % 64 === 0 && now() > end) return { ranges, total: ranges.length, capped: true };
   }
   return { ranges, total: ranges.length, capped: false };
 }

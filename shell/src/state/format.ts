@@ -38,6 +38,11 @@ export function formatWhen(ms: number, now: number = Date.now()): string {
   return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
+/** A day as the store and install pages show it ("9 Nov 2026"), in `locale` (the active one by default). */
+export function formatDay(ms: number, locale?: string): string {
+  return new Date(ms).toLocaleDateString(locale, { dateStyle: "medium" });
+}
+
 /** The mark and words of a conversation's state, readable without colour. */
 export const STATE_LABEL: Record<ConversationState, { mark: string; text: string }> = {
   "your-turn": { mark: "↩", text: "Your turn" },

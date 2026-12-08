@@ -12,6 +12,7 @@ import { classes, type Native } from "../native";
 import type { FullChoice } from "../RadioGroup";
 import { TextField } from "../fields";
 import { filterOptions } from "./navModel";
+import { navWords } from "./navStrings";
 
 export interface PickerProps extends Native<HTMLDivElement> {
   value?: string;
@@ -56,7 +57,7 @@ export function Picker(props: PickerProps) {
         mono={own.mono}
         dashed={own.dashed}
         label={chosen()?.label ?? own.placeholder ?? own.label}
-        aria-label={`${own.label}: ${chosen()?.label ?? own.placeholder ?? ""}`}
+        aria-label={navWords.t("picker.name", { label: own.label, value: chosen()?.label ?? own.placeholder ?? "" })}
         onPress={() => { if (open()) close(); else setOpen(true); }}
       />
       <Popover open={open()} anchor={anchor()} label={own.label} width={own.width} compactWidth="fill" placement="bottom-start" onClose={close}>
@@ -64,9 +65,9 @@ export function Picker(props: PickerProps) {
           <Show when={own.filter === true}>
             <TextField
               search
-              label={own.filterLabel ?? "Filter"}
+              label={own.filterLabel ?? navWords.t("filter")}
               labelHidden
-              placeholder={own.filterLabel ?? "Filter"}
+              placeholder={own.filterLabel ?? navWords.t("filter")}
               value={query()}
               autoFocus
               onInput={(v) => { setQuery(v); }}

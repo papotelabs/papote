@@ -3,7 +3,7 @@
 // toast. The shell has no i18n layer yet (wiki: UI component guidelines, "What exists"), so this is
 // their English catalogue: named placeholders, counts by `Intl.PluralRules`.
 
-import { fill, plural } from "./catalog";
+import { catalogue } from "./catalog";
 
 const EN = {
   "act.restart": "Rebuild and restart",
@@ -34,11 +34,11 @@ const EN = {
 export type DevLoopStringKey = keyof typeof EN;
 
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
-export function dl(key: DevLoopStringKey, values: Record<string, string | number> = {}): string {
-  return fill(EN[key], values);
-}
+const strings = catalogue(EN);
+
+export const dl = strings.t;
 
 /** `1 conversation is working`, `3 conversations are working`. */
 export function workingHeading(count: number): string {
-  return plural(EN, "pf.running", count);
+  return strings.count("pf.running", count);
 }

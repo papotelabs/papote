@@ -20,7 +20,7 @@ import { messageOf } from "../../state/client";
 import { modelLabel, providerDot, providerLabel } from "../../state/pame";
 import { followLink, settingsHref } from "../../state/router";
 import { tierName } from "../../state/tiers";
-import { Button } from "../lib";
+import { Button, Glyph } from "../lib";
 import { AgentAvatar } from "../brand/Avatar";
 import { provDot } from "../dock/look";
 import { AgentDefaults } from "./AgentDefaults";
@@ -208,7 +208,7 @@ function TierUse(props: { use: TierUseView; resolved: ResolvedChoice | undefined
   );
 }
 
-/** "⚠ 2 ignored ▾" beside the name, opening the list under the row's meta. */
+/** A warning icon, "2 ignored ▾" beside the name, opening the list under the row's meta. */
 function WarningsToggle(props: { agent: AgentEntry; open: boolean; controls: string; onToggle: () => void }) {
   const count = () => ignoredCount(props.agent);
   return (
@@ -221,7 +221,7 @@ function WarningsToggle(props: { agent: AgentEntry; open: boolean; controls: str
         data-action="agent-warnings"
         onPress={props.onToggle}
       >
-        {atCount("warn.toggle", count())} <span aria-hidden="true">{props.open ? "▴" : "▾"}</span>
+        <Glyph name="triangle-alert" /> {atCount("warn.toggle", count())} <span aria-hidden="true">{props.open ? "▴" : "▾"}</span>
       </Button>
     </Show>
   );

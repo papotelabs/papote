@@ -42,6 +42,14 @@ function Lanes(props: { row: GraphRow; width: number; merge: boolean }) {
   );
 }
 
+/** The index a key moves to from `index` among `count` commits, or null when it moves nothing. */
+function keyTarget(key: string, index: number, count: number): number | null {
+  if (key === "ArrowDown") return index + 1;
+  if (key === "ArrowUp") return index - 1;
+  if (key === "Home") return 0;
+  return key === "End" ? count - 1 : null;
+}
+
 export function CommitList(props: CommitListProps) {
   const [own, rest] = splitProps(props, ["label", "commits", "graph", "selected", "empty", "onSelect", "onActivate", "class"]);
   // A press selects at once; the view's `selected` takes over when it changes.
@@ -64,7 +72,7 @@ export function CommitList(props: CommitListProps) {
     queueMicrotask(() => { list?.querySelector<HTMLElement>(`[data-hash="${CSS.escape(next.hash)}"]`)?.focus(); });
   };
   const keys = (e: KeyboardEvent, index: number) => {
-    const target = e.key === "ArrowDown" ? index + 1 : e.key === "ArrowUp" ? index - 1 : e.key === "Home" ? 0 : e.key === "End" ? own.commits.length - 1 : null;
+    const target = keyTarget(e.key, index, own.commits.length);
     if (target !== null) {
       e.preventDefault();
       move(target);

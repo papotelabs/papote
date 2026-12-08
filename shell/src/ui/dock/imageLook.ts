@@ -16,7 +16,7 @@ export const THUMB_IMG = "inline-full block-full object-cover";
 /** A failed thumbnail: its reason, in small type, on the tile. */
 export const THUMB_FAILED = cx(
   "flex inline-full block-full items-center justify-center overflow-hidden rounded-sm border border-bad-border bg-surface-2 p-1",
-  "text-center text-[0.65rem] leading-tight text-bad-text [overflow-wrap:anywhere]",
+  "text-center text-xs leading-tight text-bad-text [overflow-wrap:anywhere]",
 );
 /** A thumbnail not decoded yet. */
 export const THUMB_PENDING = "inline-full block-full rounded-sm border border-border bg-surface-2";

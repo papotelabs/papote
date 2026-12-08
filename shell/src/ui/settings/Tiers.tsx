@@ -18,8 +18,12 @@ import { LOADING_LINE, NOTICE_BAD } from "../look";
 import { CARD, TV_ERR, TV_NAME, TV_NOTE, TV_NOTE_BAD, TV_PROVIDER, TV_ROW, TV_TIER } from "./look";
 
 export function Tiers(props: {
-  /** Moves when the provider list was read again: the tiers follow. */
-  stamp: unknown;
+  /**
+   * The providers offered, as a key; null until the list is read. The tiers are read at mount and
+   * on each reconnection; afterwards only a change of the list (Detect, a new default) reads them
+   * again: its first reading is no change, so the tiers are not asked for twice.
+   */
+  stamp: string | null;
 }) {
   const page = createTiersPage({
     list: () => connection.request("providers.tiers", {}),
@@ -29,7 +33,7 @@ export function Tiers(props: {
   });
   page.load();
   onCleanup(connection.onReady(page.load));
-  createEffect(on(() => props.stamp, page.load, { defer: true }));
+  createEffect(on(() => props.stamp, (now, before) => { if (before != null && now !== before) page.load(); }, { defer: true }));
   const s = page.state;
 
   return (

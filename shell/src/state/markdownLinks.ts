@@ -53,6 +53,20 @@ export interface LocalTarget {
   anchor?: string;
 }
 
+/** The folders of `rest` applied to the document's folder (or the root, for `/x`); null when a segment holds a separator or climbs above the root. */
+function walkSegments(rest: string, document: string | undefined): string[] | null {
+  const from = rest.startsWith("/") ? [] : (document ?? "").split("/").slice(0, -1);
+  const parts = from.filter((p) => p !== "" && p !== ".");
+  for (const segment of rest.split("/").map(decoded)) {
+    if (segment.includes("/") || segment.includes("\\")) return null;
+    if (segment === "" || segment === ".") continue;
+    if (segment !== "..") parts.push(segment);
+    else if (parts.length === 0) return null;
+    else parts.pop();
+  }
+  return parts;
+}
+
 /**
  * Where `href` (from {@link localHref}) points, read from `document`, the document's own path
  * (`docs/README.md`). `/x` counts from the workspace's root; `..` past the root gives no path.
@@ -68,16 +82,8 @@ export function resolveLocal(href: string, document: string | undefined): LocalT
   const target: LocalTarget = {};
   if (anchor !== "") target.anchor = anchor;
   if (rest === "") return target;
-  const from = rest.startsWith("/") ? [] : (document ?? "").split("/").slice(0, -1);
-  const parts = from.filter((p) => p !== "" && p !== ".");
-  for (const segment of rest.split("/").map(decoded)) {
-    if (segment.includes("/") || segment.includes("\\")) return target;
-    if (segment === "" || segment === ".") continue;
-    if (segment === "..") {
-      if (parts.length === 0) return target;
-      parts.pop();
-    } else parts.push(segment);
-  }
+  const parts = walkSegments(rest, document);
+  if (parts === null) return target;
   if (parts.length > 0) target.path = parts.join("/");
   return target;
 }

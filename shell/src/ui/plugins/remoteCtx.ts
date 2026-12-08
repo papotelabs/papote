@@ -13,7 +13,7 @@ import { matchKeys, modsOf, onMac } from "../../plugins/keys";
 import { menuContextOf, openShellMenu } from "../../state/shellMenu";
 import type { ViewRuntime } from "../../plugins/runtime";
 import type { ElementNode } from "../../plugins/tree";
-import { isMenuKey } from "../lib/Tabs";
+import { isMenuKey } from "../lib/menuKey";
 import { isTextField } from "../lib/textMenu";
 
 /**

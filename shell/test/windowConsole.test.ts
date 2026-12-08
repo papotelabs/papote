@@ -273,7 +273,7 @@ describe("the reporter", () => {
     await vi.advanceTimersByTimeAsync(SEND_INTERVAL_MS);
     expect(sender.calls).toHaveLength(1);
     expect(reporter.pending()).toHaveLength(1);
-    expect(fake.error.mock.calls.length).toBe(before);
+    expect(fake.error.mock.calls).toHaveLength(before);
     sender.fail = false;
     await vi.advanceTimersByTimeAsync(SEND_INTERVAL_MS);
     expect(sender.calls).toHaveLength(2);
@@ -316,7 +316,7 @@ describe("the reporter", () => {
     expect(sender.calls).toHaveLength(1);
     expect(reporter.pending()).toHaveLength(0);
     expect(reporter.dropped()).toBe(1);
-    expect(fake.error.mock.calls.length).toBe(before);
+    expect(fake.error.mock.calls).toHaveLength(before);
     await vi.advanceTimersByTimeAsync(SEND_INTERVAL_MS * 3);
     expect(sender.calls).toHaveLength(1); // no retry
     refuse = false;

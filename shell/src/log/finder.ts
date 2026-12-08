@@ -7,7 +7,8 @@
 import type { LogMatchOptions } from "@papote/plugin";
 import type { SearchQuery } from "@codemirror/search";
 import { MAX_MATCHES } from "../editor/find";
-import { compile, isQuery, lowerBound, matchLines, NO_OPTIONS, textOf, type Compiled, type LineMatch, type LineSource } from "./match";
+import { shownText } from "./copy";
+import { compile, isQuery, lowerBound, matchLines, NO_OPTIONS, type Compiled, type LineMatch, type LineSource } from "./match";
 
 export interface FindState {
   open: boolean;
@@ -170,7 +171,7 @@ export class LogFinder {
   }
 
   private searchBatch(src: LineSource, q: SearchQuery, candidates: readonly number[], batch: readonly number[], room: number, searchedAgain: boolean): boolean {
-    const texts = batch.map((n) => { const l = src.line(n); return l ? textOf(l, this.ansi()) : ""; });
+    const texts = batch.map((n) => { const l = src.line(n); return l ? shownText(l, this.ansi()) : ""; });
     const found = matchLines(texts, batch, q, room + 1);
     let keep = found;
     let scanned = src.total;

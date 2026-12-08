@@ -168,7 +168,8 @@ describe("regexes that backtracked", () => {
     expect(timed(() => programRows({ always: [entry], detect: [] }))).toBeLessThan(500);
     expect(programRows({ always: [entry], detect: [] })[0]?.range).toBeNull();
     expect(programRows({ always: ["node >=18", "git", "  python\t~=3.11  ", ">=1", ""], detect: ["cargo ^1 x"] }).map((r) => [r.program, r.range])).toEqual([
-      ["node", ">=18"], ["git", null], ["python", "~=3.11"], [">=1", null], ["", null], ["cargo ^1 x", null],
+      // Cut where the core's `parse_program` cuts, at the first `<`, `>` or `=` (it refuses `~` in a name).
+      ["node", ">=18"], ["git", null], ["python\t~", "=3.11"], [">=1", null], ["", null], ["cargo ^1 x", null],
     ]);
     expect(programRows({ always: ["node   >=18  "], detect: [] })[0]).toMatchObject({ program: "node", range: ">=18", always: true });
   });

@@ -5,7 +5,7 @@
 // icon, else the puzzle. Never a letter. The order is pluginLook.ts's `tileKindOf`.
 
 import type { PluginMark as Mark } from "@bindings/PluginMark";
-import { Match, Switch, createSignal } from "solid-js";
+import { Match, Switch, createEffect, createSignal, on } from "solid-js";
 import { usePluginAsset } from "../../state/pluginDetails";
 import { AVATAR_PAINT } from "../brand/avatarLook";
 import { PluginMark } from "../brand/PluginMark";
@@ -60,6 +60,8 @@ export function PluginLogo(props: {
   const asset = usePluginAsset(() => props.plugin, () => (props.src === undefined ? props.logo : null));
   // An image the browser could not decode falls back to the mark or the icon too.
   const [broken, setBroken] = createSignal(false);
+  // Another image (a new logo shipped, or another plugin shown) gets its own try.
+  createEffect(on([() => props.plugin, () => props.src, () => props.logo], () => { setBroken(false); }, { defer: true }));
   const url = () => {
     if (broken()) return null;
     if (props.src !== undefined) return props.src;

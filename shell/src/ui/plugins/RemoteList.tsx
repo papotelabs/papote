@@ -6,8 +6,9 @@
 // selection are written in the tree as the person moves them, so the view's props stay true.
 
 import { createMemo } from "solid-js";
-import type { Density, RowRef, ScrollTo } from "@papote/plugin";
+import { TONES, type Density, type RowRef, type ScrollTo, type Tone } from "@papote/plugin";
 import { textOf } from "../../plugins/components";
+import { factsOf } from "../../state/shellMenu";
 import { matchKeys, modsOf, onMac } from "../../plugins/keys";
 import type { ElementNode } from "../../plugins/tree";
 import { VirtualList, type RowInfo } from "../lib/VirtualList";
@@ -16,7 +17,7 @@ import { RemoteChildren } from "./RemoteNodes";
 import { flag, openNodeMenu, scopeOf, viewPoint, type Part } from "./remoteCtx";
 import { WandHosted } from "./NodeWand";
 
-/** A `menuContext` over this many bytes of JSON is not passed on (the spec's 1 KB). */
+/** A `menuContext` over this many bytes of JSON (UTF-8) is not passed on (the spec's 1 KB). */
 const MAX_MENU_CONTEXT = 1024;
 
 const densityOf = (value: unknown): Density => (value === "regular" ? "regular" : "compact");
@@ -24,15 +25,37 @@ const densityOf = (value: unknown): Density => (value === "regular" ? "regular" 
 function scrollToOf(value: unknown): ScrollTo | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const v = value as Record<string, unknown>;
-  return typeof v.index === "number" && typeof v.seq === "number" ? { index: v.index, seq: v.seq, align: textOf(v.align) as ScrollTo["align"] } : undefined;
+  return typeof v.index === "number" && typeof v.seq === "number" ? { index: v.index, seq: v.seq, align: alignOf(v.align) } : undefined;
+}
+
+/** `start`, `center` or `nearest`; none for anything else. */
+function alignOf(value: unknown): ScrollTo["align"] {
+  return value === "start" || value === "center" || value === "nearest" ? value : undefined;
+}
+
+/** A row's tone of the contract, or none (a neutral tone keeps the row's own colour). */
+function rowToneOf(value: unknown): Tone | undefined {
+  return typeof value === "string" && (TONES as readonly string[]).includes(value) && value !== "neutral" ? (value as Tone) : undefined;
+}
+
+/** A row's `decoration`: a letter of 1–2 characters, its tone and tooltip; anything else is dropped. */
+export function decorationOf(value: unknown): RowInfo["decoration"] {
+  if (typeof value !== "object" || value === null) return undefined;
+  const v = value as Record<string, unknown>;
+  if (typeof v.letter !== "string") return undefined;
+  const letter = Array.from(v.letter).slice(0, 2).join("");
+  if (letter.trim() === "") return undefined;
+  const title = typeof v.title === "string" && v.title !== "" ? v.title.slice(0, 200) : undefined;
+  return { letter, tone: rowToneOf(v.tone) ?? "neutral", title };
 }
 
 const keysOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((k): k is string => typeof k === "string") : []);
 
-function smallContext(value: unknown): Record<string, unknown> | undefined {
+/** A row's `menuContext`, copied (factsOf), when it is an object within the cap; else none. */
+export function smallContext(value: unknown): Record<string, unknown> | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
   try {
-    return JSON.stringify(value).length <= MAX_MENU_CONTEXT ? (value as Record<string, unknown>) : undefined;
+    return new TextEncoder().encode(JSON.stringify(value)).length <= MAX_MENU_CONTEXT ? factsOf(value as Record<string, unknown>) : undefined;
   } catch {
     return undefined;
   }
@@ -76,6 +99,8 @@ export const List: Part = (props) => {
       expanded: flag(n.props.expandable) ? flag(n.props.expanded) : null,
       dim: flag(n.props.dim),
       icon: textOf(n.props.icon) || undefined,
+      tone: rowToneOf(n.props.tone),
+      decoration: decorationOf(n.props.decoration),
     };
   };
 

@@ -16,31 +16,34 @@ import { USAGE_WINDOWS, anyUsage, loadUsage, usageTiles } from "../../state/usag
 import { Button, Glyph, Segmented } from "../lib";
 import { TOOL_LINK } from "../dock/look";
 import { LOADING_LINE } from "../look";
-import { SX_TILE, SX_TILE_B, SX_TILE_K, SX_TILE_V, SX_TILES, SX_USE_FOOT, SX_USE_HEAD } from "../secrets/look";
-import { MP_SEC } from "./storeLook";
+import { MP_SEC, MP_TILE, MP_TILE_B, MP_TILE_K, MP_TILE_V, MP_TILES, MP_USE_FOOT, MP_USE_HEAD } from "./storeLook";
 
 const WINDOW_LABEL = { "24h": "use.24h", "7d": "use.7d", all: "use.all" } as const;
 
 export function StoreUsage(props: { plugin: string; name: string; workspace: string; workspaceName: string }) {
-  const [window, setWindow] = createSignal<UsageWindow>("24h");
+  const [span, setSpan] = createSignal<UsageWindow>("24h");
   const [usage, { refetch }] = createResource(
-    () => ({ workspace: props.workspace, plugin: props.plugin, window: window() }),
+    () => ({ workspace: props.workspace, plugin: props.plugin, window: span() }),
     (k) => loadUsage(k.workspace, k.plugin, k.window),
   );
-  const tiles = () => (usage.state === "ready" ? usageTiles(usage(), currentLocale()) : []);
+  // While another window loads (`refreshing`), the last tiles stay until the new ones arrive.
+  const tiles = () => {
+    const shown = usage.state === "ready" || usage.state === "refreshing" ? usage.latest : undefined;
+    return shown === undefined ? [] : usageTiles(shown, currentLocale());
+  };
   const href = () => activityHref(props.workspace, props.plugin);
   return (
     <section class={MP_SEC} aria-labelledby="mp-use-h" data-part="usage">
-      <div class={SX_USE_HEAD}>
+      <div class={MP_USE_HEAD}>
         <h2 id="mp-use-h">
           {pl("use.h")} <span class="text-xs font-normal text-muted">{pl("use.lede", { workspace: props.workspaceName, plugin: props.name })}</span>
         </h2>
         <Segmented
           label={pl("use.window")}
-          value={window()}
+          value={span()}
           options={USAGE_WINDOWS.map((w) => ({ value: w, label: pl(WINDOW_LABEL[w]) }))}
           data-field="usage-window"
-          onChange={(v) => { if (v === "24h" || v === "7d" || v === "all") setWindow(v); }}
+          onChange={(v) => { if (v === "24h" || v === "7d" || v === "all") setSpan(v); }}
         />
       </div>
       <Switch>
@@ -54,13 +57,13 @@ export function StoreUsage(props: { plugin: string; name: string; workspace: str
           <output class={LOADING_LINE}>{pl("use.loading")}</output>
         </Match>
         <Match when={true}>
-          <div class={SX_TILES} aria-busy={usage.loading ? "true" : undefined} data-usage-window={window()}>
+          <div class={MP_TILES} aria-busy={usage.loading ? "true" : undefined} data-usage-window={span()}>
             <For each={tiles()}>
               {(t) => (
-                <div class={SX_TILE} data-tone={t.bad ? "bad" : undefined} data-usage={t.key}>
-                  <span class={SX_TILE_K}><Glyph name={t.icon} /> {t.label}</span>
-                  <span class={SX_TILE_V}>{new Intl.NumberFormat(currentLocale()).format(t.count)}</span>
-                  <span class={SX_TILE_B}>{t.bytes}</span>
+                <div class={MP_TILE} data-tone={t.bad ? "bad" : undefined} data-usage={t.key}>
+                  <span class={MP_TILE_K}><Glyph name={t.icon} /> {t.label}</span>
+                  <span class={MP_TILE_V}>{new Intl.NumberFormat(currentLocale()).format(t.count)}</span>
+                  <span class={MP_TILE_B}>{t.bytes}</span>
                 </div>
               )}
             </For>
@@ -72,7 +75,7 @@ export function StoreUsage(props: { plugin: string; name: string; workspace: str
           </Switch>
         </Match>
       </Switch>
-      <div class={SX_USE_FOOT}>
+      <div class={MP_USE_FOOT}>
         <span class="flex-[1_1_20rem]">{pl("use.note")}</span>
         <a
           class={TOOL_LINK}

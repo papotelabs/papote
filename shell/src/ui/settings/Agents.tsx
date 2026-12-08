@@ -24,6 +24,8 @@ import { usePlugins } from "../../state/plugins";
 import { pluginList } from "../../plugins/slots";
 import { GeneralDefault } from "./AgentDefaults";
 import { AgentRow } from "./AgentRow";
+import { ApprovalLevels } from "./ApprovalLevels";
+import { RiskSizes } from "./RiskSizes";
 import { WorkspaceScope } from "./WorkspaceScope";
 import { Button } from "../lib";
 import {
@@ -42,15 +44,30 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
     const p = plugins();
     return (p.status === "ready" ? pluginList(p.data).find((v) => v.id === id)?.name : undefined) ?? id;
   };
+  /** The plugins added here, whose tools Risk sizes offers to size. */
+  const added = createMemo(() => {
+    const p = plugins();
+    return p.status === "ready" ? pluginList(p.data).filter((v) => v.added !== null).map((v) => ({ id: v.id, name: v.name })) : [];
+  });
 
   const [rows, setRows] = createStore<AgentDefaultView[]>([]);
   const [defaultsError, setDefaultsError] = createSignal<string | null>(null);
   const [reload, setReload] = createSignal(0);
+  const [general, setGeneral] = createSignal<GeneralAgentDefaultView | null>(null);
+  const [generalError, setGeneralError] = createSignal<string | null>(null);
+  // Another workspace (`?ws` changed): the previous one's defaults go at once, before the fetches
+  // below, so no select shows them or saves a change built on them through the new slug.
+  createEffect(on(() => ws().slug, () => {
+    setRows([]);
+    setGeneral(null);
+    setDefaultsError(null);
+    setGeneralError(null);
+  }, { defer: true }));
   // The defaults as the topic has them, and which agents are loaded: a change lists the rows again.
   const topicDefaults = () => JSON.stringify(props.snapshot.agentDefaults);
-  const topicGeneralKey = () => JSON.stringify(props.snapshot.generalAgentDefault);
+  const topicGeneral = () => JSON.stringify(props.snapshot.generalAgentDefault);
   const loaded = () => list().filter((a) => a.problem === undefined).map((a) => a.name).join("\n");
-  createEffect(on([() => ws().slug, topicDefaults, topicGeneralKey, loaded, reload, tiersVersion], ([slug]) => {
+  createEffect(on([() => ws().slug, topicDefaults, topicGeneral, loaded, reload, tiersVersion], ([slug]) => {
     let live = true;
     onCleanup(() => { live = false; });
     listAgentDefaults(slug).then(
@@ -64,9 +81,6 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
   }));
   // The general default, fetched again when the topic's `generalAgentDefault` changes; that also
   // lists the rows again, as their "runs on now" value depends on it.
-  const [general, setGeneral] = createSignal<GeneralAgentDefaultView | null>(null);
-  const [generalError, setGeneralError] = createSignal<string | null>(null);
-  const topicGeneral = () => JSON.stringify(props.snapshot.generalAgentDefault);
   createEffect(on([() => ws().slug, topicGeneral, reload], ([slug]) => {
     let live = true;
     onCleanup(() => { live = false; });
@@ -177,6 +191,11 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
           </Match>
         </Switch>
       </section>
+
+      {/* The same on this computer for every workspace: how much an agent may do without asking, and what each permission weighs. */}
+      <ApprovalLevels />
+
+      <RiskSizes workspace={ws().slug} plugins={added()} />
     </div>
   );
 }

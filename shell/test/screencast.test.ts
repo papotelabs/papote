@@ -4,7 +4,8 @@
 import type { ScreencastFrameParams } from "@bindings/ScreencastFrameParams";
 import { describe, expect, it } from "vitest";
 import { Connection } from "../src/api/connection";
-import { codes, parseIncoming } from "../src/api/rpc";
+import { codes } from "../src/api/rpc";
+import { parseIncoming } from "../src/api/incomingWire";
 import { RESIZE_SETTLE_MS, ScreencastReader, streamSizeOf, type ReaderTimers } from "../src/state/screencast";
 import { placeFrame } from "../src/ui/lib/screencastDraw";
 import { FakeSocket, settle } from "./fakes";
@@ -223,6 +224,19 @@ describe("ScreencastReader", () => {
     expect(drawn.map((d) => d.frame)).toEqual([1]);
   });
 
+  it("keeps a live notice that came before its start's answer, newer than the answer's", async () => {
+    const { reader, frame, lastCall, socket } = await setup();
+    reader.setTarget(TARGET);
+    reader.setSize({ width: 800, height: 600 });
+    frame(7, 1);
+    socket().notify({ stream: 7, live: false }, "screencast.live");
+    socket().notify({ stream: 3, live: true }, "screencast.live");
+    socket().reply(lastCall("screencast.start").id, { stream: 7, live: true });
+    await settle();
+    expect(reader.state.live).toBe(false);
+    expect(reader.send("screencast.text", { text: "hi" })).toBe(false);
+  });
+
   it("shows `live: false` from the start's answer and from screencast.live", async () => {
     const { reader, socket, startStreaming } = await setup();
     await startStreaming(7, false);
@@ -306,6 +320,24 @@ describe("input relay (piece 10)", () => {
     t.socket().reply(t.lastCall("screencast.key").id, {});
     await settle();
     expect(t.reader.state.inputError).toBeNull();
+  });
+});
+
+describe("input relay after a restart", () => {
+  it("an older stream's input success leaves the current stream's error", async () => {
+    const t = await setup();
+    await t.startStreaming(7, true);
+    t.reader.send("screencast.key", { kind: "down", key: "a", text: "a" });
+    const old = t.lastCall("screencast.key");
+    t.reader.setTarget({ ...TARGET, page: { conversation: "c_2" } });
+    t.socket().reply(t.lastCall("screencast.start").id, { stream: 8, live: true });
+    await settle();
+    t.reader.send("screencast.key", { kind: "down", key: "F5" });
+    t.socket().fail(t.lastCall("screencast.key").id, -32602, "F5 is a browser shortcut");
+    await settle();
+    t.socket().reply(old.id, {});
+    await settle();
+    expect(t.reader.state.inputError).toBe("F5 is a browser shortcut");
   });
 });
 

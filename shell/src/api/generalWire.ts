@@ -7,7 +7,7 @@
 import type { GeneralGetParams } from "@bindings/GeneralGetParams";
 import type { GeneralSetParams } from "@bindings/GeneralSetParams";
 import type { GeneralSettingsView } from "@bindings/GeneralSettingsView";
-import { isRecord } from "./patch";
+import { isRecord } from "./json";
 
 /** The general settings' methods, merged into `Methods`. Instance-wide. */
 export interface GeneralMethods {

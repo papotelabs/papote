@@ -15,7 +15,7 @@ import type { ScreencastStartParams } from "@bindings/ScreencastStartParams";
 import type { ScreencastStartResult } from "@bindings/ScreencastStartResult";
 import type { ScreencastStopParams } from "@bindings/ScreencastStopParams";
 import type { ScreencastStopResult } from "@bindings/ScreencastStopResult";
-import { isRecord } from "./patch";
+import { isRecord } from "./json";
 
 /** The screencast's methods, merged into `Methods`. */
 export interface ScreencastMethods {

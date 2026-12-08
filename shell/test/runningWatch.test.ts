@@ -1,14 +1,14 @@
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { Topics } from "../src/api/topics";
-import { createRunningWatch, type WorkspaceList } from "../src/state/runningWatch";
+import { createRunningWatch, type WatchedWorkspaces } from "../src/state/runningWatch";
 import { FakeTransport, settle } from "./fakes";
 import { conversation, snapshot, topicOf, workspace } from "./runningFixtures";
 
 function setup() {
   const transport = new FakeTransport();
   const topics = new Topics(transport, (fn) => { fn(); });
-  const [list] = createSignal<WorkspaceList>({ status: "ready", list: [workspace("dev"), workspace("diet")] });
+  const [list] = createSignal<WatchedWorkspaces>({ status: "ready", list: [workspace("dev"), workspace("diet")] });
   const [active, setActive] = createSignal(false);
   return { transport, topics, list, active, setActive };
 }
@@ -17,7 +17,7 @@ describe("createRunningWatch", () => {
   it("subscribes to every workspace only while active, and lists the running turns", async () => {
     const { transport, topics, list, active, setActive } = setup();
     await createRoot(async (dispose) => {
-      const watch = createRunningWatch(topics, list, active);
+      const watch = createRunningWatch(topics, list, active, () => true);
       await settle();
       expect(transport.of("sub")).toHaveLength(0);
       expect(watch()).toEqual({ kind: "loading" });
@@ -51,7 +51,7 @@ describe("createRunningWatch", () => {
   it("is unknown when a workspace cannot be read, or the list itself failed", async () => {
     const { transport, topics, list, active, setActive } = setup();
     await createRoot(async (dispose) => {
-      const watch = createRunningWatch(topics, list, active);
+      const watch = createRunningWatch(topics, list, active, () => true);
       setActive(true);
       await settle();
       transport.of("sub")[0]?.resolve({ topic: "workspace/dev", seq: 1, snapshot: snapshot("dev", []) });
@@ -61,9 +61,27 @@ describe("createRunningWatch", () => {
       dispose();
     });
     await createRoot(async (dispose) => {
-      const watch = createRunningWatch(topics, () => ({ status: "error", list: [] }), () => true);
+      const watch = createRunningWatch(topics, () => ({ status: "error", list: [] }), () => true, () => true);
       await settle();
       expect(watch()).toEqual({ kind: "unknown", workspaces: ["your workspaces"] });
+      dispose();
+    });
+  });
+
+  it("is unknown while the socket is down, though the topics still hold their last data", async () => {
+    const { transport, topics, list } = setup();
+    const [connected, setConnected] = createSignal(true);
+    await createRoot(async (dispose) => {
+      const watch = createRunningWatch(topics, list, () => true, connected);
+      await settle();
+      transport.of("sub")[0]?.resolve({ topic: "workspace/dev", seq: 1, snapshot: snapshot("dev", []) });
+      transport.of("sub")[1]?.resolve({ topic: "workspace/diet", seq: 1, snapshot: snapshot("diet", []) });
+      await settle();
+      expect(watch()).toEqual({ kind: "clear" });
+      setConnected(false);
+      expect(watch()).toEqual({ kind: "unknown", workspaces: ["Dev", "Diet plan"] });
+      setConnected(true);
+      expect(watch()).toEqual({ kind: "clear" });
       dispose();
     });
   });

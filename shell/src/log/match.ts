@@ -7,7 +7,6 @@ import type { SearchQuery } from "@codemirror/search";
 import { EditorState, Text } from "@codemirror/state";
 import type { LogMatchOptions } from "@papote/plugin";
 import { invalidRegexp, queryOf } from "../editor/find";
-import { shownText } from "./copy";
 import type { HeldLine } from "./buffer";
 
 export const NO_OPTIONS: LogMatchOptions = Object.freeze({ caseSensitive: false, wholeWord: false, regexp: false });
@@ -69,11 +68,6 @@ export function linesMatching(texts: readonly string[], numbers: readonly number
   const hit = new Set<number>();
   for (const m of matchLines(texts, numbers, query)) hit.add(m.line);
   return hit;
-}
-
-/** The text a line shows, for matching: a divider's label, else its text without escapes. */
-export function textOf(line: HeldLine, ansi: boolean): string {
-  return shownText(line, ansi);
 }
 
 /** The first index of `list` (sorted by `key`) whose key is at least `value`. */

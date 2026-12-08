@@ -49,7 +49,7 @@ export const POP_CHIPS = "flex flex-none flex-wrap items-center gap-[0.4rem] bor
  * clip "All workspaces" and wraps under the chips when it does not fit beside them.
  */
 export const POP_WS = "ms-auto max-inline-[7.5rem] px-[0.4rem]! py-[0.15rem]! text-xs! max-regular:max-inline-full max-regular:text-[16px]!";
-export const POP_DAY = "sticky inset-bs-0 z-1 flex-none bg-surface px-4 pbs-3 pbe-1 text-xs font-bold tracking-[0.05em] text-muted uppercase max-regular:px-3";
+export const POP_DAY = "sticky inset-bs-0 z-1 flex-none bg-surface px-4 pbs-3 pbe-1 text-xs font-bold text-muted max-regular:px-3";
 export const POP_FOOT = "flex flex-none items-center gap-2 border-bs border-border px-3 py-2";
 export const POP_EMPTY = "flex flex-col items-center gap-2 px-5 py-6 text-center text-sm text-muted [&_b]:text-md [&_b]:text-text";
 export const POP_EMPTY_ICO = "grid inline-[3rem] block-[3rem] place-items-center rounded-[50%] bg-ok-bg text-ok-text [&_.ui-glyph]:inline-[1.4rem] [&_.ui-glyph]:block-[1.4rem]";

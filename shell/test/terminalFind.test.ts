@@ -4,8 +4,9 @@
 
 import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createTerminalFind, FIND_LIMIT, findCountText, invalidQuery, NO_MATCH_OPTIONS, viewMatchOptionsOf, type FindResults, type Searcher } from "../src/terminal/find";
+import { createTerminalFind, FIND_LIMIT, findCountText, invalidQuery, NO_MATCH_OPTIONS, type FindResults, type Searcher } from "../src/terminal/find";
 import { isFindKey } from "../src/terminal/input";
+import { viewMatchOptionsOf } from "../src/log/args";
 
 /** A fake add-on: records the steps, answers `count` matches and moves an index among them. */
 function fakeSearcher(count: number) {

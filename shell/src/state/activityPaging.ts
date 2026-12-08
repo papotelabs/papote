@@ -5,12 +5,14 @@
 // What the pane shows is the live window, the entries that left it while older ones are shown
 // (else a gap would open between the two as new entries push the oldest out), and the pages
 // loaded; merged by `number`, so an entry is never shown twice. Changing the workspace or a
-// filter drops the pages: they were filtered for the previous choice.
+// filter drops the pages: they were filtered for the previous choice. The entries kept are copies,
+// taken when first seen: a resubscribe reconciles the live window's objects in place, by position.
 
 import type { ActivityEntry } from "@bindings/ActivityEntry";
 import type { ActivityListParams } from "@bindings/ActivityListParams";
 import type { ActivityListResult } from "@bindings/ActivityListResult";
-import { createMemo, createSignal, on, createComputed, type Accessor } from "solid-js";
+import { createMemo, createSignal, on, createComputed, untrack, type Accessor } from "solid-js";
+import { unwrap } from "solid-js/store";
 import type { ActivityFilter } from "./activity";
 
 /** How many entries one "Load older" asks for. */
@@ -88,28 +90,47 @@ export function createOlderActivity(options: OlderOptions): OlderActivity {
 
   const active = () => pages().length > 0 || status() === "loading";
 
-  // Every entry the live window held while older ones are shown: those it has since dropped
-  // stay, between the window and the pages. Empty, and not tracked, otherwise.
-  const seen = createMemo<ReadonlyMap<number, ActivityEntry>>((prev) => {
-    if (!active()) return prev.size === 0 ? prev : new Map();
-    let next: Map<number, ActivityEntry> | null = null;
-    for (const e of options.live()) {
-      if (prev.has(e.number)) continue;
-      next ??= new Map(prev);
-      next.set(e.number, e);
+  // While older entries are shown: a copy of each entry of the live window, by number, and the
+  // entries that have left the window since (the gap between it and the pages), appended as they
+  // leave. Both are emptied, and nothing is tracked, otherwise. The window's copies are at most
+  // its size; the gap holds only what is shown between the window and the pages.
+  let held = new Map<number, ActivityEntry>();
+  const gap: ActivityEntry[] = [];
+  const [gapVersion, setGapVersion] = createSignal(0);
+  createComputed(() => {
+    if (!active()) {
+      held = new Map();
+      if (gap.length > 0) {
+        gap.length = 0;
+        setGapVersion(untrack(gapVersion) + 1);
+      }
+      return;
     }
-    return next ?? prev;
-  }, new Map());
+    const now = new Set<number>();
+    for (const e of options.live()) {
+      now.add(e.number);
+      if (!held.has(e.number)) held.set(e.number, structuredClone(unwrap(e)));
+    }
+    let left = false;
+    for (const [number, e] of held) {
+      if (now.has(number)) continue;
+      held.delete(number);
+      gap.push(e);
+      left = true;
+    }
+    if (left) setGapVersion(untrack(gapVersion) + 1);
+  });
 
   const extra = createMemo((): readonly ActivityEntry[] => {
+    gapVersion();
     const p = pages();
     if (p.length === 0) return [];
-    return mergeNewestFirst([...seen().values()], p);
+    return mergeNewestFirst(gap, p);
   });
 
   const load = () => {
     if (status() === "loading" || done()) return;
-    const before = oldestNumber(options.live(), pages(), [...seen().values()]);
+    const before = oldestNumber(options.live(), pages(), gap);
     // An empty log has nothing older.
     if (before === null) {
       setDone(true);

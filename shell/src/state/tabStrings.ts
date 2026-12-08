@@ -16,6 +16,7 @@ const EN = {
   "all.show": "Show {title}",
   "all.hidden": "Hidden",
   "all.reset": "Reset order",
+  "all.keys": "Space shows or hides the tab in the strip.",
   "all.loading": "Loading…",
   "all.none": "No tab yet.",
 } as const;
@@ -23,6 +24,6 @@ const EN = {
 export type TabStringKey = keyof typeof EN;
 
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
-export function tt(key: TabStringKey, values: Record<string, string | number> = {}): string {
+export function tabt(key: TabStringKey, values: Record<string, string | number> = {}): string {
   return fill(EN[key], values);
 }

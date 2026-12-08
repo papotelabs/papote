@@ -9,7 +9,7 @@ import { cx } from "../ui/lib/native";
  * in a tab's main area it takes the room left (viewLook.ts). Its own container.
  */
 export const TERM = cx(
-  "ui-terminal @container/term relative flex min-block-[12rem] block-[70dvh] min-inline-0 flex-col overflow-clip",
+  "ui-terminal @container/term relative m-0 flex min-block-[12rem] block-[70dvh] min-inline-0 flex-col overflow-clip",
   "rounded-sm border border-border bg-term-bg",
 );
 /** The box xterm draws in, padded off the frame; the focus ring is drawn inside, on the frame. */

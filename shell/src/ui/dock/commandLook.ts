@@ -11,7 +11,7 @@ export const CMD_STEP = cx(
 );
 /** The command line, as it ran (never through a shell). */
 export const CMD_LINE = "min-inline-0 max-inline-full truncate font-mono text-[0.7rem] text-text";
-const CHIP = "inline-flex flex-none items-center rounded-pill border px-[0.45rem] text-[0.66rem] leading-[1.6] font-semibold whitespace-nowrap";
+const CHIP = "inline-flex flex-none items-center rounded-pill border px-[0.45rem] text-xs leading-[1.6] font-semibold whitespace-nowrap";
 /** The exit code, by tone: 0 passes, anything else fails, none (a timeout) is neutral. */
 export const EXIT_CHIP = {
   ok: cx(CHIP, "border-ok-border bg-ok-bg text-ok-text"),

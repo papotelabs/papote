@@ -30,7 +30,8 @@ function policyOf(value: string): PluginUpdatePolicy | null {
   return POLICIES.find((p) => p === value) ?? null;
 }
 
-export function PluginUpdatesSection() {
+/** `now`: the clock the page ticks (MarketplaceAdvanced), so "checked 3 min ago" moves on. */
+export function PluginUpdatesSection(props: { now: number }) {
   const updates = () => sourcesState.updates;
   const off = () => updates() === null || sourcesState.settingsBusy;
   /** When Check now was last pressed. */
@@ -82,7 +83,7 @@ export function PluginUpdatesSection() {
         <div class={SETROW}>
           <div class={NMAIN}>
             <b>{sx("chk.now")}</b>
-            <span class={NMETA} data-part="checked-line">{checkedLine(pluginUpdates.checkedAt, pluginUpdates.offers.length, (ms) => relativeTime(ms, Date.now()))}</span>
+            <span class={NMETA} data-part="checked-line">{checkedLine(pluginUpdates.checkedAt, pluginUpdates.offers.length, (ms) => relativeTime(ms, props.now))}</span>
             {/* Until a check ends after the press: then the line above has moved on. */}
             <Show when={sourcesState.checkStarted && (pluginUpdates.checkedAt ?? 0) < pressedAt()}>
               <output class={NMETA}>{sx("chk.started")}</output>

@@ -140,14 +140,19 @@ describe("confirmationEntries and refusedEntries", () => {
     expect(ids(entries)).toEqual(["confirm", "decline"]);
     expect(disabled(entries)).toEqual(["confirm", "decline"]);
   });
-  it("offer Allow once only when the card does", () => {
-    expect(ids(refusedEntries({ answered: false, busy: false, allowOnce: true }, noop))).toEqual(["allow-once", "always-allow", "|", "keep-refused"]);
-    expect(ids(refusedEntries({ answered: false, busy: false, allowOnce: false }, noop))).toEqual(["always-allow", "|", "keep-refused"]);
+  const facts = { answered: false, busy: false, waiting: false, file: false };
+  it("offer Allow once only when the card does, and Never except for a file", () => {
+    expect(ids(refusedEntries({ ...facts, allowOnce: true }, noop))).toEqual(["allow-once", "always-allow", "|", "keep-refused", "never"]);
+    expect(ids(refusedEntries({ ...facts, allowOnce: false, file: true }, noop))).toEqual(["always-allow", "|", "keep-refused"]);
+  });
+  it("use a held card's words, as its buttons do", () => {
+    const labels = refusedEntries({ ...facts, allowOnce: true, waiting: true }, noop).flatMap((e) => (typeof e === "object" ? [e.label] : []));
+    expect(labels).toEqual(["Only this time", "Add and continue", "Decline", "Never"]);
   });
   it("press the button's choice", () => {
     const press = vi.fn();
-    action(refusedEntries({ answered: false, busy: false, allowOnce: false }, press), "keep-refused").run();
-    expect(press).toHaveBeenCalledWith("keep-refused");
+    action(refusedEntries({ ...facts, allowOnce: false }, press), "never").run();
+    expect(press).toHaveBeenCalledWith("never");
   });
 });
 

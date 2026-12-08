@@ -15,6 +15,7 @@ import { RpcFailure, codes } from "../../api/rpc";
 import { messageOf, useWorkspace } from "../../state/client";
 import { addOutcomeOf, changeErrorText, lendChips, listWords, nameIn } from "../../state/pluginAdmin";
 import { requiresSentence } from "../../state/pluginCountStrings";
+import { answerDeclined, defaultDeclined, toggled, type Declined } from "../../state/requests";
 import { usePlugins } from "../../state/plugins";
 import { backendOf, programFlagsOf } from "../../state/sandboxLines";
 import { hostFlagsOf } from "../../state/hostLines";
@@ -23,6 +24,9 @@ import { GrantList } from "../plugins/GrantList";
 import { PluginLogo } from "../settings/PluginLogo";
 import { ACTIONS, LINE, LINE_MUTED, REQ, REQ_TITLE } from "./look";
 import { AnswerError, Settled, createAnswer } from "./parts";
+import { useAskerName } from "./askerContext";
+import { cw } from "./cardWords";
+import { cvt } from "../../state/conversationStrings";
 import { InstallLines, ListedLogo, createCardInstall } from "./AddPluginInstall";
 import { installAnswerErrorText } from "../../state/addPluginInstall";
 import { Button, Chip, TextField } from "../lib";
@@ -42,6 +46,7 @@ export function AddPluginCard(props: { card: AddPluginRecord; workspace: string 
   const plugins = usePlugins(() => props.workspace);
   const nameOf = (id: string) =>
     id === data().id ? data().name : (data().requires.find((r) => r.id === id)?.name ?? nameIn(plugins().data, id));
+  const asker = useAskerName();
   return (
     <Switch>
       <Match when={props.card.status === "pending"}>
@@ -69,7 +74,7 @@ export function AddPluginCard(props: { card: AddPluginRecord; workspace: string 
       <Match when={outcome()?.decision === "added"}>
         <Settled tone="ok">
           <span>
-            ✓ You added <b>{data().name} {data().version}</b> to {props.workspaceName}: its tools reach the Assistant from its next step
+            ✓ You added <b>{data().name} {data().version}</b> to {props.workspaceName}: {cw("add.reaches", { agent: asker() })}
             <Show when={(outcome()?.alsoAdded.length ?? 0) > 0}>
               {" "}· also added, as it requires them: {listWords(outcome()?.alsoAdded.map(nameOf) ?? [])}
             </Show>
@@ -91,6 +96,7 @@ function Pending(props: {
   nameOf: (id: string) => string;
 }) {
   const data = () => props.card.data;
+  const asker = useAskerName();
   const plugins = usePlugins(() => props.workspace);
   // The card's `unusableHere` was judged when it was proposed: a folder set since clears its
   // `noFolder` entries (nothing is added: the core is the only judge).
@@ -108,7 +114,7 @@ function Pending(props: {
   // start or another change under way are said by name; anything else in the shell's usual words.
   // An install card's `-32602` is the shell's own bug (answered before installing, or without the plan).
   const answer = createAnswer(
-    () => props.card.id,
+    () => props.card,
     (err) =>
       (data().install !== null ? installAnswerErrorText(err, data().name) : null) ??
       (err instanceof RpcFailure && OWN_WORDS.has(err.code)
@@ -125,9 +131,18 @@ function Pending(props: {
     send: (a) => answer.send(a),
   });
   const working = () => answer.busy() || installer.busy();
+  // The items left unticked, by plugin: the optional ones at first (wiki: Permissions and approval
+  // levels › 3, Adding and updating). What stays unticked is not granted.
+  const [declined, setDeclined] = createSignal<Declined>({
+    [data().id]: defaultDeclined(data().requests),
+    ...Object.fromEntries(data().requires.map((r) => [r.id, defaultDeclined(r.requests)])),
+  });
+  const toggleFor = (id: string) => (item: string, ticked: boolean) => {
+    setDeclined({ ...declined(), [id]: toggled(declined()[id] ?? [], item, ticked) });
+  };
   const add = () => {
     if (data().install !== null) installer.start();
-    else void answer.send({ kind: "add-plugin", choice: "add" });
+    else void answer.send({ kind: "add-plugin", choice: "add", declined: answerDeclined(declined()) });
   };
   const [declining, setDeclining] = createSignal(false);
   const [reason, setReason] = createSignal("");
@@ -161,11 +176,20 @@ function Pending(props: {
       </div>
       <Show when={data().description.trim()}>{(d) => <p class={LINE}>{d()}</p>}</Show>
       <p class={LINE}>
-        <span class="text-muted">The Assistant's reason:</span> “{data().reason}”
+        <span class="text-muted">{cw("add.reason", { agent: asker() })}</span> “{data().reason}”
       </p>
       <Show
         when={data().install}
-        fallback={<GrantRows data={data()} workspace={props.workspace} workspaceName={props.workspaceName} folder={folder()} />}
+        fallback={
+          <GrantRows
+            data={data()}
+            workspace={props.workspace}
+            workspaceName={props.workspaceName}
+            folder={folder()}
+            declined={declined()}
+            toggleFor={toggleFor}
+          />
+        }
       >
         {(from) => <InstallLines install={from()} />}
       </Show>
@@ -200,7 +224,7 @@ function Pending(props: {
           <TextField
             ref={reasonInput}
             aria-label="Reason, optional"
-            placeholder="Reason (optional), told to the Assistant"
+            placeholder={cvt("card.reasonPlaceholder", { agent: asker() })}
             maxLength={1000}
             value={reason()}
             onInput={(v) => setReason(v)}
@@ -215,7 +239,14 @@ function Pending(props: {
 }
 
 /** What an installed plugin's card lists: what it lends, what it asks for, and the plugins added with it. */
-function GrantRows(props: { data: AddPluginRecord["data"]; workspace: string | null; workspaceName: string; folder: string | null | undefined }) {
+function GrantRows(props: {
+  data: AddPluginRecord["data"];
+  workspace: string | null;
+  workspaceName: string;
+  folder: string | null | undefined;
+  declined: Declined;
+  toggleFor: (id: string) => (item: string, ticked: boolean) => void;
+}) {
   const data = () => props.data;
   return (
     <>
@@ -233,8 +264,13 @@ function GrantRows(props: { data: AddPluginRecord["data"]; workspace: string | n
         unusable={liveUnusable(unusableList(data().unusableHere), props.folder)}
         workspace={props.workspace}
         backend={backendOf(data().backend)}
+        ui={data().ui}
         programFlags={programFlagsOf(data().programFlags)}
         hostFlags={hostFlagsOf(data().hostFlags)}
+        requests={data().requests}
+        tools={data().tools}
+        declined={props.declined[data().id] ?? []}
+        onToggle={props.toggleFor(data().id)}
         title="It asks for"
       />
       <Show when={data().requires.length > 0}>
@@ -250,14 +286,22 @@ function GrantRows(props: { data: AddPluginRecord["data"]; workspace: string | n
               unusable={liveUnusable(unusableList(r.unusableHere), props.folder)}
               workspace={props.workspace}
               backend={backendOf(r.backend)}
+              ui={r.ui}
               programFlags={programFlagsOf(r.programFlags)}
               hostFlags={hostFlagsOf(r.hostFlags)}
+              requests={r.requests}
+              tools={r.tools}
+              declined={props.declined[r.id] ?? []}
+              onToggle={props.toggleFor(r.id)}
               title={<>{r.name} <span class={BADGE}>{r.version}</span> <span class={LINE_MUTED}>added with it</span></>}
             />
           )}
         </For>
       </Show>
-      <span class={LINE_MUTED}>Adding it grants all of these, in {props.workspaceName} only.</span>
+      <span class={LINE_MUTED}>
+        Adding it grants what is ticked, in {props.workspaceName} only. What you leave unticked is asked for, or refused, by the
+        agent's approval level when a tool needs it.
+      </span>
     </>
   );
 }

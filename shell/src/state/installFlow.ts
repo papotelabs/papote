@@ -14,7 +14,7 @@ import type { AddOutcome } from "./installAdd";
 import { installedText, refusalText, undoable } from "./installStrings";
 import { undoInstall } from "./pluginInstall";
 import { newGrantsOfResult, type NewGrant } from "./pluginReload";
-import { sx } from "./sourceInstallStrings";
+import { six } from "./sourceInstallStrings";
 import { toasts } from "./toasts";
 
 /** The owner of the install toasts; each plugin's replaces its last. */
@@ -70,12 +70,12 @@ function toastText(result: PluginInstallResult, name: string, replaced: string |
   const workspace = add?.workspaceName ?? "";
   switch (add?.outcome.kind) {
     case "added":
-      return { text: sx("toast.added", { name, version: result.version, workspace }), tone: "success" };
+      return { text: six("toast.added", { name, version: result.version, workspace }), tone: "success" };
     case "failed":
-      return { text: sx("toast.addFailed", { name, version: result.version, workspace, message: add.outcome.message }), tone: "danger" };
+      return { text: six("toast.addFailed", { name, version: result.version, workspace, message: add.outcome.message }), tone: "danger" };
     case "ask":
       // The Add dialog asks next: no "add it from its page".
-      return { text: sx("toast.installedAsk", { name, version: result.version }), tone: "success" };
+      return { text: six("toast.installedAsk", { name, version: result.version }), tone: "success" };
     default:
       return { text: installedText(name, result.version, result.kind, replaced), tone: "success" };
   }
@@ -97,7 +97,7 @@ export function afterInstall(result: PluginInstallResult, name: string, replaced
 
 /** The toast's "Open its page" action, when a page was offered. */
 function toastOpen(open: (() => void) | undefined): { label: string; run: () => void } | null {
-  return open ? { label: sx("toast.openPage"), run: open } : null;
+  return open ? { label: six("toast.openPage"), run: open } : null;
 }
 
 /** Undo from the toast: the version replaced back, or why not. */

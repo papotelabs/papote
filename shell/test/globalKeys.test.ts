@@ -38,7 +38,7 @@ function plugin(over: Partial<PluginView> = {}): PluginView {
     id: "screenshot", name: "Screenshot", version: "1.0.0", description: "", added: grant("screenshot"), state: "no-backend", keepAlive: false, error: null,
     keywords: [], warnings: [], unusableHere: [], requiredBy: [], tabs: [], status: [], cards: [], panes: [],
     commands: [CAPTURE], menus: [], viewers: [], search: [], links: [], slotViews: [], workspaceHas: {}, settings: null,
-    host: ["capture.window", "capture.screen", "clipboard.write", "globalKey"], ...over,
+    host: ["capture.window", "capture.screen", "clipboard.write", "globalKey"], ui: null, frames: {}, ...over,
   };
 }
 

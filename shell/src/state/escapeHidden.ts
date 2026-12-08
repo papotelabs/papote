@@ -19,7 +19,7 @@ export function escapeHidden(text: string): string {
   let out = "";
   for (const c of text) {
     const code = c.codePointAt(0) ?? 0;
-    out += isHidden(code) ? `\\u{${code.toString(16).toUpperCase().padStart(4, "0")}}` : c;
+    out += isHidden(code) ? String.raw`\u{${code.toString(16).toUpperCase().padStart(4, "0")}}` : c;
   }
   return out;
 }

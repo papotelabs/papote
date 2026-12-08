@@ -130,6 +130,21 @@ export function parsePrefs(value: unknown): NotificationPrefs {
   };
 }
 
+/**
+ * The per-workspace modes once `slug` is set to `mode`: "everything", the default, is kept by
+ * leaving the workspace out, and a workspace `listed` no longer has (deleted) is dropped. Pure.
+ */
+export function withWorkspaceMode(
+  modes: Readonly<Record<string, WorkspaceMode>>,
+  slug: string,
+  mode: WorkspaceMode,
+  listed: (slug: string) => boolean,
+): Record<string, WorkspaceMode> {
+  const next = new Map(Object.entries(modes).filter(([s]) => s !== slug && listed(s)));
+  if (mode !== "everything") next.set(slug, mode);
+  return Object.fromEntries(next);
+}
+
 /* ---------- Do not disturb ---------- */
 
 const HOUR_MS = 3_600_000;

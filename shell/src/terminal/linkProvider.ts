@@ -6,8 +6,9 @@
 
 import type { TerminalLinkEvent } from "@papote/plugin";
 import type { IBufferRange, ILink, ILinkHandler, ILinkProvider } from "@xterm/xterm";
+import { logUrlOf } from "../log/links";
 import type { OpenResult } from "../state/external";
-import { isLinkClick, linkTooltip, linksAtRow, oscLinkUrl, terminalLinkEvent, type LinkBuffer } from "./links";
+import { isLinkClick, linkTooltip, linksAtRow, terminalLinkEvent, type LinkBuffer } from "./links";
 import { t } from "./strings";
 
 /** What the links reach: the widget's props, its events, its polite region and its tooltip. */
@@ -74,11 +75,11 @@ export function terminalLinkProvider(buffer: () => LinkBuffer, route: LinkRoute)
 export function oscLinkHandler(route: LinkRoute): ILinkHandler {
   return {
     activate(e, uri, range) {
-      const href = oscLinkUrl(uri);
+      const href = logUrlOf(uri);
       if (href !== null && route.enabled() && isLinkClick(e)) activateLink(route, { kind: "url", href, at: range.start.y });
     },
     hover(_e, uri, range) {
-      const href = oscLinkUrl(uri);
+      const href = logUrlOf(uri);
       if (href === null || !route.enabled()) return;
       const event: TerminalLinkEvent = { kind: "url", href, at: range.start.y };
       route.tooltip(linkTooltip(event, route.mac, route.locale()));

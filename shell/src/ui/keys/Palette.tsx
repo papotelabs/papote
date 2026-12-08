@@ -47,6 +47,19 @@ export function Palette() {
   const commands = createMemo(() => matchCommands(keyPlace().commands, paletteQuery()));
   const groups = createMemo(() => groupAnswers(paletteAnswers(), SEARCH_DEFAULTS.total));
   const commandRows = createMemo(() => commands().map((match): Row => ({ key: `c\n${match.item.def.owner}.${match.item.def.id}`, kind: "command", match })));
+  // The command rows are drawn by key, a string <For> keeps from one keystroke to the next: each
+  // row reads its match (the marked part of its title) again, rather than being drawn anew.
+  const commandKeys = createMemo(() => commandRows().map((r) => r.key));
+  const commandRowOf = createMemo(() => new Map(commandRows().map((r) => [r.key, r])));
+  /** The row of `key` now; the last one known while the list drops it. */
+  const commandRow = (key: string): (() => Row) => {
+    let kept: Row | undefined;
+    return () => {
+      kept = commandRowOf().get(key) ?? kept;
+      if (kept === undefined) throw new Error(`no palette row ${key}`);
+      return kept;
+    };
+  };
   const rows = createMemo<Row[]>(() => [
     ...commandRows(),
     ...groups().flatMap((g) => g.results.map((result): Row => ({ key: `r\n${result.key}`, kind: "result", result }))),
@@ -124,20 +137,24 @@ export function Palette() {
     }
   };
 
-  const rowView = (row: Row, index: () => number): JSX.Element => {
-    const isSel = () => selected() === row.key;
+  const rowView = (row: () => Row, index: () => number): JSX.Element => {
+    const isSel = () => selected() === row().key;
+    const secondary = () => { const r = row(); return r.kind === "result" && r.result.secondary; };
+    const dataRow = () => { const r = row(); return r.kind === "command" ? `${r.match.item.def.owner}.${r.match.item.def.id}` : r.result.key.replace("\n", ":"); };
+    const match = () => { const r = row(); return r.kind === "command" ? r.match : null; };
+    const result = () => { const r = row(); return r.kind === "result" ? r.result : null; };
     return (
       <div
         id={rowId(index())}
         role="option"
         class="pal-row"
-        classList={{ sel: isSel(), secondary: row.kind === "result" && row.result.secondary }}
+        classList={{ sel: isSel(), secondary: secondary() }}
         aria-selected={isSel()}
-        data-row={row.kind === "command" ? `${row.match.item.def.owner}.${row.match.item.def.id}` : row.result.key.replace("\n", ":")}
-        onPointerMove={() => { if (!isSel()) setChosen(row.key); }}
-        onClick={() => { run(row); }}
+        data-row={dataRow()}
+        onPointerMove={() => { if (!isSel()) setChosen(row().key); }}
+        onClick={() => { run(row()); }}
       >
-        <Show when={row.kind === "command" ? row.match : null} fallback={<ResultLine result={row.kind === "result" ? row.result : null} />}>
+        <Show when={match()} fallback={<ResultLine result={result()} />}>
           {(m) => <CommandLine match={m()} />}
         </Show>
         <Show when={isSel()}><kbd class="pal-enter" aria-hidden="true">↵</kbd></Show>
@@ -216,7 +233,7 @@ export function Palette() {
           <Show when={commands().length > 0}>
             <div role="group" aria-labelledby="pal-g-commands">
               <div class="pal-group" id="pal-g-commands">{T.commands}</div>
-              <For each={commandRows()}>{(row) => rowView(row, () => indexOf(row.key))}</For>
+              <For each={commandKeys()}>{(key) => rowView(commandRow(key), () => indexOf(key))}</For>
             </div>
           </Show>
           <For each={groups()}>
@@ -225,7 +242,10 @@ export function Palette() {
                 <div class="pal-group" id={`pal-g-${gi()}`}>
                   {g.title} <span class="pal-from">{T.from(pluginName(g.plugin))}</span>
                 </div>
-                <For each={g.results}>{(result) => rowView({ key: `r\n${result.key}`, kind: "result", result }, () => indexOf(`r\n${result.key}`))}</For>
+                <For each={g.results}>{(result) => {
+                  const row: Row = { key: `r\n${result.key}`, kind: "result", result };
+                  return rowView(() => row, () => indexOf(row.key));
+                }}</For>
               </div>
             )}
           </For>

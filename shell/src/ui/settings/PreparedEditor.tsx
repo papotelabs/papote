@@ -11,9 +11,9 @@ import type { Workspace } from "@bindings/Workspace";
 import { For, Show, createMemo, createSignal, createUniqueId, onMount, untrack } from "solid-js";
 import { createStore, unwrap } from "solid-js/store";
 import { EFFORTS, modelOf, providerOf } from "../../state/pame";
-import { OWN } from "../../state/preparedMenu";
+import { OWN, placeOfPreset } from "../../state/preparedMenu";
 import {
-  PRESET_ICONS, checkForm, formOf, placeLabel, placeOfPreset, withProvider, type FormField, type PlaceOption, type PresetForm,
+  PRESET_ICONS, checkForm, formOf, placeLabel, withProvider, type FormField, type PlaceOption, type PresetForm,
 } from "../../state/preparedSettings";
 import { pst } from "../../state/preparedSettingsStrings";
 import { Button, Glyph, IconButton, RadioGroup, Select, TextField, type Choice } from "../lib";
