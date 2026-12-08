@@ -1,5 +1,5 @@
 //! Plans kept for `plugin.install`: taken once, expired after their time with their candidate
-//! folder removed, and the oldest dropped past the cap.
+//! folder removed, and however many wait at once.
 
 // A broken test setup panics: that is a failing test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -73,13 +73,12 @@ async fn an_expired_plan_is_gone_with_its_candidate() {
 }
 
 #[tokio::test]
-async fn past_the_cap_the_oldest_plan_goes_first() {
+async fn every_plan_is_kept_however_many_wait() {
     let tmp = tempfile::tempdir().unwrap();
     let installs = installs(PLAN_TTL);
-    let ids: Vec<InstallPlanId> = (0..=MAX_PENDING)
+    let ids: Vec<InstallPlanId> = (0..20)
         .map(|n| installs.keep(pending(tmp.path(), n)).0)
         .collect();
-    assert_eq!(installs.len(), MAX_PENDING);
-    assert!(installs.take(&ids[0]).is_none());
-    assert!(installs.take(&ids[MAX_PENDING]).is_some());
+    assert_eq!(installs.len(), 20);
+    assert!(ids.iter().all(|id| installs.take(id).is_some()));
 }

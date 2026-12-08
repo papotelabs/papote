@@ -6,6 +6,10 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings › Marketplace › Update all now updates every plugin with an update in one go. Before, it took at most 8 per click, so you had to click it several times.
+
 ## [0.1.6] - 2026-12-08
 
 ### Changed

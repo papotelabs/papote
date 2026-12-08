@@ -34,9 +34,6 @@ import { permissionRows } from "./storePage";
 import { toasts } from "./toasts";
 import { ux, uxCount } from "./pluginUpdateStrings";
 
-/** Plans the server keeps at once (`plugin.install`'s store, 8): Update all takes at most these. */
-export const MAX_BATCH = 8;
-
 /**
  * Whether an update's plan must be reviewed alone: it adds a permission or names a conflict. An
  * added item (`addedItems`, the requested items as written) counts even when the drawn block
@@ -67,7 +64,7 @@ export function failureText(error: unknown, name: string): string {
 
 /**
  * review: its plan adds a permission; it joins once allowed (`allowed`), or was not planned (no
- * `plan`: past the plans the server keeps) and is reviewed on its card. conflict: its plan names a
+ * `plan`) and is reviewed on its card. conflict: its plan names a
  * conflict, left out with `message`.
  */
 export type BatchStatus = "waiting" | "planning" | "ready" | "review" | "conflict" | "refused" | "installing" | "installed" | "failed";
@@ -102,14 +99,13 @@ export { batch as updateBatch };
 let run = 0;
 
 /**
- * The offers Update all plans, in order, at most MAX_BATCH: those not known to need a review
+ * The offers Update all plans, in order, every one of them: those not known to need a review
  * first (`take`), then those known to (`planReview`), planned to show what they add. `review`:
- * every offer known to need one; those past the limit are left to their card.
+ * every offer known to need one. No cap: the server keeps every plan until it is taken or expires.
  */
 export function batchOffers(offers: readonly UpdateOffer[], review: (o: UpdateOffer) => boolean): { take: UpdateOffer[]; review: UpdateOffer[]; planReview: UpdateOffer[] } {
   const reviewed = offers.filter(review);
-  const take = offers.filter((o) => !review(o)).slice(0, MAX_BATCH);
-  return { take, review: reviewed, planReview: reviewed.slice(0, MAX_BATCH - take.length) };
+  return { take: offers.filter((o) => !review(o)), review: reviewed, planReview: reviewed };
 }
 
 /** The items Update all installs: those ready, and the review items allowed. */

@@ -1,7 +1,8 @@
 //! The install plans shown and not yet confirmed: each keeps the package `plugin.installPlan`
 //! read (its unpacked candidate), so `plugin.install` applies it without reading the folder or
-//! zip again. A plan is taken once; one never taken is dropped after [`PLAN_TTL`], and past
-//! [`MAX_PENDING`] the oldest goes first, so forgotten plans never pile up on disk.
+//! zip again. A plan is taken once; one never taken is dropped after [`PLAN_TTL`], so forgotten
+//! plans never pile up on disk. There is no cap on how many wait at once: Update all plans every
+//! pending update before one confirmation, and a cap dropped the first plans of a long list.
 //!
 //! Dropping a plan removes its candidate folder, which is blocking: it is done on the blocking
 //! threads.
@@ -16,8 +17,6 @@ use std::time::Duration;
 
 /// How long a plan waits for `plugin.install`: ten minutes, time to read the store page.
 pub const PLAN_TTL: Duration = Duration::from_secs(10 * 60);
-/// Most plans kept at once: each may hold up to 512 MiB unpacked.
-pub const MAX_PENDING: usize = 8;
 
 /// A plan shown, with the package it was made from.
 #[derive(Debug)]
@@ -81,16 +80,7 @@ impl PendingInstalls {
         let id = InstallPlanId::generate(self.ids.as_ref());
         let ttl_ms = i64::try_from(self.ttl.as_millis()).unwrap_or(i64::MAX);
         let expires = Timestamp(self.clock.now().0.saturating_add(ttl_ms));
-        let evicted = {
-            let mut plans = self.lock();
-            plans.insert(id.clone(), pending);
-            let mut evicted = Vec::new();
-            while plans.len() > MAX_PENDING {
-                evicted.extend(plans.pop_first().map(|(_, p)| p));
-            }
-            evicted
-        };
-        drop_off_thread(evicted);
+        self.lock().insert(id.clone(), pending);
         let weak: Weak<Self> = Arc::downgrade(self);
         let (key, ttl) = (id.clone(), self.ttl);
         tokio::spawn(async move {

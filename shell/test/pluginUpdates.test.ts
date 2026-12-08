@@ -46,7 +46,7 @@ const { takeFlags } = await import("../src/state/experimental");
 takeFlags({ remoteMarketplace: true, updates: true });
 const { parseIncoming } = await import("../src/api/incomingWire");
 const { keptReview, loadUpdates, markReview, needsReview, newsMayBeTold, offerFor, pluginUpdates, SETTLE_WAIT_MS, withdrawnFor } = await import("../src/state/pluginUpdates");
-const { addsPermission, allowAllUpdates, allowUpdate, batchLeft, batchOffers, batchProgress, batchTaken, cancelUpdateAll, confirmUpdateAll, startUpdateAll, updateBatch, MAX_BATCH } = await import("../src/state/updateRun");
+const { addsPermission, allowAllUpdates, allowUpdate, batchLeft, batchOffers, batchProgress, batchTaken, cancelUpdateAll, confirmUpdateAll, startUpdateAll, updateBatch } = await import("../src/state/updateRun");
 const { checkedLine, offerText, stripLine, updateAllLabel } = await import("../src/state/updateStrip");
 const { newsOf, securityText, withdrawnText, withoutTold, newsReady } = await import("../src/state/pluginUpdateNews");
 const { createDigestMemory, digestText, updateItems } = await import("../src/state/updateDigest");
@@ -150,15 +150,14 @@ describe("Update all", () => {
     expect(addsPermission(plan("a", { permissions: { added: perms(), removed: perms({ network: ["x.org"] }), addedItems: [], removedItems: ["network:x.org"] } }))).toBe(false);
   });
 
-  it("takes the offers not known to need a review, at most what the server keeps", () => {
-    const many = Array.from({ length: MAX_BATCH + 2 }, (_, i) => offer(`p${i}`));
+  it("takes every offer, however many: those not known to need a review first, then the others", () => {
+    const many = Array.from({ length: 20 }, (_, i) => offer(`p${i}`));
     const { take, review, planReview } = batchOffers(many, (o) => o.plugin === "p0");
     expect(review.map((o) => o.plugin)).toEqual(["p0"]);
-    expect(take).toHaveLength(MAX_BATCH);
+    expect(take).toHaveLength(19);
     expect(take[0]?.plugin).toBe("p1");
-    // No room left: the one to review is left to its card.
-    expect(planReview).toEqual([]);
-    // With room, it is planned too, after the others.
+    // The one to review is planned too, after the others.
+    expect(planReview.map((o) => o.plugin)).toEqual(["p0"]);
     const few = batchOffers([offer("a"), offer("b")], (o) => o.plugin === "a");
     expect(few.take.map((o) => o.plugin)).toEqual(["b"]);
     expect(few.planReview.map((o) => o.plugin)).toEqual(["a"]);
