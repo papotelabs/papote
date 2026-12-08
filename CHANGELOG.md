@@ -6,8 +6,11 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-08
+
 ### Fixed
 
+- Plugin tabs work again: since 0.1.6, a plugin's tab could not load its data (Runner's scripts, Terminal's sessions and others failed with "unknown argument _meta"). The 16 bundled plugins are rebuilt for Papote 0.1.7 with the fix: Browser 0.1.5, Claude 0.1.5, Dashboard 0.1.7, Diagrams 0.1.5, Docker 0.0.6, Files 0.13.2, Git 0.2.2, Mockups 0.1.5, Monitor 0.1.4, Runner 0.1.3, Rust 0.0.6, Screenshot 1.0.5, Security 0.0.6, Terminal 0.1.4, TypeScript 0.0.6 and Wiki 0.3.5.
 - Settings › Marketplace › Update all now updates every plugin with an update in one go. Before, it took at most 8 per click, so you had to click it several times.
 
 ## [0.1.6] - 2026-12-08
