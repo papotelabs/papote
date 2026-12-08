@@ -2,18 +2,18 @@
 
 The Claude plugin (`claude`) shows what the person's Claude subscription and the Claude Code CLI are doing on this machine: whether `claude` is installed and signed in, how much of the plan's quota is used and when it resets, and whether Claude's services are up. It is for a person who chats through the [[Claude Code provider]] and wants to see, on a tab or on the [[Dashboard plugin]], why a turn was slow or refused.
 
-The core already runs Claude Code as a provider, so the plugin reads what the core knows (through the request `claude.status`) instead of reading the CLI's files. It reads no credential and no file, and runs no program. It lives at `plugins/claude/`: a `wasm` backend in Rust (`backend/src/{lib,rpc,service_status}.rs`) and two TypeScript views (`views/claude.ts`, `views/panel.ts`).
+The core already runs Claude Code as a provider, so the plugin reads what the core knows (through the request `claude.status`) instead of reading the CLI's files. It reads no credential and no file, and runs no program. It lives at `plugins/claude/`: a `wasm` backend in Rust (`backend/src/{lib,plugin,service_status}.rs`) and two TypeScript views (`views/claude.ts`, `views/panel.ts`).
 
 What it leaves out, on purpose: the account name and email (they are in `~/.claude.json`, which no grant reaches), and Claude Code's agents, skills, `CLAUDE.md` and memory. Papote's conversations do not use them: the provider runs `claude` with `--setting-sources ""`, `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `--disable-slash-commands` ([[Claude Code provider]]). Papote's own equivalents are `.papote/agents/*.md` and `.papote/instructions.md`.
 
 ## The core request: `claude.status`
-A plugin cannot otherwise ask the core for the provider's data: besides `settings.get` and `secret.read` (runner only) the host answers only `slot.call` and `slot.list`, and anything else `-32601` (`crates/papote-plugin-host/src/requests.rs`, [[Plugin sandbox]]). `claude.status` is one more read-only request.
+A plugin cannot otherwise ask the core for the provider's data: besides `settings.get` and `secret.read` (runner only) the host answers only `slot.call` and `slot.list` (and `processes.owners`, a native backend's), and anything else `-32601` (`crates/papote-plugin-host/src/requests.rs`, [[Plugin sandbox]]). `claude.status` is one more read-only request.
 
 | | |
 |---|---|
 | **Name** | `claude.status` (the constant `CLAUDE_STATUS` beside `SETTINGS_GET`, `SECRET_READ`, `SLOT_CALL`, `SLOT_LIST`) |
 | **Asked by** | A `wasm` plugin's runner only, through a WIT import. A native plugin's request table (`requests::native`) answers `-32601` |
-| **Params** | `{ "refresh"?: boolean }`, default `false`. `false` runs nothing: it answers what the core already holds. `true` first runs the provider **Detect** (`ProviderAdmin::detect`, which joins a Detect already running; two `claude` runs of 5 s at most each) and answers its result. No params (`null`) reads as `{}`. Params that are not an object, or a `refresh` that is not a boolean, are `-32602` |
+| **Params** | `{ "refresh"?: boolean }`, default `false`. `false` runs nothing: it answers what the core already holds. `true` first runs the provider **Detect** (`ProviderAdmin::detect`, which joins a Detect already running; two `claude` runs of 5 s at most each) and answers its result. A refresh runs at most every 10 s (`REFRESH_EVERY`): one asked sooner after the last answers what that one found, and refreshes asked at the same time share one run (the first holds the lock while it detects). No params (`null`) reads as `{}`. Params that are not an object, or a `refresh` that is not a boolean, are `-32602` |
 | **Gate** | None: no permission and no manifest key, as `settings.get` has none. The answer holds no credential: percentages, reset times, the `claude` path and version. The path usually contains the person's user name |
 | **Errors** | `-32001` (the core's "not available", `REFUSED` in `requests.rs`) when the core is stopping or the detection could not be applied (`AdminError::Store` or `Build`). The component receives the message only, never the code |
 
@@ -55,7 +55,8 @@ Answer: JSON, camelCase as `PlanUsage` is (`#[serde(rename_all = "camelCase")]`)
 | `cli.detectedAt` | `ProviderAdmin` state (`detected_at`) | When the last Detect finished. Typed `Timestamp \| null`; the sidecar always has one, since its start runs a Detect |
 | `plan` | the conversation's `outsideSession.plan` with the latest `reportedAt` | `PlanUsage` as it is. The rest is the stream's `rate_limit_event`: `utilization` is 0 to 1 |
 | `plan.reportedAt` | `PlanUsage.reported_at` | When the core saved the report. Optional in the type (`reportedAt?: Timestamp` in `bindings/PlanUsage.ts`), always set in a `claude.status` answer. The engine sets it from its clock when it saves `SegmentEvent::Plan` |
-| `plan.models` | `PlanUsage.models` | One window per `seven_day_<model>` of the CLI's `unifiedWindows` (`fable` for `seven_day_fable`). *Unconfirmed*: no recorded report has such a window, and the key name follows the usage endpoint's `seven_day_opus` |
+| `plan.models` | `PlanUsage.models` | One window per `seven_day_<model>` of the CLI's `unifiedWindows` (`fable` for `seven_day_fable`), except the suffixes that are not a model (`overage_included`, any starting with `overage`). *Unconfirmed*: no recorded report has a model's window, and the key name follows the usage endpoint's `seven_day_opus` |
+| `plan.sevenDayOverage` | `PlanUsage.seven_day_overage` | The CLI's `seven_day_overage_included`: the seven-day window counting paid extra usage, drawn as "Seven days, with extra usage" in the tab (not in the one-column panel). A report saved before the field existed holds it as `models.overage_included`; `PlanUsage::fill_from` and the tab's `meters()` both move it out of `models` |
 
 **Which plan.** The report of the conversation whose `plan.reportedAt` is the latest, across every conversation of every workspace: the quota belongs to the person's account. The answer carries no conversation id, title or workspace. A report saved before `reportedAt` existed dates from its conversation's `updatedAt`, so one saved before the field existed in a conversation touched later can win over a newer report. `Store::all_conversations` reads headers only and leaves out conversations pending deletion.
 
@@ -96,7 +97,7 @@ The panel is a view in a worker like any other. It draws content only: the Dashb
 
 | Width | Content |
 |---|---|
-| 1 column (`compact`) | One line of service status with its mark, and both quota meters (five-hour and seven-day). No list |
+| 1 column (`compact`) | One line of service status with its mark, and **only the two plan meters** (five-hour and seven-day; a per-model week is left out here). No list |
 | 2 columns (default) | The services beside the quota (`ui-grid` with `fold: false`): the service line and status page link; **only the services that are not operational** and the open incidents, or a single "All systems operational" line when none has a problem; the meters with their reset times; the plan name |
 | 3 to 4 columns | The same, the meters in a 2-column `ui-grid` |
 
@@ -120,7 +121,7 @@ A `wasm` component in Rust, as the Files and Dashboard plugins' are. It is the o
 
 - **Service status.** `GET https://status.claude.com/api/v2/summary.json` over `wasi:http` ([[Plugin sandbox]]). The GET has one 12 s budget for the whole request, redirects included (`GET_TOTAL` in `plugin.rs`, `Get::total_timeout` in the SDK, [[Plugin SDK]]), under the handler's 15 s limit, which kills the component and loses its settings. The status link uses `st.url` (https only).
 - **Sharing.** A status-page read is shared for 60 s (`SHARE_MS`) between the tab and the panel.
-- **One message at a time.** A component takes one message at a time ([[Plugin runtime]]), so a slow network call delays every other call. The views start the reads independently and draw each as it arrives.
+- **One message at a time.** A component takes one message at a time ([[Plugin runtime]]), so a slow network call delays every other call. The views start the reads independently and draw each as it arrives. Reads of one source that overlap keep the latest answer: an answer that arrives after the answer of a read started later is dropped, so an older read never replaces a fresher one (`inOrder`, `views/draw.ts`, for the tab and the panel alike).
 - **Settings.** The SDK asks `settings.get` once when a restarted component has no settings; a `settings.changed` notice still applies settings.
 
 ## Manifest and permissions

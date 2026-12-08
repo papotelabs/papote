@@ -36,7 +36,7 @@ Details in [[Plugin sandbox]], [[Plugin runtime]] and [[Plugin SDK]].
 - Single-threaded; calls are serialised per plugin.
 - Files go through `wasi:filesystem` under fixed names (`/workspace`, `/cache`, `/data`, `/roots/<name>`); HTTP goes through the `permissions.network` allowlist, each redirect hop checked again.
 - State is lost on a timeout or a trap: anything that matters goes into `${data}`.
-- Answers up to 4 MiB per line (larger: `-32005`, reason `protocol`). Memory 256 MiB, tool call 120 s, handler call 15 s. A plugin's requests to the core are `settings.get`, `slot.call`, `slot.list` and, from a wasm plugin, `secret.read` and `claude.status`; any other is answered `-32601`.
+- Answers up to 4 MiB per line (larger: `-32005`, reason `protocol`). Memory 256 MiB, tool call 120 s, handler call 15 s. A plugin's requests to the core are `settings.get`, `slot.call`, `slot.list` and, from a wasm plugin, `secret.read` and `claude.status`, or, from a native backend, `processes.owners`; any other is answered `-32601`.
 - A backend is a Rust component for `wasm32-wasip2` exporting `papote:plugin` through `wit-bindgen` (`crates/papote-plugin-runner/wit/plugin.wit`; the model is `crates/papote-plugin-runner/test-plugin/`, built with `cargo build --target wasm32-wasip2 --release`). The optional crate `papote-plugin-sdk` gives the JSON-RPC and MCP plumbing ([[Plugin SDK]]). Compiled when added, the compile limited to 10 minutes.
 
 ### Views and cards

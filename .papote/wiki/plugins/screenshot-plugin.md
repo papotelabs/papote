@@ -42,7 +42,7 @@ The plugin model needed five additions, each the smallest for its part.
 
 ### 2. `shell.command`: `event` and `global`
 - `event`, **instead of** `handler` or `link` (exactly one of the three): `"event": "capture"`. Running the command sends the plugin's running views the view event `capture` ([[Remote rendering]]) with `data` `{ source: "key" | "palette" | "global", capture? }`. A command run from a menu or the palette sends `source: "palette"`; there is no `"menu"` source. A plugin whose only code is a view needs no backend component to relay a command. The view event goes to the plugin's own views only.
-- `global: true`: the command's key also works **while Papote is not in front**, in the desktop app. Needs `permissions.host: ["globalKey"]`, else the manifest is refused. A command with `global` must have `keys` (the person may clear them later, which releases the key). In a browser the flag has no effect.
+- `global: true`: the command's key also works **while Papote is not in front**, in the desktop app. Needs `capability:globalKey` in `permissions`, else the manifest is refused. A command with `global` must have `keys` (the person may clear them later, which releases the key). In a browser the flag has no effect.
 
 The manifest reader is in `crates/papote-core/src/plugin/` (`host.rs`, `manifest.rs`, `permissions.rs`, `contribute.rs`); bindings `HostCapability.ts`, `HostFlag.ts`, `StatusArea.ts`, `PluginView.ts`; tests `host_manifest_tests.rs` and `crates/papote-plugin-host/tests/host_capabilities.rs`.
 
@@ -82,7 +82,7 @@ Tauri commands in `crates/papote-app/src/` (`screenshot_commands.rs`, `capture_s
 |---|---|
 | `capture_screen` | Captures the monitor under the mouse and keeps the picture in app state under a fresh **handle**; answers `CaptureInfo { handle, width, height, scale }` or `CaptureError { code, message }` |
 | `take_capture` `{ handle }` | Hands over the picture as PNG **raw bytes** (Tauri's binary IPC response, not base64 in JSON), once; the shell makes a `Blob` |
-| `global_key_set` `{ id, keys \| null }` | Registers, replaces or releases one system-wide key for the command `id`. Answers `"ok"` or `"taken"` (another program holds it) |
+| `global_key_set` `{ id, keys \| null }` | Registers, replaces or releases one system-wide key for the command `id`. Answers `"ok"` or `"taken"` (another program holds it). A **dev build** registers no system-wide key, so the installed Papote keeps it: it answers `"taken"` for every key and the command works only while Papote is in front (`Flavour::takes_system_keys`, [[Backend design#Two flavours side by side]]). The shell still shows its "held by another program" note there |
 | the key's handler (Rust) | On press: **capture the screen first**, store it as a handle, then show, unminimise and focus the main window, and emit the event `global-key` with `{ id, capture: CaptureInfo \| null, error: CaptureError \| null }` |
 
 - **Why capture before focus:** the picture must show what the person was looking at, not Papote. **Why the payload carries the info:** the shell learns `unsupported` and the picture's size before decoding anything, and can fall back to the window without a second call.
@@ -103,8 +103,8 @@ Files: `shell/src/state/globalKeys.ts`, `shell/src/ui/keys/GlobalKeyHost.tsx`, `
 - On `"unsupported"` the route falls back to capturing the window.
 - Settings › Keyboard shortcuts marks such a row **System-wide**.
 
-### 6. Permissions: `permissions.host`
-A list of strings in `permissions` ([[Plugin manifest]]). The reader refuses an unknown value. They are enforced **by the shell and the app, not by the runner**, because a view and the app act, not a backend; the core records them in the grant when the plugin is added and serves them in the plugin's view. The add card's lines are in `shell/src/state/hostLines.ts`.
+### 6. Permissions: `capability:` items
+Items of the form `capability:<value>` in the `permissions` list ([[Plugin manifest]]), once the `permissions.host` list. The reader refuses an unknown value. They are enforced **by the shell and the app, not by the runner**, because a view and the app act, not a backend; the core records them in the grant when the plugin is added and serves them in the plugin's view. The add card's lines are in `shell/src/state/hostLines.ts`.
 
 | Value | Lets | Add card says | Large? |
 |---|---|---|---|
@@ -113,7 +113,7 @@ A list of strings in `permissions` ([[Plugin manifest]]). The reader refuses an 
 | `clipboard.write` | `ui-capture` write an image to the clipboard | "Can put things on your clipboard" | no |
 | `globalKey` | a `global: true` command | "Takes a key from every program while Papote runs" | **yes** |
 
-The core flags the large ones from a known list, as it does for programs ([[Plugin sandbox]]); a plugin cannot understate them. There is no read of the clipboard and no way for a plugin to get the pixels. Host capabilities are also a row in [[Plugin isolation]]. One `permissions.host` list serves all four: one place on the add card, and a new value needs no new key in the strict reader.
+The core flags the large ones from a known list, as it does for programs ([[Plugin sandbox]]); a plugin cannot understate them. There is no read of the clipboard and no way for a plugin to get the pixels. Host capabilities are also a row in [[Plugin isolation]]. One `permissions` list serves all four, as `capability:` items: one place on the add card, and a new value needs no new key in the strict reader.
 
 ## The plugin
 `plugins/screenshot/` (`plugin.json`, `views/camera.ts`, `views/strings.ts`, `test/`, `README.md`). No `backend`, no `tools`, no `settings`. The strings are Papote's translated ones; the manifest's `title` is the key.
@@ -121,12 +121,12 @@ The core flags the large ones from a known list, as it does for programs ([[Plug
 ```json
 {
   "$schema": "https://papote.dev/schema/plugin/1.json",
-  "id": "screenshot", "name": "Screenshot", "category": "Tools", "version": "1.0.0", "api": 1,
+  "id": "screenshot", "name": "Screenshot", "category": "Tools", "version": "1.0.2", "api": 1,
   "description": "Select an area of the window or the screen, draw on it and copy it to the clipboard.",
   "keywords": ["screenshot", "capture", "annotate"],
-  "permissions": { "host": ["capture.window", "capture.screen", "clipboard.write", "globalKey"] },
+  "permissions": ["capability:capture.window", "capability:capture.screen", "capability:clipboard.write", "capability:globalKey"],
   "contribute": {
-    "shell.status": [{ "id": "camera", "title": "Screenshot", "icon": "camera", "area": "header", "view": "views/camera.js" }],
+    "shell.status": [{ "id": "camera", "title": "Screenshot", "icon": "camera", "area": "header", "view": "dist/views/camera.js" }],
     "shell.command": [{ "id": "capture", "title": "Take a screenshot", "keys": "Alt+P", "global": true, "event": "capture" }]
   }
 }

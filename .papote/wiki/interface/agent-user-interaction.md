@@ -20,7 +20,7 @@ The person decides. Show, don't describe. One piece of news, one channel, once; 
 
 - **Replies**: short, answer first; steps as one-line rows, results as cards.
 - **Links**: a `show:` link opens a page and rings one element with a note; it relies on stable hooks, never generated classes ([[URL format]]).
-- **Questions**: one to four, each with a few options, recommended first; an answered card collapses to "You answered: …".
+- **Questions**: one to four, each with a few options, recommended first; an answered card collapses to "You answered: …". The core checks the answer before it reaches the agent (`papote.ask`): a multi-select answer that names the same label twice is refused, and the typed "Other" and the notes are each capped at 4,000 characters.
 - **Notifications**: a toast, a desktop notice when Papote is not in front, a bell entry; rate-limited; an actionable one carries a button.
 - **Cards that ask** (add a plugin, question, confirmation, budget reached, turn failed, permission refused) are replaced by their outcome once answered.
 

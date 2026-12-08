@@ -68,6 +68,8 @@
     { "id": "marketplace-install-file", "title": "Settings › Marketplace › Install from folder or zip" },
     { "id": "marketplace-install-source", "title": "Settings › Marketplace › Install from a source" },
     { "id": "settings-marketplace-reload", "title": "Settings › Marketplace › Reload a source, grant what it asks for" },
+    { "id": "settings-mcp", "title": "Settings · MCP servers: links to outside MCP servers" },
+    { "id": "settings-mcp-detail", "title": "Settings · MCP servers › Linear: one link's page" },
     { "id": "backbone-vs-plugins", "title": "Workspaces compared" },
     { "id": "dashboard-wide", "title": "Dashboard plugin 1 · A dashboard, wide" },
     { "id": "dashboard-edit", "title": "Dashboard plugin 2 · Editing a panel" },

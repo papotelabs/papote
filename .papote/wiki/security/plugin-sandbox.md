@@ -219,6 +219,7 @@ The component sees WebAssembly System Interface (WASI) interfaces of the compone
 | `claude` | `status`: what the core's Claude Code provider knows, read-only, no credential |
 | `browser` | `request`: the core's `browser.*` requests, answered only for a plugin granted `permissions.host: ["browser"]`; the page acted on is the caller's, never named by the plugin |
 | `terminal` | `request`: the core's `terminal.*` requests (`list_profiles`, `list_sessions`, `create`, `close`, `write`, `read`, `resize`, `share`, `hold`, `release`), answered only for a plugin granted `permissions.host: ["terminal"]`, checked by the host at each request; the sessions live in the core, and whose request it is (an agent's conversation, or the person's view with `terminal.person`) is never the plugin's to say ([[Terminal plugin#The runner's relay]]) |
+| `run` | `request`: the core's `run.*` requests (`run.start`, `run.stop`, `run.list`, `run.read`, `run.forget`), answered only for a plugin granted `permissions.host: ["run"]` (`run.person` too for a view that acts for the person), checked by the host at each request; the runs live in the core, so they outlive the component, and whose request it is is never the plugin's to say. A refusal carries a reason code in the core's error ([[Plugin runtime#Calls that act for the person]]); the WIT `request` returns `result<string, string>` and the runner passes on only the error's message, so today the plugin receives the sentence, not the code (an open point on that page) |
 | `trash` | the system trash |
 
 The component exports `rpc`. Besides these, the runner links the WASI interfaces below.
@@ -254,7 +255,7 @@ A pre-open has a fixed name inside the component, and host paths stay out of the
 - A missing `/data` or `/cache` folder is created at start, and so is a missing read-write folder under `${workspace}`; any other missing granted folder fails the start.
 
 #### Measured on Windows
-Reached: files and folders under the root with `/` or `\`, any case, `sub/../x` that stays inside, `x::$DATA` and alternate data streams in a read-write root, and **a hard link to a file outside the root** (its content is readable; an accepted risk, [[Threat model]]). Refused (`not-permitted`): the escapes above, writes in a read-only root, symlinks created from the component. On Windows a pre-opened folder, and every folder above it, cannot be renamed or deleted while the runner holds it: wasmtime-wasi opens it without `FILE_SHARE_DELETE` (`papote-plugin-runner/tests/preopen.rs`). **On Unix a component can create symbolic links** in a read-write root, with a relative target (`../../..`; `symlink_at` refuses only absolute targets). Links are resolved within the pre-open they are in, and the runner never reopens a pre-open by its path, so within one runner's life such a link reaches nothing outside the grant. Across starts, a link left in place of a granted folder nested inside a read-write grant would be followed when the runner opens its folders by path; that start fails instead, naming both grants (`papote-plugin-runner/src/nested_links.rs`; on Windows any reparse point counts as a link).
+Reached: files and folders under the root with `/` or `\`, any case, `sub/../x` that stays inside, `x::$DATA` and alternate data streams in a read-write root, and **a hard link to a file outside the root** (its content is readable; an accepted risk, [[Threat model]]). Refused (`not-permitted`): the escapes above, writes in a read-only root, symlinks created from the component. On Windows a pre-opened folder, and every folder above it, cannot be renamed or deleted while the runner holds it: wasmtime-wasi opens it without `FILE_SHARE_DELETE` (`papote-plugin-runner/tests/preopen.rs`). **On Unix a component can create symbolic links** in a read-write root, with a relative target (`../../..`; `symlink_at` refuses only absolute targets). Links are resolved within the pre-open they are in, and the runner never reopens a pre-open by its path, so within one runner's life such a link reaches nothing outside the grant. Across starts, a link left in place of a granted folder nested inside a read-write grant would be followed when the runner opens its folders by path; that start fails instead, naming both grants (`papote-plugin-runner/src/nested_links.rs`; on Windows any reparse point counts as a link). The runner's own helpers (trash, restore, a program's folders) do reach a pre-open by its path, so before they use it they check that it still leads to the folder opened at start (`Broker::pin` and `check_pinned`, `papote:trash` below): a nested grant whose parent was renamed and replaced by a link is refused there while the outer grant still works.
 
 ### `wasi:http` (outgoing handler)
 | | |
@@ -273,9 +274,13 @@ The runner's own send handler (`crates/papote-plugin-runner/src/network.rs`) che
 |---|---|
 | Serves | Plain TCP, for databases, SSH and the like. |
 | From the grant | `tcp://host:port` entries of `permissions.network`. |
-| Checks and refuses | The same as `wasi:http`: the name is checked against the grant, resolved once, and the private-address rule applies. |
+| Checks and refuses | Each address the socket would use, as resolved: allowed when a `tcp://` entry with that port names it, or names a host that resolves to it now; the private-address rule applies as for `wasi:http`. An address no entry covers is asked of the core. |
 
-`sockets.rs`: a connect is allowed for a `tcp://` grant, **by resolution at connect time**. Name lookups are on **only when the grant has a `tcp://` entry**. There is no bind and no UDP. The component's own DNS lookups are not checked ([[Threat model]]).
+`sockets.rs`: **TCP is always on behind the check**, whether or not the plugin has a `tcp://` grant when it starts, and the check reads the grant as it is now, so an entry allowed while the plugin runs applies at once. wasmtime-wasi asks about each address already resolved, so a connect is allowed **by resolution at connect time**. An address no entry covers is asked of the core as the item `network:tcp://<ip>:<port>` (`grant.ask`, [[Plugin sandbox#Refusals and the card]]), as `wasi:http` asks about a host; **Allow** adds the entry that covers it and the connection goes on, and a refusal that the question answered ends it with no card of the sandbox's own. There is no bind and no UDP, only an outgoing connect.
+
+**Name lookups** (`wasi:sockets/ip-name-lookup`, shadowed in `lookups.rs`) follow the current grant too: each lookup sets the network's flag from the live grant before it hands the call to wasmtime-wasi, since a component takes its network once and keeps it. They are **on only when the grant has a `tcp://` entry**, so a plugin with none cannot resolve a name at all. The lookups themselves (DNS queries) are not checked beyond that ([[Threat model]]).
+
+**Open point: a plugin that connects by name to a host no entry names.** With no `tcp://` grant at all, the lookup fails before any address exists for the runner to ask about, so there is no card; the person adds a `tcp://host:port` entry by hand. The alternatives are lookups on for every plugin (any plugin could then leak data in DNS queries, an accepted risk today only for plugins with a `tcp://` grant) or asking on the lookup (an item without a port, which a grant has no form for).
 
 ### `papote:process`
 Code: the `process` interface of `crates/papote-plugin-runner/wit/plugin.wit`, `process_host.rs`, `programs.rs`, `child.rs`.
@@ -298,6 +303,9 @@ Code: the `process` interface of `crates/papote-plugin-runner/wit/plugin.wit`, `
 - **Dropping a `child` kills its whole tree.** A trap or a timeout of the component drops its children, so it kills its programs.
 - **Defaults:** 120 s timeout, at most 8 runs at once, working folder `/data`, a per-run home and temp under `${data}/.papote-runs/`, removed after the run ([[Plugin sandbox#Grants and recorded paths]]).
 - **Arguments** substitute `${workspace}`, `${data}` and `${cache}`, not `${home}`.
+- **Busy before secrets.** The run's permit is taken before its `secret:` values are read, so a busy run reads no secret; once the runner is stopping, a new run is refused ("the plugin is stopping") instead of `busy`.
+- **Run folders never follow a link.** The `.papote-runs` folder must be a plain folder, and a run's folder, home and temp are made with `create_dir`: a name already taken fails the run and is left alone.
+- **On Windows** a program that is a batch file (`.cmd`, `.bat`) is launched with `NoDefaultCurrentDirectoryInExePath=1`, so `cmd.exe` looks for the programs the file names on `PATH` and not first in the working folder, which may be one an agent writes in (`papote-process`, `windows/launcher.rs`). A granted name with a dot in it (`python3.12`) is not taken for a name that has an extension: on Windows a name has one only when it ends with one of `PATHEXT`'s, so `python3.12` is tried as `python3.12.exe` (and the others), never bare (`papote-process/src/which.rs`).
 - **Two `activity` reports per run:** started, and the end.
 
 ### `papote:secrets`
@@ -311,7 +319,7 @@ The `secrets` interface of the same world.
 | Note | The `secret:` reference in a header or an `env` value is the preferred path: the plugin never holds the value. |
 | Where the runner gets a value | It sends the core the request `secret.read`, one per use; the host answers it from the **recorded grant** and its secret source (`papote-plugin-host/src/requests.rs`). The source is the real store ([[Secrets]]): a value set through `secrets.set` is read, an unset one is unset, and a **locked** store answers an error saying so (code -32001) and raises a `notice`. |
 
-Besides `secret.read`, the host answers a plugin's requests `settings.get`, `slot.call` and `slot.list` (any plugin; the last two through the `slots` import) and `claude.status`; every other request is answered `-32601`.
+Besides `secret.read`, the host answers a wasm plugin's runner `settings.get`, `slot.call` and `slot.list` (the last two through the `slots` import), `claude.status`, `browser.*`, `terminal.*` and `run.*` (each family only for a plugin granted its `permissions.host` capability, checked at every request) and `grant.ask` (below, [[Plugin sandbox#Refusals and the card]]); a native backend is answered `settings.get`, `slot.call`, `slot.list` and, from it only, `processes.owners` ([[Plugin sandbox#Power plugins]]). Every other request is answered `-32601`: `processes.owners` from a runner, `secret.read`, `claude.status`, `browser.*`, `terminal.*`, `run.*` and `grant.ask` from a native backend, and a method no family knows. A plugin process has at most **64** requests under way at once; the 65th is answered `-32001` ([[Plugin runtime#Protocol]]).
 
 ### `papote:trash`
 Delete goes to the **system trash**, with **Undo**, for the person and for an agent's delete ([[Files plugin]]). A component cannot reach the trash through `wasi:filesystem` (it only unlinks), so the runner does it. Code: `crates/papote-plugin-runner/src/trash.rs`, the WIT `interface trash`, the `Host` impl in `state.rs`. The runner's import is declared `async` (`plugin.rs`) and the move runs in `spawn_blocking`, since the OS trash blocks (COM on Windows); the OS move is done by the `trash` crate 5.4. **The host never deletes for good**: when the system trash fails the item stays and the error is answered.
@@ -321,6 +329,7 @@ Delete goes to the **system trash**, with **Undo**, for the person and for an ag
 | Serves | Moving a file or folder to the system trash, and restoring it from the host's own copy |
 | From the grant | The path (a guest path, `/workspace/src/a.rs`) must be inside a **read-write** pre-open (`Broker::locate`, `Access::ReadWrite`). The pre-open's root itself is refused (`not-granted`), and so is a path with a **link on the way** (every folder between the root and the item must be a real folder). A link **at the end** is the item: it is trashed itself, never followed |
 | Refuses | `not-granted`, `not-found`, `unsupported`, `exists`, `expired`, `failed` |
+| Pinned | `trash`, `restore` and a program's run folders first check that the pre-open's path still leads to the folder the runner opened at start (`Broker::check_pinned`, on a blocking thread); otherwise they are refused `not-granted` ("restart the plugin") |
 
 ```wit
 interface trash {
@@ -334,23 +343,23 @@ interface trash {
 | Item | Shape |
 |---|---|
 | `trash(path)` | `result<option<string>, trash-error>`: an opaque **token** (32 hex characters), or **none** when no undo copy was kept (over the size cap, or not copyable) |
-| `restore(token)` | `result<_, trash-error>`. `expired`: unknown or expired token (and a token is used once). `exists`: something is at the original place; **nothing is overwritten and the token is kept**, so a later restore works once the place is free. `not-granted` if a folder on the way became a link; `failed` if the move fails |
+| `restore(token)` | `result<_, trash-error>`. `expired`: unknown or expired token (and a token is used once). `exists`: something is at the original place, or came there while the restore ran; **nothing is overwritten and the token is kept**, so a later restore works once the place is free. `not-granted` if a folder on the way became a link; `failed` if the move fails |
 
 | Error | When |
 |---|---|
-| `not-granted` | Not in a read-write pre-open; the root itself; a link on the way |
+| `not-granted` | Not in a read-write pre-open; the root itself; a link on the way; a pre-open that is no longer the folder opened at start (a link took its place) |
 | `not-found` | Nothing at the path (or a folder on the way is missing or is not a folder); an item gone while the call ran |
-| `unsupported` | A UNC network share (checked before the call: Windows may delete there with no Recycle Bin, so the runner refuses with "this drive has no trash: nothing was deleted"), or a message of the `trash` crate that says no trash, unsupported or cannot be recycled |
+| `unsupported` | A UNC network share or a drive letter mapped to one (`GetDriveTypeW` says remote, plain or verbatim path; checked before the call: Windows may delete there with no Recycle Bin, so the runner refuses with "this drive has no trash: nothing was deleted"), or a message of the `trash` crate that says no trash, unsupported or cannot be recycled |
 | `exists`, `expired` | `restore` only, as above |
 | `failed` | Anything else, with the OS message |
 
 **Undo works on every OS: the runner keeps its own copy.**
 - **Where:** `<app data>/undo/<workspace id>/<plugin id>/<token>/`, a folder no pre-open reaches (the runner's start refuses a root that contains or lies inside the app data).
-- **What and how much:** before the move, an item of **at most 256 MiB** (`UNDO_MAX_BYTES`) made only of plain files and folders is copied. A link inside it, a special file or a copy that fails means **no copy**: the item is still trashed, and `trash` answers none. Over the cap the same; the plugin tells the person.
+- **What and how much:** before the move, an item of **at most 256 MiB** (`UNDO_MAX_BYTES`) made only of plain files and folders is copied; a deep tree is copied with a list, not by recursion. A link inside it, a special file or a copy that fails means **no copy**: the item is still trashed, and `trash` answers none. Over the cap the same; the plugin tells the person. All the copies of one runner together hold at most **1 GiB** (`UNDO_TOTAL_BYTES`): past it the oldest are dropped first, and their tokens expire.
 - **How long:** **10 minutes** (`UNDO_LIFE`). Expired copies are swept on each `trash` and `restore` call (no timer). Both limits are constants.
 - **Tokens are in memory** for the runner's run. At the runner's start the plugin's whole undo folder is removed (`Undo::clear_leftovers`), since the tokens of the previous run are gone.
-- **Restore** moves the copy back (a rename, or across volumes a copy then a removal), makes a missing parent folder, then removes the token's folder. Because the copy is the runner's own, **the item also stays in the OS trash**, which the person may empty.
-- **Failed trash:** the copy made for it is removed and the item stays where it was.
+- **Restore** never renames over anything: it claims the original place (a new folder with `create_dir`, a new file with `create_new`), places each file by a hard link or a new copy, and removes the token's folder only after. On a failure it removes only what it made itself. It makes a missing parent folder first. Something that appears at the original place meanwhile is answered `exists` and the token is kept. Because the copy is the runner's own, **the item also stays in the OS trash**, which the person may empty.
+- **Failed trash:** the copy made for it is removed and the item stays where it was. A call cut off (its timeout, or a Stop) before the move moves nothing: a flag raised when the call's future is dropped is checked just before the move. A token the runner does not know is reported on its own (`undo token <token>`), not as a use of a folder.
 - **Activity:** each call is reported as a `filesystem` entry with **write** access: allowed (reason `trash` or `restore`), refused for `not-granted`, `exists` and `expired`, failed for the rest (reason `trash: <message>` / `restore: <message>`). A refusal for a path outside a read-write pre-open is also reported as not granted. A folder is trashed whole; its unsaved buffers are the editor's concern.
 
 ### What else a component sees
@@ -378,8 +387,14 @@ The memory cap and the timeouts are in `papote-core::plugin::sandbox` (`MEMORY_B
 | Concurrent program runs | 8 per plugin per workspace | Bounds a fork-happy plugin. |
 | Output of a program | 4 MiB per stream for `run`; 1 MiB per `read-stdout`; whole tree killed on timeout | Caps and tree kill come from `papote-process`. |
 | Program timeout | 120 s by default, per request `timeout-ms` | A program that never ends is killed with its tree. |
+| Requests in flight per plugin process | 64 | The host answers the 65th `-32001` at once, so a plugin cannot start tasks without bound ([[Plugin runtime#Protocol]]). |
+| Notifications waiting to go to the host | 16 MiB (`NOTIFY_BACKLOG`, four lines) | The runner writes its lines through a queue that never blocks the sender; a notification of the component (`host.notify`) is dropped while that much waits, so a core that does not read cannot make the runner grow. Answers and requests are not dropped. |
+| Undo copies of one runner | 1 GiB | The oldest go first (`papote:trash` below). |
+| Refused hosts the proxy keeps | 100 | A command trying host after host cannot grow the list of entries that would allow what it was refused. |
 
 **Timeouts are enforced by wasmtime's epoch interruption**, so a loop inside the component ends the call and **the runner stays up**; the next call works. A call that waits on the host (a program, the network) keeps the core's own timeout.
+
+**The time a `grant.ask` is open is not counted.** While the runner waits for the person's answer to a question, the call's clocks stand still: both the guest's deadline (the epoch interruption extends it by the time held, and a call that then runs out still reads `timeout`) and the wait on the host (`Plugin::handle` reads what is left of the call's allowance) leave that time out (`papote-plugin-runner/src/held.rs`). A loop inside the component still ends at the limit once the answer is in. A request the runner makes of the core before its router listens (while the component's start function runs) is refused at once, "not available while the plugin starts", instead of waiting 30 s.
 
 ### Timeouts, memory and state
 - **Timeout.** A loop with a 2 s limit ended at 2.036 s. The runner answered `-32005` (`timeout`) and instantiated the component again in 2.7 ms.
@@ -390,23 +405,25 @@ The memory cap and the timeouts are in `papote-core::plugin::sandbox` (`MEMORY_B
 ## Refusals and the card
 A refusal is a normal result for the component (an error value the plugin can read), not a crash.
 
-1. The host refuses a file open, a program, a network host or a secret.
-2. The runner reports it with `activity`; it marks a refusal a grant would cure (`notGranted`) and one made while it served a `tools/call` (`inToolCall`).
-3. The core raises a `permission-refused` card ([[Core tools and cards]]) with `resource` `file`, `program`, `network` or `secret`; a refusal outside any turn is shown as a `notice` notification instead.
-4. The person chooses **Allow once**, **Always allow** or **Keep refused**. **Always allow** adds to the plugin's recorded grant in this workspace.
+The grant is two lists, **Granted** and **Blocked** ([[Permissions and approval levels]] §3): the item that covers an access most precisely answers it, a value over a glob, and **Blocked** on a tie. An access neither list covers is **not listed**. A **Blocked** item is refused at once, with no card. For a not-listed access, while a tool call runs:
 
-Network, program and secret grants apply at once. A file grant applies at the plugin's next start, so a file card offers no **Allow once**, and after **Always allow** offers **Reload**. A card is raised once per plugin, resource and target in a turn.
+1. The host refuses a file open, a program, a network host or a secret that no list covers; it does not fail the call yet.
+2. The runner **asks the host** (`grant.ask`), which asks the turn that runs the call: the question is the act `plugin.grant:<plugin>:<item>`, and the turn's approval level answers it ([[Core tools and cards#The confirmation gate]]). The call waits, with its timeout paused.
+3. **Allow** adds the item to **Granted** (origin: the level) and sends the running runner its widened grant (`grant.update`): the access goes on. **Deny** refuses it. **Ask** shows a `permission-refused` card (`waiting`): **Add and continue** adds to Granted and the access goes on, **Only this time** lends it for the rest of the turn, **Decline** refuses it and writes nothing, **Never** adds it to **Blocked**.
+4. A call with no agent to ask (a tool called by a view or a command), or a runner with nothing to ask (an older host), is refused as before: the runner reports it with `activity`, marking a refusal a grant would cure (`notGranted`) and one made while it served a `tools/call` (`inToolCall`), and the core raises the card after the call has failed. A refusal outside any turn is shown as a `notice` notification instead.
 
-**`grant.update`.** A running runner takes the core's `grant.update` notification `{ network, programs, secrets }` (`papote-core::plugin::live_grant::LiveGrant`), read by its stdin router even while the component is inside a call and never relayed to the component, and replaces its three lists with it. The host sends one when a recorded grant changes (**Always allow**) and when what **Allow once** lends changes (`PluginHost::set_allowed_once`), and its answers to `secret.read` follow. Files are never in it. The programs a runner already started keep their proxy credential, scoped to the network of the runner's start.
+Network, program and secret grants apply at once. A file grant applies at the plugin's next start, so a file card offers no **Allow once** or **Never**, and after **Add and continue** offers **Reload**. A card is raised once per plugin, resource and target in a turn.
 
-**Taking an entry back.** The plugin's settings page, `/settings/plugins/<id>?ws=<ws>`, lists the recorded grant under **What it may touch** (anchor `#plugin-grants`), each entry with a **Revoke** confirmed in a dialog, which calls `plugin.revoke`. The refusal card links there. A running plugin loses network, programs and secrets at once (`grant.update`); a revoked file root restarts the plugin at once if it is starting or running. The next need of a revoked entry is refused like any never granted, and the card offers it again. An **Allow once** loan lasts until its turn ends, and programs already started keep their proxy network until the next start. A revoke is recorded in Activity ([[Plugin sandbox#Grant changes in Activity]]).
+**`grant.update`.** A running runner takes the core's `grant.update` notification `{ network, programs, secrets }` (`papote-core::plugin::live_grant::LiveGrant`), read by its stdin router even while the component is inside a call and never relayed to the component, and replaces its three lists with it. The host sends one when a recorded grant changes (**Always allow**) and when what the calls under way are lent changes (`PluginHost::set_allowed_once`), and its answers to `secret.read` follow. A runner is shared by the whole workspace, so it is lent nothing between calls: each plugin call holds a lend while it runs, made of what **Allow once** lent its turn and, when its conversation never asks, of the programs never-ask lent the conversation (`engine/lending.rs`). The runner is told again when the call ends or a Stop drops it, so an **Allow once** reaches only the calls of the card's turn and ends with it, and a Stop takes the conversation's lends back from the runner. What never-ask lent a conversation is dropped when its approval mode changes, and when the conversation is purged. Two calls of the same plugin in one workspace that run at once share the runner, and so what either is lent. Files are never in it. The programs a runner already started keep their proxy credential, scoped to the network of the runner's start.
+
+**Taking an entry back.** The plugin's settings page, `/settings/plugins/<id>?ws=<ws>`, lists the two lists under **What it may touch** (anchor `#plugin-grants`): **Granted**, each item with its sentence, its size, where it came from (requested by the manifest, added by you, or added by an approval level in a conversation) and, for a program, where it runs from, with **Block** and **Remove**; **Blocked**, each with **Unblock**. They are read with `plugin.permissions` and changed with `plugin.changePermissions { workspace, plugin, change: { remove?, block?, unblock? } }`, all of a change or none (`-32602` for an item that is not in the list it is taken from). **Block** also takes the item out of Granted. The older `plugin.revoke` still takes entries out of the legacy block. The refusal card links there. A running plugin loses network, programs and secrets at once (`grant.update`); a removed file root restarts the plugin at once if it is starting or running. The next need of a removed item is not listed, so the approval level answers it again. An **Allow once** loan lasts until the card's turn ends, and programs already started keep their proxy network until the next start. A change is recorded in Activity ([[Plugin sandbox#Grant changes in Activity]]).
 
 ## Programs
 Plugins run programs: git, cargo, pnpm, a scanner, a browser. A program is not a component, so the runner's wall does not cover it. **There is no OS wall around a program, on any OS**: the runner runs it **as the person**, the same on Windows, Linux and macOS, through the broker's checks, and says so. A wall around real programs did not hold up on Windows (the AppContainer prototype: git cannot open `NUL`, cargo and rust-analyzer fail below Rust 1.89, Node children with piped stdio hang), and a wall that exists on one OS only is not a design.
 
 ### Grants and recorded paths
-- `program` is a **granted name**: a `permissions.programs.always` entry, or a `programs.detect` entry granted in this workspace ([[Plugin runtime]]). A plugin never names a binary.
-- At add time each name is **resolved on `PATH`**, its **version checked** by running `<program> --version` ([[Plugin sandbox#Detect again and the --version check]]), and the **path recorded in the grant**: `PluginGrant.programPaths`, a map from name to path, filled for the `always` and the `detect` names, at add, at **Detect again** and at **Always allow** of a program. A changed `PATH` changes nothing afterwards. The start configuration takes each program's path from the grant; the core computes nothing from `PATH` at start.
+- `program` is a **granted name**: a `program:` item of the plugin's Granted list in this workspace, whether the manifest requested it (an `optional` one only when ticked) or the person or an approval level added it ([[Plugin runtime]]). A plugin never names a binary.
+- At add time each name is **resolved on `PATH`**, its **version checked** by running `<program> --version` ([[Plugin sandbox#Detect again and the --version check]]), and the **path recorded in the grant**: `PluginGrant.programPaths`, a map from name to path, filled for the `always` and the `detect` names, at add, at **Detect again** and at **Always allow** of a program. A changed `PATH` changes nothing afterwards for a program that is fine at its recorded path: that path stays pinned. When the server starts, in the background (boot never waits for it), every added plugin's programs are also rechecked, in every workspace: a program not usable (missing, too old, too new, or with no recorded path), or whose recorded file is gone, is looked for on `PATH` again and its version checked, as **Detect again** does, and its path recorded if it is now usable; a program with a recorded path is not looked for again, only its `--version` is read again there, and one now too old or too new is held back (no recorded path). The grant is written back only when something changed; a failure in one workspace is logged and the others go on. The start configuration takes each program's path from the grant; the core computes nothing from `PATH` at start.
 - `cwd` must lie in a granted root.
 - `args` are passed **verbatim**. They are never interpreted; path variables are replaced as plain text. (Arguments are visible to other users in process lists: a secret never goes there.)
 - The broker runs a granted program from its recorded path with `cwd` inside a pre-open.
@@ -428,7 +445,7 @@ The environment is **built, never inherited**: `Spec::env_clear()` in `papote-pr
 | Values of the call's `env` | A literal value is accepted, except for a denylisted name (below). An absolute path must be a folder inside a read-write pre-open, by its name in the component (`CARGO_HOME=/cache/cargo`). A value `secret:…` is resolved by the host and refused unless the plugin declared the secret. |
 | Anything else | Absent. |
 
-**The denylist** (names compared without regard to case): `PATH`, `HOME`, `USERPROFILE`, `TEMP`, `TMP`, `TMPDIR`, `SystemRoot`, the proxy variables (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY`, `FTP_PROXY`, `SOCKS_PROXY`, `SOCKS5_PROXY`), `PATHEXT`, `windir`, `SystemDrive`, `ComSpec`, `HOMEDRIVE`, `HOMEPATH`, and any name starting `LD_`, `DYLD_` or `PAPOTE_`. Plain literal values are allowed (a tool's own switches, `GIT_TERMINAL_PROMPT=0`); only names that would change where the program looks, what it trusts or how it reaches the network are refused, and folder values are still checked against the read-write pre-opens. The code is `papote-core::plugin::program_env`.
+**The denylist** (names compared without regard to case): `PATH`, `HOME`, `USERPROFILE`, `TEMP`, `TMP`, `TMPDIR`, `SystemRoot`, the proxy variables (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY`, `FTP_PROXY`, `SOCKS_PROXY`, `SOCKS5_PROXY`), `PATHEXT`, `windir`, `SystemDrive`, `ComSpec`, `HOMEDRIVE`, `HOMEPATH`, what a program trusts (`SSL_CERT_FILE`, `SSL_CERT_DIR`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `NODE_TLS_REJECT_UNAUTHORIZED`, `GIT_SSL_NO_VERIFY`), what it loads or runs before its own code (`GCONV_PATH`, `NODE_OPTIONS`, `BASH_ENV`, `PYTHONSTARTUP`, `PERL5OPT`), where it writes its TLS session keys (`SSLKEYLOGFILE`), and any name starting `LD_`, `DYLD_` or `PAPOTE_`. Plain literal values are allowed (a tool's own switches, `GIT_TERMINAL_PROMPT=0`); only names that would change where the program looks, what it trusts or how it reaches the network are refused, and folder values are still checked against the read-write pre-opens. The code is `papote-core::plugin::program_env`.
 
 ### The proxy and its credential
 The crate `papote-proxy` serves **programs**, and the proxy variables of the **native backends** of power plugins. Plugin code does not use it: the runner's host checks every connection itself.
@@ -437,10 +454,12 @@ The crate `papote-proxy` serves **programs**, and the proxy variables of the **n
 - **The credential is issued per plugin start.** It is withdrawn when the plugin exits, restarts, fails to start or is removed. Without it another local process cannot use the proxy; with it the proxy knows **which plugin's allowlist applies**.
 - **A missing or wrong credential gets 407, a host outside the grant 403.** Credentials are compared in constant time.
 - **What each protocol matches:** HTTP only `https://` and `http://` grants (`https://host` covers `CONNECT host:443`); SOCKS5 only `tcp://` grants.
+- **Every port, for loopback, in the core's grant only:** the command tool's grant may hold `scheme://127.0.0.1:*` or `scheme://localhost:*` (read as port 0, `ANY_PORT`), which matches any port of that host and no other host ([[Core tools and cards]], the command tool). A plugin's `permissions.network` is checked without that form and refuses it. The private-address rule is unchanged: the entry names the loopback host, so it allows that address.
 - **`dial.rs` resolves the name once**, applies the private-address rule, and connects to the address it checked.
 - **A native backend** (power plugins only) gets `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY` (lowercase too outside Windows) with its own credential scoped to `permissions.network`, and loses any inherited `NO_PROXY`. They are advisory: it has no other broker.
 - **`HTTPS_PROXY` is advisory.** A program may ignore it and connect directly. This is an accepted risk ([[Threat model]]).
 - The proxy's connections are reported to the Activity log and counted as usage ([[Plugin sandbox#Usage counts]]).
+- **Refusals are logged at a rate.** A connection refused for its credential writes one line to the server's log, then none for 10 s; the next line says how many were refused in between, so a local process cannot flood the log (`refusals.rs`). The hosts it refused are kept as the entries that would allow them, at most **100**.
 
 ### Usage counts
 Code: `crates/papote-core/src/plugin/usage.rs`, `activity_store.rs`, `crates/papote-server/src/activity_rpc.rs`; the shell side is `ui/settings/StoreUsage.tsx`.
@@ -451,6 +470,8 @@ Code: `crates/papote-core/src/plugin/usage.rs`, `activity_store.rs`, `crates/pap
 - **Where it is shown:** on the plugin's **store page**, in a **Usage** section with tiles for each count and a link to Activity filtered to the plugin (`?rpane=activity&plugin=files`), and in Activity ([[App shell and workspace]]).
 
 ### Large permissions
+**Sizes** now say how much a permission gives away: every item has a size, small, medium or large, from the Risk sizes table ([[Permissions and approval levels]] §2), shown as a chip on every row and card. The table ships the shells, the interpreters, the container and cluster clients, `ssh`, `scp` and the elevation tools as large programs (every program of the list below), any other program as medium, `network:*` as large and a `files.write` outside the workspace, the plugin's data and its cache as large. The classes below still drive the sentences the add card draws for a program; the size is what a level's rules read.
+
 Programs are flagged by name, from a known list, matched on the **file name without extension**, without regard to case. A plugin cannot understate them.
 
 | Class | Names | The card says |
@@ -471,7 +492,7 @@ Code: `crates/papote-plugin-host/src/versions.rs`, `crates/papote-core/src/plugi
 - **Only `found` and `unknown-version` programs get a path recorded.** A program in the wrong version is **held back**: no path is recorded, and the plugin gets `program-missing` until a fitting version is installed and **Detect again** is pressed.
 - **`PluginGrant.programChecks`** is stored in the grant's JSON, so there is no migration.
 - **`--version`** runs for all programs **in parallel**, with a **5 s timeout**, through `papote-process`, **from the system's temporary folder**. The environment holds only `PATH` (the program's own folder) and `SystemRoot`. The **first `x.y[.z]`** of the output is the version.
-- **When:** at add, at **Detect again**, and at **Always allow** of a program. A running runner gets the new paths through `grant.update`.
+- **When:** at add, at **Detect again**, at **Always allow** of a program, and at each server start, in the background: programs not usable (or whose recorded file is gone) are found again on `PATH`; programs at a recorded path keep it and only have their version read again. A running runner gets the new paths through `grant.update`.
 - **`plugin.addPlan`** runs the checks (`PlannedPlugin.programChecks`); **`plugin.details`** takes an optional `workspace` and then fills `programChecks`, beside `programFlags`.
 - **The store page** has a "Programs in <workspace>" part with **Detect again**, and the missing-program toast and bell entry come from the `notice`'s `programMissing`.
 
@@ -491,16 +512,202 @@ A compiled component is cached: compiling takes about 1.25 s and the result is a
 - The core refuses a grant that lies inside the compiled-code folder or contains it, and the runner checks again after resolving links ([[Plugin sandbox#Which file roots are allowed]]).
 
 ## Power plugins
-Some plugins ask for extended rights: no sandbox, any language, and code that **modifies the whole shell**. An ordinary plugin's backend is a wasm component in the sandbox, or it has none. A **power plugin** may have a **native backend** (any language, run as the person, without a sandbox) and/or shell code. The manifest flag is `power` ([[Plugin manifest]]).
+Some plugins ask for extended rights: no sandbox, any language, and code that **changes Papote's own interface**. An ordinary plugin's backend is a wasm component in the sandbox, or it has none, and its views run in Web Workers. A **power plugin** may have a **native backend** (any language, run as the person, without a sandbox), views that run in Papote's own window, and a `ui` section that replaces, wraps, adds to and restyles the shell. The manifest flag is `power` ([[Plugin manifest]]).
 
 - **The manifest reader is strict** (`check_backend` in `crates/papote-core/src/plugin/manifest.rs`): the default `kind` is `wasm`, `run` without `"kind": "native"` is refused, a `wasm` backend names its `component`, contradictory keys are refused, and a native backend is refused unless the manifest has `"power": true` ("a native backend runs as the person with no Papote sandbox, so only a power plugin may have one").
-- **The native backend** is a program started from `backend.run` (`Inner::process` in `crates/papote-plugin-host/src/start.rs`), **as the person**, with **no broker**. It does its own IO, starts its own programs, and receives its declared secrets **at call time** ([[Secrets]]). The manifest's `permissions` are parsed and recorded as granted, not enforced, except that it is given the **advisory proxy variables** with a credential scoped to `permissions.network` ([[Plugin sandbox#The proxy and its credential]]). It finds its `run` program on `PATH` at spawn, not from a recorded path. It may ask the core `settings.get`, `slot.call` and `slot.list` ([[Plugin runtime#Slots that plugins offer]]); any other request (`secret.read`, `claude.status`, `browser.*`, `terminal.*`…) is answered `-32601` (`the core answers no "<method>"`, `native()` in `crates/papote-plugin-host/src/requests.rs`). The host draws that line; the core enforces nothing by backend kind.
+- **The native backend** is a program started from `backend.run` (`Inner::process` in `crates/papote-plugin-host/src/start.rs`), **as the person**, with **no broker**. It does its own IO, starts its own programs, and receives its declared secrets **at call time** ([[Secrets]]). The manifest's `permissions` are parsed and recorded as granted, not enforced, except that it is given the **advisory proxy variables** with a credential scoped to `permissions.network` ([[Plugin sandbox#The proxy and its credential]]). It finds its `run` program on `PATH` at spawn, not from a recorded path. It may ask the core `settings.get`, `slot.call`, `slot.list` ([[Plugin runtime#Slots that plugins offer]]) and `processes.owners`; any other request (`secret.read`, `claude.status`, `browser.*`, `terminal.*`…) is answered `-32601` (`the core answers no "<method>"`, `native()` in `crates/papote-plugin-host/src/requests.rs`). The host draws that line; the core enforces nothing by backend kind.
+- **`processes.owners`** (**built 2026-12-08**, native plugins only): no params; the answer is `{ "processes": [ { "pid", "owner", "since" } ] }`, one row per process Papote registered as started for someone, oldest first, `since` in Unix ms, `owner` tagged by `kind` (`conversation`, `compaction`, `plugin`, `terminal`, `browser`, `server-child`) with the conversation's `title` and `workspace` read from the store at each ask. A wasm plugin's runner is answered `-32601`; at shutdown the answer is `-32001` "the core is stopping". The rows name the person's conversations by title. A row means something only while its pid is a descendant of `papote-server` ([[Backend design#Crates]]; code: `crates/papote-core/src/process_owners.rs`, `crates/papote-plugin-host/src/process_owners.rs`, `native()` in `requests.rs`). First reader: [[Monitor plugin#Who owns a process]].
 - **Its environment.** An empty environment plus an allow-list (`crates/papote-plugin-host/src/native_env.rs`, `environment()` in `start.rs`: `env_clear()`, then Windows `SystemRoot`, `SystemDrive`, `windir`, `TEMP`, `TMP`, `PATH`, `PATHEXT` and `COMSPEC` (case-insensitive), or Unix `PATH`, `HOME`, `TMPDIR`, `LANG` and `LC_*`, plus **every `PAPOTE_*` variable by prefix**; then the host sets `PAPOTE_WORKSPACE`, `PAPOTE_PLUGIN` and, for a native backend, the proxy variables). `USERPROFILE`, `APPDATA` and `LOCALAPPDATA` are not kept; an inherited `NO_PROXY` is removed. The wasm runner process gets the same list.
 - **The grant pins it.** The grant records `backend` and `power`; a manifest whose kind or `power` differs is refused with "add it again" ([[Plugin sandbox#The grant pins the backend]]). A native plugin whose stored grant has `power` false is refused until it is removed and added again.
-- **Shell code.** A power plugin adds code that runs in the shell itself: an ES module imported into the shell's window, with a documented, versioned `papote` host API object. An ordinary view, by contrast, runs in a Web Worker drawn through [[Remote rendering]] and never sees the socket or its token. Like the native backend, shell code is not mediated by the runner.
-- **The add card** shows "Power plugin: runs on your computer as you, with no Papote sandbox" (`shell/src/state/sandboxLines.ts`, `NoSandboxNote.tsx`); the card is the confirmation.
-- Why it exists: the person's main case is a plugin they write for themself, so what they trust is their own code. The sandbox protects against plugins the person did not write. No shipped plugin is native.
+- **Interface code** (built 2026-12-08). A power plugin's code can run in Papote's own window: a view with `"runtime": "page"` ([[Plugin sandbox#The page runtime]]) and the manifest's `ui` section ([[Plugin sandbox#Changing the interface]]). Both are ES modules imported into the window from a Blob URL, with every web API, and drawn only for a plugin whose **grant** records `power` (`PluginView.added.power`), never on the manifest's word alone, and never in [[Plugin sandbox#Safe mode]]. An ordinary view, by contrast, runs in a Web Worker drawn through [[Remote rendering]] and never sees the socket or its token. Like the native backend, interface code is not mediated by the runner. What it still cannot reach, and why that is a guard and not a wall: [[Plugin sandbox#The line]].
+- **The add card** shows "Power plugin: runs on your computer as you, with no Papote sandbox" for a native backend (`shell/src/state/sandboxLines.ts`, `NoSandboxNote.tsx`) and "Power plugin: can change Papote's interface" for interface claims ([[Plugin sandbox#What the add card and an update say]]); the card is the confirmation.
+- Why it exists: the person's main case is a plugin they write for themself, so what they trust is their own code. The sandbox protects against plugins the person did not write. No shipped plugin is native or has interface code.
 - Accepted risk: [[Threat model]], [[Plugin isolation]].
+
+### The page runtime
+A view entry may say where its module runs: `"runtime": "worker"` (the default) or `"runtime": "page"`, Papote's own window. Every entry that names a `view` takes it: `shell.tab`, `shell.status` (a view item, not a `handler` one), `conversation.card`, `shell.pane`, `shell.viewer`, `shell.widget`, and an entry lent to another plugin's slot (`dashboard.panel`). `"shadow": false` draws the view into its host element itself rather than into a shadow root of its own; it is allowed only beside `"runtime": "page"`. The reader refuses a page entry of a plugin without `"power": true`, naming the first one (`check_page_views` in `crates/papote-core/src/plugin/power_ui.rs`; messages in [[Plugin manifest#Power plugins: runtime, shadow, ui and frames]]).
+
+```json
+{
+  "id": "board", "name": "Board", "version": "1.0.0", "api": 1, "power": true,
+  "contribute": { "shell.tab": [
+    { "id": "board", "title": "Board", "view": "views/board.js", "runtime": "page" }
+  ] }
+}
+```
+
+```js
+// views/board.js: runs in Papote's window, draws with the DOM.
+export function mount(root, ctx) {
+  const p = document.createElement("p");
+  p.textContent = `Board of ${ctx.workspace}`;
+  root.append(p);
+  const off = ctx.on("event", ({ name, data }) => { if (name === "moved") p.textContent = String(data); });
+  ctx.call("load", {}).then((value) => { p.textContent = JSON.stringify(value); });
+  return () => off(); // runs when the view goes
+}
+```
+
+How it runs (`shell/src/plugins/pageRuntime.ts`, `shell/src/ui/plugins/PageView.tsx`):
+
+- **Who gets one.** `RemoteView` asks `viewRunnerOf` (`shell/src/plugins/pageEntry.ts`): a `"page"` entry of a plugin whose grant has `power` runs as a page view; in safe mode it runs nothing and its place says "Safe mode: <plugin>'s view is off."; anything else, including a page entry of a grant without `power`, runs as a worker view. Nothing starts before the workspace's plugins are known, so a page entry never starts as a worker first.
+- **Loading.** The source comes from `plugin.view`, the same cache as worker views, at most 2 MiB (`MAX_VIEW`). It is imported with `import()` from a Blob URL (the window's CSP has `script-src 'self' blob:`).
+- **Mounting.** The host element is `<papote-view data-plugin data-view>`, a box that fills its slot. `mount(root, ctx)` gets an open shadow root of that host, or the host itself with `"shadow": false`. It may answer nothing, a cleanup function, or a promise of either.
+- **`ctx`** (`PageContext`, typed in `@papote/plugin`): `api`, `slot`, `context`, `theme`, `locale`, `size`, `workspace`, `plugin`; `call(handler, args)` (`plugin.call`); `toast(t)` (with an `onAction`); `navigate(to)`, checked as a worker's `navigate` and limited per second as it is; `on(name, fn)` for `context`, `environment`, `visible`, `hidden` and `event` (the backend's `view.event`), answering an unsubscribe; `signal`, aborted when the view goes; `frame(options)`, a checked `ui-frame` element ([[Plugin sandbox#ui-frame and frames]]); `papote`, the host API, when the plugin declared hooks and its interface changes are on ([[Plugin sandbox#Hooks]]); `original` for a wrap and `emit` for a component replacement ([[Plugin sandbox#Changing the interface]]).
+- **Failure.** A failed load, an import that throws, a module that exports no `mount`, a `mount` that throws or rejects, a `ctx.on` callback or toast action that throws or rejects, and a window `error` or `unhandledrejection` whose file or stack names the module's Blob URL: the view ends and its place shows the same failure line as a worker view's, with **Reload** ("The view failed: …", "The view could not start: …").
+- **Ending.** On dispose or failure the cleanup runs (a throw there is only logged), `signal` aborts, the listeners are cleared, the view's toasts go, the host is removed and the Blob URL revoked.
+
+### ui-frame and frames
+`ui-frame` embeds a page of another site. It is open to **every** plugin, power or not: a worker view places it as a component (`el("ui-frame", { src, title })`), a page view asks `ctx.frame(options)` for the element. Its props (`FrameProps`, `packages/plugin/src/frame.ts`): `src`, `title` (required, for a screen reader), `height` in rem clamped to 4–80 (else it fills its box), `allow` (feature names), `sandbox` (boolean); no children.
+
+The shell checks each frame (`planFrame` in `shell/src/plugins/frameOrigin.ts`, the element made by `shell/src/ui/plugins/frameElement.ts`):
+
+- `src` must be `http:` or `https:`, not the window's own origin, not `papote-frame.localhost` (or a subdomain) and not `ipc.localhost`, and its origin must be in the grant's `permissions.embed`, exactly or by an entry ending `:*` (any port). For every plugin alike.
+- A refused frame is drawn as a line, "This frame was not shown. <reason>". A worker view is also sent an `error` of code `bad-frame`; for a page view, `ctx.frame` answers that line and the console says why.
+- `allow` is what the view asks for, kept to the features the manifest's `frames` gives that origin.
+- A plugin that is not power gets `sandbox="allow-scripts allow-forms allow-popups allow-same-origin"`. A power plugin's frame has no `sandbox` unless the view asks `sandbox: true`.
+- Always `referrerpolicy="no-referrer"`, `loading="lazy"`, and `credentialless` where the browser has it; `src` is set last.
+- The window's CSP lets frames load from `http:` and `https:` (`frame-src` in `crates/papote-app/tauri.conf.json`); the shell's check above is what limits them.
+
+The manifest's top-level `frames` maps an origin to `{ "allow": [...] }`. Any plugin may name `fullscreen`, `clipboard-read`, `clipboard-write`, `picture-in-picture`, `autoplay`, `encrypted-media` and `web-share` (`FRAME_FEATURES`). Only a power plugin may add `camera`, `microphone`, `geolocation`, `display-capture`, `midi`, `usb`, `serial`, `hid`, `bluetooth`, `screen-wake-lock` and `xr-spatial-tracking` (`POWER_FRAME_FEATURES`). For a plugin that is not power, each `frames` origin must also be covered by `permissions.embed` (`check_frames`). The shell gets `frames` as `PluginView.frames`, empty when the plugin is not added.
+
+```json
+{
+  "permissions": ["embed:https://grafana.example.com"],
+  "frames": { "https://grafana.example.com": { "allow": ["fullscreen", "clipboard-write"] } }
+}
+```
+
+```ts
+// In a worker view: the board embedded, 24rem high, allowed full screen.
+el("ui-frame", { src: "https://grafana.example.com/d/build", title: "Build times", height: 24, allow: ["fullscreen"] });
+// In a page view: the same frame as an element.
+root.append(ctx.frame({ src: "https://grafana.example.com/d/build", title: "Build times", height: 24 }));
+```
+
+### Changing the interface
+The manifest's top-level `ui` (`UiSection`, a power plugin's only) says how the plugin changes Papote's own interface:
+
+```json
+"ui": {
+  "module": "ui/start.js",
+  "replace": [
+    { "target": "shell.statusBar", "view": "ui/bar.js", "mode": "wrap" },
+    { "target": "ui-chart", "view": "ui/chart.js" }
+  ],
+  "inject": [ { "id": "clock", "place": "header.end", "view": "ui/clock.js", "shadow": false } ],
+  "styles": ["ui/theme.css"],
+  "hooks": { "navigation": "write", "tabs": "read", "theme": "write", "commands": "write" }
+}
+```
+
+| Key | What it is | Checks |
+|---|---|---|
+| `module` | A module started while the plugin's interface changes are on: it exports `start(papote)`, which may answer a cleanup. | A view path. |
+| `replace` | Views of the shell, or components, the plugin draws instead: `target`, `view`, `mode` (`"replace"`, the default, or `"wrap"`), `shadow` (default `true`). | At most 32; each target once; a target is a view id below or a component `ui-<name>` (lowercase letters, digits, `-`); a component is never wrapped. |
+| `inject` | Views placed in the shell: `id`, `place`, `view`, `shadow` (default `true`). | At most 32; ids unique; `place` one of the places below. |
+| `styles` | CSS files added to the window. | At most 16; each a relative path ending `.css`. |
+| `hooks` | Parts of the shell its page code may follow (`"read"`) or follow and drive (`"write"`). | Keys `navigation`, `tabs`, `conversations`, `workspaces`, `theme`, `commands`; any other is refused. |
+
+Every file of `ui` is served by `plugin.view` like a view (`view_source` in `crates/papote-plugin-host/src/api.rs`, which reads a `.css` path as a style sheet; `MAX_VIEW`, 2 MiB), and only those the manifest names (`Manifest::ui_files`). The shell receives `ui` as `PluginView.ui`, filled only when the plugin is added **and its grant records `power`** (`crates/papote-plugin-host/src/added.rs`), else `null`.
+
+**Which plugins change it now** (`computeTakeover` in `shell/src/plugins/takeover.ts`, followed by `shell/src/state/takeover.ts`): the plugins added to the workspace the window shows (a tab of it, or a Settings page about it) whose grant has `power`, whose `ui` reached the shell and whose state is not `failed`, in plugin id order. None outside a workspace and none in safe mode. When two plugins replace the same target, the first by id draws it and the console says "Papote: two plugins change the same part of the interface; the first by id draws it: …".
+
+**View ids** (`UI_VIEW_IDS`; the shell's `REPLACEABLE_VIEWS` lists the same in the same order). Each is a `<Replaceable id>` in the shell:
+
+| Id | What it is | Where |
+|---|---|---|
+| `shell.topbar` | the top bar | `shell/src/ui/App.tsx` |
+| `shell.statusBar` | the status bar | `shell/src/ui/frame/WorkspaceView.tsx` |
+| `shell.home` | Home | `App.tsx` |
+| `shell.settings` | Settings | `App.tsx` |
+| `workspace.view` | the workspace page | `App.tsx` |
+| `workspace.dock` | the conversations panel | `WorkspaceView.tsx` |
+| `conversation.transcript` | a conversation's messages | `shell/src/ui/dock/ConversationView.tsx` |
+| `conversation.composer` | the message box | `ConversationView.tsx` |
+
+- **Replace** (`shell/src/ui/plugins/Replaceable.tsx`): the plugin's page view draws in the view's place, with `ctx.slot` `"ui.replace"` and `ctx.context` `{ target }`.
+- **Wrap**: the page view draws, and the shell's own view is rendered into an element handed as `ctx.original`, in the **light DOM** of the view's host; a view with a shadow root places it with a `<slot>`.
+- **Back to the original.** With no replacement the shell's view is drawn with no element around it. When the plugin leaves the active set, the original comes back at once; when its view fails, the original comes back under a thin failure line with **Reload**.
+- **Component replacement** (`ReplacedOrOwn` in `shell/src/ui/plugins/RemoteNodes.tsx`): a `ui-<tag>` node of **any** plugin's worker view is drawn by the power plugin's page view, with `ctx.context` `{ tag, props }` (sent again as `context` when the props change) and `ctx.emit(name, payload)` sending the node's events to the worker view that drew it. A tag the shell does not draw never comes. On failure the shell's own drawing of the node comes back.
+
+**Inject places** (`UiPlace`; `<InjectPlace place>` in `shell/src/ui/plugins/InjectPlace.tsx`): `header.start`, `header.end` (the top bar, `Topbar.tsx`), `statusBar.left`, `statusBar.right` (`StatusBar.tsx`), `sidebar.top`, `sidebar.bottom` (around the conversations panel, `WorkspaceView.tsx`) and `overlay` (a fixed layer over the window, at the end of `App.tsx`, that takes no pointer event itself; each view's own box takes them). Views of a place are drawn in plugin id, then manifest order, with `ctx.slot` `"ui.inject"` and `ctx.context` `{ place }`. A place with none draws nothing; a placed view shows no loading line.
+
+**Styles** (`shell/src/ui/plugins/PluginStyles.tsx`): one `<style data-plugin-style="<plugin>:<path>">` per file at the end of `document.head`, after the app's own, removed as soon as the plugin leaves the active set.
+
+**The module** (`shell/src/ui/plugins/UiModules.tsx`): imported like a page view when the plugin becomes active; `start(papote)` is called with the plugin's host API, or an empty object when it declared no hooks. What `start` answers runs when the plugin leaves the active set (switched off, removed, another workspace shown, or read again, which starts it anew). A missing `start`, a throw or a rejection is logged and shown in a toast signed with the plugin's name ("<plugin>'s interface module failed: …"); it never breaks the shell.
+
+#### Hooks
+`ctx.papote` in a page view, and the argument of `start`, is the plugin's `PapoteHost` (`shell/src/plugins/hostApi.ts`, bound to the shell in `shell/src/state/pluginHosts.ts`). Only the namespaces `ui.hooks` declares are there, and their writers only with `"write"`. It exists while the plugin is in the active set; leaving it ends every subscription, removes the tokens it set and the commands it added.
+
+| Namespace | Read | Write |
+|---|---|---|
+| `navigation` | `current()` (path and query), `onChange(fn)` | `go(to, { replace? })`: an address starting with `/`, never `//` or `\` |
+| `workspaces` | `list()` (`slug`, `name`), `current()`, `onChange(fn)` | `open(slug)`: a slug of the list |
+| `tabs` | `list()` (`id`, `title`, `plugin`), `current()`, `onChange(fn)` | `open(id)`: a tab of the list |
+| `conversations` | `list()` of the workspace shown (`id`, `title`, `updated`), most recent first; `current()`; `onChange(fn)` | `open(id)`; `start({ prompt? })`: opens the New conversation form with the text, never sends |
+| `theme` | `mode()`, `tokens()`, `onChange(fn)` | `setTokens(record \| null)`: CSS custom properties on the page's root (`--` added when missing), replacing this plugin's earlier ones; for one name the first plugin by id wins |
+| `commands` | `list()` (`id`, `title`, `owner`, `keys`) | `add({ id, title, keys?, run })`: a palette entry and its keys; `remove(id)` |
+
+Every `onChange` answers an unsubscribe and fires on a change only, not at once. A writer throws a `TypeError` for what it refuses ("navigation.go: give an address of Papote's, starting with /.", "commands.add: Ctrl+K is kept by Papote."). A plugin callback that throws or rejects is caught and logged as "Papote: <plugin>'s interface code failed: …".
+
+```js
+// ui/start.js
+export function start(papote) {
+  papote.commands.add({ id: "board.open", title: "Open the board", keys: ["Mod+Shift+B"], run: () => papote.tabs.open("board") });
+  const off = papote.navigation.onChange((address) => console.log("now at", address));
+  return () => off();
+}
+```
+
+### What the add card and an update say
+`Manifest::ui_claims` gives `UiClaims` (`pageViews` as `<slot>:<id>`, `replaces` as `shell.statusBar (wrap)`, `injects` (each place once), `styles`, `hooks` as `navigation: write`, `frames`), or nothing when all are empty. It rides on `PlannedPlugin.ui` (so the `add-plugin` card and the Add confirmation) and `PluginDetails.ui` (the store page). `shell/src/ui/plugins/UiClaimsNote.tsx` draws, in the warning tone, **"Power plugin: can change Papote's interface"** and one line per kind (`shell/src/state/uiClaimLines.ts`):
+
+- "Runs its views in Papote's own window, with every web API: …"
+- "Draws instead of Papote's own: the status bar (wraps it), the ui-chart component (replaces it)."
+- "Places its own views in the end of the top bar."
+- "Restyles Papote with its style sheets: …"
+- "Follows or drives the address (reads and changes), …"
+- "Embeds pages from …"
+
+An update lists what the new version claims that the installed one lacked in `PowerChanges.uiAdded` (`crates/papote-core/src/plugin/install_powers.rs`): `page:<slot>:<id>`, `replace:<target>`, `inject:<place>:<id>`, `style:<path>`, `hook:<name>:read` and `hook:<name>:write` (a hook going from read to write gains the second), `frame:<origin>`. Any of them makes the update a power change, left for the person (`LeftForThePerson::GainsPowers`), never applied automatically. The review says "Changes more of Papote's own interface: …" (`powers.ui`, `shell/src/ui/settings/InstallSections.tsx`).
+
+### Safe mode
+Safe mode starts Papote with no plugin's interface changes: no page view, no replacement, no injected view, no style sheet, no module, no host API. Worker views and everything else work. It is for removing or fixing a power plugin that broke the window.
+
+| How | Where |
+|---|---|
+| `--safe-mode` on the app's command line | `crates/papote-app/src/safe_mode.rs` (`FLAG`) |
+| `PAPOTE_SAFE_MODE=1` (only `1`) | `ENV` |
+| Shift held when the app starts (Windows only, `GetAsyncKeyState(VK_SHIFT)`) | `shift_held()` |
+| Shift pressed while the boot screen shows (a held key repeats) | `watchShiftAtBoot` in `shell/src/state/safeMode.ts`, stopped when the shell starts |
+| `?safe-mode` in the address (a browser) | `launchedInSafeMode` |
+
+The app tells the page with an init script (`SAFE_MODE_SCRIPT` in `crates/papote-app/src/init_scripts.rs`, main frame only, top window only) that defines `window.__PAPOTE_SAFE_MODE__ = true`, non-writable and non-configurable, so page code cannot turn it off. A banner under the top bar (`shell/src/ui/frame/SafeModeBanner.tsx`) says "Safe mode: plugins' interface changes are off. Remove or fix a plugin in Settings › Plugins, then restart Papote." Safe mode does not change once the shell has started.
+
+### Failure and fallback
+Papote keeps a power plugin's failure in its place:
+
+- A page view that fails shows the worker view's failure line with **Reload**; nothing else of the window is touched.
+- A replaced or wrapped view that fails gives back the shell's own view under a thin failure line with **Reload**; a replaced component gives back the shell's own drawing.
+- A plugin whose state is `failed`, that is removed, or whose workspace is no longer shown leaves the active set: its replacements, injected views, styles, module and host end at once.
+- A failing style sheet is logged ("Papote could not load <plugin>'s style sheet …"); a failing module is logged and toasted.
+- When the window itself is broken, safe mode starts Papote without any of it.
+
+### The line
+Code in Papote's window can, given effort, do what the shell's own code can. What follows is a **guard, not a wall**: it keeps plugin code from reaching three things by accident or casual misuse, and makes a deliberate attempt hard and visible. A power plugin is code the person trusts.
+
+**The backend's token.** The socket to the server carries the per-launch token.
+- The app makes a random **launch key** at start (`LaunchKey` in `crates/papote-app/src/init_scripts.rs`, 64 hex characters). Its init script defines `window.__PAPOTE_LAUNCH__`, configurable, which calls the `launch` command with the key held only in its closure, and takes Tauri's `invoke` as the script runs. `launch` refuses a missing or wrong key: "Only Papote's own start-up may ask for the backend: the launch key is missing or wrong." (`crates/papote-app/src/boot_commands.rs`, compared in constant time).
+- The shell's `shell/src/api/launch.ts` takes that function and **deletes** it from `window` when it is evaluated; `main.tsx` imports `shell/src/api/guard.ts` (which imports `launch.ts`) second, right after the console wrapper, before any plugin code can run. A reload runs the same boot first.
+- `guard.ts` also keeps the browser's `WebSocket`, `WebSocket.prototype.send` and `close`, and the connection (`shell/src/api/connection.ts`) opens and sends with those, so a replaced `send` never sees the token or the traffic.
+
+**Consent cards and secret values.** While any plugin changes the interface (`takeoverActive`) or a page view is mounted (`pageViewsMounted`), the open conversation's pending `add-plugin`, `confirmation`, `permission-refused` and `link-mcp` cards, and every `secret` card, are drawn by the consent layer (`shell/src/ui/consent/ConsentLayer.tsx`, `consentMode.ts`), not in the transcript, which shows "Answer below in Papote's consent panel." there. Otherwise they stay in the transcript as before.
+- Its host is made at boot with the `attachShadow` kept by `guard.ts`, in a **closed** shadow root, so page code finds the host but not what it holds. The root carries copies of the app's own style sheets, never one marked `data-plugin-style`.
+- The host is shown in the **top layer** (`popover="manual"`, `showPopover()`), with inline `!important` geometry and visibility. A `MutationObserver` puts it back when it is removed, undoes a change of its `style`, `popover`, `hidden`, `inert` or `class`, and shows it again when it leaves the top layer. Its header says "Drawn by Papote, not by a plugin."
+- A press counts only when it is **trusted** (`isTrusted`), the control passes `checkVisibility` (opacity, visibility, content-visibility), the control is first under the press point inside the closed root, and the layer's host is first under it in the page, all with functions kept at boot (`shell/src/ui/consent/consentGuard.ts`). A refused press is stopped before the card's handlers and the card says "This answer was not taken: something covered the card."
+
+**What a determined plugin could still do.** It runs with the shell's own rights in the same window. It can read and change everything the shell draws outside the closed root, including the transcript, the composer and what the person types there; replace any browser function for the code that runs after it; reload the window; call its own backend; and, with effort, look for a way around a guard (a browser function the shell did not keep at boot, an engine bug). The guards make faking the person's approval or lifting the token hard and visible, not impossible. The protections that do not depend on the window still hold: the grant, the sandbox of its backend, the add card and the update review. Remove a plugin you do not trust; safe mode removes it from the window first.
 
 ## What the add card says
 The card and the store page list what the plugin may touch ([[Plugin manifest]]). The sandbox adds these lines, drawn by `shell/src/ui/plugins/GrantList.tsx` and read by `shell/src/state/sandboxLines.ts`:
@@ -511,7 +718,9 @@ The card and the store page list what the plugin may touch ([[Plugin manifest]])
 | **Can run commands as you** | Next to **each program**, on every OS (the pending tone); matched on the name without its version. |
 | *Full control of the machine* / *can run any code* / *remote access* / *elevation* | A program of the large list (the warning tone); a flagged program takes a line of its own. |
 | **Power plugin: runs on your computer as you, with no Papote sandbox** | The native backend of a power plugin. |
-| The files, hosts and secrets it may reach | The recorded grant. |
+| **Power plugin: can change Papote's interface**, then one line per kind of claim | The manifest claims page views, `ui` entries, hooks or `frames` (`UiClaimsNote.tsx`; [[Plugin sandbox#What the add card and an update say]]). |
+| The files, hosts and secrets it may reach | The items it requests, each in words with its size chip and a checkbox, ticked but for the `optional` ones; what is unticked is not granted, and the approval level answers it when a tool needs it (`requests`, `declined`). |
+| Its tools, each with its size | The `tools` of the manifest (`tools`). |
 
 They show wherever a plan is shown: the `add-plugin` card (the plugin and each of its `requires`), the Add confirmation of Settings › Marketplace and of a store page (`plugin.addPlan`). A plan or card without `backend` or `programFlags` gets none of these lines. The store page's **Permissions** section shows them too: `plugin.details` (`PluginDetails`) carries the same computed `programFlags` and `backend`, and `shell/src/ui/settings/StoreSections.tsx` draws them.
 
@@ -528,5 +737,5 @@ The flow: [[Backend design]].
 
 ## Tests and versions
 - **Tests** run against a Rust test component, `crates/papote-plugin-runner/test-plugin/`, built for `wasm32-wasip2` and committed as `tests/fixtures/test-plugin.wasm`; the wasm end-to-end tests live in `crates/papote-plugin-runner/tests/`. A freshness stamp (`tests/fixtures/test-plugin.sha256`, test `fixture_fresh.rs`, rewritten with `PAPOTE_WRITE_FIXTURE_STAMP=1`) catches a stale fixture; `*.wasm` and `*.cwasm` are marked binary in `.gitattributes`. The test of the `\\localhost\C$` share runs only with `PAPOTE_TEST_SHARES=1`, since probing a share can block for the SMB timeout. The runner's tests run on Windows only; the plugin-host tests that start a real native process need `node` on the PATH.
-- **Versions.** wasmtime, wasmtime-wasi and wasmtime-wasi-http are pinned at **36.0.20** (an LTS release, minimum Rust 1.86; 38 is the last release on Rust 1.88, the workspace's toolchain). The component imports WASI **0.2.12** (`wasi:http` 0.2.10), which wasmtime 36 links by semver matching. The WIT package is `papote:plugin@0.1.0`; an import added to the world keeps the version, and a component built before it still links.
+- **Versions.** wasmtime, wasmtime-wasi and wasmtime-wasi-http are pinned at **36.0.24** (an LTS release, minimum Rust 1.86; the workspace's toolchain is Rust 1.89, set by `rust-toolchain.toml`, so a newer line is possible but not taken). The component imports WASI **0.2.12** (`wasi:http` 0.2.10), which wasmtime 36 links by semver matching. The WIT package is `papote:plugin@0.1.0`; an import added to the world keeps the version, and a component built before it still links.
 - **Measured on Windows:** the runner executable is 19 MiB; a runner idles at 27 MiB working set (122 MiB while compiling); instantiating takes 2.7–4 ms and a call 0.1–0.5 ms.

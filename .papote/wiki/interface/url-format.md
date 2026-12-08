@@ -11,7 +11,7 @@ One address scheme for every screen and state, so a notification, a link, a book
 - **Workspace**: a lowercase slug. A rename changes the name only (`renameWorkspace` in `shell/src/state/client.ts`), so the address stays.
 - **Ids** are ULID-style, sortable by time, with a **type prefix**: `c_` conversation, `m_` message, `r_` run (one turn of the agent), `k_` card (API only, never in a URL); other kinds follow `<letter>_<ulid>`. Opaque, never the title.
 - **Conversation**: `?c=<id>`. `/c/<id>` is its **entry address** (notifications, links): it resolves the workspace and replaces itself with the workspace address plus `?c=<id>`, or `/?c=<id>` for a conversation outside any workspace. After a move into a workspace, the same `/c/<id>` resolves there.
-- **Message**: `/c/<id>#m_<id>`, so the fragment never reaches the server.
+- **Message**: `/c/<id>#m_<id>`, so the fragment never reaches the server. Switching to another conversation or closing the open one (`withConversation` in `shell/src/state/router.ts`) keeps the path and the other parameters and drops the `#m_…` fragment: it names a message of the conversation being left.
 - Tabs that show a conversation's working folder read it from `c` ([[Conversations and agents#Worktrees]]).
 
 ## Shape
@@ -37,6 +37,9 @@ One address scheme for every screen and state, so a notification, a link, a book
 | `/settings/this-workspace?ws=<ws>` | This workspace |
 | `/settings/plugins/<plugin>?ws=<ws>` | A plugin's settings page (`pluginSettingsHref`); `#plugin-grants` scrolls to **What it may touch**, where the `permission-refused` card links (`pluginGrantsHref`); its **See its log** link is `/w/<ws>?rpane=activity&plugin=<id>` |
 | `/settings/providers` | Providers & models: the providers found on this computer, **Detect** and the default, instance-wide ([[Providers]]) |
+| `/settings/mcp[?ws=<ws>]` | MCP servers (second in the left list, right after Marketplace, in the Plugins group): the list of links to outside MCP servers, instance-wide; `ws` picks the workspace the switches act on ([[External MCP servers]]) |
+| `/settings/mcp/add[?ws=<ws>]` | The add form; the link id `add` is reserved so it cannot clash with the next row |
+| `/settings/mcp/<link>[?ws=<ws>]` | One link's page; `#mcp-edit` opens its Edit section |
 | `/settings/secrets` | The secret store's state, what unlocks it and the secrets kept, instance-wide; after Agents, before Marketplace ([[Secrets]]) |
 | `/settings/experimental` | Last in the Papote group: the Remote marketplace and Updates toggles (Remote marketplace off by default, Updates on), instance-wide ([[Updates and distribution]]) |
 | `/settings/marketplace[?q=<text>]` | The Marketplace, instance-wide; `q` is the search (the category, source and sort filters are not in the address) |
@@ -48,6 +51,7 @@ One address scheme for every screen and state, so a notification, a link, a book
 
 | Rule | |
 |---|---|
+| **Tab** | The segment after the workspace is checked like a path segment: `.`, `..` and control characters make the address `not-found` (`/w/dev/%2E%2E`, `/w/dev/%0A`) |
 | **Plugin path** | Every segment after the tab, each percent-encoded, decoded to `string[]` and passed to the view as `path`. `.`, `..`, empty segments inside the path (`a//b`) and control characters make the address `not-found`; a trailing `/` is no segment. At most 64 segments of 1,024 characters from `navigate` |
 | **Plugin query** | Every query parameter except the shell's own, passed as `query`, an object of strings. A key is letters, digits, `_`, `.` or `-`, at most 64 characters (others are dropped); a value over 2,048 characters drops its key; control and bidi characters are taken out; a repeated key keeps the first; at most 20 keys. `__proto__` is a plain key. Plugin hints: `line`, `find`, `search`, `do`, `viewer`, `diff` |
 | **To the view** | `init` and `context` carry `{ tab, path, query }` ([[Remote rendering#Lifecycle]]); a change of address (a link, Back, Forward) sends `context` again. A tab opened from a link starts with the full context, so a deep link works on a cold load |

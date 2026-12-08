@@ -47,7 +47,7 @@ Each item is to finish (an unfinished feature), to decide (a choice for the pers
 
 ### Core and updates
 
-- To decide: the small choices the builders left. The agent-call card shows nested messages by default, and its fold is kept in memory only. The `bell` icon and a Settings link carry no `?ws=`. The Claude Code limits' ranges (5 to 600 s, 1 to 240 min, 1 to 16) are the builder's. Rename is not in the bulk menu. The shell waits 45 s (`SETTLE_WAIT_MS`) for an older server's boot news. The notice of the model that ran is not raised for nested runs or a skipped Settings default.
+- To decide: the small choices the builders left. The agent-call card shows nested messages by default, and its fold is kept in memory only. The `bell` icon and a Settings link carry no `?ws=`. The Claude Code limits' ranges (5 to 600 s, 1 to 240 min, 1 to 16, 512 to 32768 MB) are the builder's. Rename is not in the bulk menu. The shell waits 45 s (`SETTLE_WAIT_MS`) for an older server's boot news. The notice of the model that ran is not raised for nested runs or a skipped Settings default.
 - To check, in the running desktop app: the dev loop; Claude Code signed out and at its rate limit ([[Claude Code provider]]); the `agent-call` card; Claude Code's limits as Settings; the model-that-ran notice; Rename; the command limits.
 - To finish (decided 2026-12-04, being built): the Assistant of a conversation outside a workspace creates a workspace itself, `papote.create_workspace` and the **New workspaces go in** setting ([[Core tools and cards#`papote.create_workspace`]]). To check in the running app once built: a clone with and without git, an existing non-empty target, and the conversation continuing in the new workspace.
 - To check: a real update of Papote end to end, from `papote-publish` to an installed app on a clean machine ([[Updates and distribution]]).
@@ -90,7 +90,7 @@ Each item is to finish (an unfinished feature), to decide (a choice for the pers
 | Changing a workspace while using it | [[Customisation]] |
 | Frontend speed rules | [[Frontend performance principles]] |
 | Model providers | [[Providers]], [[Claude Code provider]] |
-| Agent loop and tools | [[Agent protocol]], [[Core tools and cards]], [[Token savings]] |
+| Agent loop and tools | [[Agent protocol]], [[Core tools and cards]], [[Token savings]], [[External MCP servers]] (built 2026-12-08) |
 | Backend, contract, crates | [[Backend design]], [[Backend class diagram]], [[Deployment]] |
 | Updates and distribution | [[Updates and distribution]] |
 | What a plugin looks like | [[Plugin anatomy]], [[Plugin manifest]], [[Core slot handlers]] |

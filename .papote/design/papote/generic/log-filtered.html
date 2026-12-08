@@ -2,8 +2,9 @@
 <span class="f f-wide" id="f-wide" hidden></span>
 <span class="f f-convo" id="f-convo" hidden></span>
 <div class="app">
-  <!-- Log widget 3 · filtered to errors and warnings. Hidden lines are signalled three ways: the pressed chips, the
-       count in the toolbar ("44 of 10,000 lines"), and the line numbers, which are the lines' own and jump (a dashed
+  <!-- Log widget 3 · filtered to errors and warnings, and to the lines matching the regular expression "vite|server".
+       Hidden lines are signalled three ways: the pressed chips and the filter field's text (with its toggles inside it),
+       the count in the toolbar ("44 of 10,000 lines"), and the line numbers, which are the lines' own and jump (a dashed
        edge where lines are hidden). Following stays on; new matching lines follow. -->
   <header class="topbar">
     <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
@@ -45,7 +46,12 @@
           <div class="runlog" style="flex:1">
             <div class="lg">
               <div class="lg-bar" role="toolbar" aria-label="Log tools">
-                <label class="lg-field"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg><input aria-label="Filter lines" placeholder="Filter lines"></label>
+                <!-- The filter field holds text, so its match toggles show inside it: match case, whole word, regular expression (the find bar's, LogToolbar) -->
+                <div class="lg-field on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg><input aria-label="Filter lines" placeholder="Filter lines" value="vite|server">
+                  <button type="button" class="lg-ib" aria-pressed="false" aria-label="Match case" title="Match case"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 15 4-8 4 8"/><path d="M4 13h6"/><circle cx="18" cy="12" r="3"/><path d="M21 9v6"/></svg></button>
+                  <button type="button" class="lg-ib" aria-pressed="false" aria-label="Whole word" title="Whole word"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="3"/><path d="M10 9v6"/><circle cx="17" cy="12" r="3"/><path d="M14 7v8"/><path d="M22 17v1c0 .5-.5 1-1 1H3c-.5 0-1-.5-1-1v-1"/></svg></button>
+                  <button type="button" class="lg-ib" aria-pressed="true" aria-label="Regular expression" title="Regular expression"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3v10"/><path d="m12.67 5.5 8.66 5"/><path d="m12.67 10.5 8.66-5"/><path d="M9 17a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-2z"/></svg></button>
+                </div>
                 <span class="lg-lv lg-wide" role="group" aria-label="Levels">
                   <button type="button" class="lg-chip e" aria-pressed="true" data-go="log-runner"><span class="gl" aria-hidden="true">✕</span> Errors <b>3</b></button>
                   <button type="button" class="lg-chip w" aria-pressed="true" data-go="log-runner"><span class="gl" aria-hidden="true">▲</span> Warnings <b>41</b></button>
@@ -71,7 +77,7 @@
                 </div>
               </div>
               <div class="lg-body">
-                <div class="lg-scroll" role="log" aria-live="off" aria-label="Log of dev, filtered: errors and warnings, 44 of 10,000 lines" tabindex="0"><div class="lg-rows">
+                <div class="lg-scroll" role="log" aria-live="off" aria-label="Log of dev, filtered: errors and warnings matching vite|server, 44 of 10,000 lines" tabindex="0"><div class="lg-rows">
 <div class="lg-cut" aria-hidden="true">mockup · 30 earlier matching lines not drawn</div>
 <div class="lg-row warn"><span class="lg-gut" aria-hidden="true"><span class="lg-n">8907</span><span class="lg-g w">▲</span><span class="lg-t">09:58:14</span></span><span class="lg-x"><span class="lg-vh">Warning: </span><span class="a-c">[vite]</span> <span class="a-y">(!) src/log/LogRows.tsx: "rowHeight" is imported from "./look" but never used</span></span></div>
 <div class="lg-row warn gap" title="1,013 lines hidden by the filter"><span class="lg-gut" aria-hidden="true"><span class="lg-n">9921</span><span class="lg-g w">▲</span><span class="lg-t">10:12:53</span></span><span class="lg-x"><span class="lg-vh">Warning: </span><span class="a-c">[vite]</span> <span class="a-y">GET /api/workspaces 502 (proxy: server restarting)</span></span></div>

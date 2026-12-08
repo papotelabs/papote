@@ -37,7 +37,7 @@ The pieces the core, the shell and the SDK provide for it:
 | `ui-slot` with `contribution` | Hosts one contributor's view inside a view of the slot's owner ([How a panel is drawn](#how-a-panel-is-drawn)) |
 | `ui-grid` `editable`, `ui-grid-cell`, `ui-grid-handle` | The grid and its dragging, see [[Grid widget]] |
 | `saveConfig` | A hosted view writes its settings back to the host ([The slot](#the-slot)) |
-| `changes-workspace` | A `confirm` reason for reversible changes inside the workspace ([[Plugin manifest]]) |
+| `tools` sizes | `medium` for the tools that change dashboards, `large` for the removals; the approval level decides whether a call asks first ([[Plugin manifest]]) |
 | `announce`, `workspaceLink`, `ui-panel`, `ui-tabs` `key`, a wrapping `ui-listbox` `detail` | View toolkit and widgets the plugin uses ([[Plugin SDK]], [[Widgets]]) |
 
 ## Lending a panel
@@ -156,7 +156,7 @@ The whole contract is on [[Remote rendering]]. Code: `packages/plugin/src/{slot,
 
 ## Layout
 - **A panel** is placed by `column` (1 to 4) and `row` (1 to 1000), with `width` 1 to 4 and `height` `"fit"` or 1 to 8. A `fit` panel is one row high and grows with its content; a fixed-height panel scrolls inside its box, as a focusable, labelled group ("Runs, scrollable").
-- **The placing algorithm** is pure functions (`placed`, `placePanel`, `resizePanel`, `removePanel`, `movePanel`, `emptySlots`) in `views/layout.ts`, also written in the backend (`backend/src/layout.rs`), since a tool can run with no dashboard open. One table of cases, `shared/layout-cases.json`, tests both. The panel being placed stays where it is put, every other goes down until it is clear; a panel is kept inside the grid; empty cells are merged into runs, joined across rows when they line up, with one full row after the last. A move or resize that would put a panel below row 1000 is refused and changes nothing. There is no operation that removes a slot's rows.
+- **The placing algorithm** is pure functions (`placed`, `placePanel`, `resizePanel`, `removePanel`, `movePanel`, `emptySlots`) in `views/layout.ts`, also written in the backend (`backend/src/layout.rs`), since a tool can run with no dashboard open. One table of cases, `shared/layout-cases.json`, tests both. The panel being placed stays where it is put, every other goes down until it is clear; a panel is kept inside the grid; empty cells are merged into runs, joined across rows when they line up, with one full row after the last. A move or resize that would put a panel below row 1000 is refused and changes nothing: in the backend (`layout.rs`) and in the view alike (`settle` in `shared/layout.ts` throws `NoRoom`), where the page shows and announces "Could not save the layout: There is no room: a panel would go below the grid's last row." (assertive) and sends nothing. The pencil menu and a drop both go through it. There is no operation that removes a slot's rows.
 - **Where the code runs.** The view computes the layout and passes it to the shell's `ui-grid` as child positions (`column`, `row`, `columns`, `rows`), so the shell needs no knowledge of dashboards. The grid is drawn with `fixedRows`; every panel is a keyed `ui-grid-cell` with its `label`, its title is the cell's `ui-grid-handle`.
 - **Columns:** **one column below 48 rem, four columns from 48 rem up** (the line between *compact* and *regular*, [[App shell and workspace]]). In the one-column layout panels are in reading order, every width is ignored, there is one empty slot after the last panel, and **dragging is not offered** (the menu moves a panel).
 - **Empty slots:** free runs of cells are drawn as one big **Add a panel** button each, which opens the chooser on that slot, and the chooser sizes a new panel to the slot.
@@ -189,9 +189,9 @@ The dashboards are **a file in the workspace folder**, written by the dashboard'
 ```
 
 - **A saved panel refers to a contribution** by `plugin` and `panel`, and is the person's data, not the plugin's. `title` is the last title shown, which names a panel whose plugin is gone ([Panel states](#panel-states)); a plugin's relabel is not written into the person's file until the person edits the panel.
-- **The permission** is **`files.write: ["${workspace}/.papote/dashboard"]`**: one folder, not `${workspace}` ([[Plugin manifest]]; a `files.write` root is pre-opened read-write, so it also reads). It is not a *large* permission (that list is of programs). The add card shows the root `${workspace}/.papote/dashboard`, read and write. The runner creates the granted folder when the plugin starts; the file is written on the first change. Nothing is kept in `${data}`.
+- **The permission** is **`files.write:${workspace}/.papote/dashboard`** (the list form of `permissions`): one folder, not `${workspace}` ([[Plugin manifest]]; a `files.write` root is pre-opened read-write, so it also reads). It is not a *large* permission (that list is of programs). The add card shows the root `${workspace}/.papote/dashboard`, read and write. The runner creates the granted folder when the plugin starts; the file is written on the first change. Nothing is kept in `${data}`.
 - **No workspace folder.** A `wasm` plugin whose grant names `${workspace}` does not start in a workspace with no folder, and the add card flags the root (`unusableHere`, `noFolder`). So **no folder, no dashboards**: the tab shows the core's own text that the plugin needs the folder and where to set it (**Settings › This workspace › Folder**). While the folder is **gone** the plugin does not start either: the core's "folder gone" state shows in the tab, with **Locate it…** and **Create it again** ([[App shell and workspace]]).
-- **Reading** treats the file as untrusted: an unknown key, a wrong type or range makes it unreadable; so does a file over 1 MiB.
+- **Reading** treats the file as untrusted: an unknown key, a wrong type or range makes it unreadable; so does a file over 1 MiB. **Writing uses the same size check** (`store::too_large`): a change is serialised once and a text over 1 MiB is refused before anything is written ("nothing is saved"), so the plugin cannot write a file its own reader then refuses.
 - **Writes** go through the backend, one at a time (a component takes one message at a time), by a temporary file and a rename (`save` removes stale `.dashboards.json.*.tmp` files), pretty-printed with sorted keys, so a diff in git is small. The view sends the **whole dashboard** it changed with the **version** it read: **the first 12 hex digits of the SHA-256 of the file's content** (`""` while the file is missing), not a counter kept in the file, which would change on every save and clash on every merge. A write over a file whose content has changed is answered `{ conflict: { version } }` ("changed since you read it") and the view reloads. A todo change is a small backend operation instead ([Todos](#todos)).
 - **`Dashboard::change`** is the one path of every change. It compares the caller's version with the file's hash before applying (an empty version matches a missing file) for `dashboard.save`, `.create`, `.delete`, `dashboards.order` and the six layout tools **given a `version`**. A layout tool called without a version is not checked, and todo operations take none, by design. It re-parses what it is about to write and refuses ("…would make the dashboards file unreadable… nothing is saved") if its own reader would refuse it, so the file cannot be written unreadable.
 - **Backend handlers:** `dashboards.read`, `dashboard.save { version, dashboard }`, `dashboard.create`, `dashboard.delete`, `dashboards.order { version, ids }`, `todo.add`/`set`/`remove`/`clear-done { instance, … }`, `contributions.list` (relays `slot.list`), `search` (the `shell.search` provider). Events to the view: `changed { version }` after each write, `contributions` on `slot.changed`, `limits` on a settings change.
@@ -213,13 +213,14 @@ The dashboards are **a file in the workspace folder**, written by the dashboard'
 The plugin ships two panel kinds, drawn **inside the dashboard's own view worker** as plain components, not as contributions: they are the plugin's own trusted code, and a worker each would cost many workers on a full page. They are in the chooser under the plugin's own name, "Dashboard".
 
 ### Note
-Markdown the person writes, shown rendered with `ui-markdown` (which loads no images and sends links to the shell, so a note can link but not embed). The text is edited with an **Edit text** button inside the panel, not with the frame's pencil. **Edit text** swaps the panel to a title and a text area (`ui-text-area`; **Save**, **Cancel**, Escape cancels); a new Note opens on its text; "Nothing written yet." when empty. The text is in the panel's `config`; a note over `ui-markdown`'s 512 KiB cut, and over `config`'s 16 KiB, is refused on save with the limit named.
+Markdown the person writes, shown rendered with `ui-markdown` (which loads no images and sends links to the shell, so a note can link but not embed). The text is edited with an **Edit text** button inside the panel, not with the frame's pencil. **Edit text** swaps the panel to a title and a text area (`ui-text-area`; **Save**, **Cancel**, Escape cancels); a new Note opens on its text; "Nothing written yet." when empty. The text is in the panel's `config`; a note over `ui-markdown`'s 512 KiB cut, and a save that makes `config` bigger than its 16 KiB limit, is refused with the limit named (a note already over a lowered limit can still shrink).
 
 ### Todos
 A list: a box to add, a checkbox, a delete button per item, **Clear done**, "3 of 5 done" or "Nothing to do." Items are `{ id, text, done }`. **Each Todos panel has its own list**; two Todos panels hold two lists, and there is no workspace list.
 
-- **Stored in the panel's `config`**, in `dashboards.json`: `"config": { "items": [ { "id": "t_…", "text": "…", "done": false } ] }`. The list moves, is copied and is deleted with its panel in one atomic write; deleting a dashboard deletes its lists with it. The cost: the list shares `config`'s **16 KiB** limit (about 150 items of 100 characters; an add over the limit is refused with the limit named), and every todo write rewrites the whole file. The file is pretty-printed with sorted keys, so an item takes several lines in a stable order, and two people adding items in different places merge; two adding at the end of the same list conflict as on any file.
+- **Stored in the panel's `config`**, in `dashboards.json`: `"config": { "items": [ { "id": "t_…", "text": "…", "done": false } ] }`. The list moves, is copied and is deleted with its panel in one atomic write; deleting a dashboard deletes its lists with it. The cost: the list shares `config`'s **16 KiB** limit (about 150 items of 100 characters; an add over the limit is refused, "Not added: …", with the limit named), and every todo write rewrites the whole file. The file is pretty-printed with sorted keys, so an item takes several lines in a stable order, and two people adding items in different places merge; two adding at the end of the same list conflict as on any file.
 - **A todo change is a small backend operation** (`todo.add`, `todo.set`, `todo.remove`, `todo.clear-done`, each with the panel's `instance`), applied by the backend to the file's current content, not a whole dashboard sent with a version. The backend takes one message at a time, so two windows ticking different items do not refuse each other. `todo.add` answers `{ item: { id, text, done }, version }`; `todo.set` answers `{ id, done, version }`. The same operations serve the Assistant's todo tools.
+- **The limit is checked only when a list grows.** Only `todo.add` checks it. A list already over the limit (the person lowered `maxConfigKB`, or the file came with more) can still be ticked, shrunk, cleared of done items and have items removed; so can a Note's text or a panel's `config` that gets smaller. A change that makes the config bigger is the one refused. A tick the backend refuses puts the checkbox back to the saved state.
 - **Remove** on a Todos panel that has items asks first ("Remove Todos? Its 5 items are deleted too."); an empty list is removed at once. A Note with text gets the same question.
 - The core's deferred todo tool ([[Agent protocol]]) is not this list; it is for an agent's own plan inside a conversation. An agent that must change a person's todos uses the Dashboard's tools.
 
@@ -263,47 +264,47 @@ The backend serves 13 MCP tools ([[Agent protocol]]); outside the plugin they ar
 | `move_panel` | yes | `panel`, `column`, `row`, `version?` | `{ result: [ { id, column, row, width, height } ], version }`: one entry per panel whose column, row, width or height changed, the moved panel included; `height` is `"fit"` or 1 to 8. A move that would push a panel below row 1000 is an error ("There is no room: a panel would go below row 1000.") and changes nothing |
 | `resize_panel` | yes | `panel`, `width`, `height`, `version?` | as `move_panel`, including the refusal past row 1000 |
 | `remove_panel` | yes | `panel`, `version?` | `{ removed: id, deletedTodoItems, version }` |
-| `write_note` | yes | `panel` (a Note), `text` | `{ id, bytes, version }`; refused over the note and `config` limits, with the limit named |
+| `write_note` | yes | `panel` (a Note), `text` | `{ id, bytes, version }`; refused when the text makes the note or `config` bigger than the limits allow, with the limit named |
 | `add_todo` | yes | `panel` (a Todos panel), `text` | `{ id, text, done: false, version }` |
 | `check_todo` | yes | `panel`, `todo`, `done` (default true) | `{ id, done, version }` |
 | `remove_todo` | yes | `panel`, `todo` | `{ removed: id, version }` |
 
-- **Read-only: `list_dashboards` and `get_dashboard`.** They are not in `confirm`; an agent reads freely. An unknown tool name is refused before the file is read (`tools::writes` lists the 11 write tools, `reads` the 2 read ones).
-- **Every tool that changes something goes through the core's `confirm` gate** ([[Plugin manifest]], [[Core tools and cards]]): each call is held on a `confirmation` card (`action` `Dashboard: <tool>`, the arguments as details) before the tool runs, and a decline means the tool is not run (`engine/gate.rs`). The three **removals** (`delete_dashboard`, `remove_panel`, `remove_todo`) are `hard-to-undo`; **the other eight edits** are `changes-workspace`: a reversible change inside the workspace that the person still approves.
+- **Read-only: `list_dashboards` and `get_dashboard`.** They have no size (small); an agent reads freely. An unknown tool name is refused before the file is read (`tools::writes` lists the 11 write tools, `reads` the 2 read ones).
+- **Every tool that changes something has a size in the manifest, and the conversation's approval level decides** ([[Plugin manifest]], [[Core tools and cards]]): at Ask a call is held on a `confirmation` card (`action` `Dashboard: <tool>`, the arguments as details) before the tool runs, and a decline means the tool is not run. The three **removals** (`delete_dashboard`, `remove_panel`, `remove_todo`) are `large` (the card's reason is `hard-to-undo`); **the other eight edits** are `medium` (`changes-workspace`): a reversible change inside the workspace.
 - **Every write tool answers with the file's new `version`.** An object result carries it as a `version` field; a result that is a list (`move_panel`, `resize_panel`) is wrapped as `{ result: [ … ], version }`. It is the `version` the next layout edit sends.
 - **Layout tools take an optional `version`** (the one `get_dashboard` or the last write returned): `rename_dashboard`, `delete_dashboard`, `add_panel`, `move_panel`, `resize_panel` and `remove_panel`; `create_dashboard` takes none, and the note and todo tools apply to the current content. If given and the file has changed since, the tool is refused ("changed since you read it") and the agent reads again; if left out, it applies to the current content.
 - **A tool changes the same file the view shows.** The backend applies it (it is the only writer) and then sends the `changed` `{ version }` event to every running view, which reads the file again; an open dashboard shows the change without a reload.
-- **The Files plugin's tools can reach the file too**, as an ordinary file in the workspace. They do not go through these tools' confirm gate and the Dashboard does not see them: their effect is an outside change ([Storage](#storage)). A hand-written or agent-written file is untrusted input: invalid content makes the file unreadable and is never repaired. The Dashboard's tools are the way that keeps the validation, the limits and the live update.
+- **The Files plugin's tools can reach the file too**, as an ordinary file in the workspace. They do not go through these tools' sizes or the approval level's card and the Dashboard does not see them: their effect is an outside change ([Storage](#storage)). A hand-written or agent-written file is untrusted input: invalid content makes the file unreadable and is never repaired. The Dashboard's tools are the way that keeps the validation, the limits and the live update.
 - **Todo tools use the todo operations** of [Todos](#todos), so ticking an item by tool and by hand in another window do not refuse each other.
-- **Proposed when a workspace is created, and set up by the Assistant** (decided 2026-12-06, being built). When the Assistant creates a workspace from Home (`papote.create_workspace`, [[Core tools and cards#`papote.create_workspace`]]) it proposes this plugin with `papote.propose_plugin` even if the request did not mention one, once; a decline is final. After the person adds it, the Assistant uses the tools above (`create_dashboard`, `add_panel`, `write_note`, `add_todo`) to make a first dashboard whose panels fit what the workspace is for. Each write still goes through the `confirm` gate.
+- **Proposed when a workspace is created, and set up by the Assistant** (decided 2026-12-06, being built). When the Assistant creates a workspace from Home (`papote.create_workspace`, [[Core tools and cards#`papote.create_workspace`]]) it proposes this plugin with `papote.propose_plugin` even if the request did not mention one, once; a decline is final. After the person adds it, the Assistant uses the tools above (`create_dashboard`, `add_panel`, `write_note`, `add_todo`) to make a first dashboard whose panels fit what the workspace is for. Each write still goes by the approval level, as above.
 
 ## Manifest
-`plugins/dashboard/plugin.json` (abridged). The view is `dist/views/dashboard.js` and the component `dist/backend/dashboard.wasm` once built (`"kind": "wasm"`), and the manifest also carries store-page keys and the commands' icons:
+`plugins/dashboard/plugin.json` (abridged). It names the built files, the view `dist/views/dashboard.js` and the component `dist/backend/dashboard.wasm` (`"kind": "wasm"`), and it also carries store-page keys and the commands' icons:
 
 ```json
 {
   "$schema": "https://papote.dev/schema/plugin/1.json",
-  "id": "dashboard", "name": "Dashboard", "category": "Tools", "version": "0.1.2", "api": 1,
+  "id": "dashboard", "name": "Dashboard", "category": "Tools", "version": "0.1.4", "api": 1,
   "description": "A page of panels for the workspace: notes, todos and views other plugins lend.",
   "keywords": ["dashboard", "overview", "notes", "todos"],
-  "backend": { "component": "backend/dashboard.wasm" },
-  "permissions": { "files": { "write": ["${workspace}/.papote/dashboard"] } },
-  "tools": ["list_dashboards", "get_dashboard", "create_dashboard", "rename_dashboard", "delete_dashboard",
-            "add_panel", "move_panel", "resize_panel", "remove_panel", "write_note",
-            "add_todo", "check_todo", "remove_todo"],
-  "confirm": {
-    "create_dashboard": "changes-workspace", "rename_dashboard": "changes-workspace",
-    "add_panel": "changes-workspace", "move_panel": "changes-workspace", "resize_panel": "changes-workspace",
-    "write_note": "changes-workspace", "add_todo": "changes-workspace", "check_todo": "changes-workspace",
-    "delete_dashboard": "hard-to-undo", "remove_panel": "hard-to-undo", "remove_todo": "hard-to-undo"
+  "backend": { "kind": "wasm", "component": "dist/backend/dashboard.wasm" },
+  "permissions": ["files.write:${workspace}/.papote/dashboard"],
+  "tools": {
+    "list_dashboards": {}, "get_dashboard": {},
+    "create_dashboard": { "size": "medium" }, "rename_dashboard": { "size": "medium" },
+    "delete_dashboard": { "size": "large" },
+    "add_panel": { "size": "medium" }, "move_panel": { "size": "medium" }, "resize_panel": { "size": "medium" },
+    "remove_panel": { "size": "large" },
+    "write_note": { "size": "medium" }, "add_todo": { "size": "medium" }, "check_todo": { "size": "medium" },
+    "remove_todo": { "size": "large" }
   },
   "settings": {
-    "maxDashboards": { "type": "integer", "default": 9, "minimum": 1, "title": "Most dashboards in a workspace" },
-    "maxPanels": { "type": "integer", "default": 12, "minimum": 1, "title": "Most panels on a dashboard" },
-    "maxConfigKB": { "type": "integer", "default": 16, "minimum": 1, "unit": "KB", "title": "Largest saved setting of one panel" }
+    "maxDashboards": { "type": "integer", "default": 9, "minimum": 1, "maximum": 100, "title": "Most dashboards in a workspace" },
+    "maxPanels": { "type": "integer", "default": 12, "minimum": 1, "maximum": 100, "title": "Most panels on a dashboard" },
+    "maxConfigKB": { "type": "integer", "default": 16, "minimum": 1, "maximum": 1024, "unit": "KB", "title": "Largest saved setting of one panel" }
   },
   "contribute": {
-    "shell.tab": [{ "id": "dashboard", "title": "Dashboard", "icon": "layout-dashboard", "view": "views/dashboard.js" }],
+    "shell.tab": [{ "id": "dashboard", "title": "Dashboard", "icon": "layout-dashboard", "view": "dist/views/dashboard.js" }],
     "shell.command": [
       { "id": "add-panel", "title": "Add a panel", "event": "add-panel" },
       { "id": "new", "title": "New dashboard", "event": "new-dashboard" },
@@ -318,7 +319,7 @@ The backend serves 13 MCP tools ([[Agent protocol]]); outside the plugin they ar
 }
 ```
 
-The category `Tools` is the one the Screenshot plugin introduced. `tools` lists the bare names so the add card shows them early, and `confirm` marks every tool that changes something; the two read tools are left out of it. The icon `layout-dashboard` is the one for the tab, the search provider, the first dashboard and a new one; a dashboard saved earlier with `kanban` keeps it.
+The category `Tools` is the one the Screenshot plugin introduced. `tools` lists the bare names with a `size` each, so the add card shows them early and the approval level can judge them: `medium` for the edits, `large` for the three removals, nothing (small) for the two read tools. The icon `layout-dashboard` is the one for the tab, the search provider, the first dashboard and a new one; a dashboard saved earlier with `kanban` keeps it.
 
 ## Permissions
 | What | Needs | Add card says |
@@ -326,14 +327,15 @@ The category `Tools` is the one the Screenshot plugin introduced. `tools` lists 
 | Storing dashboards, notes, todos | `files.write` on `${workspace}/.papote/dashboard` | The folder; not *large*. Flagged `noFolder` in a workspace with no folder |
 | Showing a contributor's panel | Nothing from the dashboard; the panel runs with **its own plugin's** grants | The contributor's own card |
 | Listing who offers panels | `slot.list`, for the slot's owner only | Nothing |
-| The Assistant's tools | The 13 tools above: they write the same file, so **no further grant**. Two are read-only; the other eleven are in `confirm` | The gated tools: eleven that change dashboards, eight `changes-workspace`, three removals `hard-to-undo` |
+| The Assistant's tools | The 13 tools above: they write the same file, so **no further grant**. Two are read-only; the other eleven have a size | The sized tools: eleven that change dashboards, eight `medium`, three removals `large` |
 | Network, programs, secrets, host capabilities | none | none |
 
 A panel never gets the dashboard's data; the dashboard never gets a panel's content. A contributor that wants to know the layout, or another panel's data, has no way to.
 
 ## Limits
-Every limit is a setting with a default (`maxDashboards`, `maxPanels`, `maxConfigKB`).
+Every limit is a setting with a default and a maximum (`maxDashboards` 9, at most 100; `maxPanels` 12, at most 100; `maxConfigKB` 16, at most 1024). The backend holds a value to its maximum, whatever the settings file says, and counts bytes without overflowing.
 - **Dashboards per workspace** 9; **panels per dashboard** 12; **a panel's saved `config`** 16 KiB (a Note's text or a Todos panel's whole list); the file as a whole is read up to 1 MiB, and a bigger file is unreadable.
+- **A lent panel's title** comes from another plugin, so the backend and the view clean it when they read `slot.list`: control characters become spaces, the text is trimmed and cut to 200 characters (`fit_title`, `fitTitle`). A title passed to a tool is refused over 200 characters, never cut.
 - **Why 12 panels.** Each contributed panel is a worker, and each worker is a message loop, a watchdog (`ping` every 5 s) and memory the shell cannot yet cap ([[Remote rendering]]). The two built-in kinds share the dashboard's own worker. The cap protects a phone.
 - **Only the shown dashboard's panels run**: a dashboard not on screen runs none.
 - **Row** 1 to 1000, **columns** 1 to 4, **rows high** `fit` or 1 to 8.

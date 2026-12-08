@@ -26,6 +26,7 @@ The pages are plain Markdown files beside a JSON index; the **Folder** setting s
 | `.papote/wiki.json` | the index: `{ "docs": [ … ] }`, pretty-printed JSON with two-space indent, in listing order |
 | `.papote/wiki/<folder>/<name>.md` | one page each: the page's Markdown plus one final newline; an empty page is an empty file |
 | `.papote/wiki.lock` | the lock, present only during a write |
+| `.papote/wiki.lock.takeover` | present only for the instant a waiter takes over a stale lock ([Safe writes](#safe-writes)) |
 | `*.tmp` beside a file | a write in progress |
 
 For another Folder `F`, the index is `F.json`, the lock `F.lock`, the pages are under `F/`, and a page's `page` is relative to the folder that holds `F` (so `wiki/x.md` for `.papote/wiki`). Pages are only read and written inside `F/`.
@@ -46,18 +47,18 @@ For another Folder `F`, the index is `F.json`, the lock `F.lock`, the pages are 
 | Field | Rule |
 |---|---|
 | `id` | a UUID v4, minted from `wasi:random`. Never changed: a page is renamed freely, so it is known by its id |
-| `name` | trimmed, not empty, at most 200 characters; the label other pages link to |
+| `name` | trimmed, not empty, at most 200 characters; the label other pages link to. A name holding `#`, `|`, `[`, `]` or a control character (a line break) is refused when it is written (create, rename, adopt), because a `[[link]]` could not name it; an entry already named so still reads. An unlisted page whose first heading holds one is adopted under its file name |
 | `description` | trimmed, may be empty, at most 10,000 characters |
 | `dir` | the folder the page is filed in, `/`-separated, `""` for the top level. `\` is read as `/`; empty and `.` segments are dropped; a `..` segment is refused; at most 500 characters. A folder is a name to file pages under, not a place on disk |
 | `sources` | an ordered list of three kinds ([below](#sources)); at most 500; a duplicate is dropped |
 | `page` | where the page is, relative to the folder that holds the pages' folder, `/`-separated, first segment the pages' folder, a `.md` file, no `..`, not absolute, no drive |
 | the page's text | not in the index; at most 200,000 characters, trimmed |
 
-An entry that lacks `id` or `page` (an agent added it by hand) gets them the next time the index is read, and the index is written back with them. An entry's old `files` array of paths is read as file sources and never written; an entry's inline `documentation` is moved to its page. Two entries that name one page (compared ignoring case): the later one gets a page of its own. A page the index names that is not on disk is an empty page.
+An entry that lacks `id` or `page` (an agent added it by hand) gets them the next time the index is read, and the index is written back with them. An entry's old `files` array of paths is read as file sources and never written; an entry's inline `documentation` is moved to its page. Two entries that name one page (compared ignoring case): the later one gets a page of its own, empty: it does not copy the first one's text. A page the index names that is not on disk is an empty page. A page file that is not UTF-8 text is read with U+FFFD in place of what is not, so every other page still opens, searches and writes; the plugin never replaces or moves such a page (a write that would is refused, [Safe writes](#safe-writes)), and deleting its entry still works.
 
 ### The page's file name
 
-`wiki/<folder>/<name>.md`, each part made a file name: lowercase letters and digits, every run of anything else one `-`, at most 60 characters, never empty (`doc`), never a Windows device name (`con`, `prn`, `aux`, `nul`, `com1`–`com9`, `lpt1`–`lpt9` get `-doc`). When the name is taken (ignoring case) `-2`, `-3`… go before `.md`. A name is taken by a page the index lists and by any `.md` file on disk, so a new, renamed or moved page never takes the file of an unlisted page: it gets the next free name and the unlisted file stays as it is. A rename or a move gives the page a new file name; the old file goes once the index is written. The index's `page` is what counts: **an agent that edits a page's file in place never needs to know the rule**.
+`wiki/<folder>/<name>.md`, each part made a file name: lowercase letters and digits, every run of anything else one `-`, at most 60 characters, never empty (`doc`), never a Windows device name (`con`, `prn`, `aux`, `nul`, `com1`–`com9`, `lpt1`–`lpt9` get `-doc`). When the name is taken (ignoring case) `-2`, `-3`… go before `.md`. A name is taken by a page the index lists and by any `.md` file on disk, so a new, renamed or moved page never takes the file of an unlisted page: it gets the next free name and the unlisted file stays as it is. The same holds for the page an entry that has none is given while the index is read, when that entry brings text of its own (an old inline `documentation`); an entry with no text may take the file already at its name, if that is UTF-8 text, as its page, and a non-UTF-8 file at the name is skipped for the next. Every write also checks that the file of a new page is still absent. A rename or a move gives the page a new file name; the old file goes once the index is written. The index's `page` is what counts: **an agent that edits a page's file in place never needs to know the rule**.
 
 ### Sources
 
@@ -79,8 +80,11 @@ Only three sizes are settings (`maxPageChars`, `maxSources`, `searchMaxResults`,
 
 - **Order:** the pages that changed, then the index, then the removal of pages no entry lists any more (and the folders they leave empty). A crash between leaves an index whose pages are all there.
 - **Each file** is written to `<file>.tmp` and renamed over it, creating the folders ([[Files plugin]] does the same). A page is written only when its text differs from what was on disk.
-- **The lock** (`.papote/wiki.lock`) is created exclusively and removed when the write ends; it holds the process id as a note. A writer waits for it at most 5 seconds, trying every 50 ms, then fails with *another change to the wiki is in progress; try again*. A lock older than 30 seconds is a crashed writer's and is taken over.
-- **Why a lock**, when the runner handles one message at a time: it is for the other writers of the same files (a second window, an editor, another process on the same repository). They take turns through the lock file. The wait is blocking, inside the 15-second handler timeout.
+- **The lock** (`.papote/wiki.lock`) is created exclusively and removed when the write ends; it holds a note naming the plugin and a token of that one write (a component has no process id). A writer waits for it at most 5 seconds, trying every 50 ms, then fails with *another change to the wiki is in progress; try again*. The lock is removed only while it still holds the writer's token: a writer whose lock was taken over leaves the new one alone.
+- **A stale lock**, older than 30 seconds, is a crashed writer's and is taken over, by one waiter at a time: the one that creates `<folder>.lock.takeover` (`.papote/wiki.lock.takeover`) exclusively, finds the lock still stale under it, removes it and then the takeover file. A waiter that finds the takeover file leaves the lock to it; a takeover file older than 30 seconds is a crashed waiter's and goes. So two waiters that both saw the lock stale never both remove it, nor the fresh lock the first one then made.
+- **Why a lock**, when the runner handles one message at a time: it is for the other writers of the same files that take it (a second window, another copy of the plugin). They take turns through the lock file. The wait is blocking, inside the 15-second handler timeout.
+- **A writer that does not take the lock** (an agent's `files.write`, an editor) is caught by the fingerprint check instead. Each file the read looks at is fingerprinted (a hash of its bytes, or "absent"). Before the first write, every page the write replaces or removes and the index are checked to be as they were read, and each is checked again just before its own write. A file changed, made or removed since stops the write with *`<path>` changed while the wiki was being written, so the change was not made; try again* (reason `busy`), and nothing after it is written. A page whose removal finds it changed after the index is written stays on disk, as an unlisted page.
+- **A page that is not UTF-8 text** is never replaced or moved: a write that would is refused with *`<path>` is not UTF-8 text, so the wiki does not write over it or move it: save it as UTF-8 text, then try again*. Deleting its entry, or any write that leaves it as it is, goes through.
 - **Create** makes the state folder when there is none. **Every other change** in a workspace with no state folder finds no page (`no doc has id …`) and writes nothing.
 
 ### Unlisted pages
@@ -139,7 +143,11 @@ A refusal is a tool result with `isError`, its text the message, so the model ca
 | `id` missing or blank | `id is required: the page's id, as wiki.list gives it` |
 | a name another page has (ignoring case and surrounding space) | `another page is already named "X"` |
 | arguments of the wrong type | `invalid arguments: <what serde said>` |
+| a name a link cannot name | `a doc's name must not hold #, |, [, ] or a line break, which a [[link]] to it would read as its heading, its label or its end: got "…"` |
 | the lock is held | `another change to the wiki is in progress; try again` |
+| a file changed since it was read | `<path> changed while the wiki was being written, so the change was not made; try again` |
+| a write that would replace or move a page that is not UTF-8 | `<path> is not UTF-8 text, so the wiki does not write over it or move it: save it as UTF-8 text, then try again` |
+| the Folder setting is outside `.papote` | `the Folder setting "docs/wiki" is outside .papote, the only folder the Wiki plugin may read and write; set Folder to a folder inside .papote, such as .papote/wiki` |
 | the index is not JSON | `<path> is not a valid doc index` |
 | a rename that overflows another page | the page's `documentation` limit message, and nothing is written: the links rewritten make that page longer |
 
@@ -174,7 +182,7 @@ flowchart TD
     M -->|no| K
 ```
 
-- **Code is left as written:** a fenced block (three or more backticks or tildes, up to three spaces of indent) runs to a fence of the same character at least as long; an inline code span runs to the next run of exactly as many backticks; with none, the backticks are plain text.
+- **Code is left as written:** a fenced block (three or more backticks or tildes, up to three spaces of indent) runs to a **bare** fence of the same character at least as long: a line with text after the run (an info string, ` ```rust `) never closes a block, so it is the block's text. The tab's heading scan (`views/model.ts`) follows the same rule; an inline code span runs to the next run of exactly as many backticks; with none, the backticks are plain text.
 - **Left alone:** `[[Git tab extra]]`, `[[Git]]`, `[Git tab]`, `[[Git tab]` (a longer or shorter name, one bracket).
 - `[[Old#Heading]]` and `[[Old|label]]` are relinked with the suffix or label kept.
 - The relinked page is checked again like any edit: a longer name can take it past its size limit, and that refuses the rename.
@@ -190,7 +198,7 @@ Fills `shell.link` for `wiki:` ([[Core slot handlers]]); the batched handler `re
 | a name no page has | `{ "error": "not-found", "message": "No page called Backlinks." }` |
 | the workspace has no wiki folder | `{ "error": "unavailable" }` |
 
-The route uses the page's **id** when it knows it, so a link survives a later rename. The tab accepts an id or a name, id first. A page the address names that no longer exists shows *No page is named “X” in <workspace>'s wiki*, with a way back. The plugin sends `linksChanged { "schemes": ["wiki"] }` after a write so links on screen resolve again.
+The route uses the page's **id** when it knows it, so a link survives a later rename. The tab accepts an id or a name, id first. A page the address names that no longer exists shows *No page is named “X” in <workspace>'s wiki*, with a way back. `resolveLink` reads without the write lock, as Ctrl K does, so a link on screen never fails as busy while an agent writes. Only when an entry waits for its id does it write the listing back, under the lock; if another writer holds the lock it answers from what it read, and routes a page whose id is not kept yet by its name. The plugin sends `linksChanged { "schemes": ["wiki"] }` after a write so links on screen resolve again.
 
 ## Diagrams and wireframes
 
@@ -262,7 +270,7 @@ The manifest's `note` is a short line given to the model; `guide` is `GUIDE.md`,
 
 `plugins/wiki/agents/writer.md`, listed under `agents` in the manifest, named `wiki.writer` outside ([[Agent protocol]]). It shows in the agent chip and Settings › Agents, and the **Update this page** and **Write this page** presets start it. It is a technical writer that documents what the code actually does.
 
-- **Tools:** `wiki.*`, `files.read`, `files.search`, `files.edit`, `files.write`, `papote.guide`, `papote.run_trimmed`, `papote.read_output`, `papote.trim_log`, `papote.close`. No web tools exist, so a URL source is read only by what the person pasted.
+- **Tools:** `wiki.*`, `files.read`, `files.search`, `files.edit`, `files.write`, `papote.guide`, `papote.run_trimmed`, `papote.read_output`, `papote.trim_log`, `papote.ask` (to ask the person when a name, a folder or a removal is theirs to choose), `papote.close`. No web tools exist, so a URL source is read only by what the person pasted.
 - **The non-negotiable:** every command, path, flag, environment variable, port and endpoint it writes was verified in the repository, or is marked unconfirmed.
 - **Scope:** it writes only the wiki's index and pages, and lists pages about things that no longer exist instead of deleting them. It reports unlisted files and neither adopts nor deletes them.
 
@@ -272,7 +280,7 @@ Papote draws the form from the manifest ([[Plugin manifest]]); values live in `.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| **Folder** (`folder`) | `.papote/wiki` | `"format": "path"`, `"pathMode": "folder"`. Where the pages are; the index is beside it (`<folder>.json`). Relative to the workspace folder. Inside the granted root ([Permissions](#permissions)): a folder outside is refused at the first write with a `permission-refused` card. |
+| **Folder** (`folder`) | `.papote/wiki` | `"format": "path"`, `"pathMode": "folder"`. Where the pages are; the index is beside it (`<folder>.json`). Relative to the workspace folder. Inside `.papote`, the granted root ([Permissions](#permissions)): a folder outside is refused by the plugin itself, with a message saying why ([Errors](#errors)). |
 | **Rewrite links when a page is renamed** (`rewriteLinks`, advanced) | on | [Links](#a-rename-carries-the-links-along) |
 | **Largest page** (`maxPageChars`, advanced) | 200,000 | characters; checked on write |
 | **Most sources on a page** (`maxSources`, advanced) | 500 | checked on write |
@@ -285,7 +293,7 @@ Papote draws the form from the manifest ([[Plugin manifest]]); values live in `.
 | `files.write` | `${workspace}/.papote`: the index, the pages, the lock and the temporary files. Read-write; `files.read` is not needed. A missing write root under `${workspace}` is created when the plugin starts ([[Plugin manifest]]), so `.papote/` appears in a workspace as soon as the plugin is added |
 | `network`, `programs`, `secrets`, `embed`, `host` | none |
 
-The grant is `.papote`, not `.papote/wiki`, because the index (`.papote/wiki.json`) and the lock (`.papote/wiki.lock`) sit outside the pages' folder and a root is a folder. Pointing Folder outside `.papote` needs a grant on that folder, which the person gives through the permission card when the first write is refused ([[Plugin sandbox]]).
+The grant is `.papote`, not `.papote/wiki`, because the index (`.papote/wiki.json`) and the lock (`.papote/wiki.lock`) sit outside the pages' folder and a root is a folder. **Folder must be inside `.papote`.** A path outside the component's granted folders never reaches Papote ([[Plugin sandbox]]), so no permission card could offer a grant for it: the plugin refuses a Folder outside `.papote` itself. Every handler and tool then answers *the Folder setting "docs/wiki" is outside .papote, the only folder the Wiki plugin may read and write; set Folder to a folder inside .papote, such as .papote/wiki* (reason `unavailable`); links answer `unavailable`, and the Ctrl K search answers nothing. The setting's description and `GUIDE.md` say so. Letting a Folder outside `.papote` work would need the host's help and is not built.
 
 **No workspace folder:** the tab shows the core's text, the tools fail with *the workspace has no folder, so it has no wiki*.
 
@@ -295,10 +303,14 @@ The grant is `.papote`, not `.papote/wiki`, because the index (`.papote/wiki.jso
 
 | Module | Role |
 |---|---|
-| `doc.rs` | pure, no IO: `Doc::try_new`, `Source`, the normalisers |
+| `doc.rs` | pure, no IO: `Doc::try_new`, `Source`, the normalisers, the name rule |
+| `relink.rs` | pure: the `[[link]]` rewrite of a rename, code left as written |
 | `search.rs` | pure; reads `searchMaxResults` |
-| `store.rs` | the index and the pages, `std::fs`; `uuid` v4 from `wasi:random` |
-| `lock.rs` | the lock file; the clock and the sleep are injected so the 5 s and 30 s rules are testable |
+| `store.rs` | create, update, delete and the errors, under the lock; `uuid` v4 from `wasi:random` |
+| `listing.rs` | reads the index entry by entry and each page (a non-UTF-8 page as far as it reads), fingerprints every file read, gives a page to an entry that has none |
+| `write.rs` | writes it back: pages, then the index, then the removals, each file checked to be as read |
+| `layout.rs`, `fsio.rs` | where the files are and the page file names; `std::fs` reads, writes through a temporary file, the walk of the pages |
+| `lock.rs` | the lock file, its token and the takeover of a stale one; the clock and the sleep are injected so the 5 s and 30 s rules are testable |
 | `links.rs` | the `[[link]]` rewrite, `heading_slug`, `resolveLink`, `search.palette` |
 | `orphans.rs` | unlisted pages; `adopt` and `deleteOrphan` refuse (`NotAnOrphan`) the page of a kept invalid index entry, which is not adoptable |
 | `rpc.rs`-style handler in `plugin.rs` | the methods a view calls: `list`, `get { id }`, `create`, `update`, `delete { id }`, `search { q }`, `adopt { page }`, `deleteOrphan { page }`, `resolveLink`, `newPage`; a failure answers with `reason`: `not-found`, `invalid`, `busy` or `storage` |
@@ -312,5 +324,5 @@ The grant is `.papote`, not `.papote/wiki`, because the index (`.papote/wiki.jso
 
 `cargo test` in `plugins/wiki/backend/`, `vitest` in `plugins/wiki/` (with a stand-in shell, `test/fakeShell.ts`).
 
-- **Backend:** limits count characters, not bytes; a file source outside the project (`/etc/passwd`, `C:\Windows\win.ini`, `../secret`) is refused; a URL needs a host (`ftp://`, `example.com`, `javascript:alert(1)` are refused); 501 sources are refused; `relink` follows a rename, ignores case, leaves code as written; an edit changes only what it names; an entry without `id` or `page` gets them; unlisted pages at any depth, adopted byte for byte or deleted; a page outside the wiki folder is refused; two racing writers take turns; a lock held past 5 s is *busy*, one older than 30 s is taken over; the tools' names and schemas equal `fixtures/tools.json`; a duplicate name is refused; a limit lowered below an existing page stops a write, not a read; a create or a rename never writes over an unlisted page; a Folder other than `.papote/wiki` gives `F.json`, `F.lock` and `page` relative to its parent.
-- **Views** against the stand-in shell: listing, folder and breadcrumb, New page, settings refusing a duplicate title, delete in place, sources, unlisted pages, the `~folder` and `<id>/<heading>` addresses, the states, the menus and `search.palette`.
+- **Backend:** limits count characters, not bytes; a file source outside the project (`/etc/passwd`, `C:\Windows\win.ini`, `../secret`) is refused; a URL needs a host (`ftp://`, `example.com`, `javascript:alert(1)` are refused); 501 sources are refused; `relink` follows a rename, ignores case, leaves code as written; an edit changes only what it names; an entry without `id` or `page` gets them; unlisted pages at any depth, adopted byte for byte or deleted; a page outside the wiki folder is refused; two racing writers take turns; a lock held past 5 s is *busy*, one older than 30 s is taken over; the tools' names and schemas equal `fixtures/tools.json`; a duplicate name is refused; a limit lowered below an existing page stops a write, not a read; a create or a rename never writes over an unlisted page; a Folder other than `.papote/wiki` gives `F.json`, `F.lock` and `page` relative to its parent; a Folder outside `.papote` is refused by every call, saying why; a page that is not UTF-8 opens and is never written over or moved, and every other page still writes; a page an agent writes between the read and the write stops the write, as does an index edited by hand, a rename never carries off a page edited meanwhile, and a file made meanwhile at a new page's name is not written over; a page named while the index is read never takes an unlisted file, and the second entry naming a page gets an empty page of its own; a stale lock is taken over by one waiter only, and a writer whose lock was taken over leaves the new one; a name a link cannot name is refused when written but still read; a fence with an info string does not close a code block; links resolve while another writer holds the lock; 60,000 sources are de-duplicated in linear time.
+- **Views** against the stand-in shell: Add and Remove of a source read the page again first, so a source an agent added since the page opened is kept; the Pages pane asks one search at a time, the keys typed meanwhile as one latest query; listing, folder and breadcrumb, New page, settings refusing a duplicate title, delete in place, sources, unlisted pages, the `~folder` and `<id>/<heading>` addresses, the states, the menus and `search.palette`.

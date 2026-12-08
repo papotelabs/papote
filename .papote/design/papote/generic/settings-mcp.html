@@ -1,0 +1,231 @@
+<!-- Settings › MCP servers (/settings/mcp?ws=dev; wiki "External MCP servers", "The settings page"): the links defined once for
+     this Papote, a row each: status chip (a symbol and a colour), name and id, address, host, how it signs in, tool count,
+     the On in Dev switch (the workspace the page shows, picked from the chip beside the title), Open and a ⋯ menu
+     (Edit, Test, Sign in again for OAuth, Remove…). Three rows: Linear connected; Sentry needing sign-in, with Sign in and
+     the waiting line it swaps to; Lab failing on the person's network, with Test and the failure under it.
+     The add form (Add a server) is not drawn; the link's page is settings-mcp-detail. The conversations panel is collapsed. -->
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-go="app-shell-panes"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt" data-go="glue-inside"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt" data-go="app-shell-workspace"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" data-go="overview"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Overview of all workspaces</span></button>
+    </div>
+    <span class="crumb tb-long"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost tb-more" data-back>← <span class="tb-label">Back</span></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings: you are here" aria-current="page" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-back>← Back</button>
+      <button type="button" class="menu-item" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" data-go="settings-general"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" aria-current="true"><i class="ico ico-plug" aria-hidden="true"></i> MCP servers</button>
+            <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button" data-go="settings-appearance"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button" data-go="plugin-settings"><i class="ico ico-book" aria-hidden="true"></i> Wiki</button>
+            <button type="button"><i class="ico ico-layout" aria-hidden="true"></i> Mockups</button>
+            <button type="button"><i class="ico ico-shield" aria-hidden="true"></i> Security</button>
+            <button type="button"><i class="ico ico-rust" aria-hidden="true"></i> Rust</button>
+            <button type="button"><i class="ico ico-atom" aria-hidden="true"></i> TypeScript</button>
+            <span class="label">Your customisations in Dev</span>
+            <button type="button" data-go="backbone-vs-plugins">✦ 2 · stand-up summary, runner.json</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="page-head ag-head">
+              <div class="row wrap">
+                <h1>MCP servers</h1>
+                <span class="badge non" title="Defined once for this Papote; turned on in each workspace">every workspace</span>
+                <span class="ag-scope-wrap">
+                  <button type="button" class="ag-scope" data-toggle="#scope-pop" aria-haspopup="dialog" aria-controls="scope-pop" aria-label="The switches act in Dev. Show another workspace's">switches act in <span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><b>Dev</b> ▾</button>
+                  <div class="popover scope-pop" id="scope-pop" role="dialog" aria-label="The switches act in" hidden>
+                    <h4>The switches act in</h4>
+                    <button type="button" class="ws-opt" aria-current="true" data-hide="#scope-pop"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta">2 servers on</span></span><span class="chk" aria-hidden="true">✓</span></button>
+                    <button type="button" class="ws-opt" data-hide="#scope-pop"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta">1 server on</span></span></button>
+                    <button type="button" class="ws-opt" data-hide="#scope-pop"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta">none on</span></span></button>
+                  </div>
+                </span>
+                <span class="spacer"></span>
+                <!-- The add form (/settings/mcp/add: Name, Address, Authentication, the secret, Advanced; Test lists the tools, Add is enabled once a test worked, except with OAuth) is not drawn in this mockup -->
+                <button type="button" class="btn primary" title="Opens the add form: Name, Address, Authentication, then Test and Add. Not drawn here."><i class="ico ico-plug" aria-hidden="true"></i> Add a server</button>
+              </div>
+              <p>Servers run by someone else. Papote connects to them over HTTPS and lends their tools to your agents, named <span class="mono">&lt;server&gt;.&lt;tool&gt;</span>. Defined here once, turned on in each workspace that needs them; Papote never starts a program for one.</p>
+            </div>
+
+            <!-- Mockup only -->
+            <div class="gu-mock" role="group" aria-label="Mockup">
+              <span class="gu-mock-l">Mockup</span>
+              <button type="button" class="chip" data-go="settings-mcp-detail">Linear's page</button>
+              <button type="button" class="chip" data-go="core-cards">An agent proposes one: the link-mcp card</button>
+              <span class="gu-mock-sep" aria-hidden="true"></span>
+              <button type="button" class="chip" data-show="#sn-wait" data-hide="#sn-signin">Sentry: a sign-in running</button>
+            </div>
+
+            <section class="card" aria-labelledby="mc-list-h">
+              <div class="row wrap"><h2 id="mc-list-h">Servers</h2><span class="xs muted">· 3, 2 of them need you · the switches act in <b>Dev</b></span></div>
+              <ul class="mc-list">
+
+                <!-- Connected: OAuth, signed in; its 7 tools are offered in Dev and Marketing -->
+                <li class="mc-row">
+                  <span class="plug-ico" aria-hidden="true"><i class="ico ico-plug"></i></span>
+                  <div class="nmain">
+                    <div class="mc-name"><b>Linear</b><span class="mono xs muted">linear</span><span class="st mc-ok">● Connected</span></div>
+                    <span class="mc-url">https://mcp.linear.app/mcp</span>
+                    <div class="mc-meta"><span>mcp.linear.app</span><span class="sep">·</span><span>OAuth</span><span class="sep">·</span><span>7 tools, 5 on</span><span class="sep">·</span><span>checked 2 min ago</span><span class="sep">·</span><span>on in Dev, Marketing</span></div>
+                  </div>
+                  <div class="mc-acts">
+                    <span class="mc-onl">On in Dev <button type="button" class="toggle" id="t-linear-on" aria-pressed="true" aria-label="Linear in Dev: on" data-toggle="#t-linear-on, #t-linear-off"></button><button type="button" class="toggle" id="t-linear-off" aria-pressed="false" aria-label="Linear in Dev: off" data-toggle="#t-linear-on, #t-linear-off" hidden></button></span>
+                    <button type="button" class="btn sm" data-go="settings-mcp-detail">Open</button>
+                    <span class="mc-more">
+                      <button type="button" class="icon-btn" aria-label="Linear: more" aria-haspopup="menu" aria-controls="menu-linear" data-toggle="#menu-linear">⋯</button>
+                      <div class="popover mc-menu" id="menu-linear" role="menu" aria-label="Linear" hidden>
+                        <button type="button" class="pop-item" role="menuitem" data-go="settings-mcp-detail"><span class="t">Edit</span></button>
+                        <button type="button" class="pop-item" role="menuitem" data-hide="#menu-linear" title="Reads the server's tools again now"><span class="t">Test</span></button>
+                        <button type="button" class="pop-item" role="menuitem" data-go="settings-mcp-detail"><span class="t">Sign in again</span><span class="k">OAuth</span></button>
+                        <span class="pop-sep"></span>
+                        <button type="button" class="pop-item danger" role="menuitem" data-go="settings-mcp-detail"><span class="t">Remove…</span></button>
+                      </div>
+                    </span>
+                  </div>
+                </li>
+
+                <!-- Needs sign-in: OAuth, the refresh was refused; Sign in opens the browser and swaps to the waiting line -->
+                <li class="mc-row">
+                  <span class="plug-ico" aria-hidden="true"><i class="ico ico-plug"></i></span>
+                  <div class="nmain">
+                    <div class="mc-name"><b>Sentry</b><span class="mono xs muted">sentry</span><span class="st mc-wait">◐ Needs sign-in</span></div>
+                    <span class="mc-url">https://mcp.sentry.dev/mcp</span>
+                    <div class="mc-meta"><span>mcp.sentry.dev</span><span class="sep">·</span><span>OAuth: the sign-in expired on 2 Dec, the refresh was refused</span><span class="sep">·</span><span>9 tools, not offered until you sign in</span><span class="sep">·</span><span>on in Dev</span></div>
+                  </div>
+                  <div class="mc-acts">
+                    <button type="button" class="btn sm primary" id="sn-signin" data-show="#sn-wait" data-hide="#sn-signin" title="Opens Sentry's sign-in page in your browser">Sign in</button>
+                    <span class="mc-onl">On in Dev <button type="button" class="toggle" id="t-sentry-on" aria-pressed="true" aria-label="Sentry in Dev: on" data-toggle="#t-sentry-on, #t-sentry-off"></button><button type="button" class="toggle" id="t-sentry-off" aria-pressed="false" aria-label="Sentry in Dev: off" data-toggle="#t-sentry-on, #t-sentry-off" hidden></button></span>
+                    <button type="button" class="btn sm" data-go="settings-mcp-detail">Open</button>
+                    <span class="mc-more">
+                      <button type="button" class="icon-btn" aria-label="Sentry: more" aria-haspopup="menu" aria-controls="menu-sentry" data-toggle="#menu-sentry">⋯</button>
+                      <div class="popover mc-menu" id="menu-sentry" role="menu" aria-label="Sentry" hidden>
+                        <button type="button" class="pop-item" role="menuitem" data-go="settings-mcp-detail"><span class="t">Edit</span></button>
+                        <button type="button" class="pop-item" role="menuitem" data-hide="#menu-sentry"><span class="t">Test</span></button>
+                        <button type="button" class="pop-item" role="menuitem" data-show="#sn-wait" data-hide="#sn-signin, #menu-sentry"><span class="t">Sign in again</span><span class="k">OAuth</span></button>
+                        <span class="pop-sep"></span>
+                        <button type="button" class="pop-item danger" role="menuitem" data-go="settings-mcp-detail"><span class="t">Remove…</span></button>
+                      </div>
+                    </span>
+                  </div>
+                  <!-- While the sign-in runs (up to 5 minutes), under the row; Cancel brings Sign in back -->
+                  <div class="kline mc-wait mc-under" id="sn-wait" role="status" hidden><span class="spin" aria-hidden="true">◐</span><span class="t">Waiting for the sign-in in your browser…</span><span class="muted">Papote opened Sentry's sign-in page; its tools are back from the next step once it says you are done.</span><span class="spacer"></span><button type="button" class="btn sm" data-show="#sn-signin" data-hide="#sn-wait">Cancel</button></div>
+                </li>
+
+                <!-- Failing: a server on the person's network (the local address was confirmed when it was added), no sign-in; Test checks again -->
+                <li class="mc-row">
+                  <span class="plug-ico" aria-hidden="true"><i class="ico ico-plug"></i></span>
+                  <div class="nmain">
+                    <div class="mc-name"><b>Lab</b><span class="mono xs muted">lab</span><span class="st mc-bad">✕ Failing</span></div>
+                    <span class="mc-url">https://10.0.0.5:8080/mcp</span>
+                    <div class="mc-meta"><span>10.0.0.5:8080 · your network</span><span class="sep">·</span><span>None</span><span class="sep">·</span><span>3 tools, not offered while it fails</span><span class="sep">·</span><span>on nowhere</span></div>
+                  </div>
+                  <div class="mc-acts">
+                    <button type="button" class="btn sm" title="Checks the server again now"><i class="ico ico-refresh" aria-hidden="true"></i> Test</button>
+                    <span class="mc-onl">On in Dev <button type="button" class="toggle" id="t-lab-off" aria-pressed="false" aria-label="Lab in Dev: off" data-toggle="#t-lab-on, #t-lab-off"></button><button type="button" class="toggle" id="t-lab-on" aria-pressed="true" aria-label="Lab in Dev: on" data-toggle="#t-lab-on, #t-lab-off" hidden></button></span>
+                    <button type="button" class="btn sm" data-go="settings-mcp-detail">Open</button>
+                    <span class="mc-more">
+                      <button type="button" class="icon-btn" aria-label="Lab: more" aria-haspopup="menu" aria-controls="menu-lab" data-toggle="#menu-lab">⋯</button>
+                      <div class="popover mc-menu" id="menu-lab" role="menu" aria-label="Lab" hidden>
+                        <button type="button" class="pop-item" role="menuitem" data-go="settings-mcp-detail"><span class="t">Edit</span></button>
+                        <button type="button" class="pop-item" role="menuitem" data-hide="#menu-lab"><span class="t">Test</span></button>
+                        <span class="pop-sep"></span>
+                        <button type="button" class="pop-item danger" role="menuitem" data-go="settings-mcp-detail"><span class="t">Remove…</span></button>
+                      </div>
+                    </span>
+                  </div>
+                  <div class="sx-warn bad mc-under" role="status"><i class="ico ico-warning" aria-hidden="true"></i><span><b>Did not answer in 10 s</b> at the last check, 10:42. Its tools are left out of a turn until a check works: Papote checks at a turn's start, on Test, and when this page is shown.</span></div>
+                </li>
+              </ul>
+              <div class="gu-note"><i class="ico ico-shield" aria-hidden="true"></i><span>Every tool of a server has a <b>size</b>, medium until you change it on the server's page, and goes through the agent's approval level like any other tool. A tool a server adds later is off until you turn it on; one whose description or schema changes is held back until you review it. Tokens are kept in the secret store; agents never see them. Off in a workspace, a server's tools leave its conversations from the next turn.</span></div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane" title="Drag to resize · click to widen or narrow"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-toggle="#f-wide" aria-label="Widen or narrow the conversations" title="Widen / narrow">⇔</button><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar" title="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 1</span></li>
+          <li><button type="button" class="crow" data-show="#cv-open" data-hide="#cv-list"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">File the runner crash as a bug</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant<span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.34</span></span></button></li>
+        </ul>
+      </section>
+
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <section class="cv" id="cv-open" aria-label="File the runner crash as a bug">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide="#cv-open">←</button>
+          <span class="agent-face sm">✦</span>
+          <div class="cv-id"><span class="convo-title">File the runner crash as a bug</span><div class="cv-sub"><span class="cv-meta">Assistant · <i class="ico ico-tools" aria-hidden="true"></i> Dev · $0.34</span></div></div>
+          <span class="st st-turn">↩<span class="st-l"> Your turn</span></span>
+        </div>
+        <div class="messages">
+          <div class="msg user">Can you file the runner crash in Linear, in the Runner project, and link PR #214? The server is https://mcp.linear.app/mcp</div>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <p>Linear wasn't linked in Papote yet, so I asked to link it:</p>
+            <div class="kc-settled">✓ Linked <b>Linear</b> (6 tools): they reach the Assistant from its next step · <button type="button" class="tool-link" data-go="settings-mcp-detail">Settings</button></div>
+            <div class="step"><span class="ok">✓</span> Linear · list_projects · team Platform · 7 projects</div>
+            <div class="step"><span class="ok">✓</span> Linear · create_issue · <b>PLA-482</b></div>
+            <p>Filed as <b>PLA-482</b> in Runner, linked to PR #214.</p>
+          </div></div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box">
+            <textarea rows="2" aria-label="Message" placeholder="Reply, or @ an agent…"></textarea>
+            <div class="composer-tools">
+              <span class="spacer"></span>
+              <button type="button" class="chip" aria-label="Insert a link">[[</button>
+              <button type="button" class="btn sm primary">Send</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, #cv-open" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>Settings</button>
+    <button type="button" class="tab-convo" data-show="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+</div>

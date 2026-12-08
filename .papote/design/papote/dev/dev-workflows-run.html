@@ -1,0 +1,243 @@
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <!-- Dev · Workflows, Runs: the history of Nightly triage down the left; today's run open beside it. The tests failed
+       (the command step continues on error), rust-engineer summarised them (its conversation one click away), and the
+       run waits at the pause: Approve or Skip, answered right here. Earlier steps keep their outputs folded.
+       Monday's run shows skipped steps (their condition was false). Steps: dev-workflows. -->
+  <header class="topbar">
+    <button type="button" class="logo"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-hide="#ws-pop"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Home</span></button>
+    </div>
+    <span class="br-wrap"><button type="button" class="br-chip" data-go="dev-branch" aria-haspopup="dialog" aria-label="Branch main, 3 ahead and 1 behind origin/main. Switch branch" title="main · tracks origin/main · 3 ahead, 1 behind · lent by Git"><i class="ico ico-branch" aria-hidden="true"></i><span class="br-name">main</span><span class="br-ab"><span>↑3</span><span>↓1</span></span><span class="br-caret" aria-hidden="true">▾</span></button></span>
+    <div class="htabs-strip">
+    <nav class="htabs" aria-label="Main tabs, lent by the workspace's plugins">
+      <button type="button" class="htab" data-go="dev-editor" title="Files plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg></span>Files</button>
+      <button type="button" class="htab" data-go="dev-changes" title="Git plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg></span>Git</button>
+      <button type="button" class="htab" data-go="dev-runner" title="Runner plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span>Runner</button>
+      <button type="button" class="htab" data-go="dev-mockups" title="Mockups plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 9-9 9-9-9z"/></svg></span>Mockups</button>
+      <button type="button" class="htab" aria-current="page" title="Workflows plugin"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg></span>Workflows <span class="hb">1</span></button>
+    </nav>
+    <div class="ta-wrap"><button type="button" class="htab tabs-all" aria-label="All tabs" title="All tabs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    </div>
+    <button type="button" class="icon-btn cmdk" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
+    <div class="bell-wrap">
+      <button type="button" class="icon-btn bell" data-toggle="#notif-pop" aria-haspopup="dialog" aria-controls="notif-pop" aria-label="Notifications: 1 unread, needs you"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="rbadge run">1</span><span class="tbtip"><b>Notifications</b>1 unread · needs you</span></button>
+      <section class="popover notif-pop" id="notif-pop" role="dialog" aria-label="Notifications" hidden>
+        <div class="np-head"><h3>Notifications</h3><span class="badge accent np-new">1 new</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-show="#f-read">Mark all read</button><button type="button" class="icon-btn" aria-label="Close notifications" data-hide="#notif-pop">✕</button></div>
+        <div class="pane-body">
+          <div class="pgroup">Today</div>
+          <div class="nitem unread"><span class="agent-face sm alt"><i class="ico ico-calendar" aria-hidden="true"></i></span><div class="nmain"><p><b>Nightly triage</b> waits for you: <i>Open a fix conversation?</i></p><span class="nmeta"><i class="ico ico-tools" aria-hidden="true"></i> Dev · Workflows plugin · 09:05</span><div class="row"><button type="button" class="btn sm primary" data-hide="#notif-pop">Answer</button></div></div></div>
+        </div>
+      </section>
+    </div>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-show="#palette" data-hide="#topmenu"><i class="ico ico-search" aria-hidden="true"></i> Search or run a command</button>
+      <button type="button" class="menu-item" data-go="dev-workflows"><i class="ico ico-calendar" aria-hidden="true"></i> Steps of Nightly triage<span class="meta">Workflows</span></button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol fixed">
+      <div class="ws">
+        <nav class="lbar" aria-label="Panes of the Workflows tab">
+          <button type="button" class="lb" data-toggle="#lp-wf" aria-label="Workflows"><svg viewBox="0 0 24 24"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg><span class="rbadge need">1</span><span class="rtip"><b>Workflows</b>Workflows plugin · 1 waits for you</span></button>
+        </nav>
+
+        <section class="lpane" id="lp-wf" aria-label="Workflows">
+          <div class="lpane-head"><h2>Workflows</h2><span class="spacer"></span><span class="from">Workflows</span></div>
+          <div class="lpane-body" style="gap:2px">
+            <div class="lgroup">This repository <span class="badge">5</span></div>
+            <div class="wf-item cur"><button type="button" class="wf-open" data-go="dev-workflows"><span class="nmain"><b>Nightly triage</b><span class="nmeta wf-trig"><i class="ico ico-clock" aria-hidden="true"></i> Weekdays 09:00</span></span><span class="st st-need is-wait">⏸<span class="st-l"> Needs you</span></span><span class="xs down is-ans" hidden>✕ tests · 09:12</span></button></div>
+            <div class="wf-item"><button type="button" class="wf-open"><span class="nmain"><b>Fix a failed build</b><span class="nmeta wf-trig"><i class="ico ico-bolt" aria-hidden="true"></i> On build failed</span></span><span class="xs up">✓ yesterday</span></button></div>
+            <div class="wf-item"><button type="button" class="wf-open"><span class="nmain"><b>Review on commit</b><span class="nmeta wf-trig"><i class="ico ico-branch" aria-hidden="true"></i> On commit to main</span></span><span class="st st-work">◐<span class="st-l"> Running</span></span></button></div>
+            <div class="wf-item"><button type="button" class="wf-open"><span class="nmain"><b>Release notes</b><span class="nmeta wf-trig"><i class="ico ico-play" aria-hidden="true"></i> By hand · 2 inputs</span></span><span class="xs up">✓ 1 Dec</span></button></div>
+            <div class="wf-item held"><button type="button" class="wf-open" data-go="dev-workflows-approval"><span class="nmain"><b>Weekly deps check</b><span class="nmeta wf-trig"><i class="ico ico-clock" aria-hidden="true"></i><span class="wf-t">Mondays 09:00</span><span class="wf-tag">held</span></span></span></button><span class="wf-item-act"><span class="st st-need">⏸<span class="st-l"> Needs your OK</span></span><span class="spacer"></span><button type="button" class="btn sm" data-go="dev-workflows-approval" title="Review the change, then allow it">Allow</button></span></div>
+            <div class="row wrap" style="margin-top:var(--space-3);padding:0 0.3rem"><button type="button" class="btn sm">＋ New workflow</button><button type="button" class="btn sm ghost">✦ Ask for one</button></div>
+          </div>
+        </section>
+
+        <div class="content">
+          <div class="runhead">
+            <h2>Nightly triage</h2><span class="mono muted">nightly-triage.json</span>
+            <span class="wf-tchip"><i class="ico ico-clock" aria-hidden="true"></i> Weekdays 09:00</span>
+            <span class="spacer"></span>
+            <span class="seg" role="group" aria-label="View"><button type="button" aria-pressed="false" data-go="dev-workflows">Steps</button><button type="button" class="on" aria-pressed="true">Runs</button></span>
+            <button type="button" class="btn sm primary" data-go="dev-workflows">▶ Start…</button>
+            <span class="badge plug">Workflows</span>
+          </div>
+
+          <div class="wf-runsplit">
+            <nav class="wf-runlist" aria-label="Runs of Nightly triage">
+              <div class="lgroup">Runs <span class="badge">14</span></div>
+              <button type="button" class="wf-run cur" data-show="#run-today" data-hide="#run-mon"><span class="dot-fail is-wait"></span><span class="dot-stop is-ans" hidden></span><span class="nmain"><b>Today 09:00</b><span class="nmeta is-wait">waits for you · step 3 of 4</span><span class="nmeta is-ans" hidden>ended 09:12 · tests failed</span></span></button>
+              <button type="button" class="wf-run" data-show="#run-mon" data-hide="#run-today"><span class="dot-stop"></span><span class="nmain"><b>Mon 7 Dec 09:00</b><span class="nmeta"><span class="up">✓ tests passed</span> · 2 skipped</span></span></button>
+              <button type="button" class="wf-run"><span class="dot-stop"></span><span class="nmain"><b>Fri 4 Dec 09:00</b><span class="nmeta"><span class="down">✕ 1 test</span> · fix opened</span></span></button>
+              <button type="button" class="wf-run"><span class="dot-stop"></span><span class="nmain"><b>Thu 3 Dec 14:20</b><span class="nmeta">by you · <span class="up">✓ passed</span></span></span></button>
+              <button type="button" class="wf-run"><span class="dot-stop"></span><span class="nmain"><b>Thu 3 Dec 09:00</b><span class="nmeta"><span class="up">✓ tests passed</span></span></span></button>
+              <p class="xs muted" style="padding:var(--space-2) 0.4rem">Kept 30 days. A run's agent conversations stay in the conversation list.</p>
+            </nav>
+
+            <!-- Today's run: waiting at the pause -->
+            <div class="wf-body" id="run-today">
+              <div class="row wrap">
+                <h3 style="font-size:var(--fs-md)">Today, 09:00</h3>
+                <span class="xs muted">started by the schedule · branch <span class="mono">main</span></span>
+                <span class="st st-need is-wait">⏸<span class="st-l"> Waits for you · 7 min</span></span>
+                <span class="badge bad is-ans" hidden>ended · tests failed</span>
+                <span class="spacer"></span>
+                <button type="button" class="btn sm ghost is-wait">■ Stop the run</button>
+              </div>
+              <ol class="wf-chain" aria-label="Steps of today's run">
+                <li><span class="wf-mark done"><i class="ico ico-clock" aria-hidden="true"></i></span>
+                  <div class="wf-step trigger">
+                    <div class="wf-step-head"><span class="wf-kind"><i class="ico ico-bolt" aria-hidden="true"></i> Trigger</span><b>Schedule, weekdays 09:00</b><span class="spacer"></span><span class="xs muted">09:00:00</span></div>
+                  </div>
+                </li>
+                <li><span class="wf-mark failed">✕</span>
+                  <div class="wf-step">
+                    <div class="wf-step-head"><span class="wf-kind"><i class="ico ico-terminal" aria-hidden="true"></i> Command</span><b class="mono">pnpm test</b><span class="badge bad">exit 1</span><span class="spacer"></span><span class="xs muted">09:00 · 1 min 48 s</span></div>
+                    <div class="wf-meta"><span>3 failed, 212 passed · on error: continue, so the run went on</span><span class="spacer"></span><button type="button" class="tool-link" data-toggle="#out-test">Output</button><button type="button" class="tool-link" data-go="dev-runner">In Runner</button></div>
+                    <div class="log wf-log" id="out-test" hidden><span class="p">$ pnpm test</span>
+<span class="e"> FAIL  src/runs/RunPanel.test.tsx &gt; shows the exit code</span>
+<span class="e"> FAIL  src/runs/RunPanel.test.tsx &gt; restart keeps the log</span>
+<span class="e"> FAIL  src/api/runs.test.ts &gt; retries a 502 once</span>
+ Test Files  <span class="e">2 failed</span> | <span class="ok">31 passed</span> (33)
+      Tests  <span class="e">3 failed</span> | <span class="ok">212 passed</span> (215)
+<span class="e"> ELIFECYCLE  Test failed. See above for more details.</span></div>
+                  </div>
+                </li>
+                <li><span class="wf-mark done">✓</span>
+                  <div class="wf-step">
+                    <span class="wf-if"><b>if</b> steps.test.failed <span class="up">· true</span></span>
+                    <div class="wf-step-head"><span class="wf-kind"><i class="ico ico-bot" aria-hidden="true"></i> Agent</span><b>rust-engineer</b><span class="spacer"></span><span class="xs muted">09:02 · 3 min · $0.21</span></div>
+                    <div class="wf-sum">“The three failures come from one change: <span class="mono">RunView</span> lost <span class="mono">exitCode</span> in commit a41c2e0…”</div>
+                    <div class="wf-meta"><button type="button" class="tool-link" data-toggle="#out-agent">Its last message</button><span class="spacer"></span><button type="button" class="plink" data-show="#cv-tri" data-hide="#f-collapsed, #cv-list"><span class="k2">conversation</span>Nightly triage · test failures</button></div>
+                    <div class="xcard" id="out-agent" hidden><div class="xcard-body"><p>The three failures come from one change: <span class="mono">RunView</span> lost <span class="mono">exitCode</span> in commit a41c2e0 (“trim the run view”), and <span class="mono">RunPanel</span> and the 502 retry still read it.</p><p>Files to look at: <span class="mono">src/runs/RunPanel.tsx:88</span>, <span class="mono">src/api/runs.ts:41</span>, <span class="mono">crates/server/src/runs/view.rs:12</span>. Putting <span class="mono">exit_code</span> back on the view fixes all three.</p></div></div>
+                  </div>
+                </li>
+                <!-- The pause: waiting, then answered -->
+                <li class="is-wait"><span class="wf-mark waiting">⏸</span>
+                  <div class="wf-step waiting">
+                    <span class="wf-if"><b>if</b> steps.test.failed <span class="up">· true</span></span>
+                    <div class="wf-step-head"><span class="wf-kind"><i class="ico ico-user" aria-hidden="true"></i> Pause</span><b>Waits for you</b><span class="spacer"></span><span class="xs muted">since 09:05</span></div>
+                    <fieldset class="req" aria-label="Open a fix conversation?">
+                      <div class="req-title">Open a fix conversation?</div>
+                      <p class="xs">Approve opens a conversation with <b>rust-engineer</b> in a new worktree, <span class="mono">fix/nightly-2026-12-08</span>, the summary above as its first message. Skip goes on to the last step.</p>
+                      <div class="actions">
+                        <button type="button" class="btn sm primary" data-show=".is-ans, #p-ok" data-hide=".is-wait">Approve</button>
+                        <button type="button" class="btn sm ghost" data-show=".is-ans, #p-skip" data-hide=".is-wait">Skip</button>
+                      </div>
+                    </fieldset>
+                  </div>
+                </li>
+                <li id="p-ok" hidden><span class="wf-mark done">✓</span>
+                  <div class="wf-step">
+                    <div class="wf-step-head"><span class="wf-kind"><i class="ico ico-user" aria-hidden="true"></i> Pause</span><b>Open a fix conversation?</b><span class="badge ok">Approved by you</span><span class="spacer"></span><span class="xs muted">09:12</span></div>
+                    <div class="wf-meta"><span>Opened</span><button type="button" class="plink" data-go="dev-changes"><span class="k2">conversation</span>Fix: 3 failing run tests</button><span>· <i class="ico ico-branch" aria-hidden="true"></i> fix/nightly-2026-12-08</span></div>
+                  </div>
+                </li>
+                <li id="p-skip" hidden><span class="wf-mark skipped">–</span>
+                  <div class="wf-step">
+                    <div class="wf-step-head"><span class="wf-kind"><i class="ico ico-user" aria-hidden="true"></i> Pause</span><b>Open a fix conversation?</b><span class="badge">Skipped by you</span><span class="spacer"></span><span class="xs muted">09:12</span></div>
+                  </div>
+                </li>
+                <li><span class="wf-mark is-wait">4</span><span class="wf-mark done is-ans" hidden>✓</span>
+                  <div class="wf-step">
+                    <div class="wf-step-head"><span class="wf-kind"><i class="ico ico-bell" aria-hidden="true"></i> Notify</span><b>Tell me the result</b><span class="spacer"></span><span class="xs muted is-wait">not started</span><span class="xs muted is-ans" hidden>sent 09:12</span></div>
+                    <div class="wf-meta is-ans" hidden><span>“Nightly triage: tests failed (3). The three failures come from one change…”</span></div>
+                  </div>
+                </li>
+              </ol>
+              <p class="xs muted">Waiting for you is said in this run, in the Activity pane and by the bell; a run waits up to 24 h, then stops.</p>
+            </div>
+
+            <!-- Monday's run: tests passed, the conditional steps skipped -->
+            <div class="wf-body" id="run-mon" hidden>
+              <div class="row wrap"><h3 style="font-size:var(--fs-md)">Monday 7 December, 09:00</h3><span class="xs muted">started by the schedule · 2 min 10 s</span><span class="badge ok">✓ ended</span></div>
+              <ol class="wf-chain" aria-label="Steps of Monday's run">
+                <li><span class="wf-mark done"><i class="ico ico-clock" aria-hidden="true"></i></span><div class="wf-step trigger"><div class="wf-step-head"><span class="wf-kind"><i class="ico ico-bolt" aria-hidden="true"></i> Trigger</span><b>Schedule, weekdays 09:00</b></div></div></li>
+                <li><span class="wf-mark done">✓</span><div class="wf-step"><div class="wf-step-head"><span class="wf-kind"><i class="ico ico-terminal" aria-hidden="true"></i> Command</span><b class="mono">pnpm test</b><span class="badge ok">exit 0</span><span class="spacer"></span><span class="xs muted">215 passed · 1 min 52 s</span></div></div></li>
+                <li><span class="wf-mark skipped">–</span><div class="wf-step skipped"><span class="wf-if"><b>if</b> steps.test.failed <span>· false</span></span><div class="wf-step-head"><span class="wf-kind"><i class="ico ico-bot" aria-hidden="true"></i> Agent</span><b>rust-engineer</b><span class="badge">skipped</span></div></div></li>
+                <li><span class="wf-mark skipped">–</span><div class="wf-step skipped"><span class="wf-if"><b>if</b> steps.test.failed <span>· false</span></span><div class="wf-step-head"><span class="wf-kind"><i class="ico ico-user" aria-hidden="true"></i> Pause</span><b>Open a fix conversation?</b><span class="badge">skipped</span></div></div></li>
+                <li><span class="wf-mark done">✓</span><div class="wf-step"><div class="wf-step-head"><span class="wf-kind"><i class="ico ico-bell" aria-hidden="true"></i> Notify</span><b>“Nightly triage: tests passed.”</b><span class="spacer"></span><span class="xs muted">sent 09:02</span></div></div></li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the conversations" title="Drag to resize · click to widen or narrow"></button>
+
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="btn sm primary" data-go="dev-start">＋ New</button><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 2</span></li>
+          <li><button type="button" class="crow" data-show="#cv-tri" data-hide="#cv-list"><span class="agent-face sm alt"><i class="ico ico-wrench" aria-hidden="true"></i></span><span class="crow-main"><span class="crow-top"><span class="crow-title">Nightly triage · test failures</span><span class="crow-when">09:05</span></span><span class="crow-meta">rust-engineer<span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-done">✓<span class="st-l"> Done</span></span><span class="cost">$0.21</span></span></button></li>
+          <li><button type="button" class="crow" data-go="dev-editor"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">Fix runner restart race</span><span class="crow-when">1 h</span></span><span class="crow-meta"><span class="wf"><i class="ico ico-branch" aria-hidden="true"></i>fix/runner-restart</span><span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$1.04</span></span></button></li>
+        </ul>
+        <div class="clist-foot"><span class="xs muted">2 open</span><span class="spacer"></span><button type="button" class="btn sm ghost">Open full view ⤢</button></div>
+      </section>
+
+      <!-- The agent step's conversation: started by the workflow, like any other -->
+      <section class="cv" id="cv-tri" aria-label="Nightly triage · test failures">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide="#cv-tri">←</button>
+          <span class="agent-face sm alt"><i class="ico ico-wrench" aria-hidden="true"></i></span>
+          <div class="cv-id"><span class="convo-title">Nightly triage · test failures</span><div class="cv-sub"><span class="cv-meta">rust-engineer · Opus 4.6 · started by Workflows · <span class="wf main">main</span> · $0.21</span></div></div>
+          <span class="st st-done">✓<span class="st-l"> Done</span></span>
+        </div>
+        <div class="messages">
+          <span class="sysline">09:02 · started by the workflow Nightly triage, step 2 · <button type="button" class="tool-link" data-hide="#cv-tri" data-show="#f-collapsed">Back to the run</button></span>
+          <div class="msg user">Read the failures and summarise: which tests, the likely cause, the files to look at.<br><span class="xs muted">Attached: output of <span class="mono">pnpm test</span>, exit 1</span></div>
+          <div class="msg agent"><span class="agent-face alt"><i class="ico ico-wrench" aria-hidden="true"></i></span><div class="body">
+            <span class="who">rust-engineer</span>
+            <div class="step"><span class="ok">✓</span> Files · read RunPanel.tsx, runs.ts, view.rs</div>
+            <div class="step"><span class="ok">✓</span> Git · log of the last 24 h: 6 commits</div>
+            <p>The three failures come from one change: <span class="mono">RunView</span> lost <span class="mono">exitCode</span> in commit a41c2e0 (“trim the run view”), and <span class="mono">RunPanel</span> and the 502 retry still read it.</p>
+            <p>Files to look at: <span class="mono">src/runs/RunPanel.tsx:88</span>, <span class="mono">src/api/runs.ts:41</span>, <span class="mono">crates/server/src/runs/view.rs:12</span>. Putting <span class="mono">exit_code</span> back on the view fixes all three.</p>
+          </div></div>
+        </div>
+        <div class="composer ag-foot"><div class="composer-box"><textarea rows="2" aria-label="Message" placeholder="Ask a follow-up; the run does not wait for it"></textarea><div class="composer-tools"><button type="button" class="chip" aria-label="Insert a link">[[</button><span class="spacer"></span><button type="button" class="btn sm primary">Send</button></div></div></div>
+      </section>
+    </aside>
+
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, #cv-tri" aria-label="Conversations"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">1 your turn</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+
+  <footer class="statusbar" aria-label="Status bar">
+    <button type="button" class="sb plug" data-go="dev-changes" data-from="Lent by Git"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>main</button>
+    <button type="button" class="sb plug is-wait" data-show="#run-today" data-hide="#run-mon" data-from="Lent by Workflows"><span class="dot-fail"></span> Nightly triage · waits for you</button>
+  </footer>
+
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg></span>Workflows</button>
+    <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide="#cv-tri"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+
+  <div class="scrim top" id="palette" hidden>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <div class="palette-in"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input aria-label="Command" value="workflow"><button type="button" class="icon-btn" aria-label="Close" data-hide="#palette">✕</button></div>
+      <div class="palette-list">
+        <button type="button" class="cmd sel" data-go="dev-workflows"><span class="plug-ico"><i class="ico ico-calendar" aria-hidden="true"></i></span><span class="t"><b>Workflows:</b> Start Nightly triage…</span><span class="from">Workflows</span></button>
+      </div>
+      <div class="palette-foot"><span>↑↓ choose · ↵ run</span><span>Commands come from Papote and each plugin</span></div>
+    </div>
+  </div>
+</div>

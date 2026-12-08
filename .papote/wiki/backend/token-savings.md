@@ -62,8 +62,8 @@ Three core tools (`crates/papote-core/src/command/input.rs`), beside the ten of 
 | Tool | What it does | Parameters | Errors (`isError`) |
 |---|---|---|---|
 | `papote.run_trimmed` | Runs a command; returns it compacted (a test runner: failures and summary line) | `argv` (required, array ≥ 1, not a shell line), `cwd`? (default: working folder), `timeoutSeconds`? (int ≥ 1, at most 86,400), `raw`? (bool, skip compaction, size cap still applies) | |
-| `papote.trim_log` | A large log's **error lines with line numbers**, and how many were left out | exactly one of `output` (id) or `path`; `maxLines`? (int ≥ 1, default 100) | `unknown output`; `give output or path, not both`; a `path` that is a link, or whose resolved form leaves the workspace folder: `<path> is outside the working folder: a link leading out of it is not followed` (the core checks the path as written, then the server canonicalises it, `commands.rs` `read_inside`) |
-| `papote.read_output` | Any saved output by id and line range: the way back to the full text | `output`, `from`, `to` (all required; 1-based, inclusive, capped after `from` by `commandReadLines`, default 400) | `unknown output`; `range outside the output: it has <n> lines` |
+| `papote.trim_log` | A large log's **error lines with line numbers**, and how many were left out | exactly one of `output` (id) or `path`; `maxLines`? (int ≥ 1, default 100; above 1,000 it is lowered to 1,000, not refused). Lines are added while the total stays within `commandResultChars`, and a line longer than that is cut with `[… line cut]` | `unknown output`; a call that does not fit its parameters, with the prefix `invalid params:` (`invalid params: give output or path, not both`); a `path` that is a link, or whose resolved form leaves the workspace folder: `<path> is outside the working folder: a link leading out of it is not followed` (the core checks the path as written, then the server canonicalises it, `commands.rs` `read_inside`) |
+| `papote.read_output` | Any saved output by id and line range: the way back to the full text | `output`, `from`, `to` (all required; 1-based, inclusive, capped after `from` by `commandReadLines`, default 400, **and** by `commandResultChars`: lines are added while the total fits, the first always, and one very long line is cut with `[… line cut]`; a cut read ends with `[N characters at most per read: continue from line K]` or the same with the line count) | `unknown output`; `range outside the output: it has <n> lines`; a call that does not fit its parameters, with the prefix `invalid params:` (`from` or `to` below 1, an unknown key) |
 
 All schemas are `"type": "object"` with `"additionalProperties": false`.
 
@@ -114,7 +114,7 @@ Usage shows cached input tokens where the provider reports them (`cache_read_tok
 | `commandTimeoutSeconds` | Time limit of a command | 5 to 3,600 |
 | `commandMaxOutputKib` | Output kept from one run | 64 to 65,536 |
 | `commandResultLines` | Lines of a result before it is cut | 20 to 2,000 |
-| `commandResultChars` | Characters of a result before it is cut | 2,000 to 200,000 |
+| `commandResultChars` | Characters of a result before it is cut; also the most one `read_output` or `trim_log` result holds | 2,000 to 200,000 |
 | `commandHeadLines` | Lines kept at the head of a cut result | 1 to 1,000 |
 | `commandReadLines` | Lines one `read_output` returns | 20 to 5,000 (default 400) |
 | `commandTrimLines` | Lines `trim_log` returns | 10 to 1,000 |

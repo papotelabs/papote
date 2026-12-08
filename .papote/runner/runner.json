@@ -91,6 +91,10 @@
     {
       "name": "rebuild-restart-all",
       "command": "node tools/dev/rebuild-and-run.mjs"
+    },
+    {
+      "name": "site-preview",
+      "command": "node tmp/serve-site.mjs"
     }
   ]
 }

@@ -48,7 +48,7 @@ The core groups the links by owner and calls each owner's `handler` **once** (on
 When `link.resolve`'s `conversation` works in a folder of its own in that workspace, each owner's call carries `base`: the folder's saved `path`, relative to the workspace folder, `/`-separated. It is absent otherwise (`PluginGateway::resolve_links_of`, `crates/papote-core/src/plugin/links.rs`).
 
 ### Cache and change
-- The shell caches resolved links and errors **for the session**, keyed by workspace and link text.
+- The shell caches resolved links and errors **for the session**, keyed by workspace and link text. It drops every entry on each reconnect (the connection may have missed a `link.changed`, and a link that failed while the socket was down must not stay failed); the chips on screen ask again. Entries of the text on screen stay; of the others, only the last 1,000 let go are kept, and a link still waiting for its answer is kept until it comes.
 - `linksChanged` (plugin → core) `{ schemes?, links? }` is relayed as the server notification **`link.changed`** `{ workspace, plugin, schemes?, links? }` to the connections watching `workspace/<slug>/plugins`, like `plugin.event`: not a patch, no `seq`, lost with nobody watching.
   - The core keeps only the plugin's **own** schemes and the links of them; an event left naming nothing it asked for, or from a plugin that opens no scheme, is dropped and logged.
   - More than 200 `links` widen to their schemes. **Neither list** means every entry of the plugin; **both** mean both.
@@ -60,12 +60,12 @@ When `link.resolve`'s `conversation` works in a folder of its own in that worksp
 `no-owner` carries `scheme` and `offeredBy`: the plugins **found but not added** whose manifest opens the scheme (`{ id, name }`). The chip is dashed grey; its tooltip reads "Add <plugin> to open <scheme>: links." (else "No plugin handles <scheme>: links."), and a click opens that plugin's store page when exactly one offers it, else the Marketplace searching the scheme.
 
 ### Reserved schemes
-The core owns `conversation:` and `show:`; the add check refuses a plugin declaring them. Any other scheme has one owner; a second claimant is a conflict at add time ([[Plugin runtime]]).
+The core owns `conversation:` and `show:` (and `papote:`, the shell's links to a workspace's pages); the add check refuses a plugin declaring them. It also refuses `javascript:`, `vbscript:`, `data:` and `blob:`: a browser runs or embeds what they carry, and the shell never draws them as links ([The shell's side](#the-shells-side)). Any other scheme has one owner; a second claimant is a conflict at add time ([[Plugin runtime]]).
 
 ### The shell's side
 Code: `shell/src/state/{linkText,linkCache,links}.ts`, `shell/src/ui/links/`, `ui-link` in `shell/src/ui/lib/Link.tsx`.
 - **Where links are found:** in the text of conversation messages (the person's and the agent's), a question card's question and a plugin card's fallback text, and a view's `ui-link` `href`. Messages are plain text, so the shell reads two forms: `[[<link>]]` / `[[<link>|<label>]]` ([[Plugin anatomy]]) and Markdown's `[<label>](<link>)`.
-- **What stays text:** a link is `<scheme>:<rest>`; `http:`, `https:`, `mailto:` and the core's own `conversation:` and `show:` stay text, as does a link in backticks, one over 2048 characters or with a control character, and a bare `file:x` with no brackets. At most 200 links per text.
+- **What stays text:** a link is `<scheme>:<rest>`; `http:`, `https:`, `mailto:`, the core's own `conversation:` and `show:`, and the four a browser runs or reads inline (`javascript:`, `vbscript:`, `data:`, `blob:`) stay text, in every form (`[[…]]`, `[label](…)`, reference), as does a link in backticks, one over 2048 characters or with a control character, and a bare `file:x` with no brackets. At most 200 links per text.
 - **When:** a message's links are asked once it has settled; the block text streams into stays plain text until then.
 - **Batches:** every link asked in the same tick goes in **one** `link.resolve` per workspace and conversation, split at 200, with `conversation` set. A conversation outside any workspace resolves nothing: its links show as waiting chips with the tooltip "Opens in a workspace".
 - **The chip:** resolved, an in-app link with the owner's `icon` (`link` when absent) and `title`; a label written in the link wins over `title`, which then goes in the tooltip; a view's `ui-link` shows its own children. Waiting, `no-owner` and errors: a dashed grey chip with the scheme in small capitals and the label or the link as written.
@@ -182,11 +182,11 @@ Called by the core on the filler; both take `conversation` (id).
 
 | Method | Params | Result |
 |---|---|---|
-| `create` | `{ conversation, title, workspaceFolder }` (absolute) | `{ path, label, details? }`. `path` **relative to the workspace folder**, `/`-separated (`.papote/work/fix-runner-restart`); absolute or `..` refused. `label` is the header text; `details` short Markdown for the popover. |
+| `create` | `{ conversation, title, workspaceFolder }` (absolute) | `{ path, label, details? }`. `path` **relative to the workspace folder**, `/`-separated (`.papote/work/fix-runner-restart`); absolute or `..` refused. Every segment is checked, not only the first: a `:` anywhere (a drive, `a/C:x`, or an NTFS stream), any of `<` `>` `"` `|` `?` `*`, a trailing `.` or space, and a Windows device name (`CON`, `nul.txt`, `COM1`, `LPT¹`, `CONIN$`…) refuse the path, whatever the OS, so it means the same folder everywhere and cannot leave the workspace folder. `label` is the header text; `details` short Markdown for the popover. |
 | `resolve` | `{ conversation }` | `{ path, label }` or `{ gone: true }`. On reopen after a restart, before the next turn; answer kept for the session. |
 
 ### Creation failure: a card, never a silent fallback
-If `create` fails, or `resolve` says `gone`, **the turn does not start**. The core raises a `working-folder-failed` card ([[Core tools and cards]]) with the reason, **Retry** and **Work in the workspace folder** (which clears `own_working_folder` for this conversation). Retry makes a new folder. **Nothing writes to the workspace folder behind the person's back.** Stopping the turn expires the card.
+If `create` fails, `resolve` says `gone`, or the saved path no longer passes the path rule above (it is treated as a folder found gone), **the turn does not start**. The core raises a `working-folder-failed` card ([[Core tools and cards]]) with the reason, **Retry** and **Work in the workspace folder** (which clears `own_working_folder` for this conversation). Retry makes a new folder. **Nothing writes to the workspace folder behind the person's back.** Stopping the turn expires the card.
 
 ### How the path reaches tools
 On every tool call of a plugin that speaks MCP the core sets `params._meta["papote/workingFolder"]` (`tools/call`) to the **absolute path** of the working folder, or the workspace folder when none (`crates/papote-core/src/engine/plugin_call.rs`). It also sets `params._meta["papote/conversation"] = { id, title }`, the conversation making the call, for display only ([[Agent protocol#Context on every tool call]]). Plugins use it as their **root**: relative paths and a command's default `cwd` resolve there ([[Token savings]]). Filler folders sit inside the workspace folder, so existing folder grants cover them.

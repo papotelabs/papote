@@ -1,0 +1,45 @@
+{"width":1040,"root":{"tag":"ui-stack","props":{"gap":3,"pad":3},"children":[
+{"tag":"ui-row","props":{"gap":2,"wrap":true,"justify":"between"},"children":[
+ {"tag":"ui-row","props":{"gap":2},"children":[
+  {"tag":"ui-chip","props":{"icon":"file-text","label":"customers.csv","caret":true,"mono":true}},
+  {"tag":"ui-badge","props":{"tone":"warning","icon":"pencil"},"children":["Editing"]},
+  {"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["1,285 rows"]}
+ ]},
+ {"tag":"ui-row","props":{"gap":2},"children":[
+  {"tag":"ui-icon-button","props":{"icon":"undo-2","label":"Undo (Ctrl Z)"}},
+  {"tag":"ui-icon-button","props":{"icon":"redo-2","label":"Redo (Ctrl Y)","disabled":true}},
+  {"tag":"ui-button","props":{"emphasis":"low","icon":"plus"},"children":["Add row"]},
+  {"tag":"ui-button","props":{"emphasis":"low","tone":"danger","icon":"trash-2"},"children":["Delete 2 rows"]},
+  {"tag":"ui-button","props":{"icon":"check"},"children":["Done editing"]}
+ ]}
+]},
+{"tag":"ui-panel","props":{"label":"customers.csv"},"children":[
+ {"tag":"ui-table","props":{"label":"customers.csv, editing","columns":["☐","●",{"label":"Id","align":"end"},"Customer","Country","Plan","Active",{"label":"Revenue (EUR)","align":"end"}]},"children":[
+  {"tag":"ui-table-row","children":[{"tag":"ui-checkbox","props":{"label":"Select row 41"}},"","41","Harbor & Co","France","Pro","✓","1,240.00"]},
+  {"tag":"ui-table-row","children":[{"tag":"ui-checkbox","props":{"label":"Select row 42","checked":true}},{"tag":"ui-text","props":{"tone":"primary"},"children":["●"]},"42","Lumen Labs","Germany","Team","✓",
+    {"tag":"ui-stack","props":{"gap":1},"children":[
+      {"tag":"ui-text-field","props":{"label":"Revenue (EUR), row 42","labelHidden":true,"value":"8,9x0.50"}},
+      {"tag":"ui-text","props":{"size":"small","tone":"danger"},"children":["Enter a number, e.g. 8910.50"]}
+    ]}]},
+  {"tag":"ui-table-row","children":[{"tag":"ui-checkbox","props":{"label":"Select row 43"}},{"tag":"ui-text","props":{"tone":"primary"},"children":["●"]},"43","Nordwind AG",
+    {"tag":"ui-select","props":{"label":"Country, row 43","options":["Belgium","France","Germany","Spain"],"value":"Germany"}},"Free","✗","0.00"]},
+  {"tag":"ui-table-row","children":[{"tag":"ui-checkbox","props":{"label":"Select row 44"}},"","44","Okapi Studio","Belgium","Pro","✓","2,310.00"]},
+  {"tag":"ui-table-row","children":[{"tag":"ui-checkbox","props":{"label":"Select row 45","checked":true}},{"tag":"ui-text","props":{"tone":"danger"},"children":["−"]},"45","Pixel Forge","Spain","Team","✓","6,045.75"]},
+  {"tag":"ui-table-row","children":[{"tag":"ui-checkbox","props":{"label":"Select row 1285"}},{"tag":"ui-badge","props":{"tone":"success"},"children":["New"]},{"tag":"ui-text","props":{"emphasis":"low"},"children":["auto"]},
+    {"tag":"ui-text-field","props":{"label":"Customer, new row","labelHidden":true,"placeholder":"Customer"}},{"tag":"ui-text","props":{"emphasis":"low"},"children":["—"]},{"tag":"ui-text","props":{"emphasis":"low"},"children":["—"]},"✗","0.00"]}
+ ]}
+]},
+{"tag":"ui-text","props":{"size":"small","emphasis":"low"},"children":["Tab / Shift+Tab: next / previous cell · Enter: commit and go down · Escape: cancel this cell · ● edited row · − marked for deletion · rows marked for deletion are removed on Save"]},
+{"tag":"ui-panel","props":{"label":"Unsaved changes","tone":"warning"},"children":[
+ {"tag":"ui-row","props":{"gap":3,"pad":3,"justify":"between","wrap":true},"children":[
+  {"tag":"ui-stack","props":{"gap":1},"children":[
+   {"tag":"ui-text","props":{"emphasis":"high"},"children":["3 edits in 2 rows · 1 row added · 1 row deleted"]},
+   {"tag":"ui-text","props":{"size":"small","tone":"danger"},"children":["1 cell is invalid (Revenue, row 42). Fix it to save."]}
+  ]},
+  {"tag":"ui-row","props":{"gap":2},"children":[
+   {"tag":"ui-button","props":{"emphasis":"low"},"children":["Discard changes"]},
+   {"tag":"ui-button","props":{"tone":"primary","icon":"check","disabled":true},"children":["Save"]}
+  ]}
+ ]}
+]}
+]}}

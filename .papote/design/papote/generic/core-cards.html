@@ -1,4 +1,4 @@
-<!-- The core's cards: the ten kinds Papote itself draws in a conversation (wiki "Core tools and cards").
+<!-- The core's cards: the eleven kinds Papote itself draws in a conversation (wiki "Core tools and cards"; link-mcp from "External MCP servers").
      One story in Dev: the Assistant fixes the runner restart race and ships it. Each pending card is drawn
      with its buttons; under it, its caption (kind, who raised it, whether the turn waits) and, for the cards
      that wait, the one line it collapses to once settled. A gallery: in the app only one card waits at a time.
@@ -12,18 +12,19 @@
       <button type="button" class="icon-btn cmdk" data-show="#palette" aria-label="Search or run a command" title="Search or run a command (Ctrl K)"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
       <button type="button" class="btn sm ghost" data-go="conversation-cards"><i class="ico ico-bubble" aria-hidden="true"></i> Cards plugins lend ›</button>
     </div>
-    <div class="wiki-meta"><span><b>Decided 2026-11-10</b>, except where marked <i>proposed</i></span><span>·</span><span>Papote draws these ten itself; a plugin's cards are on <button type="button" class="tool-link" data-go="conversation-cards">another page</button></span></div>
+    <div class="wiki-meta"><span><b>Decided 2026-11-10</b>, except where marked <i>proposed</i></span><span>·</span><span>Papote draws these eleven itself; a plugin's cards are on <button type="button" class="tool-link" data-go="conversation-cards">another page</button></span></div>
     <h1>The core's cards</h1>
-    <p class="small">Six come from the core's tools, four the core raises itself. Click a kind to see its card in the conversation on the right.</p>
+    <p class="small">Seven come from the core's tools, four the core raises itself. Click a kind to see its card in the conversation on the right.</p>
     <table class="t kc-table">
       <thead><tr><th>Kind</th><th>Raised by</th><th>The turn waits</th></tr></thead>
       <tbody>
         <tr><td><a href="#k-question">question</a></td><td class="small"><span class="mono">papote.ask</span></td><td class="small">Yes</td></tr>
         <tr><td><a href="#k-confirmation">confirmation</a></td><td class="small"><span class="mono">papote.confirm</span>, and the core's gate</td><td class="small">Yes</td></tr>
-        <tr><td><a href="#k-notification">notification</a></td><td class="small"><span class="mono">papote.notify</span></td><td class="small">No</td></tr>
+        <tr><td><a href="#k-notification">notification</a></td><td class="small"><span class="mono">papote.notify</span>; the core, for a linked MCP server's notices (<a href="#k-notification-mcp">mcpLink</a>)</td><td class="small">No</td></tr>
         <tr><td><a href="#k-secret">secret</a></td><td class="small"><span class="mono">papote.show_secret</span></td><td class="small">No</td></tr>
         <tr><td><a href="#k-agent-call">agent-call</a></td><td class="small"><span class="mono">papote.call_agent</span></td><td class="small">While its review is pending</td></tr>
         <tr><td><a href="#k-add-plugin">add-plugin</a></td><td class="small"><span class="mono">papote.propose_plugin</span></td><td class="small">Yes</td></tr>
+        <tr><td><a href="#k-link-mcp">link-mcp</a></td><td class="small"><span class="mono">papote.link_mcp</span></td><td class="small">Yes</td></tr>
         <tr><td><a href="#k-budget-paused">budget-paused</a></td><td class="small">the core</td><td class="small">Yes, paused ⏸</td></tr>
         <tr><td><a href="#k-turn-failed">turn-failed</a></td><td class="small">the core</td><td class="small">Yes</td></tr>
         <tr><td><a href="#k-permission-refused">permission-refused</a></td><td class="small">the core, from a plugin's sandbox</td><td class="small">No: the call already failed</td></tr>
@@ -103,13 +104,17 @@
           <div class="kc" id="k-working-folder-failed">
             <div class="req bad" role="group" aria-label="Couldn't make this conversation's working folder">
               <div class="req-title"><span class="plug-ico"><i class="ico ico-folder" aria-hidden="true"></i></span>Couldn't make this conversation's working folder<span class="spacer"></span><span class="badge core">working-folder-failed · Papote</span></div>
-              <div class="row xs"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 8v8M18 10c0 4-6 3-11 7"/></svg>Git · worktree <span class="mono">fix/runner-restart</span></div>
+              <p class="xs">From Git</p>
               <div class="code">fatal: 'fix/runner-restart' is already checked out at '.git/papote-worktrees/fix-runner-restart'</div>
               <p class="xs">The turn hasn't started. Nothing was written to the workspace folder.</p>
-              <div class="actions"><button type="button" class="btn sm primary">Retry</button><button type="button" class="btn sm">Work in the workspace folder</button></div>
+              <div class="actions"><button type="button" class="btn sm primary" title="Asks Git to make the folder again">Retry</button><button type="button" class="btn sm" title="This conversation only: it works in the workspace's own folder">Work in the workspace folder</button></div>
             </div>
-            <div class="kc-cap"><span class="badge kind">working-folder-failed</span>raised by the core · <span class="wait">⏸ the turn waits</span></div>
-            <div class="kc-settled"><span class="when">Settled</span>✓ You chose the workspace folder</div>
+            <div class="kc-cap"><span class="badge kind">working-folder-failed</span>raised by the core · <span class="wait">⏸ the turn waits</span> · the card names the plugin only: what it was making (a worktree, a branch) is in its message</div>
+            <div class="kc-alts">
+              <div class="kc-settled"><span class="when">Settled</span>✓ You chose the workspace folder</div>
+              <div class="kc-settled"><span class="when">Or</span>✓ You retried making the working folder</div>
+              <div class="kc-settled no"><span class="when">Or</span>■ The turn was stopped before the working folder was made</div>
+            </div>
           </div>
 
           <!-- 1. question (papote.ask) -->
@@ -126,6 +131,11 @@
                   <label class="kopt"><input type="radio" name="q-grace"><span>15 seconds</span><span class="d">Safer on slow CI machines; a stuck process blocks the restart longer.</span></label>
                   <label class="kopt"><input type="radio" name="q-grace"><span>A setting in runner.toml</span><span class="d">5 s by default; each machine can change it.</span></label>
                   <label class="kopt"><input type="radio" name="q-grace"><span><input class="field" aria-label="Other answer" placeholder="Other: type your own answer"></span></label>
+                  <!-- The chosen option's preview (Markdown), under the answers: a quiet box, the card's small text -->
+                  <section class="kq-preview" aria-label="Preview of 5 seconds" data-question-preview>
+                    <p>With <b>5 seconds</b>, <span class="mono">runner.toml</span> keeps its default and the restart reads:</p>
+                    <p><span class="mono">[restart] grace = "5s"  # past it: Timeout, the old process is left running</span></p>
+                  </section>
                 </fieldset>
                 <fieldset class="kq">
                   <legend><span class="hdr">Tests</span>Which cases should the new test cover? <span class="xs muted" style="font-weight:400">Choose any</span><button type="button" class="btn sm ghost dismiss">Dismiss</button></legend>
@@ -137,7 +147,7 @@
                 <textarea class="field kq-notes" rows="1" aria-label="Notes">CI sets 15 s, keep the default at 5</textarea>
                 <div class="actions"><button type="button" class="btn sm primary">Submit</button><span class="xs muted">Dismissing every question declines the card.</span></div>
               </form>
-              <div class="kc-cap"><span class="badge kind">question</span>raised by the Assistant with <span class="mono">papote.ask</span> · <span class="wait">⏸ the turn waits</span></div>
+              <div class="kc-cap"><span class="badge kind">question</span>raised by the Assistant with <span class="mono">papote.ask</span> · <span class="wait">⏸ the turn waits</span> · an option with a <span class="mono">preview</span> shows it under the answers once chosen</div>
               <div class="kc-settled"><span class="when">Settled</span>✓ You answered: <b>Grace</b> 5 seconds · <b>Tests</b> Two restarts racing, A process that ignores SIGTERM · note “CI sets 15 s, keep the default at 5”</div>
             </div>
           </div></div>
@@ -379,6 +389,51 @@
             </div>
           </div></div>
 
+          <!-- 11. link-mcp (papote.link_mcp): the agent proposes an outside MCP server, drawn like add-plugin. The address is the
+               person's, never guessed; the agent's auth is a hint, the person's radio counts; what it says the server lends is
+               marked as not checked. Papote contacts the address only on Test or Link. With OAuth there is no Test: Link saves
+               the link needing sign-in, and the settled line carries Sign in. -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <div class="step"><span class="ok">✓</span> GitHub · opened PR #214</div>
+            <p>To file the crash as a Linear issue linked to the PR I need Linear, which Papote does not know yet. It has an MCP server at the address you gave:</p>
+            <div class="kc" id="k-link-mcp">
+              <div class="req" role="group" aria-label="Link an MCP server" id="lm-pending">
+                <div class="req-title"><span class="plug-ico"><i class="ico ico-plug" aria-hidden="true"></i></span>Link the <b>Linear</b> server to Dev?<span class="spacer"></span><span class="badge core">link-mcp · Papote</span></div>
+                <p class="xs"><span class="muted">The Assistant's reason:</span> “To file the runner crash as an issue in the Runner project and link it to PR #214.”</p>
+                <dl class="perms">
+                  <dt><i class="ico ico-globe" aria-hidden="true"></i> Address</dt><dd><b>mcp.linear.app</b><span class="pchip">https://mcp.linear.app/mcp</span></dd>
+                  <dt><i class="ico ico-plug" aria-hidden="true"></i> Its tools</dt><dd><span class="pchip">linear.&lt;tool&gt; <i>offered to Dev's agents, each judged by its size</i></span></dd>
+                </dl>
+                <div class="pgrant">
+                  <div class="pgrant-head"><b>Signs in with</b><span class="spacer"></span><span class="xs muted">your choice: the Assistant's <span class="mono">auth: oauth</span> is only a hint</span></div>
+                  <div class="gu-radio" role="radiogroup" aria-label="Sign-in">
+                    <label><input type="radio" name="lm-auth"><span>None</span></label>
+                    <label><input type="radio" name="lm-auth"><span>Bearer token <span class="xs muted">· typed here, kept in the secret store as <span class="mono">secret:mcp/linear</span>; the Assistant never sees it</span></span></label>
+                    <label><input type="radio" name="lm-auth"><span>Custom header</span></label>
+                    <label><input type="radio" name="lm-auth" checked><span>OAuth <span class="xs muted">· Link saves the server, then you sign in in your browser</span></span></label>
+                  </div>
+                </div>
+                <div class="pgrant">
+                  <div class="pgrant-head"><b>The Assistant says it lends 6 tools</b><span class="spacer"></span><span class="xs muted">not checked: Papote has not contacted the server</span></div>
+                  <div class="flow mc-claim"><span class="chip" title="Search issues by text, team, state or assignee.">search_issues</span><span class="chip" title="Read one issue with its comments and links.">get_issue</span><span class="chip">list_projects</span><span class="chip" title="Create an issue in a team.">create_issue</span><span class="chip">update_issue</span><span class="chip">add_comment</span></div>
+                </div>
+                <span class="perm-note">Papote contacts the address only when you click <b>Test</b> or <b>Link</b>. With OAuth there is no Test: Link saves the server, you sign in from its page, and its tools are listed there, each <b>medium</b> and <b>off</b> until you turn it on. Linking turns it on in Dev only.</span>
+                <div class="actions"><button type="button" class="btn sm" disabled title="No Test with OAuth: there is no token before the sign-in. With a token or a header, Test lists the server's tools here, a switch each.">Test</button><button type="button" class="btn sm primary" data-hide="#lm-pending, #lm-cap, #lm-or">Link</button><button type="button" class="btn sm ghost" data-toggle="#dec-link">Decline…</button></div>
+                <div class="reason" id="dec-link" hidden><input class="field" aria-label="Reason, optional" placeholder="Reason (optional), told to the Assistant" value="Use GitHub issues for this one"><button type="button" class="btn sm" data-show="#lm-declined" data-hide="#lm-pending, #lm-cap, #lm-settled, #lm-or">Decline</button></div>
+              </div>
+              <div class="kc-cap" id="lm-cap"><span class="badge kind">link-mcp</span>raised by the Assistant with <span class="mono">papote.link_mcp</span> · <span class="wait">⏸ the turn waits</span> · the card is the ask: no confirmation before it, the approval level does not judge it · a local address adds a confirmation to tick before Link</div>
+              <div class="kc-alts">
+                <div class="kc-settled" id="lm-settled"><span class="when">Settled</span>✓ Linked <b>Linear</b>: sign in to read its tools; they reach the Assistant from its next step after that <button type="button" class="btn sm primary" data-show="#lm-wait" data-hide="#lm-settled" title="Opens Linear's sign-in page in your browser">Sign in</button></div>
+                <div class="kline mc-wait" id="lm-wait" role="status" hidden><span class="spin" aria-hidden="true">◐</span><span class="t">Waiting for the sign-in in your browser…</span><span class="muted">Linear's tools are back from the next step.</span><span class="spacer"></span><button type="button" class="btn sm" data-show="#lm-settled" data-hide="#lm-wait">Cancel</button></div>
+                <div id="lm-or" class="kc-alts">
+                  <div class="kc-settled"><span class="when">Or</span>✓ Linked <b>Linear</b> (6 tools): they reach the Assistant from its next step · <button type="button" class="tool-link" data-go="settings-mcp-detail">Settings</button> <span class="muted">· with a token or a header, the tools left ticked after Test</span></div>
+                  <div class="kc-settled no"><span class="when">Or</span>✕ Failed: a plugin named <b>linear</b> is added in Dev</div>
+                </div>
+                <div class="kc-settled no" id="lm-declined" hidden><span class="when">Settled</span>✕ Declined: “Use GitHub issues for this one”</div>
+              </div>
+            </div>
+          </div></div>
+
           <!-- 4. secret (papote.show_secret) -->
           <div class="msg agent"><span class="agent-face">✦</span><div class="body">
             <div class="step"><span class="ok">✓</span> GitHub · opened PR #214</div>
@@ -424,6 +479,26 @@
               </div>
               <div class="kc-cap"><span class="badge kind">notification</span>raised by the Assistant with <span class="mono">papote.notify</span> · <span class="nowait">the turn doesn't wait</span> · the button runs <span class="mono">runner.restart</span> only when you press it · also a toast and a <button type="button" class="tool-link" data-show="#notif-pop">bell entry</button></div>
               <div class="kc-settled" id="nt-pressed" hidden>✓ Pressed: ran <b>runner.restart</b> · dev restarted</div>
+            </div>
+          </div></div>
+
+          <!-- 3b. notification with data.mcpLink: a linked MCP server's notice, raised by the core at the turn's start when the
+               server is left out (did not answer, needs sign-in) or a tool is held back for review. No status of its own and
+               no bell entry: the one button is chosen from the link's view in the topic mcpLinks (Sign in for OAuth, Set token…
+               for a bearer or header link, Review for a tool not approved), never from the notice's words. -->
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <p>At the start of this turn Papote checked the linked servers: Linear's sign-in has expired, so I go on without its tools.</p>
+            <div class="kc" id="k-notification-mcp">
+              <div class="kline" id="nm-signin">
+                <i class="ico ico-plug" aria-hidden="true"></i><span class="t">Linear needs you to sign in again; its tools are left out</span><span class="muted">The sign-in expired on 2 Dec and could not be refreshed. The Assistant is told a Linear tool is unavailable if it asks for one.</span><span class="spacer"></span>
+                <button type="button" class="btn sm primary" data-show="#nm-wait" data-hide="#nm-signin" title="Opens Linear's sign-in page in your browser">Sign in</button><span class="badge core">notification · Papote</span>
+              </div>
+              <div class="kline mc-wait" id="nm-wait" role="status" hidden><span class="spin" aria-hidden="true">◐</span><span class="t">Waiting for the sign-in in your browser…</span><span class="muted">Linear's tools are back from the next step.</span><span class="spacer"></span><button type="button" class="btn sm" data-show="#nm-signin" data-hide="#nm-wait">Cancel</button></div>
+              <div class="kc-cap"><span class="badge kind">notification</span><span class="mono">data.mcpLink</span> · raised by the core at the turn's start, for a linked MCP server · <span class="nowait">the turn goes on</span> without the server's tools · no bell entry, no toast · the button is the link's state's, not the words': <b>Sign in</b> (OAuth), <b>Set token…</b> (bearer or header, to the link's Edit), <b>Review</b> (a tool held back), none otherwise</div>
+              <span class="xs muted">The three notices a link raises:</span>
+              <div class="kline"><i class="ico ico-plug" aria-hidden="true"></i><span class="t">Lab did not answer in 10 s; its tools are left out</span><span class="muted">Papote checks again at the next turn's start, or on Test in <button type="button" class="tool-link" data-go="settings-mcp">Settings › MCP servers</button>.</span><span class="badge core">notification · Papote</span></div>
+              <div class="kline"><i class="ico ico-plug" aria-hidden="true"></i><span class="t">Notes needs you to sign in again; its tools are left out</span><span class="muted">It links with a token, so there is no browser sign-in: set a new one on its page.</span><span class="spacer"></span><button type="button" class="btn sm" data-go="settings-mcp-detail">Set token…</button><span class="badge core">notification · Papote</span></div>
+              <div class="kline"><i class="ico ico-plug" aria-hidden="true"></i><span class="t">Linear's tool <span class="mono">create_issue</span> changed and waits for your review; it is not offered</span><span class="muted">Its description or schema is not what you approved. Read the new version on Linear's page and approve it there.</span><span class="spacer"></span><button type="button" class="btn sm" data-go="settings-mcp-detail">Review</button><span class="badge core">notification · Papote</span></div>
             </div>
           </div></div>
         </div>

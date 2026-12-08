@@ -4,6 +4,9 @@
   .lg-acme { --c: #7a2e8e; }
   .mp-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); font-size: var(--fs-sm); }
   .mp-nav .tool-link { text-decoration: none; font-weight: 600; }
+  /* The back arrow: an icon (chevron-left), mirrored right to left */
+  .mp-back-ico { inline-size: 0.9em; block-size: 0.9em; margin-inline-end: 0.15rem; vertical-align: -0.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  [dir="rtl"] .mp-back-ico { transform: scaleX(-1); }
   .mp-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; color: var(--muted); font-size: var(--fs-xs); list-style: none; margin: 0; padding: 0; }
   .mp-crumbs li + li::before { content: "›"; margin-inline-end: 0.3rem; }
   .mp-crumbs [aria-current] { color: var(--text); font-weight: 600; }
@@ -196,6 +199,7 @@
             <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
             <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
             <button type="button" aria-current="true" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" data-go="settings-mcp"><i class="ico ico-plug" aria-hidden="true"></i> MCP servers</button>
             <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
             <button type="button"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
             <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
@@ -216,7 +220,7 @@
           <div class="stack mp">
             <!-- Back link and breadcrumb -->
             <div class="mp-nav">
-              <button type="button" class="tool-link" data-go="settings-marketplace">‹ Marketplace</button>
+              <button type="button" class="tool-link" data-go="settings-marketplace"><svg class="mp-back-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Marketplace</button>
               <nav aria-label="Breadcrumb">
                 <ol class="mp-crumbs">
                   <li><button type="button" class="tool-link" data-go="settings-workspace" style="color:inherit">Settings</button></li>
@@ -549,13 +553,16 @@
                       <button type="button" class="tool-link"><i class="ico ico-help" aria-hidden="true"></i>Support</button>
                     </dd></div>
                     <div><dt>License</dt><dd>MIT</dd></div>
-                    <div><dt>Source <span class="mp-cat"><i class="ico ico-package" aria-hidden="true"></i>from the source</span></dt><dd>Papote catalogue <button type="button" class="tool-link xs" data-toggle="#mp-src-local" aria-controls="mp-src-local">From a local folder?</button></dd></div>
-                    <div id="mp-src-local" hidden><dt>Source <span class="xs muted">(variant: a plugin you're writing)</span></dt><dd>Local folder · <span class="mono">D:\code\papote-plugins</span> · unsigned · <span class="badge local">local</span> badge <span class="xs muted">· runs a dev copy made at each Reload, so a rebuild never hits a locked file</span></dd></div>
+                    <!-- A plugin from a signed source: its Source row names the source; no note about signing -->
+                    <div><dt>Source <span class="mp-cat"><i class="ico ico-package" aria-hidden="true"></i>from the source</span></dt><dd>Papote catalogue <button type="button" class="tool-link xs" data-toggle="#mp-src-local, #mp-src-local-note" aria-controls="mp-src-local mp-src-local-note">From a local folder?</button></dd></div>
+                    <!-- Variant, a plugin you're writing: the row says "Local folder · unsigned", and the note under the list shows for it alone -->
+                    <div id="mp-src-local" hidden><dt>Source <span class="xs muted">(variant: a plugin you're writing)</span></dt><dd>Local folder <span class="xs muted">· unsigned</span> <span class="badge local">local</span></dd></div>
                     <div><dt>Signature <span class="mp-cat"><i class="ico ico-package" aria-hidden="true"></i>from the source</span></dt><dd><i class="ico ico-key" aria-hidden="true"></i><span class="mp-key" title="The fingerprint of the Papote catalogue's root, recorded when this version was installed">Papote catalogue's key · 4f9a 33c1 d7e0 … c21e</span><span class="xs muted">grants <span class="badge accent">Papote</span></span></dd></div>
                     <div><dt>Published <span class="mp-cat"><i class="ico ico-package" aria-hidden="true"></i>from the source</span></dt><dd>3 days ago <span class="xs muted">· 9 Nov 2026</span></dd></div>
                     <div><dt>Updates</dt><dd class="xs">From the Papote catalogue only, by the policy in <button type="button" class="tool-link" data-go="settings-marketplace">Marketplace › Advanced</button> (Ask)</dd></div>
                     <div><dt>Also in</dt><dd class="xs">Acme internal 1.2.0 <button type="button" class="tool-link" data-go="marketplace-install-source">Install from Acme internal…</button></dd></div>
                   </dl>
+                  <p class="xs muted" id="mp-src-local-note" data-part="local-note" style="margin:0" hidden>Read from the local folder this Papote was started with; local folders are not signed, so it grants only the local origin.</p>
                 </section>
               </aside>
             </div>

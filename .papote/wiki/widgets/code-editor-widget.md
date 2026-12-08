@@ -74,7 +74,7 @@ The buffer is UTF-8 with `\n` line ends; the backend keeps the file's real encod
 | Handler | Params | Result |
 |---|---|---|
 | `<source>.open` | `{ path }` | `{ version, size, lines, eol, encoding, mode, readOnly?, text? }`. `text` only for a file of at most 512 KiB; else the widget reads it in parts. `mode: "window"` for a file over the editor's limit. A binary file answers `{ binary: true }` |
-| `<source>.read` | `{ path, version, from, to }` (lines, 1-based, inclusive) | `{ version, from, to, text }`, at most 1 MiB; `to` may be lower than asked. `text` is the lines joined by `\n`, without a final one; `lines` counts as CodeMirror does (`"a\n"` is two lines). A `version` that no longer matches fails with `changed` |
+| `<source>.read` | `{ path, version, from, to }` (lines, 1-based, inclusive) | `{ version, from, to, text, cut? }`, at most 1 MiB; `to` may be lower than asked. `cut` is the number of line `from` when that one line alone passed the cap and only its start is in `text` (Files' answer for a minified file; the widget does not read it). `text` is the lines joined by `\n`, without a final one; `lines` counts as CodeMirror does (`"a\n"` is two lines). A `version` that no longer matches fails with `changed` |
 | `<source>.changes` | `{ path, base }` | `{ version, changes }` or `{ version, reload: true }` when the backend cannot say |
 | `<source>.save` | `{ path, base, rev, changes }` | `{ version, transform? }`, `{ conflict: { version } }` or `{ error }` |
 
@@ -100,6 +100,7 @@ Sent only for names in the node's `events` list. None carries document text.
 | `saved` | `{ version, rev }` | After a save |
 | `scroll` | `{ first, last, top }` | Throttled 100 ms. The lines on screen (a wrapped line counts once) and the whole pixels of `first` hidden above the top edge; `top` is a few pixels below 0 only at the very top |
 | `find` | `{ query, options, open, count?, done? }` | The find bar changed; throttled 250 ms |
+| `action` | `{ plugin, handler, args?, line }` | A gutter marker's `handler` action was pressed, or an entry of its `card` that has a `handler` |
 | `conflict` | `{ theirs }` | A merge found a shared line |
 | `merged` | `{ version, changes, lines, rev }` | A rebase merged disk changes into a dirty buffer |
 | `resolved` | `{ choice: "mine" \| "theirs", version, rev }` | After `conflict.keepMine` or `.takeTheirs` |
@@ -132,7 +133,7 @@ A worker → shell message `{ "t": "command", "node": "n7", "name": "reveal", "a
 Queued commands run in the order sent, after the place the document was left at (its first line on screen with `top` and `scrollLeft`, restored through the same exact `start` handler and mapped over edits made while no node showed it) and after the `ring` prop. CodeMirror keeps one scroll target until it measures, so the last command that scrolls wins: `reveal` always scrolls, `select` unless `scroll: false`, `focus` never. To restore a place: `reveal { line: first, align: "start", top, cursor: false }`.
 
 ## Changes on disk: rebase
-The view notices a disk change (Files: it asks `editor.version` every 2 s and sends `rebase`; see [[Files plugin]]). The widget calls `.changes { path, base }`. One rebase runs at a time per document; one asked while another runs, or during a save, runs after it.
+The view notices a disk change (Files: Papote tells it when the file changes, it asks `editor.version` and sends `rebase`; see [[Files plugin#Changes on disk]]). The widget calls `.changes { path, base }`. One rebase runs at a time per document; one asked while another runs, or during a save, runs after it.
 - **Buffer clean:** the changes go in silently (`reload: true` reads the file again); `base` becomes the new version.
 - **Dirty, no shared line:** the disk changes go in under the person's edits (rebasing, as `@codemirror/collab`), as one undo step; the event `merged` follows, which the view turns into a toast with Undo (`merge.undo`).
 - **Dirty, a shared line** (or `reload: true`): nothing is applied; the event `conflict { theirs }`. The view offers Compare, Keep mine and Take theirs.
@@ -149,7 +150,7 @@ An agent's edit to a file with unsaved lines is held by the backend; the view se
 
 ## Huge files: a window
 A file over the editor's limit (Files: `maxOpenMB`, 10 MB) opens read-only, a page at a time. `open` answers `mode: "window"` (or the `mode` prop says so); the document is never dirty, and `ready` gives the file's lines.
-- **The page** is 2,000 lines (`WINDOW_LINES` in `session.ts`, a constant), read with `.read` in parts of at most 1 MiB and cut after 2 MiB of text. Line numbers and every line in an event or command are the file's: the state carries the page's offset (`page.ts`).
+- **The page** is 2,000 lines (`WINDOW_LINES` in `session.ts`, a constant), read with `.read` in parts of at most 1 MiB and cut after 2 Mi UTF-16 units of text (`PAGE_UNITS`, 2 × 1024 × 1024; it counts units, not bytes). Line numbers and every line in an event or command are the file's: the state carries the page's offset (`page.ts`).
 - **Moving the page.** Within 500 lines of a page edge that is not the file's, the page centred on the screen is read and swapped in one transaction that is not an edit; the first line on screen stays put. A command for a line off the page reads the page around it first. One read at a time; a newer wins. A `changed` answer opens the file again. Each swap sends `change { rev, lines }`.
 - **The scroll bar.** CodeMirror's bar is hidden; the widget draws the file's own (`WindowScroll.tsx`, `role="scrollbar"`, "Line n of m"): click or drag goes to the line on release; ↑ ↓ move a screen, Page Up and Page Down a tenth of the file, Home and End to the ends.
 - **Long lines:** a page with a line over 10,000 characters gets no wrapping and no syntax colours.
@@ -157,7 +158,7 @@ A file over the editor's limit (Files: `maxOpenMB`, 10 MB) opens read-only, a pa
 
 ## The find bar
 The bar is the shell's own Solid component (`FindBar.tsx`, `role="search"`, drawn from a `FindEngine` in `find.ts`); CodeMirror's `search()` is installed only for its commands (next, previous, replace).
-- **Buffer mode** searches the buffer, unsaved edits included, with no round trip (`bufferFind.ts`). It counts up to 10,000 matches ("10,000+ found"), shows "n of m" when the selection is a match and "m found" when not, and marks up to 1,000 matches on the scrollbar. Pre-filled with a one-line selection or the word at the cursor. Replace all is one transaction (one Ctrl Z). Find in selection is not built.
+- **Buffer mode** searches the buffer, unsaved edits included, with no round trip (`bufferFind.ts`). The count follows what is typed at most every 150 ms (`QUERY_SETTLE_MS`), and a count that takes longer than 50 ms (`SCAN_BUDGET_MS`) stops there and shows "n+ found", so a large buffer does not hold the input. It counts up to 10,000 matches ("10,000+ found"), shows "n of m" when the selection is a match and "m found" when not, and marks up to 1,000 matches on the scrollbar. Pre-filled with a one-line selection or the word at the cursor. Replace all is one transaction (one Ctrl Z). Find in selection is not built.
 - **Window mode** (`windowFind.ts`) waits 200 ms after typing, then asks `.find` again with `cursor` until `done`, keeping at most 10,000 matches. A new query or option drops the old scan's answers (a scan id in the widget). The bar says "n of m so far", "m found so far" or "Searching…", with a progress line and a strip along the scroll bar. Next jumps to the first match after the selection, loading its page, and waits for the scan when none is found yet; at the end it wraps. Replace is off.
 - **Keys:** Enter and ⇧ Enter, F3 and ⇧ F3: next and previous; Esc closes it and returns the focus to the text; Ctrl F opens it; Ctrl H opens it with the replace field.
 - **From outside:** the command `find.open` (its query always literal: only the person turns regular expressions on); Files turns a `?find=<query>` hint into it.
@@ -170,19 +171,20 @@ The editor's slots are Files' offers ([[Files plugin]]); the plugins that fill t
 
 | Slot | Asked | Item | The widget draws |
 |---|---|---|---|
-| `files.editor.gutter` | pushed | `{ line, icon, tone?, title, action? }` | One gutter column before the line numbers: per line the highest-priority marker (its icon, in its `tone`; the tooltip lists every contributor's `title` as "plugin: title"), else the worst diagnostic's icon |
+| `files.editor.gutter` | pushed | `{ line, icon, tone?, title, action? }` | One gutter column before the line numbers: per line up to 3 markers side by side, one per contributor mark (its icon, in its `tone`, its own `title` and `action`); the last one drawn also names the marks left out in its title and accessible name ("title; also plugin: title; …"); with none, the worst diagnostic's icon, which does nothing |
 | `files.editor.diagnostics` | pushed | `{ from: {line,col}, to, severity, message, source?, code? }` | A wavy underline in the severity's tone (`error`, `warning`, `info`, `hint`); two plugins on one word stack; the worst diagnostic starting on a line is a note at the line's end, "(+n)" when more |
 | `files.editor.lens` | pushed | `{ line, items: [ { title, icon?, action? } ] }` | One line above its line, each plugin's items then its name |
+| `files.editor.changes` | pushed | `{ kind: "added" | "modified" | "removed", from, to, count?, title? }` | A bar in a gutter beside the line numbers for the lines `from` to `to` (1-based, inclusive) of the buffer, and a wedge where lines were removed (`from === to` is the line after which they went; 0 is before the first). Git fills it against HEAD, live as you type |
 | `files.editor.hover` | at a place, after 300 ms | `{ markdown, range? }` | A card with the diagnostics under the pointer, then the sections by priority, Markdown through the shell's renderer (no HTML), each naming its plugin |
 | `files.editor.definition` | F12 or Ctrl+click | `{ path, line, col?, title? }` | One result: `navigate`; several (merged by priority, one per place): a list under the place, first item focused, ↑ ↓, Enter, Esc; none: nothing |
-| `files.editor.typeDefinition` | the menu | same as `definition` | As `definition` |
+| `files.editor.type-definition` | the menu | same as `definition` | As `definition` |
 | `files.editor.implementation` | Ctrl+F12 or the menu | same as `definition` | As `definition` |
 | `files.editor.references` | Shift+F12 or the menu | `{ path, line, col?, text? }` | The event `references`; the view shows the list |
 
-An action is `{ link }` (an in-app route or an `https:` address, followed by the shell), `{ handler, args? }` or `{ popover }`; the last two are drawn as text and not run, because the core cannot call one contribution of another plugin and `ui-slot` hosts only `shell.viewer`. Plugins are named by their id in the notes, the card and the lens. A gutter marker is a button when its action is a link, and gutter markers are out of the tab order.
+An action is `{ link }`, `{ handler, args? }`, `{ card }` or `{ popover }`. A `link` (an in-app route or an `https:` address) is followed by the shell. On a gutter marker, a `handler` is sent to the view as the editor's `action` event (`{ plugin, handler, args?, line }`), since the core cannot call one contribution of another plugin; a `card` (`{ title, text?, items? }`, at most 8 entries, each a `link` or a `handler`) opens a popover of data under the marker. A lens item runs only a `link`. A `popover` (a view of the contributor) is drawn but not run, because `ui-slot` hosts only `shell.viewer`. Plugins are named by their id in the notes, the card and the lens. A gutter marker is a button when its action is a link, a handler or a card, and gutter markers are out of the tab order.
 
 **Handlers.**
-- `<source>.extend` takes `EditorExtendParams` `{ path, version, rev, slot, dirty, position? }`: one slot about the saved text at `version`. It is asked for the pushed slots (`gutter`, `diagnostics`, `lens`) when the document is loaded, whenever its base moves (a save, a merge from disk, Keep mine, Take theirs) and on `extend.refresh`; for the placed slots at a position in the buffer at `rev`. `dirty` tells the backend the buffer differs from `version`, so it may ask only the live contributors.
+- `<source>.extend` takes `EditorExtendParams` `{ path, version, rev, slot, dirty, position? }`: one slot about the saved text at `version`. It is asked for the pushed slots (`gutter`, `diagnostics`, `lens`, `changes`) when the document is loaded, whenever its base moves (a save, a merge from disk, Keep mine, Take theirs) and on `extend.refresh`; for the placed slots at a position in the buffer at `rev`. `dirty` tells the backend the buffer differs from `version`, so it may ask only the live contributors.
 - `<source>.live` takes `EditorLiveParams` `{ path, base, rev, slots, since?, changes?, text? }`: the unsaved text for the pushed slots. `changes` turn the text at rev `since` into the text at `rev`; without `since`, `text` is the whole text (the first time, after a reload, after a failed call, after `resync`).
 - Both answer `EditorExtendResult` `{ results, resync? }`, `results` a list of `EditorSlotResult` `{ slot, plugin, contribution?, priority, rev?, items }`. `resync: true` (live only) asks the widget to send the whole text.
 - A contributor is given `EditorSlotArgs` `{ path, language?, version?, base?, rev?, position?, since?, changes?, text? }` and answers `EditorSlotAnswer` `{ items, rev? }`. A contribution that wants the unsaved text sets `"live": true`.
@@ -209,5 +211,6 @@ An action is `{ link }` (an in-app route or an `https:` address, followed by the
 | Delay before live text is sent | 300 ms | `options.liveDebounceMs` |
 | Largest buffer sent live | 1024 KiB | `options.liveMaxKB` |
 | Idle clean documents kept | 32 | `MAX_IDLE_DOCUMENTS` |
-| Matches counted by the find bar | 10,000 | the widget |
+| Matches counted by the find bar | 10,000; a count stops after 50 ms | the widget |
+| Text of a page of a huge file | 2 Mi UTF-16 units | `PAGE_UNITS` |
 | Queued commands before the draw | 32 per node (16 for those waiting for text) | the widget |

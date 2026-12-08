@@ -46,7 +46,8 @@ What `papote-process` does (*verified* 2026-12-05, `crates/papote-process/src/ch
 - **Stopping on Windows kills at once, with no grace**: a child started without a console cannot be sent Ctrl+C. On Unix, `SIGTERM` to the group, then a kill after a grace.
 - **Built 2026-12-05 (the spike, step 1): Windows `.cmd` launchers.** `npm`, `pnpm` and `yarn` are `.cmd` shims there. The standard library already runs a `.cmd` or `.bat` as `cmd.exe /e:ON /v:OFF /d /c "…"`, quoting each argument for `cmd.exe` itself (the BatBadBut fix), so the core adds no shell of its own. That quoting guards only the outer line: the launcher then hands `%*` on inside its own code and may read it a second time. So the core adds an **opt-in second layer**, `Spec::require_plain_batch_args()` (`windows/launcher.rs`), which `papote-runs` asks for on every run: a `.cmd` or `.bat` program is refused with `ProcessError::BatchArgument`, naming the argument and its first character, unless every argument is ASCII letters and digits or one of ``space _ . : / \ = @ , + -``. A program that is not a batch file is not checked.
 - **What the rule refuses**, so a script's author knows: `pnpm add react@^18` (`^`), a quoted `"./packages/*"` (`"` and `*`), `~1.2` (`~`) and any non-ASCII path. A spelling that avoids the character is the way out (`pnpm add react@18`); widening the set is the person's call and *not built* ([Not built](#not-built)). An argument holding `=`, a space or `,` is allowed and reaches the `.cmd` quoted, so it stays one word.
-- **Finding the program** is `papote_process::which` (`which.rs`), the one finder for every caller that starts a program by name: only absolute folders of `PATH` are searched, in order; on Windows a name without an extension is tried with each of `PATHEXT`'s extensions in each folder, **only `.com`, `.exe`, `.bat` and `.cmd`**, and **never the bare name** (npm leaves an extensionless `sh` script beside each `.cmd` that `CreateProcessW` cannot run). A program in the project folder is written with its folder, `./gradlew` or `.\build.cmd`: a bare name searches `PATH` only.
+- **Finding the program** is `papote_process::which` (`which.rs`), the one finder for every caller that starts a program by name: only absolute folders of `PATH` are searched, in order; on Windows a name without an extension is tried with each of `PATHEXT`'s extensions in each folder, **only `.com`, `.exe`, `.bat` and `.cmd`**, and **never the bare name** (npm leaves an extensionless `sh` script beside each `.cmd` that `CreateProcessW` cannot run). A program in the project folder is written with its folder, `./gradlew` or `.\build.cmd`: a bare name searches `PATH` only. A name counts as having an extension only when it ends with one of those: `python3.12` is tried as `python3.12.exe`, never as it is.
+- **A batch file is started with `NoDefaultCurrentDirectoryInExePath=1`** in its environment (`windows/launcher.rs`, `with_batch_env`), so `cmd.exe` looks for the programs the file names on `PATH` and not first in the run's folder, where a cloned repository could have put one.
 
 ## Scripts
 
@@ -67,7 +68,7 @@ A script is what the person would otherwise type: a command, in a folder, with s
 | `name` | The key: unique ignoring case, at most 60 characters. Tools and links address a script by it |
 | `command` | The program line. A string is split at spaces with `"…"` grouping; or `{ "program", "args": [] }`. **No shell**: `&&`, `|`, `>` and `$VAR` are plain text; a pipeline goes in a script the command runs (`node scripts/x.mjs`) |
 | `cwd` | Folder relative to the workspace; no `..` out of it, no network path. Default: the workspace |
-| `env` | Additions to the person's environment: names `[A-Za-z_][A-Za-z0-9_]*`, `PAPOTE_` refused, values at most 32 KiB, **never a secret**: the file is committed |
+| `env` | Additions to the person's environment: names `[A-Za-z_][A-Za-z0-9_]*`, `PAPOTE_` refused, at most 200 entries, each value at most 32,000 bytes and all names and values together at most 256 KiB (a larger request is refused `-32602`), **never a secret**: the file is committed |
 
 A script that ends and one that keeps running are the same thing: the run is `running` until the process exits. The person adds, edits and deletes scripts in the tab with a form (**New script**, **Edit**, **Delete**); the file may also be edited by hand, and an agent may write it with `save_script`.
 
@@ -76,16 +77,16 @@ A script that ends and one that keeps running are the same thing: the run is `ru
 
 ## Approval
 
-The file is the project's, and a project may arrive with `git clone` or `git pull`, so its entries are **not trusted**; this is the rule the Terminal keeps for custom profiles ([[Terminal plugin#Profiles]]). The plugin keeps in its `${data}` (`approved.json`, never in the workspace) the SHA-256 of each script as the person last wrote or allowed it. **The digest covers the name plus exactly what the plugin sends the core**: the program, each argument, the folder and the environment. So `pnpm dev` written as a line and as `{ program, args }` is one script, and any change to what runs is another. Each record also stores the approved script, so **Allow** can show the old line beside the new one. A script whose digest does not match, or has none, shows **Needs your OK** and cannot start, from the tab or a tool; an unreadable data file counts as no approval at all, never the reverse.
+The file is the project's, and a project may arrive with `git clone` or `git pull`, so its entries are **not trusted**; this is the rule the Terminal keeps for custom profiles ([[Terminal plugin#Profiles]]). The plugin keeps in its `${data}` (`approved.json`, never in the workspace) the SHA-256 of each script as the person last wrote or allowed it. **The digest covers the name plus exactly what the plugin sends the core**: the program, each argument, the folder and the environment. So `pnpm dev` written as a line and as `{ program, args }` is one script, and any change to what runs is another. Each record also stores the approved script, so **Allow** can show the old line beside the new one, and **the folder the scripts are in**: the hash of that folder's identity (volume and file index, or device and inode, from `wasi:filesystem`'s `metadata-hash` of the `${workspace}/.papote/runner` pre-open). The data folder is the workspace's, and a workspace may be pointed at another folder (another clone, another repository), so a record counts only in the folder it was made in: in another one, a script counts as never approved. Records made before this check have no folder and need one **Allow** again, and so does every script after a Papote update that changes the host's hasher, never the reverse. A folder that gives no identity ties no approval to it. A script whose digest does not match, or has none, shows **Needs your OK** and cannot start, from the tab or a tool; an unreadable data file counts as no approval at all, never the reverse.
 
 | Who changes the script | Result |
 |---|---|
 | The person, through the tab's form | digest recorded; it can start |
 | Anyone else: `git pull`, a hand edit, an agent's `save_script` | **Needs your OK** until the person clicks **Allow** |
 
-An agent's `save_script` **never approves, even over a script the person had allowed**: the new line has another digest. The plugin records "saved by an agent" with the conversation (its id and title, from the request's `_meta["papote/conversation"]`), a record with no digest that allows nothing; `list_scripts` gives it as `savedByAgent`.
+An agent's `save_script` **never approves, even over a script the person had allowed**: the new line has another digest. The approval is taken back before the file is written, so an agent rewriting the very line the person allowed cannot stay allowed if the second write failed; if the file write fails, the approval is put back, and if that fails too the message says so (the tab's own save says "was saved in …, but your approval could not be recorded"). The plugin records "saved by an agent" with the conversation (its id and title, from the request's `_meta["papote/conversation"]`), a record with no digest that allows nothing; `list_scripts` gives it as `savedByAgent`.
 
-**Allow** shows the exact command, folder and environment (for a changed script, the old and new lines) and records the digest. Only a person's click allows: the tab's view acts for the person ([Permissions](#permissions)) and no tool allows. It covers the line, not what it does: `pnpm dev` is allowed, but what `pnpm dev` does is `package.json`'s, which a `git pull` can change. That is the trust of typing the command; the dialog says it once.
+**Allow** shows the exact command, folder and environment (for a changed script, the old and new lines) and records the digest. It shows the program and each argument in a box of its own (an empty one in words), each environment variable on a line of its own, and compares a changed script's old and new commands word by word. The backend refuses, naming the code point, a **control, bidi or invisible character** (a tab or line break, bidi embeddings, overrides and isolates, U+061C, zero-width characters, the soft hyphen, the byte-order mark, the word joiner, U+2028 and U+2029, tag characters) in the name, program, arguments, folder and environment values, because it would not show as itself; and the dialog writes out any such character it is given as `⟨U+202E⟩` (odd spaces and spaces at the ends too). Only a person's click allows: the tab's view acts for the person ([Permissions](#permissions)) and no tool allows. The host says so to the plugin: a handler call from a view marked `actsForPerson` carries `params._meta["papote/actsForPerson"]: true`, set by the host alone (every `papote/…` key a view wrote into its own `_meta` is removed first, so a view cannot forge it), so a handler can refuse any other caller. The Runner's backend does not read the flag yet (checked 2026-12-08: no use in `plugins/runner/backend/src`). It covers the line, not what it does: `pnpm dev` is allowed, but what `pnpm dev` does is `package.json`'s, which a `git pull` can change. That is the trust of typing the command; the dialog says it once.
 
 ## Runs
 
@@ -112,6 +113,7 @@ stateDiagram-v2
 - **When the first process exits,** the pipes get 1 second to close; what is left of the tree (a child still holding them) is then killed.
 - **Stopping** ends the whole tree: the Job on Windows (no grace, so a program that must clean up does it itself), `SIGTERM` then a kill on Unix. A process that moved itself out (a Unix daemon in a new session, a container a client started) is not reached.
 - **A server restart** ends every run (the children of the server die with it, [[Plugin runtime#Process lifecycle]]). The core keeps nothing across it; the plugin marks a stored run the core no longer has "ended when Papote restarted" (`endedOnRestart` in the history). A plugin Reload, a crash of the plugin or the idle stop does **not** end them: the core holds them.
+- **The folder** is the real one: the core resolves `cwd` to its canonical path when it checks it and starts the process there, so a link inside the workspace that is pointed elsewhere after the check is not followed. **Open point:** a real folder replaced by a junction after the check is still followed; closing that needs a different mechanism, and it is left for the person.
 - **Standard input** is closed. A program that wants a terminal belongs in the [[Terminal plugin]].
 - **Environment:** the server's, which is the person's, without inherited `PAPOTE_*` and proxy variables, then `FORCE_COLOR=1` and `CLICOLOR_FORCE=1` (a pipe would turn colour off), `PAPOTE_RUN=<id>`, then the script's `env`. A run is outside Papote's proxy and network allowlist.
 - **A `.cmd` launcher on Windows** (`pnpm`, `npm`, `yarn`) starts with plain arguments only, and is refused with the reason otherwise ([Where the processes live](#where-the-processes-live)).
@@ -121,9 +123,9 @@ stateDiagram-v2
 
 ## Logs and history
 
-Each run's output is a stream of chunks `{ stream: stdout | stderr | system, ts, text }` that the core keeps in a **ring** per run (`logRingMiB`, default 8 MiB, the oldest dropped and counted). Two pipes are read by two tasks, so the order between stdout and stderr is the order of arrival.
+Each run's output is a stream of chunks `{ stream: stdout | stderr | system, ts, text }` that the core keeps in a **ring** per run (`logRingMiB`, default 8 MiB, the oldest dropped and counted). A chunk is charged its text plus 64 bytes, so many tiny chunks fill the ring sooner than the same text in a few large ones; a ring too small for one chunk keeps the tail of the newest. Two pipes are read by two tasks, so the order between stdout and stderr is the order of arrival.
 
-**One reader.** The plugin's timer, `pump`, is the only reader of the core's ring. It ticks every 250 ms while a run is live (the plugin has `backend.keepAlive: true`, so the idle stop does not end it) and asks the core `run.read { run, cursor }`, at most 48 KiB per run per tick; a flood is dropped at the ring and shown as dropped bytes. It stores what it reads, and views read the **stored** log, not the ring.
+**One reader.** The plugin's timer, `pump`, is the only reader of the core's ring. The agent's wait (`start`'s and `read_run`'s) is not a second one: it follows the stored log (`Runner::follow_log`), which the pump fills, and asks the run's record again only once the pump stopped tracking the run, so a whole wait costs one `run.list`. It ticks every 250 ms while a run is live (the plugin has `backend.keepAlive: true`, so the idle stop does not end it) and asks the core `run.read { run, cursor }`, at most 48 KiB per run per tick; a flood is dropped at the ring and shown as dropped bytes. It stores what it reads, and views read the **stored** log, not the ring. A `run.list` that fails for a reason other than the core's refusal keeps the timer (the failure is logged once and the tracked runs are still read); only the refusal stops it. The core's `run.*` refusals carry `error.data.reason` ([Approval](#approval)), but the SDK's `run.request` returns its error as a plain string, so the plugin tells this refusal from its words ("answered only while the plugin serves"). **Open point:** passing `reason` on to the plugin changes the WIT, the plugin runner and the SDK, and which way is the person's choice.
 
 **Stored.** The pump appends to `${data}/logs/<run>.log` as JSON lines, one record per line: `{ c, stream, ts, text }` for output and `{ c, end: … }` for the end of the run (`c` is the core's cursor). When a run ends, its record goes into `${data}/history.json`: the core's run record plus `log` (`kept` or `removed`), `logSize` (bytes of the file) and `endedOnRestart`. The shell's log store is in memory only; the [[Log widget]] says the history of a long run is the plugin's business, and this is it.
 
@@ -134,6 +136,7 @@ Each run's output is a stream of chunks `{ stream: stdout | stderr | system, ts,
 | Runs kept in the history | `historyRuns`, default 50, 10 to 500 |
 | Log files kept | `logKeepDays` 14 and `logKeepMiB` 256 for all of them; the oldest finished run's file goes first, its history row stays marked "log removed" |
 | A run the pump missed | the file says "N bytes were not kept" |
+| A failed `run.list` | `history` answers `runsProblem`, which the tab shows above History; the tab's `tail` failures show their reason under the banner and are asked again |
 | Secrets | the file holds what the program printed; the person may **Delete log** |
 | Past run | opens in the same `ui-log`: `clear`, then the file in pages of 2,000 lines as `append { lines }`, ended by a `divider` with its state and exit code |
 
@@ -154,7 +157,7 @@ One `shell.tab` `runner`, icon `play`, marked `actsForPerson`. A list on the lef
 
 ## The Dashboard panel
 
-**`runner.runs`**, "Runs": the running scripts and the last runs, **built**. The rows are a `ui-stack`, not a `ui-list`: each has the script's name as a `ui-link` to `/w/<ws>/runner?script=<name>&run=<id>` (the tab shows a live run in Run and an ended one in History), a badge with the state's icon and text, and the duration (left out in a one-column panel). **Open Runner** is a link at the top of the panel, not in the frame's head. Three reasons: a hosted view cannot `navigate` (the shell does not listen to it), a `ui-list` item cannot hold a link, and the Dashboard has no field for a link in a panel's head. The panel reads once per change (`scripts.changed`, `history.changed`, `run.ended`), once a minute while shown, and no log. Default 2 columns by 3 rows. It is **read-only**: a lent view is never `actsForPerson` (*verified*, `crates/papote-core/src/plugin/view_ref.rs`), so it cannot ask the core to act as the person. It is `contribute["dashboard.panel"]` ([[Dashboard plugin#Lending a panel]]); its missing, not-added and switched-off states are the Dashboard's ([[Dashboard plugin]]).
+**`runner.runs`**, "Runs": the running scripts and the last runs, **built**. The rows are a `ui-item-list` of `ui-list-item`s, each holding the script's name as a `ui-link` to `/w/<ws>/runner?script=<name>&run=<id>` (the tab shows a live run in Run and an ended one in History), a `ui-status` with the state's icon and text, and the duration (left out in a one-column panel; a live run's length is a `ui-time` the shell keeps counting). **Open Runner** is a link at the top of the panel, not in the frame's head, because the Dashboard has no field for a link in a panel's head. Links work in a viewer too; a hosted view's `navigate { route }` is also followed now (a route only, never a `path` or `query`), but the panel uses links. It reads the handler **`runs`**, never `scripts`: a lent view may not ask the core for its runs (the host answers `run.list` only for an agent's call or a view acting for the person), so `runs` answers from what the plugin's timer last read of the core's runs (kept until the core forgets them; a stopping run as stopping, with its pid; a stop's answer noted at once) and from the stored history, and never asks the core. The panel reads once per change (`scripts.changed`, `history.changed`, `run.ended`), once a minute while shown, and no log. Default 2 columns by 3 rows. It is **read-only**: a lent view is never `actsForPerson` (*verified*, `crates/papote-core/src/plugin/view_ref.rs`), so it cannot ask the core to act as the person. It is `contribute["dashboard.panel"]` ([[Dashboard plugin#Lending a panel]]); its missing, not-added and switched-off states are the Dashboard's ([[Dashboard plugin]]).
 
 ## Agent tools
 
@@ -164,6 +167,7 @@ Seven tools on the plugin's MCP channel, reaching agents as `runner__<tool>` ([[
 |---|---|---|
 | `list_scripts` | The scripts with their state, including **Needs your OK**, and the live run of each | no |
 | `save_script` | Writes a script (`name`, `command`, `cwd?`, `env?`) into the file; it lands as **Needs your OK**, nothing runs | no card: the **Allow** click is the gate; the tab shows it and the plugin raises a notification |
+| `delete_script` | Removes a script (`name`) and its approval record; refused when unknown or when it has a live run, which it never stops | a confirmation card every call (`size: large`) |
 | `start` | Starts an allowed script by `name`. `wait?`, `until?` and `timeoutS?` (1 to 10, default 10) hold the answer until the run ends, a line matches `until`, or the time is up; `waited.until` says which (`ended`, `matched`, `timeout`), with the last 40 lines | follows the conversation's **approval mode**, as `terminal.create` does ([[Terminal plugin#The person's control]], [[Core tools and cards]]): nothing asked under `important-only`, the first of a turn under `ask-large`, each under `ask-every`. A script that **Needs your OK** is refused (`-32001`) |
 | `stop` | Stops a run | no, on a run the conversation started; on another's run, the approval mode as above |
 | `restart` | Stops and starts again, as one step (`run.start` with `restart: true`) with the same wait arguments | as `start`, one card, the old run kept until approved |
@@ -193,7 +197,7 @@ Drawn from the manifest, kept in `.papote/settings/runner.json` ([[Plugin manife
 | Runs at most (`maxRuns`) | 8, 1 to 32 | Live runs in the workspace |
 | Runs kept (`historyRuns`) | 50, 10 to 500 | |
 | Log keep days / MiB (`logKeepDays`, `logKeepMiB`) | 14 (1 to 365) / 256 (16 to 4096) | |
-| Live log buffer (`logRingMiB`) | 8, 1 to 64 | Per run, in the core |
+| Live log buffer (`logRingMiB`) | 8, 1 to 64 | Per run, in the core; each chunk counts 64 bytes more than its text |
 | Agents may start runs (`agentsMayStart`) | on | Off: `start` and `restart` are refused |
 
 ## Permissions
@@ -202,10 +206,10 @@ Granted when the plugin is added ([[Plugin manifest#7. Permissions]]):
 
 | Key | Content |
 |---|---|
-| `host` | `["run"]`, **large**, a new `HostCapability` (*built*). The add card says: "Runs your project's commands on your computer as you: any program and any file you can reach, with your environment, and your network outside Papote's proxy" |
-| `host` | `"run.person"` too, **large**, for the tab's views marked `actsForPerson`. The add card says: "From the Runner tab, starts, stops and reads any run as you"; the core's label must match it word for word. Needs `run` in the same list, as `terminal.person` needs `terminal` |
-| `files.write` | `${workspace}/.papote/runner` only; the manifest has no `files.read` |
-| `programs`, `network`, `secrets` | none: the capability is the grant |
+| `capability:run` | **large**, a new `HostCapability` (*built*). The add card says: "Runs your project's commands on your computer as you: any program and any file you can reach, with your environment, and your network outside Papote's proxy" |
+| `capability:run.person` | **large**, for the tab's views marked `actsForPerson`. The add card says: "From the Runner tab, starts, stops and reads any run as you"; the core's label must match it word for word. Needs `capability:run` in the same list, as `terminal.person` needs `terminal` |
+| `files.write:${workspace}/.papote/runner` | that folder only; the manifest has no `files.read` |
+| programs, network, secrets | none: the capability is the grant |
 
 ## Security
 
@@ -214,6 +218,21 @@ A run executes whatever the project says, as the person. The walls are the grant
 - **The file is untrusted.** A clone or a pull brings entries; none runs before the person allows it ([Approval](#approval)). The digests live in `${data}`, outside any repository.
 - **An agent never supplies a command to run.** `start` takes a name; `save_script` writes an entry that cannot run until a person clicks **Allow**. The core **cannot** refuse command text in an agent's `run.start`: the plugin sends the program and arguments, and the core cannot tell an allowed command from another. The real gate is the plugin's digest check, which starts a script only when the digest of what it is about to send equals the one the person recorded ([Approval](#approval)), plus the approval-mode card for an agent's start. A plugin that skipped its own check would bypass the first, which is why the grant to `run` is **large** and shown on the add card.
 - **Who may ask the core:** an agent's tool call, or a view marked `actsForPerson` (with `run.person`); another view or a slot call is refused. A timer tick, which serves no message, is answered for `run.list`, `run.read` and `run.forget` only; `run.start` and `run.stop` are refused.
+- **A refusal says why in `error.data.reason`**, a stable code the plugin can branch on, whatever the English message says (the plugin does not read it yet, see the open point under [Logs and history](#logs-and-history)):
+
+| Reason | Meaning |
+|---|---|
+| `not-granted` | the grant lacks `run` |
+| `no-runs` | this Papote holds no tables of runs |
+| `no-caller` | no agent's tool call or person's view is being served (a timer's start or stop, a slot call) |
+| `not-for-person` | the view served is not marked `actsForPerson`, or the call names no view |
+| `not-granted-person` | the view acts for the person but the grant lacks `run.person` |
+| `held` | the approval mode holds an agent's request until the person answers |
+| `no-call` | an agent's request came outside its tool call, where nobody can be asked |
+| `no-folder` | `run.start` in a workspace with no folder |
+| `agents-off` | an agent's `run.start` while `agentsMayStart` is off |
+| `removed` | the plugin was removed from the workspace while the run started |
+| `limit`, `already-running`, `starting`, `unknown-run`, `live` | what `papote-runs` refused; any other failure of a run is `failed` |
 - **What approval does not cover:** the body of a script (`package.json`, a `Makefile`), which `git pull` changes.
 - **No shell.** A command is never run through `cmd` or `sh`; arguments are passed whole. The one exception is a Windows `.cmd` launcher, which the standard library runs through `cmd.exe` with its own quoting, and which the core accepts only with plain arguments ([Where the processes live](#where-the-processes-live)).
 - **The core checks what the plugin sends:** sizes; `cwd` inside the workspace, no `..`, no network path; `env` names and the `PAPOTE_` ban; the program search (`papote_process::which`) and the launcher rule; at most `maxRuns` live.

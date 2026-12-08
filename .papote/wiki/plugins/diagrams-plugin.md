@@ -7,7 +7,7 @@ It is built on two things the core offers every plugin, never this one alone:
 - **`shell.fence`**, a core slot: a plugin draws the fenced blocks of the languages it names.
 - **Render frames**: a plugin's own drawing code, run in a hidden sandboxed iframe, which turns text into an SVG the shell shows.
 
-The next plugin of this kind (Graphviz, PlantUML, KaTeX, a chart language) is a plugin and needs nothing new in the core. The [[Mockups plugin]] reuses this plugin's frame.
+The next plugin of this kind (Graphviz, PlantUML, KaTeX, a chart language) is a plugin and needs nothing new in the core. The [[Mockups plugin]] reuses this plugin's `shell.fence` slot and render frame, and bundles this plugin's Salt drawing into its own frame.
 
 ## Why it is a plugin with a frame
 
@@ -57,7 +57,7 @@ A core slot of kind **one per language**, like `shell.viewer` is one per type ([
 
 A **render frame** is a plugin module that runs in a **hidden** iframe and turns text into a picture. The shell never shows the frame. It shows the SVG the frame answers, after cleaning it. The shell therefore still draws everything the person touches ([[Plugin runtime]]: the shell cannot draw into a frame).
 
-**Manifest:** `"frames": { "<name>": "dist/frame/<name>.js" }`. One self-contained file of at most **8 MiB** (`MAX_FRAME`, in `api.rs`; `plugin.view` serves it). Views keep their 2 MiB. The catalog refuses a manifest whose frame file is missing (`catalog.rs`), and `named_files.rs` counts frames among the plugin's files.
+**Manifest:** the `frame` key of each `shell.fence` entry names the module (`"frame": "dist/frame/draw.js"`); entries may share one. The catalog lists them as the plugin's frames (`Contributions::frames()`). Each is one self-contained file of at most **8 MiB** (`MAX_FRAME`, in `api.rs`; `plugin.view` serves it). Views keep their 2 MiB. The catalog refuses a manifest whose frame file is missing (`catalog.rs`), and `named_files.rs` counts frames among the plugin's files.
 
 ### The loader page: the `papote-frame` scheme
 
@@ -67,7 +67,7 @@ The frame is **one static loader page** served by the app under a custom URI sch
   - `sandbox allow-scripts`, so the page is opaque even if an iframe leaves out `sandbox`;
   - `default-src 'none'`, with no `connect-src` and no `unsafe-eval`, so the frame makes no request at all;
   - `script-src` for the scheme's two origins and `blob:`; `style-src 'unsafe-inline'`; `img-src data:`; `font-src data:`;
-  - `frame-ancestors` for the shell's origins only (`tauri.localhost`, `tauri://localhost`, and `127.0.0.1:1420` / `localhost:1420` in a debug build).
+  - `frame-ancestors` for the shell's origins only (`tauri.localhost`, `tauri://localhost`, and, in a debug build that loads the Vite dev server, the one origin of `devUrl` in `tauri.conf.json`, not both `127.0.0.1:1420` and `localhost:1420`).
 - The app's CSP (`tauri.conf.json`) and the shell's dev meta tag (`shell/index.html`) have `frame-src http://papote-frame.localhost papote-frame://localhost` (the first on Windows, the second elsewhere).
 - Tests: `frame_protocol_tests.rs` (what is served, the policy on every answer, that the loader talks only to its parent and never evals).
 
@@ -124,13 +124,14 @@ A plugin view may show an SVG it made itself (a chart, a picture) with the same 
 
 ## The plugin: `plugins/diagrams`
 
-- **id `diagrams`, name "Diagrams"**, version 0.1.0, category Writing. No permission, no backend and no view. Files: `plugin.json`, `GUIDE.md`, `package.json`, `tsconfig.json`, `vitest.config.ts`, `.gitignore` (`dist/`).
-- `contribute` has two `shell.fence` entries, `mermaid` and `salt`, both drawn by the frame `dist/frame/draw.js`.
-- **The frame** `frame/draw.ts` exports `draw({ lang, source, theme })`. Mermaid is bundled whole, with `securityLevel: 'strict'`, `suppressErrorRendering`, the `base` theme fed from `theme`, and one render at a time. Salt goes through `frame/salt.ts` (the parser) and `frame/saltSvg.ts`.
+- **id `diagrams`, name "Diagrams"**, version 0.1.2, category Writing. No permission, no backend and no view. Files: `plugin.json`, `GUIDE.md`, `package.json`, `tsconfig.json`, `vitest.config.ts`, `.gitignore` (`dist/`).
+- `contribute` has two `shell.fence` entries, `mermaid` and `salt`, each with its own `frame` key naming the same module, `dist/frame/draw.js`.
+- **The frame** `frame/draw.ts` exports `draw({ lang, source, theme })`. Mermaid is bundled whole, with `securityLevel: 'strict'`, `suppressErrorRendering`, the `base` theme fed from `theme`, and one render at a time. Salt goes through `frame/salt.ts` (the parser) and `frame/saltSvg.ts`. The parser reads `{` as a plain group, `{+` as a framed group and `{#` as a framed group with lines between cells; the other marks after `{` (`!`, `-`, `*`, `/`, `T`, `^`, `S`) are read as a plain group. A mark is recognised by the class `/[+!-*/T^S#]/`, with the `-` escaped: unescaped, `!-*` is a range that takes `"`, `(` and `#` for marks, so a `{` followed by `"` or `(` (`{ {"field" | [Go] } }`) would lose that character from its first widget. Only a mark in the class is taken; any other character after `{` stays the first cell's text.
 - **The Salt SVG:** `saltSvg.ts` is pure, so it is tested in Node. Each group is a grid whose columns line up, text widths are estimated from the characters, framed groups are boxed, `{#` groups have lines between cells, a row of one separator spans the group, and every text is escaped.
 - **The theme:** `frame/theme.ts` has `themeOf`, which takes each colour and the font from the shell and refuses any value with markup or `url(`.
 - **The bundle:** `pnpm build` runs esbuild (`--bundle --minify --format=esm`) into one file with no `import()`, 5.14 MiB, under `MAX_FRAME`.
-- **Tests:** `test/salt.test.ts` (5: the widgets, column alignment, escaping, nested and lined groups, the theme check) and `test/parser.test.ts` (10, the Salt parser).
+- **Tests:** 29 tests in 3 files: `test/salt.test.ts` (the widgets, column alignment, escaping, nested and lined groups, the theme check), `test/parser.test.ts` (the Salt parser, the group marks included) and `test/hostile.test.ts` (hostile input to the frame's Salt path).
+- **Salt in the Mockups frame:** `plugins/mockups/frame/draw.ts` imports `salt.ts` and `saltSvg.ts` from this plugin at build time, so the Mockups plugin's wireframes are drawn by the same parser and drawing, bundled into its own frame ([[Mockups plugin]]); a change to either file changes both.
 - **Known limit:** the bundle holds one `new Function(...)`, in d3-dsv's CSV reader, used only by Mermaid's `sankey-beta`. The frame's CSP allows no eval, so a sankey diagram fails with an eval error shown under its block. The frame stays without `unsafe-eval`.
 - `GUIDE.md` says a `mermaid` or `salt` fenced block is drawn as a diagram in every Markdown document. The Wiki plugin's guide says the blocks are drawn when the Diagrams plugin is added ([[Wiki plugin]]).
 

@@ -2070,6 +2070,13 @@ button.wf:hover { border-color: var(--plug); }
 .kopt .rec { font-size: 0.6rem; font-weight: 700; color: var(--accent-text); background: var(--surface); border: 1px solid #d6cff8; border-radius: var(--radius-pill); padding: 0 0.35rem; margin-inline-start: 0.3rem; vertical-align: 1px; }
 .kopt .field { inline-size: 100%; font-size: var(--fs-xs); padding: 0.2rem 0.45rem; }
 .kq-notes { font-size: var(--fs-xs); padding: 0.3rem 0.5rem; inline-size: 100%; }
+/* An option's preview, under the answers: the card's small text in a quiet frame (QuestionCard PREVIEW) */
+.kq-preview { min-inline-size: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); padding: var(--space-2) var(--space-3); font-size: var(--fs-xs); display: flex; flex-direction: column; gap: 0.25rem; }
+.kq-preview p { margin: 0; }
+.kq-preview .mono { font-size: 0.7rem; overflow-wrap: anywhere; }
+/* The log's filter field: its match toggles sit inside it, once it holds text */
+.lg-field .lg-ib { inline-size: 1.3rem; block-size: 1.3rem; margin-block: -0.1rem; }
+.lg-field .lg-ib svg { inline-size: 0.8rem; block-size: 0.8rem; stroke-width: 1.8; stroke-linejoin: round; }
 /* The notification card: one small line */
 .kline { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: 0.35rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); font-size: var(--fs-xs); }
 .kline > .ico { color: var(--accent-text); }
@@ -3992,3 +3999,59 @@ body:has(#rr-waiting:not([hidden])) .gu-mock [data-st="waiting"] { border-color:
 /* Mockup only: which state is drawn, at the foot of the scrim */
 .np-ctl { position: fixed; z-index: 45; inset-block-end: var(--space-3); inset-inline-start: 50%; transform: translateX(-50%); background: var(--surface); box-shadow: var(--shadow); max-inline-size: calc(100% - 2rem); }
 .np-ctl .chip[aria-current="page"] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); font-weight: 600; }
+
+/* ============ Settings › MCP servers, and the link-mcp card (wiki "External MCP servers") ============ */
+/* A link's status: a symbol and a colour, as the conversation states, on the .st pill */
+.st.mc-ok { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-border); font-weight: 600; }
+.st.mc-wait { background: var(--pending-bg); color: var(--pending-text); border-color: var(--pending-border); font-weight: 600; }
+.st.mc-bad { background: var(--bad-bg); color: var(--bad-text); border-color: var(--bad-border); font-weight: 600; }
+/* The list: a row per link; the mark, the facts, the actions at the right; a line under the row for its failure or a sign-in waiting */
+.mc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.mc-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: start; padding: var(--space-3) 0; border-block-start: 1px solid var(--border); font-size: var(--fs-sm); }
+.mc-row:first-child { border-block-start: 0; padding-block-start: 0; }
+.mc-row:last-child { padding-block-end: 0; }
+.mc-row:has(.mc-menu:not([hidden])) { position: relative; z-index: 31; }
+.mc-name { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.mc-name b { font-weight: 600; }
+.mc-url { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
+.mc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.5rem; font-size: var(--fs-xs); color: var(--muted); }
+.mc-meta .sep { color: var(--border-strong); }
+.mc-acts { display: flex; gap: var(--space-1); flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.mc-onl { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--muted); padding-inline: var(--space-1); }
+.mc-more { position: relative; }
+.mc-menu.popover { inset-inline-end: 0; inset-inline-start: auto; inline-size: 11rem; padding: var(--space-1); display: flex; flex-direction: column; gap: 1px; }
+.mc-menu .pop-item { inline-size: 100%; background: none; text-align: start; font: inherit; font-size: var(--fs-sm); color: inherit; cursor: pointer; }
+.mc-menu .pop-item.danger { color: var(--bad-text); }
+.mc-under { grid-column: 2 / -1; }
+/* The link's page: crumbs, head, tools with a size and a switch each, the Review box, the faults */
+.mc-crumbs { display: flex; align-items: center; gap: var(--space-1); font-size: var(--fs-sm); color: var(--muted); }
+.mc-crumbs .tool-link { color: var(--muted); text-decoration: none; }
+.mc-crumbs .tool-link:hover { color: var(--text); text-decoration: underline; }
+.mc-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.mc-head .nmain { gap: 0.15rem; }
+.mc-head .btn { flex: none; }
+.plug-ico.mc-big { inline-size: 2.6rem; block-size: 2.6rem; border-radius: 0.8rem; font-size: 1.3rem; }
+.mc-tools { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.mc-tool { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: center; padding: var(--space-2) 0; border-block-start: 1px solid var(--border); font-size: var(--fs-sm); }
+.mc-tool:first-child { border-block-start: 0; }
+.mc-tool .t-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.4rem; }
+.mc-tool .t-head .mono { font-size: var(--fs-xs); font-weight: 600; overflow-wrap: anywhere; }
+.mc-ctl { display: flex; align-items: center; gap: var(--space-3); }
+.badge.mc-review { background: var(--pending-bg); color: var(--pending-text); border: 1px solid var(--pending-border); }
+.mc-reviewbox { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--fs-xs); }
+.mc-quote { margin: 0; padding: var(--space-2) var(--space-3); border-inline-start: 3px solid var(--border-strong); background: var(--surface); font-size: var(--fs-xs); color: var(--muted); }
+.mc-faults { margin: 0; padding-inline-start: 1.2rem; font-size: var(--fs-xs); color: var(--muted); display: flex; flex-direction: column; gap: 0.2rem; }
+.mc-edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: var(--surface-2); }
+.mc-edit .full { grid-column: 1 / -1; }
+.mc-edit .lbl .field { inline-size: 100%; }
+/* The browser sign-in, waiting: a line in the alt tone, with Cancel; in the settings, under the row, and in a conversation, after Sign in */
+.kline.mc-wait { border-color: var(--alt-border); background: var(--alt-bg); color: var(--alt-text); }
+.kline.mc-wait .spin { color: var(--alt-text); }
+.kline.mc-wait .t { color: var(--text); }
+/* The link-mcp card: what the agent says the server lends, as plain chips, never read from the server */
+.mc-claim .chip { font-family: var(--font-mono); }
+@media (max-width: 767px) {
+  .mc-row { grid-template-columns: auto minmax(0, 1fr); }
+  .mc-acts { grid-column: 2; justify-content: flex-start; }
+  .mc-tool, .mc-edit { grid-template-columns: minmax(0, 1fr); }
+}

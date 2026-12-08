@@ -36,6 +36,8 @@ What comes after the first release ([[MVP scope]]). Roughly in order: the first 
   - **Debug with agent:** a prepared conversation with `runner.engineer`, the run's last lines fenced as untrusted, capped at 700 characters.
   - Also: tests pane, debugger, a run in a terminal, restart on crash or file change, `secret:` references in `env`, a process count (`papote-process` does not list a Job's members).
 
+- **Workflows** (designed 2026-12-08, not built): named chains of agent, command, pause, notify and http steps, started by hand, on a schedule or on an event: [[Workflows plugin]].
+
 ## 3. Plugin updates and the catalogue
 
 The first release ships Papote's own update and the built-in plugin source only; much of plugin updates and remote sources is built behind flags ([[Updates and distribution]]).
@@ -66,18 +68,19 @@ The first release ships Papote's own update and the built-in plugin source only;
 - Agent model order: a workspace-wide default step; the notice line does not say when a Settings default was skipped, nor when a model the file asks for is unavailable later.
 - Agent names: core agents as `papote.<name>` (the Assistant is `assistant` today), no repeated id in a plugin's agent name (`git.engineer`, not `git.git-engineer`), a warning in Settings › Agents when a workspace and a personal agent share a name; name rules for plugin ids and tool names.
 - Automatic matching of a Home request to a workspace.
+- **External MCP servers** (**built 2026-12-08**, [[External MCP servers]]): Papote as an MCP client of remote servers over Streamable HTTP, their tools served as `<link>.<tool>` for every provider, defined once in Settings › MCP servers and turned on per workspace, added by the person or by an agent's `papote.link_mcp` card. In steps: names and registry; the HTTP client; storage and the engine; secrets and bearer or header sign-in; the settings page; `papote.link_mcp` and its card; OAuth; review of new and changed tools (all built). After v1: resources and prompts, the stateless MCP revision, legacy SSE, OAuth on a hosted box.
 
 ## 5. Customisation
 
 - A customisation as a **plugin-shaped folder** (manifest, code, views, rules) inside the workspace folder, git-trackable, run by the plugin runtime. No Git in the core.
-- The loop: ask in the conversation → one change (plugin, link, script, view, schedule or rule) → a preview outlined on the page → **Keep** (listed in Customisations, with its own Undo) or **Discard**. Code may go to a cheaper local-model agent.
+- The loop: ask in the conversation → one change (plugin, link, script, view, schedule or rule; a schedule is a [[Workflows plugin]] trigger) → a preview outlined on the page → **Keep** (listed in Customisations, with its own Undo) or **Discard**. Code may go to a cheaper local-model agent.
 - History: each step versioned and restorable; steps may depend on each other (undoing one warns about and pauses the rest); "Edit with the Assistant". Addresses `/w/<workspace>/customisations[/<custom>[/<step>]]` ([[URL format]]).
 - **Share to catalogue**: package a customisation as a plugin, ending on a confirmation; version, category and description matter only when shared ([[Customisation]]).
 
 ## 6. Plugins and slots
 
 - Conversation hooks (turn start and end, around tool calls): a per-turn view and undoing a turn in Git ([[Git plugin]]).
-- Services and triggers, plugin-to-plugin calls ([[Plugin isolation]]).
+- Services and triggers, plugin-to-plugin calls ([[Plugin isolation]]). Triggers that start workflows (schedules and four events) are designed in the core, not as plugin triggers: [[Workflows plugin#Triggers]].
 - A TypeScript backend SDK (`@papote/plugin/backend`, compiled with `jco componentize`), if wanted: a prototype found `fetch` works but does not follow redirects, and Node's `fs` does not exist, so it would need a file helper over `wasi:filesystem` ([[Plugin SDK]]).
 - A `slot.list` / `slot.changed` helper in `papote-plugin-sdk` (the Dashboard's backend does it itself).
 - Richer slots: badges, bottom and global panes, a richer `when`, `shell.iconTheme`; the link's hover `preview`. Slot serving: `slot.call` for `offer`, `shell.widget` and `conversation.workingFolder`.
@@ -127,7 +130,7 @@ The first release ships Papote's own update and the built-in plugin source only;
 
 **Shell** ([[App shell and workspace]], [[URL format]], [[UI component guidelines]])
 
-- A **Usage** pane in the right toolbar; agents, runs and schedules in Activity (only the plugins' sandbox log exists).
+- A **Usage** pane in the right toolbar; agents, runs and schedules in Activity (only the plugins' sandbox log exists; workflow runs are on the [[Workflows plugin#Runs]]).
 - Phone-width top bar: Search hidden and a ☰ menu in its place; whether iOS needs an edge swipe of its own for Back; links to Papote's own pages in the top bar.
 - **Workspace folder gone**: the core checking that the folder exists (on a timer, and when Papote comes to the front), a shell notice over every plugin's tab, **Locate it…** (sets the Folder setting, using the file dialog) and **Create it again**.
 - Home: each card's model, cost this month, customisations and state badge; starters, Recent activity and Sort; a cost estimate and the real default model on the prompt; **＋ A new workspace** from the prompt; the conversations panel's title switcher; **＋ New workspace** in the header switcher.
@@ -224,7 +227,7 @@ The first release ships Papote's own update and the built-in plugin source only;
 
 - Page tabs in the Browser tab (at most 8, only the visible one streaming). To decide: is a page slot a number or an id, who opens and closes pages, what `page.agents` lists.
 - Lending: `ui-browser` has no `url`, `chrome` or `embed` yet; does a lending view's `url` open the person's page or a separate one. The Runner's later preview needs it ([[Roadmap#2. The Runner]]).
-- Close an agent's page when its conversation ends, give a page its own idle time, delete a conversation's screenshots with it; guard WebSocket connections and service workers of an agent's page.
+- Delete a conversation's screenshots with it; guard WebSocket connections and service workers of an agent's page.
 - Run the backend's `pnpm test` where MSVC exists; run the engine on Chrome, macOS and Linux; check `Uint8Array.fromBase64` in WebKit webviews; check whether the shell draws the images of a tool result.
 - Later: Firefox through WebDriver BiDi once it has a screencast; binary frames for a remote backend.
 

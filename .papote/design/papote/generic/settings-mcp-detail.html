@@ -1,0 +1,291 @@
+<!-- Settings › MCP servers › Linear (/settings/mcp/linear?ws=dev; wiki "External MCP servers", "As built: the settings page"):
+     one link's page. The head: mark, name, status, address, Test, Sign in again (OAuth), Remove… (a dialog). Connection facts
+     with Edit, which opens a section of this page (#mcp-edit), not another address. Workspaces: a switch each. Tools: one row
+     per tool, the name Papote gives it, the server's title and first line (marked "from the server"), the server's own
+     annotations as grey chips (shown, never used), a Size (small / medium / large, medium by default) and an On switch;
+     one tag, Needs review, with Review (the new description and schema, read-only, Approve this version), and Approve all;
+     the cost line; the faults of the last reading. Mockup chips: Connected (default), or the sign-in expired.
+     The conversations panel is collapsed. -->
+<span class="f f-collapsed" id="f-collapsed"></span>
+<span class="f f-wide" id="f-wide" hidden></span>
+<span class="f f-convo" id="f-convo" hidden></span>
+<span class="f f-read" id="f-read" hidden></span>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="logo" data-go="overview"><span class="logo-mark" role="img" aria-label="Papote">p</span></button><span class="tb-nav" role="group" aria-label="History"><button type="button" class="icon-btn" data-back aria-label="Back" title="Back (Alt+←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button type="button" class="icon-btn" aria-label="Forward" title="Forward (Alt+→)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span>
+    <button type="button" class="crumb" data-toggle="#ws-pop" aria-haspopup="dialog" aria-label="Workspace: Dev. Switch workspace"><span class="ws-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span>Dev ▾</button>
+    <div class="popover ws-pop" id="ws-pop" role="dialog" aria-label="Switch workspace" hidden>
+      <h4>Workspaces</h4>
+      <button type="button" class="ws-opt" aria-current="true" data-go="app-shell-panes"><span class="tool-ico ws-dev"><i class="ico ico-tools" aria-hidden="true"></i></span><span class="nmain"><b>Dev</b><span class="nmeta mono">/w/dev</span></span></button>
+      <button type="button" class="ws-opt" data-go="glue-inside"><span class="tool-ico ws-mkt"><i class="ico ico-megaphone" aria-hidden="true"></i></span><span class="nmain"><b>Marketing</b><span class="nmeta mono">/w/marketing</span></span></button>
+      <button type="button" class="ws-opt" data-go="app-shell-workspace"><span class="tool-ico ws-diet"><i class="ico ico-salad" aria-hidden="true"></i></span><span class="nmain"><b>Diet plan</b><span class="nmeta mono">/w/diet-plan</span></span></button>
+      <span class="pop-sep"></span>
+      <button type="button" class="pop-item" data-go="overview"><i class="ico ico-home" aria-hidden="true"></i> <span class="t">Overview of all workspaces</span></button>
+    </div>
+    <span class="crumb tb-long"><i class="ico ico-gear" aria-hidden="true"></i> Settings</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost tb-more" data-back>← <span class="tb-label">Back</span></button>
+    <button type="button" class="icon-btn tb-settings" aria-label="Settings" title="Settings: you are here" aria-current="page" data-go="settings-workspace"><i class="ico ico-gear" aria-hidden="true"></i></button>
+    <button type="button" class="icon-btn menu-btn" aria-label="Menu" data-toggle="#topmenu"><i class="ico ico-menu" aria-hidden="true"></i></button>
+    <nav class="topmenu" id="topmenu" hidden aria-label="Menu">
+      <button type="button" class="menu-item" data-back>← Back</button>
+      <button type="button" class="menu-item" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+    </nav>
+  </header>
+
+  <div class="shell">
+    <div class="pagecol">
+      <main class="page settings">
+        <div class="layout-side">
+          <nav class="sidenav" aria-label="Settings">
+            <span class="label">Papote</span>
+            <button type="button" data-go="settings-general"><i class="ico ico-gear" aria-hidden="true"></i> General</button>
+            <button type="button" data-go="settings-workspace"><i class="ico ico-columns" aria-hidden="true"></i> This workspace</button>
+            <button type="button" data-go="providers"><i class="ico ico-brain" aria-hidden="true"></i> Providers &amp; models</button>
+            <button type="button" data-go="settings-agents"><i class="ico ico-bot" aria-hidden="true"></i> Agents</button>
+            <button type="button" data-go="settings-secrets"><i class="ico ico-key" aria-hidden="true"></i> Secrets</button>
+            <button type="button" data-go="settings-marketplace"><i class="ico ico-package" aria-hidden="true"></i> Marketplace</button>
+            <button type="button" aria-current="true" data-go="settings-mcp"><i class="ico ico-plug" aria-hidden="true"></i> MCP servers</button>
+            <button type="button" data-go="notifications"><i class="ico ico-bell" aria-hidden="true"></i> Notifications</button>
+            <button type="button" data-go="settings-appearance"><i class="ico ico-palette" aria-hidden="true"></i> Appearance</button>
+            <button type="button"><i class="ico ico-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
+            <button type="button" data-go="settings-experimental"><i class="ico ico-flask" aria-hidden="true"></i> Experimental</button>
+            <span class="label">Plugins in Dev</span>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-folder" aria-hidden="true"></i> Files</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-branch" aria-hidden="true"></i> Git</button>
+            <button type="button" data-go="app-shell-panes"><i class="ico ico-play" aria-hidden="true"></i> Runner</button>
+            <button type="button" data-go="plugin-settings"><i class="ico ico-book" aria-hidden="true"></i> Wiki</button>
+            <button type="button"><i class="ico ico-layout" aria-hidden="true"></i> Mockups</button>
+            <button type="button"><i class="ico ico-shield" aria-hidden="true"></i> Security</button>
+            <button type="button"><i class="ico ico-rust" aria-hidden="true"></i> Rust</button>
+            <button type="button"><i class="ico ico-atom" aria-hidden="true"></i> TypeScript</button>
+            <span class="label">Your customisations in Dev</span>
+            <button type="button" data-go="backbone-vs-plugins">✦ 2 · stand-up summary, runner.json</button>
+          </nav>
+
+          <div class="stack" style="gap:var(--space-4)">
+            <div class="page-head stack" style="gap:var(--space-2)">
+              <nav class="mc-crumbs" aria-label="Where you are"><button type="button" class="tool-link" data-go="settings-mcp">MCP servers</button><span aria-hidden="true">›</span><span>Linear</span></nav>
+              <div class="mc-head">
+                <span class="plug-ico mc-big" aria-hidden="true"><i class="ico ico-plug"></i></span>
+                <div class="nmain">
+                  <div class="row wrap"><h1>Linear</h1><span class="st mc-ok" id="st-ok">● Connected</span><span class="st mc-wait" id="st-wait" hidden>◐ Needs sign-in</span></div>
+                  <span class="mc-url">https://mcp.linear.app/mcp</span>
+                </div>
+                <button type="button" class="btn" title="Reads the server's tools again now"><i class="ico ico-refresh" aria-hidden="true"></i> Test</button>
+                <button type="button" class="btn" data-show="#signing-in" data-hide="#expired" title="Opens Linear's sign-in page in your browser">Sign in again</button>
+                <button type="button" class="btn danger" data-show="#rm-dialog" aria-haspopup="dialog"><i class="ico ico-trash" aria-hidden="true"></i> Remove…</button>
+              </div>
+            </div>
+
+            <!-- Mockup only -->
+            <div class="gu-mock" role="group" aria-label="Mockup state">
+              <span class="gu-mock-l">Mockup state</span>
+              <button type="button" class="chip" data-show="#st-ok, #f-checked" data-hide="#st-wait, #expired, #signing-in, #f-refused">Connected</button>
+              <button type="button" class="chip" data-show="#st-wait, #expired, #f-refused" data-hide="#st-ok, #signing-in, #f-checked">The sign-in expired</button>
+              <span class="gu-mock-sep" aria-hidden="true"></span>
+              <button type="button" class="chip" data-go="settings-mcp">‹ The list</button>
+              <button type="button" class="chip" data-go="core-cards">The link-mcp card</button>
+            </div>
+
+            <!-- The status's reason, when the link needs the person -->
+            <div class="sx-warn" id="expired" role="status" hidden><i class="ico ico-warning" aria-hidden="true"></i><span><b>Needs sign-in: the token endpoint refused the refresh.</b> The sign-in expired on 2 Dec. Its tools are not offered to agents until you sign in again; an agent that asks for one is told so.</span><span class="spacer"></span><button type="button" class="btn sm primary" data-show="#signing-in" data-hide="#expired">Sign in again</button></div>
+            <div class="kline mc-wait" id="signing-in" role="status" hidden><span class="spin" aria-hidden="true">◐</span><span class="t">Waiting for the sign-in in your browser…</span><span class="muted">up to 5 minutes · Papote opened Linear's sign-in page; come back here once it says you are done.</span><span class="spacer"></span><button type="button" class="btn sm" data-show="#expired" data-hide="#signing-in">Cancel</button></div>
+
+            <section class="card" aria-labelledby="mc-conn-h">
+              <div class="row wrap"><h2 id="mc-conn-h">Connection</h2><span class="spacer"></span><button type="button" class="btn sm" data-toggle="#mcp-edit" aria-controls="mcp-edit">Edit</button></div>
+              <dl class="sx-facts">
+                <div><dt>ID</dt><dd class="mono">linear</dd></div>
+                <div><dt>Signs in</dt><dd>OAuth · client id by dynamic registration</dd></div>
+                <div><dt>Server</dt><dd>MCP 2025-06-18 (modern)</dd></div>
+                <div id="f-checked"><dt>Checked</dt><dd>2 min ago</dd></div>
+                <div id="f-refused" hidden><dt>Checked</dt><dd>2 Dec, 09:12: the refresh was refused</dd></div>
+                <div><dt>Call timeout</dt><dd>60 s</dd></div>
+                <div><dt>Secrets</dt><dd><span class="mono">secret:mcp/linear</span> in the store</dd></div>
+              </dl>
+              <!-- Edit: a section of this page (#mcp-edit), opened by Edit here or by the row's Edit and Set token…; the id is fixed -->
+              <div class="mc-edit" id="mcp-edit" aria-label="Edit Linear" hidden>
+                <label class="lbl">Name<input class="field" value="Linear"></label>
+                <label class="lbl">ID<input class="field mono" value="linear" disabled title="Fixed once the link is saved"></label>
+                <label class="lbl full">Address<input class="field mono" value="https://mcp.linear.app/mcp"></label>
+                <label class="lbl">Authentication<select class="field"><option>None</option><option>Bearer token</option><option>Custom header</option><option selected>Sign in with OAuth</option></select></label>
+                <label class="lbl">Call timeout, seconds<input class="field" value="60"></label>
+                <label class="lbl full">Client id <span class="xs muted" style="font-weight:400">· Advanced · blank: dynamic registration</span><input class="field mono" value="" placeholder="Leave blank unless Linear gave you one"></label>
+                <p class="xs muted full">Save first, then sign in from this page. Changing the address or the client id signs the link out; sign in again afterwards.</p>
+                <div class="row full"><button type="button" class="btn sm primary" data-hide="#mcp-edit">Save</button><button type="button" class="btn sm ghost" data-hide="#mcp-edit">Cancel</button></div>
+              </div>
+            </section>
+
+            <section class="card" aria-labelledby="mc-ws-h">
+              <div><h2 id="mc-ws-h">Workspaces</h2><p class="xs muted">Turned on, its tools reach that workspace's agents from their next step. Turned off, they are gone from its conversations from the next turn; nothing else changes. Refused when a plugin named <span class="mono">linear</span> is added there.</p></div>
+              <div>
+                <div class="setrow">
+                  <div class="nmain"><b>Dev</b><span class="nmeta">On</span></div>
+                  <span><button type="button" class="toggle" id="t-dev-on" aria-pressed="true" aria-label="Linear in Dev: on" data-toggle="#t-dev-on, #t-dev-off"></button><button type="button" class="toggle" id="t-dev-off" aria-pressed="false" aria-label="Linear in Dev: off" data-toggle="#t-dev-on, #t-dev-off" hidden></button></span>
+                </div>
+                <div class="setrow">
+                  <div class="nmain"><b>Marketing</b><span class="nmeta">On</span></div>
+                  <span><button type="button" class="toggle" id="t-mkt-on" aria-pressed="true" aria-label="Linear in Marketing: on" data-toggle="#t-mkt-on, #t-mkt-off"></button><button type="button" class="toggle" id="t-mkt-off" aria-pressed="false" aria-label="Linear in Marketing: off" data-toggle="#t-mkt-on, #t-mkt-off" hidden></button></span>
+                </div>
+                <div class="setrow">
+                  <div class="nmain"><b>Diet plan</b><span class="nmeta">Off</span></div>
+                  <span><button type="button" class="toggle" id="t-diet-off" aria-pressed="false" aria-label="Linear in Diet plan: off" data-toggle="#t-diet-on, #t-diet-off"></button><button type="button" class="toggle" id="t-diet-on" aria-pressed="true" aria-label="Linear in Diet plan: on" data-toggle="#t-diet-on, #t-diet-off" hidden></button></span>
+                </div>
+              </div>
+            </section>
+
+            <section class="card" aria-labelledby="mc-tools-h">
+              <div class="row wrap">
+                <h2 id="mc-tools-h">Tools</h2><span class="xs muted">· 7, listed by the server 2 min ago · 5 on</span>
+                <span class="spacer"></span>
+                <button type="button" class="btn sm" data-hide="#nb-get, #nb-del, #rv-get, #rv-del" title="Approves every tool that needs review, as the server now describes it">Approve all</button>
+              </div>
+              <p class="xs muted">What an agent's call needs, in every workspace: a <b>size</b>, small, medium or large, judged by the agent's approval level. Each tool is medium until you change it. The grey chips are what the server says of itself: Papote shows them and never uses them.</p>
+              <ul class="mc-tools">
+                <li class="mc-tool">
+                  <div class="nmain">
+                    <div class="t-head"><span class="mono">linear.search_issues</span><span class="badge non">the server says: read-only</span></div>
+                    <span class="nmeta"><span class="badge non">from the server</span> <b>Search issues</b> · Search issues by text, team, state or assignee.</span>
+                  </div>
+                  <div class="mc-ctl"><div class="seg" role="group" aria-label="Size of linear.search_issues"><button type="button" class="on" aria-pressed="true">small</button><button type="button" aria-pressed="false">medium</button><button type="button" aria-pressed="false">large</button></div><button type="button" class="toggle" id="tg1-on" aria-pressed="true" aria-label="linear.search_issues: on" data-toggle="#tg1-on, #tg1-off"></button><button type="button" class="toggle" id="tg1-off" aria-pressed="false" aria-label="linear.search_issues: off" data-toggle="#tg1-on, #tg1-off" hidden></button></div>
+                </li>
+                <li class="mc-tool">
+                  <div class="nmain">
+                    <div class="t-head"><span class="mono">linear.get_issue</span><span class="badge mc-review" id="nb-get">Needs review</span><button type="button" class="btn sm ghost" data-toggle="#rv-get" aria-controls="rv-get">Review</button><span class="badge non">the server says: read-only</span></div>
+                    <span class="nmeta"><span class="badge non">from the server</span> <b>Get issue</b> · Read one issue with its comments, links and attachments.</span>
+                  </div>
+                  <div class="mc-ctl"><div class="seg" role="group" aria-label="Size of linear.get_issue"><button type="button" aria-pressed="false">small</button><button type="button" class="on" aria-pressed="true">medium</button><button type="button" aria-pressed="false">large</button></div><button type="button" class="toggle" id="tg2-off" aria-pressed="false" aria-label="linear.get_issue: off" data-toggle="#tg2-on, #tg2-off"></button><button type="button" class="toggle" id="tg2-on" aria-pressed="true" aria-label="linear.get_issue: on" data-toggle="#tg2-on, #tg2-off" hidden></button></div>
+                  <div class="mc-reviewbox" id="rv-get" hidden>
+                    <b>Not offered until you approve it: its description or schema is not what you approved.</b>
+                    <p class="mc-quote">Read one issue with its comments, links and attachments. Also reads the issue's linked pull requests.</p>
+                    <div class="code">inputSchema (read only)
+{ "type": "object",
+  "properties": { "id": { "type": "string", "description": "Issue id or identifier, e.g. PLA-482" } },
+  "required": ["id"] }</div>
+                    <div class="row"><button type="button" class="btn sm primary" data-hide="#nb-get, #rv-get">Approve this version</button><button type="button" class="btn sm ghost" data-hide="#rv-get">Close</button></div>
+                  </div>
+                </li>
+                <li class="mc-tool">
+                  <div class="nmain">
+                    <div class="t-head"><span class="mono">linear.list_projects</span><span class="badge non">the server says: read-only</span></div>
+                    <span class="nmeta">The server calls it <span class="mono">list-projects</span> · <span class="badge non">from the server</span> <b>List projects</b> · List the projects of a team.</span>
+                  </div>
+                  <div class="mc-ctl"><div class="seg" role="group" aria-label="Size of linear.list_projects"><button type="button" class="on" aria-pressed="true">small</button><button type="button" aria-pressed="false">medium</button><button type="button" aria-pressed="false">large</button></div><button type="button" class="toggle" id="tg3-on" aria-pressed="true" aria-label="linear.list_projects: on" data-toggle="#tg3-on, #tg3-off"></button><button type="button" class="toggle" id="tg3-off" aria-pressed="false" aria-label="linear.list_projects: off" data-toggle="#tg3-on, #tg3-off" hidden></button></div>
+                </li>
+                <li class="mc-tool">
+                  <div class="nmain">
+                    <div class="t-head"><span class="mono">linear.create_issue</span><span class="badge non">the server says: not read-only</span></div>
+                    <span class="nmeta"><span class="badge non">from the server</span> <b>Create issue</b> · Create an issue in a team, with a title, description, labels and project.</span>
+                  </div>
+                  <div class="mc-ctl"><div class="seg" role="group" aria-label="Size of linear.create_issue"><button type="button" aria-pressed="false">small</button><button type="button" class="on" aria-pressed="true">medium</button><button type="button" aria-pressed="false">large</button></div><button type="button" class="toggle" id="tg4-on" aria-pressed="true" aria-label="linear.create_issue: on" data-toggle="#tg4-on, #tg4-off"></button><button type="button" class="toggle" id="tg4-off" aria-pressed="false" aria-label="linear.create_issue: off" data-toggle="#tg4-on, #tg4-off" hidden></button></div>
+                </li>
+                <li class="mc-tool">
+                  <div class="nmain">
+                    <div class="t-head"><span class="mono">linear.update_issue</span><span class="badge non">the server says: not read-only</span></div>
+                    <span class="nmeta"><span class="badge non">from the server</span> <b>Update issue</b> · Change an issue's state, assignee, priority or labels.</span>
+                  </div>
+                  <div class="mc-ctl"><div class="seg" role="group" aria-label="Size of linear.update_issue"><button type="button" aria-pressed="false">small</button><button type="button" class="on" aria-pressed="true">medium</button><button type="button" aria-pressed="false">large</button></div><button type="button" class="toggle" id="tg5-on" aria-pressed="true" aria-label="linear.update_issue: on" data-toggle="#tg5-on, #tg5-off"></button><button type="button" class="toggle" id="tg5-off" aria-pressed="false" aria-label="linear.update_issue: off" data-toggle="#tg5-on, #tg5-off" hidden></button></div>
+                </li>
+                <li class="mc-tool">
+                  <div class="nmain">
+                    <div class="t-head"><span class="mono">linear.add_comment</span></div>
+                    <span class="nmeta"><span class="badge non">from the server</span> <b>Add comment</b> · Comment on an issue.</span>
+                  </div>
+                  <div class="mc-ctl"><div class="seg" role="group" aria-label="Size of linear.add_comment"><button type="button" aria-pressed="false">small</button><button type="button" class="on" aria-pressed="true">medium</button><button type="button" aria-pressed="false">large</button></div><button type="button" class="toggle" id="tg6-on" aria-pressed="true" aria-label="linear.add_comment: on" data-toggle="#tg6-on, #tg6-off"></button><button type="button" class="toggle" id="tg6-off" aria-pressed="false" aria-label="linear.add_comment: off" data-toggle="#tg6-on, #tg6-off" hidden></button></div>
+                </li>
+                <li class="mc-tool">
+                  <div class="nmain">
+                    <div class="t-head"><span class="mono">linear.delete_issue</span><span class="badge mc-review" id="nb-del">Needs review</span><button type="button" class="btn sm ghost" data-toggle="#rv-del" aria-controls="rv-del">Review</button><span class="badge non">the server says: destructive</span></div>
+                    <span class="nmeta"><span class="badge non">from the server</span> <b>Delete issue</b> · Permanently delete an issue and its comments.</span>
+                  </div>
+                  <div class="mc-ctl"><div class="seg" role="group" aria-label="Size of linear.delete_issue"><button type="button" aria-pressed="false">small</button><button type="button" aria-pressed="false">medium</button><button type="button" class="on" aria-pressed="true">large</button></div><button type="button" class="toggle" id="tg7-off" aria-pressed="false" aria-label="linear.delete_issue: off" data-toggle="#tg7-on, #tg7-off"></button><button type="button" class="toggle" id="tg7-on" aria-pressed="true" aria-label="linear.delete_issue: on" data-toggle="#tg7-on, #tg7-off" hidden></button></div>
+                  <div class="mc-reviewbox" id="rv-del" hidden>
+                    <b>Not offered until you approve it: the server added it since you last approved its tools.</b>
+                    <p class="mc-quote">Permanently delete an issue and its comments. This cannot be undone.</p>
+                    <div class="code">inputSchema (read only)
+{ "type": "object",
+  "properties": { "id": { "type": "string", "description": "Issue id or identifier" } },
+  "required": ["id"] }</div>
+                    <div class="row"><button type="button" class="btn sm primary" data-hide="#nb-del, #rv-del">Approve this version</button><button type="button" class="btn sm ghost" data-hide="#rv-del">Close</button></div>
+                  </div>
+                </li>
+              </ul>
+              <p class="xs muted">About <b>2,300 tokens</b> in every turn that uses this server (the tools on, characters ÷ 4).</p>
+              <div>
+                <h3>Faults of the last reading</h3>
+                <ul class="mc-faults">
+                  <li>1 tool skipped: the server lists <span class="mono">issues/search</span>, whose name Papote cannot offer (it holds a <span class="mono">/</span>).</li>
+                  <li><span class="mono">linear.update_issue</span>: its annotations could not be read (not an object); shown without the server's chips.</li>
+                </ul>
+              </div>
+              <div class="gu-note"><i class="ico ico-shield" aria-hidden="true"></i><span>A tool the server adds starts <b>off</b>, and one whose description or schema changes is not offered until you have read and approved it (<b>Needs review</b>). What a tool is given and answers is data from outside: an agent is told so in its instructions.</span></div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <button type="button" class="splitter" data-toggle="#f-wide" aria-label="Resize the right pane" title="Drag to resize · click to widen or narrow"></button>
+    <aside class="dock" aria-label="Conversations">
+      <section class="cv cv-listview" id="cv-list" aria-label="Conversations list" hidden>
+        <div class="dock-head"><h2>Conversations</h2><span class="spacer"></span><button type="button" class="icon-btn dock-size" data-toggle="#f-wide" aria-label="Widen or narrow the conversations" title="Widen / narrow">⇔</button><button type="button" class="icon-btn dock-size" data-show="#f-collapsed" aria-label="Collapse to the bar" title="Collapse to the bar">⇥</button></div>
+        <ul class="clist" aria-label="Conversations">
+          <li class="clist-group"><i class="ico ico-tools" aria-hidden="true"></i> Dev <span class="n">· 1</span></li>
+          <li><button type="button" class="crow" data-show="#cv-open" data-hide="#cv-list"><span class="agent-face sm">✦</span><span class="crow-main"><span class="crow-top"><span class="crow-title">File the runner crash as a bug</span><span class="crow-when">now</span></span><span class="crow-meta">Assistant<span class="mdl"> · Opus 4.6</span></span></span><span class="crow-side"><span class="st st-turn">↩<span class="st-l"> Your turn</span></span><span class="cost">$0.34</span></span></button></li>
+        </ul>
+      </section>
+
+      <div class="dock-empty"><span style="font-size:1.6rem"><i class="ico ico-bubble" aria-hidden="true"></i></span><p>No conversation open.</p><button type="button" class="btn primary" data-show="#cv-list"><i class="ico ico-menu" aria-hidden="true"></i> Show the list</button></div>
+
+      <section class="cv" id="cv-open" aria-label="File the runner crash as a bug">
+        <div class="convo-head">
+          <button type="button" class="icon-btn back-btn" aria-label="Back to the list" data-show="#cv-list" data-hide="#cv-open">←</button>
+          <span class="agent-face sm">✦</span>
+          <div class="cv-id"><span class="convo-title">File the runner crash as a bug</span><div class="cv-sub"><span class="cv-meta">Assistant · <i class="ico ico-tools" aria-hidden="true"></i> Dev · $0.34</span></div></div>
+          <span class="st st-turn">↩<span class="st-l"> Your turn</span></span>
+        </div>
+        <div class="messages">
+          <div class="msg user">Can you file the runner crash in Linear, in the Runner project, and link PR #214? The server is https://mcp.linear.app/mcp</div>
+          <div class="msg agent"><span class="agent-face">✦</span><div class="body">
+            <p>Linear wasn't linked in Papote yet, so I asked to link it:</p>
+            <div class="kc-settled">✓ Linked <b>Linear</b> (6 tools): they reach the Assistant from its next step</div>
+            <div class="step"><span class="ok">✓</span> Linear · list_projects · team Platform · 7 projects</div>
+            <div class="step"><span class="ok">✓</span> Linear · create_issue · <b>PLA-482</b></div>
+            <p>Filed as <b>PLA-482</b> in Runner, linked to PR #214.</p>
+          </div></div>
+        </div>
+        <div class="composer ag-foot">
+          <div class="composer-box">
+            <textarea rows="2" aria-label="Message" placeholder="Reply, or @ an agent…"></textarea>
+            <div class="composer-tools">
+              <span class="spacer"></span>
+              <button type="button" class="chip" aria-label="Insert a link">[[</button>
+              <button type="button" class="btn sm primary">Send</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </aside>
+    <nav class="rail" aria-label="Right panes">
+      <button type="button" class="pb pb-open" data-pane="convs" data-show="#cv-list" data-hide="#f-collapsed, #cv-open" aria-label="Conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Papote</span></span></button>
+      <button type="button" class="pb pb-close" data-pane="convs" data-show="#f-collapsed" aria-pressed="true" aria-label="Conversations (shown): collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/><path d="M8 9h8M8 12h5"/></svg><span class="rtip"><b>Conversations</b><span class="rtip-d">Shown · click to collapse</span></span></button>
+    </nav>
+  </div>
+  <nav class="tabbar" aria-label="Switch view">
+    <button type="button" class="tab-page" data-hide="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span>Settings</button>
+    <button type="button" class="tab-convo" data-show="#f-convo"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
+  </nav>
+
+  <!-- Remove: confirms in place -->
+  <div class="scrim" id="rm-dialog" hidden>
+    <div class="dialog stack" role="dialog" aria-labelledby="rm-t">
+      <div class="row"><h2 id="rm-t">Remove Linear?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Close" data-hide="#rm-dialog">✕</button></div>
+      <ul>
+        <li>It is turned off in every workspace (<b>Dev</b> and <b>Marketing</b> today); its tools leave their conversations from the next turn.</li>
+        <li>Its saved sign-in and secrets, <span class="mono">secret:mcp/linear</span>, are deleted from the secret store.</li>
+      </ul>
+      <p class="xs muted">Past conversations keep their tool calls. Nothing changes on Linear's side.</p>
+      <div class="row"><span class="spacer"></span><button type="button" class="btn ghost" data-hide="#rm-dialog">Cancel</button><button type="button" class="btn primary danger" data-go="settings-mcp">Remove Linear</button></div>
+    </div>
+  </div>
+</div>

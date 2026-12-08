@@ -30,6 +30,8 @@ Clicking a plugin card opens `/settings/marketplace/<plugin id>`: [papote/generi
 | **Permissions** | what it may read, run and reach | `permissions` ([[Plugin manifest#7. Permissions]]) |
 | **Details** | version and `api`, release notes, homepage, repository and support links, source, signature key | `version`, `api`, `releaseNotes`, `homepage`, `repository`, `support`; source and signature from the catalogue |
 
+- **Where it came from:** the Details column says which. The note that local folders are not signed ("…local folders are not signed, so it grants only the local origin.") and the "unsigned" mark on the Source row show only for a plugin read from a local folder; one installed from a file or a source says what it came from in its Source row instead (`ui/settings/StoreDetails.tsx`).
+- **The back link** at the top ("Back to Marketplace" or to the page the person came from) begins with a left chevron icon, which is mirrored in right-to-left languages, as the breadcrumb separator is (`StoreCrumbs.tsx`, shared with the install-from-source page).
 - A part whose keys are absent is left out; an invalid new key is dropped and warned about on the plugin's settings page.
 - After a **Reload**, an open store page reads `plugin.details` and its images again when `plugin.reloaded` names its plugin, keeping what it shows until the answer arrives.
 - **Keywords** are chips linking to the Marketplace search (`/settings/marketplace?ws=<ws>&q=<keyword>`). **External links** (homepage, repository, support, publisher, Markdown links) are `https:` only and open in the default browser, through `openExternal` and the Tauri opener plugin in the desktop app.

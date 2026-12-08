@@ -54,10 +54,12 @@ The id is `claude-code`, label "Claude Code". The sidecar chooses the default pr
 | 3 | Claude Code usable (below) | `claude-code` | `claude <version> at <path>, signed in (<authMethod>)` |
 | 4 | none of the above | `demo` | `no ANTHROPIC_API_KEY and no usable claude (<not found \| not signed in>)` |
 
+**Open point (where the Anthropic key lives):** the server reads the key from its own environment, `ANTHROPIC_API_KEY` (`provider_factory.rs`), once for the life of the sidecar; it does not read the secret store, though the wiki says keys live there ([[Providers]], [[Secrets]]). Which of the two is right is the person's decision.
+
 Another value of `PAPOTE_PROVIDER` is the error `BadProvider`; the app refuses it at setup and quits. The sidecar **offers** `claude-code` whenever it finds `claude`, whichever provider is the default, as it offers Anthropic when the key is set and the demo in a debug build ([[Providers]]). **Detect** on Settings › Providers & models re-runs the detection live and replaces the engine's provider set, with no restart ([[Providers]]). A `claude` installed outside `PATH` and `~/.local/bin`, or a `PATH` changed after launch, is not seen without a restart.
 
 **Usable** means (`detect::choose`, each command with a 5 s timeout, the allowlisted environment):
-1. `claude` found: on Windows `claude.exe` on `PATH`, then `%USERPROFILE%\.local\bin\claude.exe`; elsewhere `claude` on `PATH`, then `~/.local/bin/claude` (**unconfirmed** off Windows). **On Windows only an `.exe` is accepted**: an npm `claude.cmd` shim is refused, because a batch file cannot be started safely with arbitrary arguments. `PAPOTE_CLAUDE_PATH` overrides the lookup.
+1. `claude` found: on Windows `claude.exe` on `PATH`, then `%USERPROFILE%\.local\bin\claude.exe`; elsewhere `claude` on `PATH`, then `~/.local/bin/claude` (**unconfirmed** off Windows). **On Windows only an `.exe` is accepted**: an npm `claude.cmd` shim is refused, because a batch file cannot be started safely with arbitrary arguments. `PAPOTE_CLAUDE_PATH` overrides the lookup. The rule holds for a path given by hand as well (`--claude-path`): a `given` path that is not an `.exe` is refused on Windows without being run (`check-failed`).
 2. `claude --version` runs and is at least 2.1.319.
 3. `claude auth status` prints JSON with `"loggedIn": true` (`{"loggedIn": true, "authMethod": "claude.ai", "subscriptionType": "max", …}`). The JSON is read, not the exit code.
 
@@ -87,6 +89,10 @@ Shell code: `shell/src/state/outside.ts`, `state/providerStrings.ts`, `ui/dock/P
 ## The process
 **One `claude` process per segment** (a *segment* is one run of the process: from the person's message, or from a resume, to the next end; [[Claude Code provider#Lifecycle]]). It is started through `papote-process` like every spawn: `Spec` with `env_clear`, stdin, stdout and stderr piped, the tree killed on drop. The adapter crate depends on `papote-core` and `papote-process`; `papote-server` depends on it.
 
+**On Windows**, a spec carrying a memory limit (every `claude` segment: `Spec::memory_limit`, from `claudeMaxMemoryMb`, [[Claude Code provider#Limits (workspace settings)]]) is started through `papote-process`'s own spawn path, in a Job object with `JOB_OBJECT_LIMIT_JOB_MEMORY`, not through `process_wrap`, which keeps its Job object private so no limit can be set on it. `process_wrap` still serves spawns with no limit, since only it starts `.cmd` launchers (a batch file under a memory limit is refused).
+
+**Who owns it is recorded** (**built 2026-12-08**): each segment's `claude` (`running.rs`) and the compaction's (`compact_run.rs`) is registered in the core's process-owners registry under its conversation, as owner `conversation` or `compaction`, and the row goes when the process is dropped or ends. The Monitor plugin reads it to name the process ([[Backend design#Crates]], [[Monitor plugin#Who owns a process]]).
+
 ```text
 claude -p
   --output-format stream-json --verbose --include-partial-messages
@@ -107,7 +113,7 @@ claude -p
 | `-p`, `--output-format stream-json --verbose` | non-interactive; one JSON event per line. `--verbose` is required with `stream-json` |
 | `--include-partial-messages` | token deltas, for Papote's `append` patches |
 | `--setting-sources ""` | **no `settings.json`, hooks, plugins or `CLAUDE.md` of the user or of the folder.** With the default, a `.claude/settings.json` hook of a cloned repository ran in `-p` mode with no prompt; with `""` it did not |
-| `--strict-mcp-config` | only Papote's MCP server, not the folder's `.mcp.json` |
+| `--strict-mcp-config` | only Papote's MCP server, not the folder's `.mcp.json`. It stays so with MCP links: an outside server's tools are served by Papote under `mcp__papote__<link>__<tool>`, and the server is never handed to `claude` ([[External MCP servers]]) |
 | `--disable-slash-commands` | meant to make a message starting `/` plain text. It does not: `claude` answers "/clear isn't available in this environment." and calls no model, so the prompt gets a newline first when it starts with `/` |
 | `--tools ""` | **every built-in tool off** ([[Claude Code provider#Tools]]); `init.tools` then lists only the MCP tools |
 | `--allowedTools mcp__papote` | pre-approves every tool of Papote's server; Papote's own gates decide |
@@ -126,7 +132,7 @@ Not used: `--bare` (it never reads the subscription login), `--safe-mode` (it al
 
 ### What the prompt holds
 - **A new session:** a transcript of the earlier messages (40,000 characters, newest kept; a tool call and a result one line each, lines cut at 2,000), then the text. This also covers a person who switched to Claude Code midway. The other way needs nothing: Papote's history is whole, and Claude Code's reasoning blocks are left out of the next provider's request.
-- **A resumed session:** a **resume note** when the last answer asked for tools. It lists **every** call of that answer with its recorded result (`result: …` or `error: …`, cut at 20,000) or `no result`, since Papote does not record which results reached the session. Then the notes of `permission-refused` answers, then the person's text if the agent has not had it, else "[Papote] The turn goes on from where it stopped: continue the task."
+- **A resumed session:** a **resume note** when the last answer asked for tools. It lists **every** call of that answer with its recorded result (`result: …` or `error: …`, cut at 20,000) or `no result`, since Papote does not record which results reached the session. Then the notes of `permission-refused` answers (they are read first and dropped only once the agent has started, so an agent start that fails or is stopped keeps them for the next try), then the person's text if the agent has not had it, else "[Papote] The turn goes on from where it stopped: continue the task."
 - Messages after `synced` that other turns produced (run on another provider meanwhile) go before the prompt as a transcript.
 
 The texts are the engine's own: `stopped by the person`, `interrupted, may have partly run` ([[Agent protocol]]), the answer of a card ([[Core tools and cards]]).
@@ -163,12 +169,13 @@ Claude Code keeps a copy of every image it is sent. Version 2.1.319 reads `CLAUD
 ```text
 <data dir>/claude-code/
   home/                     scratch working folder
-  mcp/                      per-run MCP configs
+  mcp/                      per-run MCP configs (<run id>.json) and long instructions (<run id>.prompt.txt)
   tmp/<conversation id>/    CLAUDE_CODE_TMPDIR of every segment of that conversation
     claude/<hash>/<session id>/images/<n>.png   Claude Code's copy of each image
 ```
 
-- **Purge:** `tmp/<conversation id>/` is removed when the conversation is purged (after the Undo window, or at the next start). The engine's purge calls `OutsideAgent::forget_conversation` of every outside provider; `SegmentRequest.conversation` tells the segment its folder.
+- **Purge:** `forget_conversation` first kills every segment of the conversation still running (`running.rs`, a registry of live segments by conversation), then removes `tmp/<conversation id>/` (after the Undo window, or at the next start). The engine's purge calls `OutsideAgent::forget_conversation` of every outside provider; `SegmentRequest.conversation` tells the segment its folder.
+- **Sweep of `mcp/`:** once per provider life, before the first segment writes its files, `Shared::sweep_once` (`lib.rs`, `files.rs`) removes the `<run id>.json` and `<run id>.prompt.txt` a crash left; any other entry stays. It relies on the server's lock, which keeps one server per data folder, so no file there belongs to a running segment.
 - **Sweep at start:** `sweep_claude_tmp` (`papote-server/src/main.rs`) runs after the pending deletions and before any turn. It removes every `tmp/<id>` whose conversation no longer exists (neither listed nor in the undo window). Entries not named by a conversation id are left alone. A removal that fails (a locked file) is logged and tried again at the next start.
 
 ## The port
@@ -177,7 +184,7 @@ Claude Code keeps a copy of every image it is sent. Version 2.1.319 reads `CLAUD
 **The loop.** Before each segment, as for any provider: `run_pending_tools` (an answered card, a cut-off call after a restart), then the cap. A segment takes the tools (`tools_for`), the session (saved on the header before the start) and the prompt, and races `start` against Stop. `StepStarted` counts a step and saves a `streaming` answer; `StepEnded` prices the step on the model that ran, saves it, and checks the cap when the step asked for tools. A `ToolRequest` runs through `run_call` (gates, grants, `permission-refused`, cards, Activity). Requests that come while a step is open wait until it is whole. A failure keeps no text of the cut-off answer and raises `turn-failed`.
 
 ## Events
-The adapter reads stdout **line by line** (a line over 4 MiB, `MAX_LINE`, ends the segment with `other`), parses each as JSON and **ignores unknown types and fields**. stderr is kept (last 8 KiB) for the failure message and sent to the log (`papote-server: claude: …`) with the credential removed. It is read in pieces of at most 8 KiB, so a line with no end is cut into pieces rather than held whole (`segment.rs`, `MAX_STDERR_LINE`).
+The adapter reads stdout **line by line** (a line over 4 MiB, `MAX_LINE`, ends the segment with `other`), parses each as JSON and **ignores unknown types and fields**. stderr is kept (last 8 KiB) for the failure message and sent to the log (`papote-server: claude: …`) with the credential removed. It is read in pieces of at most 8 KiB, so a line with no end is cut into pieces rather than held whole (`segment.rs`, `MAX_STDERR_LINE`). A piece that ends where the credential may begin is held back until the next piece shows whether it does, so the credential cannot reach the log split across two pieces (what is still held when stderr ends is dropped). When `claude` ends with no result, the adapter waits for stderr to end, at most 500 ms (`STDERR_WAIT`), before it quotes its last lines, so the failure message holds them and a grandchild that keeps the pipe open does not hold the turn.
 
 | Claude Code event | Papote |
 |---|---|
@@ -186,14 +193,15 @@ The adapter reads stdout **line by line** (a line over 4 MiB, `MAX_LINE`, ends t
 | `system` / `api_retry` (`attempt`, `max_retries`, `retry_delay_ms`, `error_status`, `error`) | a notice ("Claude Code is retrying: <error>"), no card; the last `error` feeds the failure mapping |
 | `stream_event` / `message_start` | **a new step**: the turn's `steps` and the conversation's `papote/step` count up, a new assistant message `streaming` |
 | `stream_event` / `content_block_delta` `text_delta` | `TextDelta`, published as an `append` patch |
-| `…` `thinking_delta`, `signature_delta` | `ThinkingDelta`, `ThinkingSignature`. The thinking text is always empty (`thinking_display: "updates"`), so no reasoning text reaches Papote |
+| `…` `thinking_delta` | `ThinkingDelta`. The thinking text is always empty (`thinking_display: "updates"`), so no reasoning text reaches Papote |
+| `…` `signature_delta` | ignored: the signature belongs to `claude`'s own session, so Papote keeps none (`parse.rs`) and no `ThinkingSignature` is sent |
 | `assistant`: `content[]` | each `tool_use` `{ id, name, input }` becomes a `ToolCall` block (name `mcp__papote__<wire name>` → the dotted name), deduplicated by `id`; `text` and `thinking` blocks are used only for a message that had no deltas. The `tool_use` comes before `message_stop`, then the `tools/call` |
 | `stream_event` / `message_delta`: `usage`, `delta.stop_reason` | the step's `Usage`: `input_tokens`, `output_tokens`, `cache_read_input_tokens` → cache read, `cache_creation_input_tokens` → cache write |
 | `stream_event` / `message_stop` | the step is whole: cost added, the cap checked |
 | `user` with `tool_result` blocks | **ignored** for a call Papote answered through MCP (Papote recorded that result itself). Used as the call's result (`is_error` as given) for a `tool_use` that never reached the endpoint, e.g. Claude Code refused its input |
 | `rate_limit_event`: `rate_limit_info` (`status`, `rateLimitType`, `resetsAt`, `unifiedWindows.five_hour` / `seven_day` with `utilization`, `overageStatus`, `isUsingOverage`) | the plan usage line; only `rejected` is read as a limit (`allowed_warning` is not) |
 | `prompt_suggestion`: `suggestion` (asked with `--prompt-suggestions true`) | `SegmentEvent::Suggestion`; once the turn ends well it is saved as `Conversation.nextMessage`, cleared on the next send. The shell offers it as a chip above the composer (`NextMessage.tsx`): pressing it fills the box, never sends. It follows the `result`, so after a good `result` the segment waits up to 10 s (`SUGGESTION_WAIT`) or until stdout ends before `Finished` |
-| `result`: `subtype`, `is_error`, `result`, `api_error_status`, `terminal_reason`, `total_cost_usd`, `usage`, `modelUsage`, `permission_denials`, `session_id` | the end of the segment: `subtype: "success"` and not `is_error` → done; else a failure (below). `permission_denials` not empty is logged (it should be empty) |
+| `result`: `subtype`, `is_error`, `result`, `api_error_status`, `terminal_reason`, `total_cost_usd`, `usage`, `modelUsage`, `permission_denials`, `session_id` | the end of the segment: `subtype: "success"` and not `is_error` → done; else a failure (below). a non-empty `permission_denials` is logged by tool name (it should be empty). A good result whose `terminal_reason` is not one `claude` 2.1.319 lists (`TERMINAL_REASONS` in `parse.rs`) fails `other`, "Claude Code ended for a reason Papote does not know" (below) |
 
 Papote **builds the assistant messages from the stream** and the tool messages from the MCP calls it answers, so the stored history looks as a model-API provider's would. A step's text is saved only when the step ends, and a cut-off or failed step keeps no text ([[Backend design]], [[Agent protocol]]).
 
@@ -201,6 +209,7 @@ Papote **builds the assistant messages from the stream** and the tool messages f
 - **Per step:** `Usage` × `Provider::price(<model that ran>)`, the same arithmetic as for Anthropic (`cost_micros`), so the per-turn cost cap can act **during** the turn. Prices come from Anthropic's table (`papote_provider_anthropic::prices`); an id it does not list gets its dearest.
 - **It is an estimate at list price, not what the person pays.** The plan covers the turn (`modelUsage.<model>.costBasis: "list"`). The shell writes "est." next to it. The estimate counts toward the monthly budget like any cost.
 - `result.total_cost_usd` is **not used**: after `--resume` it is the whole session's total, and it arrives only at the end. It is logged beside the sum.
+- **A compaction** is charged its own process's usage: `result.model_usage_since_last_result`, the calls that process made (the CLI's words: "whatever a resume … does to modelUsage" is not in it), priced per model with the provider's price table as a segment's steps are (`compact.rs`, `read_output`). `total_cost_usd` and `modelUsage` are not read for it, since after `--resume` they are the whole session's. A result without that field costs 0. **Open point:** the CLI marks `model_usage_since_last_result` `@internal`; if a release drops it, a compaction is charged 0 until the adapter reads another field.
 
 ### Errors and the turn-failed card
 The `turn-failed` card and its buttons are unchanged ([[Core tools and cards]]); the adapter picks the `ProviderErrorKind`:
@@ -210,7 +219,8 @@ The `turn-failed` card and its buttons are unchanged ([[Core tools and cards]]);
 | `api_retry.error` `authentication_failed`, `oauth_org_not_allowed`, `account_on_hold`, `billing_error`; `result.api_error_status` 401 or 403; `claude auth status` not signed in; "Not logged in" or "/login" in a result text | `Authentication` | `authentication`, with "Claude Code is not signed in: run `claude auth login`" |
 | `rate_limit`; `api_error_status` 429; a `rate_limit_event` whose `status` is `rejected` | `RateLimit`, `retry_after_seconds` = `resetsAt` − now | `rate-limit` |
 | `overloaded`, `server_error`; `api_error_status` 5xx; the process exits with no `result`; no `init` within the start timeout | `Unavailable` | `provider-unavailable`, with the last 8 KiB of stderr |
-| `invalid_request`, `model_not_found`, `max_output_tokens`, `cloud_credential_error`, `unknown`, any other `result` with `is_error`, an unknown `terminal_reason` | `Other` | `other`, with the `result` text |
+| `invalid_request`, `model_not_found`, `max_output_tokens`, `cloud_credential_error`, `unknown`, any other `result` with `is_error`, a good `result` with an unknown `terminal_reason` | `Other` | `other`, with the `result` text |
+| the process tree passed `claudeMaxMemoryMb`, at a 2-second reading, or the process ended without a result after its peak came within a tenth of the cap (Windows: the Job object refused an allocation) | `Other` | `other`, "Claude Code's processes used more than N MB (the workspace's claudeMaxMemoryMb limit); the turn failed" |
 
 **The subscription limit** is the `rate-limit` row. The card counts down to `resetsAt`, which can be hours away (`rateLimitType` `five_hour` or `seven_day`), and the setting "When the provider asks to wait" applies ([[Providers]]). `isUsingOverage: true` (paid extra usage) is shown as a notice. `ContextFull` is read only from a text naming the prompt or the context window.
 
@@ -219,7 +229,7 @@ The `turn-failed` card and its buttons are unchanged ([[Core tools and cards]]);
 
 ### The endpoint
 A loopback **MCP server** owned by the adapter crate (`mcp`), not a route of the WebSocket port, which has no HTTP stack and whose credential should not gain a second kind ([[Backend design]]):
-- **Streamable HTTP, JSON replies only** (hyper, HTTP/1.1). One listener on `127.0.0.1`, a port the OS chooses, started on the first Claude Code turn. Path `/mcp/<run id>`. Methods: `initialize` (echoes the client's protocol version), `notifications/initialized` (HTTP 202), `tools/list`, `tools/call`, `ping`. Anything else, such as the `server/discover` Claude Code sends, gets JSON-RPC `-32601`. Not `POST`: 405.
+- **Streamable HTTP, JSON replies only** (hyper, HTTP/1.1). One listener on `127.0.0.1`, a port the OS chooses, started on the first Claude Code turn. Path `/mcp/<run id>`. Methods: `initialize` (echoes the client's protocol version), `notifications/initialized` (HTTP 202), `tools/list`, `tools/call`, `ping`. Anything else, such as the `server/discover` Claude Code sends, gets JSON-RPC `-32601`. Not `POST`: 405. After a failed `accept` (out of sockets or handles, say) the accept loop pauses 100 ms, so it does not spin.
 - **The config** (a file in the app data folder, deleted when the segment ends; no secret): `{"mcpServers":{"papote":{"type":"http","url":"http://127.0.0.1:<port>/mcp/<run id>","headers":{"Authorization":"Bearer ${PAPOTE_MCP_CREDENTIAL}"}}}}`. `type` is required (an entry with a `url` and no `type` is skipped); the `${…}` in `headers` is expanded from the environment.
 - **A credential per segment**: 32 bytes from the OS random generator, as hex, valid only while that process runs, compared in constant time. A request with an `Origin` header or a `Host` other than `127.0.0.1:<port>` gets 403, a wrong credential 401, a run that is not live 404, a body over 4 MiB 413. Same idea as the proxy's credential per plugin start ([[Plugin sandbox]]).
 
@@ -257,11 +267,18 @@ A **segment** is one `claude` process. It ends when:
 | It ends because | The process | Papote |
 |---|---|---|
 | `result` success | exits | turn `completed` |
-| `result` error, a crash, an exit with no `result`, a bad `init`, a timeout | exits or is killed | `turn-failed` card ([[Claude Code provider#Errors and the turn-failed card]]); **Retry** starts a segment `--resume` with a resume note |
+| `result` error, a crash, an exit with no `result`, a bad `init`, a timeout, the memory cap | exits or is killed | `turn-failed` card ([[Claude Code provider#Errors and the turn-failed card]]); **Retry** starts a segment `--resume` with a resume note |
 | a card must wait | killed by the adapter | turn `waiting`; the answer starts a segment |
 | the per-turn cap is reached | killed by the adapter | `budget-paused` card; **Continue once** starts a segment |
 | the person presses **■ Stop** | killed | the settled stop ([[Backend design]]) |
 | Papote's backend restarts | killed with the sidecar | `turn-failed` `interrupted`; **Resume** starts a segment |
+| the conversation is purged | killed by `forget_conversation` | its segment reads the end of `claude`'s output and fails; the folder is removed ([[Claude Code provider#Claude Code's temporary folder]]) |
+
+### What the end of a segment leaves
+**Built 2026-12-08.** However it ends (a normal result, a `result` error, Stop, the idle or start timeout, the memory cap, a held card), the segment ends when the engine **drops** it, and then: its process tree is dead, its route on the endpoint and its files in `mcp/` are gone, and its entry in the registry of live segments is removed (`segment_tests.rs`, one test per path). The registry holds each process weakly and kills it on drop, so it holds the segments running now and no more.
+
+- **A bounded channel.** The events of a segment (stdout lines parsed, the endpoint's calls, the end of stdout, the memory-cap report) go through one channel of **256 items** (`segment::CHANNEL`). When the engine falls behind, reading stdout waits, and `claude` waits once its pipe fills; an MCP call waits the same way before it is queued. The memory-cap failure is **read ahead of anything queued**, so a full channel cannot hold back the kill.
+- **What counts as a Papote call in flight.** A call is counted in flight (`in_flight`, which keeps `claudeIdleMinutes` from ending a process that waits on a long tool) **only while its future lives**, through a drop guard (`mcp.rs`). A connection `claude` dropped no longer keeps a hung process from being ended by the idle timeout. A call is marked **seen** only after its `tool_use` is queued, so the endpoint's request for it always follows it.
 
 ### Stop
 `conversation.stop` raises the engine's stop flag; the engine races everything against it and **drops the run**, which drops the `Supervised` child: `papote-process` **kills the whole process tree** (a Job object on Windows; `Supervised::kill`, `crates/papote-process/src/child.rs`). The rest is the settled stop: partial text dropped, a tool call with no result gets `stopped by the person`, pending cards `expired`, the turn `stopped`. A tool call in flight in the endpoint is dropped like a plugin call (the plugin gets `notifications/cancelled`); a `run_trimmed` process tree dies with it. No signal is sent first. The next message `--resume`s a session that ended mid-turn; its resume note lists the calls that never got a result as `stopped by the person`.
@@ -278,22 +295,37 @@ The cap counts what it counts for any provider ([[Providers]]): **a step is a `m
 - Papote's history is whole after every message and tool result, so a restart loses at most the step in flight.
 
 ### Limits (workspace settings)
-The three limits are in `WorkspaceSettings` (Settings › This workspace, a **Claude Code** card under Commands), patched by `settings.set`. An out-of-range value is `Invalid` ("`claudeX` must be from a to b") and the patch is all or nothing; workspaces saved earlier load the defaults.
+The four limits are in `WorkspaceSettings` (Settings › This workspace, a **Claude Code** card under Commands), patched by `settings.set`. An out-of-range value is `Invalid` ("`claudeX` must be from a to b") and the patch is all or nothing; workspaces saved earlier load the defaults.
 
 | Setting | Meaning | Default | Range |
 |---|---|---|---|
 | `claudeStartSeconds` | no `init` within this time: the segment fails `unavailable` | 60 | 5 to 600 |
 | `claudeIdleMinutes` | no stdout line while no Papote call runs: the process is killed and the turn fails `unavailable` | 10 | 1 to 240 |
-| `claudeMaxProcesses` | processes at once; the next waits | 4 | 1 to 16 |
+| `claudeMaxProcesses` | conversations running `claude` at once; the next waits. A slot belongs to a **conversation**, not a process (below) | 4 | 1 to 16 |
+| `claudeMaxMemoryMb` | memory (MB, 1 MB = 1024 × 1024 bytes) the process tree of one segment (`claude` and everything it starts) may hold, read every 2 s; past it the tree is killed, even during a Papote call, and the turn fails `other`. On Windows it is the commit charge (private bytes) of the job's processes, and the Job object also refuses allocations past it. On Linux and macOS it is the resident set of the process group, with no hard limit | 4096 | 512 to 32768 |
 
-Code: `papote-core/src/claude_limits.rs` (ranges, defaults, `SegmentLimits`), `engine/settings_claude.rs` (validation, `Engine::segment_limits(conv)`, which reads the conversation's workspace settings, the defaults outside a workspace). `SegmentRequest.limits` carries them. In the provider crate `slots.rs` is a process counter that takes the maximum at each start, so a changed value applies at the next segment; a changed `claudeMaxProcesses` does not wake segments already waiting. Shell: `state/claudeSettings.ts`, `ui/settings/ClaudeSettings.tsx` (units, "a to b, default d", Reset per field, one Save sending only what changed).
+**A slot is a conversation's** (`slots.rs`, `acquire(&conversation, max)`). A segment of a conversation that already holds a slot shares it, and the slot is freed when the last of its segments ends. This matters for a nested `call_agent` ([[Agent protocol]]): the caller's `claude` waits on the call with its slot held, so the nested segment, which runs in the caller's conversation, takes a share of that slot instead of waiting for one of its own. A call tree (`MAX_DEPTH` 3, plus the caller: up to 4 processes) holds one slot, each process under its own memory cap. A nested run **resumed after a card**, when the caller has no process any more, finds no slot held and takes one like a top-level segment. Before 2026-12-08 a nested segment at the limit (or when every slot was held by a caller) waited for its caller's slot forever; fixed, with `segment_slot_tests.rs`. Outside nested calls a conversation runs one `claude` at a time, so sharing changes nothing there.
+
+An out-of-range `claudeMaxMemoryMb` is `Invalid` ("`claudeMaxMemoryMb` must be from 512 to 32768"); workspaces saved earlier load 4096. The settings card (**Memory per process tree**) lists it with the other three.
+
+Code: `papote-core/src/claude_limits.rs` (ranges, defaults, `CLAUDE_MAX_MEMORY_MB_RANGE`, `default_max_memory_mb`, `SegmentLimits`, whose `max_memory` is in bytes), `engine/settings_claude.rs` (validation, `Engine::segment_limits(conv)`, which reads the conversation's workspace settings, the defaults outside a workspace). `SegmentRequest.limits` carries them. In the provider crate `memory.rs` is the memory watcher (a reading every 2 s of `papote-process`'s `MemoryMeter`, with `Spec::memory_limit` as the Job object's cap on Windows), and `slots.rs` counts the conversations holding a slot and takes the maximum at each start (a Compact takes the conversation's slot too), so a changed value applies at the next segment; a changed `claudeMaxProcesses` does not wake segments already waiting. Shell: `state/claudeSettings.ts`, `ui/settings/ClaudeSettings.tsx` (units, "a to b, default d", Reset per field, one Save sending only what changed).
+
+**Open point (unknown `terminal_reason`):** the list is `claude` 2.1.319's. A newer `claude` that ends a good turn with a harmless new reason would fail every such turn until the reason is added to `TERMINAL_REASONS`. Whether to fail or only to log an unknown reason is the person's call.
+
+### Compaction of the session
+**Compact** runs Claude Code's own `/compact` (`compact.rs`) as a process like a segment's, with the same limits (**Built 2026-12-08**):
+
+- It takes the **conversation's slot** (`claudeMaxProcesses`, above) before it starts.
+- It runs under `claudeMaxMemoryMb`: the same 2-second watcher reads its tree and, on Windows, the Job object's hard limit refuses an allocation past the cap (`compact_run.rs`; the cap passes as `Spec::memory_limit`). The 600 s timeout is unchanged.
+- **Past the cap** it is killed and fails with "Claude Code's processes used more than N MB (the workspace's claudeMaxMemoryMb limit); the compaction failed". It fails the same way when `claude` ends with **no result line** after its peak came within a tenth of the cap (`verdict` in `compact.rs`; `over_cap_ending` in `memory.rs`, which words the turn's failure too). A compaction that took too long fails `unavailable` ("Claude Code's /compact took too long").
+- **The engine logs the failure and summarises with Papote's own compaction**, as for any failed native compaction (`compact_natively`, `crates/papote-core/src/engine/compact.rs`): the person sees no error, only a summary made by Papote.
 
 ## What it cannot honour
 An outside agent honours this contract, not every feature ([[Agent protocol]]). With Claude Code:
 
 | Papote does for other providers | With Claude Code |
 |---|---|
-| **Compaction** on Papote's loop | **Compact** runs Claude Code's own: `claude -p --resume <session>` with `/compact` on stdin, no tool and no MCP server (`compact.rs`); the `compact_boundary` line says the session shrank, else the engine falls back on Papote's own summary. Claude Code also compacts by itself |
+| **Compaction** on Papote's loop | **Compact** runs Claude Code's own: `claude -p --resume <session>` with `/compact` on stdin, no tool and no MCP server (`compact.rs`); the `compact_boundary` line says the session shrank, else the engine falls back on Papote's own summary. Claude Code also compacts by itself. The run takes the conversation's slot and is capped like a segment ([[Claude Code provider#Compaction of the session]]) |
 | **One history, owned by the core** | **Two copies.** The model sees Claude Code's session, not Papote's rebuilt view. Papote's record is whole and wins in the shell; it is what a switch of provider uses. Nothing Papote edits in its record reaches the session |
 | **Nothing outside the core's database** | Claude Code **writes the session** under its own folder (`~/.claude/projects/…`, or `CLAUDE_CONFIG_DIR`). Papote does not delete it when a conversation is deleted, and the conversation appears in the person's own `claude --resume` list for that folder |
 | **Token savings that rebuild the request** ([[Token savings]]) | Claude Code owns the request. `rtk` compaction of command output still applies, it is inside `papote.run_trimmed`'s result |

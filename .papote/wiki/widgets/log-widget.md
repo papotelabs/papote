@@ -15,14 +15,14 @@ flowchart LR
     W -->|"events: follow, link, scroll, find"| V
 ```
 
-The buffer lives in the shell's log store, not in the view. The store is keyed by workspace, plugin and the node's `log` id, so a tab switched away and back finds its lines, scroll place and filter. It is in memory only. A view sends new lines and commands; it never holds or re-sends the log. History of a long run is the plugin backend's business.
+The buffer lives in the shell's log store, not in the view. The store is keyed by workspace, plugin and the node's `log` id, so a tab switched away and back finds its lines, scroll place and filter. It is in memory only, and it forgets: the logs (and the feed notices waiting) of a workspace that was deleted, once the workspace list has been read whole, and of a plugin that was uninstalled, unless a node still shows the log; and, past **200 logs** (`LOGS_KEPT`), the empty logs no node shows, longest idle first. A view sends new lines and commands; it never holds or re-sends the log. History of a long run is the plugin backend's business.
 
 ## The node
 `<ui-log>`, no children. It fills the room its parent gives; only the log scrolls.
 
 | Prop | Type | Meaning |
 |---|---|---|
-| `log` | string, required | The log's id. Two nodes with one id show one buffer |
+| `log` | string, required | The log's id. Two nodes with one id show one buffer. A node whose `log` changes gets a new widget for the other log, with that log's own find and filter state, not the old one's |
 | `label` | string, required | The accessible name |
 | `feed` | string | Name of a view event (`plugin.event`) whose `data` goes straight to the widget (see below) |
 | `wrap` | bool | Wrap long lines. Default false |
@@ -46,7 +46,7 @@ A line is `{ text, level?, ts?, stream? }`: `level` is `error`, `warn`, `info`, 
 Two ways in, with the same arguments:
 
 - **`append`**, a view command (`view.command`). Works for any view.
-- **`feed`**: a backend's view event named by the node's `feed` prop. The shell hands its `data` (`LogFeedData`: the `append` arguments plus `log`) to the store without the worker, so it skips the worker's limits and keeps filling while the tab is hidden. The route is set when a node naming the feed is first drawn and kept until the page reloads. A notice for a log no node has opened waits: 32 per log, 16 logs, the oldest log's dropped. A view event is at most 64 KiB.
+- **`feed`**: a backend's view event named by the node's `feed` prop. The shell hands its `data` (`LogFeedData`: the `append` arguments plus `log`) to the store without the worker, so it skips the worker's limits and keeps filling while the tab is hidden. The route is set when a node naming the feed is first drawn and kept until the page reloads or the plugin is removed from the workspace (removing it drops its routes). A notice for a log no node has opened waits: 32 per log, 16 logs, the oldest log's dropped. A view event is at most 64 KiB.
 
 | Form | Args | Meaning |
 |---|---|---|
@@ -88,10 +88,11 @@ Escapes are parsed as the text arrives, with state kept between chunks and betwe
 |---|---|
 | SGR `0`, `1`, `2`, `3`, `4`, `7`, `9`, `22`–`29` | Reset, bold, dim, italic, underline, reverse, strike, and their offs |
 | SGR `30`–`37`, `90`–`97`, `40`–`47`, `100`–`107` | The sixteen theme tokens `--log-ansi-0` to `--log-ansi-15`, one set per theme |
-| SGR `38;5;n`, `38;2;r;g;b` (and `48;…`) | The colour asked, adjusted to a 4.5:1 contrast against the row's ground |
+| SGR `38;5;n`, `38;2;r;g;b` (and `48;…`), also in the colon form (`38:2::r:g:b`, with or without the colour-space slot) | The colour asked, adjusted to a 4.5:1 contrast against the row's ground |
 | `\r` not followed by `\n` | Overwrites the line from its start, so a progress bar is one line |
 | `ESC [ K`, `ESC [ 2 K` | Erase to the line's end, or the whole line |
 | OSC 8 hyperlink | A link under the rules below |
+| DCS, SOS, PM and APC strings (`ESC P`, `ESC X`, `ESC ^`, `ESC _`: sixel, kitty graphics, tmux passthrough) | Dropped up to their ST or BEL, as an OSC is |
 | Any other CSI or OSC, BEL, other control characters | Dropped, never drawn as debris |
 
 Tab stops are at 8 columns; wide characters take two cells (`Intl.Segmenter`). Colour is never the only carrier of meaning: a `level` adds a hidden text prefix and a gutter icon.
@@ -103,9 +104,9 @@ Tab stops are at 8 columns; wide characters take two cells (`Intl.Segmenter`). C
 - A filter does not change the following state; new matching lines follow.
 
 ## Find and filter
-**Find** (Ctrl F in the log, or the toolbar button) moves among matches in the shown lines. It searches the buffer in the shell, with the editor's query code (`editor/find.ts`, over CodeMirror's `SearchQuery`): case, whole word, regular expression, "Invalid regular expression". Counts up to 10,000 matches. Enter and Shift Enter, F3 and Shift F3 step; Esc closes. A jump turns following off. Matches are marked on the scroll bar. Lines are searched as they arrive.
+**Find** (Ctrl F in the log, or the toolbar button) moves among matches in the shown lines. It searches the buffer in the shell, with the editor's query code (`editor/find.ts`, over CodeMirror's `SearchQuery`): case, whole word, regular expression, "Invalid regular expression". Counts up to 10,000 matches. Enter and Shift Enter, F3 and Shift F3 step one match each time (F3 in the find field moves one match, not two); Esc closes. A jump turns following off. Matches are marked on the scroll bar. Lines are searched as they arrive.
 
-**Filter** (the toolbar's field and level chips) decides which lines are shown. The text is a case-insensitive substring with the same options as find. Only the person's own toolbar turns regular expressions on, for find and for the filter: a view never runs one (it would run on the UI thread, out of the watchdog's reach), so a view's `regexp` is dropped and the text it sets is literal. Level chips (`error`, `warn`, `info`, `debug`, `trace`; a line with no level counts as `info`) show the chosen levels; all five are drawn whenever `levels` is in the toolbar, with counts on Errors and Warnings only. Line numbers stay the lines' own. The filter is applied to held lines and to each new line, with incremental indexes. A filtered row after hidden ones has a dashed edge and a hidden "n lines hidden by the filter" prefix.
+**Filter** (the toolbar's field and level chips) decides which lines are shown. The text is a case-insensitive substring with the same options as find: while the field holds text, the match case, whole word and regular expression toggles show beside it, and the whole-word toggle keeps only lines where the text stands as a whole word. Only the person's own toolbar turns regular expressions on, for find and for the filter: a view never runs one (it would run on the UI thread, out of the watchdog's reach), so a view's `regexp` is dropped and the text it sets is literal. Level chips (`error`, `warn`, `info`, `debug`, `trace`; a line with no level counts as `info`) show the chosen levels; all five are drawn whenever `levels` is in the toolbar, with counts on Errors and Warnings only. Line numbers stay the lines' own. The filter is applied to held lines and to each new line, with incremental indexes. A filtered row after hidden ones has a dashed edge and a hidden "n lines hidden by the filter" prefix.
 
 ## Selection and copy
 - Text is real DOM text, so the mouse and keyboard select as in any page. Line numbers and the time column are `user-select: none`.

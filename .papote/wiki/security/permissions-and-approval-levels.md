@@ -34,6 +34,7 @@ An item is a **kind** and a **target**, written `kind:target`. The target is **o
 | `plugin.grant` | `plugin.grant:docker:network:https://ghcr.io` | `plugin.grant:docker:network:*` | Lets Docker connect to ghcr.io / Docker be given any host |
 | `workspace.delete` | `workspace.delete:diet-plan` | `workspace.delete:*` | Deletes diet-plan / any workspace |
 
+- **The scheme is said when it matters:** the sentence leaves it out for `https` and for `http` on this computer (`localhost`, `127.x`, `[::1]`), as in the table's `embed:http://localhost:5173` row. Any other plain `http` shows it: `network:http://example.com` reads "Connects to http://example.com", so a connection that is not encrypted never reads like one that is.
 - **What is checked is always a value:** the act happening now, such as `program:bash` or `network:https://ghcr.io`. Globs appear only in lists.
 - **Normalising:** a program name is lower case on Windows, a host is lower case with its default port dropped, and a folder path is normalised. An item on a folder covers what lies inside it.
 - **`plugin.grant`** wraps one item of a plugin (or of `papote`, for Papote's own permissions), value or glob.
@@ -56,13 +57,13 @@ Sizes come from one explicit table, **Risk sizes**, which Papote ships and you s
 | `network`, `page`, `embed` | **large:** `*` | small |
 | `secret` | | medium |
 | `capability` | **small:** `clipboard.write`, `capture.window` | large |
-| `tool` | the size the plugin's manifest declares (§3) | small |
+| `tool` | the size the plugin's manifest declares (§3); a `tool:` row of this table overrides it. A tool of an MCP link has no manifest: the size is the one the person set on the link's page, **medium** until then, because the server's own annotations cannot be trusted ([[External MCP servers#Approval]]) | small |
 | `agent.call`, `settings.change`, `plugin.add` | | medium |
 | `plugin.grant` | the size of the item it wraps | |
 | `workspace.delete` | | large |
 
 - **A glob with no row** takes the largest size of the rows it covers, and at least its kind's size. So `program:*` is large, because it covers `bash`.
-- **Editing:** you may raise or lower any row and add rows. A row Papote ships as large shows "Papote rates this large" with **Reset** when lowered. A plugin declares sizes for its own tools only.
+- **Editing:** you may raise or lower any row and add rows. A row Papote ships as large shows "Papote rates this large" with **Reset** when lowered. A plugin declares sizes for its own tools only, and a `tool:` row you add (`tool:git.push`, or a glob) beats what its manifest declares, so a plugin that understates a tool cannot keep the lower size. A `plugin.grant:` row is refused: a grant takes the size of what it wraps.
 - A workspace cannot change sizes, so a size means the same thing everywhere.
 
 ## 3. A plugin's permissions
@@ -131,14 +132,14 @@ The four built-in levels keep today's behaviour. After the two locked rows:
 
 - **Ask once a turn** is a modifier of Ask for programs: a confirmed card covers later runs of the **same program** in that turn, as `ask-large` does today.
 - Every preset asks before `plugin.grant`, so by default an agent never adds a permission without one card.
-- **Presets are editable**, with **Reset to Papote's**. They cannot be renamed or deleted.
+- **Presets are editable**, with **Reset to Papote's**, which puts back the preset's own rows and keeps the workspaces' overrides of it. They cannot be renamed or deleted.
 
 ### Custom levels
-**New level** copies a chosen level. A custom level has a name, a description and its list. It may be renamed, duplicated and deleted. Deleting a level that a default or a conversation uses moves them to **Only most important**, after a card that says how many.
+**New level** copies a chosen level. A custom level has a name, a description and its list. It may be renamed, duplicated and deleted. Deleting a level that a default or a conversation uses (Home's conversations too) moves them to **Only most important**, after a card that says how many; it drops every workspace's overrides of that level.
 
 ### Global, with workspace overrides
-- Levels live in the app's settings, the same in every workspace.
-- A workspace may **add rows** to a level (marked **Added here**) and **change a row's state** (marked **Overridden**, with **Revert**). It cannot move or remove inherited rows, and cannot create levels.
+- Levels live in the app's settings, the same in every workspace. A level is the person's whole, so `settings.levelUses`, `settings.resetLevel` and `settings.deleteLevel` take a `level` and nothing else: a `workspace` among their params is refused (`-32602`).
+- A workspace may **add rows** to a level (marked **Added here**) and **change a row's state** (marked **Overridden**, with **Revert**). It cannot move or remove inherited rows, and cannot create levels. **Add** refuses an item the workspace has added to that level already ("<item> is added here already: change its state above"), and the typed value stays until the save has succeeded.
 
 ### Where a level is chosen
 As today: the agent chip's panel, the agent's default, the workspace's general default, then **Only most important** ([[Agent protocol#Which model runs an agent]]). A conversation stores the level's **id**. If that level has been deleted, the conversation loads with the default.
@@ -276,7 +277,7 @@ One card kind, `plugin-grant`, used both by ③ and by `papote.request_permissio
 ## 8. Settings
 
 ### Settings › Agents › Approval levels (global)
-- **Left:** the four presets, the custom levels, and **New level**.
+- **Left:** the four presets, the custom levels, and **New level**. The shell reads which levels are Papote's own (`builtIn`) and the locked rows (`locked`) from the server's `settings.levels` (`LevelEntry`); it keeps no list of its own.
 - **Right:** the chosen level's name, description and **its list of rules, one table**:
   - each row: a drag handle, the item, its words, the size condition (*any size*, *medium or large*, *large*), Allow · Ask · Deny, and **Remove**;
   - the two locked rows on top and **Everything else** at the bottom, without handles;
@@ -286,10 +287,10 @@ One card kind, `plugin-grant`, used both by ③ and by `papote.request_permissio
 - Changes save at once. Mockup: `settings/Approval levels`.
 
 ### Settings › Agents › Risk sizes (global)
-The table of §2, grouped by kind, each row with small · medium · large. Papote's rows have **Reset** when changed. Plugin tools show "declared by <plugin>".
+The table of §2, grouped by kind, each row with small · medium · large. Papote's rows have **Reset** when changed. Plugin tools show "declared by <plugin id>" (the plugin's id, not its name); you may add a `tool:` row to size one yourself, and it overrides the declared size.
 
 ### Settings › This workspace › Approval levels
-Each level's list as inherited, with **Added here** and **Overridden** (with **Revert**) rows (§4).
+Each level's list as inherited, with **Added here** and **Overridden** (with **Revert**) rows (§4). The **Level** select is off while a save runs, so the rows shown always belong to the level named above them.
 
 ### A plugin's page › What it may touch
 - **Granted:** each item with its size and origin (*requested*, *added by you*, *added by <level> in <conversation>*, linked), **Block** and **Remove**.

@@ -71,7 +71,7 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 
 **Core** — Two meanings: the **core backend** (the Rust program), and the `papote-core` crate inside it. Context says which. [[Backend design]]
 
-**Core tools** — The twelve tools Papote serves itself: `ask`, `confirm`, `notify`, `show_secret`, `call_agent`, `guide`, `search_plugins`, `propose_plugin`, `tag`, `rename`, `close`, `create_workspace` (outside a workspace only), and, being built, `delete_workspace`. [[Agent protocol]], [[Core tools and cards]]
+**Core tools** — The tools Papote serves itself, among them: `ask`, `confirm`, `notify`, `show_secret`, `call_agent`, `guide`, `search_plugins`, `propose_plugin`, `add_plugin_source` and `reload_plugin_source` (workspace only), `tag`, `rename`, `close`, `create_workspace` (outside a workspace only), and, being built, `delete_workspace`. [[Agent protocol]], [[Core tools and cards]]
 
 **Crate** — A Rust package. Papote's are in `crates/`. [[Backend design]], [[Backend class diagram]]
 
@@ -116,6 +116,8 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 
 **Hello (`hello`)** — First WebSocket message, `hello { api }`; the server answers with its `api`, its version and its `host` (the server machine's host name, or null). [[Backend design]]
 
+**Held back** — Of an MCP link's tool: new, or changed in description or schema since the person approved it, so it is not offered to the model until the person reviews it (*Needs review* in Settings › MCP servers); a call to it answers with an error saying so. *Built 2026-12-08.* [[External MCP servers#The tool list]]
+
 **Home** — Opening page: one prompt and the person's workspace cards. [[App shell and workspace]]
 
 **Housekeeping tools** — `tag`, `rename` and `close`. [[Agent protocol]]
@@ -136,6 +138,8 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 ### L
 **Large permission** — A permission the core flags from a known list because it gives wide reach: a program such as `docker`, a shell or interpreter, `ssh`, `sudo`, or a **Native backend**. [[Plugin sandbox]], [[Plugin manifest]]
 
+**`link-mcp` card** — Card raised by `papote.link_mcp` that proposes an MCP link: its host, how it signs in and what the agent says of its tools; nothing is linked until the person clicks **Link**. *Built 2026-12-08.* [[External MCP servers]], [[Core tools and cards]]
+
 **Lent view** — A view another plugin draws inside its own: a slot's owner puts a `ui-slot` in its tab, and the contributor's view runs in its own worker. [[Remote rendering]], [[Dashboard plugin]]
 
 **Lesson** — One proposed edit, found by the **teacher** in a past conversation, to what an agent reads at the start of its next run. Written only when the person presses **Apply**. [[Learning from conversations]]
@@ -150,6 +154,10 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 **Many (slot kind)** — A slot where all contributions show, merged and ordered by priority. See **One**, **Chain**. [[Plugin runtime]]
 
 **Marketplace** — Settings › Marketplace: the place to browse plugins and add them to a workspace. [[Plugin anatomy]], [[Updates and distribution]]
+
+**MCP link (external MCP server)** — A saved definition of an MCP server run by someone else, reached by Papote over Streamable HTTP and defined once for the app, turned on per workspace. Its tools are served as `<link>.<tool>` behind the same approval levels as a plugin's, with every provider; Claude Code is never given the server. Not a `[[link]]` of the shell. *Built 2026-12-08.* [[External MCP servers]]
+
+**MCP link notice** — A status-less `notification` card in a conversation, raised by the core when an MCP link did not answer, needs signing in again or has tools held back; it carries the link's id and offers one button (**Sign in**, **Set token…** or **Review**) chosen from the link's state. *Built 2026-12-08.* [[Core tools and cards#`notification`]], [[External MCP servers#The tool list]]
 
 **Message status / turn status** — Message: `streaming`, `complete`, `interrupted`, `stopped`. Turn: `running`, `waiting`, `completed`, `stopped`. [[Backend design]]
 
@@ -318,6 +326,8 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 **`when`** — A small structured object deciding whether a contribution shows. [[Plugin manifest]]
 
 **Work box** — A user's isolated Docker container on a remote backend (on the [[Roadmap]]). [[Deployment]]
+
+**Workflow** — A named chain of steps (`agent`, `command`, `pause`, `notify`, `http`) kept in `.papote/workflows/<id>.json`, started by hand, on a schedule or on an event, run by the core. **Designed 2026-12-08, not built.** Not a **Run** (`r_`) or a Runner run (`x_`). [[Workflows plugin]]
 
 **Working folder** — Folder a conversation works in, filled through the `conversation.workingFolder` slot; with no filler, the workspace folder. [[Conversations and agents]], [[Core slot handlers]]
 

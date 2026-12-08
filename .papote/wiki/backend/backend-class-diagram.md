@@ -82,6 +82,7 @@ Sixteen crates. One line each:
 | `papote-provider-anthropic` | `Provider` over Anthropic's HTTP API and SSE |
 | `papote-provider-claude-code` | `Provider` and `OutsideAgent` over the `claude` CLI |
 | `papote-secret-store` | `SecretStore` over one encrypted file |
+| `papote-mcp-client` | `McpClient` and `OAuthSignIn` over HTTP, for MCP links |
 | `papote-plugin-host` | `PluginHost` over plugin processes |
 | `papote-plugin-runner` | Binary that runs a wasm plugin in its sandbox |
 | `papote-proxy` | Credentialed loopback proxy for plugin network access |
@@ -289,7 +290,7 @@ classDiagram
     PluginGateway o-- Clock
 ```
 
-`Engine` has more state than drawn (a refusal desk, a secret source, optional command and notification ports). `ProviderSet` is a replaceable handle: Detect swaps the whole set without a restart, and a turn resolves its provider once when it starts. A provider whose `kind()` is `OutsideAgent` runs whole turns: the engine calls `outside()` and never `stream()`. The implementations of the ports are in [[Backend class diagram#Implementations of the ports]].
+`Engine` has more state than drawn (a refusal desk, a secret source, optional command and notification ports). `ProviderSet` is a replaceable handle: Detect swaps the whole set without a restart, and a turn resolves its provider once when it starts. A provider whose `kind()` is `OutsideAgent` runs whole turns: the engine calls `outside()` and never `stream()`. The implementations of the ports are in [[Backend class diagram#Implementations of the ports]]. Also in the core, not drawn: the MCP links' ports (`link/ports.rs`, **built 2026-12-08**): `LinkStore`, `McpClient`, `OAuthSignIn` and, beside them, `LinkSecrets` and `LinkPlugins`, with the `LinkRegistry` that holds a turn's links ([[External MCP servers#Where it sits]]); the table at the end names their adapters. Also not drawn: `ProcessOwners` (`process_owners.rs`), the registry of who owns each process Papote started, with its `Registration` guards, written by the adapters that spawn and read by the plugin host ([[Backend design#Crates]]).
 
 ### Domain records
 
@@ -895,6 +896,11 @@ What implements each port. Test fakes live in `papote-core` behind the `fakes` f
 | `PluginHost` | `Host` (papote-plugin-host), `NoPlugins` (papote-core) | `FakePlugins` |
 | `SecretStore` | `FileSecretStore` (papote-secret-store), `NoStore` (papote-core) | `MemorySecretStore` |
 | `BrowserSource` | `Browser` (papote-browser), `NoBrowser` (papote-core) | none |
+| `LinkStore` | `SqliteStore` (papote-store-sqlite, `links.rs`), wrapped by `PublishingLinkStore` (papote-core) to publish the topic `mcpLinks` | `FakeLinkStore` |
+| `McpClient` | `HttpMcpClient` (papote-mcp-client) | `FakeMcpClient` |
+| `OAuthSignIn` | `HttpSignIn` (papote-mcp-client) | `FakeOAuthSignIn` |
+| `LinkSecrets` | `SecretService` (papote-core, `secret_store/links.rs`) | `FakeLinkSecrets` |
+| `LinkPlugins` | `ServerLinkPlugins` (papote-server, `mcp_links.rs`) | `FakeLinkPlugins` |
 | `EventSink` | `Hub` (papote-server) | `RecordingSink` |
 | `Clock` | `SystemClock` (papote-server) | `FakeClock` |
 | `IdGen` | `UlidIds` (papote-server) | `CountingIds` |

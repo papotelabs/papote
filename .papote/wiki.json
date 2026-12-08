@@ -717,7 +717,7 @@
     {
       "id": "85eb3d54-b45c-49b5-8de8-7562eb3678bc",
       "name": "Plugin manifest",
-      "description": "The syntax of plugin.json as the manifest reader accepts it: identity and compatibility, backend, the slots a plugin fills and offers, permissions, settings and stored values, the mark and the store page keys.",
+      "description": "The syntax of plugin.json as the manifest reader accepts it: identity and compatibility, backend, the slots a plugin fills and offers, permissions, settings and stored values, the mark and the store page keys. Also the power plugin keys runtime, shadow, ui and frames, with the reader's refusals.",
       "dir": "Plugin system",
       "sources": [
         {
@@ -751,6 +751,18 @@
         {
           "kind": "file",
           "path": "plugins/rust/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/power_ui.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/power_ui_tests.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/contribute_parse.rs"
         }
       ],
       "page": "wiki/plugin-system/plugin-manifest.md"
@@ -872,7 +884,7 @@
     {
       "id": "1796a0ae-99cb-41e6-88a6-3ee390de9e6e",
       "name": "Remote rendering",
-      "description": "The contract between a view's Web Worker and the app shell: message kinds, mutations, text fields, virtual lists, the component set and its rules, hosting a lent view, `ui-markdown`, styling, limits and the watchdog.",
+      "description": "The contract between a view's Web Worker and the app shell: message kinds, mutations, text fields, virtual lists, the component set and its rules, hosting a lent view, `ui-markdown`, `ui-frame`, styling, limits and the watchdog. A power plugin's page-runtime view is not remote-rendered.",
       "dir": "Plugin system",
       "sources": [
         {
@@ -901,6 +913,26 @@
           "kind": "url",
           "url": "https://github.com/Shopify/remote-dom/blob/main/packages/core/source/types.ts",
           "title": "Remote DOM: types.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/frame.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/frameOrigin.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/frameElement.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/RemoteFrame.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/RemoteView.tsx"
         }
       ],
       "page": "wiki/plugin-system/remote-rendering.md"
@@ -1141,7 +1173,7 @@
     {
       "id": "2e1e55f9-7b59-4db0-bdf0-bd664c25149c",
       "name": "Plugin sandbox",
-      "description": "How a plugin's backend is isolated: a WebAssembly component in a per-plugin runner that gives it only the granted files, hosts, programs and secrets. Covers file roots and pre-opens, host interfaces, limits, programs and their proxy, the grant that pins the backend, and power plugins.",
+      "description": "How a plugin's backend is isolated: a WebAssembly component in a per-plugin runner that gives it only the granted files, hosts, programs and secrets. Covers file roots and pre-opens, host interfaces, limits, programs and their proxy, the grant that pins the backend, and power plugins: native backends, page-runtime views, ui-frame, changing Papote's interface, safe mode and the line page code cannot cross.",
       "dir": "Security",
       "sources": [
         {
@@ -1207,6 +1239,134 @@
         {
           "kind": "file",
           "path": "shell/src/ui/settings/WorkspaceFolder.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/power_ui.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/power_ui_tests.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/manifest.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/install_powers.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/added.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/api.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/safe_mode.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/init_scripts.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/boot_commands.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/tauri.conf.json"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/guard.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/launch.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/safeMode.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/SafeModeBanner.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/pageRuntime.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/pageEntry.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/PageView.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/frameOrigin.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/frameElement.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/takeover.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/Replaceable.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/InjectPlace.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/PluginStyles.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/UiModules.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/hostApi.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pluginHosts.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/uiClaimLines.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/consent/ConsentLayer.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/consent/consentGuard.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/consent/consentMode.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/page.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/frame.ts"
         }
       ],
       "page": "wiki/security/plugin-sandbox.md"
@@ -2458,7 +2618,7 @@
     {
       "id": "0a8a7741-45f6-45c2-8f7a-93099e1b72b9",
       "name": "Security plugin",
-      "description": "The Security plugin: built-in leak checks, seven opt-in scanners run as background jobs, findings kept per repository, a Security tab, the agent's tools and the investigator agent. Describes the jobs, the history read, the allowlists, settings, permissions and storage.",
+      "description": "The Security plugin: built-in leak checks, seven opt-in scanners run as background jobs by a timer (the tab's handlers answer only what is kept), findings kept per repository, the one scanners Docker image run through the Docker plugin, the repository config keys it refuses, a Security tab, eight agent tools and two agents. Describes the jobs, the history read, the allowlist, settings, permissions and storage.",
       "dir": "Plugins",
       "sources": [
         {
@@ -2568,7 +2728,7 @@
     {
       "id": "e982f181-30a5-4ceb-8acb-acc67d074e1e",
       "name": "Docker plugin",
-      "description": "The Docker plugin: the Docker tab (files, containers, compose up, logs, a connections graph and scan), its settings and permissions, the backend's handlers and jobs, Debug with agent, and the docker engineer agent.",
+      "description": "The Docker plugin: the Docker tab (files, containers, compose up, logs, a connections graph and scan), its settings and permissions, the backend's handlers, time budgets, background actions and Files cache, the containers it runs for the Security plugin's scanners, Debug with agent, and the docker engineer agent.",
       "dir": "Plugins",
       "sources": [
         {
@@ -3115,6 +3275,55 @@
       "page": "wiki/plugins/runner-plugin.md"
     },
     {
+      "id": "7f150f38-bbfb-4102-8733-8dffaa2185ba",
+      "name": "Workflows plugin",
+      "description": "The Workflows plugin, designed 2026-12-08 and not built: named workflows in .papote/workflows/<id>.json, started by hand, on a cron schedule or on an event, run by the core through steps (agent, command, pause, notify, http) with a record of each. The file is allowed once; an edit needs the person's OK again. Includes the build order.",
+      "dir": "plugins",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugins/runner-plugin.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/tests/hostile_plugins.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/requests_run.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/lifecycle.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/src/timers.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/call_agent.rs"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/dev/dev-workflows.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/dev/dev-workflows-run.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/design/papote/dev/dev-workflows-approval.html"
+        }
+      ],
+      "page": "wiki/plugins/workflows-plugin.md"
+    },
+    {
       "id": "8b6fa3fb-bf7f-43c3-b79f-be3cb919a7af",
       "name": "UI lib gaps",
       "description": "Audit of 2026-12-06: what the UI lib, the SDK view helpers, the shell and the core lack for every plugin (the 18 under plugins/, the music app and AIDE's Docker plugin) to be built from lib components alone. Rule: every UI component lives in the lib, and a family is added whole.",
@@ -3192,6 +3401,135 @@
         }
       ],
       "page": "wiki/security/permissions-and-approval-levels.md"
+    },
+    {
+      "id": "1dc92c35-c6b5-4fac-a44d-e07fcae15f72",
+      "name": "External MCP servers",
+      "description": "Design of MCP links: Papote as an MCP client of remote servers over Streamable HTTP, their tools served as <link>.<tool> for every provider behind the approval levels, defined once in Settings and turned on per workspace, added by the person or by an agent card. Covers auth and OAuth, network rules, the tool list, results, approval, the settings page, papote.link_mcp, the threat model and the build order. Not built.",
+      "dir": "Backend",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/agent-protocol.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/core-tools-and-cards.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/claude-code-provider.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/secrets.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/permissions-and-approval-levels.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/security/threat-model.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/outside.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/drive.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/gate.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/names.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/mcp.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/network.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-provider-claude-code/src/mcp.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-proxy/src/dial.rs"
+        },
+        {
+          "kind": "url",
+          "url": "https://modelcontextprotocol.io/specification/2025-06-18/basic/transports",
+          "title": "MCP specification 2025-06-18: Transports"
+        },
+        {
+          "kind": "url",
+          "url": "https://modelcontextprotocol.io/specification/latest/basic/authorization",
+          "title": "MCP specification: Authorization"
+        },
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-08: external MCP servers routed through Papote (client adapter, tools named <link>.<tool>), remote HTTP only, defined once at app level and enabled per workspace, added by the person or by an agent card (papote.link_mcp); outside tools ask by default."
+        }
+      ],
+      "page": "wiki/backend/external-mcp-servers.md"
+    },
+    {
+      "id": "6c22e55e-d263-4761-a761-25b7cb2c4b78",
+      "name": "Review 2026-12-07: open points",
+      "description": "What the full code review of 2026-12-07 and its fixes left for the person to decide or finish, by area, each with why it was not done and where.",
+      "dir": "Project",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "tmp/review/README.md"
+        },
+        {
+          "kind": "file",
+          "path": "tmp/review/OPEN-raw.md"
+        }
+      ],
+      "page": "wiki/project/review-2026-12-07-open-points.md"
+    },
+    {
+      "id": "141443d2-1a61-4128-a021-3e95fe8506ca",
+      "name": "Data table component",
+      "description": "Spec and mockups of `ui-data-table`, a library component that shows, sorts, filters, pages and edits tabular data from arrays, CSV, Markdown tables and Excel. Design only, not built.",
+      "dir": "Interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/ui-component-guidelines.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/ui-lib-gaps.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/components.ts"
+        },
+        {
+          "kind": "text",
+          "text": "Person: A new ui lib component to display a table. It can work with CSV, Markdown tables, Excel and any array data. It has a header that lets the user filter and sort, pagination built in, and lets the user edit the data directly. Mockup + specs first."
+        }
+      ],
+      "page": "wiki/interface/data-table-component.md"
     }
   ]
 }
