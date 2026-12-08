@@ -21,36 +21,19 @@ import { newsMayBeTold, pluginUpdates } from "./pluginUpdates";
 import { loadSources, sourcesState } from "./pluginSources";
 import { loadRemote, remoteState } from "./remotePlugins";
 import { uxCount } from "./pluginUpdateStrings";
-import { startUpdateAll, updateBatch } from "./updateRun";
-import { createEffect, createRoot } from "solid-js";
+import { papoteUpdate } from "./papoteUpdateStep";
+import { startUpdateAll } from "./updateRun";
 
 /** The plugin's name as the remote catalogue gives it, else its id. */
 const pluginName = (id: string) => remoteState.plugins.find((p) => p.id === id)?.name ?? id;
 
-/** Resolves once no Update all is under way (installed, cancelled, or none started). */
-function whenBatchIdle(): Promise<void> {
-  return new Promise((resolve) => {
-    createRoot((dispose) => {
-      createEffect(() => {
-        if (updateBatch.phase !== "idle") return;
-        queueMicrotask(dispose);
-        resolve();
-      });
-    });
-  });
-}
-
 /**
- * The digest toast's Update now, for the plugins: Update all on every offer, its one confirmation
- * in Settings › Marketplace (an offer adding a permission is left out for review, as there).
- * Resolves once that run has ended, so Papote's own install can wait for it.
+ * The digest toast's Update now: opens the Update all confirmation the Settings strip opens
+ * (Settings › Marketplace shows it): Papote's own update, when on offer, listed first, then the
+ * plugins' offers. Papote is installed by that run alone, never separately.
  */
-export async function updatePluginsNow(): Promise<void> {
-  const started = startUpdateAll(pluginUpdates.offers, pluginName);
-  // startUpdateAll leaves idle at once when it starts; still idle, there was nothing to run.
-  if (updateBatch.phase === "idle") return;
-  await started;
-  await whenBatchIdle();
+export function openUpdateAll(): void {
+  void startUpdateAll(pluginUpdates.offers, pluginName, papoteUpdate());
 }
 
 /** The news of the plugin updates, split by notification. */

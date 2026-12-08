@@ -91,19 +91,18 @@ describe("the update toast in the desktop app", () => {
     updates.stop();
   });
 
-  it("with plugin updates too, Update now runs the plugins' Update all first, then Papote's install", async () => {
+  it("with plugin updates too, Update now opens the one Update all confirmation, with no separate Papote run", async () => {
     (globalThis as { isTauri?: unknown }).isTauri = true;
     app.status = status(READY, 1);
     const { startUpdateToasts, updates, toasts } = await shell();
-    let finishPlugins = () => {};
-    const pluginsNow = vi.fn(() => new Promise<void>((resolve) => { finishPlugins = resolve; }));
+    const openUpdateAll = vi.fn();
     startUpdateToasts({
       digest: () => [{ name: "Git", version: "1.2.0", plugin: "git" }],
       security: () => [],
       securityText: () => "",
       withdrawn: () => [],
       withdrawnText: () => "",
-      updateNow: pluginsNow,
+      openUpdateAll,
     });
     await updates.start();
     await settle();
@@ -111,13 +110,27 @@ describe("the update toast in the desktop app", () => {
     if (toast?.kind !== "view") throw new Error("expected the update toast");
     expect(toast.view).toMatchObject({ text: "2 updates are available", action: "Update now" });
     toasts.act(toast.id);
-    expect(pluginsNow).toHaveBeenCalledOnce();
+    expect(openUpdateAll).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenCalledWith("/settings/marketplace?ws=dev");
-    // Papote's install, which restarts it, waits for the plugins' run.
+    // Papote's install belongs to the confirmed run: the toast starts none.
     expect(updates.state.installWhenClear).toBe(false);
-    finishPlugins();
+    updates.stop();
+  });
+
+  it("with only Papote's update and the plugins wired, Update now opens the same confirmation", async () => {
+    (globalThis as { isTauri?: unknown }).isTauri = true;
+    app.status = status(READY, 1);
+    const { startUpdateToasts, updates, toasts } = await shell();
+    const openUpdateAll = vi.fn();
+    startUpdateToasts({ digest: () => [], security: () => [], securityText: () => "", withdrawn: () => [], withdrawnText: () => "", openUpdateAll });
+    await updates.start();
     await settle();
-    expect(updates.state.installWhenClear).toBe(true);
+    const [toast] = toasts.list;
+    if (toast?.kind !== "view") throw new Error("expected the update toast");
+    expect(toast.view).toMatchObject({ text: "Papote 0.3.0 is available", action: "Update now" });
+    toasts.act(toast.id);
+    expect(openUpdateAll).toHaveBeenCalledOnce();
+    expect(updates.state.installWhenClear).toBe(false);
     updates.stop();
   });
 

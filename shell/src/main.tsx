@@ -18,7 +18,7 @@ import { startPanelMotion } from "./state/motion";
 import { startTheme } from "./state/theme";
 import { updates } from "./state/updateClient";
 import { startUpdateToasts } from "./state/updateToast";
-import { newsReady, pluginNews, securityText, updatePluginsNow, withdrawnText } from "./state/pluginUpdateNews";
+import { newsReady, openUpdateAll, pluginNews, securityText, withdrawnText } from "./state/pluginUpdateNews";
 import { startPluginUpdates } from "./state/pluginUpdates";
 import { App } from "./ui/App";
 import { BootPanel } from "./ui/boot/BootPanel";
@@ -82,7 +82,7 @@ function startShell(host: HTMLElement) {
     withdrawn: () => news().withdrawn,
     withdrawnText,
     ready: newsReady,
-    updateNow: updatePluginsNow,
+    openUpdateAll,
   });
   // The dev loop (debug builds started by Papote's dev script): whether Rebuild and restart works,
   // and the failed rebuild's toast, once per launch. Nothing is asked in a browser.

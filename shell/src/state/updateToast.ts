@@ -1,8 +1,8 @@
 // The update digest's toast (state/updateDigest.ts): "Papote 0.3.0 is available", or "3 updates are
-// available" once plugin updates join it. Its one action is Update now. Papote's update alone: it
-// downloads it, installs it once no turn is working (updates.updateNow) and opens Settings ›
-// General. With plugin updates: Update all on them (its confirmation in Settings › Marketplace),
-// then Papote's install. Papote's
+// available" once plugin updates join it. Its one action is Update now: it opens the Update all
+// confirmation of Settings › Marketplace, Papote's update listed first when on offer (state/
+// updateRun.ts installs it last, once). Without the plugins' news, Papote's update alone downloads,
+// installs once no turn is working (updates.updateNow) and opens Settings › General. Papote's
 // own item exists inside the desktop app only: in a browser the update store stays empty and no
 // Tauri module is loaded (state/updateClient.ts). Closing the toast leaves the gear's dot: only
 // Later hides it.
@@ -35,8 +35,8 @@ export interface PluginNewsSource {
    * Papote's own item is held too, so the boot tells one digest (D21). Absent: no wait.
    */
   ready?: () => boolean;
-  /** The plugins' part of Update now: resolves once their Update all has ended. Absent: View. */
-  updateNow?: () => Promise<void>;
+  /** Update now: opens the Update all confirmation, Papote's update included. Absent: View. */
+  openUpdateAll?: () => void;
 }
 
 let started = false;
@@ -60,23 +60,19 @@ export function startUpdateToasts(plugins?: PluginNewsSource): void {
     (items) => {
       const papote = items.some((i) => i.plugin === undefined);
       const toGeneral = () => { navigate(settingsHref("general", framedWorkspace())); };
-      // Papote's update alone: Update now downloads it and installs it once no turn is working;
-      // Settings › General shows the progress. With plugin updates: Update all on them, confirmed
-      // in Settings › Marketplace; Papote's download starts meanwhile, and its install (which
-      // restarts Papote) waits until the plugins' run has ended, installed or cancelled.
+      // With the plugins' news wired (`openUpdateAll`), Update now opens the Update all
+      // confirmation of Settings › Marketplace, Papote's own update listed first when on offer,
+      // alone ("Update Papote?") when it is the only one: Papote is installed by that run only.
+      // Without it, Papote's update alone downloads and installs once no turn is working.
       const onlyPapote = papote && items.length === 1;
-      const pluginsNow = plugins?.updateNow;
+      const openAll = plugins?.openUpdateAll;
       const runOf = (): (() => void) => {
+        if (openAll !== undefined) return () => { toMarketplace(); openAll(); };
         if (onlyPapote) return () => { void updates.updateNow(); toGeneral(); };
-        if (pluginsNow === undefined) return papote ? toGeneral : toMarketplace;
-        return () => {
-          if (papote && updates.state.status?.state.kind === "available") void updates.download();
-          toMarketplace();
-          void pluginsNow().then(() => { if (papote) void updates.updateNow(); });
-        };
+        return papote ? toGeneral : toMarketplace;
       };
       const run = runOf();
-      const label = onlyPapote || pluginsNow !== undefined ? "toast.updateNow" : "toast.view";
+      const label = onlyPapote || openAll !== undefined ? "toast.updateNow" : "toast.view";
       toasts.pushView(
         OWNER,
         KEY,

@@ -4,10 +4,9 @@
 // another, a failure leaving the others installed, Undo of them all), the strip's words, the news
 // split between the digest and its own toasts, and the permission change's words.
 
-import type { InstallPlan } from "@bindings/InstallPlan";
-import type { PluginPermissions } from "@bindings/PluginPermissions";
 import type { UpdateOffer } from "@bindings/UpdateOffer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { installed, offer, perms, plan, planResult } from "./pluginUpdateFakes";
 
 const fake = vi.hoisted(() => {
   const calls: { method: string; params: unknown }[] = [];
@@ -29,6 +28,13 @@ const fake = vi.hoisted(() => {
   };
 });
 
+// Papote's own update is no part of these tests (updateAllPapote.test.ts): none on offer.
+vi.mock("../src/state/papoteUpdateStep", () => ({
+  papoteUpdate: () => null,
+  runPapoteUpdate: () => Promise.reject(new Error("no Papote update in these tests")),
+  openGeneral: () => {},
+}));
+
 vi.mock("../src/state/client", () => ({
   connection: fake.connection,
   messageOf: (e: unknown) => (e instanceof Error ? e.message : String(e)),
@@ -40,7 +46,7 @@ const { takeFlags } = await import("../src/state/experimental");
 takeFlags({ remoteMarketplace: true, updates: true });
 const { parseIncoming } = await import("../src/api/incomingWire");
 const { keptReview, loadUpdates, markReview, needsReview, newsMayBeTold, offerFor, pluginUpdates, SETTLE_WAIT_MS, withdrawnFor } = await import("../src/state/pluginUpdates");
-const { addsPermission, batchOffers, batchProgress, cancelUpdateAll, confirmUpdateAll, startUpdateAll, updateBatch, MAX_BATCH } = await import("../src/state/updateRun");
+const { addsPermission, allowAllUpdates, allowUpdate, batchLeft, batchOffers, batchProgress, batchTaken, cancelUpdateAll, confirmUpdateAll, startUpdateAll, updateBatch, MAX_BATCH } = await import("../src/state/updateRun");
 const { checkedLine, offerText, stripLine, updateAllLabel } = await import("../src/state/updateStrip");
 const { newsOf, securityText, withdrawnText, withoutTold, newsReady } = await import("../src/state/pluginUpdateNews");
 const { createDigestMemory, digestText, updateItems } = await import("../src/state/updateDigest");
@@ -49,41 +55,6 @@ const { toasts } = await import("../src/state/toasts");
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-function perms(over: Partial<PluginPermissions> = {}): PluginPermissions {
-  return { files: { read: [], write: [], cache: [] }, programs: { always: [], detect: [] }, network: [], embed: [], secrets: [], host: [], ...over };
-}
-function offer(plugin: string, over: Partial<UpdateOffer> = {}): UpdateOffer {
-  return { plugin, installed: "1.0.0", offered: "1.1.0", source: "acme", security: false, change: "minor", activeYanked: false, automatic: false, ...over };
-}
-function plan(plugin: string, over: Partial<InstallPlan> = {}): InstallPlan {
-  return {
-    plugin,
-    name: plugin,
-    version: "1.1.0",
-    kind: "update",
-    replaces: "1.0.0",
-    checksum: "00",
-    permissions: { added: perms(), removed: perms(), addedItems: [], removedItems: [] },
-    powers: {
-      agentsAdded: [],
-      noteChanged: false,
-      confirmRemoved: [],
-      slotsAdded: [],
-      sensitiveDropped: [],
-      actingViewsAdded: [],
-      linksAdded: [],
-      fenceLangsAdded: [],
-      uiAdded: [],
-      globalKeysAdded: [],
-    },
-    conflicts: [],
-    shadowedByLocal: false,
-    problems: [],
-    ...over,
-  };
-}
-const planResult = (p: InstallPlan) => ({ planId: `plan-${p.plugin}`, plan: p });
-const installed = (plugin: string, kind: "update" | null = "update") => ({ plugin, version: kind ? "1.1.0" : "1.0.0", kind, ungranted: [] });
 
 beforeEach(async () => {
   // No offer and no review mark left from the test before.
@@ -181,10 +152,16 @@ describe("Update all", () => {
 
   it("takes the offers not known to need a review, at most what the server keeps", () => {
     const many = Array.from({ length: MAX_BATCH + 2 }, (_, i) => offer(`p${i}`));
-    const { take, review } = batchOffers(many, (o) => o.plugin === "p0");
+    const { take, review, planReview } = batchOffers(many, (o) => o.plugin === "p0");
     expect(review.map((o) => o.plugin)).toEqual(["p0"]);
     expect(take).toHaveLength(MAX_BATCH);
     expect(take[0]?.plugin).toBe("p1");
+    // No room left: the one to review is left to its card.
+    expect(planReview).toEqual([]);
+    // With room, it is planned too, after the others.
+    const few = batchOffers([offer("a"), offer("b")], (o) => o.plugin === "a");
+    expect(few.take.map((o) => o.plugin)).toEqual(["b"]);
+    expect(few.planReview.map((o) => o.plugin)).toEqual(["a"]);
   });
 
   it("plans one after another with the offered version, leaving out what adds a permission or cannot be", async () => {
@@ -199,15 +176,22 @@ describe("Update all", () => {
       if (plugin === "files") return planResult(plan("files", { permissions: { added: perms({ programs: { always: ["git"], detect: [] } }), removed: perms(), addedItems: ["program:git"], removedItems: [] } }));
       if (plugin === "jira") return planResult(plan("jira", { problems: [{ kind: "incompatible", papote: "0.3.0", range: ">=0.4" }] }));
       if (plugin === "slack") throw new Error("offline");
+      if (plugin === "docker") return planResult(plan("docker", { conflicts: [{ id: "podman", name: "Podman" }] }));
       return planResult(plan(plugin));
     });
-    await startUpdateAll([offer("git"), offer("files"), offer("jira"), offer("slack")], (id) => id.toUpperCase());
+    await startUpdateAll([offer("git"), offer("files"), offer("jira"), offer("slack"), offer("docker")], (id) => id.toUpperCase());
     expect(most).toBe(1);
     expect(fake.calls[0]).toEqual({ method: "plugin.sourcePlan", params: { source: "acme", plugin: "git", version: "1.1.0" } });
     expect(updateBatch.phase).toBe("confirm");
-    expect(updateBatch.items.map((i) => [i.offer.plugin, i.status])).toEqual([["git", "ready"], ["files", "review"], ["jira", "refused"], ["slack", "refused"]]);
+    expect(updateBatch.items.map((i) => [i.offer.plugin, i.status])).toEqual([["git", "ready"], ["files", "review"], ["jira", "refused"], ["slack", "refused"], ["docker", "conflict"]]);
     expect(updateBatch.items[3]?.message).toBe("offline");
+    expect(updateBatch.items[4]?.message).toBe("it conflicts with Podman: review it on its card.");
     expect(needsReview(offer("files"))).toBe(true);
+    expect(needsReview(offer("docker"))).toBe(true);
+    // The one that adds a permission keeps its plan, to show what it adds, and is not taken until allowed.
+    expect(updateBatch.items[1]?.plan?.permissions.addedItems).toEqual(["program:git"]);
+    expect(batchTaken(updateBatch.items).map((i) => i.offer.plugin)).toEqual(["git"]);
+    expect(batchLeft(updateBatch.items).map((i) => i.offer.plugin)).toEqual(["jira", "slack", "docker"]);
   });
 
   it("installs the ready ones one after another; a failure leaves the others, and Undo puts them all back", async () => {
@@ -246,6 +230,50 @@ describe("Update all", () => {
     const [toast] = toasts.list;
     if (toast?.kind !== "view") throw new Error("expected the Update all toast");
     expect(toast.view).toMatchObject({ text: "1 updated; 2 failed. files: disk full · security: offline", action: "Undo", tone: "danger" });
+  });
+
+  const adds = (p: string) => plan(p, { permissions: { added: perms({ network: ["api.x.org"] }), removed: perms(), addedItems: ["network:api.x.org"], removedItems: [] } });
+
+  it("leaves out what adds a permission while it is not allowed", async () => {
+    fake.handlers.set("plugin.sourcePlan", (params) => {
+      const { plugin } = params as { plugin: string };
+      return Promise.resolve(planResult(plugin === "files" ? adds("files") : plan(plugin)));
+    });
+    await startUpdateAll([offer("git"), offer("files")], (id) => id);
+    fake.handlers.set("plugin.install", (params) => Promise.resolve(installed((params as { planId: string }).planId.slice(5))));
+    allowUpdate("files", true);
+    allowUpdate("files", false);
+    await confirmUpdateAll();
+    expect(fake.calls.filter((c) => c.method === "plugin.install").map((c) => c.params)).toEqual([{ planId: "plan-git" }]);
+    const [toast] = toasts.list;
+    expect(toast?.kind === "view" ? toast.view.text : null).toBe("1 plugin updated");
+  });
+
+  it("installs an allowed one with the others, its own plan, in the same run with one Undo", async () => {
+    // Files was found to add a permission before: it is planned again to show what it adds.
+    fake.handlers.set("plugin.updates", () => Promise.resolve({ offers: [offer("git"), offer("files"), offer("jira")], withdrawn: [], checkedAt: 1 }));
+    await loadUpdates();
+    markReview(offer("files"));
+    fake.handlers.set("plugin.sourcePlan", (params) => {
+      const { plugin } = params as { plugin: string };
+      return Promise.resolve(planResult(plugin === "git" ? plan("git") : adds(plugin)));
+    });
+    await startUpdateAll([offer("git"), offer("files"), offer("jira")], (id) => id);
+    expect(fake.calls.filter((c) => c.method === "plugin.sourcePlan").map((c) => (c.params as { plugin: string }).plugin)).toEqual(["git", "jira", "files"]);
+    expect(updateBatch.items.map((i) => [i.offer.plugin, i.status])).toEqual([["git", "ready"], ["jira", "review"], ["files", "review"]]);
+    allowAllUpdates(true);
+    expect(batchTaken(updateBatch.items)).toHaveLength(3);
+    fake.handlers.set("plugin.install", (params) => Promise.resolve(installed((params as { planId: string }).planId.slice(5))));
+    await confirmUpdateAll();
+    expect(fake.calls.filter((c) => c.method === "plugin.install").map((c) => c.params)).toEqual([{ planId: "plan-git" }, { planId: "plan-jira" }, { planId: "plan-files" }]);
+    expect(updateBatch.phase).toBe("idle");
+    const [toast] = toasts.list;
+    if (toast?.kind !== "view") throw new Error("expected the Update all toast");
+    expect(toast.view).toMatchObject({ text: "3 plugins updated", action: "Undo", tone: "success" });
+    fake.handlers.set("plugin.undoInstall", (params) => Promise.resolve(installed((params as { plugin: string }).plugin, null)));
+    toasts.act(toast.id);
+    for (let i = 0; i < 4; i += 1) await flush();
+    expect(fake.calls.filter((c) => c.method === "plugin.undoInstall").map((c) => c.params)).toEqual([{ plugin: "files" }, { plugin: "jira" }, { plugin: "git" }]);
   });
 
   it("Cancel installs nothing, and a cancelled run's late plans change nothing", async () => {

@@ -154,6 +154,8 @@ export const MK_STRIP = cx(
 export const MK_STRIP_LBL = "inline-flex items-center gap-[0.35rem] font-semibold";
 /** A withdrawn version's line in the strip: the pending colours, as a source's notice. */
 export const MK_STRIP_WARN = "flex flex-[1_1_100%] items-start gap-[0.35rem] text-xs text-pending-text [&_.ui-glyph]:mbs-[0.1rem]";
+/** Update all's line for Papote's own update, set apart above the plugins (`.mk-ua-self`). */
+export const MK_UA_SELF = "flex flex-wrap items-center gap-2 rounded-sm border border-border bg-surface-2 px-3 py-2 text-sm [&_.ui-glyph]:flex-none";
 /** A withdrawn version on a card's state line or a store page's. */
 export const MK_WITHDRAWN = "text-pending-text";
 

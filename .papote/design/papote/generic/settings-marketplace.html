@@ -27,6 +27,25 @@
   .mk-rootpick { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-sm); }
   .mk-rootpick label { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
   .mk-ic-perms { margin: 0; padding-inline-start: 1.2rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--fs-sm); }
+  /* Update all: Papote's own update set apart, and the updates that add a permission, each with Allow */
+  .mk-ua-self { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--fs-sm); }
+  .mk-ua-perm { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .mk-ua-perm > li { display: flex; flex-direction: column; gap: 0.3rem; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--fs-sm); }
+  .mk-ua-perm .mk-ua-top { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+  .mk-ua-perm .mk-ua-top label { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 600; cursor: pointer; }
+  .mk-ua-adds { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.15rem; font-size: var(--fs-xs); }
+  .mk-ua-adds .mono { font-size: var(--fs-xs); }
+  .mk-ua-allall { display: inline-flex; align-items: center; gap: 0.35rem; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; align-self: flex-end; }
+  .mk-ua-perm > li:has(input:checked) { border-color: var(--accent, var(--border-strong)); }
+  /* Mockup only, no script: the counts follow the Allow boxes. .ua-c0 none allowed, .ua-c1 one, .ua-c2 both */
+  #all-confirm .ua-sec:has(.ua-allow:checked) .ua-c0,
+  #all-confirm .ua-sec:not(:has(.ua-allow:checked)) .ua-c1,
+  #all-confirm .ua-sec:has(.ua-all:checked) .ua-c1,
+  #all-confirm .ua-sec:has(.ua-a:checked):has(.ua-b:checked) .ua-c1,
+  #all-confirm .ua-sec:not(:has(.ua-all:checked)):not(:has(.ua-a:checked):has(.ua-b:checked)) .ua-c2 { display: none; }
+  /* Allow all checked: each item is allowed by it */
+  #all-confirm .ua-sec:has(.ua-all:checked) .mk-ua-perm label { opacity: 0.55; pointer-events: none; }
+  #all-confirm .ua-sec:has(.ua-all:checked) .mk-ua-perm > li { border-color: var(--accent, var(--border-strong)); }
   .mk-signed { color: var(--ok-text); display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; font-size: var(--fs-sm); }
   .mk-card { gap: var(--space-2); min-inline-size: 0; }
   .mk-card:has(.mk-menu:not([hidden])) { position: relative; z-index: 31; }
@@ -246,6 +265,12 @@
               <span class="gu-mock-l">Remote marketplace flag</span>
               <button type="button" class="chip" data-show=".xr" data-hide=".xr-off">On</button>
               <button type="button" class="chip" data-show=".xr-off, #adv-body" data-hide=".xr, #src-add, #src-add-local, #src-add-export" title="Settings › Experimental › Remote marketplace turned off">Off</button>
+              <span class="gu-mock-sep" aria-hidden="true"></span>
+              <!-- Which updates are pending: the strip and the Update all confirmation follow -->
+              <span class="gu-mock-l">Updates</span>
+              <button type="button" class="chip" data-show=".up-mix" data-hide=".up-perm, .up-self">Papote and plugins</button>
+              <button type="button" class="chip" data-show=".up-perm" data-hide=".up-mix, .up-self">All add a permission</button>
+              <button type="button" class="chip" data-show=".up-self" data-hide=".up-mix, .up-perm">Only Papote</button>
             </div>
 
             <!-- Remote marketplace flag off: one quiet line where the remote parts were -->
@@ -264,8 +289,12 @@
               <div class="mk-count xr-off" hidden><b>141 plugins installed or from sources on this computer</b><span class="xs muted">October export 128 · installed 10, 1 of them from a file · built in 2 · local folders 1 · sorted by relevance for Dev</span></div>
 
               <div class="mk-strip xr">
-                <span class="lbl"><i class="ico ico-bolt" aria-hidden="true"></i> 4 updates</span>
-                <span class="xs muted" data-part="strip-line">Git 2.4.1 → 2.5.0 · Security 1.7.2 → 1.8.0, a security fix · Rust 0.8.1 → 0.8.2, 0.8.1 withdrawn by its source · Calendar 2.2.0 → 2.3.0 · each from the source it was installed from · Calendar adds a permission: review it on its card</span>
+                <span class="lbl up-mix"><i class="ico ico-bolt" aria-hidden="true"></i> 7 updates</span>
+                <span class="xs muted up-mix" data-part="strip-line">Papote 0.12.1 → 0.13.0, installed last, restarts Papote · Git 2.4.1 → 2.5.0 · Security 1.7.2 → 1.8.0, a security fix · Rust 0.8.1 → 0.8.2, 0.8.1 withdrawn by its source · Calendar 2.2.0 → 2.3.0, adds permissions · Jira 3.0.2 → 3.1.0 · Focus 1.0.4 → 1.1.0 · each plugin from the source it was installed from</span>
+                <span class="lbl up-perm" hidden><i class="ico ico-bolt" aria-hidden="true"></i> 2 updates</span>
+                <span class="xs muted up-perm" data-part="strip-line" hidden>Calendar 2.2.0 → 2.3.0 · Weather 1.1.0 → 1.2.0 · both add permissions, allowed in Update all · each from the source it was installed from</span>
+                <span class="lbl up-self" hidden><i class="ico ico-bolt" aria-hidden="true"></i> 1 update</span>
+                <span class="xs muted up-self" data-part="strip-line" hidden>Papote 0.12.1 → 0.13.0 · restarts Papote · the plugins are up to date</span>
                 <span class="spacer"></span>
                 <button type="button" class="btn sm primary" data-show="#all-confirm" aria-haspopup="dialog">Update all</button>
                 <p class="mk-warn" data-part="withdrawn" style="flex-basis:100%"><i class="ico ico-warning" aria-hidden="true"></i><span>TypeScript 0.6.0 was withdrawn by its source, with nothing newer to update to. It keeps running; remove it if you no longer trust it.</span></p>
@@ -475,7 +504,7 @@
                   <div class="mk-foot">
                     <span class="mk-state"><span class="badge ok">✓ Installed</span><span class="badge accent xr">Update · 2.3.0</span> in Marketing, Diet plan</span>
                     <div class="mk-acts2 mk-addwrap">
-                      <button type="button" class="btn sm primary xr" title="This update asks for a permission 2.2.0 did not: it is never part of Update all" aria-label="Review update of Calendar to 2.3.0: it adds a permission" data-show="#cal-review" aria-haspopup="dialog">Review update</button>
+                      <button type="button" class="btn sm primary xr" title="This update asks for permissions 2.2.0 did not" aria-label="Review update of Calendar to 2.3.0: it adds permissions" data-show="#cal-review" aria-haspopup="dialog">Review update</button>
                       <button type="button" class="btn sm" data-toggle="#menu-calendar" aria-haspopup="menu" aria-controls="menu-calendar">Add to… ▾</button>
                       <div class="popover mk-menu" id="menu-calendar" role="menu" aria-label="Add Calendar to" hidden>
                         <h4>Add Calendar to</h4>
@@ -825,7 +854,7 @@
                     <label><input type="radio" name="pol"><span><b>All compatible</b><br><span class="xs muted">Papote installs every update that fits this Papote and the plugins around it, with a bell entry and Undo for each.</span></span></label>
                     <label><input type="radio" name="pol"><span><b>Never</b><br><span class="xs muted">No notification and nothing installed; the Update buttons and the strip above the plugins still show what is available.</span></span></label>
                   </div>
-                  <p class="xs muted">Whatever the policy: an update that adds a permission is never applied on its own (<b>Review update</b> on its card), and none is applied while an agent turn runs in a workspace that has the plugin; it is tried again when the turns end. Each update applied on its own leaves a bell entry, “Files updated to 1.2.1 (patch)”, with Undo.</p>
+                  <p class="xs muted">Whatever the policy: an update that adds a permission is never applied on its own (you allow it in <b>Update all</b>, or <b>Review update</b> on its card), and none is applied while an agent turn runs in a workspace that has the plugin; it is tried again when the turns end. Each update applied on its own leaves a bell entry, “Files updated to 1.2.1 (patch)”, with Undo.</p>
                 </section>
 
                 <section class="adv-sec xr" aria-labelledby="chk-h">
@@ -885,22 +914,82 @@
     <button type="button" class="tab-convo" data-show="#f-convo, #cv-list" data-hide=".xpane"><span class="ti"><svg class="sico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1z"/></svg></span>Conversations</button>
   </nav>
 
-  <!-- Update all: one confirmation, the updates that add no permission, then the one left for review -->
+  <!-- Update all: one confirmation. Papote's own update first, set apart and run last; the updates that add nothing;
+       those that add a permission, each with Allow (an allowed one joins the batch); then those left out, with their reason.
+       The Updates chips of the mockup-state bar pick which of the three is drawn. -->
   <div class="scrim" id="all-confirm" hidden>
-    <div class="dialog stack" role="dialog" aria-labelledby="all-h" data-dialog="update-all">
-      <div class="row"><h2 id="all-h">Update 3 plugins?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Cancel" data-hide="#all-confirm">✕</button></div>
-      <p class="small">Each from the source it was installed from, one after another. Each version replaced is kept: Undo puts them back.</p>
+    <!-- Papote and plugins: one update adds a permission, two are left out -->
+    <div class="dialog stack ua-sec up-mix" role="dialog" aria-labelledby="all-h" data-dialog="update-all">
+      <div class="row"><h2 id="all-h">Update Papote and <span class="ua-c0">3</span><span class="ua-c1">4</span> plugins?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Cancel" data-hide="#all-confirm">✕</button></div>
+      <div class="mk-ua-self" data-part="papote"><i class="ico ico-bolt" aria-hidden="true"></i><span><b>Papote 0.12.1 → 0.13.0</b> · installed last, restarts Papote</span></div>
+      <p class="small">The plugins, each from the source it was installed from, one after another. Each version replaced is kept: Undo puts them back.</p>
       <ul class="mk-ic-perms" data-part="taken">
         <li>Git 2.4.1 → 2.5.0</li>
         <li>Security 1.7.2 → 1.8.0, a security fix</li>
         <li>Rust 0.8.1 → 0.8.2, 0.8.1 withdrawn by its source</li>
       </ul>
+      <p class="small">Adds permissions: allow them to include it.</p>
+      <ul class="mk-ua-perm" data-part="allow">
+        <li>
+          <div class="mk-ua-top"><b>Calendar 2.2.0 → 2.3.0</b><label><input type="checkbox" class="ua-allow ua-a" aria-label="Allow what Calendar 2.3.0 adds"> Allow</label></div>
+          <ul class="mk-ua-adds">
+            <li>+ <span class="mono">calendar.read</span>: read your events</li>
+            <li>+ network: <span class="mono">calendar.google.com</span></li>
+          </ul>
+        </li>
+      </ul>
       <p class="small">Left out:</p>
-      <ul class="mk-ic-perms muted" data-part="left"><li>Calendar 2.3.0 adds a permission: review it on its card.</li></ul>
+      <ul class="mk-ic-perms muted" data-part="left">
+        <li>Jira 3.1.0 conflicts with Acme tools 1.4.0 in Dev: Review update on its card.</li>
+        <li>Focus 1.1.0: its plan was refused, it needs Papote 0.13.0 running.</li>
+      </ul>
       <div class="row wrap">
         <span class="spacer"></span>
         <button type="button" class="btn ghost" data-hide="#all-confirm">Cancel</button>
-        <button type="button" class="btn primary" data-hide="#all-confirm" data-action="confirm-update-all">Update 3</button>
+        <button type="button" class="btn primary ua-c0" data-hide="#all-confirm" data-action="confirm-update-all">Update 4</button>
+        <button type="button" class="btn primary ua-c1" data-hide="#all-confirm" data-action="confirm-update-all">Update 5</button>
+      </div>
+    </div>
+
+    <!-- All add a permission: nothing is included until one is allowed -->
+    <div class="dialog stack ua-sec up-perm" role="dialog" aria-labelledby="all-h2" data-dialog="update-all" hidden>
+      <div class="row"><h2 id="all-h2">Update 2 plugins?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Cancel" data-hide="#all-confirm">✕</button></div>
+      <p class="small">These updates add permissions: allow them to include them. Each version replaced is kept: Undo puts them back.</p>
+      <label class="mk-ua-allall"><input type="checkbox" class="ua-allow ua-all"> Allow all</label>
+      <ul class="mk-ua-perm" data-part="allow">
+        <li>
+          <div class="mk-ua-top"><b>Calendar 2.2.0 → 2.3.0</b><label><input type="checkbox" class="ua-allow ua-a" aria-label="Allow what Calendar 2.3.0 adds"> Allow</label></div>
+          <ul class="mk-ua-adds">
+            <li>+ <span class="mono">calendar.read</span>: read your events</li>
+            <li>+ network: <span class="mono">calendar.google.com</span></li>
+          </ul>
+        </li>
+        <li>
+          <div class="mk-ua-top"><b>Weather 1.1.0 → 1.2.0</b><label><input type="checkbox" class="ua-allow ua-b" aria-label="Allow what Weather 1.2.0 adds"> Allow</label></div>
+          <ul class="mk-ua-adds">
+            <li>+ requested files: <span class="mono">Documents/Trips/**/*.ics</span></li>
+            <li>+ power: runs in the background, while no tab is open</li>
+          </ul>
+        </li>
+      </ul>
+      <div class="row wrap">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-hide="#all-confirm">Cancel</button>
+        <button type="button" class="btn primary ua-c0" disabled title="Allow an update to include it">Update</button>
+        <button type="button" class="btn primary ua-c1" data-hide="#all-confirm" data-action="confirm-update-all">Update 1</button>
+        <button type="button" class="btn primary ua-c2" data-hide="#all-confirm" data-action="confirm-update-all">Update 2</button>
+      </div>
+    </div>
+
+    <!-- Only Papote: Update all shows for Papote's own update alone -->
+    <div class="dialog stack ua-sec up-self" role="dialog" aria-labelledby="all-h3" data-dialog="update-all" hidden>
+      <div class="row"><h2 id="all-h3">Update Papote?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Cancel" data-hide="#all-confirm">✕</button></div>
+      <div class="mk-ua-self" data-part="papote"><i class="ico ico-bolt" aria-hidden="true"></i><span><b>Papote 0.12.1 → 0.13.0</b> · restarts Papote</span></div>
+      <p class="small">It is downloaded first, then installed: Papote closes and opens again.</p>
+      <div class="row wrap">
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-hide="#all-confirm">Cancel</button>
+        <button type="button" class="btn primary" data-hide="#all-confirm" data-action="confirm-update-all">Update and restart</button>
       </div>
     </div>
   </div>
@@ -910,6 +999,7 @@
     <div class="dialog stack" role="dialog" aria-labelledby="calr-h">
       <div class="row"><h2 id="calr-h">Update Calendar to 2.3.0?</h2><span class="spacer"></span><button type="button" class="icon-btn" aria-label="Cancel" data-hide="#cal-review">✕</button></div>
       <ul class="mk-ic-perms">
+        <li><span class="badge prop">new permission</span> It asks for what 2.2.0 did not: <span class="mono">calendar.read</span>, read your events. Where it is added, this is asked before it runs with it.</li>
         <li><span class="badge prop">new permission</span> It asks for what 2.2.0 did not: network to <span class="mono">calendar.google.com</span>. Where it is added, this is asked before it runs with it.</li>
       </ul>
       <div class="row wrap">

@@ -17,6 +17,13 @@ const EN = {
   "strip.yanked": "{item}, {from} withdrawn by its source",
   "strip.automatic": "{item}, applied by the update policy",
   "strip.from": "each from the source it was installed from",
+  "strip.fromPlugins": "each plugin from the source it was installed from",
+  // Papote itself, listed first (Updates and distribution › Papote updates)
+  "strip.papote": "Papote {from} → {to}, installed last, restarts Papote",
+  "strip.papoteAlone": "Papote {from} → {to}",
+  "strip.papoteRestarts": "restarts Papote",
+  "strip.pluginsUpToDate": "the plugins are up to date",
+  "strip.papoteWorking": "Updating Papote…",
   "strip.review.one": "{names} adds a permission: review it on its card",
   "strip.review.other": "{names} add permissions: review each on its card",
   "strip.updateOne": "Update",
@@ -45,15 +52,35 @@ const EN = {
   // Update all's confirmation
   "all.title.one": "Update {count} plugin?",
   "all.title.other": "Update {count} plugins?",
+  "all.titlePapote": "Update Papote?",
+  "all.titleBoth.one": "Update Papote and {count} plugin?",
+  "all.titleBoth.other": "Update Papote and {count} plugins?",
+  "all.papote": "Papote {from} → {to}",
+  "all.papoteLast": "{item} · installed last, restarts Papote",
+  "all.papoteRestarts": "{item} · restarts Papote",
+  "all.papoteLede": "It is downloaded first, then installed: Papote closes and opens again.",
+  "all.ledePlugins": "The plugins, each from the source it was installed from, one after another. Each version replaced is kept: Undo puts them back.",
   "all.lede": "Each from the source it was installed from, one after another. Each version replaced is kept: Undo puts them back.",
   "all.none": "Nothing can be updated together:",
   "all.left": "Left out:",
   "all.leftReview": "{name} {to} adds a permission: review it on its card.",
   "all.leftRefused": "{name} {to}: {message}",
+  "all.conflict": "it conflicts with {plugins}: review it on its card.",
+  // The updates that add permissions, allowed in the confirmation
+  "all.ask.one": "This one adds a permission: it is updated only if you allow it.",
+  "all.ask.other": "These add permissions: each is updated only if you allow it.",
+  "all.askTitle.one": "This update adds a permission",
+  "all.askTitle.other": "These updates add permissions",
+  "all.askLede.one": "It asks for what the version installed did not. Allow it below to update it here, or review it on its card.",
+  "all.askLede.other": "Each asks for what the version installed did not. Allow those you trust below to update them together, or review each on its card.",
+  "all.allow": "Allow",
+  "all.allowLabel": "Allow {name} {to} and what it adds",
+  "all.allowAll": "Allow all",
   "all.cancel": "Cancel",
   "all.close": "Close",
   "all.confirm.one": "Update",
   "all.confirm.other": "Update {count}",
+  "all.confirmRestart": "Update and restart",
   // The permission change in an update's confirmation
   "diff.new": "new permission",
   "diff.added":"It asks for what {from} did not: {list}. Where it is added, this is asked before it runs with it.",
@@ -69,6 +96,8 @@ const EN = {
   "toast.undoAll": "Undo",
   "toast.undone.one": "{count} update undone",
   "toast.undone.other": "{count} updates undone",
+  "toast.papoteFailed": "Papote could not be updated: {message}",
+  "toast.papoteWaits": "Papote {version} is downloaded: it installs and restarts once no conversation is working.",
   "toast.undoFailed": "Undo of {name} failed: {message}",
   "toast.view": "View",
   "toast.updateNow": "Update now",
@@ -101,6 +130,10 @@ export function uxCount(
     | "strip.count"
     | "strip.review"
     | "all.title"
+    | "all.titleBoth"
+    | "all.ask"
+    | "all.askTitle"
+    | "all.askLede"
     | "all.confirm"
     | "toast.updatedAll"
     | "toast.undone"
