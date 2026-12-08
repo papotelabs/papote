@@ -5,6 +5,9 @@
 use serde_json::{Map, Value};
 use std::ops::RangeInclusive;
 
+/// The key MCP reserves for metadata beside the arguments, never an argument itself.
+const META: &str = "_meta";
+
 /// The arguments of one call, borrowed: an object, or none (params that are not an object read
 /// as no argument; [`Args::object`] refuses them).
 #[derive(Debug, Clone, Copy)]
@@ -25,7 +28,9 @@ impl<'a> Args<'a> {
     }
 
     /// Refuses params that are not an object, or that hold a key not in `known`
-    /// (`additionalProperties: false`); the message says "this takes …".
+    /// (`additionalProperties: false`); the message says "this takes …". `_meta` is never an
+    /// argument: MCP reserves it, and the host sets it on a handler call the person made
+    /// (`papote/actsForPerson`), so it is let through whatever `known` says.
     pub fn only(&self, known: &[&str]) -> Result<(), String> {
         self.only_for(known, "this")
     }
@@ -39,7 +44,7 @@ impl<'a> Args<'a> {
             .0
             .into_iter()
             .flat_map(Map::keys)
-            .find(|k| !known.contains(&k.as_str()))
+            .find(|k| k.as_str() != META && !known.contains(&k.as_str()))
         {
             Some(k) if known.is_empty() => {
                 Err(format!("unknown argument {k:?}: {taker} takes none"))
@@ -156,6 +161,10 @@ mod tests {
             r#"unknown argument "a": this takes none"#
         );
         assert_eq!(Args::new(&Value::Null).only(&[]), Ok(()));
+        // The host's `_meta` on a call the person made is not an argument.
+        let person = json!({ "a": 1, "_meta": { "papote/actsForPerson": true } });
+        assert_eq!(Args::new(&person).only(&["a"]), Ok(()));
+        assert_eq!(Args::new(&json!({ "_meta": {} })).only(&[]), Ok(()));
         assert_eq!(
             Args::new(&v).only_for(&["a"], "this tool").unwrap_err(),
             r#"unknown argument "b": this tool takes a"#
