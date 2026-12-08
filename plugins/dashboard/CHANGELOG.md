@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+Rebuilt for Papote 0.1.7.
+
 ## 0.1.6
 
 Rebuilt for Papote 0.1.6.

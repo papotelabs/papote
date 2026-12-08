@@ -13,7 +13,7 @@
       { "tone": "accent", "points": [[8, 9], [16, 5], [16, 12], [8, 16]] }
     ]
   },
-  "version": "0.0.5",
+  "version": "0.0.6",
   "api": 1,
   "experimental": true,
   "publisher": {

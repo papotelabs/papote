@@ -100,7 +100,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-common"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -108,7 +108,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-sdk"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "serde_json",
  "wasip2",
@@ -117,7 +117,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-typescript"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "papote-language-server-plugin",
  "papote-plugin-common",
