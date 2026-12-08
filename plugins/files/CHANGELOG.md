@@ -4,6 +4,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the current version only,
 characters (wiki: Plugin manifest › Store page). The notes of the earlier versions are kept here,
 newest first, as they were published.
 
+## 0.13.1
+
+Rebuilt for Papote 0.1.6.
+
 ## 0.13.0
 
 Two new places other plugins can fill, and Copy and Paste in the Explorer; no new permission.

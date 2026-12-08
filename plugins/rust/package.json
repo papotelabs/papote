@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-rust",
   "private": true,
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "Papote's Rust plugin: rust-analyzer as the language server, the agent's navigation tools, the Files editor's definition, hover and diagnostics, and four Rust agents (wiki: Rust plugin); its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",
