@@ -2,6 +2,7 @@
 import type { CardEntry } from "./CardEntry";
 import type { CommandEntry } from "./CommandEntry";
 import type { FenceEntry } from "./FenceEntry";
+import type { FrameEntry } from "./FrameEntry";
 import type { HostCapability } from "./HostCapability";
 import type { LinkEntry } from "./LinkEntry";
 import type { MenuEntry } from "./MenuEntry";
@@ -18,6 +19,7 @@ import type { SearchEntry } from "./SearchEntry";
 import type { SlotViewEntry } from "./SlotViewEntry";
 import type { StatusView } from "./StatusView";
 import type { TabEntry } from "./TabEntry";
+import type { UiSection } from "./UiSection";
 import type { UnusableRoot } from "./UnusableRoot";
 import type { ViewerEntry } from "./ViewerEntry";
 import type { WorkingFolderEntry } from "./WorkingFolderEntry";
@@ -96,15 +98,16 @@ host: Array<HostCapability>,
 /**
  * The `files.*` roots it could not start with here, with why (`os`, `appData`, `noHome` when
  * the machine has no home folder for a `${home}` root, `noFolder` when this workspace has
- * no folder for a `${workspace}` root): judged
- * on its grant when added (what it starts with), else on its manifest (what adding would
- * grant); empty for a refused manifest, a plugin whose folder is gone, one whose
+ * no folder for a `${workspace}` root), so the settings page says why an added plugin
+ * fails to start before it does.
+ *
+ * Judged on its grant when added (what it starts with), else on its manifest (what adding
+ * would grant). Empty for a refused manifest, a plugin whose folder is gone, one whose
  * manifest, as loaded, has no backend, and one judged native: by the kind its grant
  * recorded when added (the only kind a start allows), else by its manifest's (only `wasm`
- * starts sandboxed). Lets
- * the settings page say why an added plugin fails to start before it does. Computed by
- * the core ([`super::unusable::HostPlace::unusable_for`]). Republished by
- * `set ["plugins", id]` when the workspace gains or loses its folder.
+ * starts sandboxed). Computed by the core
+ * ([`super::unusable::HostPlace::unusable_for`]); republished by `set ["plugins", id]`
+ * when the workspace gains or loses its folder.
  */
 unusableHere: Array<UnusableRoot>, 
 /**
@@ -209,4 +212,15 @@ workspaceHas: { [key in string]: boolean },
  * file. Patched at `["plugins", id, "settings"]` whenever the file or an approval changes
  * them. `null` when not added.
  */
-settings: PluginSettings | null, };
+settings: PluginSettings | null, 
+/**
+ * Its manifest's `ui`, how it changes Papote's own interface: only when it is added and its
+ * grant records `power` (never the manifest's word alone), else `null`. The shell applies
+ * it only while the plugin is on, and never in safe mode.
+ */
+ui: UiSection | null, 
+/**
+ * Its manifest's `frames`: what a `ui-frame` its views embed may be allowed, by origin (the
+ * origin itself must be in the grant's `permissions.embed`). Empty when not added.
+ */
+frames: { [key in string]: FrameEntry }, };

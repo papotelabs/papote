@@ -122,6 +122,8 @@ fn jump<S: Server>(
             let col = range.pointer("/start/character")?.as_u64()?;
             Some(json!({ "path": path, "line": line, "col": col }))
         })
+        // The server is untrusted: as many places as the agent's tools give, no more.
+        .take(tools::MAX_PLACES)
         .collect())
 }
 
@@ -138,10 +140,14 @@ fn references<S: Server>(
     request["context"] = json!({ "includeDeclaration": true });
     let answer = session.request("textDocument/references", request, EDITOR_TIMEOUT)?;
     let mut lines = tools::Lines::default();
+    // The server is untrusted: the places outside the workspace are left out and the rest
+    // capped before any file is read for their lines.
+    let root = session.root().to_owned();
     let mut items: Vec<Value> = tools::locations(&answer)
         .iter()
+        .filter(|item| in_workspace(&root, item))
+        .take(tools::MAX_PLACES)
         .filter_map(|item| tools::location(session, host, &mut lines, item))
-        .filter(|item| item.get("external").is_none())
         .map(|mut item| {
             if let Some(text) = item.get("text").and_then(Value::as_str) {
                 item["text"] = json!(text.chars().take(MAX_TEXT).collect::<String>());
@@ -157,8 +163,15 @@ fn references<S: Server>(
         )
     };
     items.sort_by_key(key);
-    items.truncate(tools::MAX_PLACES);
     Ok(items)
+}
+
+/// Whether the location `item` names a file inside the workspace folder `root`.
+fn in_workspace(root: &str, item: &Value) -> bool {
+    item.get("uri")
+        .or_else(|| item.get("targetUri"))
+        .and_then(Value::as_str)
+        .is_some_and(|uri| !paths::place(root, uri).1)
 }
 
 fn hover<S: Server>(

@@ -64,33 +64,7 @@ impl SourceClient {
     pub async fn fetch_root(&self, address: &Address) -> Result<Vec<u8>, RootFetchError> {
         match address {
             Address::Https(url) => fetch_https(&self.https, url).await,
-            Address::Folder(dir) => {
-                let shown = dir.display();
-                match tokio::fs::metadata(dir).await {
-                    Ok(m) if m.is_dir() => {}
-                    Ok(_) => {
-                        return Err(RootFetchError::NotARepository(format!(
-                            "{shown} is a file, not a folder"
-                        )));
-                    }
-                    Err(e) => {
-                        return Err(RootFetchError::Unreachable(format!("{shown}: {e}")));
-                    }
-                }
-                let path = dir.join("metadata").join(FIRST_ROOT);
-                match tokio::fs::read(&path).await {
-                    Ok(bytes) => Ok(bytes),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                        Err(RootFetchError::NotARepository(format!(
-                            "{shown} holds no metadata/{FIRST_ROOT}: it is not a repository"
-                        )))
-                    }
-                    Err(e) => Err(RootFetchError::Unreachable(format!(
-                        "{}: {e}",
-                        path.display()
-                    ))),
-                }
-            }
+            Address::Folder(dir) => fetch_folder(dir).await,
         }
     }
 
@@ -122,6 +96,47 @@ impl SourceClient {
         let _ = tokio::task::spawn_blocking(move || drop(scratch)).await;
         count
     }
+}
+
+/// The root in folder `dir`, read no further than [`MAX_ROOT_BYTES`]: a share the person
+/// points at could hold a file of any size there.
+async fn fetch_folder(dir: &std::path::Path) -> Result<Vec<u8>, RootFetchError> {
+    use tokio::io::AsyncReadExt as _;
+    let shown = dir.display();
+    match tokio::fs::metadata(dir).await {
+        Ok(m) if m.is_dir() => {}
+        Ok(_) => {
+            return Err(RootFetchError::NotARepository(format!(
+                "{shown} is a file, not a folder"
+            )));
+        }
+        Err(e) => return Err(RootFetchError::Unreachable(format!("{shown}: {e}"))),
+    }
+    let path = dir.join("metadata").join(FIRST_ROOT);
+    let unreachable =
+        |e: std::io::Error| RootFetchError::Unreachable(format!("{}: {e}", path.display()));
+    let file = match tokio::fs::File::open(&path).await {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(RootFetchError::NotARepository(format!(
+                "{shown} holds no metadata/{FIRST_ROOT}: it is not a repository"
+            )));
+        }
+        Err(e) => return Err(unreachable(e)),
+    };
+    let mut bytes = Vec::new();
+    // One byte over the cap is enough to know the file is too large.
+    file.take(MAX_ROOT_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .await
+        .map_err(unreachable)?;
+    if bytes.len() > MAX_ROOT_BYTES {
+        return Err(RootFetchError::NotARepository(format!(
+            "{} is over {MAX_ROOT_BYTES} bytes: not a TUF root.json",
+            path.display()
+        )));
+    }
+    Ok(bytes)
 }
 
 async fn fetch_https(https: &HttpsTransport, base: &url::Url) -> Result<Vec<u8>, RootFetchError> {
@@ -187,6 +202,20 @@ mod tests {
         let empty = Address::Folder(tmp.path().to_path_buf());
         assert!(matches!(
             client.fetch_root(&empty).await,
+            Err(RootFetchError::NotARepository(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_folder_root_over_the_cap_is_refused_as_it_is_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        let metadata = tmp.path().join("metadata");
+        std::fs::create_dir(&metadata).unwrap();
+        std::fs::write(metadata.join(FIRST_ROOT), vec![b' '; MAX_ROOT_BYTES + 1]).unwrap();
+        let client = SourceClient::new(HttpsTransport::new("Papote/test").unwrap());
+        let folder = Address::Folder(tmp.path().to_path_buf());
+        assert!(matches!(
+            client.fetch_root(&folder).await,
             Err(RootFetchError::NotARepository(_))
         ));
     }

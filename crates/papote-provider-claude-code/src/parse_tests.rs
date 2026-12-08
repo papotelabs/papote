@@ -116,6 +116,29 @@ fn a_models_week_is_kept_by_its_name() {
 }
 
 #[test]
+fn the_overage_week_is_not_a_model() {
+    let mut p = Parser::default();
+    let line = json!({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed",
+        "isUsingOverage": false, "unifiedWindows": {
+            "seven_day_overage_included": {"utilization": 0.4, "resetsAt": 400},
+            "seven_day_overage_other": {"utilization": 0.5},
+            "seven_day_fable": {"utilization": 0.3, "resetsAt": 300}}}});
+    let plan = p
+        .feed(&line.to_string(), 0)
+        .into_iter()
+        .find_map(|x| match x {
+            Parsed::Plan(plan) => Some(plan),
+            _ => None,
+        })
+        .expect("a plan report");
+    let models = plan.models.as_ref().expect("a model's week");
+    assert_eq!(models.keys().collect::<Vec<_>>(), ["fable"]);
+    let overage = plan.seven_day_overage.as_ref().expect("the overage week");
+    assert_eq!(overage.utilization, 0.4);
+    assert_eq!(overage.resets_at, Some(400));
+}
+
+#[test]
 fn an_event_with_one_window_gives_only_that_window() {
     let mut p = Parser::default();
     let line = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796745600,"rateLimitType":"seven_day","overageStatus":"rejected","overageDisabledReason":"org_level_disabled","isUsingOverage":false,"unifiedWindows":{"seven_day":{"utilization":0.16,"resetsAt":1796745600,"status":"allowed"}}}}"#;
@@ -224,6 +247,30 @@ fn init_without_a_list_of_tools_fails_the_check() {
 }
 
 #[test]
+fn a_good_result_with_an_unknown_terminal_reason_fails_other() {
+    let good = |reason: &str| {
+        json!({"type": "result", "subtype": "success", "is_error": false, "result": "ok",
+            "terminal_reason": reason})
+        .to_string()
+    };
+    let out = Parser::default().feed(&good("a_new_reason"), 0);
+    let Parsed::Failed(e) = &out[0] else {
+        panic!("{out:?}");
+    };
+    assert_eq!(e.kind, ProviderErrorKind::Other);
+    assert!(e.message.contains("a_new_reason"), "{}", e.message);
+    let known = Parser::default().feed(&good("completed"), 0);
+    assert!(matches!(known[0], Parsed::Done { .. }), "{known:?}");
+}
+
+#[test]
+fn permission_denials_are_read_by_tool() {
+    let v = json!({"permission_denials": [{"tool_name": "Bash", "tool_use_id": "t"}, {}]});
+    assert_eq!(crate::parse::denied_tools(&v), ["Bash", "a tool"]);
+    assert!(crate::parse::denied_tools(&json!({"permission_denials": []})).is_empty());
+}
+
+#[test]
 fn failures_map_to_the_turn_failed_reasons() {
     let result = |extra: Value| {
         let mut v = json!({"type": "result", "subtype": "error_during_execution",
@@ -291,6 +338,46 @@ fn a_result_claude_made_for_a_call_is_reported_and_junk_is_ignored() {
     );
     assert!(p.feed("not json", 0).is_empty());
     assert!(p.feed(r#"{"type":"new_kind","x":1}"#, 0).is_empty());
+}
+
+#[test]
+fn each_echo_after_the_prompts_says_a_queued_message_was_read() {
+    // `--replay-user-messages`: each stdin line comes back as a user line when read.
+    let echo = |text: &str| {
+        json!({"type": "user", "message": {"role": "user",
+            "content": [{"type": "text", "text": text}]}, "parent_tool_use_id": null})
+        .to_string()
+    };
+    let mut p = Parser::default();
+    assert!(p.feed(&echo("Fix the build"), 0).is_empty(), "the prompt's");
+    // Tool results between them are no echo, and count none.
+    let result = json!({"type": "user", "message": {"content": [{"type": "tool_result",
+        "tool_use_id": "toolu_1", "content": "ok"}]}});
+    assert!(matches!(
+        p.feed(&result.to_string(), 0)[..],
+        [Parsed::AgentResult { .. }]
+    ));
+    assert_eq!(p.feed(&echo("Use port 8080"), 0), vec![Parsed::UserRead]);
+    // Content as a plain string, and images alone, echo too.
+    let plain = json!({"type": "user", "message": {"role": "user", "content": "And test it"}});
+    assert_eq!(p.feed(&plain.to_string(), 0), vec![Parsed::UserRead]);
+    let image = json!({"type": "user", "message": {"role": "user", "content": [
+        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": ""}}]}});
+    assert_eq!(p.feed(&image.to_string(), 0), vec![Parsed::UserRead]);
+    // A line claude made itself, or a nested agent's, is not one.
+    let meta = json!({"type": "user", "isMeta": true, "message": {"role": "user",
+        "content": [{"type": "text", "text": "note"}]}});
+    assert!(p.feed(&meta.to_string(), 0).is_empty());
+    let nested = json!({"type": "user", "parent_tool_use_id": "toolu_2", "message": {
+        "role": "user", "content": [{"type": "text", "text": "sub"}]}});
+    assert!(p.feed(&nested.to_string(), 0).is_empty());
+}
+
+#[test]
+fn the_recorded_segments_hold_no_echo() {
+    for fixture in [TEXT, THINKING, MISSING, TOOLS, BUDGET] {
+        assert!(!all(fixture).contains(&Parsed::UserRead));
+    }
 }
 
 #[test]

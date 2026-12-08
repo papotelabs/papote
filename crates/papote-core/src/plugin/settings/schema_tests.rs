@@ -159,3 +159,46 @@ fn hostile_schemas_are_refused_with_the_keyword_at_fault() {
         );
     }
 }
+
+#[test]
+fn every_choice_must_satisfy_the_rest_of_its_schema() {
+    let cases = [
+        json!({ "type": "integer", "minimum": 1, "enum": [1, 0] }),
+        json!({ "type": "integer", "enum": [1, "x"] }),
+        json!({ "type": "string", "oneOf": [{ "const": 1, "title": "One" }] }),
+        json!({ "type": "string", "pattern": "^a", "enum": ["ab", "b"] }),
+        json!({ "type": "array", "items": { "type": "string", "enum": ["a", 2] } }),
+    ];
+    for schema in cases {
+        let e = parse(json!({ "n": schema.clone() })).expect_err(&schema.to_string());
+        assert!(
+            e.starts_with("settings.n") && e.contains("the choice"),
+            "{schema}: {e}"
+        );
+    }
+    let fine = parse(json!({
+        "n": { "type": "integer", "minimum": 1, "enum": [1, 2], "default": 2 },
+        "s": { "type": "string", "oneOf": [{ "const": "a", "title": "A" }] }
+    }));
+    assert!(fine.is_ok(), "{fine:?}");
+}
+
+#[test]
+fn a_pattern_is_served_as_its_text_and_compared_by_it() {
+    let s = parse(json!({ "s": { "type": "string", "pattern": "^[a-z]+$" } })).unwrap();
+    let out = serde_json::to_value(&s["s"]).unwrap();
+    assert_eq!(out["pattern"], "^[a-z]+$");
+    let again: super::SettingSchema = serde_json::from_value(out).unwrap();
+    assert_eq!(again, s["s"]);
+    // A list checks each item against the one compiled pattern.
+    let l =
+        parse(json!({ "l": { "type": "array", "items": { "type": "string", "pattern": "^x" } } }))
+            .unwrap();
+    assert!(l["l"].check(&json!(["x1", "x2", "x3"])).is_ok());
+    assert!(
+        l["l"]
+            .check(&json!(["x1", "y"]))
+            .unwrap_err()
+            .starts_with("item 1")
+    );
+}

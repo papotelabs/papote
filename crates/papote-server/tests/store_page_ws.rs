@@ -58,7 +58,7 @@ async fn the_store_page_of_the_demo_plugin() {
     );
     assert_eq!(
         d["requires"][0],
-        json!({ "plugin": "dice-faces", "range": ">=1.0.0 <2.0.0", "installed": true,
+        json!({ "plugin": "dice-faces", "range": ">=1.3.0 <2.0.0", "installed": true,
                 "name": "Dice faces", "version": installed, "satisfied": true })
     );
     // A wasm component: it reads the workspace folder and runs no program.
@@ -75,7 +75,7 @@ async fn the_store_page_of_the_demo_plugin() {
         .await;
     assert_eq!(
         faces["result"]["details"]["requiredBy"],
-        json!([{ "plugin": "demo", "name": "Demo", "range": ">=1.0.0 <2.0.0" }])
+        json!([{ "plugin": "demo", "name": "Demo", "range": ">=1.3.0 <2.0.0" }])
     );
 
     let logo = c

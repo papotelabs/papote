@@ -49,23 +49,36 @@ pub struct LogFile {
 
 impl LogFile {
     /// Opens (creating it and its folder) `path` for appending, moving a big one aside first,
-    /// and starts the writer thread.
+    /// and starts the writer thread. A big file that cannot be moved aside (`papote.old.log`
+    /// held open by another program) is appended to, its first new line saying why: a log
+    /// [`SESSION_CAP`] longer beats none.
     pub fn open(path: &Path) -> std::io::Result<Self> {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
+        let mut not_rotated = None;
         if fs::metadata(path).is_ok_and(|m| m.len() >= ROTATE_AT) {
-            fs::rename(path, path.with_extension("old.log"))?;
+            let old = path.with_extension("old.log");
+            not_rotated = fs::rename(path, &old).err().map(|e| {
+                format!(
+                    "papote-app: this log could not be moved aside to {} ({e}); appending to it",
+                    old.display()
+                )
+            });
         }
         let file = OpenOptions::new().create(true).append(true).open(path)?;
         let (tx, rx) = sync_channel(QUEUE);
         std::thread::Builder::new()
             .name("papote-log".into())
             .spawn(move || write_lines(file, rx))?;
-        Ok(Self {
+        let log = Self {
             tx,
             path: path.to_owned(),
-        })
+        };
+        if let Some(why) = not_rotated {
+            log.write(now_ms(), "app", &why);
+        }
+        Ok(log)
     }
 
     /// The file's path.
@@ -291,5 +304,30 @@ mod tests {
         assert_eq!(read_when(&path, 1).lines().count(), 1);
         let old = dir.path().join("papote.old.log");
         assert_eq!(fs::metadata(old).unwrap().len(), ROTATE_AT);
+    }
+
+    #[test]
+    fn a_big_file_that_cannot_be_moved_aside_is_appended_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        fs::write(&path, vec![b'x'; ROTATE_AT as usize]).unwrap();
+        // `papote.old.log` held by something the rename cannot replace: a folder with a file.
+        let old = dir.path().join("papote.old.log");
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("held"), "x").unwrap();
+        let log = LogFile::open(&path).expect("a log, though not rotated");
+        log.write(0, "app", "still logged");
+        assert!(log.flush(Duration::from_secs(5)));
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("xxx"), "appended to, not replaced");
+        assert!(
+            text.contains("could not be moved aside"),
+            "says why it is big"
+        );
+        assert!(
+            text.ends_with("still logged\n"),
+            "{}",
+            &text[text.len() - 200..]
+        );
     }
 }

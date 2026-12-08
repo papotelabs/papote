@@ -18,12 +18,12 @@ use serde_json::json;
 use std::path::Path;
 use std::sync::Arc;
 
-fn ws() -> WorkspaceSlug {
+pub(super) fn ws() -> WorkspaceSlug {
     WorkspaceSlug::parse("dev").unwrap()
 }
 
 /// A plugin `tidy` with no backend (nothing starts), added to `dev` whose folder is `folder`.
-fn host(dir: &Path, folder: &Path) -> (Host, Arc<RecordingSink>) {
+pub(super) fn host(dir: &Path, folder: &Path) -> (Host, Arc<RecordingSink>) {
     let plugin = dir.join("plugins/tidy");
     std::fs::create_dir_all(&plugin).unwrap();
     let m = json!({ "id": "tidy", "name": "Tidy", "version": "1.0.0", "api": 1,

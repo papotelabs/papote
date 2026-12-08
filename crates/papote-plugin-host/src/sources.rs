@@ -12,9 +12,11 @@
 //! folder, so it lives in `plugin-sources/`, outside that sweep.
 //!
 //! **Reading** never fails: a missing file is the default (the Papote catalogue alone, on); a
-//! file that does not parse or breaks its invariants is kept as `sources.json.bad` and the
-//! default is used, with a warning. **Changes** take the store's lock, read the file, change
-//! it and write it whole, one at a time.
+//! file that does not parse or breaks its invariants is kept as `sources.json.bad` (or the
+//! first free `sources.json.bad.<n>`) and the default is used, with a warning. A file that
+//! cannot be read now (locked, a lost permission) is left as it is: a read serves the default
+//! with a warning, and a change is refused. **Changes** take the store's lock, read the file,
+//! change it and write it whole, one at a time.
 
 use papote_core::plugin::sources::{SavedSource, SourceId, SourcesFile};
 use papote_core::plugin::sources_edit::{NewSource, SourceRefusal};
@@ -82,23 +84,30 @@ impl SourcesStore {
         self.state_root.join(id.as_str())
     }
 
-    /// Reads the file (set aside and defaulted when unreadable), then removes the state
-    /// folders of sources it does not name: a removal whose folder was held. Nothing is swept
-    /// when the file was unreadable, so a repair never deletes a state. For the server's
+    /// Reads the file (set aside and defaulted when it does not parse; defaulted when it cannot
+    /// be read now), then removes the state folders of sources it does not name: a removal
+    /// whose folder was held. Nothing is swept when the file was not read clean, so a repair never deletes a state. For the server's
     /// start. Blocking.
     pub fn load(&self) -> SourcesRead {
         let _hold = self.hold();
-        let (mut read, repaired) = self.read_or_default();
+        let (mut read, repaired) = match self.read_or_default() {
+            Ok(read) => read,
+            Err(e) => return self.unreadable(&e),
+        };
         if !repaired {
             self.sweep(&read.file, &mut read.warnings);
         }
         read
     }
 
-    /// Reads the file as it is now, set aside and defaulted when unreadable. Blocking.
+    /// Reads the file as it is now: set aside and defaulted when it does not parse, defaulted
+    /// and left alone when it cannot be read. Blocking.
     pub fn read(&self) -> SourcesRead {
         let _hold = self.hold();
-        self.read_or_default().0
+        match self.read_or_default() {
+            Ok((read, _)) => read,
+            Err(e) => self.unreadable(&e),
+        }
     }
 
     /// Changes the file with `edit` and writes it, or changes nothing when `edit` refuses or
@@ -109,7 +118,7 @@ impl SourcesStore {
         edit: impl FnOnce(&mut SourcesFile) -> Result<T, SourceRefusal>,
     ) -> Result<(T, SourcesRead), SourcesError> {
         let _hold = self.hold();
-        let (mut read, _) = self.read_or_default();
+        let (mut read, _) = self.read_or_default().map_err(|e| self.not_read(e))?;
         let out = edit(&mut read.file)?;
         self.write(&read.file)?;
         Ok((out, read))
@@ -140,7 +149,7 @@ impl SourcesStore {
         root: Option<&[u8]>,
     ) -> Result<(SourceId, SourcesRead), SourcesError> {
         let _hold = self.hold();
-        let (mut read, _) = self.read_or_default();
+        let (mut read, _) = self.read_or_default().map_err(|e| self.not_read(e))?;
         let id = read.file.add(new)?;
         let dir = self.state_dir(&id);
         let saved = remove_dir(&dir)
@@ -159,39 +168,83 @@ impl SourcesStore {
         self.change.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// The file, or the default; `true` when an unreadable file was set aside. The caller
-    /// holds the lock.
-    fn read_or_default(&self) -> (SourcesRead, bool) {
+    /// A change refused because the file cannot be read now: writing the default would replace
+    /// the person's sources.
+    fn not_read(&self, e: std::io::Error) -> SourcesError {
+        SourcesError::Disk(std::io::Error::new(
+            e.kind(),
+            format!(
+                "{} cannot be read ({e}): nothing was changed",
+                self.path().display()
+            ),
+        ))
+    }
+
+    /// What `read` and `load` serve when the file cannot be read now: the default, with a
+    /// warning, and the file left as it is.
+    fn unreadable(&self, e: &std::io::Error) -> SourcesRead {
+        SourcesRead {
+            file: SourcesFile::default(),
+            warnings: vec![format!(
+                "{} cannot be read now ({e}): the Papote catalogue alone is used until it can; \
+                 the file is left as it is",
+                self.path().display()
+            )],
+        }
+    }
+
+    /// The file, or the default; `true` when a file that did not parse or check was set
+    /// aside. An error reading it (a sharing violation while an antivirus scans it, a lost
+    /// permission) is answered as it is, and nothing is set aside or written: it may pass,
+    /// and the person's sources are still in the file. The caller holds the lock.
+    fn read_or_default(&self) -> std::io::Result<(SourcesRead, bool)> {
         let path = self.path();
-        let fault = match std::fs::read_to_string(&path) {
-            Ok(text) => match serde_json::from_str::<SourcesFile>(&text) {
-                Ok(file) => {
-                    let file = file.normalized();
-                    match file.check() {
-                        Ok(()) => return (read_clean(file), false),
-                        Err(e) => e,
-                    }
-                }
-                Err(e) => e.to_string(),
-            },
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                return (read_clean(SourcesFile::default()), false);
+                return Ok((read_clean(SourcesFile::default()), false));
+            }
+            Err(e) => return Err(e),
+        };
+        let fault = match serde_json::from_str::<SourcesFile>(&text) {
+            Ok(file) => {
+                let file = file.normalized();
+                match file.check() {
+                    Ok(()) => return Ok((read_clean(file), false)),
+                    Err(e) => e,
+                }
             }
             Err(e) => e.to_string(),
         };
+        let aside = self.aside_name();
         let mut warnings = vec![format!(
             "{} could not be read ({fault}): the Papote catalogue alone is used; the file is \
-             kept as {SOURCES_BAD}",
-            path.display()
+             kept as {}",
+            path.display(),
+            aside.file_name().unwrap_or_default().to_string_lossy()
         )];
-        if let Err(e) = std::fs::rename(&path, self.file_dir.join(SOURCES_BAD)) {
+        if let Err(e) = std::fs::rename(&path, &aside) {
             warnings.push(format!("cannot set aside {}: {e}", path.display()));
         }
         let read = SourcesRead {
             file: SourcesFile::default(),
             warnings,
         };
-        (read, true)
+        Ok((read, true))
+    }
+
+    /// The first free name to set a bad file aside under: `sources.json.bad`, then
+    /// `sources.json.bad.2`, …, so a second bad file never replaces the first.
+    fn aside_name(&self) -> PathBuf {
+        let free = |p: &PathBuf| std::fs::symlink_metadata(p).is_err();
+        let first = self.file_dir.join(SOURCES_BAD);
+        if free(&first) {
+            return first;
+        }
+        (2..1000)
+            .map(|n| self.file_dir.join(format!("{SOURCES_BAD}.{n}")))
+            .find(free)
+            .unwrap_or(first)
     }
 
     /// Writes the file whole beside it, then renames it over. The caller holds the lock.

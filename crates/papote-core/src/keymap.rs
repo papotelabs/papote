@@ -16,7 +16,7 @@
 //! none is reserved ([`RESERVED_KEYS`]), a command holds at most [`MAX_KEYS`], once each.
 
 use crate::plugin::keys::canonical;
-use crate::plugin::names::{PluginId, check_entry_id};
+use crate::plugin::names::{GrantOwner, check_entry_id};
 use crate::store::StoreError;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -26,16 +26,14 @@ use ts_rs::TS;
 
 pub use crate::plugin::keys::RESERVED_KEYS;
 
-/// The owner of the core's own commands; a plugin id can never be it.
-pub const CORE_OWNER: &str = "papote";
-
 /// Most keys one command may hold.
 pub const MAX_KEYS: usize = 4;
 
 /// Most commands one `keys.set` or `keys.reset` names.
 pub const MAX_CHANGE: usize = 200;
 
-/// A command, by owner: `papote` for the core's, else the plugin's id; and its bare id.
+/// A command, by owner: `papote` ([`crate::plugin::names::CORE_ID`]) for the core's, else the
+/// plugin's id; and its bare id.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
@@ -75,12 +73,16 @@ pub trait KeyBindingStore: Send + Sync {
     /// Every override, by owner then command.
     async fn key_bindings(&self) -> Result<Vec<KeyBinding>, StoreError>;
 
-    /// In one transaction: each of `set` replaces the override of its command, and the
-    /// override of each of `reset` goes (none there: nothing happens).
+    /// In one transaction, in this order: each of `set` replaces the override of its command,
+    /// the override of each of `reset` goes (none there: nothing happens), then every override
+    /// of each owner of `reset_owners` goes. An owner's overrides are found inside the
+    /// transaction, so a `keys.set` of that owner landing meanwhile is reset too, or comes
+    /// after.
     async fn change_key_bindings(
         &self,
         set: Vec<KeyBinding>,
         reset: Vec<KeyCommand>,
+        reset_owners: Vec<String>,
     ) -> Result<(), StoreError>;
 }
 
@@ -130,12 +132,14 @@ impl Keymap {
             let keys = check_keys(&command, &binding.keys)?;
             checked.push(KeyBinding { keys, ..binding });
         }
-        self.store.change_key_bindings(checked, Vec::new()).await?;
+        self.store
+            .change_key_bindings(checked, Vec::new(), Vec::new())
+            .await?;
         self.list().await
     }
 
-    /// Resets `commands`, and every command of each of `owners`, to their defaults. Answers
-    /// every override after.
+    /// Resets `commands`, and every command of each of `owners`, to their defaults, in one
+    /// store transaction. Answers every override after.
     pub async fn reset(
         &self,
         commands: Vec<KeyCommand>,
@@ -148,17 +152,9 @@ impl Keymap {
         for owner in &owners {
             check_owner(owner)?;
         }
-        let mut reset = commands;
-        if !owners.is_empty() {
-            let current = self.store.key_bindings().await?;
-            reset.extend(
-                current
-                    .iter()
-                    .filter(|b| owners.contains(&b.owner))
-                    .map(KeyBinding::command),
-            );
-        }
-        self.store.change_key_bindings(Vec::new(), reset).await?;
+        self.store
+            .change_key_bindings(Vec::new(), commands, owners)
+            .await?;
         self.list().await
     }
 }
@@ -177,10 +173,7 @@ fn check_count(n: usize) -> Result<(), KeymapError> {
 }
 
 fn check_owner(owner: &str) -> Result<(), KeymapError> {
-    if owner == CORE_OWNER {
-        return Ok(());
-    }
-    PluginId::parse(owner)
+    GrantOwner::parse(owner)
         .map(|_| ())
         .map_err(|e| KeymapError::Invalid(format!("owner: {e}")))
 }
@@ -199,9 +192,10 @@ fn check_keys(command: &KeyCommand, keys: &[String]) -> Result<Vec<String>, Keym
     for key in keys {
         let (key, reserved) = canonical(key).map_err(KeymapError::Invalid)?;
         if reserved {
-            return Err(KeymapError::Invalid(format!(
-                "key {key:?} is reserved for Papote"
-            )));
+            return Err(invalid(
+                command,
+                &format!("has {key:?}, reserved for Papote"),
+            ));
         }
         if out.contains(&key) {
             return Err(invalid(command, &format!("has {key:?} twice")));

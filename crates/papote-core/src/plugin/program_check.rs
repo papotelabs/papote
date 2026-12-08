@@ -145,7 +145,10 @@ fn fit(range: &str, version: &str) -> ProgramState {
         Some(true) => ProgramState::Found,
         Some(false) => {
             let bound = range.trim_start_matches(['<', '>', '=']);
-            if satisfies(&format!("<{bound}"), version) == Some(true) {
+            let below = satisfies(&format!("<{bound}"), version) == Some(true);
+            let above = satisfies(&format!(">{bound}"), version) == Some(true);
+            // At the bound itself, only `>` fails (too old) or `<` does (too new).
+            if below || (!above && range.starts_with('>')) {
                 ProgramState::TooOld
             } else {
                 ProgramState::TooNew
@@ -163,6 +166,58 @@ pub fn recorded_paths(checks: &[ProgramCheck]) -> BTreeMap<String, PathBuf> {
         .iter()
         .filter(|c| c.state.usable())
         .filter_map(|c| Some((c.name.clone(), c.path.clone()?)))
+        .collect()
+}
+
+/// What the **recheck at server start** does for a grant's programs: those to find on the
+/// `PATH` again, and those kept at their recorded path (only their version is read again).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RecheckPlan {
+    /// Names with no recorded path, or whose recorded file is gone: found on the `PATH` anew.
+    pub locate: Vec<String>,
+    /// Names whose recorded path still exists: the pin is kept, `--version` is read again there.
+    pub pinned: BTreeMap<String, PathBuf>,
+}
+
+/// Splits `requirements` for the recheck at start: a program with a recorded path in `paths`
+/// that `exists` is pinned; every other (not usable, no path, or file gone) is located again.
+pub fn recheck_plan(
+    requirements: &[ProgramRequirement],
+    paths: &BTreeMap<String, PathBuf>,
+    exists: impl Fn(&std::path::Path) -> bool,
+) -> RecheckPlan {
+    let mut plan = RecheckPlan::default();
+    for r in requirements {
+        match paths.get(&r.name) {
+            Some(p) if exists(p) => {
+                plan.pinned.insert(r.name.clone(), p.clone());
+            }
+            _ => plan.locate.push(r.name.clone()),
+        }
+    }
+    plan
+}
+
+/// The checks after the recheck, in the order of `requirements`: each judged at its pinned path,
+/// else at the path `located` found, with the output of its `--version` in `outputs`. A pinned
+/// program now too old or too new has no recorded path ([`recorded_paths`]), as after **Detect
+/// again**.
+pub fn recheck_checks(
+    requirements: &[ProgramRequirement],
+    plan: &RecheckPlan,
+    located: &BTreeMap<String, PathBuf>,
+    outputs: &BTreeMap<String, String>,
+) -> Vec<ProgramCheck> {
+    requirements
+        .iter()
+        .map(|r| {
+            let path = plan
+                .pinned
+                .get(&r.name)
+                .or_else(|| located.get(&r.name))
+                .cloned();
+            judge(r, path, outputs.get(&r.name).map(String::as_str))
+        })
         .collect()
 }
 

@@ -81,13 +81,17 @@ fn read_entry(v: &Value) -> Result<Entry, String> {
         ),
     };
     let when = read_when(v)?;
+    // As a view slot reads it (`slot_view`): an integer, 0 when absent.
+    let priority = match v.get("priority") {
+        None => 0,
+        Some(p) => p
+            .as_i64()
+            .and_then(|p| i32::try_from(p).ok())
+            .ok_or("`priority` must be an integer")?,
+    };
     Ok(Entry {
         handler: handler.to_owned(),
-        priority: v
-            .get("priority")
-            .and_then(Value::as_i64)
-            .and_then(|p| i32::try_from(p).ok())
-            .unwrap_or(0),
+        priority,
         before: ids("before"),
         after: ids("after"),
         serves,

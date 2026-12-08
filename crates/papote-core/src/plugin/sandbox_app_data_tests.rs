@@ -52,6 +52,7 @@ fn config(read: &[&str], write: &[&str], cache: &[&str]) -> Result<StartConfig, 
         component_sha256: None,
         added_at: Timestamp(1),
         allowed_tools: Default::default(),
+        items: Default::default(),
         power: false,
     };
     start_config(&grant, &inputs())
@@ -181,6 +182,7 @@ fn a_relative_app_data_folder_is_unresolved() {
         component_sha256: None,
         added_at: Timestamp(1),
         allowed_tools: Default::default(),
+        items: Default::default(),
         power: false,
     };
     assert_eq!(

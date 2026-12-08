@@ -29,6 +29,7 @@ pub mod paths;
 pub mod record;
 pub mod repo;
 pub mod signature;
+mod staged;
 pub mod trust;
 
 /// What a publishing step can fail with. Every message is a sentence for the person at the

@@ -99,6 +99,7 @@ pub(crate) fn spawn(spec: &Spec, size: PtySize) -> io::Result<RawPty> {
         // output would never end.
         // Held until the host is in the hosts' job, which is how `adopt_new_host` tells it.
         let _lock = spawn_lock();
+        let hosts = super::pty_host::hosts_now()?;
         // SAFETY: both handles are open pipe ends; the host takes its own copies of them.
         let console = unsafe {
             CreatePseudoConsole(
@@ -110,7 +111,7 @@ pub(crate) fn spawn(spec: &Spec, size: PtySize) -> io::Result<RawPty> {
         }?;
         // Owned from here: an error below closes it, and with it the host.
         let console = Console(Mutex::new(Some(console)));
-        super::pty_host::adopt_new_host()?;
+        super::pty_host::adopt_new_host(&hosts)?;
         console
     };
     let console = Arc::new(console);
@@ -148,7 +149,7 @@ fn start(spec: &Spec, console: &Console) -> io::Result<(OwnedHandle, OwnedHandle
         None
     };
     let cwd: Option<Vec<u16>> = spec.cwd.as_ref().map(|dir| wide(dir.as_os_str()));
-    let job = new_job()?;
+    let job = new_job(None)?;
     let handle = console
         .0
         .lock()

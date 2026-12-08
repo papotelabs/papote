@@ -10,7 +10,6 @@ use crate::fakes::block_on;
 use crate::plugin::added::Found;
 use crate::plugin::manifest::parse;
 use crate::plugin::permissions::Permissions;
-use crate::plugin::reload::UngrantedPermissions;
 use serde_json::json;
 
 fn tools(version: &str, network: &[&str]) -> serde_json::Value {
@@ -67,14 +66,51 @@ fn a_reload_lists_new_permissions_and_grants_none() {
         tools("1.1.0", &["https://a.example", "https://b.example"]),
     );
     let answer = block_on(s.gateway.reload("tools")).unwrap();
+    let new = &answer.ungranted[..];
+    assert_eq!(new.len(), 1);
+    assert_eq!(new[0].workspace, dev());
+    assert_eq!(new[0].permissions, network(&["https://b.example"]));
+    let items: Vec<&str> = new[0].requests.iter().map(|r| r.item.as_str()).collect();
     assert_eq!(
-        answer.ungranted,
-        [UngrantedPermissions {
-            workspace: dev(),
-            permissions: network(&["https://b.example"]),
-        }]
+        items,
+        ["network:https://b.example"],
+        "the new item, in words"
     );
     assert_eq!(grant_of(&s), before);
+}
+
+#[test]
+fn a_new_item_left_unticked_is_not_granted_and_one_not_new_cannot_be_unticked() {
+    let s = added_tools();
+    rebuilt(
+        &s,
+        tools("1.1.0", &["https://a.example", "https://b.example"]),
+    );
+    let answer = block_on(s.gateway.reload("tools")).unwrap();
+    let shown = &answer.ungranted[0].permissions;
+    // `a` was granted already: it is not one of the new items.
+    let refused = block_on(s.gateway.grant_new(
+        &dev(),
+        "tools",
+        shown,
+        &["network:https://a.example".to_owned()],
+    ));
+    assert!(
+        matches!(refused, Err(GatewayError::Plugin(_))),
+        "{refused:?}"
+    );
+    assert_eq!(grant_of(&s).permissions.network, ["https://a.example"]);
+    // `b` is new and left unticked: the version moves, `b` is not granted.
+    block_on(s.gateway.grant_new(
+        &dev(),
+        "tools",
+        shown,
+        &["network:https://b.example".to_owned()],
+    ))
+    .unwrap();
+    let grant = grant_of(&s);
+    assert_eq!(grant.version, "1.1.0");
+    assert_eq!(grant.permissions.network, ["https://a.example"]);
 }
 
 #[test]
@@ -100,13 +136,14 @@ fn a_reload_the_host_refuses_puts_nothing_in_force() {
 #[test]
 fn granting_what_was_shown_records_it_with_the_new_version_and_restarts() {
     let s = added_tools();
+    super::grant_tests::in_state(&s, "running");
     rebuilt(
         &s,
         tools("1.1.0", &["https://a.example", "https://b.example"]),
     );
     let answer = block_on(s.gateway.reload("tools")).unwrap();
     let shown = &answer.ungranted[0].permissions;
-    block_on(s.gateway.grant_new(&dev(), "tools", shown)).unwrap();
+    block_on(s.gateway.grant_new(&dev(), "tools", shown, &[])).unwrap();
     let grant = grant_of(&s);
     assert_eq!(grant.version, "1.1.0");
     assert_eq!(
@@ -135,7 +172,7 @@ fn granting_other_than_what_is_new_is_refused_and_grants_nothing() {
         tools("1.2.0", &["https://a.example", "https://c.example"]),
     );
     let shown = network(&["https://b.example"]);
-    let refused = block_on(s.gateway.grant_new(&dev(), "tools", &shown));
+    let refused = block_on(s.gateway.grant_new(&dev(), "tools", &shown, &[]));
     assert!(
         matches!(
             refused,
@@ -152,7 +189,7 @@ fn granting_for_a_plugin_not_added_is_not_found() {
     let s = setup_with(vec![tools("1.0.0", &[])]);
     let refused = block_on(
         s.gateway
-            .grant_new(&dev(), "tools", &Permissions::default()),
+            .grant_new(&dev(), "tools", &Permissions::default(), &[]),
     );
     assert!(
         matches!(refused, Err(GatewayError::Plugin(_))),
@@ -165,4 +202,34 @@ fn the_workspaces_a_plugin_is_added_to_are_listed() {
     let s = added_tools();
     assert_eq!(block_on(s.gateway.added_in("tools")).unwrap(), [dev()]);
     assert!(block_on(s.gateway.added_in("demo")).unwrap().is_empty());
+}
+
+#[test]
+fn granting_what_was_shown_starts_no_plugin_that_was_not_running() {
+    for state in ["idle", "stopped-idle", "failed"] {
+        let s = added_tools();
+        rebuilt(
+            &s,
+            tools("1.1.0", &["https://a.example", "https://b.example"]),
+        );
+        let answer = block_on(s.gateway.reload("tools")).unwrap();
+        super::grant_tests::in_state(&s, state);
+        let shown = &answer.ungranted[0].permissions;
+        block_on(s.gateway.grant_new(&dev(), "tools", shown, &[])).unwrap();
+        assert_eq!(grant_of(&s).version, "1.1.0");
+        // It starts with the new grant when next called.
+        assert!(s.plugins.restarts().is_empty(), "{state}");
+    }
+}
+
+#[test]
+fn a_store_error_after_the_reread_still_puts_the_manifest_in_force() {
+    let s = added_tools();
+    rebuilt(&s, tools("1.1.0", &["https://a.example"]));
+    s.store.fail_workspaces(true);
+    assert!(matches!(
+        block_on(s.gateway.reload("tools")),
+        Err(GatewayError::Store(_))
+    ));
+    assert_eq!(s.plugins.reloads(), ["reread tools", "reloaded tools"]);
 }

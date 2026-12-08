@@ -3,8 +3,8 @@
 use crate::choice::{ModelOption, ProviderKind};
 use crate::ids::{ConversationId, ToolCallId};
 use crate::outside::{
-    OutsideAgent, SegmentEvent, SegmentImage, SegmentRequest, SegmentStream, ToolAnswer, ToolReply,
-    ToolRequest,
+    CompactRequest, NativeCompaction, OutsideAgent, SegmentEvent, SegmentImage, SegmentInbox,
+    SegmentRequest, SegmentStream, ToolAnswer, ToolReply, ToolRequest,
 };
 use crate::provider::{
     EventStream, ModelPrice, ModelRequest, Provider, ProviderError, ProviderErrorKind,
@@ -37,6 +37,35 @@ pub(super) enum Do {
     Budget,
     Finish,
     Hang,
+    /// Waits until the inbox holds this many messages.
+    WaitInbox(usize),
+    /// Waits once, waking itself: what runs beside the turn gets in.
+    Yield,
+    /// Reports reading the next message of the inbox.
+    Read,
+}
+
+/// The fake's inbox: the texts handed to it, in order, and the segment waiting on it.
+#[derive(Default)]
+pub(super) struct FakeInbox {
+    texts: Mutex<Vec<String>>,
+    waiting: Mutex<Option<std::task::Waker>>,
+}
+
+impl FakeInbox {
+    pub fn texts(&self) -> Vec<String> {
+        self.texts.lock().unwrap().clone()
+    }
+}
+
+impl SegmentInbox for FakeInbox {
+    fn send(&self, text: String, _images: Vec<SegmentImage>) -> Result<(), ProviderError> {
+        self.texts.lock().unwrap().push(text);
+        if let Some(waker) = self.waiting.lock().unwrap().take() {
+            waker.wake();
+        }
+        Ok(())
+    }
 }
 
 type Replies = Arc<Mutex<Vec<(String, String, bool)>>>;
@@ -53,6 +82,16 @@ pub(super) struct FakeAgent {
     pub killed: Arc<AtomicUsize>,
     /// The conversations it was told were purged.
     pub forgotten: Mutex<Vec<ConversationId>>,
+    /// What its own compactions answer, in order; `Ok(None)` (it cannot) once none is left.
+    pub native: Mutex<VecDeque<Result<Option<NativeCompaction>, ProviderError>>>,
+    /// The compactions of its own it was asked for.
+    pub compacts: Mutex<Vec<CompactRequest>>,
+    /// What the next starts answer instead of a stream, in order (the request is kept).
+    pub start_fails: Mutex<VecDeque<ProviderError>>,
+    /// Where its segments take the person's messages; shared by all of them.
+    pub inbox: Arc<FakeInbox>,
+    /// Its segments take no message while they run: they wait for the next segment.
+    pub no_inbox: std::sync::atomic::AtomicBool,
 }
 
 impl FakeAgent {
@@ -88,6 +127,7 @@ struct Stream {
     reply_images: ReplyImages,
     killed: Arc<AtomicUsize>,
     over: bool,
+    inbox: Option<Arc<FakeInbox>>,
 }
 
 impl Drop for Stream {
@@ -100,9 +140,45 @@ impl Drop for Stream {
 
 #[async_trait]
 impl SegmentStream for Stream {
+    fn inbox(&self) -> Option<Arc<dyn SegmentInbox>> {
+        self.inbox.clone().map(|i| i as Arc<dyn SegmentInbox>)
+    }
+
     async fn next_event(&mut self) -> Option<Result<SegmentEvent, ProviderError>> {
+        loop {
+            match self.left.front() {
+                Some(Do::WaitInbox(n)) => {
+                    let n = *n;
+                    let inbox = self.inbox.clone()?;
+                    poll_fn(|cx| {
+                        if inbox.texts.lock().unwrap().len() >= n {
+                            return Poll::Ready(());
+                        }
+                        *inbox.waiting.lock().unwrap() = Some(cx.waker().clone());
+                        Poll::Pending
+                    })
+                    .await;
+                }
+                Some(Do::Yield) => {
+                    let mut waited = false;
+                    poll_fn(|cx| {
+                        if std::mem::replace(&mut waited, true) {
+                            Poll::Ready(())
+                        } else {
+                            cx.waker().wake_by_ref();
+                            Poll::Pending
+                        }
+                    })
+                    .await;
+                }
+                _ => break,
+            }
+            self.left.pop_front();
+        }
         let step = self.left.pop_front()?;
         let event = match step {
+            Do::Read => SegmentEvent::UserMessageRead,
+            Do::WaitInbox(_) | Do::Yield => unreachable!("waited on above"),
             Do::Start(model) => SegmentEvent::Started {
                 session_id: "s-1".into(),
                 model: model.into(),
@@ -125,6 +201,7 @@ impl SegmentStream for Stream {
                 resets_at: None,
                 five_hour: None,
                 seven_day: None,
+                seven_day_overage: None,
                 models: None,
                 using_overage: false,
                 reported_at: None,
@@ -173,22 +250,34 @@ impl OutsideAgent for FakeAgent {
         request: SegmentRequest,
     ) -> Result<Box<dyn SegmentStream>, ProviderError> {
         self.requests.lock().unwrap().push(request);
+        if let Some(e) = self.start_fails.lock().unwrap().pop_front() {
+            return Err(e);
+        }
         let left = self
             .segments
             .lock()
             .unwrap()
             .pop_front()
             .unwrap_or_default();
+        let inbox = (!self.no_inbox.load(Ordering::SeqCst)).then(|| self.inbox.clone());
         Ok(Box::new(Stream {
             left: left.into(),
             replies: self.replies.clone(),
             reply_images: self.reply_images.clone(),
             killed: self.killed.clone(),
             over: false,
+            inbox,
         }))
     }
     async fn forget_conversation(&self, conv: &ConversationId) {
         self.forgotten.lock().unwrap().push(conv.clone());
+    }
+    async fn compact_session(
+        &self,
+        request: CompactRequest,
+    ) -> Result<Option<NativeCompaction>, ProviderError> {
+        self.compacts.lock().unwrap().push(request);
+        self.native.lock().unwrap().pop_front().unwrap_or(Ok(None))
     }
 }
 

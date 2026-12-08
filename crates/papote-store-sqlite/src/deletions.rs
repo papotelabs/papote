@@ -2,7 +2,7 @@
 //! `conversations.deleted_at`, which hides the row from every reader; a purge removes the
 //! conversation's rows in every table in one transaction.
 
-use super::{SqliteStore, backend, decode};
+use super::{SqliteStore, backend, decode, skipped};
 use papote_core::conversation::Conversation;
 use papote_core::ids::ConversationId;
 use papote_core::store::{DeletedConversation, StoreError};
@@ -10,8 +10,9 @@ use papote_core::time::Timestamp;
 use rusqlite::{OptionalExtension, params};
 
 /// The tables holding a conversation's rows, with the column naming it.
-const ROWS_OF_A_CONVERSATION: [(&str, &str); 6] = [
+const ROWS_OF_A_CONVERSATION: [(&str, &str); 7] = [
     ("messages", "conversation_id"),
+    ("feedback", "conversation_id"),
     ("turns", "conversation_id"),
     ("cards", "conversation_id"),
     ("command_outputs", "conversation"),
@@ -74,10 +75,14 @@ impl SqliteStore {
             let mut out = Vec::new();
             for row in rows {
                 let (body, at) = row.map_err(backend)?;
-                out.push(DeletedConversation {
-                    conversation: decode(&body)?,
-                    deleted_at: Timestamp(at),
-                });
+                // Skipped and reported, as the other listings do (`crate::bodies`).
+                match decode(&body) {
+                    Ok(conversation) => out.push(DeletedConversation {
+                        conversation,
+                        deleted_at: Timestamp(at),
+                    }),
+                    Err(e) => skipped("the deleted conversations", &e),
+                }
             }
             Ok(out)
         })
@@ -170,6 +175,7 @@ mod tests {
             argv: vec!["cargo".into()],
             exit_code: Some(0),
             text: "ok".into(),
+            created_at: Timestamp(1),
         };
         let saved = store.save_output(output).await.unwrap();
         store.mark_deleted(&conv.id, Timestamp(42)).await.unwrap();

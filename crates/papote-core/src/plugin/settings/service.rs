@@ -3,7 +3,9 @@
 //! ([`PluginHost::settings`], [`PluginHost::write_setting`]).
 //!
 //! A value the person saves from the form needs no approval: saving a `sensitive` one records
-//! its approval first, so the host applies it as soon as it reads the file back.
+//! its approval once the file holds it, and the host then applies it. The approval is never
+//! recorded for a write that failed: it would replace the key's earlier approval, and let the
+//! same value, brought later by a hand edit or a `git pull`, apply unasked.
 
 use super::{
     SettingApproval, SettingApprovalStore, SettingIssueKind, SettingsError, SettingsPage,
@@ -59,7 +61,8 @@ impl SettingsService {
     }
 
     /// `plugin.settings.set`: saves `value` for `key` (`None`: back to its default). A
-    /// `sensitive` value saved here is approved first.
+    /// `sensitive` value saved here is approved once written; between the write and the
+    /// approval the host holds it back, as it would a hand edit, for that moment only.
     pub async fn set(
         &self,
         workspace: &WorkspaceSlug,
@@ -73,15 +76,18 @@ impl SettingsService {
             .schema
             .get(key)
             .ok_or_else(|| SettingsError::Invalid(format!("no setting {key:?}")))?;
-        if let Some(v) = &value
-            && schema.sensitive
-        {
-            schema
-                .check(v)
-                .map_err(|why| SettingsError::Invalid(format!("{key}: {why}")))?;
-            self.record(workspace, plugin, key, v).await?;
+        let approve = value.clone().filter(|_| schema.sensitive);
+        let written = self
+            .host
+            .write_setting(workspace, plugin, key, value)
+            .await?;
+        match approve {
+            Some(v) => {
+                self.record(workspace, plugin, key, &v).await?;
+                Ok(self.host.settings(workspace, plugin)?)
+            }
+            None => Ok(written),
         }
-        self.host.write_setting(workspace, plugin, key, value).await
     }
 
     /// `plugin.settings.approve`: the person approves the file's `sensitive` `value` of `key`,

@@ -11,15 +11,7 @@ pub(crate) async fn detect(
     sys: &dyn System,
     platform: Platform,
 ) -> (Vec<Candidate>, Option<ProfileId>) {
-    let mut paths: Vec<PathBuf> = Vec::new();
-    if let Some(text) = sys.read_to_string(Path::new("/etc/shells")).await {
-        for line in text.lines() {
-            let line = line.trim();
-            if line.starts_with('/') {
-                paths.push(PathBuf::from(line));
-            }
-        }
-    }
+    let mut paths = listed_shells(sys).await;
     let login = sys
         .env_var("SHELL")
         .filter(|s| s.starts_with('/'))
@@ -51,27 +43,46 @@ pub(crate) async fn detect(
         let Some(exe) = path_str(&path) else {
             continue;
         };
-        let id = if names.insert(name.clone()) {
-            name.clone()
-        } else {
-            format!("{name}:{exe}")
-        };
-        let display = if id == name {
-            name.clone()
-        } else {
-            format!("{name} ({exe})")
-        };
-        let mut argv = vec![exe];
-        if platform == Platform::MacOs {
-            argv.push("-l".to_owned());
-        }
-        let candidate = Candidate::new(id, display, "terminal", argv, path);
+        let candidate = candidate_for(&path, name, exe, platform, &mut names);
         if is_login {
             login_id = Some(candidate.profile.id.clone());
         }
         out.push(candidate);
     }
     (out, login_id)
+}
+
+/// The profile of the shell at `path`: its id is `name`, or `name:<exe>` when another shell
+/// already took `name` (recorded in `names`); macOS shells are started as login shells.
+fn candidate_for(
+    path: &Path,
+    name: String,
+    exe: String,
+    platform: Platform,
+    names: &mut HashSet<String>,
+) -> Candidate {
+    let (id, display) = if names.insert(name.clone()) {
+        (name.clone(), name)
+    } else {
+        (format!("{name}:{exe}"), format!("{name} ({exe})"))
+    };
+    let mut argv = vec![exe];
+    if platform == Platform::MacOs {
+        argv.push("-l".to_owned());
+    }
+    Candidate::new(id, display, "terminal", argv, path.to_path_buf())
+}
+
+/// The absolute paths on the lines of `/etc/shells`, in order.
+async fn listed_shells(sys: &dyn System) -> Vec<PathBuf> {
+    let Some(text) = sys.read_to_string(Path::new("/etc/shells")).await else {
+        return Vec::new();
+    };
+    text.lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with('/'))
+        .map(PathBuf::from)
+        .collect()
 }
 
 /// The shell's file name, unless it is one that refuses logins (`nologin`, `false`).

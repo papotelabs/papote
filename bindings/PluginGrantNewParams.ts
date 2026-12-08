@@ -20,4 +20,9 @@ plugin: string,
 /**
  * `ungranted[].permissions` of that workspace, as shown.
  */
-permissions: PluginPermissions, };
+permissions: PluginPermissions, 
+/**
+ * The new items left unticked on the update card (`ungranted[].requests[].item`): not
+ * granted, they stay not listed. Each must be one of the new items, else `-32602`.
+ */
+declined?: Array<string>, };

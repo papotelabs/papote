@@ -66,10 +66,8 @@ pub(crate) fn plugins() -> PluginsSnapshot {
 
 #[test]
 fn ids_are_a_plugin_entry_or_an_own_number() {
-    assert_eq!(id("files.explain-lines").source(), "files");
     assert_eq!(id("files.explain-lines").own_number(), None);
     assert_eq!(id("own.12").own_number(), Some(12));
-    assert_eq!(id("own.12").source(), OWN);
     for bad in [
         "", "files", "own.0", "own.01", "own.x", "Files.a", "papote.a", "files.A", "own.-1",
     ] {
@@ -78,6 +76,12 @@ fn ids_are_a_plugin_entry_or_an_own_number() {
     let parsed: Result<PresetId, _> = serde_json::from_value(json!("own.3"));
     assert_eq!(parsed.unwrap(), PresetId::own(3));
     assert!(serde_json::from_value::<PresetId>(json!("nope")).is_err());
+}
+
+#[test]
+fn a_plugin_cannot_take_the_source_of_the_persons_own_presets() {
+    // A plugin `own` would give its preset #1 the id of the person's own preset #1.
+    assert!(crate::plugin::names::PluginId::parse(OWN).is_err());
 }
 
 #[test]

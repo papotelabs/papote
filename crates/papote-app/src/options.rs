@@ -5,15 +5,9 @@
 //! sidecar detects the providers and chooses the default itself (Settings › Providers &
 //! models); the app passes `--provider` only to forward a `PAPOTE_PROVIDER` force.
 
-use papote_core::provider_pick::{BadProvider, Picked, forced};
+use papote_core::provider_pick::Picked;
 use std::ffi::OsString;
 use std::path::Path;
-
-/// The provider `PAPOTE_PROVIDER` forces, if any. One that names none of the three is refused
-/// before anything starts (the app quits saying so).
-pub fn provider_force(papote_provider: Option<&str>) -> Result<Option<Picked>, BadProvider> {
-    forced(papote_provider)
-}
 
 /// The sidecar's arguments. `forced` is the provider `PAPOTE_PROVIDER` names, passed on as
 /// `--provider`. `dev_origin` is the dev server's origin, allowed beside the Tauri ones; the
@@ -49,16 +43,6 @@ pub fn sidecar_args(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_bad_provider_name_is_refused_before_the_start() {
-        assert!(provider_force(Some("openai")).is_err());
-        assert_eq!(provider_force(Some("")), Ok(None));
-        assert_eq!(provider_force(None), Ok(None));
-        for ok in ["demo", "claude-code", "anthropic"] {
-            assert_eq!(provider_force(Some(ok)), Ok(Picked::parse(ok)), "{ok}");
-        }
-    }
 
     #[test]
     fn the_provider_is_passed_only_when_forced_and_no_secret_ever() {

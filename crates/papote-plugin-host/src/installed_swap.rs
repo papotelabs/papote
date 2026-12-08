@@ -46,6 +46,7 @@ impl Host {
                 folder: old.folder.clone(),
                 manifest: old.manifest.clone(),
                 origin: PluginOrigin::Local { shadows },
+                sources: old.sources.clone(),
             });
             drop(catalog);
             self.publish_everywhere(id.as_str());
@@ -93,14 +94,7 @@ async fn read_installed(
         .map_err(|e| PluginError::Unavailable(e.to_string()))?;
     let record = &now.record;
     entry.folder = format!("{id}@{}", record.active);
-    if let Ok(m) = &entry.manifest
-        && (m.id != *id || m.version != record.active)
-    {
-        entry.manifest = Err(format!(
-            "installed as {id} {} but its plugin.json says {} {}",
-            record.active, m.id, m.version
-        ));
-    }
+    crate::catalog::check_installed(&mut entry, id.as_str(), &record.active);
     entry.origin = PluginOrigin::installed(record).unwrap_or_default();
     let shadow = record.active_version().map(|v| ShadowedInstall {
         version: record.active.clone(),

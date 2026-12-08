@@ -17,7 +17,8 @@ use papote_terminal::session::Caller;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-use crate::requests_terminal::{Ctx, INVALID_PARAMS};
+use crate::requests_terminal::Ctx;
+use crate::rpc_codes::INVALID_PARAMS;
 
 /// What every custom profile's id starts with, so it never meets a detected one's.
 const ID_PREFIX: &str = "custom:";
@@ -128,14 +129,20 @@ fn check(c: &CustomProfile) -> Result<(), String> {
     for (name, value) in &c.env {
         check_env(name, value)?;
     }
-    if let Some(icon) = &c.icon {
-        let lucide = |ch: char| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-';
-        if icon.is_empty() || icon.len() > ICON_MAX || !icon.chars().all(lucide) {
-            return Err(format!(
-                "icon: {icon:?} must be a Lucide name (a-z, 0-9, -), at most {ICON_MAX} \
-                 characters"
-            ));
-        }
+    match &c.icon {
+        Some(icon) => check_icon(icon),
+        None => Ok(()),
+    }
+}
+
+/// An icon name: a Lucide name, `a-z`, `0-9` and `-`, at most [`ICON_MAX`] characters.
+fn check_icon(icon: &str) -> Result<(), String> {
+    let lucide = |ch: char| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-';
+    if icon.is_empty() || icon.len() > ICON_MAX || !icon.chars().all(lucide) {
+        return Err(format!(
+            "icon: {icon:?} must be a Lucide name (a-z, 0-9, -), at most {ICON_MAX} \
+             characters"
+        ));
     }
     Ok(())
 }

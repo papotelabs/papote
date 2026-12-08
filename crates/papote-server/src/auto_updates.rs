@@ -1,12 +1,12 @@
-//! The auto-update policy at work (wiki: Updates and distribution › Updates and the policy, row
-//! 203 step 11): after the offers are worked out again, the offers the policy takes are applied
+//! The auto-update policy at work (wiki: Updates and distribution › Updates and the policy):
+//! after the offers are worked out again, the offers the policy takes are applied
 //! by the server itself, through the same plan and install as the person's **Update**.
 //!
 //! **When:** one background task ([`start`]) runs a pass each time it is woken: after every
 //! [`crate::updates_methods::announce_updates`] (a source check ended, an install, an Undo, a
 //! source changed), after `plugin.updateSettings` (a more permissive policy takes the offers
 //! already there), and when a conversation is let go while an update waits for the turns to
-//! end ([`AutoUpdates::release_hook`], row 203 D11). Wakes during a pass make one more pass
+//! end ([`AutoUpdates::release_hook`]). Wakes during a pass make one more pass
 //! after it: never two passes, so never two automatic updates of one plugin, at once; and each
 //! install, the person's ones too, holds [`crate::install_pending::PendingInstalls::one_change`].
 //!
@@ -70,10 +70,10 @@ impl AutoUpdates {
     pub fn release_hook(self: &Arc<Self>) -> ReleaseHook {
         let weak = Arc::downgrade(self);
         Arc::new(move || {
-            if let Some(auto) = weak.upgrade() {
-                if !lock(&auto.deferred).is_empty() {
-                    auto.wake();
-                }
+            if let Some(auto) = weak.upgrade()
+                && !lock(&auto.deferred).is_empty()
+            {
+                auto.wake();
             }
         })
     }
@@ -174,7 +174,7 @@ impl App {
         }
         sources.auto.after_pass(deferred, &offers);
         if newly_left {
-            // D22: a plan found to need the person is no longer `automatic`: tell the windows.
+            // A plan found to need the person is no longer `automatic`: tell the windows.
             self.spawn_announce_updates();
         }
     }

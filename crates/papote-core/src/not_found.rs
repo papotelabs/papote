@@ -33,4 +33,8 @@ pub enum NotFoundReason {
     OutputRemoved,
     /// No attachment with that id in the conversation (`attachment.get`, `attachment.remove`).
     UnknownAttachment,
+    /// No approval level with that id: neither one of Papote's four nor one of the person's.
+    UnknownLevel,
+    /// No MCP link with that id (the `mcp.*` methods).
+    UnknownMcpLink,
 }

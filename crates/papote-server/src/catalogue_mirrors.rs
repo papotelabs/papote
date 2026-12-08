@@ -37,8 +37,13 @@ impl Answered {
         self.lock().insert(id.clone(), address);
     }
 
-    fn get(&self, id: &SourceId) -> Option<Address> {
-        self.lock().get(id).cloned()
+    /// The address `id` last answered from, when it is still one of its `addresses`: a source
+    /// removed and added again under its id at another address is not read from the old host.
+    fn get_among(&self, id: &SourceId, addresses: &[Address]) -> Option<Address> {
+        self.lock()
+            .get(id)
+            .filter(|used| addresses.contains(used))
+            .cloned()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<SourceId, Address>> {
@@ -85,7 +90,7 @@ where
 }
 
 /// Fetches with `ask` from the address `source` last answered from, or, when none has since the
-/// server started, from each of its addresses in order.
+/// server started or that one is no longer among its addresses, from each of them in order.
 pub(crate) async fn fetch_from_answered<T, F, Fut>(
     sources: &PluginSources,
     source: &SavedSource,
@@ -95,10 +100,10 @@ where
     F: FnMut(Address) -> Fut,
     Fut: Future<Output = Result<T, SourceError>>,
 {
-    let addresses = match sources.checks.answered.get(&source.id) {
-        Some(used) => vec![used],
-        None => addresses_of(&sources.catalogue, source)?,
-    };
+    let mut addresses = addresses_of(&sources.catalogue, source)?;
+    if let Some(used) = sources.checks.answered.get_among(&source.id, &addresses) {
+        addresses = vec![used];
+    }
     Ok(first_verified(&source.id, &addresses, ask).await?.0)
 }
 

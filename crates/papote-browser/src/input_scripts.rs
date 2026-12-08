@@ -42,11 +42,12 @@ const ownText = (el) => {
 const describe = (el) => {
   if (!el) return 'nothing';
   if (el === document.body || el === document.documentElement) return 'the page (' + el.tagName.toLowerCase() + ')';
-  let d = el.tagName.toLowerCase();
-  if (el.id) d += '#' + el.id;
-  else if (el.classList && el.classList.length) d += '.' + el.classList[0];
+  const cut = (s) => (s.length > 40 ? s.slice(0, 40) + '…' : s);
+  let d = cut(el.tagName.toLowerCase());
+  if (el.id) d += '#' + cut(el.id);
+  else if (el.classList && el.classList.length) d += '.' + cut(el.classList[0]);
   const text = norm(ownText(el));
-  if (text) d += ' "' + (text.length > 40 ? text.slice(0, 40) + '…' : text) + '"';
+  if (text) d += ' "' + cut(text) + '"';
   return d;
 };
 "#;

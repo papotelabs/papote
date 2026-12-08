@@ -143,3 +143,57 @@ async fn a_local_plugin_hides_the_installed_one_and_names_it_when_it_goes() {
     assert_eq!(sync.unshadow, [id("notes")]);
     assert!(host.catalog().entries.is_empty());
 }
+
+#[tokio::test]
+async fn a_plugin_another_saved_folder_still_lists_stays_when_one_goes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let outer = tmp.path().join("p");
+    write(&outer.join("a"), "alpha", "1.0.0");
+    let inner = outer.join("x");
+    write(&inner, "xray", "1.0.0");
+    let host = host(Catalog::default());
+    host.sync_local_folder(&outer, true).await.unwrap();
+    host.sync_local_folder(&inner, true).await.unwrap();
+    assert_eq!(ids(&host), ["alpha", "xray"]);
+
+    let sync = host.sync_local_folder(&outer, false).await.unwrap();
+    assert_eq!(sync.changed, [id("alpha")]);
+    assert_eq!(
+        ids(&host),
+        ["xray"],
+        "the inner saved folder still lists it"
+    );
+    host.sync_local_folder(&inner, false).await.unwrap();
+    assert!(ids(&host).is_empty());
+
+    // The same at start: one entry, kept by both sources.
+    let (catalog, warnings) = Catalog::load(&[outer.clone(), inner.clone()]);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let host = self::host(catalog);
+    assert_eq!(ids(&host), ["alpha", "xray"]);
+    assert!(
+        host.found().refused.is_empty(),
+        "{:?}",
+        host.found().refused
+    );
+    host.sync_local_folder(&inner, false).await.unwrap();
+    assert_eq!(
+        ids(&host),
+        ["alpha", "xray"],
+        "the outer folder still lists it"
+    );
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_folder_taken_out_under_another_case_is_the_same_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("Plugins");
+    write(&folder.join("a"), "alpha", "1.0.0");
+    let host = host(Catalog::default());
+    host.sync_local_folder(&folder, true).await.unwrap();
+    let other_case = std::path::PathBuf::from(folder.to_string_lossy().to_uppercase());
+    let sync = host.sync_local_folder(&other_case, false).await.unwrap();
+    assert_eq!(sync.changed, [id("alpha")]);
+    assert!(ids(&host).is_empty());
+}

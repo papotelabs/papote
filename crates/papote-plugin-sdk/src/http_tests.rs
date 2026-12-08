@@ -36,6 +36,15 @@ fn resolves_each_form_of_location() {
         Ok("https://a.com/v2/item/3".into())
     );
     assert_eq!(resolve("https://a.com", "x"), Ok("https://a.com/x".into()));
+    // A query-only base: the root is its folder, never glued onto the host.
+    assert_eq!(
+        resolve("https://a.com?x=1", "next"),
+        Ok("https://a.com/next".into())
+    );
+    assert_eq!(
+        resolve("https://a.com?x=1", "?y=2"),
+        Ok("https://a.com/?y=2".into())
+    );
 }
 
 #[test]

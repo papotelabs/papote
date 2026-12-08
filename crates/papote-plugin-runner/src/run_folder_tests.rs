@@ -5,26 +5,8 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
-use crate::broker::tests::{broker, host_path};
+use crate::broker::tests::{broker, host_path, link_to};
 use papote_core::plugin::sandbox::Preopen;
-use std::sync::Arc;
-
-/// Makes `link` a junction to `target`, as the person may (`mklink /J` needs no privilege).
-#[cfg(windows)]
-async fn link_to(link: &Path, target: &Path) {
-    let spec = papote_process::Spec::new("cmd")
-        .args(["/c", "mklink", "/J"])
-        .arg(link)
-        .arg(target);
-    let status = papote_process::spawn(&spec).unwrap().wait().await.unwrap();
-    assert!(status.success(), "mklink /J failed");
-}
-
-/// Makes `link` a symbolic link to `target`, as a component may inside a read-write root.
-#[cfg(unix)]
-async fn link_to(link: &Path, target: &Path) {
-    std::os::unix::fs::symlink(target, link).unwrap();
-}
 
 /// A workspace pre-opened as `/workspace` (read-write), with `src/` and `notes.txt` in it, and
 /// a folder `outside` beside it.

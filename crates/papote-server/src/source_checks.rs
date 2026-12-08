@@ -23,7 +23,6 @@ use crate::catalogue_mirrors::{Answered, read_verified};
 use crate::hub::Hub;
 use crate::source_gate::usable_while_off;
 use crate::sources_methods::PluginSources;
-use crate::system::SystemClock;
 use crate::updates_methods::announce_updates;
 use papote_artifacts::client::index::SourceIndex;
 use papote_artifacts::client::problem::SourceError;
@@ -67,7 +66,7 @@ impl SourceChecks {
     /// Reads https sources with Papote's own transport (https only); `catalogue_root` is the
     /// root this build trusts for the Papote catalogue, whose fingerprint grants its badge.
     pub fn new(catalogue_root: Option<&[u8]>) -> Self {
-        let agent = format!("Papote/{}", env!("CARGO_PKG_VERSION"));
+        let agent = format!("Papote/{}", crate::PAPOTE_VERSION);
         let papote_root = catalogue_root.and_then(|r| root_fingerprint(r).ok());
         let mut health = HashMap::new();
         if let Some(fingerprint) = &papote_root {
@@ -90,8 +89,8 @@ impl SourceChecks {
     }
 
     /// The row with what the last check of its source found laid over it, and the Papote
-    /// badge when its root is the Papote catalogue's (row 203 D13: the badge follows the
-    /// root; no saved source can name itself "Papote").
+    /// badge when its root is the Papote catalogue's (the badge follows the root; no saved
+    /// source can name itself "Papote").
     pub fn with_health(&self, view: SourceView) -> SourceView {
         let health = lock(&self.health).get(&view.id).cloned();
         let mut view = match health {
@@ -109,7 +108,7 @@ impl SourceChecks {
     }
 
     /// The badge a root grants by its fingerprint, whatever its source is named: "Papote"
-    /// when it is the Papote catalogue's root (row 203 D13), else none.
+    /// when it is the Papote catalogue's root, else none.
     pub fn root_badge(&self, fingerprint: &str) -> Option<String> {
         let papote = self.papote_root.as_deref()?;
         same_fingerprint(papote, fingerprint).then(|| CATALOGUE_BADGE.to_owned())
@@ -150,6 +149,8 @@ pub(crate) struct CheckJob {
     pub hub: Arc<Hub>,
     /// The installed plugins, whose update offers are worked out again after each check.
     pub installed: Option<crate::installed_methods::InstalledPlugins>,
+    /// The server's clock, which dates each check (`lastChecked`).
+    pub clock: Arc<dyn Clock>,
 }
 
 impl CheckJob {
@@ -231,14 +232,14 @@ impl CheckJob {
 
     /// Reads one source, records what it found and tells every window.
     async fn check(self, source: SavedSource) {
-        if !lock(&self.sources.checks.running).insert(source.id.clone()) {
+        let Some(running) = Running::take(&self.sources.checks.running, &source.id) else {
             return;
-        }
-        let outcome = match self.sources.checks.limit.acquire().await {
-            Ok(_permit) => self.read(&source).await,
-            Err(_) => Err(SourceError::Unreachable("the server is stopping".into())),
         };
-        let now = SystemClock.now();
+        // The semaphore is never closed, so this always holds a permit until the read ends.
+        let permit = self.sources.checks.limit.acquire().await;
+        let outcome = self.read(&source).await;
+        drop(permit);
+        let now = self.clock.now();
         let problem = outcome.as_ref().err().map(problem_of);
         let previous = lock(&self.sources.checks.health).get(&source.id).cloned();
         let health = match &outcome {
@@ -261,7 +262,7 @@ impl CheckJob {
         if let Ok(Err(e)) = recorded {
             eprintln!("papote-server: plugin source {}: {e}", source.id);
         }
-        lock(&self.sources.checks.running).remove(&source.id);
+        drop(running);
         self.hub.plugin_sources_changed();
         self.announce_updates().await;
     }
@@ -290,6 +291,30 @@ impl CheckJob {
                 .await
         })
         .await
+    }
+}
+
+/// A source being checked, held in `running` while its check lasts. Dropped, whether the
+/// check ended, panicked or was cancelled, it lets the source go: a check that went wrong never
+/// leaves its source unchecked until the server restarts.
+struct Running<'a> {
+    set: &'a Mutex<HashSet<SourceId>>,
+    id: SourceId,
+}
+
+impl<'a> Running<'a> {
+    /// Marks `id` as being checked; `None` when a check of it is under way already.
+    fn take(set: &'a Mutex<HashSet<SourceId>>, id: &SourceId) -> Option<Self> {
+        lock(set).insert(id.clone()).then(|| Self {
+            set,
+            id: id.clone(),
+        })
+    }
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        lock(self.set).remove(&self.id);
     }
 }
 
@@ -396,6 +421,21 @@ fn millis(text: &str) -> Option<Timestamp> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_check_that_panics_lets_its_source_be_checked_again() {
+        let running = Mutex::new(HashSet::new());
+        let id = SourceId::catalogue();
+        let held = Running::take(&running, &id);
+        assert!(held.is_some());
+        assert!(Running::take(&running, &id).is_none(), "taken twice");
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _held = held;
+            panic!("the index parse failed");
+        }));
+        assert!(panicked.is_err());
+        assert!(Running::take(&running, &id).is_some(), "still running");
+    }
 
     #[test]
     fn fingerprints_compare_on_their_digits() {

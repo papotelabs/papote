@@ -46,6 +46,7 @@ fn grant(id: &str) -> PluginGrant {
         component_sha256: Some("00".into()),
         added_at: Timestamp(0),
         allowed_tools: Default::default(),
+        items: Default::default(),
         power: false,
     }
 }

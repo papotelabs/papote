@@ -120,6 +120,55 @@ fn reset_removes_commands_and_whole_owners() {
     assert!(block_on(keymap.reset(vec![], vec!["Bad Owner".into()])).is_err());
 }
 
+/// A store where a `keys.set` of `files.late` lands between a read and the next change, as
+/// another window's would.
+#[derive(Default)]
+struct SetBetween {
+    inner: MemoryKeyBindings,
+    read: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait]
+impl KeyBindingStore for SetBetween {
+    async fn key_bindings(&self) -> Result<Vec<KeyBinding>, StoreError> {
+        self.read.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.inner.key_bindings().await
+    }
+
+    async fn change_key_bindings(
+        &self,
+        set: Vec<KeyBinding>,
+        reset: Vec<KeyCommand>,
+        reset_owners: Vec<String>,
+    ) -> Result<(), StoreError> {
+        if self.read.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            let late = vec![binding("files", "late", &["F7"])];
+            self.inner.change_key_bindings(late, vec![], vec![]).await?;
+        }
+        self.inner
+            .change_key_bindings(set, reset, reset_owners)
+            .await
+    }
+}
+
+#[test]
+fn a_reset_of_an_owner_clears_a_set_landing_meanwhile() {
+    let store = Arc::new(SetBetween::default());
+    let keymap = Keymap::new(store.clone());
+    block_on(keymap.set(vec![binding("files", "open", &["Mod+P"])])).unwrap();
+    store.read.store(false, std::sync::atomic::Ordering::SeqCst);
+    block_on(keymap.reset(vec![], vec!["files".into()])).unwrap();
+    let left = block_on(store.inner.key_bindings()).unwrap();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn a_reserved_key_is_refused_naming_its_command() {
+    let (keymap, _) = keymap();
+    let err = block_on(keymap.set(vec![binding("files", "find", &["Mod+K"])])).unwrap_err();
+    assert!(err.to_string().contains("files.find"), "{err}");
+}
+
 #[test]
 fn a_store_failure_is_reported() {
     let (keymap, store) = keymap();

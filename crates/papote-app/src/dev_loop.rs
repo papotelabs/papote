@@ -9,7 +9,7 @@
 //! - `PAPOTE_DEV_LOOP_BUILD_FAILED`: the absolute path of the log of a rebuild that failed; the
 //!   script then relaunched the last binaries that built.
 
-use crate::MAIN;
+use crate::main_window::main_only;
 use serde::Serialize;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -144,7 +144,7 @@ pub async fn dev_loop_status<R: Runtime>(
     webview: Webview<R>,
     dev_loop: State<'_, DevLoop>,
 ) -> Result<DevLoopStatus, String> {
-    main_only(&webview)?;
+    main_only(webview.label(), "follow Papote's dev loop")?;
     // The first call reads the build log: off the async threads.
     let dev_loop = dev_loop.inner().clone();
     tauri::async_runtime::spawn_blocking(move || dev_loop.status())
@@ -162,7 +162,7 @@ pub async fn dev_restart<R: Runtime>(
     app: AppHandle<R>,
     dev_loop: State<'_, DevLoop>,
 ) -> Result<(), String> {
-    main_only(&webview)?;
+    main_only(webview.label(), "restart Papote")?;
     let Some(request) = dev_loop.request.clone() else {
         return Err(NOT_ACTIVE.into());
     };
@@ -191,7 +191,7 @@ pub async fn dev_open_build_log<R: Runtime>(
     app: AppHandle<R>,
     dev_loop: State<'_, DevLoop>,
 ) -> Result<(), String> {
-    main_only(&webview)?;
+    main_only(webview.label(), "open the build log")?;
     let log = build_log_to_open(&dev_loop)?;
     app.opener()
         .open_path(log.to_string_lossy().into_owned(), None::<&str>)
@@ -207,14 +207,6 @@ fn build_log_to_open(dev_loop: &DevLoop) -> Result<&Path, String> {
         .build_failed_log
         .as_deref()
         .ok_or_else(|| "The last rebuild did not fail, so there is no build log to open.".into())
-}
-
-fn main_only<R: Runtime>(webview: &Webview<R>) -> Result<(), String> {
-    if webview.label() == MAIN {
-        Ok(())
-    } else {
-        Err("Only Papote's main window may restart Papote.".into())
-    }
 }
 
 #[cfg(test)]

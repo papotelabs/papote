@@ -117,7 +117,8 @@ impl Engine {
     }
 
     /// **Always allow** on a first-use card: records the card's plugin tool in the plugin's
-    /// grant in the conversation's workspace, so it runs without asking there from now on.
+    /// grant in the conversation's workspace, or an MCP link's tool among the link's allowed
+    /// tools there, so it runs without asking there from now on.
     async fn always_allow_tool(
         &self,
         conv: &Conversation,
@@ -131,6 +132,9 @@ impl Engine {
         let ws = conv.workspace.as_ref().ok_or_else(|| {
             EngineError::Conflict("this conversation has no workspace to allow a tool in".into())
         })?;
+        if self.always_allow_link_tool(ws, plugin, tool).await? {
+            return Ok(());
+        }
         self.gateway
             .allow_tool(ws, plugin, tool)
             .await
@@ -176,7 +180,8 @@ impl Engine {
             Some(settings) => settings.set(ws, plugin, ALLOWED_HOSTS, Some(value)).await,
             None if sensitive => {
                 return Err(EngineError::Conflict(format!(
-                    "could not add {host} to {ALLOWED_HOSTS}: Papote has no store for the                      approval this setting needs"
+                    "could not add {host} to {ALLOWED_HOSTS}: Papote has no store for the \
+                     approval this setting needs"
                 )));
             }
             None => {

@@ -4,7 +4,7 @@
 
 use super::manifest::{Backend, BackendKind};
 use super::permissions::{HostOs, Permissions, root_usable_on};
-use super::root_paths::{segments, variable_of, within};
+use super::root_paths::{reaches_app_data, segments, variable_of};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use ts_rs::TS;
@@ -134,7 +134,12 @@ impl HostPlace {
     /// plugin's own folders, always allowed). `${workspace}` and roots under it are `noFolder`
     /// when the workspace is known to have no folder, else not judged (the folder itself is the
     /// person's choice). `${home}` and roots under it are `noHome` when the machine is known to
-    /// have no home ([`HostHome::Missing`]), else judged only against the app data. Call after [`Permissions::validate`].
+    /// have no home ([`HostHome::Missing`]), else judged only against the app data. Call after
+    /// [`Permissions::validate`].
+    ///
+    /// The app data rule is the start's ([`super::root_paths::reaches_app_data`]), but no
+    /// plugin's own folders are known here: a literal or `${home}` root inside the plugin's own
+    /// `${data}` or `${cache}` is listed `appData` though the start allows it.
     pub fn unusable_roots(&self, permissions: &Permissions) -> Vec<UnusableRoot> {
         let files = &permissions.files;
         let mut out: Vec<UnusableRoot> = Vec::new();
@@ -180,6 +185,6 @@ impl HostPlace {
             Some(_) => return false,
             None => PathBuf::from(root),
         };
-        within(&host, app_data, self.os) || within(app_data, &host, self.os)
+        reaches_app_data(&host, app_data, &[], self.os)
     }
 }

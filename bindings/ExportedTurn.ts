@@ -69,4 +69,11 @@ endedAt?: Timestamp,
  * of the caller's history; it is driven inside its caller's call, never on its own.
  * Absent: a turn of the person's message.
  */
-parent?: TurnParent, };
+parent?: TurnParent, 
+/**
+ * The agents this turn was handed over from (`papote.call_agent` with `mode: "handoff"`),
+ * first first. The agent running the turn is offered only the tools each of them has too,
+ * until the turn ends, so a handoff never widens the caller's tools. Saved with the turn,
+ * so the bound holds across a wait on a card and a restart. Absent: never handed over.
+ */
+handedFrom?: Array<string>, };

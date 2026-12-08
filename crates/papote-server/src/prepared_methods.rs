@@ -83,8 +83,8 @@ impl App {
         Some(match method {
             "prepared.list" => self.prepared_list(params).await,
             "prepared.set" => self.prepared_set(params).await,
-            "prepared.reset" => self.prepared_ids(params, false).await,
-            "prepared.delete" => self.prepared_ids(params, true).await,
+            "prepared.reset" => self.prepared_reset(params).await,
+            "prepared.delete" => self.prepared_delete(params).await,
             _ => return None,
         })
     }
@@ -100,13 +100,15 @@ impl App {
         result(list, added)
     }
 
-    async fn prepared_ids(&self, params: Value, delete: bool) -> Result<Value, RpcError> {
+    async fn prepared_reset(&self, params: Value) -> Result<Value, RpcError> {
         let p: PreparedIdsParams = parse_params(params)?;
-        let list = if delete {
-            self.engine.delete_prepared(&p.workspace, p.ids).await?
-        } else {
-            self.engine.reset_prepared(&p.workspace, p.ids).await?
-        };
+        let list = self.engine.reset_prepared(&p.workspace, p.ids).await?;
+        result(list, Vec::new())
+    }
+
+    async fn prepared_delete(&self, params: Value) -> Result<Value, RpcError> {
+        let p: PreparedIdsParams = parse_params(params)?;
+        let list = self.engine.delete_prepared(&p.workspace, p.ids).await?;
         result(list, Vec::new())
     }
 }

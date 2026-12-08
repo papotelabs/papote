@@ -93,19 +93,28 @@ impl<H> HoldDesk<H> {
     }
 
     /// Whether an agent of `conversation` may do what `hold` describes now, from a call of
-    /// `plugin`. The oldest call under way decides; one that asks keeps the first hold and
-    /// refuses any other request of the family meanwhile.
+    /// `plugin`. The call under way decides; one that asks keeps the first hold and refuses
+    /// any other request of the family meanwhile.
+    ///
+    /// A request names its conversation and plugin, not its call. While two calls of one
+    /// plugin are open in a conversation (the engine runs them one after another today), the
+    /// strictest decides: when any of them asks, the request is held on the oldest that asks,
+    /// so a ticket that does not ask (a confirmed re-run) never lets another call's request
+    /// skip the approval mode.
     pub fn ask(&self, conversation: &ConversationId, plugin: &PluginId, hold: H) -> HoldVerdict {
         let mut state = self.lock();
-        let open = state
+        let mut open = state
             .calls
             .iter_mut()
-            .find(|c| &c.conversation == conversation && &c.plugin == plugin);
-        match open {
-            None => HoldVerdict::NoCall,
-            Some(open) if !open.asks => HoldVerdict::Go,
-            Some(open) => {
-                open.held.get_or_insert(hold);
+            .filter(|c| &c.conversation == conversation && &c.plugin == plugin)
+            .peekable();
+        if open.peek().is_none() {
+            return HoldVerdict::NoCall;
+        }
+        match open.find(|c| c.asks) {
+            None => HoldVerdict::Go,
+            Some(asking) => {
+                asking.held.get_or_insert(hold);
                 HoldVerdict::Held
             }
         }
@@ -131,5 +140,45 @@ impl<H> HoldTicket<'_, H> {
 impl<H> Drop for HoldTicket<'_, H> {
     fn drop(&mut self) {
         self.desk.lock().calls.retain(|c| c.key != self.key);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)] // a broken test setup panics: that is a failing test
+mod tests {
+    use super::*;
+
+    fn conv() -> ConversationId {
+        ConversationId::parse("c_01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap()
+    }
+
+    fn plugin() -> PluginId {
+        PluginId::parse("terminal").unwrap()
+    }
+
+    #[test]
+    fn the_call_s_ticket_decides_and_keeps_the_first_hold() {
+        let desk = HoldDesk::<&str>::default();
+        assert_eq!(desk.ask(&conv(), &plugin(), "a"), HoldVerdict::NoCall);
+        let free = desk.begin(&conv(), &plugin(), false);
+        assert_eq!(desk.ask(&conv(), &plugin(), "a"), HoldVerdict::Go);
+        drop(free);
+        let asking = desk.begin(&conv(), &plugin(), true);
+        assert_eq!(desk.ask(&conv(), &plugin(), "a"), HoldVerdict::Held);
+        assert_eq!(desk.ask(&conv(), &plugin(), "b"), HoldVerdict::Held);
+        assert_eq!(asking.take(), Some("a"));
+        drop(asking);
+        assert_eq!(desk.ask(&conv(), &plugin(), "a"), HoldVerdict::NoCall);
+    }
+
+    #[test]
+    fn with_two_calls_of_a_plugin_open_one_that_asks_is_never_skipped() {
+        let desk = HoldDesk::<&str>::default();
+        // An older confirmed re-run, which does not ask, and a newer call that does.
+        let rerun = desk.begin(&conv(), &plugin(), false);
+        let asking = desk.begin(&conv(), &plugin(), true);
+        assert_eq!(desk.ask(&conv(), &plugin(), "a"), HoldVerdict::Held);
+        assert_eq!(rerun.take(), None);
+        assert_eq!(asking.take(), Some("a"));
     }
 }

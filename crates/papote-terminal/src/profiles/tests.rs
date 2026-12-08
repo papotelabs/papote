@@ -330,6 +330,30 @@ fn session_env_names_ignore_case_on_windows() {
 }
 
 #[test]
+fn a_profiles_env_cannot_set_papote_names() {
+    let mut p = profile("bash");
+    p.env
+        .insert("PAPOTE_TERMINAL_SESSION".into(), "t_someone_else".into());
+    p.env.insert("PAPOTE_TOKEN_DIR".into(), "/x".into());
+    p.env.insert("EDITOR".into(), "vim".into());
+    let env = session_env(os(&[]), &session_id(2), &p, false);
+    assert_eq!(
+        env,
+        os(&[
+            ("TERM", "xterm-256color"),
+            ("COLORTERM", "truecolor"),
+            ("TERM_PROGRAM", "Papote"),
+            ("PAPOTE_TERMINAL_SESSION", "t_00000000000000000000000002"),
+            ("EDITOR", "vim"),
+        ])
+    );
+    let mut w = profile("cmd");
+    w.env.insert("papote_x".into(), "1".into());
+    let env = session_env(os(&[]), &session_id(1), &w, true);
+    assert!(!env.iter().any(|(name, _)| name == "papote_x"), "{env:?}");
+}
+
+#[test]
 fn profile_serializes_in_the_wiki_shape() {
     let json = serde_json::to_value(profile("pwsh")).unwrap_or_default();
     assert_eq!(

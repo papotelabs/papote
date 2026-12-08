@@ -9,7 +9,10 @@
 //! and `.text`, the person's input to a page, which must reach it in the order sent. A
 //! terminal stream's `pty.input`, `.resize` and `.hold` run in a lane of that stream
 //! ([`crate::stream_lanes`]). `sub` sends its reply before the topic's next patch: the hub
-//! orders both under its lock.
+//! orders both under its lock. A connection holds at most [`MAX_QUEUED`] requests in each lane
+//! and [`MAX_IN_FLIGHT`] tasks; past either, its socket is not read until one ends, so a client
+//! that sends faster than the server answers waits (TCP's own backpressure) rather than growing
+//! the server's memory without end. Every request is still answered.
 
 use crate::auth::{Gate, PROTOCOL};
 use crate::hub::{ConnId, Outbox};
@@ -24,7 +27,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::sync::OwnedSemaphorePermit;
-use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{Sender, channel};
 use tokio::task::JoinSet;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
@@ -40,6 +43,14 @@ pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// How many connections may be between accept and a passed handshake (which checks the token)
 /// at once; one over the cap is dropped at accept.
 pub const MAX_UNAUTHENTICATED: usize = 64;
+
+/// Most requests one lane of a connection holds waiting their turn; past it the socket is not
+/// read until the lane takes one.
+pub const MAX_QUEUED: usize = 1024;
+
+/// Most tasks one connection runs at once: its requests in flight, its lanes and its streams'.
+/// Past it the socket is not read until one ends.
+pub const MAX_IN_FLIGHT: usize = 1024;
 
 /// Serves one TCP connection until it closes. `seat` is one of the [`MAX_UNAUTHENTICATED`]
 /// and is given back once the handshake has passed.
@@ -97,9 +108,11 @@ pub async fn serve(
         }
         match lanes.of(&req.method) {
             Some(lane) => {
-                let _ = lane.send(req);
+                // A lane whose task has ended (the connection closing) drops it.
+                let _ = lane.send(req).await;
             }
             None => {
+                make_room(&mut requests).await;
                 let Some(req) = streams.send(&mut requests, req) else {
                     continue;
                 };
@@ -107,7 +120,6 @@ pub async fn serve(
                 // order; the shell pairs them by id.
                 let (app, outbox) = (app.clone(), outbox.clone());
                 requests.spawn(async move { answer(&app, conn, &outbox, &req).await });
-                reap(&mut requests);
             }
         }
     }
@@ -238,14 +250,14 @@ fn before_lanes(
 
 /// The three lanes of a connection: the requests that run in order among themselves.
 struct Lanes {
-    subs: UnboundedSender<Request>,
-    views: UnboundedSender<Request>,
-    input: UnboundedSender<Request>,
+    subs: Sender<Request>,
+    views: Sender<Request>,
+    input: Sender<Request>,
 }
 
 impl Lanes {
     /// The lane `method` runs in, or `None` for one that runs in a task of its own.
-    fn of(&self, method: &str) -> Option<&UnboundedSender<Request>> {
+    fn of(&self, method: &str) -> Option<&Sender<Request>> {
         match method {
             // In order among themselves, so an `unsub` never overtakes its `sub`.
             "sub" | "unsub" => Some(&self.subs),
@@ -265,8 +277,8 @@ fn in_order(
     app: &Arc<App>,
     conn: ConnId,
     outbox: &Outbox,
-) -> UnboundedSender<Request> {
-    let (lane, mut queued) = unbounded_channel::<Request>();
+) -> Sender<Request> {
+    let (lane, mut queued) = channel::<Request>(MAX_QUEUED);
     let (app, outbox) = (app.clone(), outbox.clone());
     requests.spawn(async move {
         while let Some(req) = queued.recv().await {
@@ -280,6 +292,17 @@ fn in_order(
 pub(crate) async fn answer(app: &App, conn: ConnId, outbox: &Outbox, req: &Request) {
     if let Some(outcome) = app.call(conn, outbox, req).await {
         let _ = outbox.send(response(&req.id, outcome));
+    }
+}
+
+/// Collects the finished tasks and, while [`MAX_IN_FLIGHT`] still run, waits for one to end.
+async fn make_room(requests: &mut JoinSet<()>) {
+    reap(requests);
+    while requests.len() >= MAX_IN_FLIGHT {
+        match requests.join_next().await {
+            Some(done) => log_panic(done),
+            None => break,
+        }
     }
 }
 
@@ -299,7 +322,7 @@ fn log_panic(done: Result<(), tokio::task::JoinError>) {
 fn hello(req: &Request) -> Result<Value, RpcError> {
     let ours = HelloResult {
         api: API_VERSION,
-        server: env!("CARGO_PKG_VERSION").to_owned(),
+        server: crate::PAPOTE_VERSION.to_owned(),
         host: host_name(),
     };
     let theirs: HelloParams = serde_json::from_value(req.params.clone())
@@ -333,6 +356,24 @@ mod tests {
     use super::*;
     use crate::auth::Token;
     use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn a_full_connection_waits_for_a_task_to_end_before_the_next() {
+        let mut requests = JoinSet::new();
+        for _ in 0..MAX_IN_FLIGHT - 1 {
+            requests.spawn(std::future::pending::<()>());
+        }
+        let (end, ended) = tokio::sync::oneshot::channel::<()>();
+        requests.spawn(async move {
+            let _ = ended.await;
+        });
+        let waiting = tokio::time::timeout(Duration::from_millis(100), make_room(&mut requests));
+        assert!(waiting.await.is_err(), "no room while every task runs");
+        let _ = end.send(());
+        make_room(&mut requests).await;
+        assert_eq!(requests.len(), MAX_IN_FLIGHT - 1);
+        requests.abort_all();
+    }
 
     #[tokio::test]
     async fn a_client_that_never_speaks_is_given_up_on_after_the_wait() {

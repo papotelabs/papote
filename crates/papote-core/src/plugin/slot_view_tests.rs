@@ -57,6 +57,8 @@ fn serves_the_views_lent_to_a_view_slot_of_a_plugin_found() -> Result<(), String
                 icon: None,
                 view: "panels/widget.js".into(),
                 props: Some(BTreeMap::from([("n".to_owned(), PropType::Integer)])),
+                runtime: ViewRuntime::Worker,
+                shadow: true,
             },
             SlotViewEntry {
                 slot: "dashboard.panel".into(),
@@ -65,6 +67,8 @@ fn serves_the_views_lent_to_a_view_slot_of_a_plugin_found() -> Result<(), String
                 icon: Some("play".into()),
                 view: "panels/runs.js".into(),
                 props: None,
+                runtime: ViewRuntime::Worker,
+                shadow: true,
             }
         ],
         "widgets, then only a readable entry of a view slot, once per id"

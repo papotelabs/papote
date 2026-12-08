@@ -4,6 +4,7 @@
 //! declares), `requires`, and what the contributions need of the rest of the manifest.
 
 use super::{Backend, BackendKind, Raw, is_bare_program};
+use crate::card_text::first_hidden_in_line;
 use crate::plugin::contribute::Contributions;
 use crate::plugin::host::HostCapability;
 use crate::plugin::names::{PluginId, check_relative_path};
@@ -113,9 +114,7 @@ fn check_argv(field: &str, argv: &[String], declared: &[String]) -> Result<(), S
 /// `papote` range understood, a logo path inside the folder and an icon.
 pub(super) fn check_identity(raw: &Raw) -> Result<PluginId, String> {
     let id = PluginId::parse(&raw.id)?;
-    if raw.name.trim().is_empty() {
-        return Err("`name` is empty".into());
-    }
+    check_name(&raw.name)?;
     check_version(&raw.version)?;
     if let Some(range) = raw.papote.as_deref().filter(|r| !is_range(r)) {
         return Err(format!("papote: range {range:?} is not understood"));
@@ -127,6 +126,25 @@ pub(super) fn check_identity(raw: &Raw) -> Result<PluginId, String> {
     Ok(id)
 }
 
+/// The longest `name`, in characters.
+pub const MAX_NAME: usize = 64;
+
+/// The plugin's `name` signs its notices and cards: one line of at most [`MAX_NAME`]
+/// characters, with no control, bidi or zero-width character that could make a toast read
+/// as another's (`Docker: …` turned around, a line break before a forged signature).
+fn check_name(name: &str) -> Result<(), String> {
+    if name.trim().is_empty() {
+        return Err("`name` is empty".into());
+    }
+    if name.chars().count() > MAX_NAME {
+        return Err(format!("`name` is over {MAX_NAME} characters"));
+    }
+    match first_hidden_in_line(name) {
+        Some(c) => Err(format!("`name` holds U+{:04X}", u32::from(c))),
+        None => Ok(()),
+    }
+}
+
 /// The logo, dropped with a warning when it is not an `.svg` or `.png` file.
 pub(super) fn keep_logo(mut logo: Option<String>, warnings: &mut Vec<String>) -> Option<String> {
     if let Some(path) = logo.take_if(|p| store_page::check_image_path(p, &LOGO_KINDS).is_err()) {
@@ -135,6 +153,21 @@ pub(super) fn keep_logo(mut logo: Option<String>, warnings: &mut Vec<String>) ->
         ));
     }
     logo
+}
+
+/// `guide` and each `agents` glob outside the plugin folder: kept, as the reader keeps them
+/// (the host never serves or lends one), with a warning, so the author learns it when the
+/// manifest is read rather than never.
+pub(super) fn warn_files(guide: Option<&str>, agents: &[String], warnings: &mut Vec<String>) {
+    let outside = guide
+        .map(|g| ("guide", g))
+        .into_iter()
+        .chain(agents.iter().map(|a| ("agents", a.as_str())));
+    for (key, path) in outside {
+        if let Err(e) = check_relative_path(path) {
+            warnings.push(format!("{key}: {e}; it is never read"));
+        }
+    }
 }
 
 /// `requires`: each a plugin id; a range not understood is kept, with a warning.
@@ -172,6 +205,15 @@ pub(super) fn check_contribute_needs(
             "contribute[\"shell.command\"]: {:?} is `global`, which needs permissions.host \
              \"globalKey\"",
             c.id
+        ));
+    }
+    if let Some(m) = contribute.menus.iter().find(|m| m.copy.is_some())
+        && !host.contains(&HostCapability::ClipboardWrite)
+    {
+        return Err(format!(
+            "contribute[\"shell.menu\"]: {:?} has `copy`, which needs permissions.host \
+             \"clipboard.write\"",
+            m.id
         ));
     }
     if host.contains(&HostCapability::BrowserPerson) && !host.contains(&HostCapability::Browser) {

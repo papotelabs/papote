@@ -156,7 +156,12 @@ fn resolve(base: &str, location: &str) -> Result<String, String> {
     }
     let (https, authority, path) = split(base)?;
     let scheme = if https { "https" } else { "http" };
-    let path_only = path.split('?').next().unwrap_or(path);
+    // A query-only base (`https://a.com?x=1`) has the root for its path: never "", which
+    // would glue a relative location onto the host (`https://a.comnext`).
+    let path_only = match path.split('?').next() {
+        Some(p) if p.starts_with('/') => p,
+        _ => "/",
+    };
     Ok(if let Some(rest) = location.strip_prefix("//") {
         format!("{scheme}://{rest}")
     } else if location.starts_with('/') {

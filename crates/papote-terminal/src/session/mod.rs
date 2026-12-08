@@ -74,7 +74,8 @@ pub use wait::{
 
 use crate::emulator::TermSize;
 use crate::profiles::Profile;
-use papote_core::ids::{ConversationId, IdGen};
+use papote_core::ids::{ConversationId, IdGen, WorkspaceSlug};
+use papote_core::process_owners::{ProcessOwner, ProcessOwners};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
@@ -259,6 +260,10 @@ pub enum SessionError {
     /// A viewer asked what only the holder may do.
     #[error(transparent)]
     Seat(#[from] SeatError),
+    /// The registry was closed ([`Sessions::close_all`]: the plugin left the workspace), so
+    /// no session starts in it any more.
+    #[error("the terminal sessions of this workspace were closed")]
+    Closed,
 }
 
 /// The sessions of one workspace, in the order they were created. One registry per workspace
@@ -270,6 +275,8 @@ pub struct Sessions {
     held: Arc<Mutex<Held>>,
     /// The counts, sent on each change ([`Sessions::watch_counts`]).
     counts: Arc<watch::Sender<SessionCounts>>,
+    /// Where each session's program is registered while it runs, as its workspace's.
+    owners: (Arc<ProcessOwners>, Option<WorkspaceSlug>),
 }
 
 #[derive(Default)]
@@ -278,6 +285,8 @@ struct Held {
     sessions: BTreeMap<TerminalSessionId, Arc<Session>>,
     /// Sessions being started, counted against the limit.
     starting: usize,
+    /// Set by [`Sessions::close_all`]: a start still in flight then ends what it started.
+    closed: bool,
 }
 
 impl Sessions {
@@ -287,7 +296,15 @@ impl Sessions {
             ids,
             held: Arc::default(),
             counts: Arc::new(watch::channel(SessionCounts::default()).0),
+            owners: (ProcessOwners::detached(), None),
         }
+    }
+
+    /// The same, each session's program registered in `owners` (the server's) as a
+    /// [`ProcessOwner::Terminal`] of `workspace` while it runs.
+    pub fn with_owners(mut self, owners: Arc<ProcessOwners>, workspace: WorkspaceSlug) -> Self {
+        self.owners = (owners, Some(workspace));
+        self
     }
 
     /// Starts a session, unless the workspace already holds `limits.max_sessions`. The
@@ -302,6 +319,9 @@ impl Sessions {
         let limits = limits.clamped();
         {
             let mut held = self.lock();
+            if held.closed {
+                return Err(SessionError::Closed);
+            }
             if held.sessions.len() + held.starting >= limits.max_sessions {
                 return Err(SessionError::Limit {
                     max: limits.max_sessions,
@@ -312,16 +332,34 @@ impl Sessions {
         // Gives the place back however this ends, a cancelled call included.
         let place = Starting(self);
         let id = TerminalSessionId::generate(self.ids.as_ref());
-        let started = run::start(id.clone(), new, limits).await;
-        let mut held = self.lock();
-        held.starting -= 1;
-        // Given back here, under the lock of the insert, so no other start sees it free in
-        // between; the guard has nothing left to do.
-        std::mem::forget(place);
-        let session = Arc::new(started?);
-        held.sessions.insert(id, Arc::clone(&session));
-        counts::publish(&self.counts, SessionCounts::of(&held.sessions));
-        drop(held);
+        let owner = ProcessOwner::Terminal {
+            session: id.clone(),
+            conversation: match &new.owner {
+                Owner::Agent { conversation } => Some(conversation.clone()),
+                Owner::Person => None,
+            },
+            workspace: self.owners.1.clone(),
+        };
+        let owned = |pid| self.owners.0.register(pid, owner);
+        let started = run::start(id.clone(), new, limits, owned).await;
+        let (session, closed) = {
+            let mut held = self.lock();
+            held.starting -= 1;
+            // Given back here, under the lock of the insert, so no other start sees it free
+            // in between; the guard has nothing left to do.
+            std::mem::forget(place);
+            let session = Arc::new(started?);
+            if !held.closed {
+                held.sessions.insert(id, Arc::clone(&session));
+                counts::publish(&self.counts, SessionCounts::of(&held.sessions));
+            }
+            (session, held.closed)
+        };
+        if closed {
+            // `close_all` ran while this one started: it must not outlive the others.
+            session.end(Close::Kill).await;
+            return Err(SessionError::Closed);
+        }
         counts::on_exit(
             &session,
             Arc::downgrade(&self.held),
@@ -398,10 +436,12 @@ impl Sessions {
         Ok(session)
     }
 
-    /// Ends every session at once (the plugin was removed from the workspace).
+    /// Ends every session at once (the plugin was removed from the workspace). The registry
+    /// stays closed: a creation in flight ends what it started, and later ones are refused.
     pub async fn close_all(&self, how: Close) {
         let all = {
             let mut held = self.lock();
+            held.closed = true;
             let all = std::mem::take(&mut held.sessions);
             // One update for all of them, before they end.
             counts::publish(&self.counts, SessionCounts::default());

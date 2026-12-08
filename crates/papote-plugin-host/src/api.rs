@@ -6,7 +6,8 @@
 use crate::assets::{agent_names, agent_texts, read as read_image};
 use crate::calls::ViewCall;
 use crate::catalog::Entry;
-use crate::compile::{component_of, sha256_file};
+use crate::compile::component_of;
+use crate::files::{ReadError, read_capped, sha256_file};
 use crate::host::{Host, Slot, lock};
 use crate::lifecycle::reset;
 use crate::sandbox::{locate, path_exts};
@@ -20,6 +21,7 @@ use papote_core::plugin::live_grant::Allowances;
 use papote_core::plugin::manifest::Manifest;
 use papote_core::plugin::mcp::ToolOutcome;
 use papote_core::plugin::names::{PluginId, check_relative_path, check_view_path};
+use papote_core::plugin::power_ui::check_style_path;
 use papote_core::plugin::settings::{SettingApproval, SettingsError, SettingsPage};
 use papote_core::plugin::unusable::HostPlace;
 use papote_core::plugin::view::{PluginState, PluginsSnapshot, StatusValue};
@@ -83,13 +85,14 @@ fn read_text(
             "{what} {path:?} leads outside the plugin folder"
         )));
     }
-    let size = std::fs::metadata(&file).map_err(unavailable)?.len();
-    if size > max {
-        return Err(PluginError::Invalid(format!(
-            "{what} {path:?} is over {max} bytes"
-        )));
-    }
-    std::fs::read_to_string(&file).map_err(unavailable)
+    let bytes = read_capped(&file, max).map_err(|e| match e {
+        ReadError::Io(e) => unavailable(e),
+        ReadError::TooLarge(_) => {
+            PluginError::Invalid(format!("{what} {path:?} is over {max} bytes"))
+        }
+    })?;
+    String::from_utf8(bytes)
+        .map_err(|_| PluginError::Invalid(format!("{what} {path:?} is not UTF-8 text")))
 }
 
 #[async_trait::async_trait]
@@ -249,11 +252,18 @@ impl PluginHost for Host {
         plugin: &str,
         path: &str,
     ) -> Result<String, PluginError> {
-        check_view_path(path).map_err(PluginError::Invalid)?;
+        // A style sheet of `ui` is a `.css` file; everything else served here is a module.
+        if path.ends_with(".css") {
+            check_style_path(path)
+        } else {
+            check_view_path(path)
+        }
+        .map_err(PluginError::Invalid)?;
         let slot = self.inner.slot(ws, plugin)?;
         let contribute = &slot.manifest.contribute;
-        // A view, or a render frame (a `shell.fence` entry's `frame`), which may be larger.
-        let max = if contribute.views().contains(path) {
+        // A view or a file of `ui` (a power plugin's page module, view or style sheet), or a
+        // render frame (a `shell.fence` entry's `frame`), which may be larger.
+        let max = if contribute.views().contains(path) || slot.manifest.ui_files().contains(path) {
             MAX_VIEW
         } else if contribute.frames().contains(path) {
             MAX_FRAME

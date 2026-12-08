@@ -22,6 +22,8 @@ impl Inner {
         self.closing.store(true, Ordering::SeqCst);
         let slots: Vec<Arc<Slot>> = lock(&self.slots).values().cloned().collect();
         let mut stops = JoinSet::new();
+        // The plugin processes alone: the terminals' and runs' tasks below are not counted.
+        let mut processes = 0usize;
         for slot in &slots {
             let client: Option<Arc<Client>> = {
                 let mut st = lock(&slot.state);
@@ -30,6 +32,7 @@ impl Inner {
                 st.client.take()
             };
             if let Some(client) = client {
+                processes += 1;
                 stops.spawn(async move { client.stop().await });
             }
             // It and its programs lose the proxy with it.
@@ -47,10 +50,9 @@ impl Inner {
         if let Some(runs) = self.sandbox.as_ref().and_then(|s| s.run.tables.clone()) {
             stops.spawn(async move { runs.end_all().await });
         }
-        let count = stops.len();
         while stops.join_next().await.is_some() {}
-        if count > 0 {
-            eprintln!("papote-server: {count} plugin process(es) stopped");
+        if processes > 0 {
+            eprintln!("papote-server: {processes} plugin process(es) stopped");
         }
     }
 }

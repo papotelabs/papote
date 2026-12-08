@@ -191,8 +191,12 @@ fn a_removed_output_says_retention_removed_it() {
     c.call("t1", json!({ "argv": ["cargo", "build"] }));
     c.w.provider.push_text("Built.");
     c.w.send("Build.");
+    c.fake.push_exit(0, "c\n");
+    c.call("t1b", json!({ "argv": ["cargo", "build"] }));
+    c.w.provider.push_text("Built again.");
+    c.w.send("Build again.");
     let removed = block_on(c.fake.prune_outputs(&c.w.slug, Timestamp(0), 0)).unwrap();
-    assert_eq!(removed, 1);
+    assert_eq!(removed, 1, "the newest output stays, even past the bound");
 
     c.w.provider.push_tool_call(
         "t2",
@@ -217,4 +221,63 @@ fn a_removed_output_says_retention_removed_it() {
         "{e:?}"
     );
     assert!(e.to_string().contains("removed by retention"), "{e}");
+}
+
+/// Outputs whose pruning fails for one workspace and is recorded for the others.
+struct FailingFor {
+    inner: std::sync::Arc<crate::command::fake::FakeCommands>,
+    failing: crate::ids::WorkspaceSlug,
+    pruned: std::sync::Mutex<Vec<crate::ids::WorkspaceSlug>>,
+}
+
+#[async_trait::async_trait]
+impl OutputStore for FailingFor {
+    async fn save_output(
+        &self,
+        output: crate::command::output::NewOutput,
+    ) -> Result<OutputId, crate::store::StoreError> {
+        self.inner.save_output(output).await
+    }
+    async fn output(
+        &self,
+        conversation: &crate::ids::ConversationId,
+        id: &OutputId,
+    ) -> Result<Option<crate::command::output::SavedOutput>, crate::store::StoreError> {
+        self.inner.output(conversation, id).await
+    }
+    async fn prune_outputs(
+        &self,
+        workspace: &crate::ids::WorkspaceSlug,
+        _before: Timestamp,
+        _max_bytes: u64,
+    ) -> Result<u64, crate::store::StoreError> {
+        if workspace == &self.failing {
+            return Err(crate::store::StoreError::Backend("prune: failing".into()));
+        }
+        self.pruned.lock().unwrap().push(workspace.clone());
+        Ok(1)
+    }
+}
+
+#[test]
+fn a_workspace_that_cannot_be_pruned_does_not_stop_the_others() {
+    use crate::store::Store;
+    let c = cmd_world();
+    block_on(c.w.engine.create_workspace("Other", None)).unwrap();
+    let slugs: Vec<_> = block_on(c.w.store.workspaces())
+        .unwrap()
+        .into_iter()
+        .map(|w| w.slug)
+        .collect();
+    assert_eq!(slugs.len(), 2);
+    let outputs = std::sync::Arc::new(FailingFor {
+        inner: c.fake.clone(),
+        failing: slugs[0].clone(),
+        pruned: Default::default(),
+    });
+    let mut ports = c.fake.ports();
+    ports.outputs = outputs.clone();
+    let engine = c.w.restarted().with_commands(ports);
+    assert_eq!(block_on(engine.prune_all_outputs()), Ok(1));
+    assert_eq!(*outputs.pruned.lock().unwrap(), vec![slugs[1].clone()]);
 }

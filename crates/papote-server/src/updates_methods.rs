@@ -62,7 +62,7 @@ impl UpdateWatch {
         Some(count)
     }
 
-    /// Whether the check at start has ended, or none will run (row 203 D21).
+    /// Whether the check at start has ended, or none will run.
     pub fn settled(&self) -> bool {
         self.settled.load(Ordering::SeqCst)
     }
@@ -120,7 +120,7 @@ pub(crate) async fn offers_now(
         sources: &read.sources,
         installed: &index,
         local: &local,
-        papote_version: env!("CARGO_PKG_VERSION"),
+        papote_version: crate::PAPOTE_VERSION,
     };
     let mut offers = update_offers(&listing);
     // D22: the offers the server will apply itself, so the shell does not announce them.

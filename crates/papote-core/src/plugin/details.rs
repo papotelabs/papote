@@ -6,16 +6,19 @@
 //! source, signature, rating, install counts) is not here: it does not exist yet, and a manifest
 //! can never supply it.
 
+use super::added::entry_plugin_ids;
 use super::host::{HostFlag, host_flags};
-use super::large::{ProgramFlag, backend_of, program_flags};
+use super::large::{ProgramFlag, program_flags};
 use super::manifest::{BackendKind, Manifest};
 use super::mark::PluginMark;
-use super::names::PluginId;
 use super::permissions::Permissions;
+use super::power_ui::UiClaims;
 use super::program_check::ProgramCheck;
+use super::request_view::{RequestView, ToolView, requests_of, tools_of};
 use super::semver::satisfies;
 use super::store_page::{Publisher, Screenshot};
 use super::unusable::{HostPlace, UnusableRoot};
+use crate::permission_items::RiskSizes;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -122,8 +125,26 @@ pub struct PluginDetails {
     /// workspace was given or it is not added there; the store page itself is instance-wide.
     #[serde(default)]
     pub program_checks: Vec<ProgramCheck>,
+    /// The items it requests, in words, each with its size and whether it is optional
+    /// ([`super::request_view`]); computed by the core.
+    /// Always sent; optional in TypeScript only so views built before it still type.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<RequestView>>", optional)]
+    pub requests: Vec<RequestView>,
+    /// Its tools with the size each declares. Always sent; optional in TypeScript as `requests`.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<ToolView>>", optional)]
+    pub tools: Vec<ToolView>,
     /// What it adds.
     pub adds: Adds,
+    /// A power plugin (`"power": true`): it runs as the person when native, and may change
+    /// Papote's own interface.
+    #[serde(default)]
+    pub power: bool,
+    /// What it claims of Papote's interface ([`Manifest::ui_claims`]); absent when nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ui: Option<UiClaims>,
     /// Why parts of the manifest were dropped, one line each.
     pub warnings: Vec<String>,
 }
@@ -254,21 +275,6 @@ fn text_field(entry: &Value, key: &str) -> Option<String> {
     entry.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
-/// Plugin ids from a list as written; anything else is left out.
-fn plugin_ids(entry: &Value, key: &str) -> Vec<String> {
-    entry
-        .get(key)
-        .and_then(Value::as_array)
-        .map(|list| {
-            list.iter()
-                .filter_map(Value::as_str)
-                .filter(|id| PluginId::parse(id).is_ok())
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 fn entry_name(entry: &Value) -> Option<String> {
     ["id", "kind", "scheme", "handler"]
         .iter()
@@ -343,9 +349,9 @@ fn ordering(m: &Manifest) -> Vec<ContributionOrder> {
                     .get("priority")
                     .and_then(Value::as_i64)
                     .and_then(|p| i32::try_from(p).ok()),
-                before: plugin_ids(entry, "before"),
-                after: plugin_ids(entry, "after"),
-                conflicts: plugin_ids(entry, "conflicts"),
+                before: entry_plugin_ids(entry, "before", &m.id),
+                after: entry_plugin_ids(entry, "after", &m.id),
+                conflicts: entry_plugin_ids(entry, "conflicts", &m.id),
             };
             let any = order.priority.is_some()
                 || !order.before.is_empty()
@@ -422,9 +428,13 @@ pub fn details(
         unusable_here: place.unusable_for(m.backend.as_ref(), &m.permissions),
         program_flags: program_flags(&m.permissions),
         host_flags: host_flags(&m.permissions.host),
-        backend: backend_of(m),
+        backend: m.backend_kind(),
         program_checks: Vec::new(),
+        requests: requests_of(m, &RiskSizes::shipped()),
+        tools: tools_of(m),
         adds: adds(m, agents),
+        power: m.power,
+        ui: m.ui_claims(),
         warnings: m.warnings.clone(),
     }
 }

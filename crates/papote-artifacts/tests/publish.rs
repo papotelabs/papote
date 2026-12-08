@@ -13,8 +13,8 @@ use papote_artifacts::image::{DEFAULT_REFERENCE, Digest, parse_platform_arg};
 use papote_artifacts::ops::{self, InitKeys};
 use papote_artifacts::ops_image::{NewImage, add_image, verify_image};
 use papote_artifacts::ops_plugin::{PluginChecks, add_plugin};
-use papote_artifacts::record::{ApiRange, Channel};
-use papote_artifacts::repo::{Keys, Repo};
+use papote_artifacts::record::{ApiRange, Channel, Record};
+use papote_artifacts::repo::{Change, Keys, Repo, target_from};
 use std::path::{Path, PathBuf};
 use tough::{RepositoryLoader, TargetName};
 use url::Url;
@@ -323,4 +323,110 @@ async fn a_server_image_is_recorded_verified_promoted_and_yanked() {
         .await
         .unwrap();
     assert!(copied.is_empty(), "a yanked image is not exported");
+}
+
+/// A repository made with one key for every role, and that key read for signing.
+async fn one_key_repo(tmp: &Path) -> (Repo, Keys) {
+    let key = make_key(tmp, "all");
+    let repo = Repo::at(&tmp.join("repo")).unwrap();
+    ops::init(&repo, &one_key_for_all(&key)).await.unwrap();
+    let keys = Keys::read(&repo, &[key]).await.unwrap();
+    (repo, keys)
+}
+
+/// Every file under `dir`, hidden ones included, by path relative to it.
+fn files_under(dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else {
+                let rel = path.strip_prefix(dir).unwrap();
+                out.push(rel.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+#[tokio::test]
+async fn a_source_changed_after_hashing_signs_and_writes_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (repo, keys) = one_key_repo(tmp.path()).await;
+    let before = std::fs::read(repo.metadata_dir().join("targets.json")).unwrap();
+
+    let source = tmp.path().join("demo.zip");
+    std::fs::write(&source, b"the bytes hashed").unwrap();
+    let name = "plugins/demo/1.0.0/demo.zip".to_owned();
+    let target = target_from(&source, &Record::new(Channel::Stable))
+        .await
+        .unwrap();
+    // A build still writing, a sync tool: the file is not the one hashed any more.
+    std::fs::write(&source, b"the bytes copied later").unwrap();
+    let repository = repo.load().await.unwrap();
+    let mut change = Change::keeping(&repository);
+    change.targets.insert(name.clone(), target);
+    change.copies.push((source, name.clone()));
+    let err = repo.commit(repository, change, &keys).await.unwrap_err();
+    assert!(err.to_string().contains("does not match"), "{err}");
+
+    let after = std::fs::read(repo.metadata_dir().join("targets.json")).unwrap();
+    assert_eq!(before, after, "nothing was signed");
+    assert!(
+        !repo.targets_dir().exists() || files_under(&repo.targets_dir()).is_empty(),
+        "no copy is left: {:?}",
+        files_under(&repo.targets_dir())
+    );
+}
+
+#[tokio::test]
+async fn a_commit_replaces_each_metadata_file_rather_than_writing_into_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (repo, keys) = one_key_repo(tmp.path()).await;
+    // A second name for timestamp.json: a write in place shows through it, a replacement not.
+    let other_name = tmp.path().join("other-name.json");
+    let timestamp = repo.metadata_dir().join("timestamp.json");
+    std::fs::hard_link(&timestamp, &other_name).unwrap();
+    let old = std::fs::read(&other_name).unwrap();
+
+    let release = installer(tmp.path(), "Papote_0.2.0_x64-setup.exe");
+    ops::add_release(&repo, &keys, &release, Channel::Stable, None)
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(&other_name).unwrap(), old);
+    assert_ne!(std::fs::read(&timestamp).unwrap(), old);
+    assert_eq!(
+        files_under(&repo.metadata_dir()),
+        [
+            "1.root.json",
+            "snapshot.json",
+            "targets.json",
+            "timestamp.json"
+        ]
+    );
+    repo.load().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_export_refuses_a_file_changed_after_signing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (repo, keys) = one_key_repo(tmp.path()).await;
+    let release = installer(tmp.path(), "Papote_0.2.0_x64-setup.exe");
+    ops::add_release(&repo, &keys, &release, Channel::Stable, None)
+        .await
+        .unwrap();
+    let published = repo.target_file("papote/0.2.0/Papote_0.2.0_x64-setup.exe");
+    std::fs::write(&published, b"damaged on disk").unwrap();
+
+    let export = tmp.path().join("export");
+    let err = ops::export(&repo, &export, Channel::Stable, false)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("does not match"), "{err}");
+    let shipped = Repo::at(&export).unwrap().targets_dir();
+    assert!(!shipped.exists() || files_under(&shipped).is_empty());
 }

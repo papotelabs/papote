@@ -7,6 +7,10 @@
 //! (`Target.closeTarget`) and logged in that page's log as blocked. The person's pages open
 //! windows as they like.
 //!
+//! A window such a window opens before it is closed (`window.open()` then `.open()` on it, in
+//! one script) is closed the same way: each window being closed counts as an opener until the
+//! browser says it is gone.
+//!
 //! **Known gap:** the window is closed when the browser reports it, not before it starts, so a
 //! request it makes at once may leave before the close.
 
@@ -22,14 +26,24 @@ use tokio::task::JoinHandle;
 const CLOSED: &str = "a window the page opened: an agent's page opens no other window, so \
                       Papote closed it";
 
-/// The agents' pages, by target id, with their logs: the openers whose windows are closed.
+/// One opener whose windows are closed: its log, and whether it is itself a window being
+/// closed (let go when the browser says it is gone) rather than an agent's page.
+#[derive(Debug, Clone)]
+struct Opener {
+    log: Arc<Mutex<PageLog>>,
+    window: bool,
+}
+
+/// The agents' pages, and the windows they opened until those are gone, by target id, with
+/// the log of the agent's page: the openers whose windows are closed.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Openers(Arc<Mutex<HashMap<String, Arc<Mutex<PageLog>>>>>);
+pub(crate) struct Openers(Arc<Mutex<HashMap<String, Opener>>>);
 
 impl Openers {
     /// Closes the windows the page `target` opens from now on, logging them in `log`.
     pub(crate) fn add(&self, target: &str, log: Arc<Mutex<PageLog>>) {
-        lock(&self.0).insert(target.to_owned(), log);
+        let opener = Opener { log, window: false };
+        lock(&self.0).insert(target.to_owned(), opener);
     }
 
     /// The page `target` is gone.
@@ -37,8 +51,27 @@ impl Openers {
         lock(&self.0).remove(target);
     }
 
+    /// Every page is gone: a new engine was started, and the targets of the last one with it.
+    pub(crate) fn clear(&self) {
+        lock(&self.0).clear();
+    }
+
+    /// Closes the windows the window `target`, itself being closed, opens meanwhile.
+    fn add_window(&self, target: &str, log: Arc<Mutex<PageLog>>) {
+        let opener = Opener { log, window: true };
+        lock(&self.0).insert(target.to_owned(), opener);
+    }
+
+    /// The window `target` is gone; an agent's page stays until [`Openers::remove`].
+    fn forget_window(&self, target: &str) {
+        let mut openers = lock(&self.0);
+        if openers.get(target).is_some_and(|o| o.window) {
+            openers.remove(target);
+        }
+    }
+
     fn log_of(&self, target: &str) -> Option<Arc<Mutex<PageLog>>> {
-        lock(&self.0).get(target).cloned()
+        lock(&self.0).get(target).map(|o| o.log.clone())
     }
 }
 
@@ -77,7 +110,7 @@ async fn close_windows(
     openers: Openers,
 ) {
     while let Some(event) = events.recv().await {
-        let Some((target, log)) = opened_by_agent(&event, &openers) else {
+        let Some((target, log)) = to_close(&event, &openers) else {
             continue;
         };
         let url = event
@@ -103,9 +136,18 @@ async fn close_windows(
     }
 }
 
-/// The new window's target id and its opener's log, when `event` is a page made by an agent's
-/// page.
-fn opened_by_agent(event: &Event, openers: &Openers) -> Option<(String, Arc<Mutex<PageLog>>)> {
+/// What `event` asks of the watch: the new window to close and its opener's log, when it is
+/// a page made by an agent's page or by a window such a page opened. Each window to close
+/// becomes an opener itself until the browser says it is gone (`Target.targetDestroyed`):
+/// `window.open()` then `.open()` on the new window runs before the first is closed, and the
+/// browser names the first as the second's opener.
+fn to_close(event: &Event, openers: &Openers) -> Option<(String, Arc<Mutex<PageLog>>)> {
+    if event.method == "Target.targetDestroyed" {
+        if let Some(target) = event.params.get("targetId").and_then(Value::as_str) {
+            openers.forget_window(target);
+        }
+        return None;
+    }
     if event.method != "Target.targetCreated" {
         return None;
     }
@@ -116,5 +158,48 @@ fn opened_by_agent(event: &Event, openers: &Openers) -> Option<(String, Arc<Mute
     let opener = info.get("openerId").and_then(Value::as_str)?;
     let log = openers.log_of(opener)?;
     let target = info.get("targetId").and_then(Value::as_str)?.to_owned();
+    openers.add_window(&target, log.clone());
     Some((target, log))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn created(target: &str, opener: &str) -> Event {
+        Event {
+            method: "Target.targetCreated".into(),
+            params: json!({ "targetInfo": { "targetId": target, "type": "page",
+                "openerId": opener, "url": "" } }),
+        }
+    }
+
+    fn destroyed(target: &str) -> Event {
+        Event {
+            method: "Target.targetDestroyed".into(),
+            params: json!({ "targetId": target }),
+        }
+    }
+
+    #[test]
+    fn a_window_opened_by_a_window_of_an_agents_page_is_closed_too() {
+        let openers = Openers::default();
+        let log = Arc::new(Mutex::new(PageLog::new()));
+        openers.add("AGENT", log.clone());
+        let (first, first_log) = to_close(&created("A", "AGENT"), &openers).expect("closed");
+        assert_eq!(first, "A");
+        assert!(Arc::ptr_eq(&first_log, &log));
+        let (second, second_log) = to_close(&created("B", "A"), &openers).expect("closed too");
+        assert_eq!(second, "B");
+        assert!(
+            Arc::ptr_eq(&second_log, &log),
+            "logged in the agent's page's log"
+        );
+        // Gone windows are let go; the person's windows are left alone.
+        to_close(&destroyed("A"), &openers);
+        to_close(&destroyed("B"), &openers);
+        assert!(openers.log_of("A").is_none() && openers.log_of("B").is_none());
+        assert!(openers.log_of("AGENT").is_some());
+        assert!(to_close(&created("C", "PERSON"), &openers).is_none());
+    }
 }

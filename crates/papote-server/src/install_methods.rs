@@ -18,7 +18,10 @@
 //! A refusal is `-32002` with `InstallRefusalData`: a rule's ([`InstallRefusal`], `reason`
 //! `problems`, `changed`, `not-installed`, `no-previous`, `undo-breaks`, `in-use`) or the
 //! package's ([`PackageRefusal`], `no-manifest`, `unsafe-entry`, `too-large`, `not-built`,
-//! `plan-expired`…). A disk failure is `-32603`; nothing was changed.
+//! `plan-expired`…). A disk failure is `-32603`; nothing was changed. Once the disk and the
+//! record are written the change is answered as made, even when putting it in force then fails:
+//! that failure is logged and is one of the result's `warnings`, and every window is still
+//! told `plugin.installedChanged`, since the record changed.
 
 use crate::error_data::data;
 use crate::install_pending::Pending;
@@ -44,7 +47,7 @@ use papote_core::plugin::reload::{PluginReloaded, UngrantedPermissions};
 use papote_plugin_host::installed::{Applied, InstallError, Package};
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 impl From<PackageRefusal> for RpcError {
     fn from(e: PackageRefusal) -> Self {
@@ -97,7 +100,7 @@ pub(crate) fn scope<'a>(
 }
 
 /// The Papote version plans are checked against.
-pub(crate) const PAPOTE_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(crate) use crate::PAPOTE_VERSION;
 
 impl App {
     pub(crate) fn installed_plugins(&self) -> Result<InstalledPlugins, RpcError> {
@@ -120,6 +123,14 @@ impl App {
                     "path {:?} is a network (UNC) path, which is not accepted",
                     p.path
                 ),
+            ));
+        }
+        // A relative path would be read from the server's working folder, which the person
+        // never chose.
+        if !Path::new(&p.path).is_absolute() {
+            return Err(RpcError::new(
+                codes::INVALID_PARAMS,
+                format!("path {:?} is not absolute", p.path),
             ));
         }
         let installed = self.installed_plugins()?;
@@ -159,9 +170,11 @@ impl App {
             plan: plan.clone(),
             papote_range,
         });
+        let expires_in_ms = u32::try_from(self.installs.ttl().as_millis()).unwrap_or(u32::MAX);
         PluginInstallPlanResult {
             plan_id,
             expires_at,
+            expires_in_ms,
             plan,
             details,
             logo,
@@ -207,15 +220,21 @@ impl App {
         if let Some(auto) = auto {
             self.hub.plugin_auto_updated(auto);
         }
+        let mut warnings = applied.warnings;
         let ungranted = self
-            .put_in_force(&applied.plugin, Some(now), InstalledChange::Installed)
-            .await?;
+            .put_in_force(
+                &applied.plugin,
+                Some(now),
+                InstalledChange::Installed,
+                &mut warnings,
+            )
+            .await;
         Ok(PluginInstallResult {
             plugin: applied.plugin,
             version: applied.version,
             kind: Some(kind),
             ungranted,
-            warnings: applied.warnings,
+            warnings,
         })
     }
 
@@ -230,15 +249,21 @@ impl App {
             Ok((applied, now))
         })
         .await?;
+        let mut warnings = applied.warnings;
         let ungranted = self
-            .put_in_force(&applied.plugin, Some(now), InstalledChange::Undone)
-            .await?;
+            .put_in_force(
+                &applied.plugin,
+                Some(now),
+                InstalledChange::Undone,
+                &mut warnings,
+            )
+            .await;
         to_json(&PluginInstallResult {
             plugin: applied.plugin,
             version: applied.version,
             kind: None,
             ungranted,
-            warnings: applied.warnings,
+            warnings,
         })
     }
 
@@ -252,27 +277,33 @@ impl App {
             .into()
         };
         let id = PluginId::parse(&p.plugin).map_err(|_| not_installed())?;
+        // As an install or an Undo: an auto-update's new version must not be put in force
+        // after its folders are removed.
+        let _one = self.installs.one_change().await;
         // Held until the removal is in force: no `plugin.add` between the check and then.
         let hold = self.plugins.hold_for_uninstall(&id).await?;
         let added_in = hold.added_in.clone();
         let plugin = id.to_string();
-        let warnings = blocking(move || Ok(installed.store.remove(&plugin, added_in)?)).await?;
-        self.put_in_force(&id, None, InstalledChange::Uninstalled)
-            .await?;
+        let mut warnings = blocking(move || Ok(installed.store.remove(&plugin, added_in)?)).await?;
+        self.put_in_force(&id, None, InstalledChange::Uninstalled, &mut warnings)
+            .await;
         drop(hold);
         to_json(&PluginUninstallResult { warnings })
     }
 
     /// Swaps `plugin`'s catalogue entry for `now` and puts it in force, then tells every
-    /// window. Answers what the new version asks for beyond each workspace's grant.
+    /// window. Answers what the new version asks for beyond each workspace's grant. Called
+    /// once the disk is written, so it never fails: a failure is one of `warnings`.
     async fn put_in_force(
         &self,
         plugin: &PluginId,
         now: Option<InstalledNow>,
         change: InstalledChange,
-    ) -> Result<Vec<UngrantedPermissions>, RpcError> {
+        warnings: &mut Vec<String>,
+    ) -> Vec<UngrantedPermissions> {
         let version = now.as_ref().map(|n| n.record.active.clone());
-        let reload = self.plugins.installed_changed(plugin, now).await?;
+        let done = self.plugins.installed_changed(plugin, now).await;
+        let reload = in_force_or_warn(plugin, done.map_err(RpcError::from), warnings);
         if reload.is_some() {
             self.hub.plugin_reloaded(&PluginReloaded {
                 plugin: plugin.clone(),
@@ -284,7 +315,31 @@ impl App {
             version,
         });
         self.spawn_announce_updates();
-        Ok(reload.map(|r| r.ungranted).unwrap_or_default())
+        reload.map(|r| r.ungranted).unwrap_or_default()
+    }
+}
+
+/// What putting `plugin` in force gave; a failure, after the disk was written, logged and
+/// added to `warnings` rather than answered as if nothing had changed.
+fn in_force_or_warn<T>(
+    plugin: &PluginId,
+    done: Result<Option<T>, RpcError>,
+    warnings: &mut Vec<String>,
+) -> Option<T> {
+    match done {
+        Ok(reload) => reload,
+        Err(e) => {
+            eprintln!(
+                "papote-server: {plugin} changed on disk, not put in force: {}",
+                e.message
+            );
+            warnings.push(format!(
+                "The change is saved, but could not be put in force now ({}): it takes \
+                 effect when Papote starts again.",
+                e.message
+            ));
+            None
+        }
     }
 }
 
@@ -306,4 +361,27 @@ fn installed_now(
         dir: applied.dir.clone(),
         record,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    // Test helpers panic on a broken setup: that is a failing test.
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn a_change_written_but_not_put_in_force_is_a_warning_not_a_failure() {
+        let plugin = PluginId::parse("notes").unwrap();
+        let mut warnings = vec!["kept".to_owned()];
+        let failed = Err(RpcError::new(codes::INTERNAL, "store gone"));
+        assert_eq!(in_force_or_warn::<u8>(&plugin, failed, &mut warnings), None);
+        assert_eq!(warnings.len(), 2);
+        assert!(warnings[1].contains("store gone"), "{warnings:?}");
+        assert_eq!(
+            in_force_or_warn(&plugin, Ok(Some(3)), &mut warnings),
+            Some(3)
+        );
+        assert_eq!(warnings.len(), 2);
+    }
 }

@@ -245,8 +245,9 @@ impl CommandRunner for ProcessCommands {
 /// when `path` is itself a link, or when its canonical form (every link and junction on the way
 /// resolved) leaves `root`'s, so a link in a cloned repository cannot bring a file from
 /// elsewhere (`~/.aws/credentials`) into the model's context (wiki: Threat model, Path
-/// traversal). At most `max_bytes` are read. A hard link is not seen (Threat model, accepted
-/// risks).
+/// traversal). Only a regular file is opened, checked again once opened: a FIFO an earlier
+/// command left in the workspace would hold a blocking thread on `open` that Stop cannot take
+/// back. At most `max_bytes` are read. A hard link is not seen (Threat model, accepted risks).
 async fn read_inside(path: &Path, root: &Path, max_bytes: usize) -> Result<String, String> {
     let cannot = |e: std::io::Error| format!("{} cannot be read: {e}", path.display());
     let refused = || {
@@ -255,9 +256,13 @@ async fn read_inside(path: &Path, root: &Path, max_bytes: usize) -> Result<Strin
             path.display()
         )
     };
+    let not_a_file = || format!("{} is not a regular file", path.display());
     let meta = tokio::fs::symlink_metadata(path).await.map_err(cannot)?;
     if meta.file_type().is_symlink() {
         return Err(refused());
+    }
+    if !meta.is_file() {
+        return Err(not_a_file());
     }
     let real_root = tokio::fs::canonicalize(root)
         .await
@@ -267,6 +272,9 @@ async fn read_inside(path: &Path, root: &Path, max_bytes: usize) -> Result<Strin
         return Err(refused());
     }
     let file = tokio::fs::File::open(&real).await.map_err(cannot)?;
+    if !file.metadata().await.is_ok_and(|m| m.is_file()) {
+        return Err(not_a_file());
+    }
     let mut bytes = Vec::new();
     file.take(max_bytes as u64)
         .read_to_end(&mut bytes)
@@ -317,6 +325,15 @@ mod tests {
             let refused = through.unwrap_err();
             assert!(refused.contains("outside the working folder"), "{refused}");
         }
+    }
+
+    #[tokio::test]
+    async fn trim_log_opens_only_a_regular_file() {
+        let ws = tempfile::tempdir().unwrap();
+        let folder = ws.path().join("logs");
+        std::fs::create_dir(&folder).unwrap();
+        let refused = read_inside(&folder, ws.path(), 100).await.unwrap_err();
+        assert!(refused.ends_with("is not a regular file"), "{refused}");
     }
 
     #[test]

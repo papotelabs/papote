@@ -3,19 +3,22 @@
 //! Four tasks per process: a writer (stdin), a reader (stdout: responses go to the waiting
 //! call, notifications to the host), a stderr reader (kept with a cap, see [`StderrTail`]) and
 //! a supervisor that owns the process, waits for its exit and kills its tree when asked or
-//! when the [`Client`] is dropped.
+//! when the [`Client`] is dropped. The reader is in [`crate::client_read`].
 
 use crate::callers::{Caller, Callers};
+use crate::client_read::read_stdout;
+use crate::host::lock;
 use crate::requests::Requests;
 use crate::stderr::StderrTail;
 use papote_core::plugin::PluginError;
+use papote_core::process_owners::Registration;
 use papote_process::{Io, Spec, Supervised};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot, watch};
 
 /// Largest message line read from a plugin; a longer one fails the plugin. The runner reads
@@ -39,11 +42,8 @@ pub enum Event {
     Exited(String),
 }
 
-type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, PluginError>>>>>;
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|p| p.into_inner())
-}
+/// The calls waiting for their response, by message id.
+pub(crate) type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, PluginError>>>>>;
 
 /// A running plugin process. Dropping it kills the process tree.
 pub struct Client {
@@ -66,7 +66,8 @@ impl Client {
     /// `label` names the plugin in logs. Events go to `events` until the process ends.
     /// `requests` answers the process's own requests to the core (a runner's); without it
     /// each is answered `-32601`. `callers` is the table `requests` reads to learn whom a
-    /// message it serves is for ([`crate::callers`]).
+    /// message it serves is for ([`crate::callers`]). `owned` registers its pid in the process
+    /// owners; the row is kept until its tree is gone.
     pub fn start(
         spec: Spec,
         first: Option<String>,
@@ -74,10 +75,12 @@ impl Client {
         events: mpsc::UnboundedSender<Event>,
         requests: Option<Requests>,
         callers: Callers,
+        owned: impl FnOnce(Option<u32>) -> Registration,
     ) -> Result<Arc<Client>, PluginError> {
         let spec = spec.stdin(Io::Piped).stdout(Io::Piped).stderr(Io::Piped);
         let mut child =
             papote_process::spawn(&spec).map_err(|e| PluginError::Unavailable(e.to_string()))?;
+        let registration = owned(child.id());
         let (Some(stdin), Some(stdout), Some(stderr)) =
             (child.take_stdin(), child.take_stdout(), child.take_stderr())
         else {
@@ -119,6 +122,7 @@ impl Client {
         let supervised = supervise(child, killed, reader, pending.clone(), tail.clone(), events);
         tokio::spawn(async move {
             supervised.await;
+            drop(registration);
             // Nobody may be watching: a client dropped without a stop.
             let _ = gone_tx.send(true);
         });
@@ -200,20 +204,21 @@ impl Client {
             cancel: cancel.map(str::to_owned),
             done: false,
         };
-        let answer = tokio::time::timeout(timeout, rx).await;
+        let mut rx = rx;
+        let answer = answered_within(&self.callers, id, timeout, &mut rx).await;
         match answer {
-            Ok(Ok(answer)) => {
+            Some(Ok(answer)) => {
                 waiting.answered();
                 answer
             }
-            Ok(Err(_)) => {
+            Some(Err(_)) => {
                 waiting.answered();
                 Err(PluginError::Unavailable(format!(
                     "{} has exited",
                     self.label
                 )))
             }
-            Err(_) => {
+            None => {
                 if waiting.cancel.is_some() {
                     waiting.cancel = Some(format!("no answer within {} s", timeout.as_secs()));
                 }
@@ -261,108 +266,33 @@ impl Drop for Client {
     }
 }
 
-/// Reads one line of at most `MAX_LINE` bytes. `Ok(None)` at the end; an error for a longer line.
-async fn read_line<R: AsyncBufRead + Unpin>(
-    reader: &mut R,
-    buf: &mut Vec<u8>,
-) -> std::io::Result<Option<()>> {
-    buf.clear();
-    let n = (&mut *reader)
-        .take(MAX_LINE as u64 + 1)
-        .read_until(b'\n', buf)
-        .await?;
-    if n == 0 {
-        return Ok(None);
-    }
-    if buf.last() != Some(&b'\n') && buf.len() > MAX_LINE {
-        return Err(std::io::Error::other(format!(
-            "a message over {MAX_LINE} bytes"
-        )));
-    }
-    Ok(Some(()))
-}
-
-/// Dispatches stdout until it ends. Returns why reading stopped, if it was a fault.
-async fn read_stdout<R: AsyncBufRead + Unpin>(
-    mut reader: R,
-    pending: Pending,
-    out: mpsc::UnboundedSender<String>,
-    events: mpsc::UnboundedSender<Event>,
-    requests: Option<Requests>,
-) -> Option<String> {
-    let mut buf = Vec::new();
+/// Waits for `rx` until `timeout` of time **not held** has passed: while the process waits for
+/// the person to answer a question it asked serving message `id` ([`Callers::hold`]), the
+/// clock does not run. `None` when it ran out.
+pub(crate) async fn answered_within<T>(
+    callers: &Callers,
+    id: u64,
+    timeout: Duration,
+    rx: &mut oneshot::Receiver<T>,
+) -> Option<Result<T, oneshot::error::RecvError>> {
+    let mut spent = Duration::ZERO;
     loop {
-        match read_line(&mut reader, &mut buf).await {
-            Ok(None) => return None,
-            Err(e) => return Some(e.to_string()),
-            Ok(Some(())) => {}
+        // Made before the hold is read, so a hold that begins or ends in between wakes it.
+        let changed = callers.changed();
+        tokio::pin!(changed);
+        if callers.is_held(id) {
+            tokio::select! {
+                answer = &mut *rx => return Some(answer),
+                () = &mut changed => continue,
+            }
         }
-        let text = String::from_utf8_lossy(&buf);
-        let text = text.trim();
-        if text.is_empty() {
-            continue;
-        }
-        let Ok(msg) = serde_json::from_str::<Value>(text) else {
-            return Some(format!("wrote a line that is not JSON: {text:.120}"));
-        };
-        let method = msg.get("method").and_then(Value::as_str);
-        let id = msg.get("id").filter(|v| !v.is_null());
-        match (method, id) {
-            (None, Some(id)) => {
-                let waiting = id.as_u64().and_then(|n| lock(&pending).remove(&n));
-                if let Some(tx) = waiting {
-                    let _ = tx.send(response(&msg));
-                }
-            }
-            (Some(method), None) => {
-                let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
-                let _ = events.send(Event::Notification {
-                    method: method.to_owned(),
-                    params,
-                });
-            }
-            (Some(method), Some(id)) => {
-                // Answered by `crate::requests` (settings for every plugin, secrets for a
-                // runner); without it, by none.
-                let Some(requests) = &requests else {
-                    let reply = json!({ "jsonrpc": "2.0", "id": id, "error": {
-                        "code": -32601, "message": format!("the core answers no {method:?}") } });
-                    let _ = out.send(reply.to_string());
-                    continue;
-                };
-                let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
-                let (answering, out, id) =
-                    (requests(method.to_owned(), params), out.clone(), id.clone());
-                // In a task: the answer may wait on the secret store, and stdout must go on.
-                tokio::spawn(async move {
-                    let reply = match answering.await {
-                        Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-                        Err((code, message)) => json!({ "jsonrpc": "2.0", "id": id,
-                            "error": { "code": code, "message": message } }),
-                    };
-                    let _ = out.send(reply.to_string());
-                });
-            }
-            (None, None) => {}
+        let started = tokio::time::Instant::now();
+        tokio::select! {
+            answer = &mut *rx => return Some(answer),
+            () = tokio::time::sleep(timeout.saturating_sub(spent)) => return None,
+            () = &mut changed => spent += started.elapsed(),
         }
     }
-}
-
-fn response(msg: &Value) -> Result<Value, PluginError> {
-    if let Some(err) = msg.get("error") {
-        return Err(PluginError::Remote {
-            code: err.get("code").and_then(Value::as_i64).unwrap_or(0),
-            message: err
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("no message")
-                .to_owned(),
-            data: err.get("data").cloned(),
-        });
-    }
-    msg.get("result")
-        .cloned()
-        .ok_or_else(|| PluginError::Protocol("a response with neither result nor error".into()))
 }
 
 /// How long a process the host stops may take to end on its own before its tree is killed
@@ -391,6 +321,10 @@ async fn supervise(
                 // Output closed: the exit follows; the loop waits for it (or for a kill).
             }
             _ = &mut killed => {
+                // The reader owns the requests under way: they end with the process.
+                if let Some(reader) = &reader {
+                    reader.abort();
+                }
                 fail_all(&pending, "was stopped");
                 let _ = child.stop(STOP_GRACE).await;
                 return;
@@ -398,8 +332,13 @@ async fn supervise(
         }
     };
     // Let the reader hand over the responses written before the exit.
-    if let Some(reader) = reader {
-        let _ = tokio::time::timeout(Duration::from_secs(1), reader).await;
+    // One that does not end by then is aborted, with the requests it still answers.
+    if let Some(mut reader) = reader
+        && tokio::time::timeout(Duration::from_secs(1), &mut reader)
+            .await
+            .is_err()
+    {
+        reader.abort();
     }
     let _ = child.kill().await;
     let stderr = tail.last_lines(5);

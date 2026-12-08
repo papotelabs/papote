@@ -17,4 +17,10 @@ programPaths: Record<string, string>,
  * Hosts its commands may reach through the core proxy: `https://host[:port]`,
  * `http://host[:port]`, `tcp://host:port`.
  */
-network: Array<string>, };
+network: Array<string>, 
+/**
+ * What the person said **Never** to (wiki: Permissions and approval levels › 3, Papote's
+ * permissions): refused at once, with no card, whatever the lists above grant less
+ * precisely.
+ */
+blocked: string[], };

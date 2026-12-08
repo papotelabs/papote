@@ -24,7 +24,10 @@ fn by_default_the_highest_version_that_fits_this_papote_is_taken() {
 
 #[test]
 fn when_none_fits_the_newest_is_taken_for_the_plan_to_say_why() {
-    let offers = [offer("1.0.0", Some(">=99.0.0")), offer("2.0.0", Some("x"))];
+    let offers = [
+        offer("1.0.0", Some(">=99.0.0")),
+        offer("2.0.0", Some("latest")),
+    ];
     let picked = pick_version(&source(), "notes", &offers, &[], None, "0.3.0").unwrap();
     assert_eq!(picked, "2.0.0");
 }
@@ -50,6 +53,20 @@ fn a_version_asked_for_must_be_offered() {
     assert!(
         matches!(e, Err(SourcePlanRefusal::NotOffered { version: Some(v), .. }) if v == "9.0.0")
     );
+}
+
+/// A version asked for is a folder name of the install: one that is not semver is refused even
+/// when the index lists it, before anything is downloaded.
+#[test]
+fn a_version_asked_for_that_is_not_semver_is_refused() {
+    for bad in ["../../x", "1.0", "latest"] {
+        let offers = [offer(bad, None), offer("1.0.0", None)];
+        let e = pick_version(&source(), "notes", &offers, &[], Some(bad), "0.3.0");
+        assert!(
+            matches!(&e, Err(SourcePlanRefusal::NotOffered { version: Some(v), .. }) if v == bad),
+            "{bad}: {e:?}"
+        );
+    }
 }
 
 #[test]

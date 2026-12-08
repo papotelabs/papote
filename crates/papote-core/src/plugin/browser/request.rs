@@ -70,7 +70,8 @@ impl Default for Size {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export, rename = "BrowserOpenParams")]
 pub struct OpenParams {
-    /// The address to open. The origin rules (piece 4) are not applied yet.
+    /// The address to open. For an agent's page, the origin rules apply: a host they would
+    /// ask about holds the call for the person, a private one is refused.
     pub url: String,
     /// The page's width; absent keeps the owner's (1280 at first).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -274,7 +275,7 @@ impl BrowserRequest {
             BROWSER_AUDIT => capture::parse_audit(fields).map(Self::Audit),
             BROWSER_HISTORY => fields_of::<NoParams>(fields).map(|_| Self::History),
             BROWSER_NAVIGATE => fields_of(fields).map(Self::Navigate),
-            BROWSER_PAGES => fields_of::<LogsParams>(fields).map(|_| Self::Pages),
+            BROWSER_PAGES => fields_of::<NoParams>(fields).map(|_| Self::Pages),
             _ => {
                 return Err(BrowserFailure::Invalid(format!(
                     "the core answers no {method:?}"

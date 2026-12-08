@@ -480,4 +480,9 @@ fn a_conversation_moved_to_another_provider_gets_the_tier_mapped_there() {
         ("anthropic", "sonnet", None),
         "a model named wins"
     );
+    // A mapping to a model the provider no longer offers falls back to its own model.
+    o.providers[1].models.retain(|m| m.id != "opus");
+    let p = patch(json!({ "provider": "anthropic" }));
+    let c = o.resolve_new(&file, None, None, &p, &tiers).unwrap();
+    assert_eq!(triple(&c), ("anthropic", "sonnet", None));
 }

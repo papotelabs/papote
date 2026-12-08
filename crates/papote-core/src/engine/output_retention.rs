@@ -28,10 +28,15 @@ impl Engine {
     }
 
     /// [`Engine::prune_outputs`] for every workspace. Returns how many outputs were removed.
+    /// A workspace whose outputs cannot be pruned is logged and passed over: the others are
+    /// pruned all the same. Fails only when the workspaces cannot be listed.
     pub async fn prune_all_outputs(&self) -> Result<u64, EngineError> {
         let mut removed = 0;
         for ws in self.ports.store.workspaces().await? {
-            removed += self.prune_outputs(&ws.slug).await?;
+            match self.prune_outputs(&ws.slug).await {
+                Ok(n) => removed += n,
+                Err(e) => log_failed(&ws.slug, &e),
+            }
         }
         Ok(removed)
     }
@@ -39,7 +44,11 @@ impl Engine {
     /// [`Engine::prune_outputs`], its failure logged: for the moments it must not fail.
     pub(super) async fn prune_outputs_logged(&self, slug: &WorkspaceSlug) {
         if let Err(e) = self.prune_outputs(slug).await {
-            eprintln!("papote-core: command outputs: pruning {slug} failed: {e}");
+            log_failed(slug, &e);
         }
     }
+}
+
+fn log_failed(slug: &WorkspaceSlug, e: &EngineError) {
+    eprintln!("papote-core: command outputs: pruning {slug} failed: {e}");
 }

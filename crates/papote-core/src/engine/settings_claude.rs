@@ -1,13 +1,13 @@
-//! Claude Code's three limits inside a settings patch (Settings › This workspace), and the
+//! Claude Code's four limits inside a settings patch (Settings › This workspace), and the
 //! limits a segment of a conversation runs under.
 
+use super::settings::Ranged;
 use super::{Engine, EngineError};
 use crate::claude_limits::{
-    CLAUDE_IDLE_MINUTES_RANGE, CLAUDE_MAX_PROCESSES_RANGE, CLAUDE_START_SECONDS_RANGE,
-    SegmentLimits,
+    CLAUDE_IDLE_MINUTES_RANGE, CLAUDE_MAX_MEMORY_MB_RANGE, CLAUDE_MAX_PROCESSES_RANGE,
+    CLAUDE_START_SECONDS_RANGE, SegmentLimits,
 };
 use crate::conversation::{Conversation, SettingsPatch, WorkspaceSettings};
-use std::ops::RangeInclusive;
 
 /// Applies the Claude Code fields of `patch` to `settings`. A bad field is `Invalid` and leaves
 /// `settings` as it was.
@@ -15,40 +15,37 @@ pub(super) fn apply(
     settings: &mut WorkspaceSettings,
     patch: &SettingsPatch,
 ) -> Result<(), EngineError> {
-    let mut next = settings.clone();
-    let fields: [(&str, Option<u32>, RangeInclusive<u32>, &mut u32); 3] = [
+    let fields: [Ranged<'_>; 4] = [
         (
             "claudeStartSeconds",
             patch.claude_start_seconds,
             CLAUDE_START_SECONDS_RANGE,
-            &mut next.claude_start_seconds,
+            "",
+            &mut settings.claude_start_seconds,
         ),
         (
             "claudeIdleMinutes",
             patch.claude_idle_minutes,
             CLAUDE_IDLE_MINUTES_RANGE,
-            &mut next.claude_idle_minutes,
+            "",
+            &mut settings.claude_idle_minutes,
         ),
         (
             "claudeMaxProcesses",
             patch.claude_max_processes,
             CLAUDE_MAX_PROCESSES_RANGE,
-            &mut next.claude_max_processes,
+            "",
+            &mut settings.claude_max_processes,
+        ),
+        (
+            "claudeMaxMemoryMb",
+            patch.claude_max_memory_mb,
+            CLAUDE_MAX_MEMORY_MB_RANGE,
+            "",
+            &mut settings.claude_max_memory_mb,
         ),
     ];
-    for (name, value, range, slot) in fields {
-        let Some(v) = value else { continue };
-        if !range.contains(&v) {
-            return Err(EngineError::Invalid(format!(
-                "{name} must be from {} to {}",
-                range.start(),
-                range.end()
-            )));
-        }
-        *slot = v;
-    }
-    *settings = next;
-    Ok(())
+    super::settings::apply_ranged(fields)
 }
 
 impl Engine {
@@ -66,6 +63,7 @@ impl Engine {
                 w.settings.claude_start_seconds,
                 w.settings.claude_idle_minutes,
                 w.settings.claude_max_processes,
+                w.settings.claude_max_memory_mb,
             ),
             None => SegmentLimits::default(),
         })

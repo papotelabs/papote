@@ -51,8 +51,12 @@ fn percent_decode(text: &str) -> Option<String> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' {
-            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
+            let pair = bytes.get(i + 1..i + 3)?;
+            // Two hex digits, nothing else: `from_str_radix` alone would take `%+1`.
+            if !pair.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            out.push(u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?);
             i += 3;
         } else {
             out.push(bytes[i]);
@@ -161,6 +165,10 @@ mod tests {
             Some("/home/me/a.rs")
         );
         assert_eq!(path_of_uri("untitled:1"), None);
+        // Two hex digits or nothing: no sign, no short escape.
+        assert_eq!(path_of_uri("file:///home/%+1a.rs"), None);
+        assert_eq!(path_of_uri("file:///home/%-1a.rs"), None);
+        assert_eq!(path_of_uri("file:///home/a%2"), None);
     }
 
     #[test]

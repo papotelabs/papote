@@ -14,8 +14,10 @@ use std::path::{Component, Path, PathBuf};
 /// Refused: a `cwd` that is absolute, has a drive or `..` in it, or leads out of the workspace
 /// through a link or junction; a workspace folder that is not a local path (a network share:
 /// `cmd.exe`, which starts a `.cmd` launcher, cannot run in one); a folder that does not exist.
-/// The path returned is the plain join, not the canonical one, so a launcher's `cmd.exe` gets
-/// a `C:\…` folder and not a `\\?\C:\…` one.
+/// The path returned is the canonical one, the one checked: a link inside the workspace that is
+/// retargeted between this check and the spawn is not followed again. On Windows it is given
+/// back as `C:\…`, not `\\?\C:\…`, which a launcher's `cmd.exe` cannot start in; one on a network
+/// share is refused.
 pub fn resolve_cwd(workspace: &Path, cwd: Option<&str>) -> Result<PathBuf, RunError> {
     let root = local_root(workspace)?;
     let rel = cwd.unwrap_or_default();
@@ -42,7 +44,7 @@ pub fn resolve_cwd(workspace: &Path, cwd: Option<&str>) -> Result<PathBuf, RunEr
     if !real.starts_with(&real_root) {
         return Err(outside());
     }
-    Ok(folder)
+    local_root(&real)
 }
 
 /// The workspace folder as a local, absolute path: `\\?\C:\…` given back as `C:\…`.
@@ -123,18 +125,70 @@ mod tests {
     #![allow(clippy::unwrap_used)] // a failing unwrap is a failing test
     use super::*;
 
+    /// `path` as `resolve_cwd` gives it: canonical, and plain on Windows.
+    fn real(path: &Path) -> PathBuf {
+        local_root(&std::fs::canonicalize(path).unwrap()).unwrap()
+    }
+
     #[test]
-    fn a_folder_inside_the_workspace_is_taken_as_joined() {
+    fn a_folder_inside_the_workspace_is_taken_as_its_real_path() {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(tmp.path().join("web/src")).unwrap();
-        assert_eq!(resolve_cwd(tmp.path(), None).unwrap(), tmp.path().join(""));
+        let root = real(tmp.path());
+        assert_eq!(resolve_cwd(tmp.path(), None).unwrap(), root);
         assert_eq!(
             resolve_cwd(tmp.path(), Some("web/src")).unwrap(),
-            tmp.path().join("web/src")
+            root.join("web").join("src")
         );
         assert_eq!(
             resolve_cwd(tmp.path(), Some("./web")).unwrap(),
-            tmp.path().join("./web")
+            root.join("web")
+        );
+    }
+
+    /// A link (a junction on Windows, which needs no privilege) at `link` to `target`.
+    fn link(target: &Path, link: &Path) {
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target, link).unwrap();
+        #[cfg(windows)]
+        {
+            let spec = papote_process::Spec::new("cmd").args([
+                std::ffi::OsStr::new("/D"),
+                "/C".as_ref(),
+                "mklink".as_ref(),
+                "/J".as_ref(),
+                link.as_os_str(),
+                target.as_os_str(),
+            ]);
+            let limits = papote_process::Limits {
+                timeout: std::time::Duration::from_secs(20),
+                max_output: 4096,
+            };
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let done = runtime
+                .block_on(papote_process::run(&spec, limits))
+                .unwrap();
+            assert!(done.status.is_some_and(|s| s.success()), "{done:?}");
+        }
+    }
+
+    #[test]
+    fn a_link_out_of_the_workspace_is_refused_and_one_inside_is_resolved() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path().join("ws");
+        std::fs::create_dir_all(ws.join("web")).unwrap();
+        std::fs::create_dir_all(tmp.path().join("outside")).unwrap();
+        link(&tmp.path().join("outside"), &ws.join("away"));
+        link(&ws.join("web"), &ws.join("alias"));
+        let got = resolve_cwd(&ws, Some("away"));
+        assert!(matches!(got, Err(RunError::CwdOutside(_))), "{got:?}");
+        // The folder checked is the one the run gets: the link is not followed again later.
+        assert_eq!(
+            resolve_cwd(&ws, Some("alias")).unwrap(),
+            real(&ws.join("web"))
         );
     }
 

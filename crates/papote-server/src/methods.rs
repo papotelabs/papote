@@ -3,19 +3,28 @@
 //! never holds up the next.
 
 use crate::error_data::{NotFoundData, WorkspaceDeleteRefusalData, data};
-use crate::hub::{ConnId, Hub, Outbox, Prepared};
+use crate::hub::{ConnId, Hub, Outbox, SubStep};
 use crate::rpc::{Request, RpcError, TopicParams, codes, parse_params, response, to_json};
+use crate::secret_methods::SecretsRefusalData;
+use papote_core::conflict::{ConflictData, ConflictReason};
 use papote_core::engine::{Engine, EngineError};
 use papote_core::plugin::activity_log::ActivityLog;
 use papote_core::plugin::gateway::PluginGateway;
+use papote_core::secret_store::SecretsRefusal;
 use papote_core::view::Topic;
 use serde_json::{Value, json};
 use std::sync::Arc;
+
+/// Most times one `sub` loads its topic's snapshot before it gives up (`-32603`).
+const MAX_LOADS: u32 = 3;
 
 /// What the methods act on.
 pub struct App {
     /// The core.
     pub engine: Arc<Engine>,
+    /// The engine's clock, for what the server dates outside the engine (a source check's
+    /// `lastChecked`), so a test can fix it there too.
+    pub clock: Arc<dyn papote_core::time::Clock>,
     /// The topics; also the engine's event sink.
     pub hub: Arc<Hub>,
     /// The way to plugins for the `plugin.*` methods and the plugins topic. It holds the same
@@ -42,6 +51,8 @@ pub struct App {
     /// The secret store, for the `secrets.*` methods and the topic `secrets`; also what the
     /// engine and the runners read secrets from.
     pub secrets: Arc<papote_core::secret_store::service::SecretService>,
+    /// The MCP links, for the `mcp.*` methods and the topic `mcpLinks`.
+    pub links: crate::mcp_links::McpLinks,
     /// The installed plugins, for `plugin.installed`; `None` without an app data folder.
     pub installed: Option<crate::installed_methods::InstalledPlugins>,
     /// The saved plugin sources, for `plugin.sources` and its changes; `None` without an app
@@ -78,7 +89,17 @@ impl From<EngineError> for RpcError {
                 (codes::NOT_FOUND, data(&NotFoundData { reason: *reason }))
             }
             EngineError::Invalid(_) => (codes::INVALID_PARAMS, None),
+            EngineError::InvalidField { field, .. } => (
+                codes::INVALID_PARAMS,
+                data(&crate::error_data::InvalidFieldData { field: *field }),
+            ),
             EngineError::Conflict(_) => (codes::CONFLICT, None),
+            EngineError::Ended => (
+                codes::CONFLICT,
+                data(&ConflictData {
+                    reason: ConflictReason::Ended,
+                }),
+            ),
             EngineError::WorkspaceRunning { conversations, .. } => (
                 codes::CONFLICT,
                 data(&WorkspaceDeleteRefusalData::Running {
@@ -89,6 +110,13 @@ impl From<EngineError> for RpcError {
                 codes::CONFLICT,
                 data(&WorkspaceDeleteRefusalData::Folder {
                     message: message.clone(),
+                }),
+            ),
+            // The same `-32002` / `locked` the `mcp.*` and `secrets.*` methods answer.
+            EngineError::SecretStoreLocked => (
+                codes::CONFLICT,
+                data(&SecretsRefusalData {
+                    reason: SecretsRefusal::Locked,
                 }),
             ),
             EngineError::Busy => (codes::BUSY, None),
@@ -144,7 +172,7 @@ impl App {
         let p = req.params.clone();
         let namespace = method.split_once('.').map_or(method, |(ns, _)| ns);
         let routed = match namespace {
-            "unsub" => Some(self.unsub(conn, p)),
+            "unsub" if method == "unsub" => Some(self.unsub(conn, p)),
             "conversation" | "card" => self.call_conversation_method(method, p).await,
             "settings" => self.call_core_settings_method(method, p).await,
             "workspace" => self.call_workspace_method(method, p).await,
@@ -160,6 +188,7 @@ impl App {
             }
             "fs" => self.call_fs_method(method, p).await,
             "secrets" => self.call_secret_method(method, p).await,
+            "mcp" => self.call_mcp_method(method, p).await,
             "experimental" => self.call_experimental_method(method, p).await,
             "general" => self.call_general_method(method, p).await,
             "plugin" if method.starts_with("plugin.settings") => {
@@ -195,36 +224,38 @@ impl App {
             Ok(t) => t,
             Err(e) => return Some(Err(e)),
         };
+        let name = topic.to_string();
+        let mut loads = 0;
         loop {
-            match self.hub.prepare(&topic) {
-                Prepared::Ready => break,
-                // Another `sub` loads it: once it is done (or failed), prepare again.
-                Prepared::Wait(mut done) => {
+            let step = self.hub.sub_step(&topic, conn, outbox, |seq, snapshot| {
+                response(
+                    &req.id,
+                    Ok(json!({ "topic": name, "seq": seq, "snapshot": snapshot })),
+                )
+            });
+            match step {
+                SubStep::Attached => return None,
+                // Another `sub` loads it: once it is done (or failed), the next step.
+                SubStep::Wait(mut done) => {
                     let _ = done.changed().await;
                 }
-                Prepared::Load => {
+                // Loaded, yet gone again (a last `unsub`, a patch that did not apply, a stream
+                // too fast for the load): loaded again, a few times at most.
+                SubStep::Load if loads == MAX_LOADS => {
+                    // This `sub` is the loader now: the ones waiting on it go on.
+                    self.hub.loaded(&topic, None);
+                    return Some(Err(RpcError::new(
+                        codes::INTERNAL,
+                        "the snapshot could not be loaded",
+                    )));
+                }
+                SubStep::Load => {
+                    loads += 1;
                     if let Err(e) = self.load(&topic).await {
                         return Some(Err(e));
                     }
-                    break;
                 }
             }
-        }
-
-        let name = topic.to_string();
-        let attached = self.hub.attach(&topic, conn, outbox, |seq, snapshot| {
-            response(
-                &req.id,
-                Ok(json!({ "topic": name, "seq": seq, "snapshot": snapshot })),
-            )
-        });
-        if attached {
-            None
-        } else {
-            Some(Err(RpcError::new(
-                codes::INTERNAL,
-                "the snapshot could not be loaded",
-            )))
         }
     }
 
@@ -272,10 +303,29 @@ impl App {
             Topic::Activity(slug) => to_json(self.activity_snapshot(slug).await?),
             Topic::Agents(slug) => to_json(self.engine.agents_snapshot(slug).await?),
             Topic::Secrets => to_json(self.secrets.snapshot().await),
+            Topic::McpLinks => to_json(self.links.admin.list().await?),
         }
     }
 }
 
 fn parse_topic(text: &str) -> Result<Topic, RpcError> {
     Topic::parse(text).map_err(|e| RpcError::new(codes::INVALID_PARAMS, e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_locked_secret_store_is_the_refusal_the_mcp_methods_answer() {
+        let from_engine = RpcError::from(EngineError::SecretStoreLocked);
+        let from_store = RpcError::from(papote_core::secret_store::SecretStoreError::Locked);
+        assert_eq!(from_engine.code, codes::CONFLICT);
+        assert_eq!(from_engine.data, from_store.data);
+        assert_eq!(from_engine.message, from_store.message);
+        assert_eq!(
+            from_engine.data,
+            Some(serde_json::json!({ "reason": "locked" }))
+        );
+    }
 }

@@ -12,7 +12,7 @@ export type ConversationLearnParams = {
  */
 workspace: WorkspaceSlug, 
 /**
- * The conversations to learn from, 1 to 10, each once, none running or waiting on a card.
+ * The conversations to learn from, at least one, each once, none running or waiting on a card.
  */
 conversations: Array<ConversationId>, 
 /**

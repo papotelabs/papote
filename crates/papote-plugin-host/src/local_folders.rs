@@ -7,12 +7,12 @@
 //! id, which is then not in the catalogue. Taking the folder out drops its entries; an installed
 //! plugin one of them shadowed is put back by the caller ([`FolderSync::unshadow`]).
 
-use crate::catalog::{Entry, list_folders, read_entry};
+use crate::catalog::{Entry, list_folders, read_entry, same_path};
 use crate::host::Host;
 use papote_core::plugin::PluginError;
 use papote_core::plugin::install::{PluginOrigin, ShadowedInstall};
 use papote_core::plugin::local_folder::FolderSync;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 impl Host {
@@ -46,7 +46,9 @@ impl Host {
                 .unwrap_or_else(|p| p.into_inner());
             if present {
                 for entry in entries {
-                    there.extend(add_entry(&mut catalog.entries, entry, &mut sync, &mut keys));
+                    let added =
+                        add_entry(&mut catalog.entries, entry, &folder, &mut sync, &mut keys);
+                    there.extend(added);
                 }
             } else {
                 drop_entries(&mut catalog.entries, &folder, &mut sync, &mut keys);
@@ -79,20 +81,37 @@ fn read_folder(folder: &Path) -> (Vec<Entry>, FolderSync) {
         refused: warnings,
         ..FolderSync::default()
     };
-    (dirs.iter().map(|d| read_entry(d)).collect(), sync)
+    let entries = dirs
+        .iter()
+        .map(|(_, dir)| Entry {
+            sources: vec![folder.to_owned()],
+            ..read_entry(dir)
+        })
+        .collect();
+    (entries, sync)
 }
 
-/// Adds `entry` unless its folder is already there, when the key of the local entry that is
-/// returned (to read again); a valid id another local entry has is refused, one an installed
-/// entry has is hidden by it.
+/// Adds `entry` (listed by the saved folder `source`) unless its folder is already there,
+/// when the key of the local entry that is returned (to read again), `source` now among those
+/// that keep it; a valid id another local entry has is refused, one an installed entry has is
+/// hidden by it.
 fn add_entry(
     entries: &mut Vec<Arc<Entry>>,
     mut entry: Entry,
+    source: &Path,
     sync: &mut FolderSync,
     keys: &mut Vec<String>,
 ) -> Option<String> {
-    if let Some(there) = entries.iter().find(|e| e.dir == entry.dir) {
-        return matches!(there.origin, PluginOrigin::Local { .. }).then(|| there.key());
+    if let Some(there) = entries.iter_mut().find(|e| same_path(&e.dir, &entry.dir)) {
+        if !matches!(there.origin, PluginOrigin::Local { .. }) {
+            return None;
+        }
+        if !there.sources.iter().any(|s| same_path(s, source)) {
+            let mut kept = Entry::clone(there);
+            kept.sources.push(source.to_owned());
+            *there = Arc::new(kept);
+        }
+        return Some(there.key());
     }
     let mut shadowed = None;
     if let Ok(m) = &entry.manifest {
@@ -135,18 +154,27 @@ fn m_version(e: &Entry) -> String {
         .unwrap_or_default()
 }
 
-/// Drops the local entries read from `folder` (its own manifest, or its plugin folders).
+/// Drops the local entries read from `folder` (its own manifest, or its plugin folders) that
+/// no other saved folder still lists; those another one lists stay, without `folder`.
 fn drop_entries(
     entries: &mut Vec<Arc<Entry>>,
-    folder: &PathBuf,
+    folder: &Path,
     sync: &mut FolderSync,
     keys: &mut Vec<String>,
 ) {
+    for e in entries.iter_mut() {
+        let listed = e.sources.iter().any(|s| same_path(s, folder));
+        if listed && e.sources.len() > 1 {
+            let mut kept = Entry::clone(e);
+            kept.sources.retain(|s| !same_path(s, folder));
+            *e = Arc::new(kept);
+        }
+    }
     entries.retain(|e| {
         let PluginOrigin::Local { shadows } = &e.origin else {
             return true;
         };
-        if e.dir != *folder && e.dir.parent() != Some(folder.as_path()) {
+        if !matches!(e.sources.as_slice(), [only] if same_path(only, folder)) {
             return true;
         }
         match &e.manifest {

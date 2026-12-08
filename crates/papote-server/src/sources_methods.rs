@@ -1,21 +1,22 @@
 //! `plugin.sources`, `plugin.sourceCheck`, `plugin.sourceUpdate`, `plugin.sourceMove`,
-//! `plugin.sourceRemove` and `plugin.updateSettings`: the saved sources of the Marketplace and the plugin update
-//! settings, in `<app data>/plugins/sources.json` (wiki: Updates and distribution › Sources and
-//! the remote catalogue). Instance-wide: no workspace.
+//! `plugin.sourceRemove` and `plugin.updateSettings`: the saved sources of the Marketplace and
+//! the plugin update settings, in `<app data>/plugins/sources.json` (wiki: Updates and
+//! distribution › Sources and the remote catalogue). Instance-wide: no workspace.
 //!
 //! Each change is written before it is answered, then every window is told
 //! `plugin.sourcesChanged` and reads `plugin.sources` again. A refusal is `-32002` with
 //! [`SourceRefusal`] (`unknown-source`, `built-in`, `name-reserved`, `bad-name`,
 //! `badge-needs-confirmation`); a disk failure is `-32603`, and nothing was changed.
 //!
-//! Adding one is [`crate::source_add_methods`]. Reading a source is [`crate::source_checks`]: `plugin.sourceCheck` starts it and answers at
-//! once; turning a source on or changing its channel checks it again. The rows lay what the last
+//! Adding one is [`crate::source_add_methods`]. Reading a source is [`crate::source_checks`]:
+//! `plugin.sourceCheck` starts it and answers at once; turning a source on or changing its
+//! channel checks it again. The rows lay what the last
 //! check found over what `sources.json` keeps.
 //!
 //! **Behind `remoteMarketplace`** (Settings › Experimental): while it is off, only the saved
-//! local folders are listed and changed, `updateSettings` and Check now over every source
-//! answer `-32008` (`FeatureDisabledData`), and no source is checked
-//! ([`crate::source_gate`]).
+//! folder-backed sources (local folders and offline exports) are listed, changed and checked,
+//! and `updateSettings` and Check now over every source answer `-32008`
+//! (`FeatureDisabledData`) ([`crate::source_gate`]).
 
 use crate::builtin_source::BUILT_IN_ID;
 use crate::error_data::data;
@@ -201,10 +202,10 @@ impl App {
         self.hub.plugin_sources_changed();
         self.spawn_announce_updates();
         // A local folder turned on or off brings its plugins in or takes them out.
-        if let (Some(before), Some(now)) = (folder_before, read.file.get(&p.id)) {
-            if before.enabled != now.enabled {
-                self.sync_local_folder(now, now.enabled).await;
-            }
+        if let (Some(before), Some(now)) = (folder_before, read.file.get(&p.id))
+            && before.enabled != now.enabled
+        {
+            self.sync_local_folder(now, now.enabled).await;
         }
         let view = read.file.view(&p.id, &sources.catalogue);
         let view = view.ok_or(SourceRefusal::UnknownSource { id: p.id })?;
@@ -246,6 +247,7 @@ impl App {
             sources: sources.clone(),
             hub: self.hub.clone(),
             installed: self.installed.clone(),
+            clock: self.clock.clone(),
         }
     }
 

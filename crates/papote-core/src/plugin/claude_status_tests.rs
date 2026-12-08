@@ -78,6 +78,7 @@ fn only(status: &str) -> PlanUsage {
         resets_at: None,
         five_hour: None,
         seven_day: None,
+        seven_day_overage: None,
         models: None,
         using_overage: false,
         reported_at: None,
@@ -110,6 +111,33 @@ fn fill_from_keeps_present_windows_and_takes_missing_ones() {
     let mut none = only("a");
     none.fill_from(&only("b"));
     assert_eq!(none.models, None);
+}
+
+#[test]
+fn fill_from_moves_an_old_overage_model_out_of_models() {
+    // A report saved before `seven_day_overage` existed holds that window as a model.
+    let mut old = only("old");
+    old.models = Some(
+        [
+            ("overage_included".to_owned(), window(0.3)),
+            ("fable".to_owned(), window(0.4)),
+        ]
+        .into(),
+    );
+    let mut new = only("new");
+    new.fill_from(&old);
+    let models = new.models.as_ref().expect("models");
+    assert!(!models.contains_key("overage_included"), "{models:?}");
+    assert_eq!(models["fable"], window(0.4));
+    assert_eq!(new.seven_day_overage, Some(window(0.3)));
+
+    // A newer overage window wins, and no model left means `None`.
+    old.models = Some([("overage_included".to_owned(), window(0.3))].into());
+    let mut newer = only("newer");
+    newer.seven_day_overage = Some(window(0.7));
+    newer.fill_from(&old);
+    assert_eq!(newer.models, None);
+    assert_eq!(newer.seven_day_overage, Some(window(0.7)));
 }
 
 #[test]

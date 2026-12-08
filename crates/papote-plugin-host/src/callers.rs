@@ -65,11 +65,46 @@ impl Caller {
 
 /// The callers of the messages a process has not answered yet, by their id.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Callers(Arc<Mutex<HashMap<u64, Caller>>>);
+pub(crate) struct Callers {
+    callers: Arc<Mutex<HashMap<u64, Caller>>>,
+    /// How many questions the process asked the person while serving each message, which
+    /// pause that message's timeout ([`Callers::hold`]).
+    holds: Arc<Mutex<HashMap<u64, usize>>>,
+    /// Woken each time a hold begins or ends, so a waiting call re-reads whether it is paused.
+    changed: Arc<tokio::sync::Notify>,
+}
 
 impl Callers {
     fn lock(&self) -> MutexGuard<'_, HashMap<u64, Caller>> {
-        self.0.lock().unwrap_or_else(|p| p.into_inner())
+        self.callers.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Pauses the timeout of message `id` until the returned guard is dropped: the process
+    /// waits for the person (wiki: Permissions and approval levels › 5, Details).
+    pub(crate) fn hold(&self, id: u64) -> Held<'_> {
+        *self
+            .holds
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .entry(id)
+            .or_insert(0) += 1;
+        self.changed.notify_waiters();
+        Held { callers: self, id }
+    }
+
+    /// Whether the timeout of message `id` is paused now.
+    pub(crate) fn is_held(&self, id: u64) -> bool {
+        self.holds
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(&id)
+            .is_some_and(|n| *n > 0)
+    }
+
+    /// Resolves the next time a hold begins or ends. Create it before reading
+    /// [`Callers::is_held`], so a change in between is not missed.
+    pub(crate) fn changed(&self) -> tokio::sync::futures::Notified<'_> {
+        self.changed.notified()
     }
 
     /// The caller of message `id`, while it is being waited for.
@@ -81,6 +116,26 @@ impl Callers {
     pub(crate) fn enter(&self, id: u64, caller: Caller) -> Entered<'_> {
         self.lock().insert(id, caller);
         Entered { callers: self, id }
+    }
+}
+
+/// Ends a pause of a message's timeout when dropped.
+pub(crate) struct Held<'a> {
+    callers: &'a Callers,
+    id: u64,
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        let mut holds = self.callers.holds.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(n) = holds.get_mut(&self.id) {
+            *n = n.saturating_sub(1);
+            if *n == 0 {
+                holds.remove(&self.id);
+            }
+        }
+        drop(holds);
+        self.callers.changed.notify_waiters();
     }
 }
 

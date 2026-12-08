@@ -2,7 +2,9 @@
 //! vault is never touched by these tests).
 
 use super::*;
-use crate::envelope::{CryptoError, Envelope, open_values, unwrap_key, wrap_key};
+use crate::envelope::{
+    CryptoError, Envelope, Values, open_values, seal_values, unwrap_key, wrap_key,
+};
 use crate::vault::MemoryVault;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -267,4 +269,30 @@ fn the_os_vault_keeps_and_forgets_a_key() {
     );
     vault.delete(&account).unwrap();
     assert_eq!(vault.get(&account).unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_file_asking_argon2_for_too_much_is_unreadable_not_an_abort() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Arc::new(MemoryVault::missing());
+    let s = store(&dir, &vault).await;
+    s.set_password(None, &text(PASSWORD)).await.unwrap();
+    let path = dir.path().join(FILE_NAME);
+    let pristine: Envelope =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let costs = [(u32::MAX, 1, 1), (64, 11, 1), (64, 1, 17)];
+    for (memory_kib, iterations, parallelism) in costs {
+        let mut env = pristine.clone();
+        let kdf = env.kdf.as_mut().unwrap();
+        (kdf.memory_kib, kdf.iterations, kdf.parallelism) = (memory_kib, iterations, parallelism);
+        std::fs::write(&path, serde_json::to_string(&env).unwrap()).unwrap();
+        let planted = store(&dir, &vault).await;
+        assert!(
+            matches!(
+                planted.unlock(&text(PASSWORD)).await,
+                Err(SecretStoreError::Unreadable(_))
+            ),
+            "{memory_kib} KiB, {iterations} passes, {parallelism} lanes"
+        );
+    }
 }

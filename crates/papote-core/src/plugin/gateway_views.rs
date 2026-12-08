@@ -34,9 +34,14 @@ fn lock(views: &OpenViews) -> MutexGuard<'_, Vec<(u64, WorkspaceSlug, String)>> 
 }
 
 impl PluginGateway {
-    /// A view of `plugin` in `workspace` opened, held by `owner` (a connection's id). Its
-    /// plugin must be added there (the host refuses the call otherwise, as any). More than
-    /// [`MAX_OPEN_VIEWS`] for one owner is refused.
+    /// A view of `plugin` in `workspace` opened, held by `owner` (a connection's id). Only the
+    /// workspace is checked: the plugin is recorded as named, added there or not (a view only
+    /// counts as open; it starts nothing). More than [`MAX_OPEN_VIEWS`] for one owner is
+    /// refused.
+    ///
+    /// The check awaits, so a call under way when its connection ends records its view after
+    /// [`PluginGateway::release_views`] ran: the server calls that again once the
+    /// connection's requests in flight are done, which releases it.
     pub async fn view_opened(
         &self,
         owner: u64,
@@ -79,7 +84,8 @@ impl PluginGateway {
         lock(&self.views).len()
     }
 
-    /// Closes every view `owner` still holds: its connection ended.
+    /// Closes every view `owner` still holds: its connection ended. Called at the end and
+    /// again once the connection's requests in flight finished ([`PluginGateway::view_opened`]).
     pub fn release_views(&self, owner: u64) {
         let gone: Vec<(u64, WorkspaceSlug, String)> = {
             let mut views = lock(&self.views);

@@ -38,7 +38,7 @@ async fn a_granted_shell_runs_in_a_turn_and_its_output_is_kept() {
         .await;
     assert_eq!(
         empty["result"],
-        json!({ "programs": [], "network": [] }),
+        json!({ "programs": [], "network": [], "blocked": [] }),
         "{empty}"
     );
     let (program, args) = shell();

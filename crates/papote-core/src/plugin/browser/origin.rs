@@ -1,13 +1,14 @@
-//! The origin rules of an agent's page (wiki: Browser plugin, decision 3; build piece 4). Pure:
-//! the host and the engine read them, the `papote-browser` crate applies them to the page's own
+//! The origin rules of an agent's page (wiki: Browser plugin › Where a page may go). Pure: the
+//! host and the engine read them, the `papote-browser` crate applies them to the page's own
 //! requests.
 //!
 //! - **Local** (`localhost`, `127.0.0.1`, `[::1]`) and the hosts of the plugin's `allowedHosts`
 //!   setting, plus the hosts the person allowed once for the conversation, are opened without
 //!   asking.
 //! - **A private address** (a private, link-local, shared or reserved IP range, any other
-//!   loopback address, a name of one label or under a local suffix such as `.internal`) and a
-//!   `file:` address are refused unless `allowedHosts` names them (`file:` for files).
+//!   loopback address, an IPv6 form carrying one of those, a name of one label or under a local
+//!   suffix such as `.internal`) and a `file:` address are refused unless `allowedHosts` names
+//!   them (`file:` for files).
 //! - **Any other host** is asked: Papote holds the agent's call on the gate's card (Allow once,
 //!   Always allow, Decline).
 //! - **The page's own requests** (sub-resources, redirects, navigations it starts itself) reach
@@ -17,14 +18,24 @@
 //!   them.
 //! - Only `http` and `https` are opened, and `about:blank`; any other scheme is refused.
 //!
+//! **A name is judged by its form** in [`OriginRules::check_open`] and
+//! [`OriginRules::check_request`]. A public name can still lead to the person's network
+//! (`10.0.0.1.nip.io`, or a name an attacker points at `169.254.169.254`), so a caller that can
+//! resolve names (the browser's guard) asks [`OriginRules::name_to_resolve`], resolves that
+//! name, and judges what it got with [`OriginRules::check_open_resolved`] or
+//! [`OriginRules::check_request_resolved`]: an address of the machine or of the local network
+//! ([`is_local_address`]) is refused unless `allowedHosts` lists the name or that address.
+//! Resolving is optional: given no address, those checks are the checks of the form alone.
+//!
 //! The person's own pages are not limited ([`PageAccess::Unrestricted`]).
 //!
 //! Hosts compare whole and lower-cased, ports ignored: an entry
 //! `example.com` does not allow `docs.example.com`. URLs are parsed with the WHATWG rules the
 //! browser uses (`url`), so `http://0x7f.1/` is `127.0.0.1` here as it is there.
 
+use crate::plugin::network::is_internal;
 use std::collections::BTreeSet;
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::IpAddr;
 use url::{Host, Url};
 
 /// The names an agent's page opens without asking, whatever the setting.
@@ -74,9 +85,24 @@ impl PageAccess {
     /// Whether a request of the page to `url` may go: always for the person; by
     /// [`OriginRules::check_request`] for an agent.
     pub fn check_request(&self, url: &str) -> Result<(), String> {
+        self.check_request_resolved(url, &[])
+    }
+
+    /// The name to resolve before [`PageAccess::check_request_resolved`]: none for the person's
+    /// page, else [`OriginRules::name_to_resolve`].
+    pub fn name_to_resolve(&self, url: &str) -> Option<String> {
+        match self {
+            Self::Unrestricted => None,
+            Self::Limited(rules) => rules.name_to_resolve(url),
+        }
+    }
+
+    /// As [`PageAccess::check_request`], with the addresses `url`'s host resolved to:
+    /// [`OriginRules::check_request_resolved`] for an agent.
+    pub fn check_request_resolved(&self, url: &str, resolved: &[IpAddr]) -> Result<(), String> {
         match self {
             Self::Unrestricted => Ok(()),
-            Self::Limited(rules) => rules.check_request(url),
+            Self::Limited(rules) => rules.check_request_resolved(url, resolved),
         }
     }
 
@@ -90,7 +116,11 @@ impl PageAccess {
 /// and those lent by an **Allow once**.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OriginRules {
-    hosts: BTreeSet<String>,
+    /// The hosts `allowedHosts` lists: the person named them, so they may be private.
+    listed: BTreeSet<String>,
+    /// The hosts lent once for the conversation: allowed by the look of their name, so a name
+    /// lent that resolves to a local address is still refused.
+    lent: BTreeSet<String>,
     files: bool,
 }
 
@@ -103,7 +133,7 @@ impl OriginRules {
             match host_entry(entry) {
                 Some(HostEntry::Files) => rules.files = true,
                 Some(HostEntry::Host(host)) => {
-                    rules.hosts.insert(host);
+                    rules.listed.insert(host);
                 }
                 None => {}
             }
@@ -121,15 +151,86 @@ impl OriginRules {
     /// Adds `host`, allowed once for the conversation.
     pub fn lend(&mut self, host: &str) {
         if let Some(HostEntry::Host(host)) = host_entry(host) {
-            self.hosts.insert(host);
+            self.lent.insert(host);
         }
     }
 
-    /// What an agent's `open` of `url` gets.
+    /// What an agent's `open` of `url` gets, judged by the URL's text.
     pub fn check_open(&self, url: &str) -> Verdict {
+        self.check_open_resolved(url, &[])
+    }
+
+    /// As [`OriginRules::check_open`], then by `resolved`, the addresses the host of `url`
+    /// resolved to (empty: not resolved, the text alone decides). A name the text allows or
+    /// would ask about is refused when one of its addresses is local ([`is_local_address`]),
+    /// unless `allowedHosts` lists the name or that address. A caller that resolved the name
+    /// and got no address refuses the URL itself: nothing would be reached.
+    pub fn check_open_resolved(&self, url: &str, resolved: &[IpAddr]) -> Verdict {
         let Ok(parsed) = Url::parse(url) else {
             return Verdict::Refused(format!("{url:?} is not an address the browser can open"));
         };
+        let verdict = self.check_text(url, &parsed);
+        if matches!(verdict, Verdict::Refused(_)) {
+            return verdict;
+        }
+        match self.local_resolution(&parsed, resolved) {
+            Some(why) => Verdict::Refused(why),
+            None => verdict,
+        }
+    }
+
+    /// Whether a request the page makes by itself (a sub-resource, a redirect, a navigation of
+    /// its own) to `url` may go, judged by the URL's text. As [`OriginRules::check_open`], save
+    /// that a public host it would ask for goes: an agent's page exists only once its `open`
+    /// was approved, and an approved page may load from any public host. Private addresses,
+    /// local names and `file:` stay refused unless listed. Addresses that never reach the
+    /// network (`data:`, `blob:`, `about:`) are not requests and always go.
+    pub fn check_request(&self, url: &str) -> Result<(), String> {
+        self.check_request_resolved(url, &[])
+    }
+
+    /// As [`OriginRules::check_request`], then by `resolved`, the addresses the host of `url`
+    /// resolved to, as [`OriginRules::check_open_resolved`] judges them.
+    pub fn check_request_resolved(&self, url: &str, resolved: &[IpAddr]) -> Result<(), String> {
+        if let Ok(parsed) = Url::parse(url)
+            && matches!(parsed.scheme(), "data" | "blob" | "about")
+        {
+            return Ok(());
+        }
+        match self.check_open_resolved(url, resolved) {
+            Verdict::Allowed | Verdict::Ask(_) => Ok(()),
+            Verdict::Refused(why) => Err(why),
+        }
+    }
+
+    /// The name a caller that can resolve names resolves before the `_resolved` checks: the
+    /// host of an `http` or `https` `url` when it is a name the text lets through (allowed,
+    /// lent, or asked about), lower-case. `None` for an address written as an IP, a local
+    /// host, a host `allowedHosts` lists (the person named it), and a URL the text refuses.
+    pub fn name_to_resolve(&self, url: &str) -> Option<String> {
+        let parsed = Url::parse(url).ok()?;
+        let name = self.unnamed_domain(&parsed)?;
+        let refused = matches!(self.check_text(url, &parsed), Verdict::Refused(_));
+        (!refused).then_some(name)
+    }
+
+    /// The host of an `http` or `https` `parsed` when it is a name that is neither local nor
+    /// listed: one whose addresses the rules judge.
+    fn unnamed_domain(&self, parsed: &Url) -> Option<String> {
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return None;
+        }
+        let host = parsed.host()?;
+        let Host::Domain(_) = host else {
+            return None;
+        };
+        let name = host_name(&host);
+        let named = LOCAL_HOSTS.contains(&name.as_str()) || self.listed.contains(&name);
+        (!named).then_some(name)
+    }
+
+    /// The verdict of `url`'s text.
+    fn check_text(&self, url: &str, parsed: &Url) -> Verdict {
         match parsed.scheme() {
             "http" | "https" => {}
             "about" if parsed.path() == "blank" => return Verdict::Allowed,
@@ -152,7 +253,10 @@ impl OriginRules {
             return Verdict::Refused(format!("{url:?} names no host"));
         };
         let name = host_name(&host);
-        if LOCAL_HOSTS.contains(&name.as_str()) || self.hosts.contains(&name) {
+        if LOCAL_HOSTS.contains(&name.as_str())
+            || self.listed.contains(&name)
+            || self.lent.contains(&name)
+        {
             return Verdict::Allowed;
         }
         if is_private(&host) {
@@ -164,23 +268,32 @@ impl OriginRules {
         Verdict::Ask(name)
     }
 
-    /// Whether a request the page makes by itself (a sub-resource, a redirect, a navigation of
-    /// its own) to `url` may go. As [`OriginRules::check_open`], save that a public host it
-    /// would ask for goes: an agent's page exists only once its `open` was approved, and an
-    /// approved page may load from any public host. Private addresses, local names and `file:`
-    /// stay refused unless listed. Addresses that never reach the network (`data:`, `blob:`,
-    /// `about:`) are not requests and always go.
-    pub fn check_request(&self, url: &str) -> Result<(), String> {
-        if let Ok(parsed) = Url::parse(url) {
-            if matches!(parsed.scheme(), "data" | "blob" | "about") {
-                return Ok(());
-            }
-        }
-        match self.check_open(url) {
-            Verdict::Allowed | Verdict::Ask(_) => Ok(()),
-            Verdict::Refused(why) => Err(why),
-        }
+    /// Why `parsed`, which the text does not refuse and whose name resolved to `resolved`, is
+    /// refused for an address of the machine or the local network; `None` when it is not, or
+    /// there is no name to judge.
+    fn local_resolution(&self, parsed: &Url, resolved: &[IpAddr]) -> Option<String> {
+        let name = self.unnamed_domain(parsed)?;
+        let local = resolved
+            .iter()
+            .find(|ip| is_local_address(**ip) && !self.listed.contains(&address_name(**ip)))?;
+        let address = address_name(*local);
+        Some(format!(
+            "{name} resolves to {address}, a private network address: an agent's page reaches \
+             it only when the Browser plugin's setting {ALLOWED_HOSTS} (Other hosts agents may \
+             open) lists {name} or {address}"
+        ))
     }
+}
+
+/// Whether `ip` is of the machine or of its local network, which an agent's page reaches only
+/// when `allowedHosts` names it: loopback (`127.0.0.0/8`, `::1`), private (`10/8`,
+/// `172.16/12`, `192.168/16`, `fc00::/7`), link-local (`169.254/16`, a cloud's metadata
+/// address `169.254.169.254`, `fe80::/10`), and the other ranges no public host uses (shared,
+/// reserved, documentation, multicast…). An IPv6 address carrying an IPv4 one (mapped, NAT64,
+/// IPv4-compatible, 6to4, Teredo) is judged by that IPv4 address. The plugins' network rule
+/// ([`crate::plugin::network::is_internal`]), shared so the two never disagree.
+pub fn is_local_address(ip: IpAddr) -> bool {
+    is_internal(ip)
 }
 
 /// One entry of `allowedHosts`, as the rules read it.
@@ -243,57 +356,24 @@ fn host_name(host: &Host<&str>) -> String {
     }
 }
 
+/// An address as [`host_name`] writes it, to compare with the listed hosts.
+fn address_name(ip: IpAddr) -> String {
+    match ip {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => format!("[{v6}]"),
+    }
+}
+
 /// Whether `host` is of a private network: by its address for an IP, by its form for a name.
 fn is_private(host: &Host<&str>) -> bool {
     match host {
-        Host::Ipv4(ip) => !is_global_v4(*ip),
-        Host::Ipv6(ip) => !is_global_v6(*ip),
+        Host::Ipv4(ip) => is_local_address(IpAddr::V4(*ip)),
+        Host::Ipv6(ip) => is_local_address(IpAddr::V6(*ip)),
         Host::Domain(d) => {
             let name = d.trim_end_matches('.').to_ascii_lowercase();
             !name.contains('.') || PRIVATE_SUFFIXES.iter().any(|s| name.ends_with(s))
         }
     }
-}
-
-/// Whether `ip` is reachable on the internet: not private, loopback, link-local, shared
-/// (100.64/10), benchmarking, documentation, reserved, multicast, broadcast or `0.0.0.0/8`.
-fn is_global_v4(ip: Ipv4Addr) -> bool {
-    let [a, b, c, _] = ip.octets();
-    !(ip.is_private()
-        || ip.is_loopback()
-        || ip.is_link_local()
-        || ip.is_multicast()
-        || ip.is_broadcast()
-        || ip.is_documentation()
-        || ip.is_unspecified()
-        || a == 0
-        || (a == 100 && (64..128).contains(&b))
-        || (a == 192 && b == 0 && c == 0)
-        || (a == 198 && (b == 18 || b == 19))
-        || a >= 240)
-}
-
-/// Whether `ip` is reachable on the internet: not loopback, unspecified, unique local
-/// (fc00::/7), link-local (fe80::/10), site-local (fec0::/10), multicast or documentation
-/// (2001:db8::/32); an IPv4-mapped or -compatible address is judged as its IPv4 address.
-fn is_global_v6(ip: Ipv6Addr) -> bool {
-    if let Some(v4) = ip.to_ipv4_mapped() {
-        return is_global_v4(v4);
-    }
-    let s = ip.segments();
-    if s[..6] == [0, 0, 0, 0, 0, 0] && !ip.is_loopback() && !ip.is_unspecified() {
-        // ::a.b.c.d, the deprecated IPv4-compatible form.
-        let [a, b] = s[6].to_be_bytes();
-        let [c, d] = s[7].to_be_bytes();
-        return is_global_v4(Ipv4Addr::new(a, b, c, d));
-    }
-    !(ip.is_loopback()
-        || ip.is_unspecified()
-        || ip.is_multicast()
-        || (s[0] & 0xfe00) == 0xfc00
-        || (s[0] & 0xffc0) == 0xfe80
-        || (s[0] & 0xffc0) == 0xfec0
-        || (s[0] == 0x2001 && s[1] == 0x0db8))
 }
 
 #[cfg(test)]

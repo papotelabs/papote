@@ -12,6 +12,8 @@
 //! - **No console window** on Windows: a GUI app starting a console program would otherwise
 //!   flash one.
 //! - **Timeouts and output caps** for programs run to completion ([`run`]).
+//! - **Memory**: a tree's memory is read ([`MemoryMeter`]) and, on Windows, capped by its Job
+//!   object ([`Spec::memory_limit`]).
 //! - **Run folders** named by their owner, so a crashed owner's leftovers can be swept
 //!   ([`run_folders`]).
 //! - **Pseudo-terminals** for programs that need one, with the same tree kill ([`pty`]).
@@ -20,6 +22,7 @@
 //! The guard test in `papote-guards` refuses raw process spawns anywhere else.
 
 mod child;
+mod memory;
 mod pipes;
 pub mod pty;
 mod run;
@@ -40,6 +43,7 @@ pub mod which;
 mod windows;
 
 pub use child::{Supervised, spawn};
+pub use memory::MemoryMeter;
 pub use run::{Finished, Limits, OUTPUT_GRACE, run, run_with_input};
 pub use spec::{Flow, Io, MAX_PIPE_FD, Spec};
 
@@ -62,7 +66,7 @@ pub enum ProcessError {
     /// [`Spec::require_plain_batch_args`], with an argument `cmd.exe` could read as part of a
     /// command. Nothing was started. Windows only.
     #[error(
-        "{program} is a .cmd launcher, started through cmd.exe; the argument {arg:?} holds \
+        "{program} is a batch file, started through cmd.exe; the argument {arg:?} holds \
          {character:?}, which cmd.exe could read as part of a command (a launcher's arguments \
          may hold only letters, digits, spaces and _ . : / \\ = @ , + -)"
     )]

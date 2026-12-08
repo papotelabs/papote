@@ -3,6 +3,7 @@
 
 use crate::input_scripts as js;
 use crate::page::{Page, lock};
+use crate::world::thrown;
 use papote_core::plugin::browser::{BrowserFailure, Locator, Point, Problems};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -90,9 +91,9 @@ impl Page {
             Locator::Label(l) => (js::by_text(l, true), format!("the label {l:?}")),
         };
         let answer = self
-            .call(
-                "Runtime.evaluate",
+            .evaluate_in_world(
                 json!({ "expression": expression, "objectGroup": GROUP, "returnByValue": false }),
+                crate::client::CALL_TIMEOUT,
             )
             .await?;
         let result = object_of(&answer)?;
@@ -203,13 +204,4 @@ fn object_of(answer: &Value) -> Result<&Value, BrowserFailure> {
 fn value_of(answer: Value) -> Result<Value, BrowserFailure> {
     let result = object_of(&answer)?;
     Ok(result.get("value").cloned().unwrap_or(Value::Null))
-}
-
-fn thrown(details: &Value) -> BrowserFailure {
-    let text = details
-        .pointer("/exception/description")
-        .or_else(|| details.get("text"))
-        .and_then(Value::as_str)
-        .unwrap_or("the page's script failed");
-    BrowserFailure::Failed(text.to_owned())
 }

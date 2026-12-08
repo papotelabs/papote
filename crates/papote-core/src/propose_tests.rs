@@ -34,6 +34,10 @@ fn arguments_are_checked() {
     }
     // Exactly the limit, counted in characters, not bytes.
     assert!(parse_propose(&json!({ "id": "demo", "reason": "é".repeat(REASON_MAX) })).is_ok());
+    // Trimmed, then counted and kept: the card shows what was checked.
+    let padded = format!("  {}\n", "é".repeat(REASON_MAX));
+    let kept = parse_propose(&json!({ "id": "demo", "reason": padded })).unwrap();
+    assert_eq!(kept.reason, "é".repeat(REASON_MAX));
 }
 
 #[test]
@@ -51,8 +55,13 @@ fn the_card_is_read_from_the_manifests() {
             "contribute": { "files.save.transform": [{ "id": "fmt", "handler": "format" }, { "handler": "x" }] }
         }),
     );
-    let data =
-        AddPluginData::of(&[&dep, &target], "To format files.", &HostPlace::os_only()).unwrap();
+    let data = AddPluginData::of(
+        &[&dep, &target],
+        "To format files.",
+        &HostPlace::os_only(),
+        &RiskSizes::shipped(),
+    )
+    .unwrap();
     assert_eq!(data.id, "app");
     assert_eq!(data.version, "1.2.0");
     assert_eq!(data.lends.tools, ["roll"]);
@@ -76,7 +85,7 @@ fn the_card_is_read_from_the_manifests() {
         data.shown_plan(),
         AddPlan::of(&[&dep, &target], &HostPlace::os_only())
     );
-    assert!(AddPluginData::of(&[], "x", &HostPlace::os_only()).is_none());
+    assert!(AddPluginData::of(&[], "x", &HostPlace::os_only(), &RiskSizes::shipped()).is_none());
 
     // The record round-trips, and rejects unknown keys.
     let value = serde_json::to_value(&data).unwrap();
@@ -92,7 +101,7 @@ fn the_card_is_read_from_the_manifests() {
 #[test]
 fn result_texts_follow_the_wiki() {
     let m = manifest("app", json!({}));
-    let data = AddPluginData::of(&[&m], "r", &HostPlace::os_only()).unwrap();
+    let data = AddPluginData::of(&[&m], "r", &HostPlace::os_only(), &RiskSizes::shipped()).unwrap();
     let out = |decision, reason: Option<&str>, also: &[&str]| AddPluginOutcome {
         decision,
         reason: reason.map(str::to_owned),
@@ -140,7 +149,7 @@ fn the_card_and_its_plan_flag_roots_unusable_here_with_why() {
         home: HostHome::At(base.join("benard")),
         workspace_has_folder: None,
     };
-    let data = AddPluginData::of(&[&dep, &target], "x", &place).unwrap();
+    let data = AddPluginData::of(&[&dep, &target], "x", &place, &RiskSizes::shipped()).unwrap();
     let os_root = match HostOs::current() {
         HostOs::Windows => "/opt/tool",
         HostOs::Unix => "C:/tools",

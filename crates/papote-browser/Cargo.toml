@@ -16,7 +16,10 @@ serde_json.workspace = true
 thiserror.workspace = true
 # A screenshot arrives from the browser as base64; it is decoded to be checked and saved.
 base64.workspace = true
-tokio = { workspace = true, features = ["rt", "io-util", "sync", "time", "fs", "macros"] }
+# Hosts and origins read as the browser reads them (the local-host rule, the `localStorage` origin).
+url.workspace = true
+# `net`: the names agents' pages reach are resolved before their requests go.
+tokio = { workspace = true, features = ["rt", "io-util", "sync", "time", "fs", "macros", "net"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-registry = { workspace = true }

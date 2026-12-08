@@ -102,8 +102,10 @@ pub fn response(id: &Value, outcome: Result<Value, RpcError>) -> String {
 }
 
 /// A method's params as `T`: absent params (`null`) read as `{}`, so a method whose fields are
-/// all optional may be sent without any. A mismatch is `-32602`; serde's message names the
-/// field, never its value, so a secret sent in the wrong place does not echo back.
+/// all optional may be sent without any. A mismatch is `-32602` with serde's message, which
+/// may quote the value sent (`invalid type: string "…"`, `unknown variant`): it goes back only
+/// to the client that sent it, and must not be logged, since a secret sent in the wrong place
+/// would be written there.
 pub(crate) fn parse_params<T: serde::de::DeserializeOwned>(params: Value) -> Result<T, RpcError> {
     let params = if params.is_null() { json!({}) } else { params };
     serde_json::from_value(params).map_err(|e| RpcError::new(codes::INVALID_PARAMS, e.to_string()))

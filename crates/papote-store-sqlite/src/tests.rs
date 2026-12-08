@@ -6,6 +6,7 @@ use papote_core::card::{Card, CardBody, CardStatus, TurnFailedData, TurnFailedRe
 use papote_core::conversation::{
     Conversation, ConversationState, Turn, TurnStatus, Workspace, WorkspaceSettings,
 };
+use papote_core::feedback::{Feedback, Rating};
 use papote_core::ids::{CardId, ConversationId, MessageId, RunId, WorkspaceSlug};
 use papote_core::message::{Block, Message, MessageStatus, Role};
 use papote_core::store::{ChangeSet, Store};
@@ -58,6 +59,7 @@ pub(crate) fn records() -> ChangeSet {
         started_at: Timestamp(1),
         ended_at: None,
         parent: None,
+        handed_from: Vec::new(),
     };
     let messages = (3..5)
         .map(|n| Message {
@@ -100,11 +102,79 @@ pub(crate) fn records() -> ChangeSet {
             avatar: None,
         }],
         conversations: vec![conv],
+        messages_removed: Vec::new(),
         messages,
         turns: vec![turn],
         cards: vec![card],
         attachments: Vec::new(),
+        feedback: Vec::new(),
+        feedback_removed: Vec::new(),
     }
+}
+
+fn rating(changes: &ChangeSet, message: Option<usize>, up: bool, at: i64) -> Feedback {
+    Feedback {
+        conversation_id: changes.conversations[0].id.clone(),
+        message: message.map(|i| changes.messages[i].id.clone()),
+        rating: if up { Rating::Up } else { Rating::Down },
+        comment: Some("because".into()),
+        created_at: Timestamp(at),
+        updated_at: Timestamp(at),
+    }
+}
+
+#[tokio::test]
+async fn ratings_are_kept_per_target_replaced_removed_and_purged_with_the_conversation() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let changes = records();
+    store.commit(changes.clone()).await.unwrap();
+    let conv = &changes.conversations[0].id;
+    assert!(store.feedback(conv).await.unwrap().is_empty());
+
+    let whole = rating(&changes, None, true, 1);
+    let reply = rating(&changes, Some(1), false, 2);
+    store
+        .commit(ChangeSet {
+            feedback: vec![whole.clone(), reply.clone()],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let mut saved = store.feedback(conv).await.unwrap();
+    saved.sort_by_key(|f| f.created_at);
+    assert_eq!(saved, [whole.clone(), reply.clone()]);
+
+    // Setting again replaces.
+    let edited = Feedback {
+        rating: Rating::Up,
+        comment: None,
+        updated_at: Timestamp(9),
+        ..reply.clone()
+    };
+    store
+        .commit(ChangeSet {
+            feedback: vec![edited.clone()],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let saved = store.feedback(conv).await.unwrap();
+    assert_eq!(saved.len(), 2);
+    assert!(saved.contains(&edited) && saved.contains(&whole));
+
+    // Removing deletes one target only; removing what is not there is no error.
+    let gone = (conv.clone(), reply.message.clone());
+    store
+        .commit(ChangeSet {
+            feedback_removed: vec![gone.clone(), gone],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(store.feedback(conv).await.unwrap(), [whole]);
+
+    store.purge_conversation(conv).await.unwrap();
+    assert!(store.feedback(conv).await.unwrap().is_empty());
 }
 
 async fn check_reads(store: &SqliteStore, expected: &ChangeSet) {
@@ -289,4 +359,43 @@ async fn agent_defaults_are_kept_per_workspace_replaced_and_cleared() {
         .set_agent_default(&other, "assistant", None)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn a_row_that_no_longer_decodes_is_skipped_from_a_listing_not_failing_it() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let changes = records();
+    store.commit(changes.clone()).await.unwrap();
+    let conv = &changes.conversations[0];
+    {
+        // Bodies of an older shape, written before a type changed without a migration.
+        let conn = store.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO conversations (id, workspace, body) VALUES ('c_old', 'dev', '{\"id\":1}')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO messages (id, conversation_id, body) VALUES ('m_old', ?1, 'not json')",
+            [conv.id.as_str()],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO conversations (id, workspace, body, deleted_at) \
+             VALUES ('c_gone', 'dev', '[]', 5)",
+            [],
+        )
+        .unwrap();
+    }
+    let slug = conv.workspace.as_ref().unwrap();
+    assert_eq!(
+        store.conversations(slug).await.unwrap(),
+        changes.conversations
+    );
+    assert_eq!(
+        store.all_conversations().await.unwrap(),
+        changes.conversations
+    );
+    assert_eq!(store.messages(&conv.id).await.unwrap(), changes.messages);
+    assert_eq!(store.deleted_conversations().await.unwrap(), []);
 }

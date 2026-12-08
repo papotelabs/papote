@@ -302,16 +302,24 @@ pub(super) fn parse_press(fields: Map<String, Value>) -> Result<PressParams, Str
     if params.key.is_empty() || params.key.chars().count() > MAX_KEY {
         return Err(format!("key must be 1 to {MAX_KEY} characters"));
     }
-    let mut seen = params.modifiers.clone();
-    seen.sort();
-    seen.dedup();
-    if seen.len() != params.modifiers.len() {
-        return Err("a modifier is named twice".into());
-    }
+    check_modifiers(&params.modifiers)?;
     if params.hold_ms.is_some_and(|ms| ms > MAX_HOLD_MS) {
         return Err(format!("holdMs must be 0 to {MAX_HOLD_MS}"));
     }
     Ok(params)
+}
+
+/// Refuses a list of modifiers that names one twice: shared by `press` and the person's relayed
+/// input (`screencast/relay.rs`).
+pub(super) fn check_modifiers(modifiers: &[Modifier]) -> Result<(), String> {
+    match modifiers
+        .iter()
+        .enumerate()
+        .find(|(i, m)| modifiers[..*i].contains(m))
+    {
+        Some((_, m)) => Err(format!("the modifier {m:?} is named twice")),
+        None => Ok(()),
+    }
 }
 
 pub(super) fn parse_wheel(fields: Map<String, Value>) -> Result<WheelParams, String> {

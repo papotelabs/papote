@@ -195,3 +195,63 @@ fn a_path_is_shown_in_the_windows_form() {
         PathBuf::from(r"C:\Users\x")
     );
 }
+
+#[test]
+fn a_link_to_a_network_share_is_never_followed() {
+    for share in [r"\\host\share", "//host/share"] {
+        assert!(is_network_target(Path::new(share)), "{share}");
+    }
+    for local in ["../notes", "notes", "/home/me"] {
+        assert!(!is_network_target(Path::new(local)), "{local}");
+    }
+    #[cfg(windows)]
+    {
+        for share in [r"\\?\UNC\host\share\x", r"\\.\pipe\x"] {
+            assert!(is_network_target(Path::new(share)), "{share}");
+        }
+        for local in [r"\\?\C:\Users\me", r"C:\Users\me", r"\Users\me"] {
+            assert!(!is_network_target(Path::new(local)), "{local}");
+        }
+    }
+    // A path that is not a link counts as unreadable, so as not to be followed.
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(reaches_network(tmp.path()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_listed_link_to_a_share_is_other_and_a_chain_is_read_to_its_end() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink("//host/share", tmp.path().join("share")).unwrap();
+    std::os::unix::fs::symlink("share", tmp.path().join("via")).unwrap();
+    std::fs::create_dir(tmp.path().join("real")).unwrap();
+    std::os::unix::fs::symlink("real", tmp.path().join("near")).unwrap();
+    assert!(reaches_network(&tmp.path().join("via")));
+    assert!(!reaches_network(&tmp.path().join("near")));
+    let (entries, _) = list(tmp.path(), Links::Follow, false, 100).unwrap();
+    let kind = |n: &str| entries.iter().find(|e| e.name == n).unwrap().kind;
+    assert_eq!(kind("via"), FsKind::Other);
+    assert_eq!(kind("near"), FsKind::Folder);
+}
+
+#[test]
+fn a_drive_slow_to_answer_is_left_out_without_holding_the_others() {
+    fn look(drive: &str) -> bool {
+        if drive == "slow-drive" {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        }
+        drive != "no-drive"
+    }
+    let drives = || {
+        ["fast-drive", "slow-drive", "no-drive"]
+            .map(str::to_owned)
+            .to_vec()
+    };
+    let started = std::time::Instant::now();
+    let there = answering(drives(), look, std::time::Duration::from_millis(300));
+    assert_eq!(there, ["fast-drive"]);
+    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    // Still being looked at: not asked again, so threads do not pile up on it.
+    let again = answering(drives(), look, std::time::Duration::from_millis(300));
+    assert_eq!(again, ["fast-drive"]);
+}

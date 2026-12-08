@@ -11,12 +11,13 @@
 //! The grant is not touched: what the new manifest asks for beyond it is the core's to ask
 //! ([`papote_core::plugin::reload`]).
 
-use crate::catalog::{Entry, read_entry};
+use crate::catalog::{Entry, check_installed, read_entry};
 use crate::host::{Host, lock};
 use papote_core::ids::WorkspaceSlug;
 use papote_core::not_found::NotFoundReason;
 use papote_core::plugin::PluginError;
 use papote_core::plugin::added::PluginGrant;
+use papote_core::plugin::install::PluginOrigin;
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::view::{PluginState, paths};
 use papote_core::view::{PatchOp, Topic};
@@ -38,6 +39,14 @@ impl Host {
         // Read from the same folder: still local or installed, and named as it was.
         new.origin = old.origin.clone();
         new.folder = old.folder.clone();
+        new.sources = old.sources.clone();
+        // An installed version is checked against its record as at load: its folder is named
+        // `<id>@<version>` after it.
+        if let PluginOrigin::Installed { .. } = &old.origin
+            && let Some((id, version)) = old.folder.split_once('@')
+        {
+            check_installed(&mut new, id, version);
+        }
         let id = self.replace_entry(&old, new)?;
         // A refused folder that reads now changes key: `folder:<name>` leaves the snapshots.
         if id.as_str() != key {

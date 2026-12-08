@@ -1,9 +1,9 @@
 //! The slug a new workspace gets from its name (`workspace.create`): lowercase ASCII letters,
 //! digits and `-`, as [`WorkspaceSlug`] requires and the URL format says (`/w/<slug>`).
 //!
-//! Accented Latin letters lose their accent (`Café` → `cafe`), every other run of characters
-//! that is not a letter or digit becomes one `-`, and the result is cut to 64 characters. A name
-//! that leaves nothing (only punctuation, or a script with no Latin letters) gets `workspace`.
+//! Accented Latin letters lose their accent (`Café` → `cafe`), combining marks are dropped
+//! (`İstanbul` → `istanbul`), every other run of characters that is not a letter or digit
+//! becomes one `-`, and the result is cut to 64 characters. A name that leaves nothing (only punctuation, or a script with no Latin letters) gets `workspace`.
 //! The slug never changes after creation: a rename changes the name only.
 
 use crate::ids::{InvalidSlug, WorkspaceSlug};
@@ -17,15 +17,26 @@ const FALLBACK: &str = "workspace";
 /// The slug `name` derives, before it is made unique ([`numbered`]). Never an error in
 /// practice: the text built is always a valid slug; the `Result` keeps that check honest.
 pub fn slug_of(name: &str) -> Result<WorkspaceSlug, InvalidSlug> {
+    slug_or(name, FALLBACK)
+}
+
+/// [`slug_of`] with `fallback` for a name that leaves no letter or digit, for a caller whose
+/// things are not workspaces (a source becomes `source`). `fallback` must be a valid slug.
+pub fn slug_or(name: &str, fallback: &str) -> Result<WorkspaceSlug, InvalidSlug> {
     let mut text = String::new();
     for c in name.chars().flat_map(char::to_lowercase) {
+        // A combining mark belongs to the letter before it (`İ` lowercases to `i` and U+0307;
+        // a decomposed `é` is `e` and U+0301): it is dropped, as an accent is.
+        if ('\u{300}'..='\u{36F}').contains(&c) {
+            continue;
+        }
         match fold(c) {
             Some(letters) => text.push_str(letters),
             None if !text.is_empty() && !text.ends_with('-') => text.push('-'),
             None => {}
         }
     }
-    WorkspaceSlug::parse(&finish(&text, MAX_LEN).unwrap_or_else(|| FALLBACK.to_owned()))
+    WorkspaceSlug::parse(&finish(&text, MAX_LEN).unwrap_or_else(|| fallback.to_owned()))
 }
 
 /// The `n`th slug to try for `base`: `base` itself for 1, else `base-n`, `base` cut so the
@@ -106,6 +117,8 @@ mod tests {
         assert_eq!(of("Café Crème"), "cafe-creme");
         assert_eq!(of("Œuvre Straße"), "oeuvre-strasse");
         assert_eq!(of("ÉTÉ"), "ete");
+        assert_eq!(of("İstanbul"), "istanbul");
+        assert_eq!(of("Cafe\u{301} Cre\u{300}me"), "cafe-creme");
     }
 
     #[test]

@@ -22,11 +22,12 @@ use std::path::{Path, PathBuf};
 /// Finds the engine to start: gathers the [`Facts`] and [`choose`]s. With `setting` given the
 /// default browser is not read.
 pub async fn find(setting: Option<PathBuf>) -> Result<Choice, BrowserError> {
-    choose(&facts(setting).await)
+    choose(&facts(setting).await?)
 }
 
-/// The facts of this machine. Registry and file reads run off the async threads.
-pub async fn facts(setting: Option<PathBuf>) -> Facts {
+/// The facts of this machine. Registry and file reads run off the async threads; a lookup
+/// that could not run is an error.
+pub async fn facts(setting: Option<PathBuf>) -> Result<Facts, BrowserError> {
     let default = if setting.is_some() {
         DefaultLookup::Unknown("not read: the `browser` setting is used".to_owned())
     } else {
@@ -43,13 +44,15 @@ pub async fn facts(setting: Option<PathBuf>) -> Facts {
         }
     })
     .await;
-    gathered.unwrap_or_else(|e| Facts {
-        setting: None,
-        setting_exists: false,
-        default: DefaultLookup::Unknown(format!("the lookup failed: {e}")),
-        edge: None,
-        chrome: None,
-    })
+    gathered_or_failed(gathered)
+}
+
+/// The facts gathered, or why they could not be: never facts without the `browser` setting in
+/// its place, which would start another browser than the one the person named.
+fn gathered_or_failed(
+    gathered: Result<Facts, tokio::task::JoinError>,
+) -> Result<Facts, BrowserError> {
+    gathered.map_err(|e| BrowserError::Lookup(e.to_string()))
 }
 
 /// The program a registered command line starts: the quoted first word, else everything up to
@@ -267,4 +270,20 @@ fn installed_edge() -> Option<PathBuf> {
 #[cfg(not(any(windows, unix)))]
 fn installed_chrome() -> Option<PathBuf> {
     None
+}
+
+#[cfg(test)]
+mod failed_lookup_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_lookup_that_could_not_run_is_an_error_not_facts_without_the_setting() {
+        let crashed =
+            tokio::task::spawn_blocking(|| -> Facts { panic!("the lookup crashed") }).await;
+        let answer = gathered_or_failed(crashed);
+        assert!(
+            matches!(&answer, Err(BrowserError::Lookup(why)) if why.contains("panicked")),
+            "{answer:?}"
+        );
+    }
 }

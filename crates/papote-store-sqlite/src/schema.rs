@@ -248,6 +248,61 @@ pub(crate) const MIGRATIONS: &[&str] = &[
          workspace TEXT PRIMARY KEY,
          body TEXT NOT NULL
      ) WITHOUT ROWID;",
+    // 22: the person's approval levels (Settings › Agents › Approval levels): the built-in
+    // levels they edited and the ones they made, the `ApprovalLevel` JSON as `body`, `position`
+    // the order made. The same in every workspace, so no workspace column; never in a workspace
+    // folder. And what each workspace changes in a level (`LevelOverride`), per workspace and
+    // level, removed with the workspace and with the level. No row: Papote's levels as shipped.
+    "CREATE TABLE approval_levels (
+         id TEXT PRIMARY KEY,
+         position INTEGER NOT NULL,
+         body TEXT NOT NULL
+     ) WITHOUT ROWID;
+     CREATE TABLE level_overrides (
+         workspace TEXT NOT NULL,
+         level TEXT NOT NULL,
+         body TEXT NOT NULL,
+         PRIMARY KEY (workspace, level)
+     ) WITHOUT ROWID;",
+    // 23: the person's Risk sizes table (Settings › Agents › Risk sizes), whole, as the
+    // `RiskSizes` JSON; one row at most, the same in every workspace. No row: Papote's rows.
+    "CREATE TABLE risk_sizes (
+         id INTEGER PRIMARY KEY CHECK (id = 1),
+         body TEXT NOT NULL
+     );",
+    // 24: MCP links (wiki: External MCP servers). `mcp_links`: one outside server, app-wide,
+    // the `Link` JSON as `body` without its tools and never with a secret. `mcp_link_tools`:
+    // the last tool list read of each link, a `LinkTool` JSON per tool (with the person's
+    // approval, switch and size), `position` the server's order. `workspace_mcp_links`: where
+    // each link is on, with the tools allowed to run there without asking (a JSON list, as a
+    // plugin's `allowedTools`); removed with the workspace and with the link. The person's
+    // own, never in a workspace folder: a cloned repository cannot add or turn on a link.
+    "CREATE TABLE mcp_links (
+         id TEXT PRIMARY KEY,
+         body TEXT NOT NULL
+     ) WITHOUT ROWID;
+     CREATE TABLE mcp_link_tools (
+         link TEXT NOT NULL,
+         position INTEGER NOT NULL,
+         body TEXT NOT NULL,
+         PRIMARY KEY (link, position)
+     ) WITHOUT ROWID;
+     CREATE TABLE workspace_mcp_links (
+         workspace TEXT NOT NULL,
+         link TEXT NOT NULL,
+         allowed_tools TEXT NOT NULL,
+         PRIMARY KEY (workspace, link)
+     ) WITHOUT ROWID;",
+    // 25: the person's ratings of a conversation's replies and of the conversation itself.
+    // `target` is `Feedback::key()` (`conversation`, or the rated message's id), `body` the
+    // `Feedback` JSON; one per target, replaced when the person edits it, removed with the
+    // conversation. Apart from the header, which a running turn writes back whole.
+    "CREATE TABLE feedback (
+         conversation_id TEXT NOT NULL,
+         target TEXT NOT NULL,
+         body TEXT NOT NULL,
+         PRIMARY KEY (conversation_id, target)
+     ) WITHOUT ROWID;",
 ];
 
 /// The data version this build writes: the number of [`MIGRATIONS`].

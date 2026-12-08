@@ -45,16 +45,15 @@ pub fn object(properties: Value, required: &[&str]) -> Value {
 
 /// The arguments of a place in a file.
 fn place_properties() -> serde_json::Map<String, Value> {
-    let properties = json!({
-        "path": { "type": "string", "description": "The file, relative to the workspace folder, `/`-separated." },
-        "line": { "type": "integer", "minimum": 1, "description": "The line, from 1." },
-        "symbol": { "type": "string", "description": "The name on that line the question is about (its first occurrence). Give this or col." },
-        "col": { "type": "integer", "minimum": 0, "description": "Instead of symbol: the column, from 0, in UTF-16 units." },
-    });
-    match properties {
-        Value::Object(map) => map,
-        _ => unreachable!("a JSON object literal"),
-    }
+    let mut properties = serde_json::Map::new();
+    properties.insert("path".into(), json!({ "type": "string", "description": "The file, relative to the workspace folder, `/`-separated." }));
+    properties.insert(
+        "line".into(),
+        json!({ "type": "integer", "minimum": 1, "description": "The line, from 1." }),
+    );
+    properties.insert("symbol".into(), json!({ "type": "string", "description": "The name on that line the question is about (its first occurrence). Give this or col." }));
+    properties.insert("col".into(), json!({ "type": "integer", "minimum": 0, "description": "Instead of symbol: the column, from 0, in UTF-16 units." }));
+    properties
 }
 
 /// The input schema of a tool about a place (`path`, `line`, and `symbol` or `col`), with the

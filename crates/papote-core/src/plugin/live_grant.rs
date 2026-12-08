@@ -72,14 +72,18 @@ impl Allowances {
     }
 
     /// Lends `addition` too; a file is never lent (it would apply only at the next start).
-    /// `path` is where a program was found.
+    /// `path` is where a program was found: a program lent again keeps the path found before
+    /// when it was not found this time.
     pub fn lend(&mut self, addition: &Addition, path: Option<PathBuf>) {
         match addition {
             Addition::Network(entry) if !self.network.contains(entry) => {
                 self.network.push(entry.clone());
             }
             Addition::Program(name) => {
-                self.programs.insert(name.clone(), path);
+                let found = self.programs.entry(name.clone()).or_default();
+                if path.is_some() {
+                    *found = path;
+                }
             }
             Addition::Secret(id) if !self.secrets.contains(id) => self.secrets.push(id.clone()),
             _ => {}
@@ -99,9 +103,11 @@ impl PluginGrant {
             .chain(lent.programs.keys().map(|p| Addition::Program(p.clone())))
             .chain(lent.secrets.iter().map(|s| Addition::Secret(s.clone())));
         for addition in additions {
-            if addition.add_to(&mut grant.permissions).is_err() {
+            let mut next = grant.permissions.clone();
+            if addition.add_to(&mut next).is_err() {
                 continue;
             }
+            grant.replace_permissions(next);
             if let Addition::Program(name) = &addition
                 && let Some(Some(path)) = lent.programs.get(name)
             {
@@ -138,6 +144,7 @@ mod tests {
             component_sha256: Some("00".into()),
             added_at: Timestamp(0),
             allowed_tools: Default::default(),
+            items: Default::default(),
             power: false,
         }
     }
@@ -174,5 +181,21 @@ mod tests {
         // The recorded grant itself is unchanged, and has no file root added.
         assert!(grant().widened(&lent).permissions.files.write.is_empty());
         assert_eq!(LiveGrant::of(&grant()).unwrap().network.len(), 1);
+    }
+
+    #[test]
+    fn a_program_lent_again_unfound_keeps_the_path_found_first() {
+        let git = Addition::Program("git".into());
+        let mut lent = Allowances::default();
+        lent.lend(&git, None);
+        assert_eq!(lent.programs["git"], None);
+        lent.lend(&git, Some(PathBuf::from("/usr/bin/git")));
+        lent.lend(&git, None);
+        assert_eq!(lent.programs["git"], Some(PathBuf::from("/usr/bin/git")));
+        let widened = grant().widened(&lent);
+        assert_eq!(
+            widened.program_paths.get("git"),
+            Some(&PathBuf::from("/usr/bin/git"))
+        );
     }
 }

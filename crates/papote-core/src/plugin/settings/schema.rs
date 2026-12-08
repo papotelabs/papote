@@ -12,7 +12,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use ts_rs::TS;
 
-/// Longest `pattern`, in bytes: a pattern is compiled at each check.
+/// Longest `pattern`, in bytes.
 const MAX_PATTERN: usize = 512;
 
 /// The `type` of a setting: what the form draws and what a value must be.
@@ -89,8 +89,8 @@ pub struct SettingSchema {
     pub maximum: Option<f64>,
     /// A regular expression a string must contain a match of (JSON Schema's `pattern`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub pattern: Option<String>,
+    #[ts(as = "Option<String>", optional)]
+    pub pattern: Option<Pattern>,
     /// For an array: the schema of each item (a boolean, number or string).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -123,6 +123,49 @@ pub struct SettingSchema {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub sensitive: bool,
+}
+
+/// A setting's `pattern`, compiled once as the manifest is read: values are checked against it
+/// at every resolve, and an array's at each item. Written and compared as its text.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Pattern {
+    source: String,
+    regex: Regex,
+}
+
+impl Pattern {
+    /// The pattern as the manifest writes it.
+    pub fn as_str(&self) -> &str {
+        &self.source
+    }
+}
+
+impl PartialEq for Pattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.source == other.source
+    }
+}
+
+impl TryFrom<String> for Pattern {
+    type Error = String;
+
+    /// Refused past [`MAX_PATTERN`] bytes, or when it is not a regular expression the `regex`
+    /// crate builds within its size limit.
+    fn try_from(source: String) -> Result<Self, String> {
+        if source.len() > MAX_PATTERN {
+            return Err(format!("`pattern` is over {MAX_PATTERN} bytes"));
+        }
+        let regex = Regex::new(&source)
+            .map_err(|e| format!("`pattern` is not a regular expression: {e}"))?;
+        Ok(Self { source, regex })
+    }
+}
+
+impl From<Pattern> for String {
+    fn from(pattern: Pattern) -> Self {
+        pattern.source
+    }
 }
 
 /// Reads every entry of the manifest's `settings`, checking keys, schemas and defaults; a
@@ -161,15 +204,13 @@ pub fn parse_all(
 /// The keywords that fit `schema`'s type; `item` is true inside `items`.
 fn check_schema(schema: &SettingSchema, item: bool) -> Result<(), String> {
     check_bounds(schema)?;
-    if let Some(p) = &schema.pattern {
-        if schema.kind != SettingType::String {
-            return Err("`pattern` is for strings".into());
-        }
-        compile(p)?;
+    if schema.pattern.is_some() && schema.kind != SettingType::String {
+        return Err("`pattern` is for strings".into());
     }
     check_items(schema)?;
     check_values(schema, item)?;
-    path_format::check_keywords(schema)
+    path_format::check_keywords(schema)?;
+    check_choices(schema)
 }
 
 /// `minimum` and `maximum`: only on numbers, and in order.
@@ -223,11 +264,25 @@ fn check_values(schema: &SettingSchema, item: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn compile(pattern: &str) -> Result<Regex, String> {
-    if pattern.len() > MAX_PATTERN {
-        return Err(format!("`pattern` is over {MAX_PATTERN} bytes"));
+/// Each `enum` and `oneOf` value satisfies the rest of the schema (its type, range, pattern,
+/// path rules): a choice the form offers is one the core takes when saved.
+fn check_choices(schema: &SettingSchema) -> Result<(), String> {
+    let allowed = schema.allowed.iter().flatten();
+    let choices = schema.one_of.iter().flatten().map(|c| &c.value);
+    let values: Vec<&Value> = allowed.chain(choices).collect();
+    if values.is_empty() {
+        return Ok(());
     }
-    Regex::new(pattern).map_err(|e| format!("`pattern` is not a regular expression: {e}"))
+    let rest = SettingSchema {
+        allowed: None,
+        one_of: None,
+        ..schema.clone()
+    };
+    for value in values {
+        rest.check(value)
+            .map_err(|e| format!("the choice {value}: {e}"))?;
+    }
+    Ok(())
 }
 
 impl SettingSchema {
@@ -254,9 +309,9 @@ impl SettingSchema {
             }
         }
         if let (Some(p), Some(s)) = (&self.pattern, value.as_str())
-            && !compile(p)?.is_match(s)
+            && !p.regex.is_match(s)
         {
-            return Err(format!("does not match the pattern {p}"));
+            return Err(format!("does not match the pattern {}", p.as_str()));
         }
         if let Some(allowed) = &self.allowed
             && !allowed.contains(value)

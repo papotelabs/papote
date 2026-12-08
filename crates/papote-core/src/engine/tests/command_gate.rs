@@ -221,15 +221,20 @@ fn the_card_shows_the_command_as_it_is() {
     let CardBody::Confirmation(data) = &card.body else {
         panic!("not a confirmation: {card:?}")
     };
-    // The argument cannot close the block: the fence is longer than its backticks, and it
-    // closes once, after the whole command.
-    assert!(data.details.starts_with("````\ncargo "), "{}", data.details);
+    // The argument cannot close the block: it is quoted with its backticks escaped, so no line
+    // of it is a fence, and the block opens and closes once, around the whole command.
+    assert!(
+        data.details.starts_with("```\ncargo \"x"),
+        "{}",
+        data.details
+    );
     let fences: Vec<&str> = data
         .details
         .lines()
         .filter(|l| l.starts_with("```"))
         .collect();
-    assert_eq!(fences, ["````", "```", "```", "````"], "{}", data.details);
+    assert_eq!(fences, ["```", "```"], "{}", data.details);
+    assert!(data.details.contains(r"\`\`\`"), "{}", data.details);
     assert!(data.details.contains("\\u{202E}tnirp"), "{}", data.details);
     assert!(!data.details.contains('\u{202E}'));
     assert!(data.action.contains("\\u{202E}"), "{}", data.action);

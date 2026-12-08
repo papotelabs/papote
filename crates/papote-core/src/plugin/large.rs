@@ -6,7 +6,6 @@
 //! plugin cannot understate it. The name is matched on its file name without extension and
 //! without regard to case: `Docker.exe`, `/usr/bin/bash` and `python3` are all caught.
 
-use super::manifest::{BackendKind, Manifest};
 use super::permissions::{Permissions, parse_program};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -110,15 +109,10 @@ pub fn program_flags(permissions: &Permissions) -> Vec<ProgramFlag> {
     out
 }
 
-/// The backend kind of `m`: `None` without a backend. The add card says "Runs in the Papote
-/// sandbox" for `wasm`.
-pub fn backend_of(m: &Manifest) -> Option<BackendKind> {
-    m.backend.as_ref().map(|b| b.kind())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plugin::manifest::BackendKind;
     use crate::plugin::permissions::ProgramPermissions;
 
     #[test]
@@ -249,7 +243,13 @@ mod tests {
         bare.plugins[0].program_flags.clear();
         bare.plugins[0].backend = None;
         assert!(plan.same_grants(&bare));
-        let card = AddPluginData::of(&[&m], "To deploy.", &place).unwrap();
+        let card = AddPluginData::of(
+            &[&m],
+            "To deploy.",
+            &place,
+            &crate::permission_items::RiskSizes::shipped(),
+        )
+        .unwrap();
         assert_eq!(card.program_flags, planned.program_flags);
         assert_eq!(card.backend, Some(BackendKind::Wasm));
         assert!(card.shown_plan().same_grants(&plan));

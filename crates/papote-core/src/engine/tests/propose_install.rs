@@ -94,6 +94,7 @@ fn add(plan: Option<AddPlan>) -> CardAnswer {
         choice: AddChoice::Add,
         reason: None,
         plan,
+        declined: Default::default(),
     }
 }
 
@@ -212,6 +213,7 @@ fn decline_needs_no_install() {
         choice: AddChoice::Decline,
         reason: Some("not now".into()),
         plan: None,
+        declined: Default::default(),
     };
     block_on(w.engine.answer_card(&card.id, &answer)).unwrap();
     block_on(w.engine.drive(&run)).unwrap();

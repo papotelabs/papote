@@ -3,7 +3,9 @@ import type { RunId } from "./RunId";
 
 /**
  * `conversation.stop` result. Sent once the stop is saved; its patches (the message
- * `stopped`, expired cards, the conversation back to `your-turn`) precede it.
+ * `stopped`, expired cards, the conversation back to `your-turn`) precede it. When messages
+ * were queued during the turn stopped, a new turn starts from them at once ("stop and read
+ * this"): its patches follow (the conversation `working`, the messages read).
  */
 export type ConversationStopResult = { 
 /**

@@ -42,19 +42,7 @@ impl General {
     /// the defaults too, with the warning returned to log, when it cannot be read.
     pub fn load(data_dir: &Path) -> (Self, Option<String>) {
         let path = data_dir.join(FILE_NAME);
-        let (settings, warning) = match std::fs::read_to_string(&path) {
-            Ok(text) => match general::parse(&text) {
-                Ok(s) => (s, None),
-                Err(why) => (GeneralSettings::default(), Some(why)),
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                (GeneralSettings::default(), None)
-            }
-            Err(e) => (
-                GeneralSettings::default(),
-                Some(format!("{} could not be read: {e}", path.display())),
-            ),
-        };
+        let (settings, warning) = crate::atomic_file::read_or_default(&path, general::parse);
         let this = Self {
             path: Some(path),
             ..Self::in_memory(settings, home_folder())
@@ -78,10 +66,15 @@ impl General {
         }
     }
 
-    /// Saves `settings`: written to the file first, then kept. Answers the view after; nothing
-    /// changes when the file cannot be written.
-    pub async fn set(&self, settings: GeneralSettings) -> Result<GeneralSettingsView, String> {
+    /// Saves `settings`: written to the file first, then kept. Answers the views before and
+    /// after, both read under the lock that orders the changes, so two at once never both see
+    /// the other's value as theirs; nothing changes when the file cannot be written.
+    pub async fn set(
+        &self,
+        settings: GeneralSettings,
+    ) -> Result<(GeneralSettingsView, GeneralSettingsView), String> {
         let _saving = self.saving.lock().await;
+        let before = self.view();
         if let Some(path) = self.path.clone() {
             let text = general::to_text(&settings);
             tokio::task::spawn_blocking(move || save(&path, &text))
@@ -92,7 +85,7 @@ impl General {
             Ok(mut kept) => *kept = settings,
             Err(poisoned) => *poisoned.into_inner() = settings,
         }
-        Ok(self.view())
+        Ok((before, self.view()))
     }
 }
 
@@ -105,16 +98,14 @@ pub fn home_folder() -> Option<PathBuf> {
         .filter(|p| p.is_absolute())
 }
 
-/// Writes `text` beside `path`, then renames it over.
-fn save(path: &Path, text: &str) -> Result<(), String> {
+/// Writes `text` as the whole of `path`, its folder made first ([`crate::atomic_file`]).
+pub(crate) fn save(path: &Path, text: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)
             .map_err(|e| format!("{} could not be created: {e}", dir.display()))?;
     }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, text)
-        .map_err(|e| format!("{} could not be written: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("{} could not be written: {e}", path.display()))
+    crate::atomic_file::write(path, text.as_bytes())
+        .map_err(|e| format!("{} could not be written: {e}", path.display()))
 }
 
 #[cfg(test)]
@@ -142,12 +133,13 @@ mod tests {
         let (general, warning) = General::load(tmp.path());
         assert_eq!(warning, None);
         let folder = tmp.path().join("ws").display().to_string();
-        let view = general
+        let (before, view) = general
             .set(GeneralSettings {
                 new_workspaces_folder: Some(folder.clone()),
             })
             .await
             .unwrap();
+        assert_eq!(before.new_workspaces_folder, None);
         assert_eq!(view.new_workspaces_folder.as_deref(), Some(folder.as_str()));
         let (again, warning) = General::load(tmp.path());
         assert_eq!(
@@ -159,5 +151,32 @@ mod tests {
         let (damaged, warning) = General::load(tmp.path());
         assert_eq!(damaged.view().new_workspaces_folder, None);
         assert!(warning.unwrap().contains(FILE_NAME));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn changes_at_once_each_see_the_one_before_them() {
+        let general = std::sync::Arc::new(General::in_memory(GeneralSettings::default(), None));
+        let sets: Vec<_> = (0..16)
+            .map(|i| {
+                let general = general.clone();
+                let settings = GeneralSettings {
+                    new_workspaces_folder: Some(format!("/f{i}")),
+                };
+                tokio::spawn(async move { general.set(settings).await.unwrap() })
+            })
+            .collect();
+        let mut pairs = Vec::new();
+        for set in sets {
+            let (before, after) = set.await.unwrap();
+            pairs.push((before.new_workspaces_folder, after.new_workspaces_folder));
+        }
+        // One chain from the default: each change's "before" is the change made just before it,
+        // so a change and the one it follows never both look like "nothing changed".
+        let mut at = None;
+        for _ in 0..pairs.len() {
+            let next = pairs.iter().position(|(before, _)| *before == at).unwrap();
+            at = pairs.swap_remove(next).1;
+        }
+        assert!(pairs.is_empty());
     }
 }

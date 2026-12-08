@@ -9,6 +9,11 @@ use crate::paths;
 use crate::server::Server;
 use crate::session::{Failure, Session};
 
+/// The most diagnostics one answer lists, errors first: a server that checks the whole workspace
+/// (rust-analyzer running `cargo check`) publishes thousands, past the agent's tokens and the
+/// 4 MiB answer. The counts stay the whole list's.
+pub const MAX_DIAGNOSTICS: usize = 200;
+
 /// LSP's severity, by number.
 pub fn severity_name(severity: Option<u64>) -> &'static str {
     match severity {
@@ -81,10 +86,17 @@ pub(super) fn diagnostics<S: Server>(
         let items: Vec<Value> = items.iter().map(diagnostic::<S>).collect();
         errors += count(&items, "error");
         warnings += count(&items, "warning");
-        files.push(json!({ "path": path, "items": items }));
+        files.push((path, items));
     }
+    let (files, total) = capped(files);
     let mut answer =
         json!({ "errors": errors, "warnings": warnings, "files": files, "busy": session.busy() });
+    if let Some(total) = total {
+        answer["truncated"] = json!(format!(
+            "the first {MAX_DIAGNOSTICS} of {total} diagnostics are listed, errors first: give a \
+             path for one file's whole list"
+        ));
+    }
     if session.busy() {
         answer["note"] = json!(format!(
             "{} is still {}: the list may be incomplete. Call again in a few seconds.",
@@ -95,4 +107,67 @@ pub(super) fn diagnostics<S: Server>(
         answer["note"] = json!(note);
     }
     Ok(answer)
+}
+
+/// `files` (each a path and its items) as the answer lists them: at most [`MAX_DIAGNOSTICS`]
+/// items, errors first, then warnings, then the rest, each file's in their order, a file left
+/// with none left out; and the whole count when some were cut.
+fn capped(files: Vec<(String, Vec<Value>)>) -> (Vec<Value>, Option<usize>) {
+    let total: usize = files.iter().map(|(_, items)| items.len()).sum();
+    let rank = |item: &Value| match item["severity"].as_str() {
+        Some("error") => 0,
+        Some("warning") => 1,
+        _ => 2,
+    };
+    let mut kept = std::collections::BTreeSet::new();
+    if total > MAX_DIAGNOSTICS {
+        for wanted in 0..3 {
+            for (f, (_, items)) in files.iter().enumerate() {
+                for (i, item) in items.iter().enumerate() {
+                    if kept.len() < MAX_DIAGNOSTICS && rank(item) == wanted {
+                        kept.insert((f, i));
+                    }
+                }
+            }
+        }
+    }
+    let cut = total > MAX_DIAGNOSTICS;
+    let files = files
+        .into_iter()
+        .enumerate()
+        .filter_map(|(f, (path, items))| {
+            let items: Vec<Value> = items
+                .into_iter()
+                .enumerate()
+                .filter(|(i, _)| !cut || kept.contains(&(f, *i)))
+                .map(|(_, item)| item)
+                .collect();
+            (!cut || !items.is_empty()).then(|| json!({ "path": path, "items": items }))
+        })
+        .collect();
+    (files, cut.then_some(total))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_list_keeps_the_errors_first_and_says_how_many_there_were() {
+        let item = |severity: &str| json!({ "severity": severity });
+        let files = vec![
+            ("a".to_owned(), vec![item("warning"); 300]),
+            ("b".to_owned(), vec![item("error"); 150]),
+            ("c".to_owned(), vec![item("hint"); 10]),
+        ];
+        let (files, total) = capped(files);
+        assert_eq!(total, Some(460));
+        assert_eq!(files.len(), 2, "c, left with none, is left out");
+        assert_eq!(files[0]["items"].as_array().map(Vec::len), Some(50));
+        assert_eq!(files[1]["path"], "b");
+        assert_eq!(files[1]["items"].as_array().map(Vec::len), Some(150));
+        // A short list is answered whole, an empty file included.
+        let (files, total) = capped(vec![("a".to_owned(), Vec::new())]);
+        assert_eq!((files.len(), total), (1, None));
+    }
 }

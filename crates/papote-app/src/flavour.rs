@@ -58,6 +58,14 @@ impl Flavour {
         }
     }
 
+    /// Whether this flavour takes system-wide keys. Only the release does: a key is held by one
+    /// program at a time and the two flavours run side by side, so the installed Papote keeps
+    /// them and a dev build gives them up quietly (wiki: Backend design › Two flavours side by
+    /// side), whichever started first.
+    pub(crate) const fn takes_system_keys(self) -> bool {
+        matches!(self, Flavour::Release)
+    }
+
     /// The AppUserModelID the process takes, when it must set one: a release keeps the one its
     /// Start-menu shortcut gives it (the installer's, the identifier); a dev build takes its own,
     /// so the taskbar does not group its window under the installed Papote's button.
@@ -200,6 +208,12 @@ mod tests {
         assert_eq!(config.identifier, "app.papote");
         apply(&mut config, Flavour::Dev);
         assert_eq!(config.identifier, DEV_IDENTIFIER);
+    }
+
+    #[test]
+    fn only_the_release_takes_system_wide_keys() {
+        assert!(Flavour::Release.takes_system_keys());
+        assert!(!Flavour::Dev.takes_system_keys());
     }
 
     #[test]

@@ -254,6 +254,14 @@ impl HostOs {
             Self::Unix
         }
     }
+
+    /// The other family: a manifest is written once for both, so its paths may be either's.
+    pub fn other(self) -> Self {
+        match self {
+            Self::Windows => Self::Unix,
+            Self::Unix => Self::Windows,
+        }
+    }
 }
 
 impl std::fmt::Display for HostOs {
@@ -278,16 +286,23 @@ pub(super) fn root_usable_on(root: &str, os: HostOs) -> bool {
     }
 }
 
-/// Windows device names, which name a device in any folder and with any extension.
-const DEVICE_NAMES: [&str; 22] = [
+/// Windows device names, which name a device in any folder and with any extension (the
+/// superscript digits `¹²³` count as digits there).
+const DEVICE_NAMES: [&str; 31] = [
     "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
-    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9", "com¹", "com²",
+    "com³", "lpt¹", "lpt²", "lpt³", "conin$", "conout$", "clock$",
 ];
 
 /// A folder name every supported OS reads as just that folder: none of Windows' reserved
 /// characters (`:` makes a drive or a stream, `?` a verbatim path), no control character, and
-/// not a device name. Empty and `.` parts are allowed: they add nothing.
+/// not a device name, nor ending in `.` or a space, which Win32 drops (`out.` is `out`, so
+/// two roots written apart would name one folder). Empty and `.` parts are allowed: they add
+/// nothing.
 fn plain_segment(segment: &str) -> bool {
+    if !matches!(segment, "" | ".") && segment.ends_with(['.', ' ']) {
+        return false;
+    }
     let reserved = segment
         .chars()
         .any(|c| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'));
@@ -334,7 +349,35 @@ pub fn check_network(grant: &str) -> Result<(), String> {
     }
 }
 
-fn check_origin(origin: &str) -> Result<(), String> {
+/// Whether `host` names the local machine: `localhost` or `127.0.0.1`, the only hosts an entry
+/// may give every port to ([`check_core_network`]).
+pub fn is_loopback_name(host: &str) -> bool {
+    matches!(host, "localhost" | "127.0.0.1")
+}
+
+/// Checks one network entry of the core's command grant: [`check_network`]'s entries, and
+/// `scheme://host:*` (every port) for a loopback host only (`https://127.0.0.1:*`,
+/// `http://localhost:*`, `tcp://localhost:*`). A program run by the command tool starts test
+/// servers on random loopback ports, which no single port entry can follow; a plugin's manifest
+/// never gets this form.
+pub fn check_core_network(grant: &str) -> Result<(), String> {
+    let wildcard = grant.strip_suffix(":*").and_then(|rest| {
+        ["https://", "http://", "tcp://"]
+            .iter()
+            .find_map(|scheme| rest.strip_prefix(scheme))
+    });
+    match wildcard {
+        Some(host) if is_loopback_name(host) => Ok(()),
+        Some(_) => Err(format!(
+            "network: {grant:?}: every port is granted for localhost and 127.0.0.1 only"
+        )),
+        None => check_network(grant),
+    }
+}
+
+/// Checks one origin of `permissions.embed` (or a key of the manifest's `frames`):
+/// `http(s)://host[:port]`, or `http(s)://host:*` for every port.
+pub(crate) fn check_origin(origin: &str) -> Result<(), String> {
     let rest = origin
         .strip_prefix("https://")
         .or_else(|| origin.strip_prefix("http://"));

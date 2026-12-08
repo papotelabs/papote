@@ -95,7 +95,7 @@ fn verdicts(v: &Verdicts) -> Vec<CreateVerdict> {
 #[test]
 fn important_only_and_never_create_without_asking() {
     for mode in [ApprovalMode::ImportantOnly, ApprovalMode::Never] {
-        let (w, seen) = terminal_world(mode, 2);
+        let (w, seen) = terminal_world(mode.clone(), 2);
         let run = w.send("Start two shells.");
         assert_eq!(w.turn(&run).status, TurnStatus::Completed, "{mode:?}");
         assert_eq!(verdicts(&seen), [CreateVerdict::Go, CreateVerdict::Go]);
@@ -104,9 +104,37 @@ fn important_only_and_never_create_without_asking() {
 }
 
 #[test]
-fn ask_every_holds_each_creation_on_the_gate_card() {
+fn ask_every_asks_before_each_call_and_that_yes_covers_its_creation() {
+    // *Ask every* asks about every act, a plugin's tool call included: the card is the call's
+    // own, and the creation it makes is not asked a second time.
     let (w, seen) = terminal_world(ApprovalMode::AskEvery, 2);
     let run = w.send("Start two shells.");
+    assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
+    let card = w.pending_card();
+    let CardBody::Confirmation(data) = &card.body else {
+        panic!("not a confirmation: {card:?}")
+    };
+    assert_eq!(data.source, ConfirmSource::Gate);
+    assert_eq!(data.tool.as_deref(), Some("terminal.create_session"));
+    answer(&w, ConfirmChoice::Confirm, None);
+    assert_eq!(
+        w.turn(&run).status,
+        TurnStatus::Waiting,
+        "the second call asks too"
+    );
+    answer(&w, ConfirmChoice::Confirm, None);
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed);
+    assert_eq!(
+        verdicts(&seen),
+        [CreateVerdict::Go, CreateVerdict::Go],
+        "the call's card was the yes"
+    );
+}
+
+#[test]
+fn ask_for_shells_holds_the_creation_on_the_gate_card() {
+    let (w, seen) = terminal_world(ApprovalMode::AskLarge, 1);
+    let run = w.send("Start a shell.");
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
     let card = w.pending_card();
     let CardBody::Confirmation(data) = &card.body else {
@@ -123,17 +151,10 @@ fn ask_every_holds_each_creation_on_the_gate_card() {
     );
     assert!(data.details.contains("C:\\work"), "{}", data.details);
     assert!(data.host.is_none() && !data.first_use);
-
-    answer(&w, ConfirmChoice::Confirm, None);
-    assert_eq!(
-        w.turn(&run).status,
-        TurnStatus::Waiting,
-        "the second asks too"
-    );
     answer(&w, ConfirmChoice::Confirm, None);
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
     use CreateVerdict::{Go, Held};
-    assert_eq!(verdicts(&seen), [Held, Go, Held, Go]);
+    assert_eq!(verdicts(&seen), [Held, Go]);
 }
 
 #[test]
@@ -155,7 +176,7 @@ fn ask_large_asks_for_the_first_creation_of_a_turn_only() {
 
 #[test]
 fn a_declined_creation_ends_the_call_with_the_reason() {
-    let (w, seen) = terminal_world(ApprovalMode::AskEvery, 1);
+    let (w, seen) = terminal_world(ApprovalMode::AskLarge, 1);
     let run = w.send("Start a shell.");
     answer(&w, ConfirmChoice::Decline, Some("not now"));
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);

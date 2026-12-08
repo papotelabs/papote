@@ -103,8 +103,24 @@ async fn ctrl_c_through_the_wire_interrupts_the_program() {
         .await;
     assert!(r.get("error").is_none(), "{r}");
     log_holds(&session, "Pinging 127.0.0.1").await;
-    let r = c.call("pty.input", typed(&stream, b"\x03")).await;
-    assert!(r.get("error").is_none(), "{r}");
-    // ping says so as it leaves, well before its 60 s.
-    log_holds(&session, "Control-C").await;
+    // ping says so as it leaves, well before its 60 s. Its console handler may not be
+    // installed yet when "Pinging" shows (an instrumented build under load), and cmd then
+    // eats the Ctrl C itself: type it again until the program reports it, within LIMIT.
+    let interrupted = tokio::time::timeout(LIMIT, async {
+        loop {
+            let r = c.call("pty.input", typed(&stream, b"\x03")).await;
+            assert!(r.get("error").is_none(), "{r}");
+            for _ in 0..50 {
+                if session.read_since(0).text.contains("Control-C") {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        }
+    })
+    .await;
+    assert!(
+        interrupted.is_ok(),
+        "timed out waiting for Control-C in the log"
+    );
 }

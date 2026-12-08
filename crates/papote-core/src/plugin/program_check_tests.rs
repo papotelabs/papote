@@ -65,6 +65,31 @@ fn found_too_old_too_new_and_missing() {
         ProgramState::Found
     );
 
+    // A strict bound met exactly: `>2.40` at 2.40 is too old, `<23` at 23 too new.
+    let strict = req("git>2.40");
+    let at_bound = judge(&strict, at("/usr/bin/git"), Some("git version 2.40.0"));
+    assert_eq!(at_bound.state, ProgramState::TooOld);
+    let below = req("node<23");
+    assert_eq!(
+        judge(&below, at("/bin/node"), Some("v23.0.0")).state,
+        ProgramState::TooNew
+    );
+    // `<=22` is any 22.x, as npm reads a partial bound; `<=22.0.0` is that version or older.
+    let most = req("node<=22");
+    assert_eq!(
+        judge(&most, at("/bin/node"), Some("v22.0.1")).state,
+        ProgramState::Found
+    );
+    assert_eq!(
+        judge(&most, at("/bin/node"), Some("v23.0.0")).state,
+        ProgramState::TooNew
+    );
+    let full = req("node<=22.0.0");
+    assert_eq!(
+        judge(&full, at("/bin/node"), Some("v22.0.1")).state,
+        ProgramState::TooNew
+    );
+
     let missing = judge(&git, None, Some("git version 2.43.0"));
     assert_eq!(missing.state, ProgramState::Missing);
     assert_eq!(missing.version, None, "nothing ran, so no version");
@@ -121,4 +146,54 @@ fn the_wire_shape() {
         serde_json::to_value(&missing).unwrap(),
         serde_json::json!({ "name": "rg", "state": "missing" })
     );
+}
+
+fn paths(entries: &[(&str, &str)]) -> BTreeMap<String, PathBuf> {
+    entries
+        .iter()
+        .map(|(n, p)| (n.to_string(), PathBuf::from(p)))
+        .collect()
+}
+
+#[test]
+fn the_recheck_locates_what_has_no_path_or_lost_its_file_and_pins_the_rest() {
+    let reqs = [req("git"), req("rg"), req("node")];
+    let recorded = paths(&[("git", "/old/git"), ("node", "/gone/node")]);
+    let plan = recheck_plan(&reqs, &recorded, |p| p == std::path::Path::new("/old/git"));
+    assert_eq!(plan.locate, ["rg", "node"]);
+    assert_eq!(plan.pinned, paths(&[("git", "/old/git")]));
+}
+
+#[test]
+fn a_pinned_program_keeps_its_path_even_when_the_path_now_has_another() {
+    let reqs = [req("git>=2.40")];
+    let plan = recheck_plan(&reqs, &paths(&[("git", "/old/git")]), |_| true);
+    let located = paths(&[("git", "/new/git")]); // never asked for a pinned one
+    let outputs = BTreeMap::from([("git".to_string(), "git version 2.45.0".to_string())]);
+    let checks = recheck_checks(&reqs, &plan, &located, &outputs);
+    assert_eq!(checks[0].path, at("/old/git"));
+    assert_eq!(checks[0].state, ProgramState::Found);
+    assert_eq!(recorded_paths(&checks), paths(&[("git", "/old/git")]));
+}
+
+#[test]
+fn a_pinned_program_now_unfit_is_held_back() {
+    let reqs = [req("git>=2.40")];
+    let plan = recheck_plan(&reqs, &paths(&[("git", "/old/git")]), |_| true);
+    let outputs = BTreeMap::from([("git".to_string(), "git version 2.30.1".to_string())]);
+    let checks = recheck_checks(&reqs, &plan, &BTreeMap::new(), &outputs);
+    assert_eq!(checks[0].state, ProgramState::TooOld);
+    assert!(recorded_paths(&checks).is_empty());
+}
+
+#[test]
+fn a_located_program_is_recorded_when_now_usable_and_a_missing_one_stays_missing() {
+    let reqs = [req("rg"), req("fd")];
+    let plan = recheck_plan(&reqs, &BTreeMap::new(), |_| true);
+    assert_eq!(plan.locate, ["rg", "fd"]);
+    let located = paths(&[("rg", "/bin/rg")]);
+    let checks = recheck_checks(&reqs, &plan, &located, &BTreeMap::new());
+    assert_eq!(checks[0].state, ProgramState::Found);
+    assert_eq!(checks[1].state, ProgramState::Missing);
+    assert_eq!(recorded_paths(&checks), paths(&[("rg", "/bin/rg")]));
 }

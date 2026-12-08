@@ -43,13 +43,14 @@ impl PluginOffers for NoPluginOffers {
 #[derive(Debug, Clone)]
 pub struct FixedOffers(pub Result<Vec<OfferedPlugin>, String>);
 
-#[cfg(test)]
+#[cfg(any(test, feature = "fakes"))]
 impl OfferedPlugin {
     /// A plugin `id` at version 1.0.0 that fits this Papote, offered by the source named
     /// `source_name`, with its card's `name` and `description`; not installed.
     ///
     /// # Panics
     /// When `id` is not a plugin id: a test's mistake.
+    #[allow(clippy::unwrap_used)] // a broken test setup panics: that is a failing test
     pub fn fake(id: &str, name: &str, description: &str, source_name: &str) -> Self {
         use super::names::PluginId;
         use super::remote::RemoteCard;

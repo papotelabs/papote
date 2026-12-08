@@ -24,7 +24,7 @@ model?: string,
  */
 effort?: Effort | null, 
 /**
- * When `papote.run_trimmed` asks first: `ask-every`, `ask-large`, `important-only` (the
- * default of a new conversation) or `never`.
+ * The approval level, by its id: one of Papote's four (`ask-every`, `ask-large`,
+ * `important-only`, the default of a new conversation, `never`) or one of the person's own.
  */
 approvalMode?: ApprovalMode, };

@@ -44,6 +44,11 @@ async fn hello_comes_first_and_checks_the_api() {
         c.call("nope.nothing", json!({})).await["error"]["code"],
         -32601
     );
+    // `unsub` is one method, not a namespace.
+    let unsub_more = c
+        .call("unsub.anything", json!({ "topic": "workspaces" }))
+        .await;
+    assert_eq!(unsub_more["error"]["code"], -32601, "{unsub_more}");
     assert_eq!(
         c.call("sub", json!({ "topic": "files/x" })).await["error"]["code"],
         -32602

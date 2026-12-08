@@ -124,8 +124,14 @@ async fn a_request_not_granted_is_refused_readably() {
             .is_err()
     );
     let lines = captured.lines();
-    // The two secrets are each reported as a secret refused, then as a request refused.
-    assert_eq!(lines.len(), 7, "{lines:?}");
+    // One line per refusal: the two secrets are reported as secrets refused, not again as
+    // requests refused.
+    assert_eq!(lines.len(), 5, "{lines:?}");
+    let secrets = lines
+        .iter()
+        .filter(|l| l.contains(r#""interface":"secrets""#))
+        .count();
+    assert_eq!(secrets, 2, "{lines:?}");
     assert!(
         lines.iter().all(|l| l.contains(r#""outcome":"refused""#)),
         "{lines:?}"

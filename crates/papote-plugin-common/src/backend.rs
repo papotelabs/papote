@@ -141,6 +141,32 @@ impl<S: Server> Backend<S> {
         self.timer_for_session(out);
     }
 
+    /// Stops the running server, if any, and its timer: after an idle period with no call (a
+    /// running server is a spawned program, which keeps the plugin from its idle stop), or when
+    /// a setting it reads only at its start changed. The next call starts a new one. Whether a
+    /// server was running.
+    pub fn stop(&mut self, out: &mut Outbox) -> bool {
+        let running = match self.session.take() {
+            Some(mut session) if session.ended().is_none() => {
+                session.stop();
+                true
+            }
+            _ => false,
+        };
+        out.stop_timer(TIMER);
+        running
+    }
+
+    /// The workspace folder the running server was started on, as the host names it; `None`
+    /// while none runs. A tool given another working folder (a conversation's worktree) can
+    /// compare it with this one and refuse rather than answer about the wrong folder.
+    pub fn session_root(&self) -> Option<&str> {
+        self.session
+            .as_ref()
+            .filter(|session| session.ended().is_none())
+            .map(Session::root)
+    }
+
     /// Takes the plugin's settings, and gives the running server its configuration from them.
     pub fn settings(&mut self, values: &Value) {
         self.settings = values.clone();

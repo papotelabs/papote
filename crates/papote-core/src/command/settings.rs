@@ -73,6 +73,11 @@ impl CommandLimits {
     /// do not name (the bytes of a log file read) stays as in `base`. A head that would leave
     /// no tail (settings the engine never saves) is cut to leave one.
     pub fn from_settings(base: &CommandLimits, s: &WorkspaceSettings) -> Self {
+        Self::of_settings(s, base.log_bytes)
+    }
+
+    /// The limits `s` names, with `log_bytes` for the one no setting names.
+    pub(super) fn of_settings(s: &WorkspaceSettings, log_bytes: usize) -> Self {
         let lines = s.command_result_lines as usize;
         Self {
             default_timeout: Duration::from_secs(u64::from(s.command_timeout_seconds)),
@@ -82,7 +87,7 @@ impl CommandLimits {
             head_lines: (s.command_head_lines as usize).min(lines.saturating_sub(1)),
             read_lines: s.command_read_lines as usize,
             trim_lines: s.command_trim_lines as usize,
-            log_bytes: base.log_bytes,
+            log_bytes,
         }
     }
 }
@@ -94,9 +99,16 @@ mod tests {
     #[test]
     fn the_defaults_are_the_old_constants() {
         let s = WorkspaceSettings::default();
+        let l = CommandLimits::default();
+        assert_eq!(CommandLimits::from_settings(&l, &s), l);
+        assert_eq!(l.default_timeout, Duration::from_secs(120));
         assert_eq!(
-            CommandLimits::from_settings(&CommandLimits::default(), &s),
-            CommandLimits::default()
+            (l.max_output, l.result_lines, l.result_chars, l.head_lines),
+            (4 * 1024 * 1024, 200, 30_000, 60)
+        );
+        assert_eq!(
+            (l.read_lines, l.trim_lines, l.log_bytes),
+            (400, 100, 8 * 1024 * 1024)
         );
         assert_eq!(
             (s.command_outputs_keep_days, s.command_outputs_max_mib),

@@ -4,11 +4,12 @@
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::Duration;
 
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
+use papote_core::plugin::grant_desk::GrantAskAnswer;
 use papote_core::plugin::live_grant::LiveGrant;
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::sandbox::{
@@ -19,6 +20,8 @@ use tokio::sync::{Semaphore, watch};
 
 use crate::core::Core;
 use crate::file_report::{FileReport, FileUse, Folding};
+use crate::held::Held;
+use crate::preopen::{Opened, Pin};
 use crate::trash::Undo;
 
 /// Most program runs of one plugin at once (wiki: Plugin sandbox › Limits, 8 per plugin per
@@ -63,6 +66,12 @@ pub struct Broker {
     files: Mutex<Folding>,
     /// The undo copies of `papote:trash`, in a folder under the app data no pre-open reaches.
     pub(crate) undo: Undo,
+    /// The time the calls' clocks were stopped while the core was asked about an access
+    /// ([`Broker::ask_grant`]).
+    pub held: Held,
+    /// The identity of each pre-open's folder as opened at start, by its host path
+    /// ([`Broker::pin`]): the host-side helpers that reach a pre-open by its path check it.
+    pins: OnceLock<Vec<(PathBuf, Pin)>>,
 }
 
 impl Broker {
@@ -95,7 +104,45 @@ impl Broker {
                     .join(config.workspace.to_string())
                     .join(config.plugin.to_string()),
             ),
+            held: Held::default(),
+            pins: OnceLock::new(),
         })
+    }
+
+    /// Records the folders `opened` at start, in the order of the pre-opens, as the only
+    /// folders the host-side helpers (trash, a run's folders) may reach by a pre-open's path.
+    /// Set once; until then, and for a pre-open not among them, those helpers refuse.
+    pub fn pin(&self, opened: &[Opened]) {
+        let pins = self
+            .preopens
+            .iter()
+            .filter_map(|p| {
+                let o = opened.iter().find(|o| o.guest == p.guest)?;
+                Some((p.host.clone(), o.pin()))
+            })
+            .collect();
+        if self.pins.set(pins).is_err() {
+            eprintln!("runner: the pre-opens were pinned twice; the first stands");
+        }
+    }
+
+    /// Checks that the pre-open at `host` (its path in the start configuration) still leads to
+    /// the folder opened at start: on Unix a folder above a nested pre-open may have been
+    /// swapped for a link during the runner's life, and a helper that joins a path to `host`
+    /// would then follow it out of the grant. Blocking.
+    pub fn check_pinned(&self, host: &Path, guest: &str) -> Result<(), String> {
+        let pin = self
+            .pins
+            .get()
+            .and_then(|pins| pins.iter().find(|(h, _)| h == host))
+            .map(|(_, pin)| pin);
+        match pin {
+            Some(pin) if pin.still_at(host) => Ok(()),
+            _ => Err(format!(
+                "{guest}: the folder granted there is no longer the folder opened when the \
+                 plugin started (a link took its place): restart the plugin"
+            )),
+        }
     }
 
     fn live(&self) -> std::sync::RwLockReadGuard<'_, LiveGrant> {
@@ -249,6 +296,15 @@ impl Broker {
         self.core.settings().await.map(|v| v.to_string())
     }
 
+    /// Holds an access the plugin's grant does not list until the core answers whether it goes
+    /// on ([`Core::grant_ask`]). On `Granted` the live grant has been replaced already: the
+    /// core sends its notification before it answers, on the same channel.
+    /// The call's clocks stop while it waits ([`Held`]).
+    pub async fn ask_grant(&self, item: &str) -> GrantAskAnswer {
+        let _paused = self.held.hold();
+        self.core.grant_ask(item, self.serving()).await
+    }
+
     /// A `slot.call` with `params` (JSON text), asked of the core, its answer as JSON text. Not
     /// reported: the core decides who may call and checks what comes back.
     pub async fn slot_call(&self, params: &str) -> Result<String, String> {
@@ -271,7 +327,24 @@ impl Broker {
     /// it is not declared. The value is never logged.
     pub async fn secret(&self, id: &str) -> Result<String, String> {
         if let Err(e) = check_declared(id, &self.secrets()) {
-            return Err(self.secret_refused(id, &e));
+            // Not listed: the read waits for the agent's approval level and the person.
+            match self
+                .ask_grant(&format!("secret:{}/{id}", self.plugin))
+                .await
+            {
+                GrantAskAnswer::Granted if check_declared(id, &self.secrets()).is_ok() => {}
+                GrantAskAnswer::Refused { message } => {
+                    self.report(
+                        ActivityInterface::Secrets,
+                        id,
+                        ActivityOutcome::Refused,
+                        0,
+                        Some(message.clone()),
+                    );
+                    return Err(message);
+                }
+                _ => return Err(self.secret_refused(id, &e)),
+            }
         }
         match self.core.secret(id).await {
             Ok(value) => {
@@ -303,6 +376,8 @@ impl Broker {
         match check_reference(text, &self.plugin, &self.secrets()) {
             Ok(None) => Ok(text.to_owned()),
             Ok(Some(id)) => self.secret(&id).await,
+            // Its own secret, not declared: the read decides, as for the plugin's own call.
+            Err(SecretRefusal::Undeclared(id)) => self.secret(&id).await,
             Err(e) => Err(self.secret_refused(text, &e)),
         }
     }

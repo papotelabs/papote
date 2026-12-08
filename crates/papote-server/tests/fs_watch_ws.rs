@@ -102,6 +102,27 @@ async fn a_change_of_a_watched_file_is_told_to_the_plugins_views() {
 }
 
 #[tokio::test]
+async fn a_dot_watches_the_first_granted_folder_itself() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (port, work) = server(tmp.path()).await;
+    let mut c = Client::connect(port).await;
+    c.hello().await;
+    c.call("sub", json!({ "topic": "workspace/default/plugins" }))
+        .await;
+    let started = c.call("fs.watch", watch("root", json!(["."]))).await;
+    assert_eq!(started["result"], json!({}), "{started}");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    std::fs::write(work.join("new.txt"), "").unwrap();
+    let event = tokio::time::timeout(Duration::from_secs(10), c.notification("plugin.event"))
+        .await
+        .expect("an fs.changed for the folder within 10 s");
+    assert_eq!(
+        event["params"]["data"],
+        json!({ "id": "root", "paths": ["."] })
+    );
+}
+
+#[tokio::test]
 async fn a_watch_is_refused_outside_the_granted_folders_and_for_a_bad_request() {
     let tmp = tempfile::tempdir().unwrap();
     let (port, _work) = server(tmp.path()).await;
@@ -121,6 +142,8 @@ async fn a_watch_is_refused_outside_the_granted_folders_and_for_a_bad_request() 
         json!(["../x"]),
         json!(["a/../b"]),
         json!([""]),
+        json!(["./a"]),
+        json!(["a/./b"]),
         json!(["a\u{0}b"]),
     ] {
         let reply = c.call("fs.watch", watch("v", bad.clone())).await;
@@ -168,4 +191,25 @@ async fn reveal_needs_the_grant_and_an_added_plugin() {
     let params = json!({ "workspace": "default", "plugin": "nobody", "path": here });
     let unknown = c.call("plugin.reveal", params).await;
     assert_eq!(error_code(&unknown), -32002, "{unknown}");
+}
+
+#[tokio::test]
+async fn a_watch_ends_once_its_folder_is_revoked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (port, work) = server(tmp.path()).await;
+    std::fs::write(work.join("a.txt"), "one").unwrap();
+    let mut c = Client::connect(port).await;
+    c.hello().await;
+    let started = c.call("fs.watch", watch("view1", json!(["a.txt"]))).await;
+    assert_eq!(started["result"], json!({}), "{started}");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let revoke = json!({ "workspace": "default", "plugin": "watcher",
+        "permissions": { "files": { "read": ["${workspace}"] } } });
+    let revoked = c.call("plugin.revoke", revoke).await;
+    assert!(revoked.get("error").is_none(), "{revoked}");
+    // Whoever may no longer read the folder no longer hears of it.
+    std::fs::write(work.join("a.txt"), "three").unwrap();
+    let event = tokio::time::timeout(Duration::from_secs(3), c.notification("plugin.event")).await;
+    assert!(event.is_err(), "told after the revoke: {event:?}");
 }

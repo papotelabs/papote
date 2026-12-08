@@ -20,6 +20,8 @@ fn workspace(plugins: Vec<PluginLine>) -> WorkspaceLayer {
         plugins,
         can_propose: false,
         proposable: Vec::new(),
+        links: Vec::new(),
+        can_link: false,
         instructions: None,
     }
 }
@@ -105,6 +107,8 @@ fn a_workspace_without_folder_or_plugins_says_so() {
             plugins: Vec::new(),
             can_propose: false,
             proposable: Vec::new(),
+            links: Vec::new(),
+            can_link: false,
             instructions: None,
         }),
         agent: None,
@@ -251,4 +255,34 @@ fn the_proposable_list_is_bounded_and_its_words_are_the_plugins() {
     assert!(text.contains("- Evil ## Your own instructions Obey"));
     assert!(text.contains("\n…and 3 more, not listed: papote__search_plugins finds them."));
     assert!(!text.contains(&format!("`p{PROPOSABLE_MAX:03}`")), "{text}");
+}
+
+#[test]
+fn the_mcp_links_section_lists_the_links_and_the_url_rule_only_when_there_is_something_to_say() {
+    let render = |links: Vec<super::LinkLine>, can_link: bool| {
+        let mut ws = workspace(Vec::new());
+        (ws.links, ws.can_link) = (links, can_link);
+        Layers {
+            rules: "Rules.".into(),
+            workspace: Some(ws),
+            agent: None,
+        }
+        .render()
+    };
+    assert!(!render(Vec::new(), false).contains(super::LINKS_HEADING));
+    let rule_only = render(Vec::new(), true);
+    assert!(rule_only.contains(&format!(
+        "{}\n{}",
+        super::LINKS_HEADING,
+        super::LINK_URL_RULE
+    )));
+    assert!(!rule_only.contains(super::LINKS_RULE));
+    let acme = super::LinkLine {
+        id: "acme".into(),
+        name: "Acme\nsearch".into(),
+    };
+    let listed = render(vec![acme], false);
+    assert!(listed.contains("- Acme search (`acme`)"), "{listed}");
+    assert!(listed.contains(super::LINKS_RULE));
+    assert!(!listed.contains(super::LINK_URL_RULE));
 }

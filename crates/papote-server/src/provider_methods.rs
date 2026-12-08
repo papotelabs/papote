@@ -9,7 +9,6 @@ use crate::methods::App;
 use crate::provider_admin::AdminError;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
 use papote_core::agent_file::Tier;
-use papote_core::provider_list::ProvidersView;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -54,34 +53,32 @@ impl App {
         method: &str,
         params: Value,
     ) -> Option<Result<Value, RpcError>> {
-        match method {
-            "providers.tiers" => return Some(to_json(self.providers.tiers())),
-            "providers.setTier" => {
-                let set = match parse_params::<ProvidersSetTierParams>(params) {
-                    Ok(p) => self
-                        .providers
-                        .set_tier(&p.provider, p.tier, p.model.as_deref())
-                        .await
-                        .map_err(RpcError::from),
-                    Err(e) => Err(e),
-                };
-                return Some(set.and_then(to_json));
-            }
-            _ => {}
-        }
-        let result: Result<ProvidersView, RpcError> = match method {
-            "providers.list" => Ok(self.providers.list().await),
-            "providers.detect" => self.providers.detect().await.map_err(RpcError::from),
-            "providers.setDefault" => match parse_params::<ProvidersSetDefaultParams>(params) {
-                Ok(p) => self
-                    .providers
-                    .set_default(p.provider.as_deref())
-                    .await
-                    .map_err(RpcError::from),
-                Err(e) => Err(e),
-            },
+        Some(match method {
+            "providers.tiers" => to_json(self.providers.tiers()),
+            "providers.setTier" => self.provider_set_tier(params).await,
+            "providers.list" => to_json(self.providers.list().await),
+            "providers.detect" => self
+                .providers
+                .detect()
+                .await
+                .map_err(RpcError::from)
+                .and_then(to_json),
+            "providers.setDefault" => self.provider_set_default(params).await,
             _ => return None,
-        };
-        Some(result.and_then(to_json))
+        })
+    }
+
+    async fn provider_set_tier(&self, params: Value) -> Result<Value, RpcError> {
+        let p: ProvidersSetTierParams = parse_params(params)?;
+        let tiers = self
+            .providers
+            .set_tier(&p.provider, p.tier, p.model.as_deref())
+            .await?;
+        to_json(tiers)
+    }
+
+    async fn provider_set_default(&self, params: Value) -> Result<Value, RpcError> {
+        let p: ProvidersSetDefaultParams = parse_params(params)?;
+        to_json(self.providers.set_default(p.provider.as_deref()).await?)
     }
 }

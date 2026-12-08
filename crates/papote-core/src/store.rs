@@ -7,7 +7,8 @@ use crate::agent_default::AgentDefault;
 use crate::attachment::{AttachmentStore, AttachmentTie};
 use crate::card::Card;
 use crate::conversation::{Conversation, Turn, TurnStatus, Workspace};
-use crate::ids::{CardId, ConversationId, RunId, WorkspaceSlug};
+use crate::feedback::Feedback;
+use crate::ids::{CardId, ConversationId, MessageId, RunId, WorkspaceSlug};
 use crate::message::Message;
 use crate::plugin::added::PluginGrant;
 use crate::presets::{PresetChange, PresetId, PresetRows};
@@ -28,14 +29,19 @@ pub enum StoreError {
 
 /// Records to insert or replace together. Each record replaces the one with its id. A store
 /// sets [`Conversation::message_count`] itself, from the messages it holds once the set is
-/// written, on every header the set touches (by its header or one of its messages): the
-/// value a header carries in is ignored.
+/// written, on every header the set touches (by its header, one of its messages or a message
+/// it deletes): the value a header carries in is ignored.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ChangeSet {
     /// Workspaces.
     pub workspaces: Vec<Workspace>,
     /// Conversation headers.
     pub conversations: Vec<Conversation>,
+    /// Messages to delete, by conversation and id; one that does not exist is ignored. Applied
+    /// before `messages` (so one may be saved again under another id in the same set) and
+    /// before `attachments`: an attachment tied to a deleted message becomes unsent again, and
+    /// may be tied anew in the same set.
+    pub messages_removed: Vec<(ConversationId, MessageId)>,
     /// Messages.
     pub messages: Vec<Message>,
     /// Turns.
@@ -45,6 +51,11 @@ pub struct ChangeSet {
     /// Attachments to tie to the message sending them, written after the messages. The whole
     /// commit fails when one is not an unsent attachment of its conversation.
     pub attachments: Vec<AttachmentTie>,
+    /// Ratings to insert, each replacing the one of its conversation and target.
+    pub feedback: Vec<Feedback>,
+    /// Ratings to delete, by conversation and target (`None`: the whole conversation); one
+    /// that does not exist is ignored. Applied before `feedback`.
+    pub feedback_removed: Vec<(ConversationId, Option<MessageId>)>,
 }
 
 impl ChangeSet {
@@ -52,10 +63,13 @@ impl ChangeSet {
     pub fn is_empty(&self) -> bool {
         self.workspaces.is_empty()
             && self.conversations.is_empty()
+            && self.messages_removed.is_empty()
             && self.messages.is_empty()
             && self.turns.is_empty()
             && self.cards.is_empty()
             && self.attachments.is_empty()
+            && self.feedback.is_empty()
+            && self.feedback_removed.is_empty()
     }
 }
 
@@ -118,6 +132,8 @@ pub trait Store: AttachmentStore + Send + Sync {
     async fn messages(&self, id: &ConversationId) -> Result<Vec<Message>, StoreError>;
     /// A conversation's cards, oldest first.
     async fn cards(&self, id: &ConversationId) -> Result<Vec<Card>, StoreError>;
+    /// A conversation's ratings of its reply messages and of itself, in no set order.
+    async fn feedback(&self, id: &ConversationId) -> Result<Vec<Feedback>, StoreError>;
     /// A card by id.
     async fn card(&self, id: &CardId) -> Result<Option<Card>, StoreError>;
     /// A turn by id.

@@ -55,7 +55,8 @@ impl GeneralSettingsView {
 
 /// The settings in `text`, or why they cannot be read.
 pub fn parse(text: &str) -> Result<GeneralSettings, String> {
-    serde_json::from_str(text).map_err(|e| format!("{FILE_NAME} could not be read: {e}"))
+    serde_json::from_str(crate::text_file::without_bom(text))
+        .map_err(|e| format!("{FILE_NAME} could not be read: {e}"))
 }
 
 /// `settings` as the file's text.
@@ -82,6 +83,12 @@ mod tests {
             parse("{ newWorkspacesFolder")
                 .unwrap_err()
                 .contains(FILE_NAME)
+        );
+        // Saved by Notepad, with a byte order mark.
+        let marked = concat!("\u{feff}", r#"{"newWorkspacesFolder":"/w"}"#);
+        assert_eq!(
+            parse(marked).unwrap().new_workspaces_folder.as_deref(),
+            Some("/w")
         );
     }
 

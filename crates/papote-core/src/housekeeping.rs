@@ -165,9 +165,12 @@ pub fn parse_title(input: &Value) -> Result<String, String> {
     let RenameInput { title } =
         serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
     let title = title.trim();
-    if title.is_empty() || title.chars().count() > TITLE_MAX || title.contains('\n') {
+    if title.is_empty()
+        || title.chars().count() > TITLE_MAX
+        || !crate::card_text::is_one_line(title)
+    {
         return Err(format!(
-            "invalid params: title must be one line of 1 to {TITLE_MAX} characters"
+            "invalid params: title must be one line of 1 to {TITLE_MAX} visible characters"
         ));
     }
     let quotes = ['"', '\'', '“', '”', '‘', '’', '«', '»', '`'];
@@ -187,10 +190,15 @@ pub fn renamed(title: &str) -> String {
 
 /// Checks a `papote.close` call: it takes no parameters.
 pub fn parse_close(input: &Value) -> Result<(), String> {
+    no_params(input, CLOSE)
+}
+
+/// Checks a call of `tool`, which takes no parameters: `null` or `{}`.
+pub(crate) fn no_params(input: &Value, tool: &str) -> Result<(), String> {
     match input {
         Value::Null => Ok(()),
         Value::Object(m) if m.is_empty() => Ok(()),
-        _ => Err("invalid params: papote.close takes no parameters".into()),
+        _ => Err(format!("invalid params: {tool} takes no parameters")),
     }
 }
 
@@ -251,7 +259,11 @@ mod tests {
             Ok("Fix the runner's restart".into())
         );
         assert_eq!(renamed("Runner"), "Title is now: Runner.");
-        for bad in ["", "\"Quoted\"", "Ends.", &"x".repeat(61), "two\nlines"] {
+        let hidden = ["a\rb", "\u{202E}gnp", "a\u{200B}b", "tab\there"];
+        for bad in ["", "\"Quoted\"", "Ends.", &"x".repeat(61), "two\nlines"]
+            .into_iter()
+            .chain(hidden)
+        {
             assert!(t(bad).is_err(), "{bad}");
         }
     }

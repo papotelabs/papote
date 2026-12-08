@@ -18,9 +18,10 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-use crate::requests::Answer;
+use crate::requests::{Refusal, Reply};
 use crate::requests_run::{Ctx, record, versioned};
-use crate::requests_terminal::INVALID_PARAMS;
+use crate::requests_run_reason::reason;
+use crate::rpc_codes::INVALID_PARAMS;
 
 /// The most bytes the program and its arguments may hold together: under Windows' command
 /// line limit (32,767 characters), with room for the quoting.
@@ -29,6 +30,10 @@ const COMMAND_MAX_BYTES: usize = 30 * 1024;
 const ARGS_MAX: usize = 1_000;
 /// The most `env` entries a script may add.
 const ENV_MAX: usize = 200;
+/// The longest `env` value, in bytes: under Windows' limit of 32,767 characters a variable.
+const ENV_VALUE_MAX_BYTES: usize = 32_000;
+/// The most bytes the `env` names and values may hold together.
+const ENV_TOTAL_MAX_BYTES: usize = 256 * 1024;
 /// The longest `cwd`, in bytes.
 const CWD_MAX_BYTES: usize = 4 * 1024;
 const MIB: usize = 1024 * 1024;
@@ -90,24 +95,30 @@ pub(crate) struct StartParams {
 
 versioned!(StartParams);
 
-/// The new run's record.
-pub(crate) async fn start(ctx: &Ctx<'_>, p: StartParams) -> Answer {
-    check_sizes(ctx, &p)?;
+/// The new run's record. Each refusal carries its reason code (`error.data.reason`):
+/// `no-folder`, `agents-off`, `removed`, those of `papote-runs` ([`Ctx::run_failed`]) and of
+/// the approval ([`Ctx::approve`]); a request too large has none (`-32602`).
+pub(crate) async fn start(ctx: &Ctx<'_>, p: StartParams) -> Reply {
+    check_sizes(ctx.method, &p)?;
     let settings = RunSettings::read((ctx.access.settings)().as_ref());
     let Some(workspace) = (ctx.access.folder)() else {
-        return Err(ctx.refused("this workspace has no folder, so it has no scripts to run"));
+        return Err(ctx.refuse(
+            reason::NO_FOLDER,
+            "this workspace has no folder, so it has no scripts to run",
+        ));
     };
     let runs = ctx.runs();
     if let Owner::Agent { conversation } = &ctx.asker {
         if !settings.agents_may_start {
-            return Err(ctx.refused(
+            return Err(ctx.refuse(
+                reason::AGENTS_OFF,
                 "the person has turned off agents starting runs (the setting agentsMayStart)",
             ));
         }
         let live = runs.live_of(&p.script).map(|r| r.info());
         // Refused before the person is asked: a second run of a script never starts.
         if let (Some(live), false) = (&live, p.restart) {
-            return Err(ctx.refused(RunError::AlreadyRunning {
+            return Err(ctx.run_failed(&RunError::AlreadyRunning {
                 script: p.script.clone(),
                 run: live.id.clone(),
             }));
@@ -145,14 +156,17 @@ pub(crate) async fn start(ctx: &Ctx<'_>, p: StartParams) -> Answer {
     } else {
         runs.start(new, settings.limits).await
     };
-    let run = started.map_err(|e| ctx.refused(e))?;
+    let run = started.map_err(|e| ctx.run_failed(&e))?;
     let (ws, plugin) = (&ctx.access.ws, &ctx.access.plugin);
     if !ctx.tables.is_current(ws, plugin, &runs) {
         // The plugin was removed while the run started: it goes with the others.
         run.stop().await;
-        return Err(ctx.refused("the plugin was removed from this workspace"));
+        return Err(ctx.refuse(
+            reason::REMOVED,
+            "the plugin was removed from this workspace",
+        ));
     }
-    record(&run.info())
+    Ok(record(&run.info())?)
 }
 
 /// How the card names who started a live run an agent would stop.
@@ -164,9 +178,10 @@ pub(crate) fn started_by(owner: &Owner, asker: &Owner) -> &'static str {
     }
 }
 
-/// Refuses a request too large to be a script (`-32602`), before anything is looked up.
-fn check_sizes(ctx: &Ctx<'_>, p: &StartParams) -> Result<(), (i64, String)> {
-    let bad = |why: String| Err((INVALID_PARAMS, format!("{}: {why}", ctx.method)));
+/// Refuses a request of `method` too large to be a script (`-32602`), before anything is
+/// looked up: a spawn would fail on the OS's limits with a less clear error.
+fn check_sizes(method: &str, p: &StartParams) -> Result<(), Refusal> {
+    let bad = |why: String| Err(Refusal::from((INVALID_PARAMS, format!("{method}: {why}"))));
     let command: usize = p.program.len() + p.args.iter().map(String::len).sum::<usize>();
     if p.args.len() > ARGS_MAX {
         return bad(format!("a command has at most {ARGS_MAX} arguments"));
@@ -181,8 +196,74 @@ fn check_sizes(ctx: &Ctx<'_>, p: &StartParams) -> Result<(), (i64, String)> {
             "a script adds at most {ENV_MAX} environment variables"
         ));
     }
+    if p.env.values().any(|v| v.len() > ENV_VALUE_MAX_BYTES) {
+        return bad(format!(
+            "an environment variable holds at most {ENV_VALUE_MAX_BYTES} bytes"
+        ));
+    }
+    let env_bytes: usize = p.env.iter().map(|(k, v)| k.len() + v.len()).sum();
+    if env_bytes > ENV_TOTAL_MAX_BYTES {
+        return bad(format!(
+            "the environment a script adds holds at most {ENV_TOTAL_MAX_BYTES} bytes"
+        ));
+    }
     if p.cwd.as_ref().is_some_and(|c| c.len() > CWD_MAX_BYTES) {
         return bad(format!("cwd holds at most {CWD_MAX_BYTES} bytes"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    // A broken test setup panics: that is a failing test.
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use serde_json::json;
+
+    fn refused(p: Value) -> Option<String> {
+        let p: StartParams = serde_json::from_value(p).unwrap();
+        check_sizes("run.start", &p).err().map(|r| {
+            assert_eq!((r.code, r.reason), (INVALID_PARAMS, None));
+            r.message
+        })
+    }
+
+    #[test]
+    fn a_start_too_large_to_be_a_script_is_refused_before_anything_is_looked_up() {
+        let base = json!({ "script": "dev", "program": "node", "args": ["a"], "cwd": "web" });
+        assert_eq!(refused(base.clone()), None);
+        let mut p = base.clone();
+        p["args"] = json!(vec!["a"; ARGS_MAX + 1]);
+        assert!(refused(p).unwrap().contains("arguments"));
+        let mut p = base.clone();
+        p["program"] = json!("x".repeat(COMMAND_MAX_BYTES + 1));
+        assert!(refused(p).unwrap().contains("command line"));
+        let mut p = base.clone();
+        p["cwd"] = json!("x".repeat(CWD_MAX_BYTES + 1));
+        assert!(refused(p).unwrap().contains("cwd"));
+        let mut p = base.clone();
+        let many: BTreeMap<String, String> = (0..=ENV_MAX)
+            .map(|i| (format!("V{i}"), "1".into()))
+            .collect();
+        p["env"] = json!(many);
+        assert!(refused(p).unwrap().contains("environment variables"));
+    }
+
+    #[test]
+    fn an_env_value_or_the_whole_env_past_its_cap_is_refused() {
+        let base = json!({ "script": "dev", "program": "node" });
+        let mut p = base.clone();
+        p["env"] = json!({ "BIG": "x".repeat(ENV_VALUE_MAX_BYTES) });
+        assert_eq!(refused(p), None);
+        let mut p = base.clone();
+        p["env"] = json!({ "BIG": "x".repeat(ENV_VALUE_MAX_BYTES + 1) });
+        assert!(refused(p).unwrap().contains("environment variable holds"));
+        let mut p = base;
+        let wide: BTreeMap<String, String> = (0..10)
+            .map(|i| (format!("V{i}"), "x".repeat(ENV_VALUE_MAX_BYTES)))
+            .collect();
+        p["env"] = json!(wide);
+        assert!(refused(p).unwrap().contains("environment a script adds"));
+    }
 }

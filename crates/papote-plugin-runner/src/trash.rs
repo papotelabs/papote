@@ -15,8 +15,8 @@
 //! the folder is removed at start ([`Undo::clear_leftovers`]), and an expired copy is removed on
 //! the next call.
 //!
-//! The two numbers are constants for now; the wiki wants them as settings (keys proposed:
-//! `trash.undoMinutes` and `trash.undoMaxMegabytes`).
+//! The limits are constants (wiki: Plugin sandbox › `papote:trash`): an item's cap, the life
+//! of a copy, and [`UNDO_TOTAL_BYTES`], what the copies of one runner may hold together.
 
 mod calls;
 mod system;
@@ -37,12 +37,17 @@ use sha2::{Digest, Sha256};
 pub use calls::{restore_token, trash_guest};
 use tree::{check_chain, copy_tree, io_failure, measure, move_tree, remove_dir};
 
-/// How long an undo copy is kept (10 minutes). The wiki wants this as a setting.
+/// How long an undo copy is kept (10 minutes).
 pub const UNDO_LIFE: Duration = Duration::from_secs(10 * 60);
 
-/// The largest item an undo copy is kept for (256 MiB). The wiki wants this as a setting. Over
-/// it, the item is trashed with no token.
+/// The largest item an undo copy is kept for (256 MiB). Over it, the item is trashed with no
+/// token.
 pub const UNDO_MAX_BYTES: u64 = 256 * 1024 * 1024;
+
+/// What the undo copies of one runner hold together at most (1 GiB): to keep a new copy, the
+/// oldest are dropped first, so a plugin trashing large files again and again cannot fill the
+/// disk with copies.
+pub const UNDO_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
 
 /// Why a call failed; the WIT `trash-error`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,6 +82,8 @@ struct Kept {
     dir: PathBuf,
     /// The copy: the item inside `dir`.
     copy: PathBuf,
+    /// Its size.
+    bytes: u64,
     made: Instant,
 }
 
@@ -86,6 +93,8 @@ pub struct Undo {
     root: PathBuf,
     life: Duration,
     max_bytes: u64,
+    /// What the copies may hold together ([`UNDO_TOTAL_BYTES`]).
+    total_bytes: u64,
     counter: AtomicU64,
     items: Mutex<HashMap<String, Kept>>,
 }
@@ -97,6 +106,7 @@ impl Undo {
             root,
             life: UNDO_LIFE,
             max_bytes: UNDO_MAX_BYTES,
+            total_bytes: UNDO_TOTAL_BYTES,
             counter: AtomicU64::new(0),
             items: Mutex::default(),
         }
@@ -142,6 +152,31 @@ impl Undo {
         }
     }
 
+    /// Drops the oldest copies until `bytes` more fit in what the copies may hold together.
+    fn make_room(&self, bytes: u64) {
+        let dropped: Vec<Kept> = {
+            let mut items = self.items();
+            let mut held: u64 = items.values().map(|k| k.bytes).sum();
+            let mut oldest: Vec<(Instant, String)> =
+                items.iter().map(|(t, k)| (k.made, t.clone())).collect();
+            oldest.sort();
+            let mut dropped = Vec::new();
+            for (_, token) in oldest {
+                if held.saturating_add(bytes) <= self.total_bytes {
+                    break;
+                }
+                if let Some(kept) = items.remove(&token) {
+                    held = held.saturating_sub(kept.bytes);
+                    dropped.push(kept);
+                }
+            }
+            dropped
+        };
+        for kept in dropped {
+            remove_dir(&kept.dir);
+        }
+    }
+
     fn new_token(&self) -> String {
         let n = self.counter.fetch_add(1, Ordering::SeqCst);
         let nanos = SystemTime::now()
@@ -162,7 +197,8 @@ impl Undo {
     /// files and folders (a link is not copied), or cannot be copied: it is then trashed with
     /// no undo.
     fn keep(&self, guest: &str, preopen: &Path, item: &Path) -> Option<(String, Kept)> {
-        measure(item, self.max_bytes)?;
+        let bytes = measure(item, self.max_bytes)?;
+        self.make_room(bytes);
         let token = self.new_token();
         let dir = self.root.join(&token);
         let copy = dir.join(item.file_name()?);
@@ -178,6 +214,7 @@ impl Undo {
             original: item.to_owned(),
             dir,
             copy,
+            bytes,
             made: Instant::now(),
         };
         Some((token, kept))
@@ -240,7 +277,14 @@ impl Undo {
         if let Some(parent) = kept.original.parent() {
             std::fs::create_dir_all(parent).map_err(|e| io_failure(&kept.guest, &e))?;
         }
-        move_tree(&kept.copy, &kept.original).map_err(|e| io_failure(&kept.guest, &e))?;
+        move_tree(&kept.copy, &kept.original).map_err(|e| {
+            // Something came to the original place meanwhile: it is kept, and so is the token.
+            if e.kind() == io::ErrorKind::AlreadyExists {
+                Failure::Exists(kept.guest.clone())
+            } else {
+                io_failure(&kept.guest, &e)
+            }
+        })?;
         remove_dir(&kept.dir);
         self.items().remove(token);
         Ok(())

@@ -1,7 +1,8 @@
 //! `claude.status` as the sidecar answers it (wiki: Claude plugin › The core request): the
 //! provider admin's last check of `claude` and the plan's usage. The plan comes from
 //! `claude -p /usage` ([`papote_provider_claude_code::usage`]), read at most every
-//! [`USAGE_EVERY`] (and on `refresh`), with the windows it lacks filled from the latest plan
+//! [`USAGE_EVERY`] (and on `refresh`, at most every [`REFRESH_EVERY`]), with the windows it
+//! lacks filled from the latest plan
 //! reports among the store's conversations; when `/usage` gives nothing, those reports alone.
 //! The host asks it for a wasm plugin's runner ([`papote_plugin_host::ClaudeSource`]).
 
@@ -20,6 +21,11 @@ use tokio::sync::Mutex;
 
 /// How long a `/usage` reading is reused before `status` runs the command again.
 pub const USAGE_EVERY: Duration = Duration::from_secs(120);
+
+/// The least time between two refreshes that run `claude`: a `refresh` sooner than this after
+/// the last one answers what that one found. A plugin holding `claude.status` could otherwise
+/// have the server run `claude` in a loop, the other callers waiting behind it.
+pub const REFRESH_EVERY: Duration = Duration::from_secs(10);
 
 /// Reads the plan with `claude -p /usage`; faked in tests.
 #[async_trait]
@@ -59,6 +65,9 @@ pub struct ServerClaudeStatus {
     providers: Arc<ProviderAdmin>,
     reader: Arc<dyn UsageReader>,
     reading: Mutex<Reading>,
+    /// When a refresh last ran. Held while it runs, so refreshes asked meanwhile wait for it
+    /// and then answer what it found rather than run again.
+    refreshed: Mutex<Option<Instant>>,
 }
 
 impl ServerClaudeStatus {
@@ -78,7 +87,21 @@ impl ServerClaudeStatus {
             providers,
             reader,
             reading: Mutex::default(),
+            refreshed: Mutex::default(),
         }
+    }
+
+    /// Runs the provider Detect for a `refresh`, unless one ran less than [`REFRESH_EVERY`]
+    /// ago (or while this one waited its turn). Answers whether it ran: only then is `/usage`
+    /// read again too.
+    async fn refresh(&self) -> Result<bool, ClaudeStatusUnavailable> {
+        let mut refreshed = self.refreshed.lock().await;
+        if refreshed.is_some_and(|t| t.elapsed() < REFRESH_EVERY) {
+            return Ok(false);
+        }
+        *refreshed = Some(Instant::now());
+        self.providers.detect().await.map_err(detect_failed)?;
+        Ok(true)
     }
 
     /// The plan `/usage` last gave: read again when `refresh` or the reading is older than
@@ -120,9 +143,7 @@ fn now() -> Timestamp {
 #[async_trait]
 impl ClaudeStatusSource for ServerClaudeStatus {
     async fn status(&self, refresh: bool) -> Result<ClaudeStatus, ClaudeStatusUnavailable> {
-        if refresh {
-            self.providers.detect().await.map_err(detect_failed)?;
-        }
+        let refresh = refresh && self.refresh().await?;
         let (check, detected_at) = self.providers.claude().await;
         // Headers only, never messages; those pending deletion are left out by the store.
         let conversations = self.store.all_conversations().await.map_err(|e| {

@@ -7,8 +7,8 @@
 //! confirmed call runs; a declined one is not run and its result is an error with the person's
 //! reason.
 
-use super::Engine;
 use super::drive::Run;
+use super::{Engine, EngineError};
 use crate::card::{Card, CardBody, CardOutcome, CardStatus};
 pub(super) use crate::card_text::cut;
 use crate::card_text::{ARGUMENTS_MAX, code_block};
@@ -17,6 +17,7 @@ use crate::confirm::{
     ACTION_MAX, ConfirmDecision, ConfirmSource, ConfirmWhy, ConfirmationData, fallback,
 };
 use crate::ids::ToolCallId;
+use crate::permission_items::State;
 use crate::plugin::added::PluginGrant;
 use crate::plugin::manifest::ConfirmReason;
 use crate::plugin::names::PluginId;
@@ -67,6 +68,19 @@ pub const FIRST_USE_NOTE: &str = "This plugin tool has not run in this workspace
 **Allow once** runs this call; **Always allow** lets this tool run here from now on without \
 asking.";
 
+/// A tool call's arguments as the gate's card shows them: pretty JSON in a code block, cut to
+/// [`ARGUMENTS_MAX`], or a line saying there are none.
+pub(super) fn arguments_details(input: &Value) -> String {
+    match input {
+        Value::Object(o) if o.is_empty() => "No arguments.".to_owned(),
+        Value::Null => "No arguments.".to_owned(),
+        _ => {
+            let pretty = serde_json::to_string_pretty(input).unwrap_or_default();
+            code_block(&pretty, "json", ARGUMENTS_MAX)
+        }
+    }
+}
+
 /// Whether a call of `plugin`'s bare `tool` asks on its first use, in a workspace whose grants
 /// are `added`: when the plugin is added there and the person has not allowed the tool. A
 /// plugin not added asks nothing: the host refuses its call itself.
@@ -85,8 +99,13 @@ impl Engine {
     ///   with **Always allow** (recorded in the grant, [`PluginGrant::allowed_tools`]). A plugin
     ///   does not choose which of its tools ask (wiki: Plugin abuse review, finding 3).
     ///
-    /// `None` when the approval mode asks nothing, the tool was allowed, or no manifest of that
-    /// id is found (the host then refuses the call itself).
+    /// The agent's level judges the act `tool:<plugin>.<tool>`, sized as the manifest says:
+    /// **Ask** holds the call on the card, **Deny** refuses it (`Err`, the call's error text).
+    /// A tool that no rule asks about still asks on its first use, unless the conversation is
+    /// set to never ask ([`Engine::never_asks`]).
+    ///
+    /// `Ok(None)` when the call goes ahead, or no manifest of that id is found (the host then
+    /// refuses the call itself).
     pub(super) async fn plugin_gate(
         &self,
         run: &Run,
@@ -94,27 +113,38 @@ impl Engine {
         plugin: &PluginId,
         tool: &str,
         input: &Value,
-    ) -> Option<Card> {
-        if !run.choice.approval_mode.asks_important() {
-            return None;
+    ) -> Result<Option<Card>, String> {
+        let (verdict, marked) = self.judge_tool(run, plugin, tool);
+        if verdict.state == State::Deny {
+            return Err(format!(
+                "refused by the agent's approval level: {plugin}.{tool} is not allowed here"
+            ));
         }
-        let (name, marked) = {
+        let Some(name) = ({
             let found = self.ports.plugins.found();
-            let manifest = found.get(plugin.as_str())?;
-            (manifest.name.clone(), manifest.confirm.get(tool).copied())
+            found.get(plugin.as_str()).map(|m| m.name.clone())
+        }) else {
+            return Ok(None);
         };
-        let (why, first_use) = match marked {
-            Some(reason) => (reason.into(), false),
-            None => {
+        let (why, first_use) = match (verdict.state, marked) {
+            (State::Ask, Some(reason)) => (reason.into(), false),
+            (State::Ask, None) => (ConfirmWhy::ChangesWorkspace, false),
+            (_, Some(_)) => return Ok(None),
+            (_, None) => {
+                if self.never_asks(run) {
+                    return Ok(None);
+                }
                 // Outside a workspace no plugin is added; the host refuses the call itself.
-                let ws = run.conv.workspace.as_ref()?;
+                let Some(ws) = run.conv.workspace.as_ref() else {
+                    return Ok(None);
+                };
                 // A store that cannot be read asks rather than lets the call through.
                 let asks = match self.ports.store.added_plugins(ws).await {
                     Ok(added) => asks_first_use(&added, plugin, tool),
                     Err(_) => true,
                 };
                 if !asks {
-                    return None;
+                    return Ok(None);
                 }
                 (ConfirmWhy::FirstUse, true)
             }
@@ -123,14 +153,7 @@ impl Engine {
             &format!("{name}: {tool}").replace(['\n', '\r'], " "),
             ACTION_MAX,
         );
-        let mut details = match input {
-            Value::Object(o) if o.is_empty() => "No arguments.".to_owned(),
-            Value::Null => "No arguments.".to_owned(),
-            _ => {
-                let pretty = serde_json::to_string_pretty(input).unwrap_or_default();
-                code_block(&pretty, "json", ARGUMENTS_MAX)
-            }
-        };
+        let mut details = arguments_details(input);
         if first_use {
             details.push_str("\n\n");
             details.push_str(FIRST_USE_NOTE);
@@ -145,11 +168,51 @@ impl Engine {
             first_use,
         };
         let text = fallback(&data);
-        Some(self.new_card(
+        Ok(Some(self.new_card(
             &run.turn,
             Some(id.clone()),
             CardBody::Confirmation(data),
             text,
-        ))
+        )))
+    }
+}
+
+impl Engine {
+    /// Whether a request of the family whose gate cards `is_card` recognises, made during call
+    /// `id`, must wait for the person. The level judges `capability` (`capability:terminal`);
+    /// a request that no rule asks about asks as opening a shell does (`program:bash`), so the
+    /// four built-in levels behave as before: never under *Only most important* and *Never
+    /// ask*, before each call under *Ask every*, and once a turn under *Ask for shells*.
+    /// A confirmed card of this call (every call) or of the turn (once a turn) lets it
+    /// through.
+    pub(super) async fn held_call_asks(
+        &self,
+        run: &Run,
+        id: &ToolCallId,
+        is_card: fn(&Card) -> bool,
+        capability: &str,
+    ) -> Result<bool, EngineError> {
+        let own = self.judge(run, capability);
+        let verdict = if own.state == State::Allow {
+            self.judge(run, "program:bash")
+        } else {
+            own
+        };
+        if verdict.state == State::Allow {
+            return Ok(false);
+        }
+        let only_this_call = !verdict.once_a_turn;
+        let cards = self.ports.store.cards(&run.conv.id).await?;
+        let confirmed = cards
+            .iter()
+            .filter(|k| k.turn_id == run.turn.id)
+            .filter(|k| {
+                let this_call = k.tool_call_id.as_ref() == Some(id);
+                // This call's own gate card (the level asked about the tool call itself) was
+                // confirmed: the person has said yes to what the call does.
+                this_call || (is_card(k) && !only_this_call)
+            })
+            .any(|k| gate_answer(k) == Some(Ok(())));
+        Ok(!confirmed)
     }
 }

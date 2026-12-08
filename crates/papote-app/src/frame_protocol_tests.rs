@@ -9,7 +9,7 @@ fn get(path: &str) -> Response<Cow<'static, [u8]>> {
         .uri(format!("http://papote-frame.localhost{path}"))
         .body(Vec::new())
         .unwrap();
-    respond(&request)
+    respond(&request, None)
 }
 
 #[test]
@@ -76,4 +76,16 @@ fn the_loader_speaks_only_to_its_parent() {
     assert!(loader.contains("event.source !== window.parent"));
     assert!(loader.contains("Object.isFrozen(Object.prototype)"));
     assert!(!loader.contains("eval(") && !loader.contains("new Function"));
+}
+
+#[test]
+fn the_dev_server_may_frame_the_loader_only_when_named() {
+    let ancestors = |csp: &str| csp.split("frame-ancestors ").nth(1).map(str::to_owned);
+    let built = ancestors(&policy(None)).unwrap_or_default();
+    assert_eq!(
+        built,
+        "http://tauri.localhost https://tauri.localhost tauri://localhost"
+    );
+    let dev = ancestors(&policy(Some("http://127.0.0.1:1430"))).unwrap_or_default();
+    assert_eq!(dev, format!("{built} http://127.0.0.1:1430"));
 }

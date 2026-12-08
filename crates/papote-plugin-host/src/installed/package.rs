@@ -19,9 +19,11 @@
 
 use super::apply::Candidate;
 use super::tree::remove_tree;
-use super::unzip::{file_sha256, unreadable, unzip};
+use super::unique;
+use super::unzip::{unreadable, unzip};
 use crate::assets::{agent_names, read as read_image};
 use crate::catalog::{parse_manifest, read_manifest};
+use crate::files::sha256_file;
 use crate::named_files::{Named, named_files};
 use papote_core::plugin::Asset;
 use papote_core::plugin::install::InstallOrigin;
@@ -31,7 +33,6 @@ use papote_core::plugin::names::check_relative_path;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The folder of the candidates, under the app data folder.
 pub const INCOMING_FOLDER: &str = "plugin-incoming";
@@ -44,9 +45,6 @@ pub const MAX_PACKAGE_ENTRIES: u64 = 20_000;
 
 /// The name a downloaded package is written under, in its candidate folder.
 const DOWNLOADED_ZIP: &str = "package.zip";
-
-/// Numbers the candidate folders of this process.
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// What a package may hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,7 +211,7 @@ impl Incoming {
         zip: &Path,
         origin: InstallOrigin,
     ) -> Result<Package, PackageRefusal> {
-        let sum = file_sha256(zip).map_err(unreadable)?;
+        let sum = sha256_file(zip).map_err(unreadable)?;
         let unzipped = staged.0.join("unzipped");
         unzip(zip, &unzipped, self.limits)?;
         if zip.starts_with(&staged.0) {
@@ -344,10 +342,4 @@ pub(crate) fn take_named(
         fs::copy(&real, &target).map_err(unreadable)?;
     }
     Ok(())
-}
-
-/// A folder name no other candidate of this server, nor of another, uses.
-fn unique() -> String {
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    format!("{}-{n}", std::process::id())
 }

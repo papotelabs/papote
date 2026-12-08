@@ -29,6 +29,7 @@ fn grant() -> PluginGrant {
         component_sha256: Some("00".into()),
         added_at: Timestamp(0),
         allowed_tools: Default::default(),
+        items: Default::default(),
         power: false,
     }
 }
@@ -139,4 +140,20 @@ fn an_unknown_workspace_is_not_found_and_nothing_is_trashed() {
     let err = block_on(w.engine.delete_workspace(&other, true)).unwrap_err();
     assert!(matches!(err, EngineError::NotFound { .. }));
     assert!(folders.trashed().is_empty());
+}
+
+#[test]
+fn a_store_failure_after_the_trash_adds_the_plugins_back() {
+    let folders = Arc::new(FakeWorkspaceFolders::default());
+    let w = folder_world(Some(FOLDER), &folders);
+    w.store.fail_workspace_deletes(true);
+    let err = block_on(w.engine.delete_workspace(&w.slug, true)).unwrap_err();
+    assert!(matches!(err, EngineError::Store(_)), "{err:?}");
+    assert_eq!(folders.trashed(), vec![FOLDER.to_owned()]);
+    assert!(!gone(&w), "still recorded");
+    assert_eq!(w.plugins.added(&w.slug), vec![grant()], "added back");
+    // Nothing held: once the store deletes again, it goes.
+    w.store.fail_workspace_deletes(false);
+    block_on(w.engine.delete_workspace(&w.slug, false)).unwrap();
+    assert!(gone(&w));
 }

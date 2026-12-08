@@ -2,6 +2,7 @@
 //! workspace. Applied by [`Engine::create_conversation`]; a conversation already created keeps
 //! its own choice whatever the defaults become.
 
+use super::agents::file_choice_in;
 use super::{Engine, EngineError};
 use crate::agent_default::{AgentDefault, AgentDefaultView, GeneralAgentDefaultView};
 use crate::agent_file::FileChoice;
@@ -21,11 +22,11 @@ impl Engine {
         self.workspace(slug).await?;
         let mut saved = self.ports.store.agent_defaults(slug).await?;
         let general = self.ports.store.general_agent_default(slug).await?;
-        let options = self.choice_options_in(Some(slug)).await?;
+        let (agents, options) = self.agent_choices(Some(slug)).await?;
         let tiers = self.ports.providers.tiers();
         let mut rows = Vec::with_capacity(options.agents.len());
         for a in &options.agents {
-            let file = self.file_choice(slug, &a.name).await?;
+            let file = file_choice_in(&agents, &a.name);
             rows.push(view(
                 &options,
                 &tiers,
@@ -67,6 +68,9 @@ impl Engine {
         let default = default.filter(|d| !d.is_empty());
         if let Some(d) = &default {
             options.check_general_default(d)?;
+            if let Some(mode) = &d.approval_mode {
+                self.ensure_level(mode).await?;
+            }
         }
         self.ports
             .store
@@ -92,7 +96,7 @@ impl Engine {
         default: Option<AgentDefault>,
     ) -> Result<AgentDefaultView, EngineError> {
         self.workspace(slug).await?;
-        let options = self.choice_options_in(Some(slug)).await?;
+        let (agents, options) = self.agent_choices(Some(slug)).await?;
         let default = default.filter(|d| !d.is_empty());
         let label = options
             .agents
@@ -100,7 +104,12 @@ impl Engine {
             .find(|a| a.name == agent)
             .map(|a| a.label.clone());
         match &default {
-            Some(d) => options.check_default(agent, d)?,
+            Some(d) => {
+                options.check_default(agent, d)?;
+                if let Some(mode) = &d.approval_mode {
+                    self.ensure_level(mode).await?;
+                }
+            }
             None if label.is_none() => {
                 let saved = self.ports.store.agent_defaults(slug).await?;
                 if !saved.contains_key(agent) {
@@ -127,7 +136,7 @@ impl Engine {
             vec![PatchOp::set(path!["agentDefaults", agent], &default)],
         );
         let label = label.unwrap_or_else(|| agent.to_owned());
-        let file = self.file_choice(slug, agent).await?;
+        let file = file_choice_in(&agents, agent);
         let general = self.ports.store.general_agent_default(slug).await?;
         view(
             &options,
@@ -146,12 +155,8 @@ fn general_view(options: &ChoiceOptions, saved: Option<AgentDefault>) -> General
     let unavailable = saved
         .as_ref()
         .is_some_and(|d| options.check_general_default(d).is_err());
-    let d = saved.unwrap_or_default();
     GeneralAgentDefaultView {
-        provider: d.provider,
-        model: d.model,
-        effort: d.effort,
-        approval_mode: d.approval_mode,
+        default: saved.unwrap_or_default(),
         unavailable,
     }
 }

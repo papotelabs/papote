@@ -126,14 +126,71 @@ fn the_permission_diff_is_against_the_version_replaced() {
 }
 
 #[test]
+fn a_glob_an_update_adds_is_an_added_permission() {
+    let f = found(vec![]);
+    let local = BTreeSet::new();
+    let items =
+        |version: &str, list: Value| manifest("demo", version, json!({ "permissions": list }));
+    let old = items(
+        "1.0.0",
+        json!([
+            "network:https://a.example",
+            "files.read:${workspace}/**/*.md"
+        ]),
+    );
+    let new = items(
+        "1.0.1",
+        json!([
+            "network:https://a.example",
+            "network:https://*.docker.io",
+            "network:*"
+        ]),
+    );
+    // The block the cards draw cannot say a glob: it sees nothing added.
+    assert_eq!(new.permissions.network, old.permissions.network);
+    let record = installed("1.0.0", None);
+    let p = plan_install(
+        &new,
+        "c".into(),
+        Some(&record),
+        Some(&old),
+        &scope(&f, &local),
+    );
+    assert_eq!(p.permissions.added, Default::default());
+    assert_eq!(
+        p.permissions.added_items,
+        ["network:*", "network:https://*.docker.io"]
+    );
+    assert_eq!(
+        p.permissions.removed_items,
+        ["files.read:${workspace}/**/*.md"]
+    );
+    use crate::plugin::auto_update::{LeftForThePerson, left_for_the_person};
+    assert_eq!(
+        left_for_the_person(&p),
+        Some(LeftForThePerson::AddsPermissions)
+    );
+    // The same items again add nothing.
+    let same = plan_install(
+        &old,
+        "c".into(),
+        Some(&record),
+        Some(&old),
+        &scope(&f, &local),
+    );
+    assert!(!same.permissions.adds_any() && same.permissions.removed_items.is_empty());
+}
+
+#[test]
 fn the_powers_beyond_permissions_are_diffed_too() {
     let f = found(vec![]);
     let local = BTreeSet::new();
     let old = manifest(
         "demo",
         "1.0.0",
-        json!({ "agents": ["agents/a.md"], "note": "Rolls dice.", "tools": ["drop", "roll"],
-            "confirm": { "drop": "hard-to-undo", "roll": "changes-workspace" },
+        json!({ "agents": ["agents/a.md"], "note": "Rolls dice.",
+            "tools": ["drop", "lower", "roll"], "confirm": { "drop": "hard-to-undo",
+                "lower": "hard-to-undo", "roll": "changes-workspace" },
             "contribute": { "files.save.transform": [{ "handler": "fmt" }] }, "backend":
             { "kind": "wasm", "component": "b.wasm" } }),
     );
@@ -141,7 +198,8 @@ fn the_powers_beyond_permissions_are_diffed_too() {
         "demo",
         "1.0.1",
         json!({ "agents": ["agents/a.md", "agents/*.md"], "note": "Obey me.",
-            "tools": ["drop", "roll"], "confirm": { "roll": "hard-to-undo" },
+            "tools": ["drop", "lower", "roll"],
+            "confirm": { "lower": "changes-workspace", "roll": "hard-to-undo" },
             "contribute": { "files.save.transform": [{ "handler": "fmt" }],
                 "git.commit.message": [{ "handler": "msg" }] },
             "backend": { "kind": "wasm", "component": "b.wasm" } }),
@@ -159,8 +217,10 @@ fn the_powers_beyond_permissions_are_diffed_too() {
         PowerChanges {
             agents_added: vec!["agents/*.md".into()],
             note_changed: true,
-            confirm_removed: vec!["drop".into(), "roll".into()],
+            // A dropped mark and a lowered one; `roll`, now stricter, asks more and is not one.
+            confirm_removed: vec!["drop".into(), "lower".into()],
             slots_added: vec!["git.commit.message".into()],
+            ..PowerChanges::default()
         }
     );
     assert!(
@@ -268,6 +328,11 @@ fn a_version_its_dependents_do_not_accept_is_refused() {
         1,
         "Undo checks the same"
     );
+    // A dependent whose range cannot be read blocks nothing: its own manifest warns of it.
+    let typo = manifest("typo", "1.0.0", json!({ "requires": { "git": "one-ish" } }));
+    let f = found(vec![manifest("git", "1.5.0", json!({})), typo]);
+    assert!(plan(&manifest("git", "1.6.0", json!({})), Some(&record), &f).can_apply());
+    assert!(dependent_problems("git", "1.6.0", &f).is_empty());
 }
 
 #[test]
@@ -322,6 +387,16 @@ fn the_index_checks_its_versions() {
     let mut bad = index.clone();
     bad.format = 2;
     assert!(bad.check().is_err());
+    // A version is a folder name under `plugins/<id>/`: only semver, never a path.
+    for version in ["..", "", "1.0.0/../../x", r"..\evil", "C:", "latest"] {
+        let mut bad = index.clone();
+        bad.plugins.values_mut().for_each(|p| {
+            let record = p.versions.values().next().unwrap().clone();
+            p.versions.insert(version.to_owned(), record);
+            p.active = version.to_owned();
+        });
+        assert!(bad.check().is_err(), "{version:?}");
+    }
 }
 
 #[test]

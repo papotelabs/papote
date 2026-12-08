@@ -15,7 +15,7 @@
 //! Step 3 compares through wasmtime's own `metadata-hash` of the pre-open: the hash of the
 //! `(volume or device, file index or inode)` pair under `DefaultHasher::new()` (wasmtime-wasi
 //! 36, `calculate_metadata_hash`), which [`identity_hash`] computes alike. wasmtime-wasi is
-//! pinned exactly (`=36.0.20`); a release that hashes otherwise fails every start, loudly,
+//! pinned exactly (`=36.0.24`); a release that hashes otherwise fails every start, loudly,
 //! rather than letting one through.
 
 use std::fs::File;
@@ -41,6 +41,33 @@ pub struct Opened {
     pub real: PathBuf,
     /// The folder's identity, compared with wasmtime's handle.
     identity: (u64, u64),
+}
+
+impl Opened {
+    /// What tells this folder from another later on ([`Pin::still_at`]).
+    pub fn pin(&self) -> Pin {
+        Pin {
+            identity: self.identity,
+        }
+    }
+}
+
+/// The identity of a pre-open's folder as opened at start. wasmtime's handle is pinned to the
+/// folder, but the runner's own helpers (trash, a run's folders) reach it by its path, which on
+/// Unix may come to lead elsewhere during the runner's life: they check it with this first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pin {
+    identity: (u64, u64),
+}
+
+impl Pin {
+    /// Whether `path`, links followed, is the folder opened at start. Blocking.
+    pub fn still_at(&self, path: &Path) -> bool {
+        open_dir(path)
+            .ok()
+            .and_then(|dir| identity(&dir).ok())
+            .is_some_and(|now| now == self.identity)
+    }
 }
 
 /// Opens the folder at `host`, resolves its path, and checks that the resolved path names the
@@ -83,25 +110,26 @@ fn checkable(identity: (u64, u64), host: &Path, guest: &str) -> anyhow::Result<(
 
 /// Builds the WASI context, once for the runner's life: the pre-opens are exactly `opened`,
 /// under their fixed names; no stdin; the component's stdout goes to the runner's stderr
-/// (stdout is the protocol); outgoing TCP and name lookups only with `sockets`, the check of
-/// the plugin's `tcp://` grants ([`crate::sockets`]), never UDP; only `PAPOTE_PLUGIN` and
+/// (stdout is the protocol); outgoing TCP through `sockets`, the check of the plugin's live
+/// `tcp://` grants ([`crate::sockets`]), which refuses, or asks the core about, every address
+/// they do not cover, so a grant added while the plugin runs applies at once; name lookups as
+/// the live grant says ([`crate::lookups`]); never UDP; only `PAPOTE_PLUGIN` and
 /// `PAPOTE_WORKSPACE` in the environment. Blocking (it opens the folders).
 pub fn context(
     config: &StartConfig,
     opened: &[Opened],
-    sockets: Option<crate::sockets::Check>,
+    sockets: crate::sockets::Check,
 ) -> anyhow::Result<WasiCtx> {
     let mut wasi = WasiCtxBuilder::new();
     wasi.stdout(wasmtime_wasi::cli::stderr())
         .inherit_stderr()
-        .allow_tcp(sockets.is_some())
+        .allow_tcp(true)
         .allow_udp(false)
-        .allow_ip_name_lookup(sockets.is_some())
+        // The network a component takes copies this; `crate::lookups` sets it at each lookup.
+        .allow_ip_name_lookup(false)
+        .socket_addr_check(sockets)
         .env("PAPOTE_PLUGIN", config.plugin.as_str())
         .env("PAPOTE_WORKSPACE", config.workspace.as_str());
-    if let Some(check) = sockets {
-        wasi.socket_addr_check(check);
-    }
     // Each open and refusal in these folders is reported by the wrapped host (`crate::files`).
     for p in opened {
         let (dir, file) = match p.access {
@@ -231,7 +259,7 @@ mod tests {
             open(&dir.path().join("a"), "/roots/a", Access::Read).unwrap(),
             open(&dir.path().join("b"), "/roots/b", Access::ReadWrite).unwrap(),
         ];
-        let mut wasi = context(&config(), &opened, None).unwrap();
+        let mut wasi = context(&config(), &opened, crate::sockets::refuse_all()).unwrap();
         verify(&mut wasi, &opened).await.unwrap();
     }
 
@@ -254,7 +282,7 @@ mod tests {
                 identity: p.identity,
             })
             .collect::<Vec<_>>();
-        let mut wasi = context(&config(), &swapped, None).unwrap();
+        let mut wasi = context(&config(), &swapped, crate::sockets::refuse_all()).unwrap();
         let err = verify(&mut wasi, &checked).await.unwrap_err().to_string();
         assert!(err.contains("/roots/x") && err.contains("changed"), "{err}");
         // And the same context against its own folder passes.
@@ -262,6 +290,15 @@ mod tests {
             .unwrap()
             .identity;
         verify(&mut wasi, &swapped).await.unwrap();
+    }
+
+    /// Without a `tcp://` grant at start, TCP is still on behind the check: a grant allowed
+    /// while the plugin runs, or a question to the core on the attempt, can then let it through.
+    #[test]
+    fn tcp_is_on_behind_the_check_without_a_tcp_grant_at_start() {
+        let mut wasi = context(&config(), &[], crate::sockets::refuse_all()).unwrap();
+        let uses = wasi.sockets().allowed_network_uses;
+        assert!(uses.tcp && !uses.udp && !uses.ip_name_lookup);
     }
 
     #[test]

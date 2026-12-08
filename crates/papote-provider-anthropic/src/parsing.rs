@@ -1,7 +1,9 @@
 //! Parsing: Messages API stream events into normalized [`ProviderEvent`]s.
 //!
 //! Text and reasoning pass through as deltas; a tool call is emitted whole when its block
-//! stops (its input arrives as JSON fragments); usage is emitted once, at `message_stop`.
+//! stops (its input arrives as JSON fragments); usage is emitted once, at `message_stop`, or
+//! before the error when the answer fails first ([`Parser::salvage`]), so a failed attempt's
+//! input tokens still count.
 
 use crate::errors::error_from_body;
 use papote_core::provider::{
@@ -176,6 +178,15 @@ impl Parser for AnthropicParser {
             _ => {} // `ping` and future event types.
         }
         Ok(out)
+    }
+
+    /// The usage read so far, once, when the answer did not reach `message_stop`.
+    fn salvage(&mut self) -> Vec<ProviderEvent> {
+        if self.finished || self.usage == Usage::default() {
+            return Vec::new();
+        }
+        self.finished = true;
+        vec![ProviderEvent::Usage(self.usage)]
     }
 
     fn finish(&mut self) -> Result<Vec<ProviderEvent>, ProviderError> {

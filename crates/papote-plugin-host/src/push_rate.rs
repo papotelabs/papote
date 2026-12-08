@@ -1,6 +1,6 @@
-//! How often a plugin may push what the shell's watchers receive: `view.event`,
-//! `status.changed` and `linksChanged`, each with a token bucket of its own per plugin and
-//! workspace ([`PushRates`]). The excess is dropped, and logged once per burst.
+//! How often a plugin may push what the shell's watchers receive (`view.event`,
+//! `status.changed` and `linksChanged`) and what the server logs for it, each with a token
+//! bucket of its own per plugin and workspace ([`PushRates`]). The excess is dropped, and logged once per burst.
 //!
 //! Generous on purpose: a view that streams batches its output (the SDK's `logAppender` sends at
 //! most 20 a second), and the shell stops a view whose worker posts over 120 messages in one
@@ -79,6 +79,9 @@ pub enum Push {
     StatusChanged,
     /// `linksChanged`.
     LinksChanged,
+    /// A line echoed to the server's log for the plugin: its `notifications/message`, or why
+    /// one of its pushes was dropped. Its words are its own, so their rate is bounded too.
+    Log,
 }
 
 /// The buckets of one plugin in one workspace, one per [`Push`].
@@ -87,6 +90,7 @@ pub struct PushRates {
     view_event: Bucket,
     status_changed: Bucket,
     links_changed: Bucket,
+    log: Bucket,
 }
 
 impl PushRates {
@@ -96,6 +100,7 @@ impl PushRates {
             Push::ViewEvent => &mut self.view_event,
             Push::StatusChanged => &mut self.status_changed,
             Push::LinksChanged => &mut self.links_changed,
+            Push::Log => &mut self.log,
         }
         .take(now)
     }

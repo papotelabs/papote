@@ -12,6 +12,10 @@ pub const ASK_DESCRIPTION: &str = "Ask the person one to four questions, each wi
 options (recommended first). The turn waits for the answer, which is this call's result. The \
 person can always type another answer and notes.";
 
+/// Most characters the person may type in an answer's "Other" or its notes: each goes into the
+/// model's history, so an answer stays bounded.
+pub const TYPED_MAX: usize = 4_000;
+
 /// The `inputSchema` of `papote.ask` (JSON Schema, no extra properties).
 pub fn ask_schema() -> Value {
     json!({
@@ -113,6 +117,24 @@ pub fn check_answers(data: &QuestionData, answers: &[QuestionAnswer]) -> Result<
             .find(|l| !q.options.iter().any(|o| &o.label == *l))
         {
             return Err(format!("question {i} has no option {bad:?}"));
+        }
+        if let Some((j, twice)) = a
+            .selected
+            .iter()
+            .enumerate()
+            .find(|(j, l)| a.selected[..*j].contains(l))
+        {
+            return Err(format!("question {i} chooses {twice:?} twice (at {j})"));
+        }
+        for (field, text) in [("other", &a.other), ("notes", &a.notes)] {
+            if text
+                .as_deref()
+                .is_some_and(|t| t.chars().count() > TYPED_MAX)
+            {
+                return Err(format!(
+                    "question {i}: {field} is over {TYPED_MAX} characters"
+                ));
+            }
         }
         let typed = a.other.as_deref().is_some_and(|t| !t.trim().is_empty());
         if a.selected.is_empty() && !typed {
@@ -364,6 +386,16 @@ mod tests {
                 .unwrap_err()
                 .contains("expected 3")
         );
+        // A label chosen twice, or typed text past the bound.
+        let mut twice = vec![answer(0), answer(1), answer(2)];
+        twice[1].selected = vec!["Redis".into(), "Redis".into()];
+        twice[0].selected = vec!["Postgres".into()];
+        twice[2].selected = vec!["Fly".into()];
+        assert!(check_answers(&data, &twice).unwrap_err().contains("twice"));
+        twice[1].selected = vec!["Redis".into()];
+        assert!(check_answers(&data, &twice).is_ok());
+        twice[2].notes = Some("x".repeat(TYPED_MAX + 1));
+        assert!(check_answers(&data, &twice).unwrap_err().contains("notes"));
         // A dismissed answer is not read further.
         let mut dismissed = vec![answer(0), answer(1), answer(2)];
         for a in &mut dismissed {

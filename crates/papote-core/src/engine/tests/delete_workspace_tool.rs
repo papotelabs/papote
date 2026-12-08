@@ -97,7 +97,7 @@ fn every_approval_mode_asks_first_and_nothing_is_deleted_before_the_answer() {
     ] {
         let folders = Arc::new(FakeWorkspaceFolders::default());
         let (w, site, _) = site_world(&folders);
-        mode(&w, m);
+        mode(&w, m.clone());
         call(&w, json!({ "workspace": "site", "deleteFolder": true }));
         let data = card_data(&w);
         assert_eq!(data.source, ConfirmSource::Gate, "{m:?}");

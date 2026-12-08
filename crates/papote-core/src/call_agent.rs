@@ -255,18 +255,14 @@ pub fn prepared_notification(agent: &str, title: &str, link: &str) -> Notificati
             label: "Open conversation".into(),
             link: link.into(),
         }),
+        mcp_link: None,
     }
 }
 
 /// `text` on one line, at most `max` characters (an ellipsis ends a clipped one).
 fn clip_line(text: &str, max: usize) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if line.chars().count() <= max {
-        return line;
-    }
-    let mut out: String = line.chars().take(max.saturating_sub(1)).collect();
-    out.push('…');
-    out
+    crate::card_text::cut(&line, max)
 }
 
 #[cfg(test)]

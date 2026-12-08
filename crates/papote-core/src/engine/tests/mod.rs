@@ -1,6 +1,7 @@
 //! Engine tests over the fakes: a scripted provider, a memory store, a fixed clock.
 
 mod activity_settings;
+mod add_plugin_source_tool;
 mod agent_defaults;
 mod agent_switch;
 mod agents;
@@ -16,9 +17,15 @@ mod claude_limits;
 mod command;
 mod command_gate;
 mod command_limits;
+mod command_output;
+mod compact;
+mod compact_outside;
 mod confirm_notify;
 mod create_workspace;
 mod delete_workspace_tool;
+mod feedback;
+mod grant_hold;
+mod handoff_bound;
 mod holds;
 mod home;
 mod housekeeping;
@@ -26,7 +33,12 @@ mod images;
 mod instructions;
 mod learn;
 mod learn_hostile;
+mod lending;
+mod levels;
 mod lifecycle;
+mod link_mcp;
+mod links;
+mod memory;
 mod model_notice;
 mod next_message;
 mod origin_gate;
@@ -35,12 +47,15 @@ mod outside_fake;
 mod outside_hostile;
 mod outside_purge;
 mod outside_steps;
+mod permission_tools;
 mod plugin_gate;
 mod plugins;
 mod presets;
 mod propose;
 mod propose_experimental;
 mod propose_install;
+mod queue;
+mod queue_outside;
 mod read_page_settings;
 mod refused;
 mod request_restart;
@@ -65,6 +80,7 @@ mod window_console;
 mod working_folder;
 mod working_folder_resolve;
 mod workspace_delete_folder;
+mod workspace_hold;
 mod workspaces;
 
 use super::{DEFAULT_SYSTEM_PROMPT, Engine, EngineConfig, Ports};
@@ -237,15 +253,15 @@ pub(super) fn both<A: Future, B: Future>(a: A, b: B) -> (A::Output, B::Output) {
         let (mut a, mut b) = (pin!(a), pin!(b));
         let (mut ra, mut rb) = (None, None);
         poll_fn(|cx| {
-            if ra.is_none() {
-                if let Poll::Ready(v) = a.as_mut().poll(cx) {
-                    ra = Some(v);
-                }
+            if ra.is_none()
+                && let Poll::Ready(v) = a.as_mut().poll(cx)
+            {
+                ra = Some(v);
             }
-            if rb.is_none() {
-                if let Poll::Ready(v) = b.as_mut().poll(cx) {
-                    rb = Some(v);
-                }
+            if rb.is_none()
+                && let Poll::Ready(v) = b.as_mut().poll(cx)
+            {
+                rb = Some(v);
             }
             match (ra.take(), rb.take()) {
                 (Some(x), Some(y)) => Poll::Ready((x, y)),

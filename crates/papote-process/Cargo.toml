@@ -18,7 +18,8 @@ libc = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 # ToolHelp: what runs in front of a terminal's program (pty::PtyProbe).
-windows = { workspace = true, features = ["Win32_Security", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Pipes"] }
+# ProcessStatus: the commit charge of a tree's processes (MemoryMeter).
+windows = { workspace = true, features = ["Win32_Security", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_ProcessStatus"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["process", "rt", "macros", "time"] }

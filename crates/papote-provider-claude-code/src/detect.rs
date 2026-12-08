@@ -64,17 +64,31 @@ fn runnable(path: &Path) -> bool {
 
 /// Checks `claude`: `given` when the caller names one (`--claude-path`), else the one
 /// [`locate`] finds; each run bounded by `timeout`. Says the sidecar's `CLAUDE_CONFIG_DIR`
-/// whether or not one was found.
+/// whether or not one was found. A `given` that is not an `.exe` on Windows is refused
+/// unrun, as [`locate`] refuses it.
 pub async fn detect(given: Option<&Path>, timeout: Duration) -> ClaudeCheck {
     let path = given
         .map(Path::to_owned)
         .or_else(|| locate(|k| std::env::var_os(k)));
     let mut found = match path {
+        Some(path) if !runnable(&path) => not_an_exe(path),
         Some(path) => check(&path, timeout).await,
         None => ClaudeCheck::not_found(),
     };
     found.config_dir = config_dir(std::env::var_os(CONFIG_DIR_VAR));
     found
+}
+
+/// The check of a `claude` that is not an `.exe` on Windows (an npm `claude.cmd`, say).
+fn not_an_exe(path: PathBuf) -> ClaudeCheck {
+    ClaudeCheck {
+        path: Some(path),
+        problem: Some(failed(
+            "on Windows only claude.exe is accepted: a batch file cannot be started safely \
+             with arbitrary arguments",
+        )),
+        ..ClaudeCheck::default()
+    }
 }
 
 /// The variable that moves Claude Code's folder (`~/.claude` by default).
@@ -231,5 +245,20 @@ mod tests {
         }
         assert_eq!(locate(with("PATH", dir.path().to_owned())), Some(exe));
         assert_eq!(locate(|_| None), None);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_given_batch_file_is_refused_unrun() {
+        let dir = tempfile::tempdir().unwrap();
+        let cmd = dir.path().join("claude.cmd");
+        std::fs::write(&cmd, b"@echo 9.9.9 (Claude Code)").unwrap();
+        let found = detect(Some(&cmd), CHECK_TIMEOUT).await;
+        assert_eq!(found.path, Some(cmd));
+        assert_eq!(found.version, None, "never run");
+        let Some(ClaudeProblem::CheckFailed(said)) = found.problem else {
+            panic!("{:?}", found.problem);
+        };
+        assert!(said.contains("only claude.exe"), "{said}");
     }
 }

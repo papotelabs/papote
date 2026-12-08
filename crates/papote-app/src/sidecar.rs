@@ -1,8 +1,9 @@
 //! Starting the real `papote-server`, through `papote-process`.
 //!
-//! The sidecar sits beside the app's executable (`target/debug` in development, the install
-//! folder once bundled). The wiki's versioned copies (`versions/<v>/`, so a rebuild or an
-//! update never meets a locked file) are not done yet: see the report of Slice 1.
+//! The sidecar sits beside the app's executable (the cargo target folder's `debug` in
+//! development, the install folder once bundled). There are no versioned copies of it: an
+//! update replaces the install folder's files once the app and its sidecar have stopped (wiki:
+//! Updates and distribution › Papote updates).
 //!
 //! Its stdout carries the start-up lines ([`crate::boot_read`]); its stderr, the server's log,
 //! goes line by line to `papote.log` ([`LogFile`]) and to the app's own stderr (the terminal

@@ -88,6 +88,20 @@ impl Engine {
         }
     }
 
+    /// The signals of the loop driving a turn in the conversation, if one does;
+    /// [`EngineError::Busy`] while a short action holds it.
+    pub(super) fn driving(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<Arc<RunSignals>>, EngineError> {
+        let map = self.busy.lock().unwrap_or_else(|p| p.into_inner());
+        match map.get(id).map(|held| &held.signals) {
+            Some(Some(signals)) => Ok(Some(signals.clone())),
+            Some(None) => Err(EngineError::Busy),
+            None => Ok(None),
+        }
+    }
+
     fn try_hold(
         &self,
         id: &ConversationId,

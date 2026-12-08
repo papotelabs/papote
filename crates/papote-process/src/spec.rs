@@ -43,6 +43,7 @@ pub struct Spec {
     pub(crate) stderr: Io,
     pub(crate) pipes: Vec<(u32, Flow)>,
     pub(crate) plain_batch_args: bool,
+    pub(crate) memory_limit: Option<u64>,
 }
 
 impl Spec {
@@ -59,6 +60,7 @@ impl Spec {
             stderr: Io::Null,
             pipes: Vec::new(),
             plain_batch_args: false,
+            memory_limit: None,
         }
     }
 
@@ -83,6 +85,28 @@ impl Spec {
     pub fn require_plain_batch_args(mut self) -> Self {
         self.plain_batch_args = true;
         self
+    }
+
+    /// Caps the commit charge of the whole tree at `bytes`, on Windows: the child's Job object
+    /// carries `JOB_OBJECT_LIMIT_JOB_MEMORY`, so an allocation that would take the tree past it
+    /// fails (most programs then end). A backstop between two readings of
+    /// [`crate::MemoryMeter`], which the caller polls to act on its own cap first. No effect on
+    /// Unix, where nothing caps a process group's memory without counting the address space it
+    /// only reserves (`RLIMIT_AS`), far more than a runtime like Node uses: there the caller's
+    /// polling is the cap.
+    ///
+    /// On Windows a spec with a memory limit is started by this crate's own command line, as one
+    /// with an extra pipe is ([`Spec::pipe`]): `process-wrap` keeps its Job object to itself. So
+    /// it refuses a batch file (`.bat`, `.cmd`) whatever its arguments.
+    pub fn memory_limit(mut self, bytes: u64) -> Self {
+        self.memory_limit = Some(bytes);
+        self
+    }
+
+    /// The memory limit set with [`Spec::memory_limit`], for tests that check what a child is
+    /// started under.
+    pub fn memory_limit_bytes(&self) -> Option<u64> {
+        self.memory_limit
     }
 
     /// Gives the child one more pipe, as its descriptor `fd` (3 and up), beside the standard
@@ -178,12 +202,20 @@ impl Spec {
 
     /// The value `key` is set to by this spec, the last setting winning; `None` when it is
     /// not set or removed. For tests that check what a child is handed, without starting it.
+    /// On Windows names are compared without case, as the spawn itself merges them.
     pub fn env_var(&self, key: impl AsRef<OsStr>) -> Option<&OsStr> {
         let key = key.as_ref();
+        let same = |k: &OsStr| {
+            if cfg!(windows) {
+                k.eq_ignore_ascii_case(key)
+            } else {
+                k == key
+            }
+        };
         self.env
             .iter()
             .rev()
-            .find(|(k, _)| k == key)
+            .find(|(k, _)| same(k))
             .and_then(|(_, v)| v.as_deref())
     }
 }
@@ -195,5 +227,22 @@ impl Io {
             Io::Piped => std::process::Stdio::piped(),
             Io::Inherit => std::process::Stdio::inherit(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_is_looked_up_as_the_spawn_merges_it() {
+        let spec = Spec::new("x").env("anthropic_api_key", "k");
+        let found = spec.env_var("ANTHROPIC_API_KEY");
+        if cfg!(windows) {
+            assert_eq!(found, Some("k".as_ref()), "Windows names have no case");
+        } else {
+            assert_eq!(found, None);
+        }
+        assert_eq!(spec.env_var("anthropic_api_key"), Some("k".as_ref()));
     }
 }

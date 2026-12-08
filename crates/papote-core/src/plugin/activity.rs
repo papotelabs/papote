@@ -120,6 +120,9 @@ pub enum ActivityInterface {
     /// Not a use: the person changed the plugin's grant ([`super::grant_log`]). `target` is the
     /// entry, `reason` the grant field it is in.
     Grant,
+    /// A call of an MCP link's tool (an outside server): `target` is the dotted tool name,
+    /// `reason` holds the call's duration and its error, if any.
+    Mcp,
 }
 
 /// How a use ended.
@@ -182,7 +185,8 @@ impl Activity {
         })
     }
 
-    /// One use of `interface`, not a file's: no `access`, a `count` of 1.
+    /// One use of `interface`, not a file's: no `access`, a `count` of 1. `target` and `reason`
+    /// are cut to [`MAX_ACTIVITY_TEXT`], as a runner's are.
     pub fn one(
         workspace: WorkspaceSlug,
         plugin: impl Into<GrantOwner>,
@@ -196,10 +200,10 @@ impl Activity {
             workspace,
             plugin: plugin.into(),
             interface,
-            target,
+            target: cut(target),
             outcome,
             bytes,
-            reason,
+            reason: reason.map(cut),
             access: None,
             count: 1,
             not_granted: false,
@@ -327,6 +331,21 @@ mod tests {
         let params = json!({ "interface": "process", "target": long, "outcome": "allowed" });
         let a = Activity::from_runner(&ws, &plugin, params)?;
         assert_eq!(a.target.chars().count(), MAX_ACTIVITY_TEXT);
+        // The same bound for an activity the core builds itself (proxy, grant changes).
+        let one = Activity::one(
+            ws.clone(),
+            plugin.clone(),
+            ActivityInterface::Http,
+            long.clone(),
+            ActivityOutcome::Refused,
+            0,
+            Some(long),
+        );
+        assert_eq!(one.target.chars().count(), MAX_ACTIVITY_TEXT);
+        assert_eq!(
+            one.reason.map(|r| r.chars().count()),
+            Some(MAX_ACTIVITY_TEXT)
+        );
         let bad = json!({ "interface": "telepathy", "target": "x", "outcome": "allowed" });
         assert!(Activity::from_runner(&ws, &plugin, bad).is_err());
         Ok(())

@@ -55,8 +55,10 @@ pub struct FakePlugins {
     folders: Mutex<Vec<(WorkspaceSlug, Option<PathBuf>)>>,
     place: Mutex<Option<HostPlace>>,
     lent: Mutex<Vec<(WorkspaceSlug, PluginId, Allowances)>>,
+    lent_at_calls: Mutex<Vec<Allowances>>,
     restarts: Mutex<Vec<(WorkspaceSlug, String)>>,
     reloads: Mutex<Vec<String>>,
+    folder_sync: Mutex<super::local_folder::FolderSync>,
     shutdowns: std::sync::atomic::AtomicUsize,
     reports: Mutex<VecDeque<Vec<Activity>>>,
     reporter: Mutex<Option<Reporter>>,
@@ -86,12 +88,19 @@ impl PluginHost for FakePlugins {
 
     async fn call_tool(
         &self,
-        _workspace: &WorkspaceSlug,
+        workspace: &WorkspaceSlug,
         plugin: &PluginId,
         tool: &str,
         input: &Value,
     ) -> Result<ToolOutcome, PluginError> {
         lock(&self.calls).push((plugin.to_string(), tool.to_owned(), input.clone()));
+        let lent_now = lock(&self.lent)
+            .iter()
+            .rev()
+            .find(|(w, p, _)| w == workspace && p == plugin)
+            .map(|(_, _, lent)| lent.clone())
+            .unwrap_or_default();
+        lock(&self.lent_at_calls).push(lent_now);
         let reports = lock(&self.reports).pop_front().unwrap_or_default();
         let reporter = lock(&self.reporter).clone();
         if let Some(Reporter(report)) = reporter {
@@ -119,6 +128,7 @@ impl PluginHost for FakePlugins {
     ) -> R<ToolOutcome> {
         lock(&self.tool_folders).push(working_folder.map(std::path::Path::to_path_buf));
         self.callers.tool(conversation, plugin, tool);
+        self.callers.ask(workspace, conversation, plugin).await;
         self.call_tool(workspace, plugin, tool, input).await
     }
 
@@ -220,6 +230,17 @@ impl PluginHost for FakePlugins {
 
     fn reloaded(&self, plugin: &PluginId) {
         lock(&self.reloads).push(format!("reloaded {plugin}"));
+    }
+
+    /// Recorded in [`FakePlugins::reloads`] as `sync <folder> <present>`; answers what
+    /// [`FakePlugins::set_folder_sync`] set (nothing changed by default).
+    async fn sync_local_folder(
+        &self,
+        folder: &std::path::Path,
+        present: bool,
+    ) -> Result<super::local_folder::FolderSync, PluginError> {
+        lock(&self.reloads).push(format!("sync {} {present}", folder.display()));
+        Ok(lock(&self.folder_sync).clone())
     }
 
     /// Recorded in [`FakePlugins::reloads`] as `swap <id> <active version or none>`.

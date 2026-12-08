@@ -6,7 +6,8 @@
  */
 export type BrowserOpenParams = { 
 /**
- * The address to open. The origin rules (piece 4) are not applied yet.
+ * The address to open. For an agent's page, the origin rules apply: a host they would
+ * ask about holds the call for the person, a private one is refused.
  */
 url: string, 
 /**

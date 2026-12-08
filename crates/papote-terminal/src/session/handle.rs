@@ -2,7 +2,7 @@
 //! stream.
 
 use super::log::LogRead;
-use super::run::{Control, HANGUP_GRACE, Shared, State};
+use super::run::{Allowed, Control, HANGUP_GRACE, Shared, State};
 use super::{
     Close, MAX_NAME_CHARS, Owner, SessionError, SessionEvent, SessionState, TerminalSessionId,
 };
@@ -124,16 +124,17 @@ impl Session {
         self.shared.lock().last_output
     }
 
-    /// Types `bytes` into the terminal (keys as the terminal sends them, `\r` for Enter).
-    /// Refused once the program has ended. No rules here: [`Session::write_as`] and
-    /// [`super::Seat::input`] apply them first.
+    /// [`Session::write_if`] with no rule: the tests' way to type.
+    #[cfg(test)]
     pub(crate) async fn write(&self, bytes: &[u8]) -> Result<(), SessionError> {
         self.write_if(bytes, || Ok(())).await
     }
 
-    /// [`Session::write`], once `allowed` passes **with the input held**: a write that queued
-    /// behind another (the person's paste) is judged by the rules as they are when its turn
-    /// comes, not as they were when it asked.
+    /// Types `bytes` into the terminal (keys as the terminal sends them, `\r` for Enter), once
+    /// `allowed` passes **with the input held**: a write that queued behind another (the
+    /// person's paste) is judged by the rules as they are when its turn comes, not as they
+    /// were when it asked. Refused once the program has ended. [`Session::write_as`] and
+    /// [`super::Seat::input`] give the rules.
     pub(crate) async fn write_if(
         &self,
         bytes: &[u8],
@@ -150,11 +151,23 @@ impl Session {
         Ok(())
     }
 
-    /// Resizes the PTY, which tells the program, then the emulator, so the next snapshot is
-    /// laid out as the program now draws; then announces it ([`SessionEvent::Resized`]).
-    /// Refused once the program has ended. No rules here: [`Session::resize_as`] and
-    /// [`super::Seat::resize`] apply them first.
+    /// [`Session::resize_if`] with no rule: the tests' way to resize.
+    #[cfg(test)]
     pub(crate) async fn resize(&self, size: TermSize) -> Result<(), SessionError> {
+        self.resize_if(size, Box::new(|| Ok(()))).await
+    }
+
+    /// Resizes the PTY, which tells the program, then the emulator, so the next snapshot is
+    /// laid out as the program now draws; then announces it ([`SessionEvent::Resized`]). Only
+    /// once `allowed` passes when the PTY's owner takes the resize up: a resize queued behind
+    /// other requests is judged by the rules as they are then, as [`Session::write_if`] judges
+    /// a write. Refused once the program has ended. [`Session::resize_as`] and
+    /// [`super::Seat::resize`] give the rules.
+    pub(crate) async fn resize_if(
+        &self,
+        size: TermSize,
+        allowed: Allowed,
+    ) -> Result<(), SessionError> {
         if self.state() != SessionState::Running {
             return Err(SessionError::Ended);
         }
@@ -164,7 +177,7 @@ impl Session {
             rows: size.rows(),
         };
         self.control
-            .send(Control::Resize(pty_size, tell))
+            .send(Control::Resize(pty_size, allowed, tell))
             .await
             .map_err(|_| SessionError::Ended)?;
         told.await.map_err(|_| SessionError::Ended)??;

@@ -8,6 +8,7 @@
 //! address `/w/<ws>/<tab>/<segments percent-encoded>?<query>` the shell follows.
 
 use super::manifest::Manifest;
+use super::names::is_bidi_control;
 use crate::ids::WorkspaceSlug;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -137,8 +138,7 @@ fn check_key(key: &str) -> Result<(), String> {
 
 /// A control character or a bidi control, which the shell would take out of an address.
 fn unsafe_char(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+    c.is_control() || is_bidi_control(c)
 }
 
 /// `/w/<ws>/<tab>/<segments>?<query>`, each piece encoded as `encodeURIComponent` does.

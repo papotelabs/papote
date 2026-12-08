@@ -6,8 +6,9 @@ use std::path::{Component, Path, Prefix};
 
 use super::Failure;
 
-/// Moves `path` to the system trash. Never deletes for good: a network share (a UNC path, which
-/// has no Recycle Bin and where Windows may delete without asking) is refused before the call.
+/// Moves `path` to the system trash. Never deletes for good: a network share (a UNC path or a
+/// drive letter mapped to one, which have no Recycle Bin and where Windows may delete without
+/// asking) is refused before the call.
 pub(super) fn system_trash(path: &Path) -> Result<(), Failure> {
     if on_network_share(path) {
         return Err(Failure::Unsupported(
@@ -17,12 +18,48 @@ pub(super) fn system_trash(path: &Path) -> Result<(), Failure> {
     ::trash::delete(path).map_err(|e| trash_failure(&e, path))
 }
 
-/// Whether `path` is on a UNC share (Windows only; other systems have no such prefix).
+/// Whether `path` is on a network share: a UNC path, or a drive letter mapped to a share
+/// (Windows only; other systems have neither).
 pub(super) fn on_network_share(path: &Path) -> bool {
-    matches!(
-        path.components().next(),
-        Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::UNC(..) | Prefix::VerbatimUNC(..))
-    )
+    on_share_with(path, drive_is_remote)
+}
+
+/// [`on_network_share`], asking `remote` whether a drive letter is mapped to a share.
+pub(super) fn on_share_with(path: &Path, remote: fn(u8) -> bool) -> bool {
+    match path.components().next() {
+        Some(Component::Prefix(p)) => match p.kind() {
+            Prefix::UNC(..) | Prefix::VerbatimUNC(..) => true,
+            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => remote(letter),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// `GetDriveTypeW`'s answer for a drive mapped to a network share.
+#[cfg(windows)]
+const DRIVE_REMOTE: u32 = 4;
+
+/// Whether the drive `letter` is mapped to a network share.
+#[cfg(windows)]
+fn drive_is_remote(letter: u8) -> bool {
+    let root: Vec<u16> = format!("{}:\\", char::from(letter))
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
+    #[allow(unsafe_code)] // reason: a Win32 call, which the `windows` crate marks unsafe.
+    // SAFETY: `root` is a NUL-terminated UTF-16 string that outlives the call, which only
+    // reads it.
+    let kind = unsafe {
+        windows::Win32::Storage::FileSystem::GetDriveTypeW(windows::core::PCWSTR(root.as_ptr()))
+    };
+    kind == DRIVE_REMOTE
+}
+
+/// No drive letters outside Windows.
+#[cfg(not(windows))]
+fn drive_is_remote(_: u8) -> bool {
+    false
 }
 
 /// What the trash crate's error means for the plugin: an item gone meanwhile is not found, a

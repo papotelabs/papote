@@ -13,7 +13,9 @@ use super::command::CommandPlan;
 use super::drive::Run;
 use super::{Engine, EngineError};
 use crate::card::Card;
-use crate::command::compact::{Shown, cut, first_line, judge, line_count, rtk_filter, thousands};
+use crate::command::compact::{
+    Numbering, Shown, cut, first_line, judge, line_count, rtk_filter, thousands,
+};
 use crate::command::input::RUN_TRIMMED;
 use crate::command::output::NewOutput;
 use crate::command::runner::CommandFinished;
@@ -94,6 +96,7 @@ impl Engine {
                 argv: argv.clone(),
                 exit_code: finished.exit_code,
                 text: text.clone(),
+                created_at: self.ports.clock.now(),
             })
             .await?;
         self.prune_outputs_logged(&workspace).await;
@@ -103,17 +106,17 @@ impl Engine {
                  {output}]\n{}",
                 timeout.as_secs(),
                 thousands(line_count(&text)),
-                cut(&text, output.as_str(), &limits)
+                cut(&text, output.as_str(), &limits, Numbering::Saved)
             )
         } else {
             let shown = self.shown(&ports, &argv, raw, &text).await;
-            let body = match &shown {
-                Shown::Compacted(c) => c.as_str(),
-                Shown::Raw(_) => text.as_str(),
+            let (body, numbering) = match &shown {
+                Shown::Compacted(c) => (c.as_str(), Numbering::Compacted),
+                Shown::Raw(_) => (text.as_str(), Numbering::Saved),
             };
             let first = first_line(&shown, &text, finished.exit_code, output.as_str());
             let body = body.trim_end_matches(['\n', '\r']);
-            let body = cut(body, output.as_str(), &limits);
+            let body = cut(body, output.as_str(), &limits, numbering);
             if body.is_empty() {
                 first
             } else {

@@ -4,6 +4,9 @@ import type { HostFlag } from "./HostFlag";
 import type { PluginPermissions } from "./PluginPermissions";
 import type { ProgramCheck } from "./ProgramCheck";
 import type { ProgramFlag } from "./ProgramFlag";
+import type { RequestView } from "./RequestView";
+import type { ToolView } from "./ToolView";
+import type { UiClaims } from "./UiClaims";
 import type { UnusableRoot } from "./UnusableRoot";
 
 /**
@@ -34,12 +37,11 @@ permissions: PluginPermissions,
  * The `permissions.files` roots, as written, the plugin would fail to start with here, each
  * with why: a literal path that cannot be absolute on this OS (`os`: `/opt/tool` on
  * Windows) or a root reaching Papote's app data folder (`appData`: a `${home}` around
- * `%APPDATA%`), or a `${workspace}` root in a workspace with no folder (`noFolder`), or a `${home}` root on a machine with no home
- * folder (`noHome`). Only
- * a `wasm` backend is judged (it is the one
- * started in the sandbox); empty for a native or backend-less plugin. Computed by the core
- * ([`HostPlace::unusable_for`]), never read from the manifest;
- * [`AddPlan::same_grants`] ignores it, being derived from `permissions`.
+ * `%APPDATA%`), or a `${workspace}` root in a workspace with no folder (`noFolder`), or a
+ * `${home}` root on a machine with no home folder (`noHome`). Only a `wasm` backend is
+ * judged (it is the one started in the sandbox); empty for a native or backend-less
+ * plugin. Computed by the core ([`HostPlace::unusable_for`]), never read from the
+ * manifest; [`AddPlan::same_grants`] ignores it, being derived from `permissions`.
  */
 unusableHere: Array<UnusableRoot>, 
 /**
@@ -73,4 +75,36 @@ backend: BackendKind | null,
  * a plan written before it existed. [`AddPlan::same_grants`] ignores it: it is detected
  * again when the plugin is added.
  */
-programChecks: Array<ProgramCheck>, };
+programChecks: Array<ProgramCheck>, 
+/**
+ * The items it requests, in words, each with its size and whether it is optional: the
+ * add card's checkboxes, and what adding grants. Computed by the core;
+ * [`AddPlan::same_grants`] compares only the set of their `item`s (a glob the
+ * `permissions` block cannot say is only here), not their words, sizes or order.
+ * Always sent; optional in TypeScript only so views built before it still type.
+ */
+requests?: Array<RequestView>, 
+/**
+ * Its tools with the size each declares, which the add card lists. Computed by the core;
+ * [`AddPlan::same_grants`] ignores it. Always sent; optional in TypeScript as `requests`.
+ */
+tools?: Array<ToolView>, 
+/**
+ * The requested items the person left unticked on the card: not granted when it is added
+ * (an item stays not listed, so a tool call that needs it is judged by the approval
+ * level). Empty when everything is ticked. [`AddPlan::same_grants`] ignores it: it is the
+ * person's choice among what the plan shows, not something the manifest asks for.
+ */
+declined?: Array<string>, 
+/**
+ * A power plugin (`"power": true`): it runs as the person when native, and may change
+ * Papote's own interface. Adding it records `power` in its grant, so
+ * [`AddPlan::same_grants`] compares it. False in a plan or card written before it existed.
+ */
+power: boolean, 
+/**
+ * What it claims of Papote's interface ([`Manifest::ui_claims`]); absent when nothing.
+ * Computed by the core from the manifest; [`AddPlan::same_grants`] ignores it, as the
+ * grant records only `power`.
+ */
+ui?: UiClaims, };

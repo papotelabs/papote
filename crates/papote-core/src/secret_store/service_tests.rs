@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 struct World {
     service: SecretService,
+    plugins: Arc<FakePlugins>,
     sink: Arc<RecordingSink>,
     clock: Arc<FakeClock>,
 }
@@ -37,12 +38,13 @@ fn world(vault: bool) -> World {
     let clock = Arc::new(FakeClock::default());
     let service = SecretService::new(
         Arc::new(MemorySecretStore::new(vault)),
-        plugins,
+        plugins.clone(),
         sink.clone(),
         clock.clone(),
     );
     World {
         service,
+        plugins,
         sink,
         clock,
     }
@@ -191,5 +193,30 @@ fn whether_a_secret_is_set_is_known_from_the_keys_and_locked_when_locked() {
             Err(SecretReadError::Locked)
         );
         assert_eq!(w.sink.notices().len(), 1);
+    });
+}
+
+#[test]
+fn a_secret_the_plugin_no_longer_declares_is_not_handed_out() {
+    block_on(async {
+        let w = world(true);
+        let value = SecretText::new("app_s3cret");
+        w.service.set("github", "app-key", &value).await.unwrap();
+        // An update drops `app-key`: its value stays in the store until cleared.
+        let manifest = json!({
+            "id": "github", "name": "GitHub", "version": "1.1.0", "api": 1,
+            "permissions": { "secrets": [
+                { "id": "token", "label": "Token", "description": "To call the API." }
+            ] }
+        });
+        w.plugins.set_found(Found {
+            valid: vec![parse(&manifest.to_string()).unwrap()],
+            refused: Default::default(),
+        });
+        assert_eq!(w.service.read(&ws(), &gh(), "app-key").await, Ok(None));
+        assert_eq!(w.service.is_set(&ws(), &gh(), "app-key").await, Ok(false));
+        // Nor for a plugin that is not found at all.
+        w.plugins.set_found(Found::default());
+        assert_eq!(w.service.read(&ws(), &gh(), "app-key").await, Ok(None));
     });
 }

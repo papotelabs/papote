@@ -47,13 +47,22 @@ pub struct LogRead {
     pub dropped: u64,
 }
 
-/// The newest `capacity` bytes of a run's output, whole chunks but the oldest, which may be
-/// cut at a character boundary.
+/// What a chunk costs in memory besides its text: its slot in the ring (offset, stream,
+/// timestamp, `String` header, about 56 bytes) and the allocator's bookkeeping. Counted so
+/// that a program printing a byte at a time cannot hold many times `logRingMiB` in slots.
+pub(crate) const CHUNK_OVERHEAD: usize = 64;
+
+/// A run's newest output, within `capacity` bytes of memory: each chunk's text plus
+/// [`CHUNK_OVERHEAD`]. Whole chunks but the oldest, which may be cut at a character boundary;
+/// the newest chunk is never dropped whole, so a ring smaller than one chunk keeps its tail.
 #[derive(Debug)]
 pub(crate) struct LogRing {
     /// Each chunk with the offset of its first byte.
     chunks: VecDeque<(u64, Chunk)>,
     capacity: usize,
+    /// What each chunk costs besides its text.
+    overhead: usize,
+    /// The bytes of text held: the cursor of the oldest is `end - held`.
     held: usize,
     /// The offset after the last byte: every byte ever pushed.
     end: u64,
@@ -63,39 +72,62 @@ pub(crate) struct LogRing {
 
 impl LogRing {
     pub(crate) fn new(capacity: usize) -> Self {
+        Self::with_overhead(capacity, CHUNK_OVERHEAD)
+    }
+
+    /// A ring counting `overhead` bytes per chunk: 0 makes `capacity` a count of text bytes.
+    fn with_overhead(capacity: usize, overhead: usize) -> Self {
         Self {
             chunks: VecDeque::new(),
             capacity: capacity.max(4),
+            overhead,
             held: 0,
             end: 0,
             dropped: 0,
         }
     }
 
+    /// The memory the ring counts: its text and each chunk's overhead.
+    fn used(&self) -> usize {
+        self.held + self.chunks.len() * self.overhead
+    }
+
     /// Appends a chunk, dropping the oldest output past the capacity. An empty one is ignored.
-    pub(crate) fn push(&mut self, chunk: Chunk) {
+    pub(crate) fn push(&mut self, mut chunk: Chunk) {
         if chunk.text.is_empty() {
             return;
         }
+        // What is counted is the text's length: no spare capacity is held beyond it.
+        chunk.text.shrink_to_fit();
         let start = self.end;
         self.end += chunk.text.len() as u64;
         self.held += chunk.text.len();
         self.chunks.push_back((start, chunk));
-        while self.held > self.capacity {
-            let over = self.held - self.capacity;
+        while self.used() > self.capacity {
+            let over = self.used() - self.capacity;
+            let newest = self.chunks.len() == 1;
             let Some((first_start, first)) = self.chunks.front_mut() else {
                 break;
             };
-            if first.text.len() <= over {
-                self.held -= first.text.len();
-                self.dropped += first.text.len() as u64;
+            let cut = if newest {
+                // The newest keeps at least its last character, whatever the overhead.
+                let last = floor_boundary(&first.text, first.text.len().saturating_sub(1));
+                ceil_boundary(&first.text, over).min(last)
+            } else if first.text.len() <= over {
+                first.text.len()
+            } else {
+                ceil_boundary(&first.text, over)
+            };
+            self.held -= cut;
+            self.dropped += cut as u64;
+            if cut == first.text.len() {
                 self.chunks.pop_front();
             } else {
-                let cut = ceil_boundary(&first.text, over);
                 first.text.drain(..cut);
                 *first_start += cut as u64;
-                self.held -= cut;
-                self.dropped += cut as u64;
+                if newest {
+                    break;
+                }
             }
         }
     }
@@ -120,11 +152,12 @@ impl LogRing {
         let mut at = cursor.clamp(start, self.end);
         let mut chunks = Vec::new();
         let mut budget = max_bytes.max(1);
-        for (offset, chunk) in &self.chunks {
-            let chunk_end = offset + chunk.text.len() as u64;
-            if chunk_end <= at {
-                continue;
-            }
+        // Readers poll near the end of a ring of many chunks: the first one to read is found
+        // by halving, not by walking from the front.
+        let first = self
+            .chunks
+            .partition_point(|(offset, chunk)| offset + chunk.text.len() as u64 <= at);
+        for (offset, chunk) in self.chunks.range(first..) {
             if budget == 0 {
                 break;
             }
@@ -188,7 +221,7 @@ mod tests {
 
     #[test]
     fn a_reader_resumes_from_its_cursor() {
-        let mut ring = LogRing::new(1024);
+        let mut ring = LogRing::with_overhead(1024, 0);
         ring.push(out("hello "));
         let first = ring.read(0, 1024);
         assert_eq!(
@@ -209,7 +242,7 @@ mod tests {
 
     #[test]
     fn overflow_drops_the_oldest_and_a_late_reader_is_told_how_much() {
-        let mut ring = LogRing::new(10);
+        let mut ring = LogRing::with_overhead(10, 0);
         ring.push(out("aaaa"));
         ring.push(out("bbbb"));
         ring.push(out("cccc"));
@@ -233,7 +266,7 @@ mod tests {
 
     #[test]
     fn a_read_is_cut_at_the_budget_on_a_character_boundary() {
-        let mut ring = LogRing::new(1024);
+        let mut ring = LogRing::with_overhead(1024, 0);
         ring.push(out("ab"));
         ring.push(out("ééé"));
         let read = ring.read(0, 5);
@@ -257,11 +290,52 @@ mod tests {
 
     #[test]
     fn the_cut_of_the_oldest_chunk_keeps_whole_characters() {
-        let mut ring = LogRing::new(4);
+        let mut ring = LogRing::with_overhead(4, 0);
         ring.push(out("éé"));
         ring.push(out("x"));
         let read = ring.read(0, 1024);
         assert_eq!(text(&read), "éx");
         assert_eq!(read.dropped, 2);
+    }
+
+    #[test]
+    fn tiny_chunks_are_charged_their_overhead() {
+        let capacity = 64 * 1024;
+        let mut ring = LogRing::new(capacity);
+        for _ in 0..100_000 {
+            ring.push(out("x"));
+        }
+        let per_chunk = 1 + CHUNK_OVERHEAD;
+        assert_eq!(
+            ring.chunks.len(),
+            capacity / per_chunk,
+            "slots bounded by the capacity"
+        );
+        assert!(ring.used() <= capacity);
+        let read = ring.read(0, usize::MAX);
+        assert_eq!(read.dropped, 100_000 - (capacity / per_chunk) as u64);
+        assert_eq!(read.cursor, 100_000);
+    }
+
+    #[test]
+    fn a_ring_smaller_than_a_chunk_keeps_the_newest_tail() {
+        let mut ring = LogRing::new(16);
+        ring.push(out("abc"));
+        ring.push(out("déf"));
+        let read = ring.read(0, 1024);
+        assert_eq!(text(&read), "f", "the newest chunk's last character");
+        assert_eq!((read.cursor, read.dropped), (7, 6));
+    }
+
+    #[test]
+    fn a_read_from_the_middle_of_many_chunks_starts_at_its_chunk() {
+        let mut ring = LogRing::with_overhead(1 << 20, 0);
+        for i in 0..1000 {
+            ring.push(out(&format!("{:03}", i % 1000)));
+        }
+        let read = ring.read(1500, 6);
+        assert_eq!(text(&read), "500501");
+        assert_eq!(read.cursor, 1506);
+        assert_eq!(text(&ring.read(1501, 2)), "00", "inside a chunk");
     }
 }

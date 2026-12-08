@@ -158,9 +158,13 @@ async fn the_timestamp_key_alone_re_signs_the_timestamp_and_a_client_accepts_it(
     let targets = s.metadata("targets.json");
     let before = s.version("timestamp.json");
 
-    let done = refresh_partial(&s.repo, Level::Timestamp, &[s.keys.timestamp.clone()])
-        .await
-        .unwrap();
+    let done = refresh_partial(
+        &s.repo,
+        Level::Timestamp,
+        std::slice::from_ref(&s.keys.timestamp),
+    )
+    .await
+    .unwrap();
 
     assert_eq!(done.timestamp_version, before + 1);
     assert_eq!(s.version("timestamp.json"), before + 1);
@@ -186,9 +190,13 @@ async fn a_lapsed_timestamp_is_mended_by_the_timestamp_key_alone() {
         "a client refuses the lapsed timestamp"
     );
 
-    refresh_partial(&s.repo, Level::Timestamp, &[s.keys.timestamp.clone()])
-        .await
-        .unwrap();
+    refresh_partial(
+        &s.repo,
+        Level::Timestamp,
+        std::slice::from_ref(&s.keys.timestamp),
+    )
+    .await
+    .unwrap();
     s.client_reads("state").await;
 }
 
@@ -197,7 +205,7 @@ async fn a_key_of_another_role_is_refused_and_nothing_is_written() {
     let s = Setup::new().await;
     let timestamp = s.metadata("timestamp.json");
     for (wrong, role) in [(&s.keys.targets, "targets"), (&s.keys.root, "root")] {
-        let err = refresh_partial(&s.repo, Level::Timestamp, &[wrong.clone()])
+        let err = refresh_partial(&s.repo, Level::Timestamp, std::slice::from_ref(wrong))
             .await
             .unwrap_err()
             .to_string();
@@ -214,15 +222,23 @@ async fn a_key_of_another_role_is_refused_and_nothing_is_written() {
     .to_string();
     assert!(err.contains("is the snapshot key"), "{err}");
     // A snapshot refresh refuses the targets key, and needs both its keys.
-    let err = refresh_partial(&s.repo, Level::Snapshot, &[s.keys.targets.clone()])
-        .await
-        .unwrap_err()
-        .to_string();
+    let err = refresh_partial(
+        &s.repo,
+        Level::Snapshot,
+        std::slice::from_ref(&s.keys.targets),
+    )
+    .await
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("is the targets key"), "{err}");
-    let err = refresh_partial(&s.repo, Level::Snapshot, &[s.keys.timestamp.clone()])
-        .await
-        .unwrap_err()
-        .to_string();
+    let err = refresh_partial(
+        &s.repo,
+        Level::Snapshot,
+        std::slice::from_ref(&s.keys.timestamp),
+    )
+    .await
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("snapshot and timestamp keys"), "{err}");
     // A key the root does not list at all.
     let stranger = make_key(s.tmp.path(), "stranger");
@@ -258,10 +274,14 @@ async fn an_expired_snapshot_needs_a_snapshot_refresh() {
     s.sign_expiring(yesterday(), later).await;
     let timestamp = s.metadata("timestamp.json");
 
-    let err = refresh_partial(&s.repo, Level::Timestamp, &[s.keys.timestamp.clone()])
-        .await
-        .unwrap_err()
-        .to_string();
+    let err = refresh_partial(
+        &s.repo,
+        Level::Timestamp,
+        std::slice::from_ref(&s.keys.timestamp),
+    )
+    .await
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("snapshot.json expired"), "{err}");
     assert!(err.contains("refresh --only snapshot"), "{err}");
     assert_eq!(s.metadata("timestamp.json"), timestamp, "nothing written");
@@ -286,9 +306,13 @@ async fn a_snapshot_expiring_before_the_new_timestamp_is_reported() {
     let s = Setup::new().await;
     let soon = Timestamp::now() + SignedDuration::from_hours(24 * 2);
     s.sign_expiring(soon, soon).await;
-    let done = refresh_partial(&s.repo, Level::Timestamp, &[s.keys.timestamp.clone()])
-        .await
-        .unwrap();
+    let done = refresh_partial(
+        &s.repo,
+        Level::Timestamp,
+        std::slice::from_ref(&s.keys.timestamp),
+    )
+    .await
+    .unwrap();
     let (role, _) = done.lapses_first.unwrap();
     assert_eq!(role, RoleType::Snapshot);
 }
@@ -297,9 +321,13 @@ async fn a_snapshot_expiring_before_the_new_timestamp_is_reported() {
 async fn the_full_refresh_still_works_after_partial_ones() {
     let s = Setup::new().await;
     s.client_reads("state").await;
-    refresh_partial(&s.repo, Level::Timestamp, &[s.keys.timestamp.clone()])
-        .await
-        .unwrap();
+    refresh_partial(
+        &s.repo,
+        Level::Timestamp,
+        std::slice::from_ref(&s.keys.timestamp),
+    )
+    .await
+    .unwrap();
     refresh_partial(
         &s.repo,
         Level::Snapshot,

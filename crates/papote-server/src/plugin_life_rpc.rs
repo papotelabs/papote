@@ -73,6 +73,11 @@ pub struct PluginGrantNewParams {
     pub plugin: String,
     /// `ungranted[].permissions` of that workspace, as shown.
     pub permissions: Permissions,
+    /// The new items left unticked on the update card (`ungranted[].requests[].item`): not
+    /// granted, they stay not listed. Each must be one of the new items, else `-32602`.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub declined: Vec<String>,
 }
 
 /// `plugin.revoke` params: take `permissions` out of the plugin's grant in `workspace` (the
@@ -93,6 +98,46 @@ pub struct PluginRevokeParams {
     pub plugin: String,
     /// The entries to take back.
     pub permissions: Permissions,
+}
+
+/// `plugin.permissions` params: the plugin's Granted and Blocked lists in `workspace` (the plugin
+/// settings page's "What it may touch"). Answers [`papote_core::plugin::permissions_view::PermissionsView`];
+/// a workspace or plugin unknown or not added is `-32001`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct PluginPermissionsParams {
+    /// The workspace it is added to.
+    pub workspace: WorkspaceSlug,
+    /// The plugin's id.
+    pub plugin: String,
+}
+
+/// `plugin.changePermissions` params: **Remove**, **Block** and **Unblock** on the plugin's page.
+/// All of it applies or none: an item not where it should be is `-32602`, another change of the
+/// workspace's plugins under way `-32003`. Answers [`PluginChangePermissionsResult`]; the topic
+/// then sets `["plugins", id]` with the new grant.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct PluginChangePermissionsParams {
+    /// The workspace it is added to.
+    pub workspace: WorkspaceSlug,
+    /// The plugin's id.
+    pub plugin: String,
+    /// What to take out, block and unblock, as written.
+    pub change: papote_core::plugin::permissions_view::ItemsChange,
+}
+
+/// `plugin.changePermissions` result.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PluginChangePermissionsResult {
+    /// The two lists as they are now.
+    pub permissions: papote_core::plugin::permissions_view::PermissionsView,
+    /// Whether the plugin was restarted for a file root that left Granted (as `plugin.revoke`).
+    pub restarted: bool,
 }
 
 /// `plugin.revoke` result. Network, programs and secrets are withdrawn from a running plugin

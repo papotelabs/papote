@@ -27,8 +27,11 @@ use std::path::PathBuf;
 /// itself (a plugin replacing them would undo the clean environment: `PATH` to reach a program
 /// not granted, the home or temporary folder outside `${data}`), every proxy variable (a
 /// program told to use another proxy, or none for some hosts, would leave the core proxy's log),
-/// the variables by which Windows programs find the OS and its shell, and Papote's own.
-pub const DENIED: [&str; 22] = [
+/// the variables by which Windows programs find the OS and its shell, those that change what a
+/// program trusts (its certificate authorities, whether it checks them), loads or runs before
+/// its own code (`GCONV_PATH`, as the `LD_` prefix does; `NODE_OPTIONS`, `BASH_ENV`) or writes
+/// where told (`SSLKEYLOGFILE`, the keys of its TLS sessions), and Papote's own.
+pub const DENIED: [&str; 35] = [
     // Set by the runner.
     "PATH",
     "HOME",
@@ -52,6 +55,22 @@ pub const DENIED: [&str; 22] = [
     "ComSpec",
     "HOMEDRIVE",
     "HOMEPATH",
+    // What a program trusts.
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "CURL_CA_BUNDLE",
+    "REQUESTS_CA_BUNDLE",
+    "NODE_EXTRA_CA_CERTS",
+    "NODE_TLS_REJECT_UNAUTHORIZED",
+    "GIT_SSL_NO_VERIFY",
+    // What it loads or runs before its own code.
+    "GCONV_PATH",
+    "NODE_OPTIONS",
+    "BASH_ENV",
+    "PYTHONSTARTUP",
+    "PERL5OPT",
+    // What it writes where told: the keys of its TLS sessions.
+    "SSLKEYLOGFILE",
     // Papote's own (also covered by the prefix).
     "PAPOTE_WORKSPACE",
     "PAPOTE_PLUGIN",

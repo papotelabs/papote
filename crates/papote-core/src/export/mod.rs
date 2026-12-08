@@ -18,7 +18,7 @@ pub use redact::{REDACTED, RESULT_MAX_CHARS};
 use crate::card::{Card, CardStatus};
 use crate::conversation::{Conversation, Turn};
 use crate::ids::{CardId, RunId, ToolCallId};
-use crate::message::{Block, Message};
+use crate::message::{Block, Message, MessageStatus};
 use crate::time::Timestamp;
 use crate::view::ConversationSnapshot;
 use redact::{redact_value, scrub_text, truncate_result};
@@ -134,13 +134,18 @@ pub fn document(
         messages,
         cards,
         turns,
+        feedback: _,
     } = snapshot;
     let mut turns: Vec<Turn> = turns.into_values().map(clean_turn).collect();
     turns.sort_by(|a, b| (a.started_at, &a.id).cmp(&(b.started_at, &b.id)));
     let agents = agents_of(&conversation, &turns);
 
     let mut by_turn: BTreeMap<RunId, (Vec<Message>, Vec<ExportedCard>)> = BTreeMap::new();
-    for m in messages.into_values() {
+    // A message still queued was never read: not part of the record yet.
+    let read = messages
+        .into_values()
+        .filter(|m| m.status != MessageStatus::Queued);
+    for m in read {
         by_turn
             .entry(m.turn_id.clone())
             .or_default()

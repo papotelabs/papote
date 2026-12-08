@@ -1,6 +1,6 @@
 //! The params and results of the saved sources' methods (wiki: Updates and distribution ›
-//! Methods and notifications): `plugin.sources`, `plugin.sourceUpdate`, `plugin.sourceMove`,
-//! `plugin.sourceRemove` and `plugin.updateSettings`. Their `-32002` errors carry
+//! Methods and notifications): `plugin.sources`, `plugin.sourceCheck`, `plugin.sourceUpdate`,
+//! `plugin.sourceMove`, `plugin.sourceRemove` and `plugin.updateSettings`. Their `-32002` errors carry
 //! [`papote_core::plugin::sources_edit::SourceRefusal`]; `plugin.sources` answers
 //! [`papote_core::plugin::sources_view::PluginSourcesResult`], `plugin.sourceUpdate` a
 //! [`papote_core::plugin::sources_view::SourceView`] and `plugin.updateSettings` the

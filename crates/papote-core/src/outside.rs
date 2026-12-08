@@ -107,6 +107,11 @@ pub struct PlanUsage {
     pub five_hour: Option<PlanWindow>,
     /// The seven-day window.
     pub seven_day: Option<PlanWindow>,
+    /// The seven-day window counting paid extra usage (the CLI's `seven_day_overage_included`).
+    /// Left out of the JSON when absent, so a report saved before the field existed still loads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub seven_day_overage: Option<PlanWindow>,
     /// The seven-day windows of single models, by the model's name as the agent wrote it
     /// (`fable` for a `seven_day_fable` window). `None` when the report has none; left out
     /// of the JSON then, so a report saved before the field existed still loads.
@@ -124,10 +129,14 @@ pub struct PlanUsage {
 }
 
 impl PlanUsage {
-    /// Takes from `older` every window this report lacks (`five_hour`, `seven_day`, each key
-    /// of `models`); windows present here win. The CLI reports one window per event, so a
-    /// report alone would lose the others. Status, limit type, reset, overage and
-    /// `reported_at` stay this report's; `models` stays `None` when neither has any.
+    /// Takes from `older` every window this report lacks (`five_hour`, `seven_day`,
+    /// `seven_day_overage`, each key of `models`); windows present here win. The CLI reports
+    /// one window per event, so a report alone would lose the others. Status, limit type,
+    /// reset, `using_overage` and `reported_at` stay this report's.
+    ///
+    /// Reports saved before `seven_day_overage` existed hold that window as a model named
+    /// `overage_included`: it is moved out of `models` into `seven_day_overage` (when that is
+    /// still empty) and dropped otherwise. `models` is `None` when no model is left.
     pub fn fill_from(&mut self, older: &PlanUsage) {
         if self.five_hour.is_none() {
             self.five_hour.clone_from(&older.five_hour);
@@ -135,10 +144,18 @@ impl PlanUsage {
         if self.seven_day.is_none() {
             self.seven_day.clone_from(&older.seven_day);
         }
+        if self.seven_day_overage.is_none() {
+            self.seven_day_overage.clone_from(&older.seven_day_overage);
+        }
         if let Some(old_models) = &older.models {
             let models = self.models.get_or_insert_with(Default::default);
             for (name, window) in old_models {
                 models.entry(name.clone()).or_insert_with(|| window.clone());
+            }
+        }
+        if let Some(models) = &mut self.models {
+            if let Some(overage) = models.remove(OLD_OVERAGE_MODEL) {
+                self.seven_day_overage.get_or_insert(overage);
             }
             if models.is_empty() {
                 self.models = None;
@@ -146,6 +163,10 @@ impl PlanUsage {
         }
     }
 }
+
+/// The model name under which reports saved before `PlanUsage::seven_day_overage` existed hold
+/// the overage window (from the CLI's `seven_day_overage_included`).
+const OLD_OVERAGE_MODEL: &str = "overage_included";
 
 /// A conversation's session at an outside agent, saved on the conversation before the agent
 /// starts so a crash cannot lose the link.
@@ -265,15 +286,36 @@ pub enum SegmentEvent {
     /// The agent stopped itself at the cost allowance it was given: read as the turn's cost
     /// cap.
     BudgetReached,
+    /// The agent read the next message handed to its [`SegmentInbox`], in the order they were
+    /// handed: the engine records it as read at this point.
+    UserMessageRead,
     /// The segment ended normally: the turn is over.
     Finished,
+}
+
+/// Where a running segment takes the person's messages sent while it runs (Claude Code reads
+/// them between two steps of the same turn). Each one the agent reads is reported, in order,
+/// by [`SegmentEvent::UserMessageRead`]; one never reported was not read.
+pub trait SegmentInbox: Send + Sync {
+    /// Hands the agent a message of the person: its text, then its images (empty for a model
+    /// that reads none, its text then naming them). An error when the segment no longer
+    /// takes any (it is ending): the message was not handed.
+    fn send(&self, text: String, images: Vec<SegmentImage>) -> Result<(), ProviderError>;
 }
 
 /// The events of one segment. Dropping it ends the segment and its process.
 #[async_trait]
 pub trait SegmentStream: Send {
     /// The next event; `None` once over (after [`SegmentEvent::Finished`] or an error).
+    /// The engine may leave a call unpolled for a while (it hands a message over to the
+    /// inbox) and poll the same call again after.
     async fn next_event(&mut self) -> Option<Result<SegmentEvent, ProviderError>>;
+
+    /// Where to hand the person's messages while the segment runs; `None` (the default) for
+    /// an agent that takes none: they wait for its next segment.
+    fn inbox(&self) -> Option<std::sync::Arc<dyn SegmentInbox>> {
+        None
+    }
 }
 
 /// A provider that runs whole turns. Reached through [`crate::provider::Provider::outside`].
@@ -281,7 +323,8 @@ pub trait SegmentStream: Send {
 pub trait OutsideAgent: Send + Sync {
     /// A fresh session id for a conversation's first segment.
     fn new_session_id(&self) -> String;
-    /// Starts a segment. May wait for a free slot (a cap on processes at once).
+    /// Starts a segment. May wait for a free slot (a cap on conversations running at once);
+    /// a segment of a conversation that already holds one (a nested run) shares it.
     async fn start(&self, request: SegmentRequest)
     -> Result<Box<dyn SegmentStream>, ProviderError>;
     /// Removes what the agent keeps of conversation `conv` outside Papote's store (Claude

@@ -1,114 +1,119 @@
 //! The Papote sidecar: one WebSocket on 127.0.0.1 speaking JSON-RPC 2.0, wiring the SQLite
 //! store and a provider to the core. The binary (`main.rs`) only reads its arguments and token.
 
-pub mod activity_rpc;
-pub mod activity_writer;
-pub mod agent_files;
-pub mod attachment_methods;
+mod activity_rpc;
+mod activity_writer;
+mod agent_files;
+pub(crate) mod atomic_file;
+mod attachment_methods;
 pub mod auth;
-pub mod auto_updates;
+mod auto_updates;
 pub mod boot_out;
 pub mod builtin_source;
 pub mod catalogue;
 pub(crate) mod catalogue_mirrors;
-pub mod claude_status;
-pub mod command_methods;
+mod claude_status;
+mod command_methods;
 pub mod commands;
 pub mod config;
 mod connection;
-pub mod conversation_rename;
+mod conversation_rename;
 mod core_methods;
 pub mod data_lock;
-pub mod demo;
-pub mod error_data;
+mod demo;
+mod error_data;
 pub mod experimental;
-pub mod experimental_methods;
+mod experimental_methods;
+mod feedback_methods;
+mod folder_sources;
 mod folder_trash;
 mod fs_methods;
 mod fs_read;
-pub mod fs_rpc;
-pub mod fs_watch;
+mod fs_rpc;
+mod fs_watch;
 pub mod general;
-pub mod general_methods;
+mod general_methods;
 mod git_clone;
-pub mod hub;
+mod hub;
 mod install_methods;
-pub mod install_pending;
-pub mod install_rpc;
+mod install_pending;
+mod install_rpc;
 pub mod installed_methods;
 mod keys_methods;
-pub mod learn_methods;
+mod learn_methods;
+mod levels_methods;
 pub mod local_sources;
+mod mcp_links;
+mod mcp_methods;
 pub mod methods;
-pub mod notifications;
+mod notifications;
 pub mod os_signals;
-pub mod outbox;
+mod outbox;
 pub mod output_retention;
-pub mod plugin_life_rpc;
+mod plugin_life_rpc;
 pub mod plugin_loading;
 mod plugin_methods;
 mod plugin_offers;
 mod plugin_reload_methods;
-pub mod plugin_reveal;
-pub mod plugin_rpc;
+mod plugin_reveal;
+mod plugin_rpc;
 mod prepared_methods;
+mod process_owners;
 pub mod provider_admin;
 pub mod provider_detect;
 pub mod provider_factory;
-pub mod provider_methods;
+mod provider_methods;
 mod pty_input;
 pub mod pty_methods;
-pub mod pty_rpc;
+mod pty_rpc;
 mod pty_sender;
+mod queue_methods;
 mod remote_methods;
 mod remote_read;
-pub mod remote_rpc;
-pub mod rpc;
+mod remote_rpc;
+mod rpc;
 pub mod rtk;
-pub mod screencast_methods;
-pub mod screencast_rpc;
-pub mod secret_methods;
-pub mod settings_methods;
+mod screencast_methods;
+mod screencast_rpc;
+mod secret_methods;
+mod settings_methods;
 pub mod shutdown;
 mod source_add_methods;
-pub mod source_add_rpc;
-pub mod source_checks;
+mod source_add_rpc;
+mod source_checks;
 pub(crate) mod source_gate;
 mod source_install_methods;
-pub mod source_install_rpc;
+mod source_install_rpc;
 pub mod sources_methods;
-pub mod sources_rpc;
+mod sources_rpc;
+mod stores;
 mod stream_lanes;
 pub mod system;
-pub mod updates_methods;
-pub mod window_console_methods;
-pub mod workspace_folder;
+mod updates_methods;
+mod window_console_methods;
+mod workspace_folder;
 pub mod workspace_folders;
-pub mod workspace_methods;
+mod workspace_methods;
+
+/// This build's version, as `hello`, an export and a plugin's `papote` range read it.
+pub(crate) const PAPOTE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 use activity_writer::ActivityWriter;
 use auth::{Gate, Token};
 use hub::Hub;
 use methods::App;
 use notifications::NoticeBell;
-use papote_core::command::grant::CoreGrantStore;
-use papote_core::command::output::OutputStore;
 use papote_core::command::{CommandLimits, CommandPorts};
 use papote_core::engine::{Engine, EngineConfig, Ports};
 use papote_core::ids::IdGen;
-use papote_core::keymap::{KeyBindingStore, Keymap};
-use papote_core::notification::{NotificationStore, Notifications};
+use papote_core::keymap::Keymap;
+use papote_core::notification::Notifications;
 use papote_core::plugin::PluginHost;
 use papote_core::plugin::activity_log::{ActivityLog, ActivitySink};
-use papote_core::plugin::activity_store::ActivityStore;
-use papote_core::plugin::browser::OriginDesk;
-use papote_core::plugin::browser::screencast::{NoScreencasts, Screencasts};
+use papote_core::plugin::browser::{BrowserSource, NoBrowser, OriginDesk};
 use papote_core::plugin::refused_desk::RefusalDesk;
-use papote_core::plugin::settings::SettingApprovalStore;
 use papote_core::plugin::settings::service::SettingsService;
-use papote_core::secret_store::SecretStore;
 use papote_core::secret_store::service::SecretService;
-use papote_core::store::Store;
 use papote_core::time::Clock;
 use papote_core::view::EventSink;
 use papote_plugin_host::{BrowserLink, Catalog, ClaudeSource, Host, Sandbox, Secrets, Timeouts};
@@ -116,6 +121,7 @@ use provider_admin::ProviderAdmin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+pub use stores::Stores;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
@@ -142,8 +148,9 @@ fn rtk_checked_at_start(rtk: rtk::RtkCompactor) -> Arc<rtk::RtkCompactor> {
 /// `sandbox` is how `backend.kind: "wasm"` plugins are started; without it they fail to start
 /// and say why; with it the core's command tool (`papote.run_trimmed`) is served too, its
 /// programs run under `sandbox.app_data` through `sandbox.proxy`, and `rtk` taken from
-/// beside the runner (that is, beside the server), its pinned version checked at start. Call [`ActivityWriter::start`] on `app.activity_writer` before the plugins
-/// load, so Activity resumes from what `stores.activity` holds.
+/// beside the runner (that is, beside the server), its pinned version checked at start. Call
+/// [`ActivityWriter::start`] on `app.activity_writer` before the plugins load, so Activity
+/// resumes from what `stores.activity` holds.
 pub fn app(
     mut stores: Stores,
     providers: Arc<ProviderAdmin>,
@@ -171,6 +178,8 @@ pub fn app(
     let mut terminals = None;
     // The streams of its pages' frames to the shell (piece 9), from the same browser.
     let mut screencasts = screencast_methods::Streams::new(stores.screencasts.clone());
+    // The same browser, for the engine to close a conversation's page when it ends.
+    let mut pages: Arc<dyn BrowserSource> = Arc::new(NoBrowser);
     if let Some(s) = sandbox.as_mut() {
         s.secrets = Secrets(late_secrets.clone());
         // A runner's `claude.status`: the provider admin's detection, the store's plan reports.
@@ -185,14 +194,18 @@ pub fn app(
         // one: each request offers its workspace's value, and the request that starts the
         // engine decides until its idle stop.
         let choice = engine.choice.clone();
-        let browser = papote_browser::Browser::new(papote_browser::BrowserService::new(engine));
+        let browser = Arc::new(papote_browser::Browser::new(
+            papote_browser::BrowserService::with_owners(engine, stores.owners.clone()),
+        ));
         screencasts = screencast_methods::Streams::new(browser.screencasts());
-        s.browser = BrowserLink::new(Arc::new(browser))
+        pages = browser.clone();
+        s.browser = BrowserLink::new(browser)
             .with_origins(origins.clone())
             .with_program(Arc::new(move |program| choice.offer(program)));
         // A runner's `terminal.*`: one registry per workspace and plugin, kept by the app for
         // the widgets' wire too.
-        let t = Arc::new(papote_plugin_host::Terminals::new(ids.clone()));
+        let t = papote_plugin_host::Terminals::new(ids.clone()).with_owners(stores.owners.clone());
+        let t = Arc::new(t);
         // An agent's session is listed with its conversation's title, read at each listing.
         let titles = Arc::new(papote_plugin_host::StoreTitles(stores.store.clone()));
         s.terminal = papote_plugin_host::TerminalLink::new(t.clone())
@@ -227,9 +240,10 @@ pub fn app(
     // locked; so the bell offers its action (Detect again, Unlock) after a reload.
     let notices: Arc<dyn EventSink> = Arc::new(NoticeBell::new(hub.clone(), bell.clone()));
     let refusals = Arc::new(RefusalDesk::new(notices.clone()));
-    let host_sink: Arc<dyn EventSink> =
-        // Through `notices`, so a plugin's own `notice` is kept in the bell too.
-        Arc::new(ActivitySink::new(notices.clone(), activity.clone()).with_refusals(refusals.clone()));
+    // Through `notices`, so a plugin's own `notice` is kept in the bell too.
+    let host_sink: Arc<dyn EventSink> = Arc::new(
+        ActivitySink::new(notices.clone(), activity.clone()).with_refusals(refusals.clone()),
+    );
     // Grant changes (Always allow, plugin.revoke) are logged through the same sink.
     let grant_sink = host_sink.clone();
     let commands = sandbox.as_ref().map(|s| CommandPorts {
@@ -246,13 +260,23 @@ pub fn app(
         grants: stores.core_grants.clone(),
         limits: CommandLimits::default(),
     });
-    let host: Arc<dyn PluginHost> = Arc::new(Host::with_sandbox(
+    let host = Host::with_sandbox(
         plugins,
         host_sink,
-        env!("CARGO_PKG_VERSION"),
+        PAPOTE_VERSION,
         Timeouts::default(),
         sandbox,
-    ));
+    );
+    // What a plugin's runner reaches beyond its permissions waits on this desk for the engine's
+    // turns: the agent's approval level answers, and the person when it asks.
+    let grant_desk = Arc::new(papote_core::plugin::grant_desk::GrantDesk::default());
+    host.set_grant_desk(grant_desk.clone());
+    // Who owns each process, for a power plugin (the Monitor): the plugins' own processes are
+    // registered by the host, the conversations' described from the store.
+    let owners = stores.owners.clone();
+    let read = process_owners::described(owners.clone(), stores.store.clone());
+    host.set_process_owners(owners, read);
+    let host: Arc<dyn PluginHost> = Arc::new(host);
     let settings = SettingsService::new(stores.store.clone(), host.clone(), stores.approvals);
     let secrets = Arc::new(SecretService::new(
         stores.secrets,
@@ -265,19 +289,31 @@ pub fn app(
     let window_console = Arc::new(papote_core::window_console::WindowConsole::new(
         clock.clone(),
     ));
+    let links = mcp_links::wire_links(mcp_links::LinkParts {
+        store: stores.links,
+        secrets: secrets.clone(),
+        records: stores.store.clone(),
+        host: host.clone(),
+        sink: hub.clone(),
+        clock: clock.clone(),
+    });
+    let late_folders = Arc::new(folder_sources::LateFolderSources::default());
     let engine = Engine::new(
         Ports {
             store: stores.store,
             providers: providers.set(),
             plugins: host,
-            clock,
+            clock: clock.clone(),
             ids,
             sink: hub.clone(),
         },
         config,
     )
     .with_refusal_desk(refusals)
+    .with_grant_desk(grant_desk)
+    .with_levels(stores.levels.clone())
     .with_origin_desk(origins)
+    .with_browser(pages)
     .with_terminal_desk(creates)
     .with_run_desk(run_desk)
     .with_settings(settings.clone())
@@ -287,6 +323,9 @@ pub fn app(
     .with_window_console(window_console.clone())
     .with_agent_files(Arc::new(agent_files::DiskAgentFiles))
     .with_dev_loop(stores.dev_loop)
+    .with_links(links.registry, links.refresh)
+    // The `link-mcp` card makes links as `mcp.add` does, over the same ports.
+    .with_link_ports(links.methods.admin.ports().clone())
     .with_flag_source(stores.experimental.clone())
     .with_plugin_offers(Arc::new(plugin_offers::SourceOffers {
         sources: stores.sources.clone(),
@@ -296,7 +335,10 @@ pub fn app(
     .with_workspace_folders(Arc::new(workspace_folders::DiskWorkspaceFolders::new(
         stores.general.clone(),
         stores.git.clone(),
-    )));
+    )))
+    // `papote.add_plugin_source` adds a local folder source as `plugin.sourceAdd` does, over
+    // the app, bound below once it exists.
+    .with_folder_sources(late_folders.clone());
     let engine = match commands {
         Some(ports) => engine.with_commands(ports),
         None => engine,
@@ -311,6 +353,7 @@ pub fn app(
     let engine = Arc::new(engine);
     agent_files::start(Arc::downgrade(&engine), Arc::downgrade(&hub));
     let app = Arc::new(App {
+        clock,
         engine,
         hub,
         plugins: gateway,
@@ -321,6 +364,7 @@ pub fn app(
         providers,
         notifications: bell,
         secrets,
+        links: links.methods,
         installed: stores.installed,
         sources: stores.sources,
         installs,
@@ -332,79 +376,11 @@ pub fn app(
         window_console,
         watches: Default::default(),
     });
+    late_folders.bind(&app);
     if let Some(sources) = &app.sources {
         auto_updates::start(Arc::downgrade(&app), sources.auto.clone());
     }
     app
-}
-
-/// The stores the server is wired to: the core's records, the Activity log and the person's
-/// key bindings. One SQLite database holds them all ([`Stores::sqlite`]).
-pub struct Stores {
-    /// Workspaces, conversations, messages, turns, cards, added plugins, agent defaults.
-    pub store: Arc<dyn Store>,
-    /// The plugins' Activity log.
-    pub activity: Arc<dyn ActivityStore>,
-    /// The person's own key bindings (Settings › Keyboard shortcuts).
-    pub keys: Arc<dyn KeyBindingStore>,
-    /// The person's approvals of `sensitive` plugin settings read from a workspace's file.
-    pub approvals: Arc<dyn SettingApprovalStore>,
-    /// The saved output of the core's command tool (`out_<n>`).
-    pub outputs: Arc<dyn OutputStore>,
-    /// The core's own grant per workspace, owner `papote`.
-    pub core_grants: Arc<dyn CoreGrantStore>,
-    /// The person's notifications, the bell.
-    pub notifications: Arc<dyn NotificationStore>,
-    /// The secret store (wiki: Secrets): one encrypted file, not in SQLite. [`Stores::sqlite`]
-    /// gives none ([`papote_core::secret_store::NoStore`]); the binary sets the file's.
-    pub secrets: Arc<dyn SecretStore>,
-    /// The installed plugins (`plugin.installed`). [`Stores::sqlite`] gives none; the binary
-    /// sets the app data folder's, the one its catalogue was loaded from.
-    pub installed: Option<installed_methods::InstalledPlugins>,
-    /// The saved plugin sources (`plugin.sources`). [`Stores::sqlite`] gives none; the binary
-    /// sets the app data folder's.
-    pub sources: Option<sources_methods::PluginSources>,
-    /// The experimental flags. [`Stores::sqlite`] gives every flag off, in memory; the binary
-    /// sets the data folder's `experimental.json`.
-    pub experimental: Arc<experimental::Experimental>,
-    /// Papote runs in its dev loop (`--dev-loop`): agents are offered
-    /// `papote.request_restart`. Not a store, but set by the binary like the flags above, so
-    /// [`app`] keeps its arguments. [`Stores::sqlite`] gives `false`.
-    pub dev_loop: bool,
-    /// The Papote-wide settings of this computer (Settings › General). [`Stores::sqlite`]
-    /// gives the defaults in memory with no home folder, so nothing defaults to the person's
-    /// own; the binary sets the data folder's `general.json`.
-    pub general: Arc<general::General>,
-    /// Where git is looked for when `papote.create_workspace` clones. Not a store either;
-    /// [`Stores::sqlite`] gives this process's `PATH`.
-    pub git: workspace_folders::GitSearch,
-    /// The page streams of `screencast.*` when there is no sandbox: with one, its browser's
-    /// streams replace them. Not a store either, but a port of [`app`] like those above.
-    /// [`Stores::sqlite`] gives none ([`NoScreencasts`]): every `screencast.start` is refused.
-    pub screencasts: Arc<dyn Screencasts>,
-}
-
-impl Stores {
-    /// All over one SQLite store (its clones share one connection).
-    pub fn sqlite(store: Arc<papote_store_sqlite::SqliteStore>) -> Self {
-        Self {
-            store: store.clone(),
-            activity: store.clone(),
-            keys: store.clone(),
-            approvals: store.clone(),
-            outputs: store.clone(),
-            core_grants: store.clone(),
-            notifications: store,
-            secrets: Arc::new(papote_core::secret_store::NoStore),
-            installed: None,
-            sources: None,
-            experimental: Arc::default(),
-            dev_loop: false,
-            general: Arc::new(general::General::in_memory(Default::default(), None)),
-            git: Default::default(),
-            screencasts: Arc::new(NoScreencasts),
-        }
-    }
 }
 
 /// Listens on `127.0.0.1:<port>` (0: the OS picks). Never on another interface.

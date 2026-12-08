@@ -3,6 +3,7 @@ import type { FileAccess } from "./FileAccess";
 import type { GrantOwner } from "./GrantOwner";
 import type { LargePermission } from "./LargePermission";
 import type { RefusedResource } from "./RefusedResource";
+import type { Size } from "./Size";
 
 /**
  * `permission-refused` data, written once when the card is raised.
@@ -23,6 +24,18 @@ allowOnce: boolean,
  * other resource. Computed from the program's name, as `CoreGrantView` does.
  */
 large?: LargePermission, 
+/**
+ * Whether the plugin's call is waiting for the answer (a runner held an access its
+ * permissions do not list, [`crate::plugin::grant_desk`]): the answer lets that access go
+ * on or refuses it, and the call has not failed. Absent on a card raised after a call
+ * that failed.
+ */
+waiting?: boolean, 
+/**
+ * The refused item's size in the Risk sizes table, so the card says how much **Always
+ * allow** gives away; absent on a card raised before sizes existed.
+ */
+size?: Size, 
 /**
  * The plugin refused, or `papote` for the core's command tool (`papote.run_trimmed`),
  * whose **Always allow** writes the core's own workspace grant.

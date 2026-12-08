@@ -110,7 +110,7 @@ impl Notifications {
     /// `card` left `pending`: its `needs-you` entries take its outcome and every connection
     /// is told (when any changed). `None` when it is still pending or no entry is about it.
     pub async fn settle(&self, card: &Card) -> Result<Option<NotificationsSettled>, StoreError> {
-        let Some(settled) = settled_of(card) else {
+        let Some(settled) = settled_of(card, self.clock.now()) else {
             return Ok(None);
         };
         let ids = self.store.settle_notifications(&card.id, &settled).await?;

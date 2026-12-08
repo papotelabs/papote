@@ -16,7 +16,8 @@
 //! not configured are refused at once.
 
 use super::install_package::InstallRefusalData;
-use super::semver::{Version, satisfies};
+use super::remote::offered;
+use super::semver::Version;
 use super::sources::SourceId;
 use super::sources_view::SourceState;
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,13 @@ pub struct SourceOffer {
     pub version: String,
     /// The Papote versions it fits, when its record says.
     pub papote: Option<String>,
+}
+
+impl SourceOffer {
+    /// Its version and its `papote` range, as [`offered`] reads them.
+    fn offer(&self) -> (&str, Option<&str>) {
+        (&self.version, self.papote.as_deref())
+    }
 }
 
 /// Why `plugin.sourcePlan` refused before any plan, beside the file install's refusals
@@ -136,6 +144,11 @@ pub fn pick_version(
         version: version.map(str::to_owned),
     };
     if let Some(wanted) = wanted {
+        // The version becomes a folder name of the install: one that is not semver is never
+        // taken, whatever the index lists.
+        if Version::parse(wanted).is_none() {
+            return Err(not_offered(Some(wanted)));
+        }
         if offers.iter().any(|o| o.version == wanted) {
             return Ok(wanted.to_owned());
         }
@@ -148,21 +161,8 @@ pub fn pick_version(
         }
         return Err(not_offered(Some(wanted)));
     }
-    let mut parsed: Vec<(Version, &SourceOffer)> = offers
-        .iter()
-        .filter_map(|o| Version::parse(&o.version).map(|v| (v, o)))
-        .collect();
-    parsed.sort_by(|a, b| b.0.cmp(&a.0));
-    let fits = |o: &SourceOffer| {
-        o.papote
-            .as_deref()
-            .is_none_or(|range| satisfies(range, papote_version) == Some(true))
-    };
-    parsed
-        .iter()
-        .find(|(_, o)| fits(o))
-        .or_else(|| parsed.first())
-        .map(|(_, o)| o.version.clone())
+    offered(offers, SourceOffer::offer, papote_version)
+        .map(|(o, _)| o.version.clone())
         .ok_or_else(|| not_offered(None))
 }
 

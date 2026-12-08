@@ -27,13 +27,13 @@ use std::sync::Arc;
 
 /// A world whose plugin `demo` is added, offers `fetch`, and reports its uses to the engine's
 /// refusal desk while a call runs.
-fn refusing_world() -> World {
+pub(super) fn refusing_world() -> World {
     refusing_world_logging(false)
 }
 
 /// [`refusing_world`], whose engine writes its grant entries to the world's sink when
 /// `logging`.
-fn refusing_world_logging(logging: bool) -> World {
+pub(super) fn refusing_world_logging(logging: bool) -> World {
     let mut w = world();
     if logging {
         w.engine = w.restarted().with_activity_sink(w.sink.clone());
@@ -56,13 +56,14 @@ fn refusing_world_logging(logging: bool) -> World {
         component_sha256: Some("00".into()),
         added_at: Timestamp(0),
         allowed_tools: Default::default(),
+        items: Default::default(),
         power: false,
     };
     block_on(w.store.set_added_plugins(&w.slug, vec![grant])).unwrap();
     w
 }
 
-fn refused(w: &World, interface: ActivityInterface, target: &str) -> Activity {
+pub(super) fn refused(w: &World, interface: ActivityInterface, target: &str) -> Activity {
     let mut a = Activity::one(
         w.slug.clone(),
         PluginId::parse("demo").unwrap(),
@@ -81,7 +82,7 @@ fn refused(w: &World, interface: ActivityInterface, target: &str) -> Activity {
 }
 
 /// The plugin's own answer to a refused call.
-fn failed() -> ToolOutcome {
+pub(super) fn failed() -> ToolOutcome {
     ToolOutcome {
         content: "refused by the Papote sandbox: not granted".into(),
         is_error: true,
@@ -91,19 +92,23 @@ fn failed() -> ToolOutcome {
     }
 }
 
-fn refusal_cards(w: &World) -> Vec<Card> {
+pub(super) fn refusal_cards(w: &World) -> Vec<Card> {
     w.cards()
         .into_iter()
         .filter(|c| matches!(c.body, CardBody::PermissionRefused(_)))
         .collect()
 }
 
-fn answer(w: &World, card: &Card, choice: PermissionChoice) -> Result<Option<RunId>, EngineError> {
+pub(super) fn answer(
+    w: &World,
+    card: &Card,
+    choice: PermissionChoice,
+) -> Result<Option<RunId>, EngineError> {
     let answer = CardAnswer::PermissionRefused { choice };
     block_on(w.engine.answer_card(&card.id, &answer))
 }
 
-fn results(w: &World) -> Vec<(String, bool)> {
+pub(super) fn results(w: &World) -> Vec<(String, bool)> {
     w.messages()
         .iter()
         .flat_map(|m| m.blocks.clone())
@@ -265,19 +270,13 @@ fn allow_once_is_lent_for_the_turn_noted_and_withdrawn_at_its_end() {
     for card in refusal_cards(&w) {
         assert_eq!(answer(&w, &card, PermissionChoice::AllowOnce), Ok(None));
     }
-    let (ws, plugin, lent) = w.plugins.lent().pop().unwrap();
-    assert_eq!((ws, plugin.as_str()), (w.slug.clone(), "demo"));
-    assert_eq!(lent.network, vec!["https://h.org".to_owned()]);
-    assert_eq!(
-        lent.programs.get("docker"),
-        Some(&Some(PathBuf::from("/usr/bin/docker")))
-    );
-    assert_eq!(lent.secrets, vec!["token".to_owned()]);
+    // No call of the turn runs: the runner, shared by the workspace, is lent nothing yet.
+    assert!(w.plugins.lent().is_empty());
     // The grant is unchanged.
     let grant = &block_on(w.store.added_plugins(&w.slug)).unwrap()[0];
     assert!(grant.permissions.network.is_empty());
 
-    // The question is answered; the next step carries the notes.
+    // The question is answered; the next step carries the notes, and retries.
     let question = w.pending_card();
     let reply = CardAnswer::Question {
         answers: vec![QuestionAnswer {
@@ -291,9 +290,23 @@ fn allow_once_is_lent_for_the_turn_noted_and_withdrawn_at_its_end() {
     let resumed = block_on(w.engine.answer_card(&question.id, &reply))
         .unwrap()
         .unwrap();
+    let asked = w.provider.requests().len();
+    w.plugins.push(Ok(fetched()));
+    w.provider
+        .push_tool_call("toolu_3", "demo__fetch", json!({}));
     w.provider.push_text("Done.");
     block_on(w.engine.drive(&resumed)).unwrap();
-    let request = w.provider.requests().pop().unwrap();
+    // The retry of the card's turn is lent it while it runs.
+    let (ws, plugin, _) = w.plugins.lent().first().cloned().unwrap();
+    assert_eq!((ws, plugin.as_str()), (w.slug.clone(), "demo"));
+    let lent = w.plugins.lent_at_calls().pop().unwrap();
+    assert_eq!(lent.network, vec!["https://h.org".to_owned()]);
+    assert_eq!(
+        lent.programs.get("docker"),
+        Some(&Some(PathBuf::from("/usr/bin/docker")))
+    );
+    assert_eq!(lent.secrets, vec!["token".to_owned()]);
+    let request = w.provider.requests().swap_remove(asked);
     let last = request.messages.last().unwrap();
     assert_eq!(last.role, Role::Tool);
     let Some(Block::Text { text }) = last.blocks.last() else {
@@ -302,7 +315,7 @@ fn allow_once_is_lent_for_the_turn_noted_and_withdrawn_at_its_end() {
     assert!(text.contains("Allowed once for this turn: https://h.org. You may retry."));
     assert!(text.contains("Allowed once for this turn: docker. You may retry."));
     assert!(text.contains("Allowed once for this turn: secret:demo/token. You may retry."));
-    // Ended: what it lent is withdrawn.
+    // The call ended: what it lent is withdrawn; so is it from the turn, now ended.
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
     let (_, _, after) = w.plugins.lent().pop().unwrap();
     assert!(after.is_empty(), "{after:?}");
@@ -360,7 +373,7 @@ fn after_the_turn_allow_once_is_refused_and_the_other_answers_are_noted() {
     assert_eq!(text, "Allowed always: https://h.org.\nKept refused.");
 }
 
-fn fetched() -> ToolOutcome {
+pub(super) fn fetched() -> ToolOutcome {
     ToolOutcome {
         content: "Fetched.".into(),
         is_error: false,
@@ -370,7 +383,7 @@ fn fetched() -> ToolOutcome {
     }
 }
 
-fn never_asks(w: &World) {
+pub(super) fn never_asks(w: &World) {
     let patch = crate::choice::ChoicePatch {
         approval_mode: Some(crate::choice::ApprovalMode::Never),
         ..Default::default()

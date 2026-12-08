@@ -7,9 +7,12 @@
 mod activity;
 mod attachments;
 mod commands;
+mod commit;
 mod deletions;
 mod file_mode;
 mod key_bindings;
+mod levels;
+mod links;
 mod notifications;
 mod prepared_presets;
 mod provider_default;
@@ -25,6 +28,7 @@ use async_trait::async_trait;
 use papote_core::agent_default::AgentDefault;
 use papote_core::card::Card;
 use papote_core::conversation::{Conversation, Turn, TurnStatus, Workspace};
+use papote_core::feedback::Feedback;
 use papote_core::ids::{CardId, ConversationId, RunId, WorkspaceSlug};
 use papote_core::message::Message;
 use papote_core::plugin::added::PluginGrant;
@@ -121,7 +125,13 @@ impl SqliteStore {
     }
 }
 
-/// The decoded `body` of every row `sql` returns.
+/// The decoded `body` of every row `sql` returns. A row whose body no longer decodes (one
+/// written before a type changed without a migration) is **skipped and reported** on the
+/// server's error output, not failed: one bad row must not make a whole listing (a
+/// workspace's conversations, a conversation's messages, the bell) unreadable. Nothing is
+/// lost on disk. A read of one record by its key ([`SqliteStore::one`]) and the tables of
+/// settings (levels, defaults, presets, key bindings) still fail on a bad row: there a
+/// skipped row would silently stand for a different setting.
 fn bodies<T: DeserializeOwned>(
     conn: &mut Connection,
     sql: &str,
@@ -133,9 +143,17 @@ fn bodies<T: DeserializeOwned>(
         .map_err(backend)?;
     let mut out = Vec::new();
     for row in rows {
-        out.push(decode(&row.map_err(backend)?)?);
+        match decode(&row.map_err(backend)?) {
+            Ok(value) => out.push(value),
+            Err(e) => skipped(&sql.split_whitespace().collect::<Vec<_>>().join(" "), &e),
+        }
     }
     Ok(out)
+}
+
+/// Reports a row the listing `what` skipped because its body no longer decodes.
+fn skipped(what: &str, error: &StoreError) {
+    eprintln!("papote-store-sqlite: a row that no longer decodes was skipped ({what}): {error}");
 }
 
 impl SqliteStore {
@@ -163,86 +181,6 @@ fn tag(value: &impl Serialize) -> Result<String, StoreError> {
         serde_json::Value::Null => Ok(String::new()),
         other => Ok(other.to_string()),
     }
-}
-
-/// Sets `messageCount` in the body of every conversation `changes` touches (by its header or
-/// one of its messages) to the messages it now holds: the store, not the caller, keeps it
-/// exact ([`Conversation::message_count`]). Runs after the messages are written.
-fn count_messages(tx: &rusqlite::Transaction<'_>, changes: &ChangeSet) -> Result<(), StoreError> {
-    let touched: std::collections::BTreeSet<&str> = changes
-        .conversations
-        .iter()
-        .map(|c| c.id.as_str())
-        .chain(changes.messages.iter().map(|m| m.conversation_id.as_str()))
-        .collect();
-    for id in touched {
-        tx.execute(
-            "UPDATE conversations SET body = json_set(body, '$.messageCount', \
-             (SELECT COUNT(*) FROM messages WHERE conversation_id = ?1)) WHERE id = ?1",
-            [id],
-        )
-        .map_err(backend)?;
-    }
-    Ok(())
-}
-
-fn write_all(conn: &mut Connection, changes: &ChangeSet) -> Result<(), StoreError> {
-    let tx = conn.transaction().map_err(backend)?;
-    for w in &changes.workspaces {
-        tx.execute(
-            "INSERT OR REPLACE INTO workspaces (slug, body) VALUES (?1, ?2)",
-            params![w.slug.as_str(), encode(w)?],
-        )
-        .map_err(backend)?;
-    }
-    for c in &changes.conversations {
-        tx.execute(
-            "INSERT INTO conversations (id, workspace, body) VALUES (?1, ?2, ?3) \
-             ON CONFLICT (id) DO UPDATE SET workspace = excluded.workspace, body = excluded.body",
-            params![
-                c.id.as_str(),
-                c.workspace.as_ref().map(|w| w.as_str()),
-                encode(c)?
-            ],
-        )
-        .map_err(backend)?;
-    }
-    for m in &changes.messages {
-        tx.execute(
-            "INSERT OR REPLACE INTO messages (id, conversation_id, body) VALUES (?1, ?2, ?3)",
-            params![m.id.as_str(), m.conversation_id.as_str(), encode(m)?],
-        )
-        .map_err(backend)?;
-    }
-    count_messages(&tx, changes)?;
-    for t in &changes.turns {
-        tx.execute(
-            "INSERT OR REPLACE INTO turns (id, conversation_id, status, body) \
-             VALUES (?1, ?2, ?3, ?4)",
-            params![
-                t.id.as_str(),
-                t.conversation_id.as_str(),
-                tag(&t.status)?,
-                encode(t)?
-            ],
-        )
-        .map_err(backend)?;
-    }
-    for k in &changes.cards {
-        tx.execute(
-            "INSERT OR REPLACE INTO cards (id, conversation_id, turn_id, body) \
-             VALUES (?1, ?2, ?3, ?4)",
-            params![
-                k.id.as_str(),
-                k.conversation_id.as_str(),
-                k.turn_id.as_str(),
-                encode(k)?
-            ],
-        )
-        .map_err(backend)?;
-    }
-    attachments::tie(&tx, &changes.attachments)?;
-    tx.commit().map_err(backend)
 }
 
 #[async_trait]
@@ -294,6 +232,11 @@ impl Store for SqliteStore {
         self.many(sql, id.to_string()).await
     }
 
+    async fn feedback(&self, id: &ConversationId) -> Result<Vec<Feedback>, StoreError> {
+        let sql = "SELECT body FROM feedback WHERE conversation_id = ?1 ORDER BY target";
+        self.many(sql, id.to_string()).await
+    }
+
     async fn card(&self, id: &CardId) -> Result<Option<Card>, StoreError> {
         self.one("SELECT body FROM cards WHERE id = ?1", id.to_string())
             .await
@@ -331,7 +274,8 @@ impl Store for SqliteStore {
         if changes.is_empty() {
             return Ok(());
         }
-        self.run(move |conn| write_all(conn, &changes)).await
+        self.run(move |conn| commit::write_all(conn, &changes))
+            .await
     }
 
     async fn mark_deleted(&self, id: &ConversationId, at: Timestamp) -> Result<(), StoreError> {

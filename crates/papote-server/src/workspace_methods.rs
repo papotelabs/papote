@@ -3,10 +3,10 @@
 //! deletion), so every open window's list follows it.
 //!
 //! Codes: `-32602` for an empty name or a folder that is not an absolute path to an existing
-//! folder; `-32001` (`unknown-workspace`); `-32002` with [`WorkspaceDeleteRefusalData`] when a
-//! conversation of the workspace has a turn in progress, or when its folder was asked to go to
-//! the trash and the trash refused; `-32003` while a change of its
-//! plugins is under way.
+//! folder; `-32001` (`unknown-workspace`); `-32002` with
+//! [`crate::error_data::WorkspaceDeleteRefusalData`] when a conversation of the workspace has a
+//! turn in progress, or when its folder was asked to go to the trash and the trash refused;
+//! `-32003` while a change of its plugins is under way.
 
 use crate::methods::App;
 use crate::rpc::{RpcError, parse_params, to_json};
@@ -104,11 +104,16 @@ impl App {
 
     async fn workspace_delete(&self, params: Value) -> Result<Value, RpcError> {
         let p: WorkspaceDeleteParams = parse_params(params)?;
-        self.engine
-            .delete_workspace(&p.workspace, p.delete_folder)
-            .await?;
-        // Its Activity rows went with it: nothing of it is kept in memory or written later.
-        self.activity.forget(&p.workspace);
+        // Its Activity rows go with it, and nothing of it is kept in memory or written later:
+        // the writer is held throughout, so a flush under way cannot write them back.
+        let deleted = self.activity_writer.hold(async {
+            self.engine
+                .delete_workspace(&p.workspace, p.delete_folder)
+                .await?;
+            self.activity.forget(&p.workspace);
+            Ok::<_, RpcError>(())
+        });
+        deleted.await?;
         Ok(json!({}))
     }
 }

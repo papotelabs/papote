@@ -86,7 +86,7 @@ pub(super) fn with_agents() -> (World, Arc<Files>) {
     (w, files)
 }
 
-fn tool(name: &str) -> ToolSpec {
+pub(super) fn tool(name: &str) -> ToolSpec {
     ToolSpec {
         name: name.into(),
         description: String::new(),

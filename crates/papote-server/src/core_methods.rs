@@ -17,6 +17,7 @@ use crate::rpc::{
     parse_params, to_json,
 };
 use papote_core::agent_default::AgentDefault;
+use papote_core::engine::Sent;
 use papote_core::ids::RunId;
 use serde_json::Value;
 use std::time::Duration;
@@ -43,6 +44,12 @@ impl App {
             "conversation.output" => self.conversation_output(params).await,
             "conversation.export" => self.export(params).await,
             "card.answer" => self.answer(params).await,
+            "conversation.rate" | "conversation.unrate" => {
+                return self.call_feedback_method(method, params).await;
+            }
+            "conversation.unqueue" | "conversation.sendQueued" => {
+                return self.call_queue_method(method, params).await;
+            }
             _ => return self.call_learn_method(method, params).await,
         })
     }
@@ -62,7 +69,8 @@ impl App {
             "settings.agentFile" => self.agent_file(params).await,
             "settings.coreGrant" => self.core_grant(params).await,
             "settings.changeCoreGrant" => self.change_core_grant(params).await,
-            _ => return None,
+            "settings.corePermissions" => self.core_permissions(params).await,
+            _ => return self.call_levels_method(method, params).await,
         })
     }
 
@@ -100,17 +108,41 @@ impl App {
 
     async fn send(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationSendParams = parse_params(params)?;
-        let turn = self
+        let sent = self
             .engine
             .send_with(&p.conversation, &p.text, &p.attachments.unwrap_or_default())
             .await?;
-        self.spawn_turn(turn.clone());
-        to_json(ConversationSendResult { turn })
+        let result = match sent {
+            Sent::Turn(turn) => {
+                self.spawn_turn(turn.clone());
+                ConversationSendResult {
+                    turn: Some(turn),
+                    queued: None,
+                }
+            }
+            Sent::Queued(message) => ConversationSendResult {
+                turn: None,
+                queued: Some(message),
+            },
+        };
+        to_json(result)
     }
 
     async fn stop(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationStopParams = parse_params(params)?;
         let stopped = self.engine.stop(&p.conversation).await?;
+        // Messages queued during the turn: the next turn reads them. The loop that drove the
+        // turn may have started it already; then there is nothing left to start here.
+        if let Some(run) = &stopped {
+            match self.engine.continue_with_queued(&p.conversation, run).await {
+                Ok(Some(next)) => self.spawn_turn(next),
+                Ok(None) => {}
+                Err(e) => eprintln!(
+                    "papote-server: the messages queued during turn {run} could not start a \
+                     turn: {e}"
+                ),
+            }
+        }
         to_json(ConversationStopResult { stopped })
     }
 
@@ -148,7 +180,7 @@ impl App {
         let p: ConversationIdParams = parse_params(params)?;
         let document = self
             .engine
-            .export_conversation(&p.conversation, crate::install_methods::PAPOTE_VERSION)
+            .export_conversation(&p.conversation, crate::PAPOTE_VERSION)
             .await?;
         let suggested_file_name =
             papote_core::export::suggested_file_name(&document.conversation.title);

@@ -18,7 +18,10 @@ const TERMINAL_VARS: [(&str, &str); 3] = [
 /// terminal without their `PATH` is useless. Every inherited `PAPOTE_*` name is removed, as
 /// the host sets some for plugin processes and none belongs in a shell; no proxy variable is
 /// added. Then `TERM=xterm-256color`, `COLORTERM=truecolor`, `TERM_PROGRAM=Papote` and
-/// `PAPOTE_TERMINAL_SESSION=<session>`; the profile's own `env` last, over all of these.
+/// `PAPOTE_TERMINAL_SESSION=<session>`; the profile's own `env` last, over all of these but
+/// its `PAPOTE_*` names, which are dropped too: a custom profile may not set the session's id
+/// or any other of Papote's names. The host refuses such a profile; this holds whatever
+/// reaches it.
 ///
 /// Names compare without case when `windows`, as Windows' do: a profile's `Path` replaces the
 /// inherited `PATH` rather than adding a second one.
@@ -36,7 +39,13 @@ pub fn session_env(
         .iter()
         .map(|&(k, v)| (k.to_owned(), v.to_owned()))
         .chain([("PAPOTE_TERMINAL_SESSION".to_owned(), session.to_string())])
-        .chain(profile.env.iter().map(|(k, v)| (k.clone(), v.clone())));
+        .chain(
+            profile
+                .env
+                .iter()
+                .filter(|(name, _)| !is_papote_name(OsStr::new(name), windows))
+                .map(|(k, v)| (k.clone(), v.clone())),
+        );
     for (name, value) in ours {
         set(&mut vars, name.into(), value.into(), windows);
     }

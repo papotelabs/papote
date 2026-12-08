@@ -69,6 +69,7 @@ pub fn parse_usage(output: &str) -> Option<PlanUsage> {
         resets_at: None,
         five_hour: None,
         seven_day: None,
+        seven_day_overage: None,
         models: None,
         using_overage: false,
         reported_at: None,
@@ -100,16 +101,15 @@ pub fn parse_usage(output: &str) -> Option<PlanUsage> {
         } else {
             None
         };
-        let severity = limit["severity"].as_str().unwrap_or_default();
-        if severity == "rejected" || severity == "blocked" || percent >= 100.0 {
-            plan.status = "rejected".to_owned();
-        } else if plan.status == "allowed" && severity == "warning" {
-            plan.status = "allowed_warning".to_owned();
-        }
-        if let Some(name) = window_name {
-            if binding.is_none_or(|(best, _, _)| percent > best) {
-                binding = Some((percent, name, window.resets_at));
-            }
+        raise_status(
+            &mut plan,
+            limit["severity"].as_str().unwrap_or_default(),
+            percent,
+        );
+        if let Some(name) = window_name
+            && binding.is_none_or(|(best, _, _)| percent > best)
+        {
+            binding = Some((percent, name, window.resets_at));
         }
     }
     if !models.is_empty() {
@@ -121,6 +121,16 @@ pub fn parse_usage(output: &str) -> Option<PlanUsage> {
     }
     plan.using_overage = limits.iter().any(|l| l["is_using_overage"] == true);
     Some(plan)
+}
+
+/// Moves `plan.status` to `rejected` for a rejecting severity or a full limit, and to
+/// `allowed_warning` for a warning on a plan still `allowed`; it never lowers it.
+fn raise_status(plan: &mut PlanUsage, severity: &str, percent: f64) {
+    if severity == "rejected" || severity == "blocked" || percent >= 100.0 {
+        plan.status = "rejected".to_owned();
+    } else if plan.status == "allowed" && severity == "warning" {
+        plan.status = "allowed_warning".to_owned();
+    }
 }
 
 /// An RFC 3339 time (`2026-12-08T16:00:00.817421+00:00`) in Unix seconds; `None` when it is

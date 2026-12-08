@@ -30,8 +30,9 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use crate::requests::Answer;
-use crate::requests_terminal::{Ctx, INVALID_PARAMS, versioned};
+use crate::requests_terminal::{Ctx, versioned};
 use crate::requests_terminal_custom::{self as custom, CustomProfile};
+use crate::rpc_codes::INVALID_PARAMS;
 
 /// The columns a session may have, as `terminal.resize` allows.
 const COLS: RangeInclusive<u16> = 20..=400;

@@ -221,3 +221,63 @@ fn the_force_names_the_variable_when_the_app_passed_it_on() {
     assert_eq!(by(None, Some(" ")), None);
     assert!(force_of(None, None, Some("openai")).is_err());
 }
+
+/// [`FakeFactory`], except that it cannot make `refused` as the default.
+struct RefusingFactory(Picked);
+
+impl ProviderFactory for RefusingFactory {
+    fn build(&self, decision: &Decision, detection: &Detection) -> Result<Providers, BuildError> {
+        if decision.default == self.0 {
+            return Err(BuildError(format!("{} cannot be made", self.0.id())));
+        }
+        FakeFactory.build(decision, detection)
+    }
+}
+
+async fn refusing(detector: Arc<FakeDetector>, store: Arc<SqliteStore>) -> ProviderAdmin {
+    let config = AdminConfig {
+        force: None,
+        debug_demo: false,
+    };
+    let factory = Arc::new(RefusingFactory(Picked::ClaudeCode));
+    let clock = Arc::new(FakeClock::default());
+    ProviderAdmin::start(config, detector, factory, store, clock)
+        .await
+        .unwrap()
+        .0
+}
+
+#[tokio::test]
+async fn a_default_that_cannot_be_made_is_neither_saved_nor_applied() {
+    let detector = Arc::new(FakeDetector::default());
+    detector.finds(claude_and_key());
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    let admin = refusing(detector, store.clone()).await;
+    let err = admin.set_default(Some("claude-code")).await.unwrap_err();
+    assert!(matches!(err, AdminError::Build(_)), "{err:?}");
+    assert_eq!(
+        store.provider_default().await.unwrap(),
+        None,
+        "saved anyway"
+    );
+    assert_eq!(admin.list().await.providers[0].id, "anthropic");
+    assert_eq!(ids(&admin.set())[0], "anthropic");
+}
+
+#[tokio::test]
+async fn a_saved_default_that_cannot_be_made_does_not_stop_the_start() {
+    let detector = Arc::new(FakeDetector::default());
+    detector.finds(claude_and_key());
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    store
+        .set_provider_default(Some("claude-code".into()))
+        .await
+        .unwrap();
+    let admin = refusing(detector, store.clone()).await;
+    assert_eq!(ids(&admin.set())[0], "anthropic", "automatic instead");
+    assert_eq!(
+        store.provider_default().await.unwrap().as_deref(),
+        Some("claude-code"),
+        "the person's choice is kept"
+    );
+}

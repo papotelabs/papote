@@ -25,7 +25,7 @@ fn prettier() -> Manifest {
             "shell.tab": [{ "id": "log", "title": "Log", "view": "views/log.js" }],
             "conversation.card": [{ "kind": "diff", "view": "cards/diff.js" }],
             "shell.command": [{ "id": "format", "title": "Format", "handler": "format" }, { "id": "check", "title": "Check", "handler": "check" }],
-            "files.save.transform": [{ "handler": "format", "priority": 50, "after": ["eslint"], "conflicts": ["biome", "Not An Id"] }],
+            "files.save.transform": [{ "handler": "format", "priority": 50, "after": ["eslint"], "conflicts": ["biome", "Not An Id", "prettier"] }],
             "files.editor.gutter": [{ "view": "views/gutter.js" }]
         },
         "tools": ["format", "check"],
@@ -67,7 +67,13 @@ fn requires_says_what_is_installed_and_whether_it_fits() {
     assert_eq!((lint.version.as_deref(), lint.satisfied), (None, None));
     let odd = by_id("odd");
     assert_eq!((odd.installed, odd.satisfied), (false, None));
-    assert_eq!(d.warnings.len(), 1, "{:?}", d.warnings);
+    // (Besides the one that says this fixture writes its permissions as the older object.)
+    let own: Vec<_> = d
+        .warnings
+        .iter()
+        .filter(|w| !w.starts_with("permissions:"))
+        .collect();
+    assert_eq!(own.len(), 1, "{:?}", d.warnings);
 }
 
 #[test]
@@ -138,7 +144,7 @@ fn ordering_lists_only_contributions_that_order_themselves() {
     assert_eq!(
         o.conflicts,
         ["biome"],
-        "a value that is not a plugin id is left out"
+        "a value that is not a plugin id is left out, and so is its own id"
     );
 }
 

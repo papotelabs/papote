@@ -197,11 +197,14 @@ pub fn plugin_change(name: &str) -> String {
 /// workspaces (`others`, their names): the trash would take their files too.
 pub fn holds_other_workspaces(name: &str, others: &[String]) -> String {
     let list: Vec<String> = others.iter().map(|t| format!("\"{t}\"")).collect();
+    let whose = match list.as_slice() {
+        [one] => format!("the workspace {one}"),
+        many => format!("the workspaces {}", many.join(", ")),
+    };
     format!(
-        "The workspace \"{name}\" was not deleted: its folder is or holds the folder of the \
-         workspace {}, which the Recycle Bin would take too. Nothing was changed. Delete it \
-         without its folder, or delete those workspaces first.",
-        list.join(", ")
+        "The workspace \"{name}\" was not deleted: its folder is or holds the folder of \
+         {whose}, which the Recycle Bin would take too. Nothing was changed. Delete it \
+         without its folder, or delete those workspaces first."
     )
 }
 

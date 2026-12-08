@@ -11,7 +11,8 @@ use crate::view::ConversationsSnapshot;
 /// outside any workspace, so the Assistant knows what it lacks and that its first move, when a
 /// request needs more than an answer, is to make a workspace. It names no git or cloning: the
 /// tool's own description keeps that for when the person brings up a repository.
-pub const OUTSIDE_WORKSPACE_NOTE: &str = "No workspace is open in this conversation: you have no folder, no plugins and none of their tools. Answer directly what you can answer from what you know. When the request needs files, a folder, tools or plugins, or anything you cannot do from here, create a workspace for it with papote__create_workspace: it moves this conversation into the new workspace, where you can then add the plugins it needs. Choose the name yourself from the request, and use a new folder unless the person mentions a folder of theirs: then offer to open that existing folder. Ask the person only what you cannot infer.";
+/// The text is the Markdown file `home.md` beside this module.
+pub const OUTSIDE_WORKSPACE_NOTE: &str = include_str!("home.md").trim_ascii();
 
 impl Engine {
     /// The per-turn cap a conversation runs under: its workspace's settings, or the defaults
@@ -36,7 +37,8 @@ impl Engine {
 
     /// Moves a conversation outside any workspace into `slug`. One way only: a conversation
     /// already in a workspace is refused (`Conflict`), and so is one that is not on the
-    /// person's turn (a turn runs or a card waits). Everything else carries over unchanged
+    /// person's turn (a turn runs or a card waits), or ended ([`EngineError::Ended`]: reopen it
+    /// first). Everything else carries over unchanged
     /// (id, title, messages, cards, cost, provider, model); the workspace's plugins and cap
     /// apply from the next step. No working folder is made. Holds the conversation like
     /// [`Engine::send`], so a concurrent action gets `Busy`.
@@ -53,6 +55,9 @@ impl Engine {
             conv.state,
             ConversationState::YourTurn | ConversationState::Done
         );
+        if conv.state == ConversationState::Ended && conv.workspace.is_none() {
+            return Err(EngineError::Ended);
+        }
         if !settled && conv.workspace.is_none() {
             return Err(EngineError::Conflict(
                 "a turn is running or waiting for a card; move it on your turn".into(),

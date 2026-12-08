@@ -9,8 +9,11 @@ import type { PluginPermissions } from "./PluginPermissions";
 import type { ProgramCheck } from "./ProgramCheck";
 import type { ProgramFlag } from "./ProgramFlag";
 import type { Publisher } from "./Publisher";
+import type { RequestView } from "./RequestView";
 import type { Requirement } from "./Requirement";
 import type { Screenshot } from "./Screenshot";
+import type { ToolView } from "./ToolView";
+import type { UiClaims } from "./UiClaims";
 import type { UnusableRoot } from "./UnusableRoot";
 
 /**
@@ -148,9 +151,28 @@ backend: BackendKind | null,
  */
 programChecks: Array<ProgramCheck>, 
 /**
+ * The items it requests, in words, each with its size and whether it is optional
+ * ([`super::request_view`]); computed by the core.
+ * Always sent; optional in TypeScript only so views built before it still type.
+ */
+requests?: Array<RequestView>, 
+/**
+ * Its tools with the size each declares. Always sent; optional in TypeScript as `requests`.
+ */
+tools?: Array<ToolView>, 
+/**
  * What it adds.
  */
 adds: Adds, 
+/**
+ * A power plugin (`"power": true`): it runs as the person when native, and may change
+ * Papote's own interface.
+ */
+power: boolean, 
+/**
+ * What it claims of Papote's interface ([`Manifest::ui_claims`]); absent when nothing.
+ */
+ui?: UiClaims, 
 /**
  * Why parts of the manifest were dropped, one line each.
  */

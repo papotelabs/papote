@@ -8,9 +8,9 @@ use super::signal::Flag;
 use super::tools::{CallEnd, PendingCall};
 use super::{Engine, EngineError};
 use crate::ids::ToolCallId;
+use crate::link::text::mark_result;
 use crate::message::{Block, Message, Role, ToolImage};
 use crate::outside::{OutsideAgent, OutsideSession, SessionStart, ToolAnswer, ToolRequest};
-use crate::plugin::plugin_text::mark_tool_result;
 use crate::store::ChangeSet;
 use std::collections::VecDeque;
 
@@ -121,7 +121,7 @@ impl Engine {
             results_at.and_then(|i| result_of(&run.history[i], &call_id))
         {
             // A plugin's result reaches the agent marked as the plugin's words.
-            let content = mark_tool_result(&name, &content);
+            let content = mark_result(&self.turn_link_ids(run).await, &name, &content);
             reply.send(
                 self.tool_answer(run, &name, content, is_error, &images)
                     .await?,
@@ -166,7 +166,7 @@ impl Engine {
                         Ok(Some(SegmentEnd::Waiting))
                     }
                     _ => {
-                        let content = mark_tool_result(&name, &content);
+                        let content = mark_result(&self.turn_link_ids(run).await, &name, &content);
                         reply.send(
                             self.tool_answer(run, &name, content, is_error, &images)
                                 .await?,

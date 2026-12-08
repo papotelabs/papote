@@ -18,12 +18,13 @@ use super::tools::ToolStep;
 use super::{Engine, EngineError};
 use crate::call_agent::{self, CallPlan, MAX_DEPTH, Mode};
 use crate::card::CardBody;
-use crate::choice::{ChoiceOptions, ChoicePatch};
+use crate::choice::ChoicePatch;
 use crate::confirm;
 use crate::conversation::{ConversationState, Turn, TurnParent, TurnStatus, usd_to_micros};
 use crate::ids::{ConversationId, MessageId, RunId, ToolCallId};
 use crate::message::{Block, Message, MessageStatus, Role};
 use crate::notify::{self, NotificationData};
+use crate::permission_items::State;
 use crate::store::ChangeSet;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -103,19 +104,35 @@ impl Engine {
                 }
                 Err(e) => failed(e.to_string()),
             },
-            _ if run.choice.approval_mode.asks_important() => {
-                let data = call_agent::confirmation(&plan);
-                let text = confirm::fallback(&data);
-                let body = CardBody::Confirmation(data);
-                ToolStep::Show(Box::new(self.new_card(
-                    &run.turn,
-                    Some(id.clone()),
-                    body,
-                    text,
-                )))
-            }
-            _ => ToolStep::Agent(Box::new(plan)),
+            _ => match self.call_verdict(run, &plan) {
+                State::Deny => failed(format!(
+                    "refused by the agent's approval level: calling {} is not allowed here",
+                    plan.agent
+                )),
+                State::Ask => {
+                    let data = call_agent::confirmation(&plan);
+                    let text = confirm::fallback(&data);
+                    let body = CardBody::Confirmation(data);
+                    ToolStep::Show(Box::new(self.new_card(
+                        &run.turn,
+                        Some(id.clone()),
+                        body,
+                        text,
+                    )))
+                }
+                State::Allow => ToolStep::Agent(Box::new(plan)),
+            },
         }
+    }
+
+    /// What the level says of the call: `agent.call:nested:<agent>` or `agent.call:handoff:<agent>`.
+    fn call_verdict(&self, run: &Run, plan: &CallPlan) -> State {
+        let way = match plan.mode {
+            Mode::Handoff => "handoff",
+            _ => "nested",
+        };
+        self.judge(run, &format!("agent.call:{way}:{}", plan.agent))
+            .state
     }
 
     /// Why the call cannot run, if it cannot: an agent not loaded here, a handoff by a called
@@ -215,19 +232,25 @@ impl Engine {
 
     /// The conversation's agent becomes `plan.agent`, with its model and effort as a switch
     /// in the chip gives them; a change the person made during this turn is kept under it.
+    /// The turn records the agent it leaves ([`Turn::handed_from`]): the rest of the turn is
+    /// bounded by its tools ([`Engine::turn_agent`]).
     async fn hand_over(&self, run: &mut Run, plan: &CallPlan) -> Result<AgentEnd, EngineError> {
-        let options = self.choice_options_in(run.conv.workspace.as_ref()).await?;
+        let (agents, options) = self.agent_choices(run.conv.workspace.as_ref()).await?;
         let patch = ChoicePatch {
             agent: Some(plan.agent.clone()),
             ..Default::default()
         };
-        let full = self.with_agent_choice(&run.conv, &patch, &options).await?;
+        let full = self
+            .with_agent_choice(&run.conv, &patch, (&agents, &options))
+            .await?;
         let from = run.choice.agent.clone();
         let next = options.apply(&run.conv.choice(), &full)?;
         run.conv.set_choice(next);
         run.hand_over_latest(|latest| options.apply(latest, &full));
         run.conv.updated_at = self.ports.clock.now();
+        run.turn.handed_from.push(from.clone());
         self.commit(ChangeSet {
+            turns: vec![run.turn.clone()],
             conversations: vec![run.conv.clone()],
             ..Default::default()
         })
@@ -280,7 +303,8 @@ impl Engine {
         let history = self.history_of(&run.conv.id, &turn).await?;
         let spent = turn.cost_micros;
         let provider = self.ports.providers.get(&choice.provider);
-        let mut nested = run.nested(turn, history, choice, provider, agent);
+        let level = self.level_for(slug.as_ref(), &choice.approval_mode).await;
+        let mut nested = run.nested(turn, history, choice, level, provider, agent);
         self.drive_run(&mut nested, stop).await?;
         // Back in the caller: the conversation's counts as the run left them, its cost in the
         // caller's turn too, so the caller's cap counts it.
@@ -339,6 +363,7 @@ impl Engine {
                 agent: plan.agent.clone(),
                 outside_session: None,
             }),
+            handed_from: Vec::new(),
         };
         let task = Message {
             id: MessageId::generate(self.ports.ids.as_ref()),
@@ -374,23 +399,26 @@ impl Engine {
         run: &Run,
         agent: &str,
     ) -> Result<crate::choice::Choice, EngineError> {
-        let options: ChoiceOptions = self.choice_options_in(run.conv.workspace.as_ref()).await?;
+        let (agents, options) = self.agent_choices(run.conv.workspace.as_ref()).await?;
         let patch = ChoicePatch {
             agent: Some(agent.to_owned()),
             ..Default::default()
         };
-        let full = self.with_agent_choice(&run.conv, &patch, &options).await?;
+        let full = self
+            .with_agent_choice(&run.conv, &patch, (&agents, &options))
+            .await?;
         Ok(options.apply(&run.choice, &full)?)
     }
 
     /// What a turn's loop reads of the conversation: a nested run, its own messages; any
-    /// other turn, the conversation's without those of nested runs.
+    /// other turn, the conversation's without those of nested runs. Never a queued message:
+    /// one is added to the history only once read ([`Engine::read_queued`]).
     pub(super) async fn history_of(
         &self,
         conv: &ConversationId,
         turn: &Turn,
     ) -> Result<Vec<Message>, EngineError> {
-        let messages = self.ports.store.messages(conv).await?;
+        let messages = self.record_messages(conv).await?;
         if turn.is_nested() {
             return Ok(messages
                 .into_iter()

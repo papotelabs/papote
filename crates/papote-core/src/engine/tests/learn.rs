@@ -37,6 +37,17 @@ impl AgentFiles for Disk {
             })
             .collect()
     }
+    async fn override_files(&self, _folder: &str) -> Vec<AgentText> {
+        let files = self.0.lock().unwrap();
+        files
+            .iter()
+            .filter(|(p, _)| p.starts_with(".papote/agents/overrides/"))
+            .map(|(p, t)| AgentText {
+                path: p.clone(),
+                text: Ok(t.clone()),
+            })
+            .collect()
+    }
     async fn read_text(&self, _folder: &str, path: &str) -> Result<Option<String>, String> {
         Ok(self.0.lock().unwrap().get(path).cloned())
     }
@@ -77,10 +88,11 @@ pub(super) fn lesson(
 /// then the teacher's.
 pub(super) fn learn(w: &mut World) -> ConversationId {
     let source = w.conv.clone();
-    let (conv, turn) = block_on(
-        w.engine
-            .learn(&w.slug, &[source.clone()], &Default::default()),
-    )
+    let (conv, turn) = block_on(w.engine.learn(
+        &w.slug,
+        std::slice::from_ref(&source),
+        &Default::default(),
+    ))
     .unwrap();
     w.conv = conv.id.clone();
     block_on(w.engine.drive(&turn)).unwrap();
@@ -291,10 +303,11 @@ fn other_agents_get_no_teacher_tool_and_a_busy_conversation_cannot_be_learned_fr
     w.provider
         .push_tool_call("toolu_2", "papote__ask", super::ask_input());
     w.send("Ask me");
-    let busy = block_on(
-        w.engine
-            .learn(&w.slug, &[w.conv.clone()], &Default::default()),
-    );
+    let busy = block_on(w.engine.learn(
+        &w.slug,
+        std::slice::from_ref(&w.conv),
+        &Default::default(),
+    ));
     assert!(matches!(busy, Err(EngineError::Conflict(_))), "{busy:?}");
     let none = block_on(w.engine.learn(&w.slug, &[], &Default::default()));
     assert!(matches!(none, Err(EngineError::Invalid(_))), "{none:?}");
@@ -429,11 +442,39 @@ fn read_instructions_shows_the_teacher_text_in_effect() {
 }
 
 #[test]
+fn read_instructions_shows_the_assistant_override_in_effect() {
+    let (mut w, disk) = setup();
+    disk.0.lock().unwrap().insert(
+        ".papote/agents/overrides/assistant.md".into(),
+        "---\nname: assistant\ndescription: Ours.\n---\nOur own Assistant words.\n".into(),
+    );
+    w.provider
+        .push_tool_call("toolu_1", "papote__read_instructions", json!({}));
+    w.provider.push_tool_call(
+        "toolu_2",
+        "papote__read_instructions",
+        json!({ "agent": "assistant" }),
+    );
+    w.provider.push_text("Read.");
+    learn(&mut w);
+    for id in ["toolu_1", "toolu_2"] {
+        let (text, is_error) = result_of(&w, id);
+        assert!(!is_error, "{text}");
+        assert!(text.contains("Our own Assistant words."), "{id}: {text}");
+        assert!(
+            text.contains("overrides/assistant.md is in effect"),
+            "{text}"
+        );
+        assert!(text.contains("never a target"), "{text}");
+    }
+}
+
+#[test]
 fn the_estimate_names_the_model_and_counts_the_tokens() {
     let (w, _) = setup();
     let estimate = block_on(w.engine.learn_estimate(
         &w.slug,
-        &[w.conv.clone()],
+        std::slice::from_ref(&w.conv),
         &Default::default(),
     ))
     .unwrap();

@@ -11,7 +11,7 @@ use crate::installed::InstalledStore;
 use papote_core::plugin::added::Found;
 use papote_core::plugin::install::{PluginOrigin, ShadowedInstall};
 use papote_core::plugin::manifest::{self, Manifest, PAPOTE_VERSION, is_bare_program};
-use papote_core::plugin::names::refused_key;
+use papote_core::plugin::names::{REFUSED_KEY_PREFIX, refused_key};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 const MAX_MANIFEST: u64 = 1024 * 1024;
 
 /// One plugin folder.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Entry {
     /// The plugin's folder; its process runs here and its paths are relative to it.
     pub dir: PathBuf,
@@ -31,6 +31,10 @@ pub struct Entry {
     pub manifest: Result<Manifest, String>,
     /// Read from a local folder (hiding an installed plugin or not), or installed.
     pub origin: PluginOrigin,
+    /// The saved local folders that list it: one folder may sit inside another saved one
+    /// (`C:/p` and `C:/p/x`). Taking one out drops the entry only once none is left. Empty
+    /// for an installed plugin.
+    pub(crate) sources: Vec<PathBuf>,
 }
 
 impl Entry {
@@ -97,9 +101,16 @@ impl Catalog {
             done: 0,
             total,
         };
-        for folder in folders {
+        for (source, folder) in folders {
+            // A folder listed through two saved sources is one entry, which both keep.
+            if let Some(there) = entries.iter_mut().find(|e| same_path(&e.dir, &folder)) {
+                there.sources.push(source);
+                progress.done += 1;
+                continue;
+            }
             let began = Instant::now();
             let mut entry = read_entry(&folder);
+            entry.sources.push(source);
             refuse_taken_id(&mut entry, &entries);
             progress.read(&entry, began);
             entries.push(entry);
@@ -136,17 +147,11 @@ impl Catalog {
                     folder: String::new(),
                     manifest: Err(e.to_string()),
                     origin: PluginOrigin::default(),
+                    sources: Vec::new(),
                 },
             };
             entry.folder = format!("{id}@{}", plugin.active);
-            if let Ok(m) = &entry.manifest
-                && (m.id != *id || m.version != plugin.active)
-            {
-                entry.manifest = Err(format!(
-                    "installed as {id} {} but its plugin.json says {} {}",
-                    plugin.active, m.id, m.version
-                ));
-            }
+            check_installed(&mut entry, id.as_str(), &plugin.active);
             entry.origin = PluginOrigin::installed(plugin).unwrap_or_default();
             progress.read(&entry, began);
             entries.push(entry);
@@ -162,7 +167,11 @@ impl Catalog {
 
     /// The entry keyed `key` (see [`Entry::key`]).
     pub fn get(&self, key: &str) -> Option<&Arc<Entry>> {
-        self.entries.iter().find(|e| e.key() == key)
+        // On every call, view and status refresh: no key is built per entry.
+        self.entries.iter().find(|e| match &e.manifest {
+            Ok(m) => m.id.as_str() == key,
+            Err(_) => key.strip_prefix(REFUSED_KEY_PREFIX) == Some(e.folder.as_str()),
+        })
     }
 
     /// Every plugin found, as the add and install rules read them.
@@ -205,6 +214,20 @@ impl Progress<'_> {
             done: self.done,
             total: self.total,
         });
+    }
+}
+
+/// Refuses the entry of an installed version when its `plugin.json` names another plugin or
+/// version than the record (`id` `version`): the folder was changed by hand. At load, at a
+/// swap after an install or Undo, and at a Reload alike.
+pub(crate) fn check_installed(entry: &mut Entry, id: &str, version: &str) {
+    if let Ok(m) = &entry.manifest
+        && (m.id.as_str() != id || m.version != version)
+    {
+        entry.manifest = Err(format!(
+            "installed as {id} {version} but its plugin.json says {} {}",
+            m.id, m.version
+        ));
     }
 }
 
@@ -257,11 +280,15 @@ pub enum Loading<'a> {
     },
 }
 
-/// Every folder holding a `plugin.json`, in the order of `dirs`, sorted by name within each.
-/// A relative `dir` is made absolute first; a folder that cannot be listed is a warning. A
-/// `dir` that holds a `plugin.json` itself is one plugin's folder, and lists as itself only
-/// (a saved local folder source may be the plugin's own folder).
-pub(crate) fn list_folders(dirs: &[PathBuf], warnings: &mut Vec<String>) -> Vec<PathBuf> {
+/// Every folder holding a `plugin.json`, in the order of `dirs`, sorted by name within each,
+/// each beside the `dir` (made absolute) that lists it. A relative `dir` is made absolute
+/// first; a folder that cannot be listed is a warning. A `dir` that holds a `plugin.json`
+/// itself is one plugin's folder, and lists as itself only (a saved local folder source may be
+/// the plugin's own folder).
+pub(crate) fn list_folders(
+    dirs: &[PathBuf],
+    warnings: &mut Vec<String>,
+) -> Vec<(PathBuf, PathBuf)> {
     let mut all = Vec::new();
     for dir in dirs {
         let dir = match std::path::absolute(dir) {
@@ -273,7 +300,7 @@ pub(crate) fn list_folders(dirs: &[PathBuf], warnings: &mut Vec<String>) -> Vec<
         };
         let dir = &dir;
         if dir.join("plugin.json").is_file() {
-            all.push(dir.clone());
+            all.push((dir.clone(), dir.clone()));
             continue;
         }
         let list = match std::fs::read_dir(dir) {
@@ -289,9 +316,21 @@ pub(crate) fn list_folders(dirs: &[PathBuf], warnings: &mut Vec<String>) -> Vec<
             .filter(|p| p.join("plugin.json").is_file())
             .collect();
         folders.sort();
-        all.extend(folders);
+        all.extend(folders.into_iter().map(|f| (dir.clone(), f)));
     }
     all
+}
+
+/// Whether `a` and `b` name the same path as written, part by part: on Windows without
+/// regard to case, as its file system compares names (`c:/p` is `C:/p`).
+pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
+    if !cfg!(windows) {
+        return a == b;
+    }
+    a.components().count() == b.components().count()
+        && a.components()
+            .zip(b.components())
+            .all(|(x, y)| x.as_os_str().eq_ignore_ascii_case(y.as_os_str()))
 }
 
 /// The entry of one plugin folder, its manifest read and checked, its `papote` range against
@@ -310,17 +349,18 @@ pub(crate) fn read_entry(dir: &Path) -> Entry {
         folder,
         manifest,
         origin: PluginOrigin::default(),
+        sources: Vec::new(),
     }
 }
 
 /// `dir`'s `plugin.json` read and checked by itself, before any file it names is looked for.
 pub(crate) fn parse_manifest(dir: &Path) -> Result<Manifest, String> {
     let path = dir.join("plugin.json");
-    let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
-    if size > MAX_MANIFEST {
-        return Err(format!("plugin.json is over {MAX_MANIFEST} bytes"));
-    }
-    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let bytes = crate::files::read_capped(&path, MAX_MANIFEST).map_err(|e| match e {
+        crate::files::ReadError::TooLarge(_) => format!("plugin.json is over {MAX_MANIFEST} bytes"),
+        crate::files::ReadError::Io(e) => e.to_string(),
+    })?;
+    let text = String::from_utf8(bytes).map_err(|_| "plugin.json is not UTF-8 text".to_owned())?;
     manifest::parse(&text).map_err(|e| e.to_string())
 }
 
@@ -337,6 +377,11 @@ pub(crate) fn read_manifest(dir: &Path) -> Result<Manifest, String> {
     for frame in m.contribute.frames() {
         if !dir.join(frame).is_file() {
             return Err(format!("plugin.json: frame {frame:?} does not exist"));
+        }
+    }
+    for file in m.ui_files() {
+        if !dir.join(file).is_file() {
+            return Err(format!("plugin.json: ui file {file:?} does not exist"));
         }
     }
     if let Some(component) = m.backend.as_ref().and_then(|b| b.component.as_deref())

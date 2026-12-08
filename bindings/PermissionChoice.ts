@@ -3,4 +3,4 @@
 /**
  * The person's button on a `permission-refused` card, sent with `card.answer`.
  */
-export type PermissionChoice = "allow-once" | "always-allow" | "keep-refused" | "reload";
+export type PermissionChoice = "allow-once" | "always-allow" | "keep-refused" | "never" | "reload";

@@ -56,14 +56,14 @@ impl Page {
                 "type": kind, "x": at.x, "y": at.y, "button": params.button, "clickCount": 1,
             })
         };
-        self.call(
+        self.input(
             "Input.dispatchMouseEvent",
             json!({ "type": "mouseMoved", "x": at.x, "y": at.y }),
         )
         .await?;
-        self.call("Input.dispatchMouseEvent", mouse("mousePressed"))
+        self.input("Input.dispatchMouseEvent", mouse("mousePressed"))
             .await?;
-        self.call("Input.dispatchMouseEvent", mouse("mouseReleased"))
+        self.input("Input.dispatchMouseEvent", mouse("mouseReleased"))
             .await?;
         let navigated = matches!(
             tokio::time::timeout(
@@ -129,7 +129,7 @@ impl Page {
                 .await?;
         }
         if !params.text.is_empty() {
-            self.call("Input.insertText", json!({ "text": params.text }))
+            self.input("Input.insertText", json!({ "text": params.text }))
                 .await?;
         }
         if params.submit {
@@ -190,26 +190,102 @@ impl Page {
         })
     }
 
-    /// Sends `keys`: the modifiers down, the key down, `hold`, the key up, the modifiers up.
-    /// Answers how long the key was down, from its keydown sent to its keyup sent.
+    /// Sends the input event `method` with `params`, marked as the owner's own input while it
+    /// is dispatched: a `confirm` its handler opens is accepted ([`crate::dialog`]), one a
+    /// timer opens meanwhile is not, since the dispatch lasts only as long as its handlers.
+    async fn input(&self, method: &str, params: Value) -> Result<Value, BrowserFailure> {
+        let _acting = self.acting.now();
+        self.call(method, params).await
+    }
+
+    /// Sends `keys` ([`send_strokes`]).
     async fn send_keys(&self, keys: &Strokes, hold: Duration) -> Result<Duration, BrowserFailure> {
-        let key = |event: &Value| self.call("Input.dispatchKeyEvent", event.clone());
+        send_strokes(keys, hold, |event| {
+            self.input("Input.dispatchKeyEvent", event.clone())
+        })
+        .await
+    }
+}
+
+/// Sends `keys` through `send`: the modifiers down, the key down, `hold`, the key up, the
+/// modifiers up. Answers how long the key was down, from its keydown sent to its keyup sent.
+/// After a failure the key and the modifiers are still sent up, so none stays held down in the
+/// page's input state for the next call; the first failure is the answer.
+pub(crate) async fn send_strokes<'a, F, Fut>(
+    keys: &'a Strokes,
+    hold: Duration,
+    send: F,
+) -> Result<Duration, BrowserFailure>
+where
+    F: Fn(&'a Value) -> Fut,
+    Fut: std::future::Future<Output = Result<Value, BrowserFailure>>,
+{
+    let pressed = async {
         for event in &keys.before {
-            key(event).await?;
+            send(event).await?;
         }
-        key(&keys.down).await?;
+        send(&keys.down).await?;
         let down = Instant::now();
         tokio::time::sleep(hold).await;
         let held = down.elapsed();
-        key(&keys.up).await?;
-        for event in &keys.after {
-            key(event).await?;
-        }
+        send(&keys.up).await?;
         Ok(held)
     }
+    .await;
+    if pressed.is_err() {
+        let _ = send(&keys.up).await;
+    }
+    let mut released = Ok(());
+    for event in &keys.after {
+        if let Err(e) = send(event).await {
+            released = released.and(Err(e));
+        }
+    }
+    let held = pressed?;
+    released.map(|()| held)
 }
 
 /// A request that reached the engine without what its parse guarantees.
 fn invalid(method: &str) -> BrowserFailure {
     BrowserFailure::Invalid(format!("browser.{method}: name the element"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    #[tokio::test]
+    async fn a_failed_key_still_lets_its_modifiers_go() {
+        let keys = Strokes {
+            before: vec![json!("ctrl down")],
+            down: json!("key down"),
+            up: json!("key up"),
+            after: vec![json!("ctrl up")],
+            key: "a".into(),
+            code: "KeyA".into(),
+        };
+        let sent = Mutex::new(Vec::new());
+        let answer = send_strokes(&keys, Duration::ZERO, |event: &Value| {
+            sent.lock().expect("the list").push(event.clone());
+            let failed = *event == json!("key down");
+            async move {
+                match failed {
+                    true => Err(BrowserFailure::Failed("the browser has stopped".into())),
+                    false => Ok(Value::Null),
+                }
+            }
+        })
+        .await;
+        assert!(matches!(answer, Err(BrowserFailure::Failed(m)) if m.contains("stopped")));
+        assert_eq!(
+            *sent.lock().expect("the list"),
+            [
+                json!("ctrl down"),
+                json!("key down"),
+                json!("key up"),
+                json!("ctrl up")
+            ]
+        );
+    }
 }

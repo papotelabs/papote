@@ -124,14 +124,27 @@ impl Updates {
             // On Windows the installer has taken over and this process has exited; elsewhere
             // the files are replaced and the new version starts.
             Ok(()) => app.restart(),
-            Err(e) => Ok(self.change(app, |inner| {
-                log::warn!("install failed: {e}");
-                inner.machine.failed(format!(
-                    "Installing Papote's update failed: {e}. If Papote stops responding, \
-                     close it and open it again."
-                ));
-            })),
+            Err(e) => Ok(self.install_failed(app, &e)),
         }
+    }
+
+    /// The install failed with `error`, Papote still running. On Windows the updater stopped
+    /// the sidecar just before it tried the installer (`on_before_exit`): it is started again,
+    /// or Papote would stay without a backend, Retry doing nothing, until restarted.
+    pub(super) fn install_failed<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        error: &str,
+    ) -> UpdateStatus {
+        log::warn!("install failed: {error}");
+        if self.0.sidecar.resume() {
+            log::info!("starting papote-server again after the failed install");
+        }
+        self.change(app, |inner| {
+            inner
+                .machine
+                .failed(format!("Installing Papote's update failed: {error}."));
+        })
     }
 
     /// At exit, under `on-quit`, installs a downloaded update. Blocking; called from the

@@ -12,4 +12,8 @@ programs: Array<GrantedCommand>,
 /**
  * The hosts its commands may reach.
  */
-network: Array<string>, };
+network: Array<string>, 
+/**
+ * What was blocked (**Never**), as items: `program:docker`.
+ */
+blocked: Array<string>, };

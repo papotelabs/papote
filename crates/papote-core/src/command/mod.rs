@@ -1,6 +1,6 @@
 //! The core's command tool `papote.run_trimmed` and its two output tools, `papote.trim_log` and
 //! `papote.read_output` (wiki: Core tools and cards › `papote.run_trimmed`: the command tool;
-//! Token savings › 1–3). They sit beside the ten core tools and are offered only in a
+//! Token savings › 1–3). They sit beside the other core tools and are offered only in a
 //! workspace, whose folder is where commands run and whose core grant says what may run.
 //!
 //! The pieces, all pure: [`grant`] (the core's own workspace grant, owner `papote`), [`output`]
@@ -51,18 +51,17 @@ pub struct CommandLimits {
     pub log_bytes: usize,
 }
 
+/// Most bytes of a file `papote.trim_log` reads: the one bound no setting names.
+const LOG_BYTES: usize = 8 * 1024 * 1024;
+
+/// The limits a workspace with default settings has: one source for the defaults
+/// ([`settings`]), so the two cannot drift.
 impl Default for CommandLimits {
     fn default() -> Self {
-        Self {
-            default_timeout: Duration::from_secs(120),
-            max_output: 4 * 1024 * 1024,
-            result_lines: 200,
-            result_chars: 30_000,
-            head_lines: 60,
-            read_lines: 400,
-            trim_lines: 100,
-            log_bytes: 8 * 1024 * 1024,
-        }
+        Self::of_settings(
+            &crate::conversation::WorkspaceSettings::default(),
+            LOG_BYTES,
+        )
     }
 }
 
@@ -83,7 +82,7 @@ pub struct CommandPorts {
 }
 
 /// The three command tools as the model is offered them, in a workspace whose engine has
-/// command ports. Outside the ten core tools, which stay ten.
+/// command ports, beside the other core tools.
 pub fn command_tools() -> Vec<ToolSpec> {
     use input::*;
     let tool = |name: &str, description: &str, input_schema| ToolSpec {
@@ -189,5 +188,20 @@ mod tests {
             );
         }
         assert!(resolve_cwd(&working, Some("../../../src"), os).is_err());
+    }
+
+    /// Windows' drive-relative (`C:foo`) and root-relative (`\foo`) forms leave the folder.
+    #[cfg(windows)]
+    #[test]
+    fn windows_relative_forms_stay_out() {
+        let os = HostOs::current();
+        let w = std::path::PathBuf::from(r"C:\work\ws");
+        for bad in ["C:foo", r"\foo", "/foo", r"D:\ws", r"\\host\share"] {
+            assert!(resolve_cwd(&w, Some(bad), os).is_err(), "{bad}");
+        }
+        assert_eq!(
+            resolve_cwd(&w, Some(r"sub\x"), os),
+            Ok(w.join("sub").join("x"))
+        );
     }
 }

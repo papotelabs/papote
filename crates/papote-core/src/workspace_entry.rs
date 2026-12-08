@@ -92,6 +92,11 @@ pub async fn entry_of(
 
 /// Publishes the entry of `workspace` on `workspaces` (`set ["workspaces", slug]`). Nothing is
 /// published for a workspace the store no longer has: its deletion publishes `null` itself.
+///
+/// The caller holds the workspace against its deletion until this returns (the gateway calls
+/// it under its hold of the workspace's plugins, which `workspace.delete` takes too): the read
+/// and the publish are separate steps, and a deletion between them would see its `null`
+/// overwritten by the stale entry.
 pub async fn publish_entry(
     store: &dyn Store,
     host: &dyn PluginHost,

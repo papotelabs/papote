@@ -74,3 +74,40 @@ async fn only_the_last_screenshots_are_kept() {
     }
     assert!(dir.path().join("notes.txt").exists());
 }
+
+#[tokio::test]
+async fn every_encoding_of_one_screenshot_shares_one_deadline() {
+    // Each encoding takes 60 ms and is too large: four would take 240 ms; the budget is 100.
+    let too_large = STANDARD.encode(vec![0u8; SCREENSHOT_MAX_BYTES + 1]);
+    let started = Instant::now();
+    let answer = encode_within(
+        region(100.0, 100.0),
+        1.0,
+        false,
+        Duration::from_millis(100),
+        |_params, timeout| {
+            let data = too_large.clone();
+            async move {
+                let slow = tokio::time::sleep(Duration::from_millis(60));
+                match tokio::time::timeout(timeout, slow).await {
+                    Ok(()) => Ok(serde_json::json!({ "data": data })),
+                    Err(_) => Err(CdpError::Timeout {
+                        method: "Page.captureScreenshot".into(),
+                        seconds: timeout.as_secs(),
+                    }),
+                }
+            }
+        },
+    )
+    .await;
+    assert!(
+        matches!(&answer, Err(BrowserFailure::Failed(m)) if m.contains("took over")),
+        "{:?}",
+        answer.as_ref().map(|s| s.bytes.len())
+    );
+    assert!(
+        started.elapsed() < Duration::from_millis(200),
+        "{:?}",
+        started.elapsed()
+    );
+}

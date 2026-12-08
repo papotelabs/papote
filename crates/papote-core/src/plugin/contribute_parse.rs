@@ -2,10 +2,11 @@
 //! each entry checked, then the slot's names checked unique; another plugin's slot is kept as
 //! written.
 
-use super::{CardEntry, Contributions, StatusEntry, TabEntry, is_core_slot};
+use super::{CardEntry, Contributions, StatusEntry, TabEntry};
 use crate::plugin::keys::{check_keys, has_system_modifier};
 use crate::plugin::names::{PluginId, check_card_kind, check_entry_id, check_handler, check_icon};
 use crate::plugin::names::{RESERVED_IDS, check_view_path};
+use crate::plugin::power_ui::{ViewRuntime, check_lent_runtime, check_runtime};
 use crate::plugin::slots::{
     CommandEntry, FenceEntry, LinkEntry, MenuEntry, PaneEntry, SearchEntry, ViewerEntry,
     WidgetEntry, WorkingFolderEntry, check_bar, check_fence_langs, check_match, check_menu_action,
@@ -77,6 +78,7 @@ fn typed<T: DeserializeOwned>(
 fn check_tab(t: &TabEntry) -> Result<(), String> {
     check_entry_id(&t.id)?;
     check_view_path(&t.view)?;
+    check_runtime(t.runtime, t.shadow)?;
     check_title(&t.title)?;
     check_opt_icon(t.icon.as_ref())?;
     check_when(t.when.as_ref(), false)
@@ -88,17 +90,23 @@ fn check_status(st: &StatusEntry) -> Result<(), String> {
         (Some(_), None) if st.acts_for_person => {
             Err("`actsForPerson` needs a `view`, not a `handler`".to_owned())
         }
+        // A handler's value is drawn by the shell: there is no view to run anywhere.
+        (Some(_), None) if st.runtime == ViewRuntime::Page => {
+            Err("`runtime` needs a `view`, not a `handler`".to_owned())
+        }
         (Some(h), None) => check_handler(h),
         (None, Some(v)) => check_view_path(v),
         _ => Err("needs either `handler` or `view`, not both".to_owned()),
     }?;
+    check_runtime(st.runtime, st.shadow)?;
     st.icon.as_deref().map_or(Ok(()), check_icon)?;
     check_when(st.when.as_ref(), false)
 }
 
 fn check_card(c: &CardEntry) -> Result<(), String> {
     check_card_kind(&c.kind)?;
-    check_view_path(&c.view)
+    check_view_path(&c.view)?;
+    check_runtime(c.runtime, c.shadow)
 }
 
 fn check_pane(p: &PaneEntry) -> Result<(), String> {
@@ -107,6 +115,7 @@ fn check_pane(p: &PaneEntry) -> Result<(), String> {
     check_opt_icon(p.icon.as_ref())?;
     check_bar(&p.bar)?;
     check_view_path(&p.view)?;
+    check_runtime(p.runtime, p.shadow)?;
     p.badge
         .as_ref()
         .map_or(Ok(()), |b| check_handler(&b.handler))?;
@@ -126,7 +135,8 @@ fn check_viewer(v: &ViewerEntry) -> Result<(), String> {
     check_title(&v.title)?;
     check_opt_icon(v.icon.as_ref())?;
     check_match(&v.matches)?;
-    check_view_path(&v.view)
+    check_view_path(&v.view)?;
+    check_runtime(v.runtime, v.shadow)
 }
 
 fn check_search(p: &SearchEntry) -> Result<(), String> {
@@ -155,6 +165,7 @@ fn check_widget(w: &WidgetEntry) -> Result<(), String> {
     w.title.as_deref().map_or(Ok(()), check_title)?;
     check_opt_icon(w.icon.as_ref())?;
     check_view_path(&w.view)?;
+    check_runtime(w.runtime, w.shadow)?;
     check_widget_props(&w.props)?;
     check_when(w.when.as_ref(), false)
 }
@@ -257,7 +268,8 @@ fn at(slot: &str, i: usize, r: Result<(), String>) -> Result<(), String> {
 /// A slot kept as written: another plugin's, each entry an object.
 /// The rest of an entry to a plugin's slot is read when it is used, against the owner's offer
 /// (the contributor cannot know it); only a `view` is checked now, since the core declares it
-/// to the shell ([`Contributions::lent_views`]) and the catalog checks its file exists.
+/// to the shell ([`Contributions::lent_views`]) and the catalog checks its file exists, with
+/// its `runtime` and `shadow`, which say where the shell runs it.
 fn check_kept_slot(slot: &str, list: &[Value]) -> Result<(), String> {
     match slot.split_once('.').map(|(o, n)| (o, n.is_empty())) {
         Some((o, false)) if RESERVED_IDS.contains(&o) => {
@@ -276,12 +288,11 @@ fn check_kept_slot(slot: &str, list: &[Value]) -> Result<(), String> {
             return Err(format!("contribute[{slot:?}][{i}]: must be an object"));
         }
         let view = match v.get("view") {
-            Some(_) if is_core_slot(slot) => Ok(()),
             Some(Value::String(view)) => check_view_path(view),
             Some(_) => Err("`view` must be a string".into()),
             None => Ok(()),
         };
-        at(slot, i, view)?;
+        at(slot, i, view.and_then(|()| check_lent_runtime(v)))?;
     }
     Ok(())
 }

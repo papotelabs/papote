@@ -17,6 +17,7 @@
 
 use papote_core::experimental::ExperimentalFlag;
 use papote_core::ids::ConversationId;
+use papote_core::link::LinkField;
 use papote_core::not_found::NotFoundReason;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -27,6 +28,17 @@ use ts_rs::TS;
 pub struct NotFoundData {
     /// Which kind of thing.
     pub reason: NotFoundReason,
+}
+
+/// `data` of a `-32602` error of an `mcp.*` method or of the `link-mcp` card's answer, when
+/// the field the value was refused for is known: the shell marks that field. Absent when it is
+/// not (a malformed request, a rule that spans fields).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct InvalidFieldData {
+    /// The form field refused: `id`, `name`, `url`, `headerName`, `secret`, `localAddress`,
+    /// `callTimeoutSeconds` or `tools`.
+    pub field: LinkField,
 }
 
 /// Why a plugin could not answer.

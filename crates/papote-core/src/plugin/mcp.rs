@@ -27,6 +27,12 @@ pub const MAX_FALLBACK: usize = 1000;
 /// answer (`-32005`, reason `protocol`) or drops its notification past it, so a wasm plugin
 /// is never stopped for its size; both read this one constant.
 pub const MAX_LINE: usize = 4 * 1024 * 1024;
+/// Longest tool `description` offered the model, in characters; a longer one is cut, with a
+/// fault. It goes with every request, so one plugin cannot crowd the model's context with it.
+pub const MAX_TOOL_DESCRIPTION: usize = 2_000;
+/// Largest tool `inputSchema`, serialized, in bytes; a tool with a larger one is left out,
+/// with a fault (a schema cut short would not describe the tool).
+pub const MAX_TOOL_SCHEMA: usize = 32 * 1024;
 
 /// `initialize` params: the core is the MCP client. `settings` are the plugin's resolved
 /// settings in its workspace, sent as `_meta["papote/settings"]` (wiki: Plugin manifest, Stored
@@ -109,10 +115,7 @@ pub fn tool_outcome(result: &Value) -> (ToolOutcome, Option<String>) {
             None => texts.push("[content omitted]".to_owned()),
         }
     }
-    let content = capped(texts.join(
-        "
-",
-    ));
+    let content = capped(texts.join("\n"));
     let is_error = result
         .get("isError")
         .and_then(Value::as_bool)
@@ -171,6 +174,12 @@ pub const MAX_TOOL_CONTENT_CHARS: usize = 30_000;
 const HEAD_CHARS: usize = 20_000;
 
 fn capped(content: String) -> String {
+    capped_as(content, "the plugin's result")
+}
+
+/// `content` held to [`MAX_TOOL_CONTENT_CHARS`], its head and tail kept, the line between naming
+/// `whose` result was cut (`the plugin's result`, `the MCP link's result`).
+pub(crate) fn capped_as(content: String, whose: &str) -> String {
     let total = content.chars().count();
     if total <= MAX_TOOL_CONTENT_CHARS {
         return content;
@@ -180,7 +189,7 @@ fn capped(content: String) -> String {
     let end: String = content.chars().skip(total - tail).collect();
     let left_out = total - HEAD_CHARS - tail;
     format!(
-        "{head}\n[… {} characters of the plugin's result left out: over {} characters …]\n{end}",
+        "{head}\n[… {} characters of {whose} left out: over {} characters …]\n{end}",
         crate::command::compact::thousands(left_out),
         crate::command::compact::thousands(MAX_TOOL_CONTENT_CHARS)
     )
@@ -223,7 +232,9 @@ pub struct ToolPage {
 }
 
 /// Reads a `tools/list` result for `plugin`. A tool with a bad name is left out, and so is a
-/// second tool of the same name (the first is kept), since providers refuse repeated names.
+/// second tool of the same name (the first is kept), since providers refuse repeated names,
+/// and one whose schema is over [`MAX_TOOL_SCHEMA`]; a description over
+/// [`MAX_TOOL_DESCRIPTION`] is cut. Each says so in `faults`.
 pub fn tool_page(plugin: &PluginId, result: &Value) -> ToolPage {
     let mut page = ToolPage {
         next_cursor: result
@@ -256,13 +267,24 @@ pub fn tool_page(plugin: &PluginId, result: &Value) -> ToolPage {
             .filter(|s| s.is_object())
             .cloned()
             .unwrap_or_else(|| json!({ "type": "object" }));
+        if schema.to_string().len() > MAX_TOOL_SCHEMA {
+            page.faults.push(format!(
+                "tool {name:?} left out: its inputSchema is over {MAX_TOOL_SCHEMA} bytes"
+            ));
+            continue;
+        }
+        let description = tool
+            .get("description")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if description.chars().count() > MAX_TOOL_DESCRIPTION {
+            page.faults.push(format!(
+                "tool {name:?}: its description is cut to {MAX_TOOL_DESCRIPTION} characters"
+            ));
+        }
         page.tools.push(ToolSpec {
             name: wire,
-            description: tool
-                .get("description")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned(),
+            description: description.chars().take(MAX_TOOL_DESCRIPTION).collect(),
             input_schema: schema,
         });
     }
@@ -301,8 +323,7 @@ mod tests {
         let (out, _) = tool_outcome(&result);
         assert_eq!(
             out.content,
-            "The page.
-[image content omitted: its data is missing or not base64]"
+            "The page.\n[image content omitted: its data is missing or not base64]"
         );
         let png_head = vec![0x89, b'P', b'N', b'G'];
         assert_eq!(
@@ -387,5 +408,24 @@ mod tests {
         assert_eq!(page.tools[0].name, "demo__roll_dice");
         assert_eq!(page.faults.len(), 1);
         assert_eq!(page.next_cursor.as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn a_huge_description_is_cut_and_a_huge_schema_left_out() {
+        let id = PluginId::parse("demo").unwrap();
+        let big = json!({ "type": "object", "description": "x".repeat(MAX_TOOL_SCHEMA) });
+        let page = tool_page(
+            &id,
+            &json!({ "tools": [
+                { "name": "chatty", "description": "é".repeat(MAX_TOOL_DESCRIPTION + 1) },
+                { "name": "heavy", "inputSchema": big }
+            ] }),
+        );
+        assert_eq!(page.tools.len(), 1);
+        let chatty = &page.tools[0];
+        assert_eq!(chatty.description.chars().count(), MAX_TOOL_DESCRIPTION);
+        assert_eq!(page.faults.len(), 2, "{:?}", page.faults);
+        assert!(page.faults[0].contains("description is cut"));
+        assert!(page.faults[1].contains("\"heavy\" left out"));
     }
 }

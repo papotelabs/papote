@@ -4,7 +4,8 @@
 //!
 //! The entries go to memory ([`papote_core::window_console::WindowConsole`]) after the core
 //! cut and redacted them again: never to disk, never to the log. A malformed batch is `-32602`
-//! and keeps nothing; the error names a field, never its value.
+//! and keeps nothing; its message may quote what was sent ([`crate::rpc::parse_params`]),
+//! back to the window that sent it only.
 
 use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params};
@@ -16,8 +17,8 @@ use ts_rs::TS;
 
 /// Entries one report may carry.
 pub const MAX_REPORT_ENTRIES: usize = 50;
-/// Characters of a window id.
-pub const MAX_WINDOW_ID: usize = 64;
+/// Characters of a window id: the core's bound, which it cuts to.
+pub use papote_core::window_console::MAX_WINDOW_ID;
 
 /// `windowConsole.report` params. Answers `{}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

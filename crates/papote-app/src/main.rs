@@ -2,8 +2,9 @@
 //!
 //! At start the app makes a per-launch token, starts the sidecar with it on stdin, reads the
 //! ready line, and gives `{ port, token }` to the shell through the `launch` command, reached
-//! by `window.__PAPOTE_LAUNCH__()` (defined by an initialization script before the page's own
-//! scripts run). If the sidecar dies it is started again with a new token and port, which the
+//! by `window.__PAPOTE_LAUNCH__()` (defined with the app's launch key by an initialization
+//! script before the page's own scripts run, [`init_scripts`]). Started in safe mode
+//! ([`safe_mode`]), the page is told to leave plugins' interface changes off. If the sidecar dies it is started again with a new token and port, which the
 //! shell picks up on its next reconnect. Closing the app closes the sidecar's stdin, which
 //! stops it; on Windows a Job object kills it even if the app crashes.
 //!
@@ -19,6 +20,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_events;
 mod app_logger;
 mod boot_commands;
 mod boot_read;
@@ -34,18 +36,23 @@ mod experimental_flag;
 mod flavour;
 mod frame_protocol;
 mod global_keys;
+mod init_scripts;
 mod log_file;
+mod main_window;
 #[cfg(test)]
 mod mock_ipc;
 mod native_menu;
+mod native_menu_items;
 mod options;
 mod policy;
 #[cfg(windows)]
 mod quiet_open;
 mod release_mirrors;
+mod safe_mode;
 mod screen_capture;
 mod screenshot_commands;
 mod sidecar;
+mod start_failure;
 mod supervisor;
 mod token;
 mod update_commands;
@@ -59,68 +66,37 @@ mod window_icon;
 
 use anyhow::Context;
 use boot_status::{BootFailure, Tracker};
+use init_scripts::LaunchKey;
 use log_file::{LogFile, now_ms};
 use std::sync::Arc;
 use std::time::Duration;
-use supervisor::{Handle, Launch};
 use tauri::webview::PageLoadEvent;
-use tauri::{Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use updater::Updates;
 
-/// The window's label; the capability grants `launch` and https-only `open_url` to it alone.
+/// The main window's label. `capabilities/default.json` grants the app's own commands (and the
+/// few plugin permissions the shell uses) to it alone, and each command checks it again
+/// ([`main_window`]).
 pub(crate) const MAIN: &str = "main";
-
-/// How long `launch` waits for a starting sidecar before answering with an error (the shell
-/// then retries with its own backoff).
-const LAUNCH_WAIT: Duration = Duration::from_secs(15);
-
-/// How long the sidecar is given to stop, at exit and before an update installs.
-pub(crate) const SIDECAR_GRACE: Duration = Duration::from_secs(3);
 
 /// How long the exit waits for `papote.log` to reach the disk, so a stuck writer cannot hang
 /// it.
 const LOG_FLUSH: Duration = Duration::from_millis(500);
 
-/// Freezes `Object.prototype` in the main frame, before any of the page's own scripts run: what
-/// Tauri's `freezePrototype` did, but for the main frame only. Tauri's own setting (off in
-/// `tauri.conf.json`) reaches every frame, and a plugin's render frame (`frame_protocol`) must
-/// not be frozen: Mermaid assigns properties an object inherits from it (wiki: Diagrams plugin).
-///
-/// On Windows (and Android) WebView2 injects even "main frame only" scripts into sub-frames, so
-/// the script checks it is the top window itself.
-const FREEZE_SCRIPT: &str = "if (window.top === window) Object.freeze(Object.prototype);";
-
-/// Defines the seam `shell/src/api/launch.ts` reads. Main frame only: frames (later, plugin
-/// embeds) never see it. Non-writable, so page code cannot swap it for another function.
-/// Checks it is the top window itself: on Windows a "main frame only" script reaches sub-frames
-/// too, and a plugin's render frame must not get the seam.
-const INIT_SCRIPT: &str = r#"if (window.top === window) Object.defineProperty(window, "__PAPOTE_LAUNCH__", {
-  value: () => window.__TAURI_INTERNALS__.invoke("launch"),
-  writable: false,
-  configurable: false,
-  enumerable: false,
-});"#;
-
-/// The sidecar's current port and token. Waits while it (re)starts; fails with a sentence for
-/// the person when it could not be started.
-#[tauri::command]
-async fn launch(
-    webview: tauri::Webview,
-    sidecar: tauri::State<'_, Handle>,
-) -> Result<Launch, String> {
-    if webview.label() != MAIN {
-        return Err("Only Papote's main window may ask for the backend.".into());
-    }
-    sidecar.launch(LAUNCH_WAIT).await
-}
-
 fn main() -> anyhow::Result<()> {
     let mut context = tauri::generate_context!();
     flavour::prepare(context.config_mut());
-    let app = builder().build(context).context("building the Tauri app")?;
+    let app = match builder().build(context).context("building the Tauri app") {
+        Ok(app) => app,
+        Err(e) => {
+            // No console in a release build: say it where the person looks.
+            start_failure::show(&e);
+            return Err(e);
+        }
+    };
     let mut exit_requested = false;
-    app.run(move |app, event| on_event(app, event, &mut exit_requested));
+    app.run(move |app, event| app_events::on_event(app, event, &mut exit_requested));
     Ok(())
 }
 
@@ -133,11 +109,12 @@ fn builder() -> tauri::Builder<tauri::Wry> {
         // Keyed on the identifier, which a dev build has of its own (`flavour`): an installed
         // Papote and a dev build run side by side, each still single.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            screenshot_commands::bring_to_front(app);
+            screenshot_commands::bring_to_front(app, "Papote was launched again");
         }))
         .plugin(tauri_plugin_dialog::init())
         // External links (the store page's Homepage, Repository, ...) open in the default
-        // browser through the shell's `openUrl`; the capability limits it to https. The
+        // browser through the shell's `openUrl`; the capability limits it to https, and to
+        // http on this machine (`localhost`, `127.0.0.1`, `[::1]`: a dev server's page). The
         // plugin's own click interceptor stays off: it would be injected into every frame,
         // and one explicit path is easier to audit.
         .plugin(
@@ -157,14 +134,17 @@ fn builder() -> tauri::Builder<tauri::Wry> {
         .plugin(tauri_plugin_notification::init())
         // The render frames' loader page (Diagrams plugin): one static page with its own,
         // sandboxed policy, framed hidden by the shell to draw in a realm Tauri has not frozen.
-        .register_uri_scheme_protocol(frame_protocol::SCHEME, |_ctx, request| {
-            frame_protocol::respond(&request)
+        .register_uri_scheme_protocol(frame_protocol::SCHEME, |ctx, request| {
+            let dev = main_window::dev_origin(ctx.app_handle().config());
+            frame_protocol::respond(&request, dev.as_deref())
         })
         .manage(capture_store::Captures::default())
         .manage(global_keys::GlobalKeys::default())
         .manage(native_menu::Ready::default())
-        .invoke_handler(tauri::generate_handler![
-            launch,
+        // Behind `shell_only`: a request from another origin than the main page's (a plugin's
+        // render frame, were its isolation to fail) is refused before any command runs.
+        .invoke_handler(main_window::shell_only(tauri::generate_handler![
+            boot_commands::launch,
             boot_commands::boot_status,
             boot_commands::boot_retry,
             boot_commands::boot_open_logs,
@@ -184,73 +164,20 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             native_menu::native_menu_ready,
             native_menu::native_menu_pick,
             flavour::app_flavour,
-        ])
+        ]))
         .setup(|app| {
-            setup(app)?;
+            // The log first, so that a failed setup is in it.
+            let logs = open_log(app);
+            let log = logs.as_ref().ok().cloned();
+            if let Err(e) = setup(app, logs) {
+                if let Some(log) = log {
+                    log.write(now_ms(), "app", &start_failure::message(&e));
+                    log.flush(LOG_FLUSH);
+                }
+                return Err(e.into());
+            }
             Ok(())
         })
-}
-
-/// The app's events that are logged or acted on: windows closing, the exit asked for, the exit.
-fn on_event(app: &tauri::AppHandle, event: RunEvent, exit_requested: &mut bool) {
-    match event {
-        RunEvent::WindowEvent { label, event, .. } => on_window_event(app, &label, &event),
-        RunEvent::ExitRequested { code, .. } => {
-            *exit_requested = true;
-            say(app, &exit_requested_line(code));
-        }
-        RunEvent::Exit => on_exit(app, *exit_requested),
-        _ => {}
-    }
-}
-
-/// The line logged when the exit is asked for, with its code or the reason it has none.
-fn exit_requested_line(code: Option<i32>) -> String {
-    match code {
-        Some(code) => format!("exit requested with code {code}"),
-        None => "exit requested without a code (the last window closed)".to_owned(),
-    }
-}
-
-fn on_window_event(app: &tauri::AppHandle, label: &str, event: &WindowEvent) {
-    match event {
-        WindowEvent::CloseRequested { .. } => say(
-            app,
-            &format!("window {label}: close requested{}", close_cause(label)),
-        ),
-        WindowEvent::Destroyed => say(app, &format!("window {label}: destroyed")),
-        // The icons' sizes follow the DPI (another monitor, another scale).
-        #[cfg(windows)]
-        WindowEvent::ScaleFactorChanged { .. } => {
-            if let Some(window) = app.get_webview_window(label)
-                && let Err(e) = window_icon::apply(&window)
-            {
-                say(app, &format!("window {label}: setting its icons: {e:#}"));
-            }
-        }
-        _ => {}
-    }
-}
-
-/// The app exits: the sidecar is stopped, the log flushed, and under the on-quit policy a
-/// downloaded update installs.
-fn on_exit(app: &tauri::AppHandle, exit_requested: bool) {
-    if !exit_requested {
-        say(app, "exit without request (Windows session ending?)");
-    }
-    let sidecar = app.try_state::<Handle>().map(|s| s.inner().clone());
-    if sidecar.is_some() {
-        say(app, "stopping papote-server (app exiting)");
-    }
-    flush_log(app);
-    if let Some(sidecar) = sidecar {
-        tauri::async_runtime::block_on(sidecar.shutdown(SIDECAR_GRACE));
-        flush_log(app);
-    }
-    // Under the on-quit policy a downloaded update installs now, the sidecar stopped.
-    if let Some(updates) = app.try_state::<Updates>() {
-        updates.install_on_quit();
-    }
 }
 
 /// Writes an app line to stderr and `papote.log`, so the log says why the app quit.
@@ -261,25 +188,14 @@ fn say<R: tauri::Runtime>(app: &tauri::AppHandle<R>, text: &str) {
     }
 }
 
-/// How the close of window `label` arrived, as ` (…)` after `close requested`: on Windows, for the
-/// main window, what [`close_source`] saw; elsewhere nothing.
-fn close_cause(label: &str) -> String {
-    #[cfg(windows)]
-    if label == MAIN {
-        return format!(" ({})", close_source::take());
-    }
-    let _ = label;
-    String::new()
-}
-
-/// Gets the lines said so far into `papote.log` before Windows may end the process.
-fn flush_log(app: &tauri::AppHandle) {
-    if let Some(Ok(log)) = app.try_state::<boot_commands::Logs>().as_deref() {
-        log.flush(LOG_FLUSH);
-    }
-}
-
-fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
+/// Everything the app needs before its window opens; `logs` is `papote.log`, already open.
+fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> {
+    // Read first, while the key the person holds to ask for it is still down.
+    let safe_mode = safe_mode::requested(
+        std::env::args_os(),
+        std::env::var_os(safe_mode::ENV).as_deref(),
+        safe_mode::shift_held(),
+    );
     let mut data_dir = flavour::release_folder(
         app.path()
             .app_data_dir()
@@ -293,8 +209,8 @@ fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
     let dev_loop = dev_loop::DevLoop::from_env(cfg!(debug_assertions), |name| {
         std::env::var_os(name).filter(|v| !v.is_empty())
     });
-    let forced = options::provider_force(std::env::var("PAPOTE_PROVIDER").ok().as_deref())?;
-    let logs = open_log(app);
+    let forced =
+        papote_core::provider_pick::forced(std::env::var("PAPOTE_PROVIDER").ok().as_deref())?;
     match &logs {
         // The updater plugin logs through `log`; without a logger its lines vanish.
         Ok(file) => app_logger::install(file.clone()),
@@ -302,15 +218,7 @@ fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
     }
 
     // The dev server's origin, allowed only in a debug build that loads the dev server.
-    let dev_origin = (cfg!(debug_assertions) && tauri::is_dev())
-        .then(|| {
-            app.config()
-                .build
-                .dev_url
-                .as_ref()
-                .map(|u| u.origin().ascii_serialization())
-        })
-        .flatten();
+    let dev_origin = main_window::dev_origin(app.config());
 
     let exe = std::env::current_exe().context("finding the app's executable")?;
     let program = sidecar::server_beside(&exe).context("finding papote-server")?;
@@ -326,6 +234,15 @@ fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
     if dev_loop.active() {
         say(app.handle(), "running in the dev loop");
     }
+    if safe_mode {
+        say(
+            app.handle(),
+            "safe mode: plugins' interface changes are off",
+        );
+    }
+    let launch_key = LaunchKey::generate().context("making the launch key")?;
+    let scripts = init_scripts::scripts(safe_mode, &launch_key);
+    app.manage(launch_key);
     app.manage(dev_loop);
 
     let tracker = Arc::new(tracker(app.handle().clone(), &logs));
@@ -370,16 +287,18 @@ fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
 
     #[cfg(windows)]
     let in_front = quiet_open::foreground();
-    let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
+    let mut builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
         .title(flavour::Flavour::current().title())
         .inner_size(1280.0, 800.0)
         .min_inner_size(720.0, 480.0)
         .maximized(true)
         // Opens behind the app the person is using; see `quiet_open` for Windows.
-        .focused(false)
-        // Both main frame only (`initialization_script`, not `…_for_all_frames`); the freeze first.
-        .initialization_script(FREEZE_SCRIPT)
-        .initialization_script(INIT_SCRIPT)
+        .focused(false);
+    // All main frame only (`initialization_script`, not `…_for_all_frames`); the freeze first.
+    for script in &scripts {
+        builder = builder.initialization_script(script);
+    }
+    let window = builder
         // A reload or navigation: the new page registers its system-wide keys again.
         .on_page_load(|window, page| {
             if page.event() == PageLoadEvent::Started {
@@ -470,19 +389,4 @@ fn gave_up(app: &tauri::AppHandle, tracker: &Tracker, failure: &BootFailure, log
         .title("Papote stopped working")
         .kind(MessageDialogKind::Error)
         .show(|_| {});
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_exit_line_says_its_code_or_why_there_is_none() {
-        assert_eq!(exit_requested_line(Some(0)), "exit requested with code 0");
-        assert_eq!(exit_requested_line(Some(-1)), "exit requested with code -1");
-        assert_eq!(
-            exit_requested_line(None),
-            "exit requested without a code (the last window closed)"
-        );
-    }
 }

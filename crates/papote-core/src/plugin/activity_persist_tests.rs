@@ -282,3 +282,90 @@ fn list_is_newest_first_filtered_and_paged() {
     };
     assert_eq!(huge.capped_limit(), MAX_LIST);
 }
+
+/// The activity store of `w`, through which the workspace `dev` is deleted while a batch is
+/// being written: `log` forgets it in the middle of the write, which then fails when `fail`.
+struct ForgetMidWrite<'a> {
+    inner: &'a MemoryActivityStore,
+    log: &'a ActivityLog,
+    fail: bool,
+}
+
+#[async_trait::async_trait]
+impl ActivityStore for ForgetMidWrite<'_> {
+    async fn activity_last_numbers(
+        &self,
+    ) -> Result<std::collections::BTreeMap<WorkspaceSlug, u64>, StoreError> {
+        self.inner.activity_last_numbers().await
+    }
+    async fn append_activity(&self, entries: &[ActivityEntry]) -> Result<(), StoreError> {
+        self.log.forget(&ws("dev"));
+        if self.fail {
+            return Err(StoreError::Backend("the database is locked".into()));
+        }
+        self.inner.append_activity(entries).await
+    }
+    async fn list_activity(
+        &self,
+        workspace: &WorkspaceSlug,
+        filter: &ActivityFilter,
+    ) -> Result<Vec<ActivityEntry>, StoreError> {
+        self.inner.list_activity(workspace, filter).await
+    }
+    async fn activity_usage(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: Option<&str>,
+        since: Option<Timestamp>,
+    ) -> Result<Vec<crate::plugin::usage::PluginUsage>, StoreError> {
+        self.inner.activity_usage(workspace, plugin, since).await
+    }
+    async fn prune_activity(
+        &self,
+        workspace: &WorkspaceSlug,
+        before: Timestamp,
+        keep: u64,
+    ) -> Result<u64, StoreError> {
+        self.inner.prune_activity(workspace, before, keep).await
+    }
+}
+
+#[test]
+fn a_workspace_forgotten_during_a_write_keeps_nothing_written() {
+    let w = World::new(WorkspaceSettings::default());
+    let log = w.start(10);
+    log.record(use_of("dev", "git", ActivityOutcome::Allowed));
+    log.record(use_of("ops", "git", ActivityOutcome::Allowed));
+    let mid = ForgetMidWrite {
+        inner: &w.activity,
+        log: &log,
+        fail: false,
+    };
+    block_on(log.flush(&mid, w.store.as_ref())).unwrap();
+    assert!(
+        w.list(ActivityFilter::default()).is_empty(),
+        "its rows went"
+    );
+    assert_eq!(w.activity.numbers(&ws("ops")), [1], "the other's stay");
+}
+
+#[test]
+fn a_workspace_forgotten_during_a_failed_write_is_not_queued_again() {
+    let w = World::new(WorkspaceSettings::default());
+    let log = w.start(10);
+    log.record(use_of("dev", "git", ActivityOutcome::Allowed));
+    log.record(use_of("ops", "git", ActivityOutcome::Allowed));
+    let mid = ForgetMidWrite {
+        inner: &w.activity,
+        log: &log,
+        fail: true,
+    };
+    assert!(block_on(log.flush(&mid, w.store.as_ref())).is_err());
+    assert_eq!(log.pending(), 1, "only the other workspace's entry waits");
+    w.flush(&log);
+    assert!(w.list(ActivityFilter::default()).is_empty());
+    // Forgotten once, not for ever: the next write of a new `dev` is kept.
+    log.record(use_of("dev", "git", ActivityOutcome::Allowed));
+    w.flush(&log);
+    assert_eq!(w.list(ActivityFilter::default()), [1]);
+}

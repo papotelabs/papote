@@ -7,9 +7,11 @@ use crate::create_workspace::{
     FolderError, FolderPlan, MadeFolder, NoWorkspaceFolders, WorkspaceFolders,
 };
 use crate::ids::WorkspaceSlug;
+use crate::store::StoreError;
 use crate::time::Timestamp;
 use async_trait::async_trait;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 impl Tables {
     /// Saves `workspace` unless its slug is taken; whether it was saved.
@@ -82,5 +84,56 @@ impl WorkspaceFolders for FakeWorkspaceFolders {
         }
         lock(&self.trashed).push(path.to_owned());
         Ok(())
+    }
+}
+
+/// Test knobs of [`super::MemoryStore`] around workspaces.
+#[derive(Debug, Default)]
+pub(super) struct Knobs {
+    fail_deletes: AtomicBool,
+    pause_reads: AtomicBool,
+}
+
+impl Knobs {
+    /// A store error when deletes are set to fail.
+    pub(super) fn refuse_delete(&self) -> Result<(), StoreError> {
+        if self.fail_deletes.load(Ordering::SeqCst) {
+            return Err(StoreError::Backend(
+                "delete_workspace: failing on purpose".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Lets the other futures run once, when reads are set to pause: called after a read, so
+    /// what was read may be stale by the time it is returned.
+    pub(super) async fn pause(&self) {
+        if !self.pause_reads.load(Ordering::SeqCst) {
+            return;
+        }
+        let mut yielded = false;
+        std::future::poll_fn(|cx| {
+            if yielded {
+                return std::task::Poll::Ready(());
+            }
+            yielded = true;
+            cx.waker().wake_by_ref();
+            std::task::Poll::Pending
+        })
+        .await;
+    }
+}
+
+impl super::MemoryStore {
+    /// Makes `delete_workspace` fail (`true`) or delete again (`false`).
+    pub fn fail_workspace_deletes(&self, on: bool) {
+        self.knobs.fail_deletes.store(on, Ordering::SeqCst);
+    }
+
+    /// Makes reads of a workspace record, of its presets and of its added plugins wait once for
+    /// the other futures (`true`), so two changes run at once interleave between their read and
+    /// their write.
+    pub fn pause_reads(&self, on: bool) {
+        self.knobs.pause_reads.store(on, Ordering::SeqCst);
     }
 }

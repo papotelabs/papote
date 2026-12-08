@@ -13,13 +13,16 @@ use super::super::view::PluginState;
 use super::{GatewayError, PluginGateway};
 use crate::ids::WorkspaceSlug;
 use crate::not_found::NotFoundReason;
+use crate::permission_items::{Item, Kind};
 use crate::plugin::PluginError;
 use crate::plugin::added::PluginGrant;
+use crate::plugin::grant_items::GrantOrigin;
 use crate::plugin::permissions::Permissions;
+use crate::plugin::permissions_view::ItemsChange;
 use std::path::PathBuf;
 
 /// `plugin`'s grant in `added`, or [`NotFoundReason::NotAdded`].
-fn grant_in<'a>(
+pub(super) fn grant_in<'a>(
     added: &'a mut [PluginGrant],
     workspace: &WorkspaceSlug,
     plugin: &str,
@@ -33,6 +36,19 @@ fn grant_in<'a>(
                 format!("plugin {plugin} is not added to workspace {workspace}"),
             )
         })
+}
+
+/// Forgets the recorded path and check of every program `grant` no longer grants, so an
+/// **Always allow** of it later finds it anew.
+fn forget_ungranted_programs(grant: &mut PluginGrant) {
+    let names = granted_program_names(&grant.permissions);
+    grant.program_paths.retain(|name, _| names.contains(name));
+    grant.program_checks.retain(|c| names.contains(&c.name));
+}
+
+/// `item` is not in the list the change takes it from.
+fn not_listed(item: &Item, list: &str) -> GatewayError {
+    PluginError::Invalid(format!("{item} is not in the {list} list: read it again")).into()
 }
 
 impl PluginGateway {
@@ -73,9 +89,11 @@ impl PluginGateway {
         let _hold = self.hold(workspace)?;
         let mut added = self.store.added_plugins(workspace).await?;
         let grant = grant_in(&mut added, workspace, plugin)?;
+        let mut next = grant.permissions.clone();
         addition
-            .add_to(&mut grant.permissions)
-            .map_err(|e| PluginError::Unavailable(format!("cannot grant it: {e}")))?;
+            .add_to(&mut next)
+            .map_err(|e| PluginError::Invalid(format!("cannot grant it: {e}")))?;
+        grant.replace_permissions(next);
         if let Addition::Program(name) = addition
             && !grant.program_paths.contains_key(name)
         {
@@ -92,6 +110,150 @@ impl PluginGateway {
             addition,
         )]);
         Ok(grant)
+    }
+
+    /// Adds `item` (a value or a glob) to the plugin's Granted list in `workspace`, as the
+    /// agent's approval level or the person allowed it (step ③): with where a program is
+    /// found now, and the host told, which sends a running runner its widened grant at once.
+    /// A file root applies at the plugin's next start. Returns whether the list changed.
+    pub async fn allow_item(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+        item: &Item,
+        origin: GrantOrigin,
+    ) -> Result<bool, GatewayError> {
+        self.check(workspace).await?;
+        let _hold = self.hold(workspace)?;
+        let mut added = self.store.added_plugins(workspace).await?;
+        let grant = grant_in(&mut added, workspace, plugin)?;
+        let before = grant.clone();
+        let changed = grant.grant_item_by(item.clone(), origin);
+        if item.kind() == Kind::Program
+            && !item.is_glob()
+            && !grant.program_paths.contains_key(item.target())
+        {
+            self.record_program(grant, item.target()).await;
+        }
+        if *grant == before {
+            // Already granted, with its program found: nothing to write or republish.
+            return Ok(false);
+        }
+        let owner = GrantOwner::from(&grant.plugin);
+        self.store
+            .set_added_plugins(workspace, added.clone())
+            .await?;
+        self.host.set_added(workspace, added);
+        if changed {
+            self.log_grant(&[grant_log::item_granted(workspace, &owner, item)]);
+        }
+        Ok(changed)
+    }
+
+    /// Adds `item` to the plugin's Blocked list in `workspace` (**Never**): what it covers is
+    /// refused at once, with no card, until the person unblocks it. Returns whether the list
+    /// changed.
+    pub async fn block_item(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+        item: &Item,
+    ) -> Result<bool, GatewayError> {
+        self.check(workspace).await?;
+        let _hold = self.hold(workspace)?;
+        let mut added = self.store.added_plugins(workspace).await?;
+        let grant = grant_in(&mut added, workspace, plugin)?;
+        let changed = grant.block_item(item.clone());
+        let owner = GrantOwner::from(&grant.plugin);
+        self.store
+            .set_added_plugins(workspace, added.clone())
+            .await?;
+        self.host.set_added(workspace, added);
+        if changed {
+            self.log_grant(&[grant_log::item_blocked(workspace, &owner, item)]);
+        }
+        Ok(changed)
+    }
+
+    /// The plugin's grant in `workspace` as recorded now, for its page's "What it may touch".
+    pub async fn grant_of(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+    ) -> Result<PluginGrant, GatewayError> {
+        self.check(workspace).await?;
+        let mut added = self.store.added_plugins(workspace).await?;
+        Ok(grant_in(&mut added, workspace, plugin)?.clone())
+    }
+
+    /// A change of the plugin's lists from its page: the items of `change.remove` leave Granted,
+    /// those of `change.block` join Blocked (and leave Granted), those of `change.unblock` leave
+    /// Blocked. All of it applies or none: an item that is not where it should be is
+    /// [`PluginError::Invalid`], and an item that is not one, too. The recorded path of a
+    /// program no longer granted is forgotten. The host is told, which sends a running runner its
+    /// reduced grant at once; a file root is fixed when the plugin starts, so when one leaves
+    /// Granted and the plugin is starting or running there, it is restarted. Returns the grant as
+    /// recorded now, and whether the plugin was restarted.
+    pub async fn change_items(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+        change: &ItemsChange,
+    ) -> Result<(PluginGrant, bool), GatewayError> {
+        let parse = |texts: &[String]| -> Result<Vec<Item>, GatewayError> {
+            texts
+                .iter()
+                .map(|t| {
+                    Item::parse(t).map_err(|e| PluginError::Invalid(format!("{t}: {e}")).into())
+                })
+                .collect()
+        };
+        let (remove, block, unblock) = (
+            parse(&change.remove)?,
+            parse(&change.block)?,
+            parse(&change.unblock)?,
+        );
+        if remove.is_empty() && block.is_empty() && unblock.is_empty() {
+            return Err(PluginError::Invalid("name at least one item to change".into()).into());
+        }
+        self.check(workspace).await?;
+        let _hold = self.hold(workspace)?;
+        let mut added = self.store.added_plugins(workspace).await?;
+        let grant = grant_in(&mut added, workspace, plugin)?;
+        let owner = GrantOwner::from(&grant.plugin);
+        let mut entries = Vec::new();
+        let mut files_left = false;
+        for item in &remove {
+            if !grant.remove_granted(item) {
+                return Err(not_listed(item, "granted"));
+            }
+            files_left |= item.kind().is_files();
+            entries.push(grant_log::item_removed(workspace, &owner, item));
+        }
+        for item in &block {
+            if grant.remove_granted(item) {
+                files_left |= item.kind().is_files();
+                entries.push(grant_log::item_removed(workspace, &owner, item));
+            }
+            if grant.block_item(item.clone()) {
+                entries.push(grant_log::item_blocked(workspace, &owner, item));
+            }
+        }
+        for item in &unblock {
+            if !grant.unblock(item) {
+                return Err(not_listed(item, "blocked"));
+            }
+            entries.push(grant_log::item_unblocked(workspace, &owner, item));
+        }
+        forget_ungranted_programs(grant);
+        let after = grant.clone();
+        self.store
+            .set_added_plugins(workspace, added.clone())
+            .await?;
+        self.host.set_added(workspace, added);
+        self.log_grant(&entries);
+        let restarted = files_left && self.restart_if_running(workspace, plugin).await;
+        Ok((after, restarted))
     }
 
     /// Writes grant-change entries to Activity, when the gateway was given a sink for them.
@@ -134,26 +296,28 @@ impl PluginGateway {
                     ChangeRefusal::GrantChanged(PluginRef::of(&self.host.found(), plugin)).into()
                 }
             })?;
-        grant.permissions = permissions;
+        grant.replace_permissions(permissions);
         let owner = GrantOwner::from(&grant.plugin);
-        let names = granted_program_names(&grant.permissions);
-        grant.program_paths.retain(|name, _| names.contains(name));
-        grant.program_checks.retain(|c| names.contains(&c.name));
+        forget_ungranted_programs(grant);
         self.store
             .set_added_plugins(workspace, added.clone())
             .await?;
         self.host.set_added(workspace, added);
         self.log_grant(&grant_log::revoked(workspace, &owner, entries));
+        Ok(revoked.files && self.restart_if_running(workspace, plugin).await)
+    }
+
+    /// Restarts `plugin` in `workspace` when it is starting or running there, so a grant
+    /// change fixed at instantiation (a file root) applies at once; a plugin not running starts
+    /// with the new grant anyway and is left alone. Returns whether it was restarted: a start
+    /// failure shows on the topic, and the grant is recorded either way.
+    pub(super) async fn restart_if_running(&self, workspace: &WorkspaceSlug, plugin: &str) -> bool {
         let running = self
             .host
             .snapshot(workspace)
             .get(plugin)
             .is_some_and(|v| matches!(v.state, PluginState::Starting | PluginState::Running));
-        if !(revoked.files && running) {
-            return Ok(false);
-        }
-        // A start failure shows on the topic; the grant is recorded either way.
-        Ok(self.host.restart(workspace, plugin).await.is_ok())
+        running && self.host.restart(workspace, plugin).await.is_ok()
     }
 
     /// Where `name` is found now, for an **Allow once** of a program.

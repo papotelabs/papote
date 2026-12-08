@@ -244,11 +244,13 @@ pub(crate) async fn watch_idle(host: Weak<Inner>, slot: Arc<Slot>, generation: u
     }
 }
 
-/// A delay as said in the log: minutes from one minute up, else milliseconds.
-fn spoken(d: Duration) -> String {
+/// A delay as said to the person or in the log: whole minutes from one minute up, whole seconds
+/// from one second, else milliseconds.
+pub(crate) fn spoken(d: Duration) -> String {
     match d.as_secs() {
         s if s >= 60 => format!("{} minutes", s / 60),
-        _ => format!("{} ms", d.as_millis()),
+        0 => format!("{} ms", d.as_millis()),
+        s => format!("{s} seconds"),
     }
 }
 

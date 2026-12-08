@@ -211,6 +211,8 @@ impl std::io::Write for Broken {
 #[tokio::test]
 async fn a_core_out_of_reach_is_an_error_and_no_request_is_left_waiting() {
     let core = Core::new(Lines::from_writer(Box::new(Broken)));
+    let (_input, read) = tokio::io::duplex(64);
+    let _passed = core.route(BufReader::new(read).lines(), |_| {});
     let answer = core.settings().await;
     assert!(
         answer

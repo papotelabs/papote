@@ -11,6 +11,7 @@ use super::added::Found;
 use super::manifest::Manifest;
 use super::names::{check_entry_id, check_icon, check_view_path};
 use super::offer::OfferEntry;
+use super::power_ui::{ViewRuntime, is_true, lent_runtime, lent_shadow, yes};
 use super::slots::PropType;
 use super::when::When;
 use serde::{Deserialize, Serialize};
@@ -50,6 +51,14 @@ pub struct SlotViewEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub props: Option<BTreeMap<String, PropType>>,
+    /// Where the view runs: a worker (absent) or, for a power plugin, the page.
+    #[serde(default, skip_serializing_if = "ViewRuntime::is_worker")]
+    #[ts(as = "Option<ViewRuntime>", optional)]
+    pub runtime: ViewRuntime,
+    /// A page view is drawn in a shadow root of its own unless this is `false`; absent when true.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    #[ts(as = "Option<bool>", optional)]
+    pub shadow: bool,
 }
 
 /// An entry of a view slot, as read here.
@@ -121,8 +130,8 @@ pub fn read_view_entry(raw: &Value, offer: &OfferEntry) -> Result<ViewContributi
 }
 
 /// The views `m` offers to be placed: its `shell.widget` entries first, then those it lends to
-/// view slots of the plugins `found`, slot by slot, each list in manifest order. An entry that cannot be read, or repeats an id, is left out here (the
-/// owner's `slot.list` names it).
+/// view slots of the plugins `found`, slot by slot, each list in manifest order. An entry that
+/// cannot be read, or repeats an id, is left out here (the owner's `slot.list` names it).
 pub fn slot_views(m: &Manifest, found: &Found) -> Vec<SlotViewEntry> {
     let mut out: Vec<SlotViewEntry> = m
         .contribute
@@ -135,6 +144,8 @@ pub fn slot_views(m: &Manifest, found: &Found) -> Vec<SlotViewEntry> {
             icon: w.icon.clone(),
             view: w.view.clone(),
             props: Some(w.props.clone()),
+            runtime: w.runtime,
+            shadow: w.shadow,
         })
         .collect();
     for (slot, list) in &m.contribute.other {
@@ -154,6 +165,9 @@ pub fn slot_views(m: &Manifest, found: &Found) -> Vec<SlotViewEntry> {
                     icon: c.icon,
                     view: c.view,
                     props: None,
+                    // Checked when the manifest was read (`check_kept_slot`).
+                    runtime: lent_runtime(raw).unwrap_or_default(),
+                    shadow: lent_shadow(raw),
                 });
             }
         }

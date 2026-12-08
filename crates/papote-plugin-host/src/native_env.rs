@@ -11,6 +11,7 @@
 //! `APPDATA` are not: a program starts without them, and they point into the person's profile,
 //! where the tokens of other tools live.
 
+use papote_process::Spec;
 use std::ffi::OsString;
 
 /// Windows variables kept, compared in upper case (Windows names are case-insensitive).
@@ -44,6 +45,18 @@ pub(crate) fn inherited(
     vars: impl Iterator<Item = (OsString, OsString)>,
 ) -> Vec<(OsString, OsString)> {
     inherited_on(vars, cfg!(windows))
+}
+
+/// `spec` started from an empty environment plus the allow-list of this process's variables:
+/// what every process the host starts for a plugin is given, the runner's compile-only mode
+/// included (wiki: Plugin sandbox › Its environment, "the wasm runner process gets the same
+/// list"). Add the `PAPOTE_*` variables after.
+pub(crate) fn allow_listed(spec: Spec) -> Spec {
+    inherited(std::env::vars_os())
+        .into_iter()
+        .fold(spec.env_clear(), |spec, (name, value)| {
+            spec.env(name, value)
+        })
 }
 
 fn inherited_on(

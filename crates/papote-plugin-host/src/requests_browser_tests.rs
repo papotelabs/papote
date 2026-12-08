@@ -6,7 +6,9 @@
 
 use super::*;
 use crate::callers::Caller;
-use crate::requests::{Declared, LockedReads, Requests, RunnerSources, runner};
+use crate::requests::{
+    Declared, LockedReads, PlainRequests, RunnerSources, plain_requests, runner,
+};
 use crate::sandbox::{ClaudeSource, Secrets};
 use async_trait::async_trait;
 use papote_core::ids::ConversationId;
@@ -83,7 +85,11 @@ pub(super) fn link(recorder: &Arc<Recorder>) -> BrowserLink {
 
 /// A runner of plugin `browser`, granted or not, whose callers are `callers`, and whose
 /// workspace's `allowedHosts` is empty.
-fn runner_with(link: BrowserLink, granted: bool, callers: &Callers) -> Result<Requests, String> {
+fn runner_with(
+    link: BrowserLink,
+    granted: bool,
+    callers: &Callers,
+) -> Result<PlainRequests, String> {
     runner_allowing(link, granted, callers, &[])
 }
 
@@ -94,7 +100,7 @@ pub(super) fn runner_allowing(
     granted: bool,
     callers: &Callers,
     allowed: &[&str],
-) -> Result<Requests, String> {
+) -> Result<PlainRequests, String> {
     runner_choosing(link, granted, callers, allowed, None)
 }
 
@@ -105,7 +111,7 @@ fn runner_choosing(
     callers: &Callers,
     allowed: &[&str],
     program: Option<&str>,
-) -> Result<Requests, String> {
+) -> Result<PlainRequests, String> {
     runner_full(link, (granted, granted), callers, allowed, program)
 }
 
@@ -116,7 +122,7 @@ fn runner_full(
     callers: &Callers,
     allowed: &[&str],
     program: Option<&str>,
-) -> Result<Requests, String> {
+) -> Result<PlainRequests, String> {
     let program: Option<PathBuf> = program.map(PathBuf::from);
     let desk: Arc<OriginDesk> = link.origins.clone();
     let allowed: Vec<String> = allowed.iter().map(|s| (*s).to_owned()).collect();
@@ -127,7 +133,7 @@ fn runner_full(
         }
         rules
     });
-    Ok(runner(RunnerSources {
+    Ok(plain_requests(runner(RunnerSources {
         secrets: Secrets::default(),
         claude: ClaudeSource::default(),
         browser: BrowserAccess {
@@ -153,7 +159,7 @@ fn runner_full(
         locked: LockedReads::default(),
         settings: Arc::new(|| Some(json!({}))),
         slots: Arc::new(|_, _| Box::pin(async { Ok(json!({})) })),
-    }))
+    })))
 }
 
 /// The params as the runner relays them while serving message `serving`.

@@ -1,8 +1,8 @@
 //! Which **agent, provider, model and effort** (PAME) run a conversation, and what the header
 //! chip may offer for them (wiki: Agent protocol, "Which model runs an agent").
 //!
-//! The conversation's choice is the most specific step of "conversation › agent › workspace ›
-//! default"; the agent and workspace steps come with agent files and Settings › Agents. A change
+//! The conversation's choice is the most specific step of "conversation › agent default ›
+//! agent file › general default › launch default" ([`crate::agent_default`]). A change
 //! is checked against [`ChoiceOptions`] (pure; the engine builds them from its providers), so a
 //! conversation never names a provider that is not configured nor a model its provider does not
 //! offer. Saved conversations may still name one that went away since (a provider no longer
@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// The only agent until agent files exist: Papote's own.
+/// Papote's own agent, first in every list and the one a conversation runs when none is named.
 pub const ASSISTANT: &str = "assistant";
 
 /// How much work the model puts into an answer. Mapped per provider; a model that takes no
@@ -43,36 +43,84 @@ impl Effort {
     }
 }
 
-/// When the core asks the person for a go-ahead (wiki: Core tools and cards › The confirmation
-/// gate): chosen per conversation in the PAME panel, saved with it, applied from the next turn
-/// as the PAME values are. The first three modes set when `papote.run_trimmed` asks and keep
-/// the other gates (a plugin tool its manifest marks in `confirm`, the Browser's origin gate,
-/// `papote.confirm`); `never` lifts them all. The gate and the grant are two checks: a program
-/// or a path not granted is refused whatever the mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
-#[serde(rename_all = "kebab-case")]
-#[ts(export)]
-pub enum ApprovalMode {
-    /// Asks before every command.
-    AskEvery,
-    /// Asks the first time in a turn that a shell or an interpreter ("can run any code") runs,
-    /// once per program; other granted programs run without asking.
-    AskLarge,
-    /// Commands never ask; only the most important go-aheads do: a plugin tool marked in
-    /// `confirm`, an unlisted host the Browser opens, and the agent's own `papote.confirm`.
-    /// The default.
-    #[default]
-    ImportantOnly,
-    /// Never asks anything: commands, marked plugin tools, hosts and `papote.confirm` all go
-    /// ahead as if confirmed. Only the grants and the `permission-refused` card apply.
-    Never,
+/// The approval level of a conversation (wiki: Permissions and approval levels › 4), by its id:
+/// chosen per conversation in the PAME panel, saved with it, applied from the next turn as the
+/// PAME values are. The id of a built-in level is the id of the fixed mode it replaces
+/// (`ask-every`, `ask-large`, `important-only`, `never`), so a conversation saved before levels
+/// reads as the same level. An id no level has any more (a deleted custom level) is read as the
+/// default, [`ApprovalMode::ImportantOnly`], where the level is looked up
+/// ([`crate::approval_levels`]).
+///
+/// The name stays that of the fixed modes it grew from: the four are the associated constants.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, TS)]
+#[ts(export, type = "string")]
+pub struct ApprovalMode(std::borrow::Cow<'static, str>);
+
+impl Serialize for ApprovalMode {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
 }
 
+/// The most characters of a level's id.
+pub const LEVEL_ID_MAX: usize = 64;
+
+/// Why a text is not a level id.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0:?} is not a level id: lower case letters, digits, `-` and `_`, at most {LEVEL_ID_MAX}")]
+pub struct LevelIdError(String);
+
+#[allow(non_upper_case_globals)] // the names of the fixed modes these replace
 impl ApprovalMode {
-    /// Whether the gates beyond commands (marked plugin tools, the origin gate,
-    /// `papote.confirm`) still ask.
-    pub fn asks_important(self) -> bool {
-        self != ApprovalMode::Never
+    /// Asks before everything.
+    pub const AskEvery: Self = Self(std::borrow::Cow::Borrowed("ask-every"));
+    /// Asks before a shell or an interpreter, and before the most important acts.
+    pub const AskLarge: Self = Self(std::borrow::Cow::Borrowed("ask-large"));
+    /// Asks only before the most important acts. The default.
+    pub const ImportantOnly: Self = Self(std::borrow::Cow::Borrowed("important-only"));
+    /// Never asks, but for adding a permission to a plugin.
+    pub const Never: Self = Self(std::borrow::Cow::Borrowed("never"));
+
+    /// The level with id `id`, which must be well formed (it may name no level).
+    ///
+    /// # Errors
+    /// [`LevelIdError`] when it is empty, too long, or has a character other than a lower case
+    /// letter, a digit, `-` or `_`.
+    pub fn new(id: &str) -> Result<Self, LevelIdError> {
+        let ok = !id.is_empty()
+            && id.len() <= LEVEL_ID_MAX
+            && id
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'));
+        if ok {
+            Ok(Self(std::borrow::Cow::Owned(id.to_owned())))
+        } else {
+            Err(LevelIdError(id.to_owned()))
+        }
+    }
+
+    /// The id as written.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Default for ApprovalMode {
+    fn default() -> Self {
+        Self::ImportantOnly
+    }
+}
+
+impl std::fmt::Display for ApprovalMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for ApprovalMode {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Self::new(&text).map_err(serde::de::Error::custom)
     }
 }
 
@@ -207,33 +255,18 @@ pub struct ChoicePatch {
     #[ts(optional)]
     pub model: Option<String>,
     /// The effort; `null` goes back to the provider's default.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "present")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::present"
+    )]
     #[ts(optional, as = "Option<Option<Effort>>")]
     pub effort: Option<Option<Effort>>,
-    /// When `papote.run_trimmed` asks first: `ask-every`, `ask-large`, `important-only` (the
-    /// default of a new conversation) or `never`.
+    /// The approval level, by its id: one of Papote's four (`ask-every`, `ask-large`,
+    /// `important-only`, the default of a new conversation, `never`) or one of the person's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub approval_mode: Option<ApprovalMode>,
-}
-
-/// Tells a field given as `null` (`Some(None)`) from an absent one (`None`, by `default`).
-mod present {
-    use super::Effort;
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    pub fn serialize<S: Serializer>(
-        value: &Option<Option<Effort>>,
-        s: S,
-    ) -> Result<S::Ok, S::Error> {
-        value.flatten().serialize(s)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(
-        d: D,
-    ) -> Result<Option<Option<Effort>>, D::Error> {
-        Option::<Effort>::deserialize(d).map(Some)
-    }
 }
 
 /// A change names something not available here. The text is for the person.
@@ -365,8 +398,8 @@ impl ChoiceOptions {
         if let Some(effort) = patch.effort {
             next.effort = effort;
         }
-        if let Some(mode) = patch.approval_mode {
-            next.approval_mode = mode;
+        if let Some(mode) = &patch.approval_mode {
+            next.approval_mode = mode.clone();
         }
         Ok(next)
     }

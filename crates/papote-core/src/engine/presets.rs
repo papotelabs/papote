@@ -37,6 +37,7 @@ impl Engine {
         slug: &WorkspaceSlug,
         edits: Vec<PresetEdit>,
     ) -> Result<(PresetList, Vec<PresetId>), EngineError> {
+        let _edit = self.edit_workspace(slug).await;
         self.workspace(slug).await?;
         check_count(edits.len())?;
         let saved = self.ports.store.prepared_presets(slug).await?;
@@ -71,6 +72,7 @@ impl Engine {
         slug: &WorkspaceSlug,
         ids: Vec<PresetId>,
     ) -> Result<PresetList, EngineError> {
+        let _edit = self.edit_workspace(slug).await;
         self.workspace(slug).await?;
         check_count(ids.len())?;
         if let Some(own) = ids.iter().find(|id| id.own_number().is_some()) {
@@ -106,6 +108,7 @@ impl Engine {
         slug: &WorkspaceSlug,
         ids: Vec<PresetId>,
     ) -> Result<PresetList, EngineError> {
+        let _edit = self.edit_workspace(slug).await;
         self.workspace(slug).await?;
         check_count(ids.len())?;
         let saved = self.ports.store.prepared_presets(slug).await?;

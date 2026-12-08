@@ -46,6 +46,8 @@ async fn install(c: &mut Client, path: &Path) -> Value {
         .await;
     let plan_id = plan["result"]["planId"].clone();
     assert!(plan_id.as_str().unwrap().starts_with("i_"), "{plan}");
+    // Counted from the answer, so the shell never reads the server's clock against its own.
+    assert_eq!(plan["result"]["expiresInMs"], 600_000, "{plan}");
     let done = c.call("plugin.install", json!({ "planId": plan_id })).await;
     assert!(done["result"].is_object(), "{done}");
     done["result"].clone()
@@ -210,4 +212,57 @@ async fn a_package_that_cannot_be_read_is_refused_with_its_reason() {
         .call("plugin.undoInstall", json!({ "plugin": "notes" }))
         .await;
     assert_eq!(refusal(&undo)["reason"], "not-installed");
+}
+
+#[tokio::test]
+async fn an_uninstall_waits_for_the_install_under_way_to_be_in_force() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let store = Arc::new(InstalledStore::new(&data));
+    let (catalog, _) = Catalog::load_with(&[], Some(&store), &mut |_| {});
+    let mut stores =
+        papote_server::Stores::sqlite(Arc::new(SqliteStore::open_in_memory().unwrap()));
+    stores.installed = Some(InstalledPlugins {
+        store,
+        local: catalog.local_ids(),
+        incoming: Arc::new(Incoming::new(&data)),
+    });
+    let server = start_stores_bare(stores, catalog).await;
+    let mut c = client(server.port).await;
+    install(&mut c, &folder(tmp.path(), "1.0.0", &[])).await;
+
+    // An install (or an auto-update) between its write and its putting in force.
+    let change = server.app.installs.one_change().await;
+    let id = c
+        .send("plugin.uninstall", json!({ "plugin": "notes" }))
+        .await;
+    let early = tokio::time::timeout(std::time::Duration::from_millis(300), c.reply(id)).await;
+    assert!(early.is_err(), "answered during an install: {early:?}");
+    drop(change);
+    let done = c.reply(id).await;
+    assert!(done["result"].is_object(), "{done}");
+}
+
+#[tokio::test]
+async fn a_relative_path_is_refused_before_it_is_read() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let mut stores =
+        papote_server::Stores::sqlite(Arc::new(SqliteStore::open_in_memory().unwrap()));
+    stores.installed = Some(InstalledPlugins {
+        store: Arc::new(InstalledStore::new(&data)),
+        local: Default::default(),
+        incoming: Arc::new(Incoming::new(&data)),
+    });
+    let server = start_stores_bare(stores, Catalog::default()).await;
+    let mut c = client(server.port).await;
+    for path in ["notes", "./notes", "plugins/notes.zip"] {
+        let reply = c
+            .call(
+                "plugin.installPlan",
+                json!({ "path": path, "mode": "copy" }),
+            )
+            .await;
+        assert_eq!(reply["error"]["code"], -32602, "{path}: {reply}");
+    }
 }

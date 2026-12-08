@@ -164,8 +164,12 @@ fn the_catalogue_is_read_from_every_address_in_order_another_source_from_its_own
 fn the_answered_address_is_remembered_per_source() {
     let answered = Answered::default();
     let id = catalogue_id();
-    assert_eq!(answered.get(&id), None);
+    let a = Address::Folder(PathBuf::from("a"));
     let b = Address::Folder(PathBuf::from("b"));
+    let both = [a.clone(), b.clone()];
+    assert_eq!(answered.get_among(&id, &both), None);
     answered.set(&id, b.clone());
-    assert_eq!(answered.get(&id), Some(b));
+    assert_eq!(answered.get_among(&id, &both), Some(b));
+    // The source now at another address: the old host is not asked again.
+    assert_eq!(answered.get_among(&id, &[a]), None);
 }

@@ -339,7 +339,7 @@ impl SourcesFile {
 /// An address as compared for duplicates: trimmed, without trailing separators, case folded
 /// (folders on Windows and hosts ignore case; two URLs differing only by the case of their
 /// path are taken as one, which errs on the side of refusing).
-fn same_address(address: &str) -> String {
+pub(crate) fn same_address(address: &str) -> String {
     address.trim().trim_end_matches(['/', '\\']).to_lowercase()
 }
 

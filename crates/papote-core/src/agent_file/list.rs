@@ -8,9 +8,11 @@
 //! plugin, two files of one name clash the same way. Personal agents (`~/.papote/agents/`) are
 //! not read: the spec only proposes them.
 
-use super::{Agent, AgentEntry, AgentOrigin, AgentProblem, AgentText, parse};
+use super::{
+    Agent, AgentEntry, AgentOrigin, AgentProblem, AgentText, ParsedAgent, parse, parse_override,
+};
 use crate::choice::ASSISTANT;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The Assistant's description in Settings › Agents.
 const ASSISTANT_DESCRIPTION: &str =
@@ -47,7 +49,8 @@ pub fn assemble(
 
 /// [`assemble`], with the workspace's `overrides` ([`super::OVERRIDES_DIR`]): the one named
 /// like the Assistant or a loaded plugin agent replaces its description, model, effort, tools
-/// and instructions; its own `name` is not read, the agent keeps its name and origin (a plugin's
+/// and instructions; its own `name` is not read (and may be left out), the agent keeps its name
+/// and origin (a plugin's
 /// stays bounded by [`super::lent_allowlist`]). One that does not load leaves the agent as it
 /// was, with [`AgentEntry::override_problem`]. Overrides of no such agent are not listed.
 pub fn assemble_with(
@@ -91,7 +94,29 @@ pub fn assemble_with(
             out.push(overridden(agent, own));
         }
     }
+    unique_names(&mut out);
     out
+}
+
+/// Gives each agent not loaded whose name another row already lists a name of its own,
+/// `<name> (<path>)`: a name is unique per workspace (wiki: Agent protocol › Names of agents),
+/// Settings › Agents and the chip key their rows by it, and only a loaded agent holds its name.
+/// A broken file is named after its file, so it may take a loaded agent's name as well as a
+/// clashing one.
+fn unique_names(agents: &mut [Agent]) {
+    let loaded: BTreeSet<String> = agents
+        .iter()
+        .filter(|a| a.entry.loaded())
+        .map(|a| a.entry.name.clone())
+        .collect();
+    let mut listed = BTreeSet::new();
+    for agent in agents.iter_mut().filter(|a| !a.entry.loaded()) {
+        let entry = &mut agent.entry;
+        let clashes = loaded.contains(&entry.name) || !listed.insert(entry.name.clone());
+        if let (true, Some(path)) = (clashes, &entry.path) {
+            entry.name = format!("{} ({path})", entry.name);
+        }
+    }
 }
 
 /// `agent` with its override `file` applied, when there is one.
@@ -103,23 +128,28 @@ fn overridden(mut agent: Agent, file: Option<AgentText>) -> Agent {
     let parsed = file
         .text
         .map_err(|e| AgentProblem::file(format!("The file could not be read: {e}")))
-        .and_then(|text| parse(&text));
+        .and_then(|text| parse_override(&text));
     match parsed {
         Err(problem) => agent.entry.override_problem = Some(problem),
-        Ok(p) => {
-            let entry = &mut agent.entry;
-            entry.description = p.description;
-            entry.model = p.model;
-            entry.effort = p.effort;
-            entry.tools = p.tools;
-            entry.disallowed_tools = p.disallowed_tools;
-            entry.ignored_model = p.ignored_model;
-            entry.ignored = p.ignored;
-            entry.unmapped_tools = p.unmapped_tools;
-            agent.instructions = p.body;
-        }
+        Ok(p) => agent.instructions = agent.entry.take_parsed(p),
     }
     agent
+}
+
+impl AgentEntry {
+    /// Takes what `p` says of the agent, its name aside (the caller settles it): description,
+    /// model, effort, tool lists and warnings. Returns its body, the agent's instructions.
+    fn take_parsed(&mut self, p: ParsedAgent) -> String {
+        self.description = p.description;
+        self.model = p.model;
+        self.effort = p.effort;
+        self.tools = p.tools;
+        self.disallowed_tools = p.disallowed_tools;
+        self.ignored_model = p.ignored_model;
+        self.ignored = p.ignored;
+        self.unmapped_tools = p.unmapped_tools;
+        p.body
+    }
 }
 
 /// One file as an agent: parsed, prefixed with its plugin, checked against the names taken.
@@ -161,14 +191,7 @@ fn one(
         }
     };
     entry.name = full(&parsed.name);
-    entry.description = parsed.description;
-    entry.model = parsed.model;
-    entry.effort = parsed.effort;
-    entry.tools = parsed.tools;
-    entry.disallowed_tools = parsed.disallowed_tools;
-    entry.ignored_model = parsed.ignored_model;
-    entry.ignored = parsed.ignored;
-    entry.unmapped_tools = parsed.unmapped_tools;
+    let instructions = entry.take_parsed(parsed);
     if let Some(by) = taken.get(&entry.name) {
         let by = match by {
             Some(path) => format!("by {path}"),
@@ -186,7 +209,7 @@ fn one(
     taken.insert(entry.name.clone(), Some(file.path));
     Agent {
         entry,
-        instructions: parsed.body,
+        instructions,
     }
 }
 

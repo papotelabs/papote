@@ -5,6 +5,7 @@ use std::io;
 use std::path::Path;
 
 use super::Failure;
+use crate::workspace_folders::is_link;
 
 /// `guest` as text for a message of `e`.
 pub(super) fn io_failure(guest: &str, e: &io::Error) -> Failure {
@@ -55,7 +56,7 @@ pub(super) fn check_chain(
     for part in dirs {
         at.push(part);
         match std::fs::symlink_metadata(&at) {
-            Ok(meta) if meta.file_type().is_symlink() => {
+            Ok(meta) if is_link(&meta) => {
                 return Err(Failure::NotGranted(format!(
                     "{guest} goes through a link: links are not followed"
                 )));
@@ -102,41 +103,93 @@ pub(super) fn measure(path: &Path, cap: u64) -> Option<u64> {
     Some(total)
 }
 
-/// Copies a file or a folder tree `src` to `dst`, which must not exist.
+/// Copies a file or a folder tree `src` to `dst`, which must not exist (see [`place_tree`]).
 pub(super) fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {
-    let meta = std::fs::symlink_metadata(src)?;
-    if meta.is_dir() {
-        std::fs::create_dir(dst)?;
-        for entry in std::fs::read_dir(src)? {
-            let entry = entry?;
-            copy_tree(&entry.path(), &dst.join(entry.file_name()))?;
-        }
-        Ok(())
-    } else if meta.is_file() {
-        std::fs::copy(src, dst).map(|_| ())
-    } else {
-        Err(io::Error::other("not a plain file or folder"))
-    }
+    place_tree(src, dst, copy_file_new)
 }
 
-/// Moves `from` to `to`: a rename, or across volumes a copy then a removal.
+/// Moves `from` (an undo copy) to `to`, its original place, **never replacing anything there**:
+/// the restore checked that nothing is there, and something that appears meanwhile (the
+/// person's editor saving) makes the move fail with [`io::ErrorKind::AlreadyExists`] and stays
+/// untouched. A plain rename would not do: it replaces a file on Windows, a file or an empty
+/// folder on Unix. So the tree is placed anew under `to` (each file linked, or copied across
+/// volumes, each created only where nothing is), then `from` is removed.
 pub(super) fn move_tree(from: &Path, to: &Path) -> io::Result<()> {
-    if std::fs::rename(from, to).is_ok() {
-        return Ok(());
-    }
-    copy_then_remove(from, to)
-}
-
-/// The move across volumes: a copy, then the removal of the original. A half copy is removed,
-/// since it would pass for the item.
-pub(super) fn copy_then_remove(from: &Path, to: &Path) -> io::Result<()> {
-    if let Err(e) = copy_tree(from, to) {
-        let _ = std::fs::remove_dir_all(to).or_else(|_| std::fs::remove_file(to));
-        return Err(e);
-    }
+    place_tree(from, to, link_or_copy)?;
     if std::fs::symlink_metadata(from)?.is_dir() {
         std::fs::remove_dir_all(from)
     } else {
         std::fs::remove_file(from)
+    }
+}
+
+/// Places the plain files and folders of `src` at `dst`, each file through `file`, which must
+/// create it new. `dst` is claimed first (made, failing when anything is there); a failure
+/// after that removes what was placed, which is only what this call made. Walks with a list,
+/// not recursion: a tree made thousands of levels deep cannot overflow the blocking thread's
+/// stack. A link or a special file fails the whole placing.
+fn place_tree(src: &Path, dst: &Path, file: fn(&Path, &Path) -> io::Result<()>) -> io::Result<()> {
+    let meta = std::fs::symlink_metadata(src)?;
+    if is_link(&meta) || !(meta.is_dir() || meta.is_file()) {
+        return Err(io::Error::other("not a plain file or folder"));
+    }
+    if meta.is_file() {
+        return file(src, dst);
+    }
+    std::fs::create_dir(dst)?;
+    let placed = place_below(src, dst, file);
+    if placed.is_err() {
+        remove_dir(dst);
+    }
+    placed
+}
+
+/// The walk of [`place_tree`] below the claimed folder `dst`.
+fn place_below(src: &Path, dst: &Path, file: fn(&Path, &Path) -> io::Result<()>) -> io::Result<()> {
+    let mut pending = vec![(src.to_path_buf(), dst.to_path_buf())];
+    while let Some((from, to)) = pending.pop() {
+        for entry in std::fs::read_dir(&from)? {
+            let entry = entry?;
+            let (at, into) = (entry.path(), to.join(entry.file_name()));
+            let meta = std::fs::symlink_metadata(&at)?;
+            if is_link(&meta) {
+                return Err(io::Error::other("not a plain file or folder"));
+            } else if meta.is_dir() {
+                std::fs::create_dir(&into)?;
+                pending.push((at, into));
+            } else if meta.is_file() {
+                file(&at, &into)?;
+            } else {
+                return Err(io::Error::other("not a plain file or folder"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Copies the file `from` to `to`, which it creates: nothing there is overwritten.
+fn copy_file_new(from: &Path, to: &Path) -> io::Result<()> {
+    let mut source = std::fs::File::open(from)?;
+    let mut target = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(to)?;
+    let copied = io::copy(&mut source, &mut target)
+        .and_then(|_| target.set_permissions(source.metadata()?.permissions()));
+    if copied.is_err() {
+        drop(target);
+        let _ = std::fs::remove_file(to);
+    }
+    copied
+}
+
+/// Gives the file `from` the second name `to` (a hard link, which fails when `to` is taken),
+/// or, where that cannot be done (another volume, a file system without links), copies it
+/// anew.
+fn link_or_copy(from: &Path, to: &Path) -> io::Result<()> {
+    match std::fs::hard_link(from, to) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
+        Err(_) => copy_file_new(from, to),
     }
 }

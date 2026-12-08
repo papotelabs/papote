@@ -18,6 +18,7 @@
 //! the last and a run of wheel turns adds up, so a flood of moves never queues; other events
 //! are bounded ([`MAX_QUEUED`]) and refused past it.
 
+use super::super::input::check_modifiers;
 use super::super::{BrowserFailure, Modifier, PageOwner};
 use super::StreamId;
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,9 @@ pub const MAX_QUEUED: usize = 64;
 pub const MAX_COORDINATE: f64 = 100_000.0;
 /// The largest wheel turn on either axis, in CSS pixels, after a run is added up.
 pub const MAX_WHEEL_DELTA: f64 = 10_000.0;
+/// How far apart, in CSS pixels on each axis, two wheel turns may be and still add up: a hand
+/// on a touchpad drifts a little, but a turn farther off may be over another scroller.
+pub const WHEEL_RUN_DISTANCE: f64 = 4.0;
 /// The longest text one `screencast.text` inserts, in characters (as `browser.type`).
 pub const MAX_RELAY_TEXT: usize = 100_000;
 /// The longest `key` or `code` of a key event, in characters.
@@ -233,7 +237,7 @@ impl RelayInput {
         if p.click_count.is_some_and(|c| c > 3) {
             return Err(invalid("clickCount must be 0 to 3".into()));
         }
-        once_each(&p.modifiers)?;
+        check_modifiers(&p.modifiers).map_err(invalid)?;
         let (dx, dy) = (p.delta_x.unwrap_or(0.0), p.delta_y.unwrap_or(0.0));
         finite("deltaX", dx, MAX_WHEEL_DELTA)?;
         finite("deltaY", dy, MAX_WHEEL_DELTA)?;
@@ -265,7 +269,7 @@ impl RelayInput {
                 p.location
             )));
         }
-        once_each(&p.modifiers)?;
+        check_modifiers(&p.modifiers).map_err(invalid)?;
         match (&p.text, p.kind) {
             (Some(t), _) if t.chars().count() > MAX_KEY_TEXT => {
                 return Err(invalid(format!(
@@ -309,15 +313,6 @@ fn invalid(why: String) -> BrowserFailure {
     BrowserFailure::Invalid(why)
 }
 
-fn once_each(modifiers: &[Modifier]) -> Result<(), BrowserFailure> {
-    for (i, m) in modifiers.iter().enumerate() {
-        if modifiers[..i].contains(m) {
-            return Err(invalid(format!("the modifier {m:?} is named twice")));
-        }
-    }
-    Ok(())
-}
-
 /// Why the person's input may not reach a page: `-32002`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
@@ -325,8 +320,8 @@ pub struct RelayRefusal(pub String);
 
 /// Whether the person's input may reach `page`. The person's own page takes it. An agent's page
 /// is read-only to the person (decision 7) until the person takes it over: `taken_over` says
-/// whether the person holds it now. **Take over is piece 13**: until it exists the server
-/// passes `false`, so an agent's page takes no input.
+/// whether the stream sending the input holds it now (`screencast.takeOver`,
+/// [`super::Screencasts::holds_page`]).
 pub fn may_relay(page: &PageOwner, taken_over: bool) -> Result<(), RelayRefusal> {
     match page {
         PageOwner::Person => Ok(()),
@@ -338,37 +333,43 @@ pub fn may_relay(page: &PageOwner, taken_over: bool) -> Result<(), RelayRefusal>
     }
 }
 
-/// The events waiting for one page, in order. A move pushed after a move (or a wheel turn after
-/// a wheel turn) at the same buttons and modifiers folds into it: the move keeps the newer
-/// point, the turns add up at the newer point. So a flood of moves keeps one, while the
-/// events that change the page's state (a button, a key, text) all go, in order, up to
-/// [`MAX_QUEUED`] of them.
+/// The events waiting for one page, in order. A move pushed after a move at the same buttons
+/// and modifiers folds into it, keeping the newer point; a wheel turn pushed after a wheel turn
+/// at the same buttons, modifiers and point (within [`WHEEL_RUN_DISTANCE`]) adds up with it, and
+/// a run whose turns cancel out is dropped. So a flood of moves keeps one, turns over two
+/// scrollers stay apart, and the events that change the page's state (a button, a key, text)
+/// all go, in order, up to [`MAX_QUEUED`] of them.
 #[derive(Debug, Default)]
 pub struct RelayQueue {
     waiting: VecDeque<RelayInput>,
 }
 
 impl RelayQueue {
-    /// Adds `input` at the end, folding a move or wheel turn into the last event when it is the
-    /// same kind. Refused when [`MAX_QUEUED`] events already wait: the page is not taking them.
+    /// Adds `input` at the end, folding a move or wheel turn into the last event when it is of
+    /// the same run. Refused when [`MAX_QUEUED`] events already wait: the page is not taking
+    /// them.
     pub fn push(&mut self, input: RelayInput) -> Result<(), BrowserFailure> {
         if let (Some(last), Some(new)) = (
             self.waiting.back_mut().and_then(coalescable_mut),
             input.coalescable(),
-        ) {
-            if same_run(last, new) {
-                if new.kind == MouseKind::Wheel {
-                    let add = |a: Option<f64>, b: Option<f64>| {
-                        let sum = a.unwrap_or(0.0) + b.unwrap_or(0.0);
-                        Some(sum.clamp(-MAX_WHEEL_DELTA, MAX_WHEEL_DELTA))
-                    };
-                    last.delta_x = add(last.delta_x, new.delta_x);
-                    last.delta_y = add(last.delta_y, new.delta_y);
+        ) && same_run(last, new)
+        {
+            if new.kind == MouseKind::Wheel {
+                let add = |a: Option<f64>, b: Option<f64>| {
+                    let sum = a.unwrap_or(0.0) + b.unwrap_or(0.0);
+                    Some(sum.clamp(-MAX_WHEEL_DELTA, MAX_WHEEL_DELTA))
+                };
+                last.delta_x = add(last.delta_x, new.delta_x);
+                last.delta_y = add(last.delta_y, new.delta_y);
+                if last.delta_x == Some(0.0) && last.delta_y == Some(0.0) {
+                    // The turns cancel out: nothing to send, and the page refuses a turn of 0.
+                    self.waiting.pop_back();
+                    return Ok(());
                 }
-                last.x = new.x;
-                last.y = new.y;
-                return Ok(());
             }
+            last.x = new.x;
+            last.y = new.y;
+            return Ok(());
         }
         if self.waiting.len() >= MAX_QUEUED {
             return Err(BrowserFailure::Failed(format!(
@@ -407,12 +408,17 @@ fn coalescable_mut(input: &mut RelayInput) -> Option<&mut ScreencastMouseParams>
     }
 }
 
-/// Whether `new` folds into `last`: the same kind, buttons, button and modifiers.
+/// Whether `new` folds into `last`: the same kind, buttons, button and modifiers, and for a
+/// wheel turn the same point, give or take [`WHEEL_RUN_DISTANCE`] on each axis: turns over
+/// another point may scroll another element.
 fn same_run(last: &ScreencastMouseParams, new: &ScreencastMouseParams) -> bool {
+    let near = |a: f64, b: f64| (a - b).abs() <= WHEEL_RUN_DISTANCE;
+    let same_point = new.kind != MouseKind::Wheel || (near(last.x, new.x) && near(last.y, new.y));
     last.kind == new.kind
         && last.buttons == new.buttons
         && last.button == new.button
         && last.modifiers == new.modifiers
+        && same_point
 }
 
 #[cfg(test)]

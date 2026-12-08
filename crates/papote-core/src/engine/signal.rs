@@ -2,10 +2,11 @@
 //! and a race of a future against it. Plain std: the core has no runtime and does no IO.
 
 use crate::choice::Choice;
-use crate::ids::RunId;
+use crate::ids::{MessageId, RunId};
+use std::collections::HashSet;
 use std::future::{Future, poll_fn};
 use std::pin::pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::task::{Context, Poll, Waker};
 
@@ -76,6 +77,164 @@ pub(super) async fn race<F: Future>(flag: &Flag, fut: F) -> Option<F::Output> {
     .await
 }
 
+/// A count that only grows, futures waiting for it to pass a value they saw: told each time
+/// the person queues a message while the loop runs.
+#[derive(Debug, Default)]
+pub(super) struct Pulse {
+    count: AtomicU64,
+    wakers: Mutex<Vec<Waker>>,
+}
+
+impl Pulse {
+    /// Adds one and wakes the waiters.
+    pub fn bump(&self) {
+        self.count.fetch_add(1, Ordering::SeqCst);
+        let wakers = std::mem::take(&mut *lock(&self.wakers));
+        for waker in wakers {
+            waker.wake();
+        }
+    }
+
+    /// The count now.
+    pub fn count(&self) -> u64 {
+        self.count.load(Ordering::SeqCst)
+    }
+
+    /// Ready once the count is past `seen`; otherwise registers the task to be woken.
+    fn poll_past(&self, seen: u64, cx: &mut Context<'_>) -> Poll<()> {
+        if self.count() > seen {
+            return Poll::Ready(());
+        }
+        {
+            let mut wakers = lock(&self.wakers);
+            if !wakers.iter().any(|w| w.will_wake(cx.waker())) {
+                wakers.push(cx.waker().clone());
+            }
+        }
+        // Bumped between the first check and the registration: do not miss it.
+        if self.count() > seen {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    }
+}
+
+/// How [`race_pulse`] ended.
+pub(super) enum Raced<T> {
+    /// The future finished.
+    Done(T),
+    /// The flag was raised.
+    Raised,
+    /// The pulse passed the count seen.
+    Pulsed,
+}
+
+/// Polls `fut` until it finishes, `flag` is raised or `pulse` passes `seen`. Unlike [`race`],
+/// `fut` is borrowed, not dropped, when the pulse wins: it is polled again later, so nothing it
+/// had read is lost.
+pub(super) async fn race_pulse<F: Future + Unpin>(
+    flag: &Flag,
+    pulse: &Pulse,
+    seen: u64,
+    fut: &mut F,
+) -> Raced<F::Output> {
+    poll_fn(|cx| {
+        if flag.poll_raised(cx).is_ready() {
+            return Poll::Ready(Raced::Raised);
+        }
+        // Before `fut`: a stream that always has an event ready must not delay the pulse.
+        if pulse.poll_past(seen, cx).is_ready() {
+            return Poll::Ready(Raced::Pulsed);
+        }
+        std::pin::Pin::new(&mut *fut).poll(cx).map(Raced::Done)
+    })
+    .await
+}
+
+/// What became of the person's queued messages, so that each is read, handed to an outside
+/// agent or taken back (`conversation.unqueue`), never two of these, whichever loop or action
+/// reaches it. Kept by the engine, not by a run: a cancel and the next turn's start may cross.
+/// In memory; ids are never reused, so a mark is never wrong, only kept.
+#[derive(Debug, Default)]
+pub(super) struct QueueDesk(Mutex<QueueMarks>);
+
+#[derive(Debug, Default)]
+struct QueueMarks {
+    /// Read, or being read.
+    taken: HashSet<MessageId>,
+    /// Handed to an outside agent's running segment, not yet read by it.
+    handed: HashSet<MessageId>,
+    /// Taken back by the person, or being taken back.
+    withdrawn: HashSet<MessageId>,
+}
+
+/// Why a queued message cannot be taken back.
+pub(super) enum Untakeable {
+    /// The model read it, or is reading it.
+    Read,
+    /// An outside agent's segment holds it.
+    Handed,
+}
+
+impl QueueDesk {
+    /// Marks each of `ids` taken to be read, but those taken back or already taken: returns
+    /// those marked, in order. A handed one may be taken: its agent read it.
+    pub fn take(&self, ids: Vec<MessageId>) -> Vec<MessageId> {
+        let mut marks = lock(&self.0);
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            if marks.withdrawn.contains(&id) || !marks.taken.insert(id.clone()) {
+                continue;
+            }
+            marks.handed.remove(&id);
+            out.push(id);
+        }
+        out
+    }
+
+    /// Takes back [`QueueDesk::take`] of `ids`: their reading was not saved, they wait again.
+    pub fn untake(&self, ids: &[MessageId]) {
+        let mut marks = lock(&self.0);
+        for id in ids {
+            marks.taken.remove(id);
+        }
+    }
+
+    /// Marks `id` handed to an outside agent, unless it was taken back, read or handed
+    /// already: whether it was marked now.
+    pub fn hand(&self, id: &MessageId) -> bool {
+        let mut marks = lock(&self.0);
+        if marks.withdrawn.contains(id) || marks.taken.contains(id) {
+            return false;
+        }
+        marks.handed.insert(id.clone())
+    }
+
+    /// The segment that held `id` ended without reading it: it can be taken back again.
+    pub fn unhand(&self, id: &MessageId) {
+        lock(&self.0).handed.remove(id);
+    }
+
+    /// Marks `id` taken back by the person, unless it was read or handed over meanwhile.
+    pub fn withdraw(&self, id: &MessageId) -> Result<(), Untakeable> {
+        let mut marks = lock(&self.0);
+        if marks.taken.contains(id) {
+            return Err(Untakeable::Read);
+        }
+        if marks.handed.contains(id) {
+            return Err(Untakeable::Handed);
+        }
+        marks.withdrawn.insert(id.clone());
+        Ok(())
+    }
+
+    /// Takes back [`QueueDesk::withdraw`]: the removal was not saved, the message waits again.
+    pub fn unwithdraw(&self, id: &MessageId) {
+        lock(&self.0).withdrawn.remove(id);
+    }
+}
+
 /// The signals between [`super::Engine::drive`] running a turn and [`super::Engine::stop`].
 #[derive(Debug)]
 pub(super) struct RunSignals {
@@ -89,6 +248,9 @@ pub(super) struct RunSignals {
     pub interrupt: Flag,
     /// Raised when the loop let go of the conversation, so `stop` can finish the job.
     pub ended: Flag,
+    /// Bumped each time the person queues a message while the loop runs: an outside agent's
+    /// segment hands it over at once ([`super::Engine::send_with`]).
+    pub queued: Pulse,
     /// The PAME changes made while the loop runs (`conversation.choose`).
     choice: Mutex<ChoiceSlot>,
 }
@@ -108,6 +270,7 @@ impl RunSignals {
             stop: Flag::default(),
             interrupt: Flag::default(),
             ended: Flag::default(),
+            queued: Pulse::default(),
             choice: Mutex::default(),
         }
     }
@@ -155,5 +318,28 @@ mod tests {
         let open = Flag::default();
         assert_eq!(block_on(race(&open, async { 1 })), Some(1));
         block_on(flag.wait());
+    }
+
+    #[test]
+    fn a_pulse_past_the_count_seen_wins_and_leaves_the_future_to_poll_again() {
+        let (stop, pulse) = (Flag::default(), Pulse::default());
+        let mut ready = std::future::ready(7);
+        let seen = pulse.count();
+        assert!(matches!(
+            block_on(race_pulse(&stop, &pulse, seen, &mut ready)),
+            Raced::Done(7)
+        ));
+        pulse.bump();
+        let mut pending = std::future::pending::<()>();
+        assert!(matches!(
+            block_on(race_pulse(&stop, &pulse, seen, &mut pending)),
+            Raced::Pulsed
+        ));
+        // Seen now: only the stop ends the wait on a future that never finishes.
+        stop.raise();
+        assert!(matches!(
+            block_on(race_pulse(&stop, &pulse, pulse.count(), &mut pending)),
+            Raced::Raised
+        ));
     }
 }

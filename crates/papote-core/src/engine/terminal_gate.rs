@@ -12,11 +12,9 @@
 //! of the turn's for `ask-large`. A declined one ends the call with the person's reason.
 
 use super::drive::Run;
-use super::gate::gate_answer;
 use super::{Engine, EngineError};
 use crate::card::{Card, CardBody};
 use crate::card_text::{code_block, code_span, cut};
-use crate::choice::ApprovalMode;
 use crate::confirm::{ACTION_MAX, ConfirmSource, ConfirmWhy, ConfirmationData, fallback};
 use crate::ids::ToolCallId;
 use crate::plugin::terminal::{CreateDesk, CreateHold, TERMINAL_CREATE};
@@ -45,31 +43,8 @@ impl Engine {
         run: &Run,
         id: &ToolCallId,
     ) -> Result<bool, EngineError> {
-        self.held_call_asks(run, id, is_terminal_card).await
-    }
-
-    /// Whether a request of the family whose gate cards `is_card` recognises, made during call
-    /// `id`, must wait for the person: never under `important-only` and `never`; under
-    /// `ask-every` unless this call's card was confirmed; under `ask-large` unless one of the
-    /// turn's was.
-    pub(super) async fn held_call_asks(
-        &self,
-        run: &Run,
-        id: &ToolCallId,
-        is_card: fn(&Card) -> bool,
-    ) -> Result<bool, EngineError> {
-        let only_this_call = match run.choice.approval_mode {
-            ApprovalMode::ImportantOnly | ApprovalMode::Never => return Ok(false),
-            ApprovalMode::AskEvery => true,
-            ApprovalMode::AskLarge => false,
-        };
-        let cards = self.ports.store.cards(&run.conv.id).await?;
-        let confirmed = cards
-            .iter()
-            .filter(|k| k.turn_id == run.turn.id && is_card(k))
-            .filter(|k| !only_this_call || k.tool_call_id.as_ref() == Some(id))
-            .any(|k| gate_answer(k) == Some(Ok(())));
-        Ok(!confirmed)
+        self.held_call_asks(run, id, is_terminal_card, "capability:terminal")
+            .await
     }
 
     /// The gate's card holding call `id`, whose creation of the session `hold` describes waits

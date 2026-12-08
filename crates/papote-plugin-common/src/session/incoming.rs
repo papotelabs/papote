@@ -38,7 +38,9 @@ impl<S: Server> Session<S> {
     /// none at all (a server that replies to what it was never asked cannot fill the memory).
     fn replied(&mut self, id: Option<i64>, message: &Value) {
         let Some(id) = id else { return };
-        if self.abandoned.remove(&id) || id != self.next_id {
+        // Only the request in flight is answered: one given up on is never `next_id` again once
+        // a new request is made, and `request` clears what came meanwhile.
+        if id != self.next_id {
             return;
         }
         let reply = match message.get("error") {

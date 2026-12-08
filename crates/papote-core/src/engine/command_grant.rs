@@ -8,6 +8,7 @@ use crate::command::grant::{CoreGrantChange, CoreGrantView};
 use crate::command::output::{OutputId, SavedOutput};
 use crate::ids::{ConversationId, RunId, WorkspaceSlug};
 use crate::not_found::NotFoundReason;
+use crate::plugin::permissions_view::{self, PermissionsView};
 use crate::plugin::refused::Addition;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -51,7 +52,7 @@ pub struct OutputPage {
 }
 
 impl Engine {
-    fn command_ports(&self) -> Result<Arc<CommandPorts>, EngineError> {
+    pub(super) fn command_ports(&self) -> Result<Arc<CommandPorts>, EngineError> {
         self.commands
             .clone()
             .ok_or_else(|| EngineError::Conflict("commands are not available here".into()))
@@ -99,6 +100,21 @@ impl Engine {
         Ok(())
     }
 
+    /// **Never** on a card the command tool raised: `item` joins Blocked in the core's grant in
+    /// `workspace`, so a command naming it is refused at once with no card.
+    pub(super) async fn block_core(
+        &self,
+        workspace: &WorkspaceSlug,
+        item: &crate::permission_items::Item,
+    ) -> Result<(), EngineError> {
+        let ports = self.command_ports()?;
+        let mut grant = ports.grants.core_grant(workspace).await?;
+        if grant.block_item(item.clone()) {
+            ports.grants.set_core_grant(workspace, &grant).await?;
+        }
+        Ok(())
+    }
+
     /// The core's grant in `workspace`, for Settings › This workspace.
     pub async fn core_grant(
         &self,
@@ -107,6 +123,25 @@ impl Engine {
         self.workspace(workspace).await?;
         let ports = self.command_ports()?;
         Ok(ports.grants.core_grant(workspace).await?.view())
+    }
+
+    /// The core's own Granted and Blocked lists in `workspace` as Settings › This workspace ›
+    /// Permissions shows them: each item with its words and size, each program with where it
+    /// runs from.
+    pub async fn core_permissions(
+        &self,
+        workspace: &WorkspaceSlug,
+    ) -> Result<PermissionsView, EngineError> {
+        self.workspace(workspace).await?;
+        let ports = self.command_ports()?;
+        let grant = ports.grants.core_grant(workspace).await?;
+        let sizes = self.risk_sizes().await;
+        Ok(permissions_view::of_lists(
+            &grant.granted_items(),
+            &grant.blocked,
+            &grant.program_paths,
+            &sizes,
+        ))
     }
 
     /// Changes the core's grant in `workspace`: removals, then additions, each program added

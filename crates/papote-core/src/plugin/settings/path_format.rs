@@ -2,8 +2,13 @@
 //! manifest › 8. Settings, File selector › The first plugin use: plugin settings).
 //!
 //! Only on a `string`, or an `array` of strings. The value is **relative to the workspace
-//! folder**, `/`-separated, with no `..`: a settings file brought by a cloned repository can
-//! therefore never point a plugin outside its workspace. Lexical, as the rest of the schema.
+//! folder**, `/`-separated, with no `..`, so its text never names a place outside the
+//! workspace. The check is **lexical**, as the rest of the schema: it reads no file, so it
+//! cannot see that a part of the path is a link. A cloned repository can bring a link
+//! (`link -> C:\Users\…`), and `link/secret.txt` passes here. Following links is the file
+//! layer's job: a wasm plugin opens files through `wasi:filesystem` (wasmtime-wasi, over
+//! `cap-std`), which resolves a path inside the opened folder only; a process plugin opens the
+//! path as its operating system does, links followed.
 
 use super::schema::{SettingSchema, SettingType};
 use crate::plugin::names::check_relative_path;

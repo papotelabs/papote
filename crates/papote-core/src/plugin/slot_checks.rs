@@ -144,15 +144,36 @@ fn check_submenu(submenu: &str) -> Result<(), String> {
     }
 }
 
+/// `copy.fact`: a context fact's name, as `context` declares them (a letter, then letters,
+/// digits, `_` or `-`, at most 64).
+fn check_copy_fact(fact: &str) -> Result<(), String> {
+    let mut chars = fact.chars();
+    let ok = fact.len() <= 64
+        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+    if ok {
+        Ok(())
+    } else {
+        Err(format!(
+            "`copy.fact` {fact:?} is not a fact name (a letter, then letters, digits, _ or -)"
+        ))
+    }
+}
+
 /// A menu item does exactly one thing, and has a label unless its command gives one. The
 /// place `start` (the New-conversation form's wand) takes presets only.
 pub(in crate::plugin) fn check_menu_action(m: &MenuEntry) -> Result<(), String> {
-    let action = match (&m.command, &m.handler, &m.submenu, &m.prepared) {
-        (Some(c), None, None, None) => check_entry_id(c).map_err(|e| format!("`command`: {e}")),
-        (None, Some(h), None, None) => check_handler(h),
-        (None, None, Some(s), None) => check_submenu(s),
-        (None, None, None, Some(_)) => check_prepared(m),
-        _ => Err("needs exactly one of `command`, `handler`, `submenu` and `prepared`".into()),
+    let action = match (&m.command, &m.handler, &m.submenu, &m.prepared, &m.copy) {
+        (Some(c), None, None, None, None) => {
+            check_entry_id(c).map_err(|e| format!("`command`: {e}"))
+        }
+        (None, Some(h), None, None, None) => check_handler(h),
+        (None, None, Some(s), None, None) => check_submenu(s),
+        (None, None, None, Some(_), None) => check_prepared(m),
+        (None, None, None, None, Some(c)) => check_copy_fact(&c.fact),
+        _ => Err(
+            "needs exactly one of `command`, `handler`, `submenu`, `prepared` and `copy`".into(),
+        ),
     };
     action?;
     if m.place == START_PLACE && m.prepared.is_none() {
@@ -213,7 +234,9 @@ pub(in crate::plugin) fn check_scheme(scheme: &str) -> Result<(), String> {
         ));
     }
     if RESERVED_SCHEMES.contains(&scheme) {
-        return Err(format!("scheme {scheme:?} is reserved for the core"));
+        return Err(format!(
+            "scheme {scheme:?} is reserved: no plugin may open it"
+        ));
     }
     Ok(())
 }

@@ -231,3 +231,48 @@ fn keys_are_never_folded_and_are_bounded() {
     q.clear();
     assert!(q.is_empty());
 }
+
+#[test]
+fn wheel_turns_over_two_points_stay_apart() {
+    let mut q = RelayQueue::default();
+    q.push(wheel(10.0, 10.0, 100.0)).unwrap();
+    q.push(wheel(400.0, 300.0, 100.0)).unwrap();
+    assert_eq!(q.len(), 2, "two scrollers, two turns");
+    let Some(RelayInput::Mouse(first)) = q.pop() else {
+        panic!("a wheel");
+    };
+    assert_eq!((first.x, first.y, first.delta_y), (10.0, 10.0, Some(100.0)));
+    let Some(RelayInput::Mouse(second)) = q.pop() else {
+        panic!("a wheel");
+    };
+    assert_eq!(
+        (second.x, second.y, second.delta_y),
+        (400.0, 300.0, Some(100.0))
+    );
+}
+
+#[test]
+fn wheel_turns_that_cancel_out_send_nothing() {
+    let mut q = RelayQueue::default();
+    q.push(moved(5.0, 5.0)).unwrap();
+    q.push(wheel(10.0, 10.0, 120.0)).unwrap();
+    q.push(wheel(10.0, 10.0, -120.0)).unwrap();
+    assert_eq!(q.len(), 1, "only the move is left");
+    assert_eq!(q.pop().map(|m| point(&m)), Some((5.0, 5.0)));
+    // A turn after the dropped run starts a run of its own.
+    q.push(wheel(10.0, 10.0, 40.0)).unwrap();
+    let Some(RelayInput::Mouse(m)) = q.pop() else {
+        panic!("a wheel");
+    };
+    assert_eq!(m.delta_y, Some(40.0));
+}
+
+#[test]
+fn a_modifier_named_twice_is_refused_naming_it() {
+    let mut p = mouse(MouseKind::Down, 1.0, 1.0);
+    p.modifiers = vec![Modifier::Shift, Modifier::Alt, Modifier::Shift];
+    let Err(BrowserFailure::Invalid(why)) = RelayInput::mouse(p) else {
+        panic!("refused");
+    };
+    assert!(why.contains("Shift") && why.contains("twice"), "{why}");
+}

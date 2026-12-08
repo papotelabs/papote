@@ -26,7 +26,7 @@ impl Engine {
 
     /// Saves one image for the next message of `conv`, unsent. Its type and size come from
     /// its bytes. `Invalid` for an image refused by the limits (type, bytes, pixels, corrupt);
-    /// `NotFound` for an unknown conversation; `Conflict` for an ended one.
+    /// `NotFound` for an unknown conversation; [`EngineError::Ended`] for an ended one.
     pub async fn add_attachment(
         &self,
         conv: &ConversationId,
@@ -34,9 +34,7 @@ impl Engine {
     ) -> Result<AttachmentInfo, EngineError> {
         let conversation = self.conversation(conv).await?;
         if conversation.state == ConversationState::Ended {
-            return Err(EngineError::Conflict(
-                "the conversation is ended; reopen it first".into(),
-            ));
+            return Err(EngineError::Ended);
         }
         let facts = check_image(&bytes, &self.image_limits)
             .map_err(|refusal| EngineError::Invalid(refusal.to_string()))?;

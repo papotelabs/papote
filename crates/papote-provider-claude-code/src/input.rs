@@ -1,28 +1,21 @@
 //! What a segment writes on `claude`'s stdin (wiki: Claude Code provider, decision 15 as
-//! amended; Conversations and agents › Images in messages). Without images, the prompt as plain
-//! text. With some, **one** `--input-format stream-json` user line, its text first, then the
-//! images as base64 blocks; stdin is closed after it, so the process still ends with the
-//! segment. Seen on 2.1.319 with `--session-id`, with `--resume`, and with a 6.7 MB line.
+//! amended; Conversations and agents › Images in messages): every message of the person as
+//! one `--input-format stream-json` user line, its text first, then its images as base64
+//! blocks. The prompt is the first line; each message the person queues while the segment runs
+//! is another, which `claude` reads between two steps of the same turn ([`crate::segment`]).
+//! Seen on 2.1.319 with `--session-id`, with `--resume`, and with a 6.7 MB line.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use papote_core::outside::SegmentImage;
 use serde_json::{Value, json};
 
-/// Whether the segment's stdin is a stream-json line (`--input-format stream-json`).
-pub(crate) fn takes_stream_json(images: &[SegmentImage]) -> bool {
-    !images.is_empty()
-}
-
-/// The bytes written on stdin before it is closed.
-pub(crate) fn stdin_bytes(prompt: String, images: &[SegmentImage]) -> Vec<u8> {
-    if !takes_stream_json(images) {
-        return prompt.into_bytes();
-    }
+/// One stream-json user line holding `text` then `images`, ending with its newline.
+pub(crate) fn user_line(text: String, images: &[SegmentImage]) -> Vec<u8> {
     let mut content: Vec<Value> = Vec::with_capacity(images.len() + 1);
     // The API refuses an empty text block; a message of images alone has none.
-    if !prompt.is_empty() {
-        content.push(json!({ "type": "text", "text": prompt }));
+    if !text.is_empty() || images.is_empty() {
+        content.push(json!({ "type": "text", "text": text }));
     }
     content.extend(images.iter().map(|image| {
         json!({
@@ -55,10 +48,25 @@ mod tests {
         }
     }
 
+    fn parsed(bytes: &[u8]) -> Value {
+        let text = std::str::from_utf8(bytes).unwrap();
+        assert!(text.ends_with('\n'));
+        assert_eq!(text.matches('\n').count(), 1, "one line: {text}");
+        serde_json::from_str(text.trim_end()).unwrap()
+    }
+
     #[test]
-    fn without_images_the_prompt_is_plain_text() {
-        assert_eq!(stdin_bytes("hello".into(), &[]), b"hello");
-        assert!(!takes_stream_json(&[]));
+    fn text_alone_is_one_user_line() {
+        let line = parsed(&user_line("hello\nthere".into(), &[]));
+        assert_eq!(
+            line,
+            json!({
+                "type": "user",
+                "message": { "role": "user", "content": [
+                    { "type": "text", "text": "hello\nthere" },
+                ] },
+            })
+        );
     }
 
     #[test]
@@ -67,12 +75,7 @@ mod tests {
             image(ImageMime::Png, b"png"),
             image(ImageMime::Jpeg, b"jpg"),
         ];
-        assert!(takes_stream_json(&images));
-        let bytes = stdin_bytes("What is this?\nTwo lines.".into(), &images);
-        let text = String::from_utf8(bytes).unwrap();
-        assert!(text.ends_with('\n'));
-        assert_eq!(text.matches('\n').count(), 1, "one line: {text}");
-        let line: Value = serde_json::from_str(text.trim_end()).unwrap();
+        let line = parsed(&user_line("What is this?\nTwo lines.".into(), &images));
         assert_eq!(
             line,
             json!({
@@ -90,8 +93,7 @@ mod tests {
 
     #[test]
     fn images_alone_carry_no_empty_text_block() {
-        let bytes = stdin_bytes(String::new(), &[image(ImageMime::Gif, b"gif")]);
-        let line: Value = serde_json::from_slice(&bytes).unwrap();
+        let line = parsed(&user_line(String::new(), &[image(ImageMime::Gif, b"gif")]));
         let content = line["message"]["content"].as_array().unwrap();
         assert_eq!(content.len(), 1);
         assert_eq!(content[0]["type"], "image");

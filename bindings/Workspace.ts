@@ -4,7 +4,7 @@ import type { WorkspaceSettings } from "./WorkspaceSettings";
 import type { WorkspaceSlug } from "./WorkspaceSlug";
 
 /**
- * A workspace. Slice 1 has one.
+ * A workspace: a name, its settings and, once set, its folder on this machine.
  */
 export type Workspace = { 
 /**

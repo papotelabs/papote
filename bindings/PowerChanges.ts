@@ -19,12 +19,44 @@ agentsAdded: Array<string>,
  */
 noteChanged: boolean, 
 /**
- * Tools the version replaced marked in `confirm` that it no longer marks, or marks for
- * another reason: they asked on every call and may not now.
+ * Tools the version replaced marked in `confirm` that it no longer marks, or marks as a
+ * smaller size (large to medium): they asked on every call, or at a lower level, and may
+ * not now. A stricter mark asks more often and is not listed.
  */
 confirmRemoved: Array<string>, 
 /**
  * Other plugins' slots (`contribute` keys of another plugin's id) it contributes to that
  * the version replaced did not: its handlers then run in those plugins' calls.
  */
-slotsAdded: Array<string>, };
+slotsAdded: Array<string>, 
+/**
+ * Settings the version replaced marked `sensitive` that it no longer marks: a value read
+ * from the settings file (a cloned repository's) then applies with no approval.
+ */
+sensitiveDropped: Array<string>, 
+/**
+ * Views (`<slot>:<id>`) marked `actsForPerson` that were not: what the plugin asks of the
+ * core while serving them acts for the person, under a `*.person` capability already
+ * granted.
+ */
+actingViewsAdded: Array<string>, 
+/**
+ * Link schemes (`shell.link`) it claims that the version replaced did not.
+ */
+linksAdded: Array<string>, 
+/**
+ * Fence languages (`shell.fence`) it draws that the version replaced did not.
+ */
+fenceLangsAdded: Array<string>, 
+/**
+ * Commands (`shell.command`, by id) whose keys fire while Papote is not in front
+ * (`global`) that did not.
+ */
+globalKeysAdded: Array<string>, 
+/**
+ * Claims on Papote's own interface the version replaced lacked (a power plugin's, but
+ * `frame:`): `page:<slot:id>` (a view run in the page), `replace:<target>`,
+ * `inject:<place>:<id>`, `style:<path>`, `hook:<name>:<access>` (a hook going from read
+ * to write gains `hook:<name>:write`) and `frame:<origin>`.
+ */
+uiAdded: Array<string>, };

@@ -9,7 +9,7 @@ use crate::plugin::slots::MenuEntry;
 use crate::plugin::view::PluginsSnapshot;
 use crate::plugin::when::When;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
 
 /// One preset as Settings, the menu and the wand use it, the person's changes applied.
@@ -149,20 +149,27 @@ pub fn merge(
     saved: &BTreeMap<PresetId, PresetChange>,
     options: &ChoiceOptions,
 ) -> PresetList {
-    let shipped = plugin_presets(plugins);
     let mut out = PresetList::default();
+    // In manifest order, which the map of [`plugin_presets`] (by id) would lose.
     for view in plugins.views() {
         for entry in view.menus.iter().filter(|m| m.prepared.is_some()) {
             let id = PresetId::of_plugin(&view.id, &entry.id);
-            out.presets.push(of_plugin(
-                id.clone(),
-                &view.id,
-                entry,
-                saved.get(&id),
-                options,
-            ));
+            let change = saved.get(&id);
+            out.presets
+                .push(of_plugin(id, &view.id, entry, change, options));
         }
     }
+    let shipped: BTreeSet<&PresetId> = out.presets.iter().map(|p| &p.id).collect();
+    out.gone = saved
+        .iter()
+        .filter(|(id, _)| {
+            id.own_number().is_none() && id.place().is_none() && !shipped.contains(id)
+        })
+        .map(|(id, change)| GonePreset {
+            id: id.clone(),
+            change: change.clone(),
+        })
+        .collect();
     let mut own: Vec<(u32, &PresetId, &PresetChange)> = saved
         .iter()
         .filter_map(|(id, c)| id.own_number().map(|n| (n, id, c)))
@@ -172,16 +179,6 @@ pub fn merge(
         own.into_iter()
             .map(|(_, id, change)| of_own(id.clone(), change, options)),
     );
-    out.gone = saved
-        .iter()
-        .filter(|(id, _)| {
-            id.own_number().is_none() && id.place().is_none() && !shipped.contains_key(*id)
-        })
-        .map(|(id, change)| GonePreset {
-            id: id.clone(),
-            change: change.clone(),
-        })
-        .collect();
     out.wand_hidden = saved
         .iter()
         .filter(|(_, c)| c.wand_hidden)

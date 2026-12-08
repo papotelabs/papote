@@ -1,5 +1,5 @@
 //! What the wrapped `wasi:filesystem` reports, and how often (wiki: Plugin sandbox ›
-//! `wasi:filesystem`, "Seen by the host"). A plugin may open thousands of files in a second (a
+//! `wasi:filesystem`, "The wrapped host"). A plugin may open thousands of files in a second (a
 //! `git status`, a search): one `activity` line per open would flood the channel to the core
 //! and push everything else out of the Activity log. So file uses are **folded** per window of
 //! [`WINDOW`]:

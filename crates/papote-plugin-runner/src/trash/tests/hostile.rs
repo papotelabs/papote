@@ -206,16 +206,16 @@ fn a_deep_and_wide_tree_comes_back_whole() {
 }
 
 #[test]
-fn the_move_across_volumes_copies_then_removes_and_never_leaves_half_a_copy() {
+fn a_move_places_the_tree_anew_then_removes_it_and_never_leaves_half_a_copy() {
     let l = lab();
     let to = l.ws.parent().unwrap().join("moved");
-    tree::copy_then_remove(&l.ws.join("src"), &to).unwrap();
+    tree::move_tree(&l.ws.join("src"), &to).unwrap();
     assert!(!l.ws.join("src").exists());
     assert_eq!(
         std::fs::read_to_string(to.join("deep/c.rs")).unwrap(),
         "fn c() {}"
     );
-    tree::copy_then_remove(&l.ws.join("a.txt"), &to.join("a.txt")).unwrap();
+    tree::move_tree(&l.ws.join("a.txt"), &to.join("a.txt")).unwrap();
     assert!(!l.ws.join("a.txt").exists());
 
     // A source that cannot be copied whole: the part copied is removed.
@@ -226,7 +226,7 @@ fn the_move_across_volumes_copies_then_removes_and_never_leaves_half_a_copy() {
     if file_link(&to.join("a.txt"), &src.join("z-link")).is_none() {
         return;
     }
-    assert!(tree::copy_then_remove(&src, &half).is_err());
+    assert!(tree::move_tree(&src, &half).is_err());
     assert!(!half.exists(), "no half copy");
     assert!(src.join("a").exists(), "the source stays");
     assert!(tree::move_tree(&l.ws.join("none"), &half).is_err());
@@ -246,6 +246,27 @@ fn network_shares_are_refused_before_the_trash_is_called() {
     }
     assert!(!system::on_network_share(Path::new("C:/work/x")));
     assert!(!system::on_network_share(Path::new("relative/x")));
+    // The folder of a test is on a local drive.
+    let local = tempfile::tempdir().unwrap();
+    assert!(!system::on_network_share(local.path()));
+}
+
+/// A drive letter mapped to a share (`Z:` over `\\server\share`) is a share too: the path
+/// holds no UNC prefix, so the drive's type is asked.
+#[test]
+fn a_drive_mapped_to_a_share_is_a_share() {
+    let mapped_z = |letter: u8| letter.eq_ignore_ascii_case(&b'Z');
+    for path in [r"Z:\work\x.txt", r"\\?\Z:\work\x.txt"] {
+        assert_eq!(
+            system::on_share_with(Path::new(path), mapped_z),
+            cfg!(windows),
+            "{path}"
+        );
+    }
+    assert!(!system::on_share_with(
+        Path::new(r"C:\work\x.txt"),
+        mapped_z
+    ));
 }
 
 #[test]

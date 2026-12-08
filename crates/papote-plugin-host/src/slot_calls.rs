@@ -80,6 +80,7 @@ pub(crate) async fn slot_call(
         .and_then(Value::as_str)
         .unwrap_or_default();
     let added = added_manifests(&inner, &ws);
+    inner.fill_settings(&ws, &added).await;
     let settings = settings_of(&inner, &ws, &added);
     let folder = lock(&inner.folders).get(&ws).cloned();
     let existing = existing_paths(folder, when_paths(&added, slot)).await;

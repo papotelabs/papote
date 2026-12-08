@@ -11,6 +11,8 @@
 //! absent).
 
 use super::names::RESERVED_IDS;
+pub use super::power_ui::ViewRuntime;
+use super::power_ui::{is_true, yes};
 use super::slots::{
     CommandEntry, FenceEntry, LinkEntry, MenuEntry, PaneEntry, SearchEntry, VIEWERS_SUBMENU,
     ViewerEntry, WidgetEntry, WorkingFolderEntry,
@@ -47,6 +49,14 @@ pub struct TabEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub when: Option<When>,
+    /// Where the view runs: a worker (absent) or, for a power plugin, the page.
+    #[serde(default, skip_serializing_if = "ViewRuntime::is_worker")]
+    #[ts(as = "Option<ViewRuntime>", optional)]
+    pub runtime: ViewRuntime,
+    /// A page view is drawn in a shadow root of its own unless this is `false`; absent when true.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    #[ts(as = "Option<bool>", optional)]
+    pub shadow: bool,
 }
 
 /// Which end of the status bar.
@@ -116,6 +126,14 @@ pub struct StatusEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub when: Option<When>,
+    /// Where the `view` runs, as a tab's `runtime`; a `handler` item has no page runtime.
+    #[serde(default, skip_serializing_if = "ViewRuntime::is_worker")]
+    #[ts(as = "Option<ViewRuntime>", optional)]
+    pub runtime: ViewRuntime,
+    /// As a tab's `shadow`.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    #[ts(as = "Option<bool>", optional)]
+    pub shadow: bool,
 }
 
 /// A `conversation.card` entry: the view drawing cards of `kind` from this plugin's results.
@@ -127,6 +145,14 @@ pub struct CardEntry {
     pub kind: String,
     /// The view module.
     pub view: String,
+    /// Where the view runs, as a tab's `runtime`.
+    #[serde(default, skip_serializing_if = "ViewRuntime::is_worker")]
+    #[ts(as = "Option<ViewRuntime>", optional)]
+    pub runtime: ViewRuntime,
+    /// As a tab's `shadow`.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    #[ts(as = "Option<bool>", optional)]
+    pub shadow: bool,
 }
 
 /// The parsed `contribute` map.

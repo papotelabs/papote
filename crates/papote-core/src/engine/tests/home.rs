@@ -170,7 +170,12 @@ fn move_carries_everything_over_and_the_workspace_applies_from_the_next_step() {
     w.send("Again");
     let req = w.provider.requests().pop().unwrap();
     let names: Vec<&str> = req.tools.iter().map(|t| t.name.as_str()).collect();
-    let mut expected: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
+    let mut expected: Vec<String> = core_tools_for(true)
+        .into_iter()
+        .map(|t| t.name)
+        // Offered only by an engine with link ports, which this one has not.
+        .filter(|n| n != "papote__link_mcp")
+        .collect();
     expected.push("demo__roll_dice".into());
     assert_eq!(names, expected);
     assert!(!req.system.contains(OUTSIDE_WORKSPACE_NOTE));
@@ -198,6 +203,18 @@ fn move_needs_a_known_conversation_and_workspace() {
     let ghost = crate::ids::ConversationId::parse("c_00000000000000000000000099").unwrap();
     let err = block_on(w.engine.move_conversation(&ghost, &w.slug)).unwrap_err();
     assert!(matches!(err, EngineError::NotFound { .. }), "{err:?}");
+}
+
+#[test]
+fn an_ended_conversation_is_reopened_before_it_moves() {
+    let w = home_world();
+    block_on(w.engine.set_state(&w.conv, ConversationState::Ended)).unwrap();
+    let err = block_on(w.engine.move_conversation(&w.conv, &w.slug)).unwrap_err();
+    assert!(matches!(err, EngineError::Ended), "{err:?}");
+    assert!(err.to_string().contains("reopen it first"), "{err}");
+    block_on(w.engine.set_state(&w.conv, ConversationState::YourTurn)).unwrap();
+    block_on(w.engine.move_conversation(&w.conv, &w.slug)).unwrap();
+    assert_eq!(w.conversation().workspace, Some(w.slug.clone()));
 }
 
 #[test]

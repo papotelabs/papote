@@ -155,3 +155,45 @@ fn a_bad_requires_id_is_refused_and_a_bad_range_kept_with_a_warning() {
     assert_eq!(m.requires["git"], "someday");
     assert!(m.warnings.iter().any(|w| w.starts_with("requires.git")));
 }
+
+#[test]
+fn a_name_that_could_forge_a_signature_is_refused() {
+    let named = |name: &str| {
+        let mut v = base();
+        v["name"] = json!(name);
+        v
+    };
+    assert!(parse(&named(&"D".repeat(64)).to_string()).is_ok());
+    assert!(refused(named(&"D".repeat(65))).contains("over 64"));
+    for bad in [
+        "Doc\u{202E}ker",
+        "Docker\nPapote",
+        "Do\u{200B}cker",
+        "Tab\tbed",
+    ] {
+        assert!(refused(named(bad)).contains("`name` holds"), "{bad:?}");
+    }
+}
+
+#[test]
+fn a_guide_or_agent_path_outside_the_folder_is_named_when_read() {
+    let warnings = |key: &str, value: Value| {
+        let mut v = base();
+        v[key] = value;
+        parse(&v.to_string()).map(|m| m.warnings)
+    };
+    let guide = warnings("guide", json!("../GUIDE.md")).unwrap();
+    assert!(
+        guide.len() == 1 && guide[0].starts_with("guide:"),
+        "{guide:?}"
+    );
+    let drive = warnings("guide", json!("C:/x/GUIDE.md")).unwrap();
+    assert!(drive[0].starts_with("guide:"), "{drive:?}");
+    let agents = warnings("agents", json!(["agents/a.md", "/etc/*.md"])).unwrap();
+    assert_eq!(agents.len(), 1, "only the one outside: {agents:?}");
+    assert!(agents[0].starts_with("agents:") && agents[0].contains("/etc/*.md"));
+    assert_eq!(
+        warnings("agents", json!(["agents/*.md"])).unwrap(),
+        Vec::<String>::new()
+    );
+}

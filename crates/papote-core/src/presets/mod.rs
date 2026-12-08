@@ -25,7 +25,7 @@ use std::fmt;
 use ts_rs::TS;
 
 /// The source of the person's own presets, as the `{plugin}` fact and the first part of their
-/// ids show it.
+/// ids show it. No plugin may take it as its id ([`crate::plugin::names::RESERVED_IDS`]).
 pub const OWN: &str = "own";
 
 /// Most presets one `prepared.set`, `prepared.reset` or `prepared.delete` names.
@@ -102,11 +102,6 @@ impl PresetId {
             .strip_prefix(OWN)
             .and_then(|r| r.strip_prefix('.'))
             .and_then(|n| n.parse().ok())
-    }
-
-    /// Who it comes from: a plugin id, or [`OWN`].
-    pub fn source(&self) -> &str {
-        self.0.split_once('.').map_or(&self.0, |(s, _)| s)
     }
 
     /// The id as text.

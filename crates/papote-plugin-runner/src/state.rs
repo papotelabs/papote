@@ -1,8 +1,8 @@
 //! What a component's host functions see: the store's data, built afresh for each instance
 //! around the one WASI context of the runner, and the line writer they share with the stdin loop.
 
-use std::io::Write;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::time::Duration;
 
 use wasmtime::component::ResourceTable;
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -12,88 +12,17 @@ use wasmtime_wasi_http::{HttpResult, WasiHttpCtx, WasiHttpView};
 
 use crate::broker::Broker;
 use crate::files::{Fs, Places};
+use crate::held::{Budget, Held};
 use crate::limits::MemoryCap;
+use crate::lines::NOTIFY_BACKLOG;
 use crate::plugin::bindings::papote::plugin::trash::TrashError;
 use crate::timers::Timers;
 use papote_core::plugin::activity::ACTIVITY;
 use papote_core::plugin::mcp::MAX_LINE;
 
-/// Writes whole lines to the runner's stdout, the channel to the core. Shared by the stdin loop
-/// (answers) and the host functions (notifications), so lines never interleave.
-#[derive(Clone)]
-pub struct Lines(Arc<Mutex<Box<dyn Write + Send>>>);
-
-impl Lines {
-    /// The runner's own stdout.
-    pub fn stdout() -> Self {
-        Self(Arc::new(Mutex::new(Box::new(std::io::stdout()))))
-    }
-
-    /// Lines kept in memory, for tests.
-    #[cfg(test)]
-    pub fn captured() -> (Self, Captured) {
-        let captured = Captured::default();
-        (
-            Self(Arc::new(Mutex::new(Box::new(captured.clone())))),
-            captured,
-        )
-    }
-
-    /// Lines written to `out`, for tests (a broken channel).
-    #[cfg(test)]
-    pub fn from_writer(out: Box<dyn Write + Send>) -> Self {
-        Self(Arc::new(Mutex::new(out)))
-    }
-
-    /// Lines thrown away, for tests.
-    #[cfg(test)]
-    pub fn sink() -> Self {
-        Self(Arc::new(Mutex::new(Box::new(std::io::sink()))))
-    }
-
-    /// Writes `line` and a newline, then flushes. A broken stdout means the core is gone: the
-    /// error is returned and the caller ends the runner.
-    pub fn send(&self, line: &str) -> std::io::Result<()> {
-        let mut out = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        out.write_all(line.as_bytes())?;
-        out.write_all(b"\n")?;
-        out.flush()
-    }
-}
-
-/// What [`Lines::captured`] wrote.
 #[cfg(test)]
-#[derive(Clone, Default)]
-pub struct Captured(Arc<Mutex<Vec<u8>>>);
-
-#[cfg(test)]
-impl Captured {
-    /// The lines written so far.
-    pub fn lines(&self) -> Vec<String> {
-        let bytes = self.0.lock().map(|b| b.clone()).unwrap_or_default();
-        String::from_utf8_lossy(&bytes)
-            .lines()
-            .map(str::to_owned)
-            .collect()
-    }
-}
-
-#[cfg(test)]
-impl Write for Captured {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if let Ok(mut b) = self.0.lock() {
-            b.extend_from_slice(buf);
-        }
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
+pub use crate::lines::Captured;
+pub use crate::lines::Lines;
 
 /// The store's data: the WASI and HTTP contexts, the memory cap, the channel and the broker.
 pub struct State {
@@ -108,6 +37,9 @@ pub struct State {
     places: Places,
     /// The plugin's timers, shared with the runner's loop, which delivers their ticks.
     timers: Timers,
+    /// The allowance of the call under way (or of the instantiation), which the epoch
+    /// deadline's callback reads ([`State::time_left`]).
+    pub budget: Budget,
 }
 
 impl State {
@@ -132,7 +64,18 @@ impl State {
             broker,
             places: Places::new(),
             timers,
+            budget: Budget::new(Duration::ZERO, &Held::default()),
         }
+    }
+
+    /// What is left of the call's allowance, the time held for the person excluded.
+    pub fn time_left(&self) -> Duration {
+        self.budget.remaining(&self.broker.held, Duration::ZERO)
+    }
+
+    /// Starts the allowance of a call, or of an instantiation, of `limit`.
+    pub fn start_budget(&mut self, limit: Duration) {
+        self.budget = Budget::new(limit, &self.broker.held);
     }
 
     /// The WASI context, handed on to the next instance's store.
@@ -148,6 +91,17 @@ impl State {
                 table: &mut self.table,
             },
             places: &mut self.places,
+            broker: &self.broker,
+        }
+    }
+
+    /// The name-lookup host over this store's WASI context ([`crate::lookups`]).
+    pub fn lookup(&mut self) -> crate::lookups::Lookup<'_> {
+        crate::lookups::Lookup {
+            view: WasiCtxView {
+                ctx: &mut self.wasi,
+                table: &mut self.table,
+            },
             broker: &self.broker,
         }
     }
@@ -308,8 +262,12 @@ impl crate::plugin::bindings::papote::plugin::host::Host for State {
             );
             return;
         }
-        if let Err(e) = self.lines.send(&line) {
-            eprintln!("runner: cannot relay a notification: {e}");
+        // A core behind by a backlog (a component notifying in a tight loop) loses notifications
+        // rather than holding the runner's memory.
+        match self.lines.send_unless_behind(&line, NOTIFY_BACKLOG) {
+            Ok(true) => {}
+            Ok(false) => eprintln!("runner: dropped a notification: the core is behind"),
+            Err(e) => eprintln!("runner: cannot relay a notification: {e}"),
         }
     }
 }

@@ -3,26 +3,25 @@
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
+#[path = "guards/support.rs"]
+mod support;
 
-/// The repository: from `CARGO_MANIFEST_DIR` as cargo sets it when the test runs, so a test
-/// binary built in a shared `target/` checks the checkout that runs it, not the one that built
-/// it. The path baked in at build time is the fallback for a binary run by hand.
-fn root() -> PathBuf {
-    let manifest = std::env::var_os("CARGO_MANIFEST_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
-    manifest.join("../..")
-}
+use std::collections::BTreeSet;
+use support::{
+    closure_of, declared_mods, direct_dependencies, is_plugin_test, root, rust_files, shown,
+    spawns_in, std_io_in, undeclared_test_files, workspace_sources,
+};
 
-/// Crates that do IO (network, files, SQLite, processes, OS randomness, async runtimes).
+/// Crates that do IO (network, files, SQLite, processes, OS randomness, async runtimes, the
+/// OS's own interfaces).
 const IO_CRATES: &[&str] = &[
     "tokio",
     "mio",
     "socket2",
     "async-std",
     "smol",
+    "async-io",
+    "polling",
     "reqwest",
     "hyper",
     "h2",
@@ -38,68 +37,33 @@ const IO_CRATES: &[&str] = &[
     "ulid",
     "notify",
     "walkdir",
+    "ignore",
     "tempfile",
+    "fs-err",
+    "memmap2",
+    "dirs",
+    "nix",
+    "windows",
 ];
 
-/// Every crate `papote-core` depends on, directly or not, read from `Cargo.lock`. The lock
-/// also lists dev-dependencies, so this is stricter than the build: core's tests must not
-/// pull IO crates either.
-///
-/// Packages are told apart by name **and version**: two versions of one crate are two
-/// packages (core's `crypto-common` 0.1 is not the 0.2 another crate uses with `getrandom`).
-/// A dependency is written `name` when the lock holds one version of it, else
-/// `name version` (and a source when needed).
-fn core_closure() -> BTreeSet<String> {
-    let text = std::fs::read_to_string(root().join("Cargo.lock")).expect("Cargo.lock");
-    let lock: toml::Table = toml::from_str(&text).expect("Cargo.lock is TOML");
-    let packages = lock["package"].as_array().expect("packages");
-    let mut versions: HashMap<String, Vec<String>> = HashMap::new();
-    for pkg in packages {
-        let name = pkg["name"].as_str().expect("name").to_owned();
-        let version = pkg["version"].as_str().expect("version").to_owned();
-        versions.entry(name).or_default().push(version);
-    }
-    // "name" or "name version [(source)]" to (name, version).
-    let package_of = |dep: &str| -> Option<(String, String)> {
-        let mut parts = dep.split(' ');
-        let name = parts.next()?.to_owned();
-        let version = match parts.next() {
-            Some(v) => v.to_owned(),
-            None => versions.get(&name)?.first()?.clone(),
-        };
-        Some((name, version))
-    };
-    let mut deps: HashMap<(String, String), Vec<(String, String)>> = HashMap::new();
-    for pkg in packages {
-        let id = (
-            pkg["name"].as_str().expect("name").to_owned(),
-            pkg["version"].as_str().expect("version").to_owned(),
-        );
-        let list: Vec<(String, String)> = pkg
-            .get("dependencies")
-            .and_then(|d| d.as_array())
-            .map(|d| {
-                d.iter()
-                    .filter_map(|v| v.as_str())
-                    .filter_map(package_of)
-                    .collect()
-            })
-            .unwrap_or_default();
-        deps.entry(id).or_default().extend(list);
-    }
-    let mut seen = BTreeSet::new();
-    let mut todo: Vec<(String, String)> = package_of("papote-core").into_iter().collect();
-    while let Some(id) = todo.pop() {
-        if seen.insert(id.clone()) {
-            todo.extend(deps.get(&id).cloned().unwrap_or_default());
-        }
-    }
-    seen.into_iter().map(|(name, _)| name).collect()
-}
+/// OS crates `papote-core` may not name itself, though they are in its closure: `libc` comes
+/// through `sha2`'s `cpufeatures` (reading the CPU's features, no IO), and `windows-sys`
+/// reaches it only through `ts-rs`'s proc-macro (`termcolor`), which runs at build time.
+const NOT_DIRECT: &[&str] = &["libc", "windows-sys", "winapi"];
+
+/// Files over the 500-line cap that were there when the plugins' backends were first checked
+/// (2026-12-08), left for their owners to split. A file that drops under the cap leaves the
+/// list; a new one never joins it.
+const KNOWN_LONG: &[&str] = &[
+    "plugins/security/backend/src/tests.rs",
+    "plugins/security/backend/src/tests/docker.rs",
+    "plugins/wiki/backend/src/tests/store_tests.rs",
+];
 
 #[test]
 fn papote_core_depends_on_no_io_crate() {
-    let closure = core_closure();
+    let lock = std::fs::read_to_string(root().join("Cargo.lock")).expect("Cargo.lock");
+    let closure = closure_of(&lock, "papote-core");
     assert!(closure.contains("serde"), "the lock was read: {closure:?}");
     let found: Vec<&str> = IO_CRATES
         .iter()
@@ -109,60 +73,106 @@ fn papote_core_depends_on_no_io_crate() {
     assert!(found.is_empty(), "papote-core reaches IO crates: {found:?}");
 }
 
-fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            if path.file_name().is_some_and(|n| n == "target") {
-                continue;
-            }
-            rust_files(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            out.push(path);
-        }
-    }
+#[test]
+fn papote_core_names_no_os_crate_itself() {
+    let text = std::fs::read_to_string(root().join("crates/papote-core/Cargo.toml"))
+        .expect("core's manifest");
+    let manifest: toml::Table = toml::from_str(&text).expect("TOML");
+    let direct = direct_dependencies(&manifest);
+    assert!(
+        direct.contains("serde"),
+        "the manifest was read: {direct:?}"
+    );
+    let found: Vec<&&str> = IO_CRATES
+        .iter()
+        .chain(NOT_DIRECT)
+        .filter(|c| direct.contains(**c))
+        .collect();
+    assert!(
+        found.is_empty(),
+        "papote-core depends on OS crates: {found:?}"
+    );
 }
 
-fn workspace_sources() -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    rust_files(&root().join("crates"), &mut files);
-    assert!(files.len() > 10, "sources found: {}", files.len());
-    files
+#[test]
+fn the_closure_follows_versions_and_the_direct_list_every_table() {
+    let lock = r#"
+[[package]]
+name = "core"
+version = "1.0.0"
+dependencies = ["a", "b 2.0.0"]
+[[package]]
+name = "a"
+version = "1.0.0"
+[[package]]
+name = "b"
+version = "1.0.0"
+dependencies = ["libc"]
+[[package]]
+name = "b"
+version = "2.0.0"
+[[package]]
+name = "libc"
+version = "0.2.0"
+"#;
+    let closure = closure_of(lock, "core");
+    assert_eq!(
+        closure,
+        BTreeSet::from(["core", "a", "b"].map(str::to_owned))
+    );
+    let manifest: toml::Table = toml::from_str(
+        "[dependencies]\nserde = \"1\"\n[dev-dependencies]\ntempfile = \"3\"\n\
+         [target.'cfg(windows)'.dependencies]\nwindows-sys = \"0.61\"\n",
+    )
+    .expect("TOML");
+    assert_eq!(
+        direct_dependencies(&manifest),
+        BTreeSet::from(["serde", "tempfile", "windows-sys"].map(str::to_owned))
+    );
 }
 
 #[test]
 fn no_file_exceeds_500_lines() {
-    let long: Vec<String> = workspace_sources()
-        .into_iter()
-        .filter_map(|f| {
-            let lines = std::fs::read_to_string(&f).ok()?.lines().count();
-            (lines > 500).then(|| format!("{} ({lines} lines)", f.display()))
-        })
-        .collect();
+    let mut long = Vec::new();
+    let mut known_now = BTreeSet::new();
+    for file in workspace_sources() {
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let lines = text.lines().count();
+        let path = shown(&file);
+        if lines <= 500 {
+            continue;
+        }
+        if KNOWN_LONG.contains(&path.as_str()) {
+            known_now.insert(path);
+        } else {
+            long.push(format!("{path} ({lines} lines)"));
+        }
+    }
     assert!(long.is_empty(), "split these files: {long:?}");
+    let split: Vec<&&str> = KNOWN_LONG
+        .iter()
+        .filter(|k| !known_now.contains(**k))
+        .collect();
+    assert!(
+        split.is_empty(),
+        "now under 500 lines (or gone): take them out of KNOWN_LONG: {split:?}"
+    );
 }
 
 #[test]
 fn processes_are_spawned_only_by_papote_process() {
-    // Built from parts so this file does not match itself.
-    let patterns = [
-        ["process", "::Command"].concat(),
-        ["Command", "::new"].concat(),
-    ];
     let offenders: Vec<String> = workspace_sources()
         .into_iter()
-        .filter(|f| {
-            let s = f.to_string_lossy().replace('\\', "/");
-            !s.contains("/crates/papote-process/")
+        .filter_map(|file| {
+            let path = shown(&file);
+            if path.starts_with("crates/papote-process/") || is_plugin_test(&path) {
+                return None;
+            }
+            let found = spawns_in(&std::fs::read_to_string(&file).ok()?);
+            (!found.is_empty()).then(|| format!("{path} ({})", found.join(", ")))
         })
-        .filter(|f| {
-            let text = std::fs::read_to_string(f).unwrap_or_default();
-            patterns.iter().any(|p| text.contains(p.as_str()))
-        })
-        .map(|f| f.display().to_string())
         .collect();
     assert!(
         offenders.is_empty(),
@@ -170,38 +180,25 @@ fn processes_are_spawned_only_by_papote_process() {
     );
 }
 
-/// The test files of `tests/` that neither `tests/main.rs` declares nor a `[[test]]` target of
-/// `manifest` builds, in a crate whose integration tests are one binary (`autotests = false`):
-/// cargo builds only the listed targets there, so an undeclared file's tests would silently
-/// never run.
-fn undeclared_test_files(krate: &Path, manifest: &toml::Table) -> Vec<String> {
-    let name = krate.file_name().unwrap_or_default().to_string_lossy();
-    let main = std::fs::read_to_string(krate.join("tests/main.rs")).unwrap_or_default();
-    let targets = manifest.get("test").and_then(|t| t.as_array());
-    let declared: BTreeSet<&str> = main
-        .lines()
-        .filter_map(|l| l.trim().strip_prefix("mod ")?.strip_suffix(';'))
-        .chain(targets.into_iter().flatten().filter_map(|t| {
-            t.get("path")?
-                .as_str()?
-                .strip_prefix("tests/")?
-                .strip_suffix(".rs")
-        }))
-        .collect();
-    let Ok(entries) = std::fs::read_dir(krate.join("tests")) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .filter_map(|e| {
-            e.file_name()
-                .to_str()?
-                .strip_suffix(".rs")
-                .map(str::to_owned)
-        })
-        .filter(|stem| stem != "main" && !declared.contains(stem.as_str()))
-        .map(|stem| format!("crates/{name}/tests/{stem}.rs"))
-        .collect()
+#[test]
+fn the_spawn_check_sees_whole_names_win32_libc_and_groups_but_not_comments() {
+    // Built from parts so this file does not match itself.
+    let spawn = |parts: &[&str]| spawns_in(&parts.concat());
+    assert!(!spawn(&["let c = std::process::Comm", "and::new(\"git\");"]).is_empty());
+    assert!(!spawn(&["use std::process::{Stdio, ", "Command as C};"]).is_empty());
+    assert!(!spawn(&["unsafe { Create", "ProcessW(null(), cmd, …) }"]).is_empty());
+    assert!(!spawn(&["Shell", "ExecuteW(0, op, file, …)"]).is_empty());
+    assert!(!spawn(&["libc::", "fork()"]).is_empty());
+    assert!(!spawn(&["nix::unistd::", "execvp(&p, &a)"]).is_empty());
+    assert!(!spawn(&["posix", "_spawn(&mut pid, …)"]).is_empty());
+    assert!(!spawn(&["duct::", "cmd!(\"ls\")"]).is_empty());
+    assert!(spawn(&["let c = SlashComm", "and::new(\"x\");"]).is_empty());
+    assert!(spawn(&["use papote_process::{", "Command};"]).is_empty());
+    assert!(spawn(&["/// starts with Create", "ProcessW itself"]).is_empty());
+    assert!(is_plugin_test("plugins/git/backend/src/tests/mod.rs"));
+    assert!(is_plugin_test("plugins/files/backend/src/walk_tests.rs"));
+    assert!(!is_plugin_test("plugins/git/backend/src/repo.rs"));
+    assert!(!is_plugin_test("crates/papote-server/tests/main.rs"));
 }
 
 #[test]
@@ -231,38 +228,28 @@ fn every_test_file_is_in_its_crates_test_binary() {
     );
 }
 
-/// What of `std` does IO: files, processes, sockets and name lookups. `std::net`'s address
-/// types are plain data and stay allowed.
-const STD_IO: &[&str] = &[
-    "std::fs",
-    "std::process",
-    "TcpStream",
-    "TcpListener",
-    "UdpSocket",
-    "ToSocketAddrs",
-    "to_socket_addrs",
-];
-
-/// The IO `text` reaches through `std`: a path of [`STD_IO`], or `fs` or `process` imported
-/// in a group (`use std::{fs, io};`).
-fn std_io_in(text: &str) -> Vec<String> {
-    let mut found: Vec<String> = STD_IO
-        .iter()
-        .filter(|p| text.contains(*p))
-        .map(|p| (*p).to_owned())
-        .collect();
-    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    for group in compact.split("usestd::{").skip(1) {
-        let group = group.split(';').next().unwrap_or_default();
-        let names = group.split([',', '{', '}']);
-        for name in names {
-            let module = name.split("::").next().unwrap_or_default();
-            if matches!(module, "fs" | "process") {
-                found.push(format!("std::{module} (in a use group)"));
-            }
-        }
+#[test]
+fn a_module_is_declared_whatever_its_visibility_and_attributes() {
+    let main = "mod common;\npub mod a;\npub(crate) mod b;\n#[cfg(windows)] mod c;\n\
+                #[cfg(test)] #[allow(dead_code)] pub mod d;\n// mod e;\nmod f { }\n";
+    assert_eq!(
+        declared_mods(main),
+        BTreeSet::from(["common", "a", "b", "c", "d"].map(str::to_owned))
+    );
+    let krate = tempfile::tempdir().expect("a folder");
+    let tests = krate.path().join("tests");
+    std::fs::create_dir(&tests).expect("tests/");
+    for file in ["main.rs", "a.rs", "own.rs", "lost.rs"] {
+        std::fs::write(tests.join(file), "").expect("a file");
     }
-    found
+    std::fs::write(tests.join("main.rs"), "pub mod a;\n").expect("main.rs");
+    let manifest: toml::Table =
+        toml::from_str("[[test]]\nname = \"own\"\npath = \"tests/own.rs\"\n").expect("TOML");
+    let name = krate.path().file_name().expect("a name").to_string_lossy();
+    assert_eq!(
+        undeclared_test_files(krate.path(), &manifest),
+        [format!("crates/{name}/tests/lost.rs")]
+    );
 }
 
 #[test]

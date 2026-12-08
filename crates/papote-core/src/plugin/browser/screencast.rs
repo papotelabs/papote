@@ -196,16 +196,10 @@ pub trait Screencasts: Send + Sync {
     /// 13, decision 7): while held, that page takes the person's input and its agent's calls
     /// answer `page-in-use`. One stream holds a page at a time: taking a page another stream
     /// holds is refused. A stopped stream releases what it held. Answers whether the stream
-    /// holds the page now. None by default: no take over.
-    fn take_over(&self, stream: StreamId, on: bool) -> Result<bool, BrowserFailure> {
-        let _ = on;
-        Err(BrowserFailure::Failed(format!("{stream} is not running")))
-    }
+    /// holds the page now.
+    fn take_over(&self, stream: StreamId, on: bool) -> Result<bool, BrowserFailure>;
     /// Whether `stream` holds its page (taken over and not released).
-    fn holds_page(&self, stream: StreamId) -> bool {
-        let _ = stream;
-        false
-    }
+    fn holds_page(&self, stream: StreamId) -> bool;
 }
 
 /// What an agent's call answers while the person holds its page (decision 7).
@@ -238,6 +232,14 @@ impl Screencasts for NoScreencasts {
 
     fn input(&self, stream: StreamId, _input: RelayInput) -> Result<(), BrowserFailure> {
         Err(BrowserFailure::Failed(format!("{stream} is not running")))
+    }
+
+    fn take_over(&self, stream: StreamId, _on: bool) -> Result<bool, BrowserFailure> {
+        Err(BrowserFailure::Failed(format!("{stream} is not running")))
+    }
+
+    fn holds_page(&self, _stream: StreamId) -> bool {
+        false
     }
 }
 

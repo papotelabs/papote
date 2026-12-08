@@ -44,6 +44,21 @@ pub(crate) trait Registrar {
     fn unregister(&self, key: Shortcut) -> Result<(), String>;
 }
 
+/// A dev build's [`Registrar`]: it takes no key, so the installed Papote keeps them
+/// ([`crate::flavour::Flavour::takes_system_keys`]). Every key is `Taken` (the command works
+/// while Papote is in front, as for a key another program holds); releasing one is a no-op.
+pub(crate) struct LeftToTheRelease;
+
+impl Registrar for LeftToTheRelease {
+    fn register(&self, _key: Shortcut) -> Result<(), RegisterFailure> {
+        Err(RegisterFailure::Taken)
+    }
+
+    fn unregister(&self, _key: Shortcut) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 /// Which command holds which system-wide key. Shared app state.
 #[derive(Default)]
 pub(crate) struct GlobalKeys(Mutex<HashMap<String, Shortcut>>);

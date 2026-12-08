@@ -24,8 +24,13 @@ use std::path::{Path, PathBuf};
 /// What a `working-folder-failed` card says when `resolve` found the folder gone.
 pub(super) const GONE: &str = "The folder no longer exists";
 
+/// What it says when the saved folder's path is not one inside the workspace folder.
+const BAD_PATH: &str = "The saved folder is not a path inside the workspace folder";
+
 /// The folder `conv` works in, given the workspace's folder `root`: its own folder below it,
-/// else `root`.
+/// else `root`. A saved path that fails [`check_path`] never reaches a turn
+/// ([`Engine::prepare_working_folder`] raises the card first); a reader outside a turn gets
+/// `root`.
 pub(super) fn working_folder_in(conv: &Conversation, root: &Path) -> PathBuf {
     match &conv.working_folder {
         // A path read back from the store is checked again: it never leaves `root`.
@@ -135,6 +140,14 @@ impl Engine {
                         Ok(false)
                     }
                 }
+            }
+            // A saved path that leaves the workspace folder is no folder to work in, and the
+            // workspace folder is not one the person chose: as a folder found gone.
+            Some(saved) if check_path(&saved.path).is_err() => {
+                let why = format!("{BAD_PATH}: {}", saved.path);
+                self.working_folder_failed(run, &saved.plugin, why, true)
+                    .await?;
+                Ok(false)
             }
             Some(saved) => {
                 // Its maker is gone (removed, or no longer filling the slot): what was saved

@@ -23,6 +23,7 @@ use super::mark::PluginMark;
 use super::names::PluginId;
 use super::semver::{Version, satisfies};
 use super::sources::SourceId;
+use super::updates::offer as update_offer;
 use crate::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -231,16 +232,13 @@ fn card(listing: &Listing<'_>, id: PluginId) -> Option<RemotePlugin> {
         .collect();
     let installed = active.map(|(version, origin)| {
         let from_main = own.as_deref() == Some(main.source.id.as_str());
-        let newer = match (
-            Version::parse(&main.version.version),
-            Version::parse(&version),
-        ) {
-            (Some(offered), Some(active)) => offered > active,
-            _ => false,
-        };
+        // The update `plugin.updates` offers, computed by the same rule.
+        let update = (from_main && !stale)
+            .then(|| update_offer(main.source, &id, &version, listing.papote_version))
+            .flatten()
+            .map(|offer| offer.offered);
         RemoteInstalled {
-            update: (from_main && !stale && main.compatible && newer)
-                .then(|| main.version.version.clone()),
+            update,
             version,
             origin,
         }
@@ -265,34 +263,50 @@ fn card(listing: &Listing<'_>, id: PluginId) -> Option<RemotePlugin> {
 /// What `source` lists of `id`: the highest version that fits, else its newest; `None` when it
 /// has no version that reads.
 fn pick<'a>(source: &'a ListingSource, id: &str, papote: &str) -> Option<Pick<'a>> {
-    let mut versions: Vec<(Version, &ListingVersion)> = source
-        .plugins
-        .get(id)?
+    let versions = source.plugins.get(id)?;
+    offered(versions, ListingVersion::offer, papote).map(|(version, compatible)| Pick {
+        source,
+        version,
+        compatible,
+    })
+}
+
+/// The version offered of one plugin among `versions` of one source, each read as its version
+/// and its `papote` range: the highest by semver that fits the running Papote, else the newest
+/// (`false`: it does not fit); `None` when no version reads. One rule for the listing, the
+/// plan of an install from a source and the update badge, so they cannot drift apart.
+pub(super) fn offered<'a, T>(
+    versions: &'a [T],
+    read: impl Fn(&T) -> (&str, Option<&str>),
+    papote: &str,
+) -> Option<(&'a T, bool)> {
+    let mut parsed: Vec<(Version, &T)> = versions
         .iter()
-        .filter_map(|v| Version::parse(&v.version).map(|parsed| (parsed, v)))
+        .filter_map(|v| Version::parse(read(v).0).map(|parsed| (parsed, v)))
         .collect();
-    versions.sort_by(|a, b| b.0.cmp(&a.0));
-    match versions.iter().find(|(_, v)| fits(v, papote)) {
-        Some((_, version)) => Some(Pick {
-            source,
-            version,
-            compatible: true,
-        }),
-        None => versions.first().map(|(_, version)| Pick {
-            source,
-            version,
-            compatible: false,
-        }),
+    parsed.sort_by(|a, b| b.0.cmp(&a.0));
+    match parsed.iter().find(|(_, v)| range_fits(read(v).1, papote)) {
+        Some((_, v)) => Some((v, true)),
+        None => parsed.first().map(|(_, v)| (*v, false)),
     }
 }
 
-/// Whether `version` fits the running Papote: no range fits; a range not understood does not,
-/// failing closed.
+impl ListingVersion {
+    /// Its version and its `papote` range, as [`offered`] reads them.
+    fn offer(&self) -> (&str, Option<&str>) {
+        (&self.version, self.papote.as_deref())
+    }
+}
+
+/// Whether `version` fits the running Papote ([`range_fits`]).
 pub(super) fn fits(version: &ListingVersion, papote: &str) -> bool {
-    version
-        .papote
-        .as_deref()
-        .is_none_or(|range| satisfies(range, papote) == Some(true))
+    range_fits(version.papote.as_deref(), papote)
+}
+
+/// Whether a version whose `papote` range is `range` fits the running Papote: no range fits; a
+/// range not understood does not, failing closed.
+pub(super) fn range_fits(range: Option<&str>, papote: &str) -> bool {
+    range.is_none_or(|range| satisfies(range, papote) == Some(true))
 }
 
 #[cfg(test)]

@@ -46,6 +46,7 @@ impl KeyBindingStore for MemoryKeyBindings {
         &self,
         set: Vec<KeyBinding>,
         reset: Vec<KeyCommand>,
+        reset_owners: Vec<String>,
     ) -> Result<(), StoreError> {
         self.check()?;
         let mut map = self.bindings.lock().unwrap_or_else(|p| p.into_inner());
@@ -55,6 +56,7 @@ impl KeyBindingStore for MemoryKeyBindings {
         for command in reset {
             map.remove(&command);
         }
+        map.retain(|c, _| !reset_owners.contains(&c.owner));
         Ok(())
     }
 }

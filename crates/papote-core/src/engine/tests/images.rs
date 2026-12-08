@@ -15,7 +15,13 @@ fn send_image(w: &World, text: &str) -> (AttachmentInfo, Vec<u8>) {
     let bytes = png(1280, 720);
     let info = block_on(w.engine.add_attachment(&w.conv, bytes.clone())).unwrap();
     w.provider.push_text("Seen.");
-    let run = block_on(w.engine.send_with(&w.conv, text, &[info.id.clone()])).unwrap();
+    let run = block_on(
+        w.engine
+            .send_with(&w.conv, text, std::slice::from_ref(&info.id)),
+    )
+    .unwrap()
+    .into_turn()
+    .unwrap();
     block_on(w.engine.drive(&run)).unwrap();
     (info, bytes)
 }

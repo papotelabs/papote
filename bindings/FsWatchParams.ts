@@ -21,6 +21,7 @@ plugin: string,
  */
 id: string, 
 /**
- * Absolute paths, or paths relative to the plugin's first granted folder.
+ * Absolute paths, or paths relative to the plugin's first granted folder; `"."` names that
+ * folder itself.
  */
 paths: Array<string>, };

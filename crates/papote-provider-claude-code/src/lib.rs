@@ -8,14 +8,21 @@
 //! ([`parse`]), and Papote's tools served to it over a loopback MCP endpoint ([`mcp`]) so every
 //! call passes the engine's gates. Every Claude Code built-in tool is off. [`detect`] says
 //! whether a usable `claude` is installed. Each conversation gets its own temporary folder
-//! for Claude Code ([`tmp`]), removed when the conversation is purged.
+//! for Claude Code ([`tmp`]), removed when the conversation is purged, with any segment of it
+//! still running ([`running`]). The files a segment writes are swept once, before the first
+//! segment ([`files`]), in case a crash left some.
 
 mod command;
 mod compact;
+mod compact_run;
 pub mod detect;
+mod files;
 mod input;
 mod mcp;
+mod memory;
+mod output;
 mod parse;
+mod running;
 mod segment;
 mod slots;
 pub mod tmp;
@@ -27,6 +34,7 @@ use papote_core::ids::ConversationId;
 use papote_core::outside::{
     CompactRequest, NativeCompaction, OutsideAgent, SegmentRequest, SegmentStream,
 };
+use papote_core::process_owners::ProcessOwners;
 use papote_core::provider::{
     EventStream, ModelPrice, ModelRequest, PriceTable, Provider, ProviderError, ProviderErrorKind,
 };
@@ -46,8 +54,8 @@ pub const DEFAULT_MODEL: &str = "default";
 /// The prefix Claude Code gives the tools of Papote's MCP server (`mcp__papote__files__read`).
 pub(crate) const TOOL_PREFIX: &str = "mcp__papote__";
 
-/// How the provider runs `claude`. The three limits (`claudeStartSeconds`, `claudeIdleMinutes`
-/// and `claudeMaxProcesses`) are workspace settings, read at each segment
+/// How the provider runs `claude`. The four limits (`claudeStartSeconds`, `claudeIdleMinutes`,
+/// `claudeMaxProcesses` and `claudeMaxMemoryMb`) are workspace settings, read at each segment
 /// ([`papote_core::outside::SegmentRequest::limits`]).
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -59,23 +67,37 @@ pub struct Config {
     /// Prices by the model that ran (`claude-opus-5-5`); a model not listed gets the
     /// fallback, the dearest, so a cap never undercounts.
     pub prices: PriceTable,
+    /// Where each segment's and each compaction's `claude` is registered as its
+    /// conversation's, for the Monitor plugin; a detached one by default.
+    pub owners: Arc<ProcessOwners>,
 }
 
 impl Config {
-    /// A configuration for `program`.
+    /// A configuration for `program`, its processes registered nowhere anyone reads.
     pub fn new(program: Option<PathBuf>, data_dir: PathBuf, prices: PriceTable) -> Self {
         Self {
             program,
             data_dir,
             prices,
+            owners: ProcessOwners::detached(),
         }
+    }
+
+    /// The same, its processes registered in `owners` (the server's).
+    pub fn with_owners(mut self, owners: Arc<ProcessOwners>) -> Self {
+        self.owners = owners;
+        self
     }
 }
 
 pub(crate) struct Shared {
     pub config: Config,
     pub slots: Arc<slots::Slots>,
+    /// The segments running now, by conversation.
+    pub running: Arc<running::Running>,
     endpoint: OnceCell<Arc<mcp::Endpoint>>,
+    /// Set once the segment files a crash left were swept.
+    swept: OnceCell<()>,
 }
 
 impl Shared {
@@ -90,6 +112,28 @@ impl Shared {
                 ProviderError::new(ProviderErrorKind::Unavailable, said)
             })
     }
+
+    /// Sweeps the segment files a crash left ([`files::sweep`]), once, before the first segment
+    /// writes its own: segments starting together wait for it.
+    pub async fn sweep_once(&self) {
+        self.swept
+            .get_or_init(|| async {
+                let swept = files::sweep(&files::mcp_dir(&self.config.data_dir)).await;
+                if swept.removed > 0 {
+                    eprintln!(
+                        "papote-server: claude-code: {} file(s) of segments that never ended removed",
+                        swept.removed
+                    );
+                }
+                for (path, e) in swept.failed {
+                    eprintln!(
+                        "papote-server: claude-code: {} was not removed ({e})",
+                        path.display()
+                    );
+                }
+            })
+            .await;
+    }
 }
 
 /// The Claude Code provider.
@@ -100,18 +144,21 @@ pub struct ClaudeCodeProvider {
 impl ClaudeCodeProvider {
     /// A provider running `config.program`.
     pub fn new(config: Config) -> Self {
+        let running = Arc::new(running::Running::new(config.owners.clone()));
         Self {
             shared: Arc::new(Shared {
                 config,
                 slots: Arc::default(),
+                running,
                 endpoint: OnceCell::new(),
+                swept: OnceCell::new(),
             }),
         }
     }
 }
 
 /// The models offered: the plan's default, the aliases `claude` resolves to the latest of each
-/// (`claude --help` names `fable`, `opus` and `sonnet`), then the full names of the current
+/// (`fable`, `opus`, `sonnet` and `haiku`; `claude --help` names the first three), then the full names of the current
 /// models, which stay put when an alias moves on. Each takes an effort (`--effort`; `haiku`
 /// was checked to accept it on 2.1.319).
 pub fn models() -> Vec<ModelOption> {
@@ -191,9 +238,14 @@ impl OutsideAgent for ClaudeCodeProvider {
         compact::compact(&self.shared, request).await
     }
 
-    /// Removes the conversation's temporary folder (Claude Code's copies of its images). A
-    /// failure is logged; the server's sweep at the next start tries again ([`tmp::sweep`]).
+    /// Kills any segment of the conversation still running, then removes its temporary folder
+    /// (Claude Code's copies of its images). A failure is logged; the server's sweep at the
+    /// next start tries again ([`tmp::sweep`]).
     async fn forget_conversation(&self, conv: &ConversationId) {
+        let killed = self.shared.running.end_conversation(conv);
+        if killed > 0 {
+            eprintln!("papote-server: claude-code: {killed} segment(s) of purged {conv} ended");
+        }
         if let Err(e) = tmp::remove(&self.shared.config.data_dir, conv).await {
             eprintln!(
                 "papote-server: claude-code: {conv}'s temporary folder was not removed ({e}); \
@@ -248,21 +300,51 @@ mod tests {
         assert_eq!(random_hex(32).map(|h| h.len()), Some(64));
     }
 
-    #[test]
-    fn it_offers_the_default_and_three_aliases_as_an_outside_agent() {
-        let p = ClaudeCodeProvider::new(Config::new(
-            None,
-            PathBuf::from("data"),
-            PriceTable {
-                models: Vec::new(),
-                fallback: ModelPrice {
-                    input: 1.0,
-                    output: 1.0,
-                    cache_read: 1.0,
-                    cache_write: 1.0,
-                },
+    fn prices() -> PriceTable {
+        PriceTable {
+            models: Vec::new(),
+            fallback: ModelPrice {
+                input: 1.0,
+                output: 1.0,
+                cache_read: 1.0,
+                cache_write: 1.0,
             },
-        ));
+        }
+    }
+
+    #[tokio::test]
+    async fn forgetting_a_conversation_ends_its_running_segment_and_its_folder() {
+        let data = tempfile::tempdir().unwrap();
+        let owners = ProcessOwners::new(Arc::new(papote_core::fakes::FakeClock::default()));
+        let config = Config::new(None, data.path().to_owned(), prices());
+        let p = ClaudeCodeProvider::new(config.with_owners(owners.clone()));
+        let conv = ConversationId::parse("c_01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap();
+        let folder = tmp::folder(data.path(), &conv);
+        std::fs::create_dir_all(&folder).unwrap();
+        let spec = if cfg!(windows) {
+            papote_process::Spec::new("cmd").args(["/D", "/C", "ping -n 60 127.0.0.1 > NUL"])
+        } else {
+            papote_process::Spec::new("sh").args(["-c", "sleep 60"])
+        };
+        let tree = p.shared.running.add(conv.clone());
+        let child = papote_process::spawn(&spec).unwrap();
+        let pid = child.id();
+        tree.hold(child);
+        let rows = owners.snapshot();
+        assert_eq!(rows.iter().map(|r| Some(r.pid)).collect::<Vec<_>>(), [pid]);
+        assert_eq!(rows[0].owner.conversation(), Some(&conv));
+
+        p.forget_conversation(&conv).await;
+        assert!(!tree.holds(), "the segment's claude was killed");
+        assert!(owners.snapshot().is_empty(), "its row went with it");
+        assert!(!folder.exists());
+        drop(tree);
+        assert_eq!(p.shared.running.count(), 0);
+    }
+
+    #[test]
+    fn it_offers_the_default_four_aliases_and_three_full_names_as_an_outside_agent() {
+        let p = ClaudeCodeProvider::new(Config::new(None, PathBuf::from("data"), prices()));
         let ids: Vec<String> = p.models().into_iter().map(|m| m.id).collect();
         assert_eq!(
             ids,

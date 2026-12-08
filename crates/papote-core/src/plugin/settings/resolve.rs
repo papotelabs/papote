@@ -65,12 +65,24 @@ pub fn resolve(
             continue;
         }
         let Some(schema) = schemas.get(key).filter(|s| s.kind != SettingType::Secret) else {
-            let reason = match schemas.get(key) {
-                Some(_) => "a secret is never read from the settings file",
-                None => "this plugin declares no such setting",
+            let unknown = match schemas.get(key) {
+                // Never echoed: the page and the plugins topic would show the secret.
+                Some(_) => issue(
+                    key,
+                    SettingIssueKind::Unknown,
+                    "a secret is never read from the settings file: remove it from the file \
+                     and set it in the secret store"
+                        .into(),
+                    &Value::Null,
+                ),
+                None => issue(
+                    key,
+                    SettingIssueKind::Unknown,
+                    "this plugin declares no such setting".into(),
+                    value,
+                ),
             };
-            out.issues
-                .push(issue(key, SettingIssueKind::Unknown, reason.into(), value));
+            out.issues.push(unknown);
             continue;
         };
         if let Err(why) = schema.check(value) {

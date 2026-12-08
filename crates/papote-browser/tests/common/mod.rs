@@ -57,8 +57,11 @@ pub async fn dead_address() -> String {
 /// Serves `routes` by path, anything else as a 404, one request a connection. Answers the
 /// site's address.
 pub async fn serve(routes: HashMap<&'static str, Route>) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
-    let address = format!("http://{}", listener.local_addr().expect("an address"));
+    serve_on("127.0.0.1", routes).await
+}
+
+/// Answers each connection of `listener` from `routes`.
+fn serve_from(listener: TcpListener, routes: HashMap<&'static str, Route>) {
     let routes = Arc::new(routes);
     tokio::spawn(async move {
         loop {
@@ -90,13 +93,17 @@ pub async fn serve(routes: HashMap<&'static str, Route>) -> String {
             });
         }
     });
-    address
 }
 
 /// The browser on a fresh profile in `data`, or `None` when this machine has no browser and is
 /// not Windows.
 pub async fn browser(data: &tempfile::TempDir) -> Option<Browser> {
-    let service = BrowserService::new(EngineConfig::new(data.path()));
+    browser_of(EngineConfig::new(data.path())).await
+}
+
+/// The browser on `config`, as [`browser`].
+pub async fn browser_of(config: EngineConfig) -> Option<Browser> {
+    let service = BrowserService::new(config);
     match service.start().await {
         Ok(info) => println!("engine: {} ({})", info.browser, info.product),
         Err(e @ BrowserError::NotFound { .. }) if !cfg!(windows) => {
@@ -116,4 +123,14 @@ pub fn unmarked(text: &str) -> &str {
         .and_then(|t| t.strip_suffix(UNTRUSTED_CLOSE))
         .and_then(|t| t.strip_suffix('\n'))
         .unwrap_or_else(|| panic!("not marked untrusted: {text:?}"))
+}
+
+/// Serves `routes` as [`serve`] does, on the loopback address `ip` (`127.0.0.2`: a host an
+/// agent's page reaches only when `allowedHosts` lists it, and which is not one of the
+/// machine's own names).
+pub async fn serve_on(ip: &str, routes: HashMap<&'static str, Route>) -> String {
+    let listener = TcpListener::bind((ip, 0)).await.expect("a port");
+    let address = format!("http://{}", listener.local_addr().expect("an address"));
+    serve_from(listener, routes);
+    address
 }

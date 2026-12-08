@@ -8,6 +8,12 @@
 //! connection's outbox alone, never through the hub: they are not a topic's state, and each
 //! viewer is paced on its own.
 //!
+//! A stream keeps what it was started for: input and a take-over check `may_watch_page` again
+//! each time, an acknowledgement at most every [`RECHECK_EVERY`]. A stream whose plugin was
+//! removed from the workspace, lost its `browser` grant or whose view is no longer declared is
+//! stopped there and not found (`-32001`); frames are paced by the acknowledgements, so at most
+//! the frame in flight follows the loss.
+//!
 //! The person's input goes back over the stream (piece 10): `screencast.mouse`, `.key` and `.text`
 //! send it to the stream's page, only from the connection that holds the stream and only to the
 //! person's page, or to an agent's page this stream took over (`screencast.takeOver`, piece
@@ -16,8 +22,8 @@
 //!
 //! Codes: `-32602` bad params or a view the manifest does not declare; `-32001` (`not-added`,
 //! `unknown-conversation`, `unknown-workspace`) for what is not found, and for a stream this
-//! connection does not hold; `-32002` a view that may not show the page, input to an agent's page, or a page not
-//! taking input. A browser shortcut is `-32602`.
+//! connection does not hold or that may no longer watch; `-32002` a view that may not show the
+//! page, input to an agent's page, or a page not taking input. A browser shortcut is `-32602`.
 
 use crate::error_data::{NotFoundData, data};
 use crate::hub::{ConnId, Outbox};
@@ -28,6 +34,7 @@ use crate::screencast_rpc::{
     ScreencastStartParams, ScreencastStartResult, ScreencastStopParams, ScreencastStopResult,
     ScreencastTakeOverParams, ScreencastTakeOverResult,
 };
+use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::browser::screencast::relay::{
     ScreencastKeyParams, ScreencastMouseParams, ScreencastTextParams,
 };
@@ -36,16 +43,31 @@ use papote_core::plugin::browser::screencast::{
     StreamId, WatchRefusal, may_relay,
 };
 use papote_core::plugin::browser::{BrowserFailure, PageOwner};
+use papote_core::plugin::view_ref::ViewRef;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-/// Who holds a stream, and whose page it shows.
+/// How long an acknowledged stream goes before its right to watch is checked again.
+pub const RECHECK_EVERY: Duration = Duration::from_secs(1);
+
+/// What a stream was let watch, checked again while it runs.
+#[derive(Clone)]
+struct Watch {
+    workspace: WorkspaceSlug,
+    plugin: String,
+    view: ViewRef,
+    page: PageOwner,
+}
+
+/// Who holds a stream, what it watches, and when that was last checked.
 struct Held {
     conn: ConnId,
-    page: PageOwner,
+    watch: Watch,
+    checked: Instant,
 }
 
 /// The server's streams: the browser's [`Screencasts`], which connection holds each stream and
@@ -77,6 +99,24 @@ impl Streams {
 
     fn holds(&self, conn: ConnId, stream: StreamId) -> bool {
         self.lock().get(&stream).is_some_and(|h| h.conn == conn)
+    }
+
+    /// What `stream` watches, when `conn` holds it, and whether its last check is `every` old
+    /// (then counted as checked now).
+    fn held(&self, conn: ConnId, stream: StreamId, every: Duration) -> Option<(Watch, bool)> {
+        let mut held = self.lock();
+        let h = held.get_mut(&stream).filter(|h| h.conn == conn)?;
+        let due = h.checked.elapsed() >= every;
+        if due {
+            h.checked = Instant::now();
+        }
+        Some((h.watch.clone(), due))
+    }
+
+    /// Stops `stream`, held or not.
+    fn end(&self, stream: StreamId) -> bool {
+        self.lock().remove(&stream);
+        self.source.stop(stream)
     }
 
     /// Stops every stream of `conn`: its connection closed.
@@ -163,20 +203,27 @@ impl App {
     ) -> Option<Result<Value, RpcError>> {
         Some(match method {
             "screencast.start" => self.screencast_start(conn, outbox, params).await,
-            "screencast.ack" => self.screencast_ack(conn, params),
+            "screencast.ack" => self.screencast_ack(conn, params).await,
             "screencast.stop" => self.screencast_stop(conn, params),
             "screencast.mouse" => {
                 self.screencast_input(conn, params, |p: ScreencastMouseParams| {
                     (p.stream, RelayInput::mouse(p))
                 })
+                .await
             }
-            "screencast.key" => self.screencast_input(conn, params, |p: ScreencastKeyParams| {
-                (p.stream, RelayInput::key(p))
-            }),
-            "screencast.text" => self.screencast_input(conn, params, |p: ScreencastTextParams| {
-                (p.stream, RelayInput::text(p))
-            }),
-            "screencast.takeOver" => self.screencast_take_over(conn, params),
+            "screencast.key" => {
+                self.screencast_input(conn, params, |p: ScreencastKeyParams| {
+                    (p.stream, RelayInput::key(p))
+                })
+                .await
+            }
+            "screencast.text" => {
+                self.screencast_input(conn, params, |p: ScreencastTextParams| {
+                    (p.stream, RelayInput::text(p))
+                })
+                .await
+            }
+            "screencast.takeOver" => self.screencast_take_over(conn, params).await,
             _ => return None,
         })
     }
@@ -199,19 +246,54 @@ impl App {
             .source
             .watch(p.page.clone(), settings, sink)
             .map_err(browser_error)?;
-        streams
-            .lock()
-            .insert(watching.stream, Held { conn, page: p.page });
+        let watch = Watch {
+            workspace: p.workspace,
+            plugin: p.plugin,
+            view: p.view,
+            page: p.page,
+        };
+        let held = Held {
+            conn,
+            watch,
+            checked: Instant::now(),
+        };
+        streams.lock().insert(watching.stream, held);
         to_json(ScreencastStartResult {
             stream: watching.stream,
             live: watching.live,
         })
     }
 
-    fn screencast_ack(&self, conn: ConnId, params: Value) -> Result<Value, RpcError> {
-        let p: ScreencastAckParams = parse_params(params)?;
+    /// The page `conn`'s `stream` shows, once its right to watch is checked again (when the
+    /// last check is `every` old). A stream that may no longer watch is stopped: `-32001`, as
+    /// one this connection does not hold.
+    async fn watched_page(
+        &self,
+        conn: ConnId,
+        stream: StreamId,
+        every: Duration,
+    ) -> Result<PageOwner, RpcError> {
         let streams = &self.screencasts;
-        if !streams.holds(conn, p.stream) || !streams.source.ack(p.stream, p.frame) {
+        let (watch, due) = streams
+            .held(conn, stream, every)
+            .ok_or_else(|| no_stream(stream))?;
+        if due {
+            let may = self
+                .plugins
+                .may_watch_page(&watch.workspace, &watch.plugin, &watch.view, &watch.page)
+                .await;
+            if !matches!(may, Ok(Ok(()))) {
+                streams.end(stream);
+                return Err(no_stream(stream));
+            }
+        }
+        Ok(watch.page)
+    }
+
+    async fn screencast_ack(&self, conn: ConnId, params: Value) -> Result<Value, RpcError> {
+        let p: ScreencastAckParams = parse_params(params)?;
+        self.watched_page(conn, p.stream, RECHECK_EVERY).await?;
+        if !self.screencasts.source.ack(p.stream, p.frame) {
             return Err(no_stream(p.stream));
         }
         Ok(json!({}))
@@ -221,7 +303,7 @@ impl App {
     /// `check`, queued in order (the connection sends these on one lane) and answered `{}` once
     /// queued. Only the connection that holds the stream may send it input, and only to the
     /// person's page ([`may_relay`]).
-    fn screencast_input<P: DeserializeOwned>(
+    async fn screencast_input<P: DeserializeOwned>(
         &self,
         conn: ConnId,
         params: Value,
@@ -229,13 +311,8 @@ impl App {
     ) -> Result<Value, RpcError> {
         let (stream, input) = check(parse_params(params)?);
         let input = input.map_err(browser_error)?;
+        let page = self.watched_page(conn, stream, Duration::ZERO).await?;
         let streams = &self.screencasts;
-        let page = streams
-            .lock()
-            .get(&stream)
-            .filter(|h| h.conn == conn)
-            .map(|h| h.page.clone())
-            .ok_or_else(|| no_stream(stream))?;
         may_relay(&page, streams.source.holds_page(stream))
             .map_err(|refusal| RpcError::new(codes::CONFLICT, refusal.0))?;
         streams.source.input(stream, input).map_err(browser_error)?;
@@ -245,13 +322,11 @@ impl App {
     /// `screencast.takeOver`: the person takes over the agent's page this connection's stream
     /// watches, or releases it (piece 13). The stream was allowed to watch that page
     /// (`may_watch`); stopping it, or closing the connection, releases the page.
-    fn screencast_take_over(&self, conn: ConnId, params: Value) -> Result<Value, RpcError> {
+    async fn screencast_take_over(&self, conn: ConnId, params: Value) -> Result<Value, RpcError> {
         let p: ScreencastTakeOverParams = parse_params(params)?;
-        let streams = &self.screencasts;
-        if !streams.holds(conn, p.stream) {
-            return Err(no_stream(p.stream));
-        }
-        let held = streams
+        self.watched_page(conn, p.stream, Duration::ZERO).await?;
+        let held = self
+            .screencasts
             .source
             .take_over(p.stream, p.on)
             .map_err(browser_error)?;
@@ -264,8 +339,7 @@ impl App {
         if !streams.holds(conn, p.stream) {
             return Err(no_stream(p.stream));
         }
-        streams.lock().remove(&p.stream);
-        let stopped = streams.source.stop(p.stream);
+        let stopped = streams.end(p.stream);
         to_json(ScreencastStopResult { stopped })
     }
 }

@@ -17,6 +17,7 @@ use std::task::{Context, Poll};
 use http_body_util::BodyExt;
 use hyper::body::{Body, Bytes, Frame};
 use papote_core::plugin::activity::{ActivityInterface, ActivityOutcome};
+use papote_core::plugin::grant_desk::GrantAskAnswer;
 use papote_core::plugin::network::{Reach, granting};
 use papote_core::plugin::sandbox::NetworkScheme;
 use papote_proxy::dial::{DialError, dial};
@@ -47,6 +48,18 @@ pub fn send(
 /// anything).
 fn target(scheme: &str, host: &str, port: u16, uri: &hyper::Uri) -> String {
     format!("{scheme}://{host}:{port}{}", uri.path())
+}
+
+/// The item of reaching `scheme://host[:port]`, the port written only when it is not the
+/// scheme's default (`network:https://quay.io`).
+fn origin_item(scheme: &str, host: &str, port: u16) -> String {
+    let default = if scheme == "https" { 443 } else { 80 };
+    let host = host.to_ascii_lowercase();
+    if port == default {
+        format!("network:{scheme}://{host}")
+    } else {
+        format!("network:{scheme}://{host}:{port}")
+    }
 }
 
 /// Checks, resolves secrets, connects to the checked address and sends.
@@ -88,8 +101,22 @@ pub async fn send_checked(
         );
         code
     };
-    let network = broker.network();
-    let Some(entry) = granting(&network, Reach::Request(scheme), &host, port) else {
+    let mut granted = granting(&broker.network(), Reach::Request(scheme), &host, port).cloned();
+    if granted.is_none() {
+        // Not listed: the access waits while the agent's approval level and the person answer
+        // (wiki: Permissions and approval levels › 5, step ③).
+        match broker.ask_grant(&origin_item(name, &host, port)).await {
+            GrantAskAnswer::Granted => {
+                granted = granting(&broker.network(), Reach::Request(scheme), &host, port).cloned();
+            }
+            GrantAskAnswer::Refused { message } => {
+                // The answer was given: no card of the sandbox's own follows.
+                return Err(refuse(message));
+            }
+            GrantAskAnswer::Unavailable => {}
+        }
+    }
+    let Some(entry) = granted else {
         let why = format!("{name}://{host}:{port} is not in the plugin's network grant");
         broker.report_not_granted(ActivityInterface::Http, target.clone(), why.clone());
         return Err(ErrorCode::InternalError(Some(format!("{REFUSED}{why}"))));
@@ -100,7 +127,11 @@ pub async fn send_checked(
             continue;
         }
         // `resolve` reports the secret's own refusal or read.
-        let resolved = broker.resolve(text).await.map_err(refuse)?;
+        // Not reported again as a refused request: one event, one line.
+        let resolved = broker
+            .resolve(text)
+            .await
+            .map_err(|why| ErrorCode::InternalError(Some(format!("{REFUSED}{why}"))))?;
         let mut header = hyper::header::HeaderValue::from_str(&resolved).map_err(|_| {
             fail(
                 "a secret is not a valid header value".into(),

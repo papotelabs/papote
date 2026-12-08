@@ -19,14 +19,16 @@
 //!
 //! **Limited for agents** (piece 4, decision 3): an agent's page opens local hosts and those of
 //! the plugin's `allowedHosts` setting, refuses private addresses and `file:`, and holds any
-//! other host for the person's go-ahead ([`origin`], [`OriginDesk`]); its own requests follow
-//! the same rules, and what an agent reads from it is marked untrusted ([`mark_untrusted`]).
-//! The person's page is not limited ([`PageAccess`]).
+//! other host for the person's go-ahead ([`origin`], [`OriginDesk`]); its own requests reach
+//! any public host but no private one, and what an agent reads from it is marked untrusted
+//! ([`mark_untrusted`]). The person's page is not limited ([`PageAccess`]).
 //!
-//! Piece 2 answers [`BROWSER_STATUS`], [`BROWSER_OPEN`], [`BROWSER_READ`], [`BROWSER_LOGS`],
-//! [`BROWSER_WAIT_FOR`] and [`BROWSER_RESIZE`]; piece 3 the input: [`BROWSER_CLICK`],
-//! [`BROWSER_TYPE`], [`BROWSER_PRESS`] and [`BROWSER_WHEEL`]; piece 6 [`BROWSER_SCREENSHOT`] and
-//! [`BROWSER_AUDIT`] (axe-core).
+//! The family: [`BROWSER_STATUS`], [`BROWSER_OPEN`], [`BROWSER_READ`], [`BROWSER_LOGS`],
+//! [`BROWSER_WAIT_FOR`] and [`BROWSER_RESIZE`]; the input, [`BROWSER_CLICK`], [`BROWSER_TYPE`],
+//! [`BROWSER_PRESS`] and [`BROWSER_WHEEL`]; [`BROWSER_SCREENSHOT`] and [`BROWSER_AUDIT`]
+//! (axe-core); the page's history, [`BROWSER_HISTORY`] and [`BROWSER_NAVIGATE`]; and
+//! [`BROWSER_PAGES`], the agents' pages open now. The streams to the shell and the person's
+//! input to a page are in [`screencast`].
 
 mod answer;
 mod capture;
@@ -37,9 +39,8 @@ mod request;
 pub mod screencast;
 mod untrusted;
 
-pub use desk::{HoldTicket, OriginDesk, OriginHold};
-pub use origin::{OriginRules, PageAccess, Verdict};
-pub(crate) use untrusted::defuse_stems;
+pub use desk::{Held, HoldTicket, OriginDesk, OriginHold};
+pub use origin::{OriginRules, PageAccess, Verdict, is_local_address};
 pub use untrusted::{UNTRUSTED_CLOSE, UNTRUSTED_OPEN, mark_untrusted};
 
 pub use answer::{
@@ -179,6 +180,12 @@ pub trait BrowserSource: Send + Sync {
         access: PageAccess,
         request: BrowserRequest,
     ) -> Result<BrowserAnswer, BrowserFailure>;
+
+    /// Closes `owner`'s page and forgets what was kept for it: the engine calls it when a
+    /// conversation ends or is purged, so its page does not live on until the browser's idle
+    /// stop. Nothing when the owner has no page or no browser runs; it never starts one.
+    /// By default nothing, for sources that keep no pages.
+    async fn close(&self, _owner: &PageOwner) {}
 }
 
 /// No browser service: every `browser.*` request is refused. Tests and a host without a server.

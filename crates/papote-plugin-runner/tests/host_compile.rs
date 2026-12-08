@@ -54,7 +54,7 @@ async fn the_component_is_compiled_when_added_and_starts_use_the_cache() {
     host.restart(&ws(), "sandboxed").await.unwrap();
     assert_eq!(count(&host, &ws()).await, "1");
     // Neither start compiled again.
-    assert_eq!(lab.compiled(), [file.clone()]);
+    assert_eq!(lab.compiled(), std::slice::from_ref(&file));
     assert_eq!(
         std::fs::metadata(&file).unwrap().modified().unwrap(),
         written

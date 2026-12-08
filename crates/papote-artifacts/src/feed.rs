@@ -186,7 +186,8 @@ pub fn build(
 fn rfc3339(published: &str) -> Result<String, Error> {
     let refused = || {
         Error::Invalid(format!(
-            "The publication date {published:?} is not an RFC 3339 date and time              (e.g. 2026-11-01T10:00:00Z)."
+            "The publication date {published:?} is not an RFC 3339 date and time \
+             (e.g. 2026-11-01T10:00:00Z)."
         ))
     };
     let text = published
@@ -241,6 +242,15 @@ mod fixtures {
 mod tests {
     use super::fixtures::{base, listed, sig, win};
     use super::*;
+
+    #[test]
+    fn a_refused_date_is_said_in_one_sentence_without_a_run_of_spaces() {
+        let said = rfc3339("next tuesday").unwrap_err().to_string();
+        assert!(
+            said.ends_with("date and time (e.g. 2026-11-01T10:00:00Z)."),
+            "{said}"
+        );
+    }
 
     #[test]
     fn stable_takes_the_newest_stable_and_beta_the_newest_of_both() {

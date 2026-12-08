@@ -205,3 +205,26 @@ fn the_card_is_checked_field_by_field_and_the_logo_must_be_beside_it() {
         "a logo of another plugin's folder"
     );
 }
+
+#[test]
+fn a_papote_range_that_does_not_read_leaves_the_version_out_rather_than_fit_all() {
+    let mut t = BTreeMap::new();
+    put(&mut t, "plugins/wiki/1.0.0/wiki.zip", &on(Channel::Stable));
+    let ranges = [
+        serde_json::json!(5),
+        serde_json::json!([">=0.1"]),
+        serde_json::json!("x".repeat(201)),
+    ];
+    for (i, range) in ranges.into_iter().enumerate() {
+        let mut broken = target_from_bytes(b"x", &on(Channel::Stable));
+        broken.custom.insert("papote".into(), range);
+        t.insert(format!("plugins/wiki/1.1.{i}/wiki.zip"), broken);
+    }
+    let mut open = target_from_bytes(b"x", &on(Channel::Stable));
+    open.custom.remove("papote");
+    t.insert("plugins/wiki/0.9.0/wiki.zip".into(), open);
+
+    let plugins = plugins_of(&t, Channel::Stable);
+    assert_eq!(versions(&plugins, "wiki"), ["1.0.0", "0.9.0"]);
+    assert_eq!(plugins["wiki"].versions[1].papote, None);
+}

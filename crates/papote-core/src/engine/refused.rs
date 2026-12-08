@@ -5,8 +5,8 @@
 //!   plugin, resource and target in the turn (a repeat raises none; Activity has the line).
 //!   The turn does not wait.
 //! - **Answered** apart from the loop, which may still be running: the card alone is saved.
-//!   **Allow once** lends the target for the rest of the card's turn (withdrawn when the turn
-//!   ends, [`Engine::turn_over`]); **Always allow** writes the grant through the gateway;
+//!   **Allow once** lends the target for the rest of the card's turn, to that turn's calls only
+//!   ([`super::lending`]); **Always allow** writes the grant through the gateway;
 //!   **Keep refused** changes nothing; a file card's **Reload** restarts the plugin.
 //! - The model's **next step gets a note** of each answer ([`Engine::add_notes`]).
 //!
@@ -14,15 +14,16 @@
 //! drops the notes not yet sent.
 
 use super::drive::Run;
+use super::lending::{Lent, Permits};
 use super::{Engine, EngineError};
 use crate::card::{Card, CardAnswer, CardBody, CardOutcome, CardStatus};
 use crate::conversation::TurnStatus;
-use crate::ids::{CardId, ConversationId, RunId, ToolCallId, WorkspaceSlug};
+use crate::ids::{CardId, ConversationId, ToolCallId, WorkspaceSlug};
 use crate::message::{Block, Message, Role};
 use crate::plugin::PluginError;
 use crate::plugin::gateway::GatewayError;
-use crate::plugin::live_grant::Allowances;
-use crate::plugin::names::{GrantOwner, PluginId};
+use crate::plugin::grant_desk::GrantAnswer;
+use crate::plugin::names::GrantOwner;
 use crate::plugin::refused::{
     Addition, PermissionChoice, PermissionRefusedData, PermissionRefusedOutcome, Refusal,
     RefusedChoice, RefusedResource, ReloadState, note, reloaded_note,
@@ -30,94 +31,7 @@ use crate::plugin::refused::{
 use crate::plugin::refused_desk::RefusalDesk;
 use crate::store::ChangeSet;
 use crate::view::EventSink;
-use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
-
-/// What **Allow once** lent, per turn, and the notes waiting for each conversation's next step.
-#[derive(Default)]
-pub(super) struct Permits {
-    lent: HashMap<RunId, Vec<Lent>>,
-    /// Programs lent to a whole conversation set to never ask (the same lend as **Allow once**,
-    /// kept for the conversation instead of the turn); read only while it still never asks.
-    conversation_lent: HashMap<ConversationId, Vec<Lent>>,
-    notes: HashMap<ConversationId, Vec<String>>,
-    answering: HashSet<CardId>,
-}
-
-struct Lent {
-    workspace: WorkspaceSlug,
-    plugin: GrantOwner,
-    addition: Addition,
-    path: Option<PathBuf>,
-}
-
-impl Permits {
-    /// Everything the running turns lend `plugin` in `workspace`.
-    fn lent_to(&self, workspace: &WorkspaceSlug, plugin: &GrantOwner) -> Allowances {
-        let mut out = Allowances::default();
-        for lent in self.lent.values().flatten() {
-            if &lent.workspace == workspace && &lent.plugin == plugin {
-                out.lend(&lent.addition, lent.path.clone());
-            }
-        }
-        out
-    }
-
-    /// What the turns still running lend `plugin` in `workspace`, and what never-ask lent it
-    /// to `conversation`.
-    fn lent_for_call(
-        &self,
-        workspace: &WorkspaceSlug,
-        plugin: &GrantOwner,
-        conversation: &ConversationId,
-    ) -> Option<Allowances> {
-        let mut out = self.lent_to(workspace, plugin);
-        let mut any = false;
-        let kept = self
-            .conversation_lent
-            .get(conversation)
-            .into_iter()
-            .flatten();
-        for lent in kept {
-            if &lent.workspace == workspace && &lent.plugin == plugin {
-                out.lend(&lent.addition, lent.path.clone());
-                any = true;
-            }
-        }
-        any.then_some(out)
-    }
-
-    /// The programs never-ask lent the core's command tool to `conversation`, with where each
-    /// was found.
-    pub(super) fn core_conversation_programs(
-        &self,
-        conversation: &ConversationId,
-    ) -> Vec<(String, Option<PathBuf>)> {
-        self.conversation_lent
-            .get(conversation)
-            .into_iter()
-            .flatten()
-            .filter(|l| l.plugin.is_core())
-            .filter_map(|l| match &l.addition {
-                Addition::Program(name) => Some((name.clone(), l.path.clone())),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// What **Allow once** lent the core's command tool in `turn`, with where each program
-    /// was found when lent. Only that turn's: a lend never reaches another conversation.
-    pub(super) fn core_lent(&self, turn: &RunId) -> Vec<(Addition, Option<PathBuf>)> {
-        self.lent
-            .get(turn)
-            .into_iter()
-            .flatten()
-            .filter(|l| l.plugin.is_core())
-            .map(|l| (l.addition.clone(), l.path.clone()))
-            .collect()
-    }
-}
 
 /// Holds a card while it is answered, so two answers to it cannot cross; released on drop.
 struct Answering<'a> {
@@ -183,7 +97,9 @@ impl Engine {
             .filter(|r| !shown.contains(r))
             .map(|r| {
                 let fallback = r.fallback();
-                let data = PermissionRefusedData::new(r, Some(tool.to_owned()));
+                let size = r.item().map(|item| run.sizes.size_of(&item));
+                let mut data = PermissionRefusedData::new(r, Some(tool.to_owned()));
+                data.size = size;
                 let body = CardBody::PermissionRefused(data);
                 self.new_card(&run.turn, Some(call.clone()), body, fallback)
             })
@@ -211,96 +127,27 @@ impl Engine {
     }
 
     /// The notes waiting for the conversation's next step, as one text; taken, so sent once.
-    pub(super) fn take_notes(&self, conv: &ConversationId) -> Option<String> {
+    fn take_notes(&self, conv: &ConversationId) -> Option<String> {
         self.permits().notes.remove(conv).map(|n| n.join("\n"))
     }
 
-    /// The turn ended (completed or stopped): what it lent is withdrawn from the runners.
-    pub(super) fn turn_over(&self, turn: &RunId) {
-        let lent: Vec<(WorkspaceSlug, PluginId, Allowances)> = {
-            let mut permits = self.permits();
-            let Some(ended) = permits.lent.remove(turn) else {
-                return;
-            };
-            // The core's lends need no withdrawal: it reads them per turn.
-            let mut plugins: Vec<(WorkspaceSlug, PluginId)> = Vec::new();
-            for l in ended {
-                let Some(plugin) = l.plugin.plugin() else {
-                    continue;
-                };
-                let key = (l.workspace, plugin);
-                if !plugins.contains(&key) {
-                    plugins.push(key);
-                }
-            }
-            plugins
-                .into_iter()
-                .map(|(w, p)| {
-                    let now = permits.lent_to(&w, &GrantOwner::from(&p));
-                    (w, p, now)
-                })
-                .collect()
-        };
-        for (workspace, plugin, now) in lent {
-            self.gateway.set_allowed_once(&workspace, &plugin, now);
-        }
-    }
-
-    /// Never ask: finds `program` on the machine (as **Allow once** does) and lends it to the
-    /// run's conversation for `owner` in `workspace`, never writing a grant. `None` when it is
-    /// not found.
-    pub(super) async fn never_ask_lend(
-        &self,
-        run: &Run,
-        workspace: &WorkspaceSlug,
-        owner: &GrantOwner,
-        program: &str,
-    ) -> Option<PathBuf> {
-        let path = self.gateway.locate_program(program).await?;
-        let mut permits = self.permits();
-        let kept = permits
-            .conversation_lent
-            .entry(run.conv.id.clone())
-            .or_default();
-        kept.retain(|l| {
-            !(&l.plugin == owner && matches!(&l.addition, Addition::Program(n) if n == program))
-        });
-        kept.push(Lent {
-            workspace: workspace.clone(),
-            plugin: owner.clone(),
-            addition: Addition::Program(program.to_owned()),
-            path: Some(path.clone()),
-        });
-        Some(path)
-    }
-
-    /// Before a call of `plugin` in a never-ask conversation: the runner is told what the
-    /// conversation lent it on top of the turn's. Nothing is sent when it lent nothing.
-    pub(super) fn lend_for_call(&self, run: &Run, workspace: &WorkspaceSlug, plugin: &PluginId) {
-        let now = self
-            .permits()
-            .lent_for_call(workspace, &GrantOwner::from(plugin), &run.conv.id);
-        if let Some(now) = now {
-            self.gateway.set_allowed_once(workspace, plugin, now);
-        }
-    }
-
-    /// After that call: the runner has the turns' lends only again.
-    pub(super) fn withdraw_for_call(
-        &self,
-        run: &Run,
-        workspace: &WorkspaceSlug,
-        plugin: &PluginId,
-    ) {
-        let owner = GrantOwner::from(plugin);
+    /// The notes waiting for the conversation's next step, as one text, and how many they
+    /// are; left waiting until [`Engine::drop_notes`] says they were sent.
+    pub(super) fn peek_notes(&self, conv: &ConversationId) -> Option<(String, usize)> {
         let permits = self.permits();
-        if permits
-            .lent_for_call(workspace, &owner, &run.conv.id)
-            .is_some()
-        {
-            let now = permits.lent_to(workspace, &owner);
-            drop(permits);
-            self.gateway.set_allowed_once(workspace, plugin, now);
+        let notes = permits.notes.get(conv).filter(|n| !n.is_empty())?;
+        Some((notes.join("\n"), notes.len()))
+    }
+
+    /// The first `sent` notes of the conversation were sent: they go. Notes added since stay
+    /// for the next step.
+    pub(super) fn drop_notes(&self, conv: &ConversationId, sent: usize) {
+        let mut permits = self.permits();
+        if let Some(notes) = permits.notes.get_mut(conv) {
+            notes.drain(..sent.min(notes.len()));
+            if notes.is_empty() {
+                permits.notes.remove(conv);
+            }
         }
     }
 
@@ -358,6 +205,29 @@ impl Engine {
                     file.then_some(ReloadState::Pending),
                 )
             }
+            PermissionChoice::Never => {
+                let item = refusal.item().ok_or_else(|| {
+                    EngineError::Invalid(format!(
+                        "{} cannot be blocked from a card",
+                        refusal.target
+                    ))
+                })?;
+                if refusal.plugin.is_core() {
+                    self.block_core(&workspace, &item).await?;
+                    let entry = crate::plugin::grant_log::item_blocked(
+                        &workspace,
+                        &GrantOwner::core(),
+                        &item,
+                    );
+                    self.gateway.log_grant(&[entry]);
+                } else {
+                    self.gateway
+                        .block_item(&workspace, refusal.plugin.as_str(), &item)
+                        .await
+                        .map_err(from_gateway)?;
+                }
+                (RefusedChoice::Blocked, None)
+            }
             PermissionChoice::KeepRefused | PermissionChoice::Reload => {
                 (RefusedChoice::Refused, None)
             }
@@ -374,6 +244,19 @@ impl Engine {
             .entry(card.conversation_id.clone())
             .or_default()
             .push(note(chosen, refusal.resource, &refusal.target));
+        // A runner held on this card goes on, or is refused: its grant was widened above.
+        self.settle_held(
+            &card.id,
+            match chosen {
+                RefusedChoice::AllowedOnce | RefusedChoice::AllowedAlways => GrantAnswer::Granted,
+                RefusedChoice::Refused => {
+                    GrantAnswer::Refused(format!("the person declined: {}", refusal.target))
+                }
+                RefusedChoice::Blocked => {
+                    GrantAnswer::Refused(format!("blocked by the person: {}", refusal.target))
+                }
+            },
+        );
         Ok(())
     }
 
@@ -404,20 +287,10 @@ impl Engine {
             _ => None,
         };
         let plugin = data.refusal.plugin.clone();
-        let now = {
-            let mut permits = self.permits();
-            permits.lent.entry(turn.id).or_default().push(Lent {
-                workspace: workspace.clone(),
-                plugin: plugin.clone(),
-                addition,
-                path,
-            });
-            permits.lent_to(workspace, &plugin)
-        };
-        // The core reads its lends per turn; a plugin's runner is told.
-        if let Some(plugin) = plugin.plugin() {
-            self.gateway.set_allowed_once(workspace, &plugin, now);
-        }
+        self.lend_to_turn(
+            turn.id,
+            Lent::new(workspace.clone(), plugin, addition, path),
+        );
         Ok(())
     }
 
@@ -459,7 +332,7 @@ impl Engine {
         })
     }
 
-    async fn save_card(&self, card: &Card) -> Result<(), EngineError> {
+    pub(super) async fn save_card(&self, card: &Card) -> Result<(), EngineError> {
         self.commit(ChangeSet {
             cards: vec![card.clone()],
             ..Default::default()

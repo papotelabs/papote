@@ -47,7 +47,7 @@ pub enum RunAction {
 /// An agent's start or stop held for the person: what the gate's card shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunHold {
-    /// Start or stop.
+    /// Start, stop or restart.
     pub action: RunAction,
     /// The script's name.
     pub script: String,

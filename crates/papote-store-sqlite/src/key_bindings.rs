@@ -42,6 +42,7 @@ impl KeyBindingStore for SqliteStore {
         &self,
         set: Vec<KeyBinding>,
         reset: Vec<KeyCommand>,
+        reset_owners: Vec<String>,
     ) -> Result<(), StoreError> {
         self.run(move |conn| {
             let tx = conn.transaction().map_err(backend)?;
@@ -59,6 +60,10 @@ impl KeyBindingStore for SqliteStore {
                     params![c.owner, c.command],
                 )
                 .map_err(backend)?;
+            }
+            for owner in &reset_owners {
+                tx.execute("DELETE FROM key_bindings WHERE owner = ?1", params![owner])
+                    .map_err(backend)?;
             }
             tx.commit().map_err(backend)
         })
@@ -89,6 +94,7 @@ mod tests {
                     binding("files", "open", &["Mod+P", "F4"]),
                 ],
                 vec![],
+                vec![],
             )
             .await
             .unwrap();
@@ -99,6 +105,7 @@ mod tests {
                     owner: "papote".into(),
                     command: "settings".into(),
                 }],
+                vec![],
             )
             .await
             .unwrap();
@@ -109,12 +116,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_owner_is_reset_whole() {
+        let store = SqliteStore::open_in_memory().unwrap();
+        let set = vec![
+            binding("files", "open", &["Mod+P"]),
+            binding("files", "find", &["F3"]),
+            binding("git", "commit", &["Mod+Enter"]),
+        ];
+        store
+            .change_key_bindings(set, vec![], vec![])
+            .await
+            .unwrap();
+        store
+            .change_key_bindings(vec![], vec![], vec!["files".into()])
+            .await
+            .unwrap();
+        assert_eq!(
+            store.key_bindings().await.unwrap(),
+            [binding("git", "commit", &["Mod+Enter"])]
+        );
+    }
+
+    #[tokio::test]
     async fn they_survive_a_reopen() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("papote.db");
         let store = SqliteStore::open(&path).unwrap();
         store
-            .change_key_bindings(vec![binding("git", "commit", &["Mod+Enter"])], vec![])
+            .change_key_bindings(
+                vec![binding("git", "commit", &["Mod+Enter"])],
+                vec![],
+                vec![],
+            )
             .await
             .unwrap();
         drop(store);

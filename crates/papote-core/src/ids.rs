@@ -1,4 +1,6 @@
-//! Typed, prefixed, ULID-style ids (`c_…`, `m_…`, `r_…`, `k_…`, `a_…`, `n_…`).
+//! Typed, prefixed, ULID-style ids: `c_…` conversation, `m_…` message, `r_…` run, `k_…` card,
+//! `a_…` attachment, `n_…` notification, `t_…` terminal session, `x_…` script run, `i_…` install
+//! plan.
 //!
 //! An id is `<prefix>_<26 Crockford base32 chars>`: sortable by creation time and opaque.
 //! The core never makes the random part itself (that needs the OS); it asks an [`IdGen`].

@@ -1,11 +1,15 @@
 //! `wasi:sockets` for `tcp://host:port` grants (wiki: Plugin sandbox › `wasi:sockets`).
 //!
-//! wasmtime-wasi asks the runner about each address a socket would use, already resolved: the
-//! component resolved the name itself (`ip-name-lookup`, allowed only when the plugin has a
-//! `tcp://` grant). So the check works from the grant: an outgoing TCP connection to `ip:port`
-//! is allowed when a `tcp://` entry with that port names that address, or names a host that
-//! resolves to it now; the private-address rule applies as for `wasi:http`. Binding (listening)
-//! and UDP are never granted. Each decision is reported (`activity`).
+//! TCP is always linked; every address goes through [`check`], over the live grant, so a
+//! `tcp://` entry allowed while the plugin runs (`grant.update`) applies at once. wasmtime-wasi
+//! asks about each address a socket would use, already resolved: the component resolved the
+//! name itself (`ip-name-lookup`, on only while the plugin has a `tcp://` grant,
+//! [`crate::lookups`]). So the check works from the grant: an outgoing TCP connection to
+//! `ip:port` is allowed when a `tcp://` entry with that port names that address, or names a
+//! host that resolves to it now; the private-address rule applies as for `wasi:http`. An
+//! address no entry covers is asked of the core (`grant.ask`, item `network:tcp://ip:port`),
+//! as `wasi:http` asks about a host. Binding (listening) and UDP are never granted. Each
+//! decision is reported (`activity`).
 //!
 //! What this cannot see: the name the component resolved. A grant's name that resolves to the
 //! same address as another name is indistinguishable here, and the component's name lookups
@@ -17,6 +21,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use papote_core::plugin::activity::{ActivityInterface, ActivityOutcome};
+use papote_core::plugin::grant_desk::GrantAskAnswer;
 use papote_core::plugin::network::address_allowed;
 use papote_core::plugin::sandbox::NetworkScheme;
 use wasmtime_wasi::sockets::SocketAddrUse;
@@ -30,7 +35,7 @@ pub type Check = Box<
         + Sync,
 >;
 
-/// Whether the plugin has any `tcp://` grant: without one, sockets and name lookups stay off.
+/// Whether the plugin has any `tcp://` grant now: without one, name lookups are off.
 pub fn any_granted(broker: &Broker) -> bool {
     broker
         .network()
@@ -48,6 +53,45 @@ pub fn check(broker: Arc<Broker>) -> Check {
     })
 }
 
+/// A check that refuses every address, for the tests of what is built around it.
+#[cfg(test)]
+pub fn refuse_all() -> Check {
+    Box::new(|_, _| Box::pin(async { false }))
+}
+
+/// What the grant says of an address.
+enum Covered {
+    /// A `tcp://` entry allows it: its `host:port (address)`, for the report.
+    Allowed(String),
+    /// An entry names a host that resolves to it, but it is an inside address that entry does
+    /// not name.
+    Inside,
+    /// No entry covers it.
+    No,
+}
+
+async fn covered(broker: &Broker, address: SocketAddr) -> Covered {
+    let mut inside = false;
+    for entry in &broker.network() {
+        if entry.scheme != NetworkScheme::Tcp || entry.port != address.port() {
+            continue;
+        }
+        let resolved: Vec<SocketAddr> =
+            match tokio::net::lookup_host((entry.host.as_str(), entry.port)).await {
+                Ok(list) => list.collect(),
+                Err(_) => continue,
+            };
+        if !resolved.iter().any(|r| r.ip() == address.ip()) {
+            continue;
+        }
+        if address_allowed(&entry.host, address.ip()) {
+            return Covered::Allowed(format!("{}:{} ({address})", entry.host, entry.port));
+        }
+        inside = true;
+    }
+    if inside { Covered::Inside } else { Covered::No }
+}
+
 async fn decide(broker: &Broker, address: SocketAddr, usage: SocketAddrUse) -> bool {
     let target = address.to_string();
     if !matches!(usage, SocketAddrUse::TcpConnect) {
@@ -62,96 +106,58 @@ async fn decide(broker: &Broker, address: SocketAddr, usage: SocketAddrUse) -> b
         );
         return false;
     }
-    let mut internal = false;
-    for entry in &broker.network() {
-        if entry.scheme != NetworkScheme::Tcp || entry.port != address.port() {
-            continue;
+    let mut now = covered(broker, address).await;
+    if matches!(now, Covered::No) {
+        // Not listed: the connection waits while the agent's approval level and the person
+        // answer (wiki: Plugin sandbox › Refusals and the card).
+        match broker.ask_grant(&format!("network:tcp://{target}")).await {
+            GrantAskAnswer::Granted => now = covered(broker, address).await,
+            GrantAskAnswer::Refused { message } => {
+                // The answer was given: no card of the sandbox's own follows.
+                broker.report(
+                    ActivityInterface::Sockets,
+                    target,
+                    ActivityOutcome::Refused,
+                    0,
+                    Some(message),
+                );
+                return false;
+            }
+            GrantAskAnswer::Unavailable => {}
         }
-        let resolved: Vec<SocketAddr> =
-            match tokio::net::lookup_host((entry.host.as_str(), entry.port)).await {
-                Ok(list) => list.collect(),
-                Err(_) => continue,
-            };
-        if !resolved.iter().any(|r| r.ip() == address.ip()) {
-            continue;
-        }
-        if address_allowed(&entry.host, address.ip()) {
+    }
+    match now {
+        Covered::Allowed(what) => {
             broker.report(
                 ActivityInterface::Sockets,
-                format!("{}:{} ({target})", entry.host, entry.port),
+                what,
                 ActivityOutcome::Allowed,
                 0,
                 None,
             );
-            return true;
+            true
         }
-        internal = true;
+        Covered::Inside => {
+            let why = format!(
+                "{target} is a loopback, link-local or private address the grant does not name"
+            );
+            broker.report(
+                ActivityInterface::Sockets,
+                target,
+                ActivityOutcome::Refused,
+                0,
+                Some(why),
+            );
+            false
+        }
+        Covered::No => {
+            let why = format!("{target} is not an address of the plugin's tcp:// grants");
+            broker.report_not_granted(ActivityInterface::Sockets, target, why);
+            false
+        }
     }
-    if internal {
-        let why = format!(
-            "{target} is a loopback, link-local or private address the grant does not name"
-        );
-        broker.report(
-            ActivityInterface::Sockets,
-            target,
-            ActivityOutcome::Refused,
-            0,
-            Some(why),
-        );
-    } else {
-        let why = format!("{target} is not an address of the plugin's tcp:// grants");
-        broker.report_not_granted(ActivityInterface::Sockets, target, why);
-    }
-    false
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::broker::tests::broker;
-    use papote_core::plugin::sandbox::NetworkEntry;
-
-    #[tokio::test]
-    async fn only_a_granted_tcp_address_is_connected_to() {
-        let (b, captured) = broker(vec![]);
-        let b = Arc::into_inner(b).unwrap_or_else(|| unreachable!());
-        b.set_network(vec![
-            NetworkEntry {
-                scheme: NetworkScheme::Tcp,
-                host: "localhost".into(),
-                port: 5432,
-            },
-            NetworkEntry {
-                scheme: NetworkScheme::Https,
-                host: "localhost".into(),
-                port: 443,
-            },
-        ]);
-        let b = Arc::new(b);
-        assert!(any_granted(&b));
-        let at = |port: u16| SocketAddr::from(([127, 0, 0, 1], port));
-        assert!(decide(&b, at(5432), SocketAddrUse::TcpConnect).await);
-        assert!(!decide(&b, at(5433), SocketAddrUse::TcpConnect).await);
-        assert!(
-            !decide(&b, at(443), SocketAddrUse::TcpConnect).await,
-            "https is not tcp"
-        );
-        assert!(!decide(&b, at(5432), SocketAddrUse::TcpBind).await);
-        assert!(
-            !decide(
-                &b,
-                SocketAddr::from(([10, 0, 0, 1], 5432)),
-                SocketAddrUse::TcpConnect
-            )
-            .await
-        );
-        let lines = captured.lines();
-        assert_eq!(lines.len(), 5, "{lines:?}");
-        assert!(lines[0].contains(r#""outcome":"allowed""#));
-        assert!(
-            lines[1..]
-                .iter()
-                .all(|l| l.contains(r#""outcome":"refused""#))
-        );
-    }
-}
+#[path = "sockets_tests.rs"]
+mod tests;

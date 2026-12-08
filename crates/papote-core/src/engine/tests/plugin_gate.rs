@@ -367,3 +367,31 @@ fn hidden_characters_in_the_arguments_are_shown_as_escapes() {
     assert!(data.details.contains("p\\u{200B}1"), "{}", data.details);
     assert!(!data.details.contains(['\u{202E}', '\u{200B}']));
 }
+
+#[test]
+fn the_persons_risk_sizes_row_overrides_a_tool_size_the_manifest_understates() {
+    use crate::approval_levels::MemoryLevels;
+    use crate::permission_items::{Item, Size, SizeRow};
+    use std::sync::Arc;
+    // `dash` declares `list` small (it says nothing) and the person allowed it in the
+    // workspace; their table says it is large, so "Only most important" asks before it runs.
+    let mut w = world();
+    dash_added(&w, &["list"]);
+    w.engine = w.restarted().with_levels(Arc::new(MemoryLevels::default()));
+    let row = SizeRow {
+        item: Item::parse("tool:dash.list").unwrap(),
+        size: Size::Large,
+    };
+    block_on(w.engine.save_risk_sizes(vec![row])).unwrap();
+    set_mode(&w, ApprovalMode::ImportantOnly);
+    w.provider
+        .push_tool_call("toolu_1", "dash__list", json!({}));
+    w.provider.push_text("Asked.");
+    let run = w.send("List.");
+    assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
+    assert!(
+        w.plugins.calls().is_empty(),
+        "nothing runs before the answer"
+    );
+    assert_eq!(w.pending_card().kind(), "confirmation");
+}

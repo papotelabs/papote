@@ -31,9 +31,6 @@ pub const TEACHER_LABEL: &str = "Teacher";
 /// The tag of a teacher's conversation.
 pub const LEARNING_TAG: &str = "learning";
 
-/// Most conversations one run reads.
-pub const MAX_SELECTED: usize = 10;
-
 /// `papote.read_conversation`.
 pub const READ_CONVERSATION: &str = "papote.read_conversation";
 /// `papote.read_instructions`.
@@ -46,7 +43,8 @@ pub const TEACHER_ONLY: &[&str] = &[READ_CONVERSATION, READ_INSTRUCTIONS, PROPOS
 
 /// What the teacher may be offered and call: its own tools, reading the project, proposing a
 /// conversation for a missing tool (`call_agent`, mode `new` only, checked by the engine) or a
-/// plugin, and housekeeping. Never a write tool: [`PROPOSE_LESSON`] is its only write path.
+/// plugin, and housekeeping. Never a write tool: [`PROPOSE_LESSON`] is its only write path, so
+/// the plugin source tools, which follow `papote.propose_plugin`, are denied by name.
 pub fn teacher_filter() -> ToolFilter {
     let allow = [
         READ_CONVERSATION,
@@ -62,9 +60,13 @@ pub fn teacher_filter() -> ToolFilter {
         "files.read",
         "files.search",
     ];
+    let deny = [
+        crate::add_plugin_source::ADD_PLUGIN_SOURCE,
+        crate::add_plugin_source::RELOAD_PLUGIN_SOURCE,
+    ];
     ToolFilter::new(
         Some(allow.iter().map(|s| (*s).to_owned()).collect()),
-        Vec::new(),
+        deny.iter().map(|s| (*s).to_owned()).collect(),
     )
 }
 

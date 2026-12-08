@@ -13,7 +13,7 @@ use crate::plugin::granted_roots::is_network_path;
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Component, Path};
 
 /// Dotted name of the tool.
 pub const CREATE_WORKSPACE: &str = "papote.create_workspace";
@@ -116,9 +116,9 @@ pub fn parse_create_workspace(input: &Value) -> Result<CreateWorkspaceCall, Stri
         serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
     call.name = call.name.trim().to_owned();
     let len = call.name.chars().count();
-    if len == 0 || len > NAME_MAX || call.name.contains(['\n', '\r']) {
+    if len == 0 || len > NAME_MAX || !crate::card_text::is_one_line(&call.name) {
         return Err(format!(
-            "invalid params: name must be one line of 1 to {NAME_MAX} characters"
+            "invalid params: name must be one line of 1 to {NAME_MAX} visible characters"
         ));
     }
     if let FolderChoice::Clone { url, .. } = &mut call.folder {
@@ -130,7 +130,9 @@ pub fn parse_create_workspace(input: &Value) -> Result<CreateWorkspaceCall, Stri
 
 /// A repository URL git may be given: one line without spaces, not read as an option (`-…`),
 /// and of a remote transport: `https://`, `http://`, `ssh://`, `git://`, or the scp form
-/// `user@host:path`. Local paths, `file://` and `ext::` (which runs a command) are refused.
+/// `user@host:path`. Local paths, `file://` and `ext::` (which runs a command) are refused, and
+/// so is a host (or user) that starts with `-`, which ssh would read as an option
+/// (`x@-oProxyCommand=…:r`): git's own guard is the only other wall.
 pub fn check_url(url: &str) -> Result<(), String> {
     let bad = |why: &str| Err(format!("invalid params: url {why}"));
     if url.is_empty() || url.chars().count() > URL_MAX {
@@ -143,13 +145,23 @@ pub fn check_url(url: &str) -> Result<(), String> {
         return bad("must not start with '-'");
     }
     let lower = url.to_ascii_lowercase();
-    let schemed = ["https://", "http://", "ssh://", "git://"]
+    let scheme = ["https://", "http://", "ssh://", "git://"]
         .iter()
-        .any(|s| lower.starts_with(s) && lower.len() > s.len());
-    if schemed || is_scp_like(url) {
-        return Ok(());
+        .find(|s| lower.starts_with(*s) && lower.len() > s.len());
+    let authority = match scheme {
+        Some(s) => url[s.len()..].split('/').next().unwrap_or_default(),
+        None if is_scp_like(url) => url.split(':').next().unwrap_or_default(),
+        None => {
+            return bad(
+                "must be a remote repository: https://…, ssh://…, git://… or user@host:path",
+            );
+        }
+    };
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    if authority.starts_with('-') || host.starts_with('-') {
+        return bad("must not name a host or user that starts with '-'");
     }
-    bad("must be a remote repository: https://…, ssh://…, git://… or user@host:path")
+    Ok(())
 }
 
 /// `user@host:path`, with no `/` before the `:` (else git reads it as a local path) and no
@@ -219,8 +231,9 @@ pub fn plan_folder(
     })
 }
 
-/// `path` trimmed, refused when empty, relative or a network path (touching one makes
-/// Windows send the person's credentials to that host).
+/// `path` trimmed, refused when empty, relative, a network path (touching one makes Windows
+/// send the person's credentials to that host), a drive's root or holding `..`. The home
+/// folder itself is not refused here: the core does not know it.
 fn checked_path(path: &str) -> Result<String, String> {
     let path = path.trim();
     if path.is_empty() {
@@ -233,6 +246,19 @@ fn checked_path(path: &str) -> Result<String, String> {
     }
     if !Path::new(path).is_absolute() {
         return Err(format!("folder {path:?} is not an absolute path"));
+    }
+    // A drive's root (`C:\`, `/`), however spelt (`/..`, `C:\.`), would put the whole drive
+    // in the workspace's reach: its grants and `papote.trim_log` read anything in it.
+    if !Path::new(path)
+        .components()
+        .any(|c| matches!(c, Component::Normal(_)))
+        || Path::new(path)
+            .components()
+            .any(|c| c == Component::ParentDir)
+    {
+        return Err(format!(
+            "folder {path:?} is a drive's root or climbs with `..`: give the folder itself"
+        ));
     }
     Ok(path.to_owned())
 }
@@ -316,7 +342,11 @@ impl WorkspaceFolders for NoWorkspaceFolders {
     }
 }
 
-/// The result text: the workspace's name, slug, folder and link, and what comes next.
+/// What the Assistant does in a workspace it just made (the plugins, the Dashboard, the
+/// workspace's own power plugin): the Markdown file `new_workspace.md` beside this module.
+pub const NEW_WORKSPACE_STEPS: &str = include_str!("new_workspace.md").trim_ascii();
+
+/// The result text: the workspace's name, slug, folder and link, then [`NEW_WORKSPACE_STEPS`].
 pub fn created(name: &str, slug: &WorkspaceSlug, folder: &str, cloned: Option<&str>) -> String {
     let made = match cloned {
         Some(url) => format!("Cloned {url} into {folder}"),
@@ -324,14 +354,7 @@ pub fn created(name: &str, slug: &WorkspaceSlug, folder: &str, cloned: Option<&s
     };
     format!(
         "Created the workspace \"{name}\" (slug {slug}, address /w/{slug}) and moved this \
-conversation into it. {made}. From your next step you work in it: it has no plugins yet, so \
-find the ones the request needs with papote__search_plugins, then propose each with \
-papote__propose_plugin by the id the search gave; never guess an id. Most workspaces also \
-benefit from the Dashboard, so find it the same way and propose it too, even if the request \
-did not mention one, with the reason that it gives the workspace an overview at a glance; \
-propose it only once. When the person adds it, set up its first dashboard with its own tools \
-(create it, then add the panels that suit what this workspace is for); if they decline, work \
-without it."
+conversation into it. {made}.\n\n{NEW_WORKSPACE_STEPS}"
     )
 }
 

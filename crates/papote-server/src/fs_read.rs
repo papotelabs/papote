@@ -4,10 +4,18 @@
 //! its grants).
 
 use crate::fs_rpc::{FsEntry, FsErrorData, FsErrorReason, FsKind};
+use papote_core::plugin::granted_roots::is_network_path;
 use papote_core::time::Timestamp;
+use std::collections::BTreeSet;
 use std::fs::{FileType, Metadata};
 use std::path::{Component, Path, PathBuf, Prefix};
-use std::time::UNIX_EPOCH;
+use std::sync::{Mutex, mpsc};
+use std::time::{Duration, Instant, UNIX_EPOCH};
+
+/// Most links read one after another to see where a link leads before following it.
+const MAX_HOPS: usize = 8;
+/// How long the top of the shell's browser waits for the drives to answer.
+const DRIVE_WAIT: Duration = Duration::from_secs(2);
 
 /// How links are treated: followed in the shell's use; in a plugin's, never entered and
 /// listed as `other`, as its runner refuses them.
@@ -86,13 +94,60 @@ fn describe(path: &Path, own: Metadata, links: Links) -> (FsKind, Option<Metadat
     if is_link(&t) {
         return match links {
             Links::Refuse => (FsKind::Other, None),
-            Links::Follow => match std::fs::metadata(path) {
-                Ok(m) => (kind_of(&m.file_type()), Some(m)),
-                Err(_) => (FsKind::Other, None),
+            Links::Follow => match followed(path) {
+                Some(m) => (kind_of(&m.file_type()), Some(m)),
+                None => (FsKind::Other, None),
             },
         };
     }
     (kind_of(&t), Some(own))
+}
+
+/// The metadata of what the link `path` leads to, or `None` when it cannot be read or may lead
+/// to a network share ([`reaches_network`]): following it would have Windows authenticate to
+/// that host with the person's NTLM credentials (wiki: Threat model, UNC paths).
+fn followed(path: &Path) -> Option<Metadata> {
+    if reaches_network(path) {
+        return None;
+    }
+    std::fs::metadata(path).ok()
+}
+
+/// Whether the link `path` leads, itself or through the links its target is (up to
+/// [`MAX_HOPS`]), to a network path. The targets are only read, never followed; a chain too long
+/// or unreadable counts as leading there. A folder link in the middle of a target's path is not
+/// looked into.
+pub(crate) fn reaches_network(path: &Path) -> bool {
+    let mut at = path.to_path_buf();
+    for _ in 0..MAX_HOPS {
+        let Ok(target) = std::fs::read_link(&at) else {
+            return true;
+        };
+        if is_network_target(&target) {
+            return true;
+        }
+        // An absolute target replaces the folder; a relative one is read from the link's.
+        at = match at.parent() {
+            Some(dir) => dir.join(&target),
+            None => target,
+        };
+        match std::fs::symlink_metadata(&at) {
+            Ok(m) if is_link(&m.file_type()) => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// A link target naming a network share (`\\host\share`, `\\?\UNC\host\share`) or a device
+/// (`\\.\pipe\x`). A verbatim disk (`\\?\C:\x`, as Windows reads an absolute link back) is local.
+fn is_network_target(target: &Path) -> bool {
+    match target.components().next() {
+        Some(Component::Prefix(p)) => {
+            !matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+        }
+        _ => is_network_path(&target.to_string_lossy()),
+    }
 }
 
 fn kind_of(t: &FileType) -> FsKind {
@@ -185,7 +240,9 @@ fn list_from(
             continue;
         }
         let folder = match &own {
-            Some(m) if is_link(&m.file_type()) => links == Links::Follow && entry.path().is_dir(),
+            Some(m) if is_link(&m.file_type()) => {
+                links == Links::Follow && followed(&entry.path()).is_some_and(|m| m.is_dir())
+            }
             Some(m) => m.is_dir(),
             None => false,
         };
@@ -240,14 +297,56 @@ fn hidden_attribute(_: &Metadata) -> bool {
 /// The top of the shell's browser: the drives that exist on Windows (`C:\`), `/` elsewhere.
 pub(crate) fn top() -> Vec<FsEntry> {
     let roots: Vec<String> = if cfg!(windows) {
-        ('A'..='Z')
-            .map(|d| format!("{d}:\\"))
-            .filter(|d| Path::new(d).is_dir())
-            .collect()
+        let letters = ('A'..='Z').map(|d| format!("{d}:\\")).collect();
+        answering(letters, |d| Path::new(d).is_dir(), DRIVE_WAIT)
     } else {
         vec!["/".to_owned()]
     };
     roots.into_iter().map(folder_entry).collect()
+}
+
+/// The `drives` that are folders, each looked at on a thread of its own and all waited for at
+/// most `wait`: a disconnected network drive can take the SMB timeout (tens of seconds) to
+/// answer, which would hold the person's file selector and a blocking thread. One that has not
+/// answered is left out, and not looked at again until its look ends. In the order given.
+fn answering(drives: Vec<String>, is_folder: fn(&str) -> bool, wait: Duration) -> Vec<String> {
+    static LOOKING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    let looking = || {
+        LOOKING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    let (tell, told) = mpsc::channel();
+    let mut asked = 0;
+    for drive in &drives {
+        if !looking().insert(drive.clone()) {
+            continue;
+        }
+        let (tell, name) = (tell.clone(), drive.clone());
+        let look = std::thread::Builder::new().spawn(move || {
+            let there = is_folder(&name);
+            looking().remove(&name);
+            let _ = tell.send((name, there));
+        });
+        match look {
+            Ok(_) => asked += 1,
+            Err(_) => {
+                looking().remove(drive);
+            }
+        }
+    }
+    let until = Instant::now() + wait;
+    let mut there = BTreeSet::new();
+    for _ in 0..asked {
+        match told.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok((drive, true)) => {
+                there.insert(drive);
+            }
+            Ok(_) => {}
+            Err(_) => break,
+        }
+    }
+    drives.into_iter().filter(|d| there.contains(d)).collect()
 }
 
 /// A folder named by its whole path (an entry of a top list).
@@ -264,4 +363,4 @@ pub(crate) fn folder_entry(name: String) -> FsEntry {
 
 #[cfg(test)]
 #[path = "fs_read_tests.rs"]
-mod tests;
+pub(crate) mod tests;

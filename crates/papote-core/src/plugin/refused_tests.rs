@@ -47,6 +47,8 @@ fn each_resource_reads_as_the_grant_that_would_cure_it() {
     assert_eq!(bare, reference);
     assert_eq!(bare.addition(), Ok(Addition::Secret("token".into())));
     let mut file = report(ActivityInterface::Filesystem, "C:\\proj\\out\\a.txt");
+    // Without its access, it raises no card: Always allow would add a read root it has.
+    assert_eq!(Refusal::of(&file), None);
     file.access = Some(FileAccess::Write);
     let file = Refusal::of(&file).unwrap();
     assert_eq!(file.resource, RefusedResource::File);
@@ -57,6 +59,24 @@ fn each_resource_reads_as_the_grant_that_would_cure_it() {
             access: FileAccess::Write
         })
     );
+}
+
+/// A host in capitals, and a request with a query or a fragment but no path, still read as the
+/// grant that would cure them: none of them is dropped without a card.
+#[test]
+fn an_uppercase_host_or_a_query_still_reads_as_its_grant() {
+    let target = |interface, t: &str| Refusal::of(&report(interface, t)).map(|r| r.target);
+    let socket = target(ActivityInterface::Sockets, "GitHub.com:22");
+    assert_eq!(socket.as_deref(), Some("tcp://github.com:22"));
+    for (request, grant) in [
+        ("https://h.org?x=1", "https://h.org"),
+        ("https://H.org:443?x", "https://h.org"),
+        ("https://h.org#top", "https://h.org"),
+        ("http://h.org:8080?q", "http://h.org:8080"),
+    ] {
+        let read = target(ActivityInterface::Http, request);
+        assert_eq!(read.as_deref(), Some(grant), "{request}");
+    }
 }
 
 #[test]
@@ -221,6 +241,41 @@ fn the_cores_own_activities_raise_no_card_here() {
     assert!(
         Refusal::of(&a).is_none(),
         "the engine raises the core's cards"
+    );
+}
+
+#[test]
+fn the_cores_always_allow_covers_every_port_of_a_loopback_host_only() {
+    let refusal = |plugin: GrantOwner, target: &str| Refusal {
+        plugin,
+        resource: RefusedResource::Network,
+        target: target.into(),
+        access: None,
+    };
+    let core = GrantOwner::core();
+    for (target, wide) in [
+        ("https://127.0.0.1:61997", "https://127.0.0.1:*"),
+        ("http://localhost:3000", "http://localhost:*"),
+        ("tcp://localhost:5432", "tcp://localhost:*"),
+        ("https://127.0.0.1", "https://127.0.0.1:*"),
+    ] {
+        assert_eq!(
+            refusal(core.clone(), target).addition(),
+            Ok(Addition::Network(wide.into())),
+            "{target}"
+        );
+    }
+    // Any other host, and any plugin, keeps the exact entry.
+    for target in ["https://example.org:8443", "https://10.0.0.5:9"] {
+        assert_eq!(
+            refusal(core.clone(), target).addition(),
+            Ok(Addition::Network(target.into()))
+        );
+    }
+    let plugin = PluginId::parse("git").unwrap();
+    assert_eq!(
+        refusal(plugin.into(), "https://127.0.0.1:9").addition(),
+        Ok(Addition::Network("https://127.0.0.1:9".into()))
     );
 }
 

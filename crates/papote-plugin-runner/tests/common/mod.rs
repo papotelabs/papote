@@ -61,6 +61,7 @@ impl Lab {
             component_sha256: None,
             added_at: Timestamp(1),
             allowed_tools: Default::default(),
+            items: Default::default(),
             power: false,
         };
         let inputs = StartInputs {
@@ -95,6 +96,13 @@ pub struct Runner {
     /// The runner's other requests to the core (`settings.get`, `slot.call`), left
     /// unanswered, as a core that never answers would.
     pub unanswered: Vec<Value>,
+    /// The answer to the runner's `grant.ask` (what a plugin reached that its grant does not
+    /// list), as the core would give it; by default nobody can be asked.
+    pub grant_answer: Value,
+    /// The items the runner asked about, in order.
+    pub grant_asks: Vec<String>,
+    /// How long the core takes to answer a `grant.ask`: the person reading the card.
+    pub grant_delay: Duration,
     next_id: u64,
 }
 
@@ -135,6 +143,9 @@ impl Runner {
             notifications: Vec::new(),
             secret: None,
             unanswered: Vec::new(),
+            grant_answer: json!({ "answer": "unavailable" }),
+            grant_asks: Vec::new(),
+            grant_delay: Duration::ZERO,
             next_id: 1,
         }
     }
@@ -157,6 +168,19 @@ impl Runner {
             let value: Value = serde_json::from_str(&line).unwrap();
             if value.get("id").is_none() {
                 self.notifications.push(value);
+                continue;
+            }
+            if value["method"] == "grant.ask" {
+                if let Some(item) = value["params"]["params"]["item"].as_str() {
+                    self.grant_asks.push(item.to_owned());
+                }
+                tokio::time::sleep(self.grant_delay).await;
+                let answer = json!({ "jsonrpc": "2.0", "id": value["id"],
+                    "result": self.grant_answer });
+                self.stdin
+                    .write_all(format!("{answer}\n").as_bytes())
+                    .await
+                    .unwrap();
                 continue;
             }
             if value["method"] == "secret.read" {

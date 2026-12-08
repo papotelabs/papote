@@ -245,6 +245,13 @@ impl SecretService {
             .ok_or_else(|| SecretsError::Invalid(format!("{id:?} is not a secret id")))
     }
 
+    /// The key of `plugin`'s secret `id` when its manifest declares it now, for a read: a
+    /// secret it stopped declaring in an update keeps its value in the store until cleared,
+    /// and that value must not be handed out (wiki: Secrets).
+    fn declared_for_read(&self, plugin: &PluginId, id: &str) -> Option<SecretKey> {
+        self.declared_key(plugin.as_str(), id).ok()
+    }
+
     /// Which secrets hold a value, by plugin; empty while locked or unreadable.
     async fn set_map(&self) -> BTreeMap<String, Vec<String>> {
         let mut set: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -257,6 +264,16 @@ impl SecretService {
             ids.sort();
         }
         set
+    }
+
+    /// The store itself, for the links' port (`links.rs`).
+    pub(super) fn store(&self) -> &dyn SecretStore {
+        self.store.as_ref()
+    }
+
+    /// Publishes the state and the names after a change made apart from these methods.
+    pub(super) async fn publish_change(&self) {
+        self.changed().await;
     }
 
     /// Publishes the state and the names after a change; returns the state.
@@ -277,10 +294,10 @@ impl SecretService {
         let now = self.clock.now();
         {
             let mut noticed = self.noticed.lock().unwrap_or_else(|p| p.into_inner());
-            if let Some(last) = noticed.get(workspace) {
-                if now.0 - last.0 < LOCKED_NOTICE_EVERY_MS {
-                    return;
-                }
+            if let Some(last) = noticed.get(workspace)
+                && now.0 - last.0 < LOCKED_NOTICE_EVERY_MS
+            {
+                return;
             }
             noticed.insert(workspace.clone(), now);
         }
@@ -298,6 +315,8 @@ impl SecretService {
     }
 }
 
+/// A secret its plugin does not declare (any more) reads as not set, whatever the caller
+/// checked: a secret exists only if its plugin declared it.
 #[async_trait]
 impl SecretSource for SecretService {
     async fn read(
@@ -306,7 +325,7 @@ impl SecretSource for SecretService {
         plugin: &PluginId,
         id: &str,
     ) -> Result<Option<String>, SecretReadError> {
-        let Some(key) = SecretKey::plugin(plugin, id) else {
+        let Some(key) = self.declared_for_read(plugin, id) else {
             return Ok(None);
         };
         match self.store.get(&key).await {
@@ -326,7 +345,7 @@ impl SecretSource for SecretService {
         plugin: &PluginId,
         id: &str,
     ) -> Result<bool, SecretReadError> {
-        let Some(key) = SecretKey::plugin(plugin, id) else {
+        let Some(key) = self.declared_for_read(plugin, id) else {
             return Ok(false);
         };
         match self.store.keys().await {

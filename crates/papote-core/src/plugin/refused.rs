@@ -13,9 +13,21 @@
 use super::activity::{Activity, ActivityInterface, ActivityOutcome, FileAccess};
 use super::large::{LargePermission, classify_program};
 use super::names::{GrantOwner, check_entry_id};
-use super::permissions::{Permissions, SecretDecl, check_network, check_path, parse_program};
+use super::permissions::{
+    Permissions, SecretDecl, check_network, check_path, is_loopback_name, parse_program,
+};
+use crate::permission_items::{Item, Kind};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+/// `scheme://host:*` for a refused `scheme://host:port` whose host is the local machine: the
+/// ports a program's own test servers take change at every run, so the core's **Always allow**
+/// covers them all (wiki: Core tools and cards › The command tool). `None` for any other host.
+fn any_loopback_port(target: &str) -> Option<String> {
+    let (scheme, rest) = target.split_once("://")?;
+    let host = rest.rsplit_once(':').map_or(rest, |(host, _)| host);
+    is_loopback_name(host).then(|| format!("{scheme}://{host}:*"))
+}
 
 /// What kind of thing was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -80,9 +92,12 @@ impl Refusal {
         let target = &activity.target;
         let (resource, target, access) = match activity.interface {
             ActivityInterface::Http => (RefusedResource::Network, http_grant(target)?, None),
-            ActivityInterface::Sockets => {
-                (RefusedResource::Network, format!("tcp://{target}"), None)
-            }
+            // Lowercase, as the grant's hosts are: `GitHub.com:22` is cured by `tcp://github.com:22`.
+            ActivityInterface::Sockets => (
+                RefusedResource::Network,
+                format!("tcp://{}", target.to_ascii_lowercase()),
+                None,
+            ),
             ActivityInterface::Process => (RefusedResource::Program, target.clone(), None),
             ActivityInterface::Secrets => {
                 let id = secret_id(target, &activity.plugin)?;
@@ -92,7 +107,9 @@ impl Refusal {
             ActivityInterface::Filesystem => {
                 (RefusedResource::File, target.clone(), activity.access)
             }
-            ActivityInterface::Proxy | ActivityInterface::Grant => return None,
+            ActivityInterface::Proxy | ActivityInterface::Grant | ActivityInterface::Mcp => {
+                return None;
+            }
         };
         let refusal = Self {
             plugin: activity.plugin.clone(),
@@ -105,11 +122,50 @@ impl Refusal {
         Some(refusal)
     }
 
+    /// The refusal that stands for a plugin's access `act`, the one a runner held for the
+    /// approval level ([`crate::plugin::grant_desk`]): a host, a program or one of its secrets.
+    /// `None` for what no card of this kind can ask (a file: its grant applies only at the
+    /// plugin's next start, so the runner never holds it).
+    pub fn of_act(plugin: &GrantOwner, act: &Item) -> Option<Self> {
+        let target = act.target();
+        let (resource, target) = match act.kind() {
+            Kind::Network => (RefusedResource::Network, target.to_owned()),
+            Kind::Program => (RefusedResource::Program, target.to_owned()),
+            Kind::Secret => (RefusedResource::Secret, format!("secret:{target}")),
+            _ => return None,
+        };
+        let refusal = Self {
+            plugin: plugin.clone(),
+            resource,
+            target,
+            access: None,
+        };
+        refusal.addition().ok()?;
+        Some(refusal)
+    }
+
+    /// The item this refusal is about: what **Always allow** adds to Granted and **Never** adds
+    /// to Blocked. `None` for a file, which has no item of its own here.
+    pub fn item(&self) -> Option<Item> {
+        let text = match self.resource {
+            RefusedResource::Network => format!("network:{}", self.target),
+            RefusedResource::Program => format!("program:{}", self.target),
+            RefusedResource::Secret => format!("secret:{}", self.target.strip_prefix("secret:")?),
+            RefusedResource::File => return None,
+        };
+        Item::parse(&text).ok()
+    }
+
     /// What **Always allow** adds to the grant, checked as the manifest reader checks it.
     pub fn addition(&self) -> Result<Addition, String> {
         match self.resource {
             RefusedResource::Network => {
                 check_network(&self.target)?;
+                if self.plugin.is_core()
+                    && let Some(any) = any_loopback_port(&self.target)
+                {
+                    return Ok(Addition::Network(any));
+                }
                 Ok(Addition::Network(self.target.clone()))
             }
             RefusedResource::Program => {
@@ -128,7 +184,11 @@ impl Refusal {
                 let folder = folder_of(&self.target)
                     .ok_or_else(|| format!("{:?} has no folder to grant", self.target))?;
                 check_path("permissions.files", &folder)?;
-                let access = self.access.unwrap_or(FileAccess::Read);
+                // A file refusal is a write in a folder granted read-only: one that does not say
+                // which would grant a read root the plugin already has, and call it allowed.
+                let access = self.access.ok_or_else(|| {
+                    format!("{:?} does not say whether it read or wrote", self.target)
+                })?;
                 Ok(Addition::Files { folder, access })
             }
         }
@@ -161,7 +221,7 @@ impl Refusal {
     }
 }
 
-/// `https://host:443/path` (as the runner reports a request) as the grant that allows it:
+/// `https://host:443/path?query` (as the runner reports a request) as the grant that allows it:
 /// `https://host`, the port written only when it is not the scheme's default. Lowercase.
 fn http_grant(target: &str) -> Option<String> {
     let (scheme, rest, default) = if let Some(rest) = target.strip_prefix("https://") {
@@ -171,7 +231,12 @@ fn http_grant(target: &str) -> Option<String> {
     } else {
         return None;
     };
-    let authority = rest.split('/').next().unwrap_or(rest).to_ascii_lowercase();
+    // The authority ends at the path, the query or the fragment, whichever comes first.
+    let authority = rest
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or(rest)
+        .to_ascii_lowercase();
     let (host, port) = match authority.rsplit_once(':') {
         Some((host, port)) => (host.to_owned(), port.parse::<u16>().ok()?),
         None => (authority.clone(), default),
@@ -303,6 +368,18 @@ pub struct PermissionRefusedData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub large: Option<LargePermission>,
+    /// Whether the plugin's call is waiting for the answer (a runner held an access its
+    /// permissions do not list, [`crate::plugin::grant_desk`]): the answer lets that access go
+    /// on or refuses it, and the call has not failed. Absent on a card raised after a call
+    /// that failed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub waiting: bool,
+    /// The refused item's size in the Risk sizes table, so the card says how much **Always
+    /// allow** gives away; absent on a card raised before sizes existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub size: Option<crate::permission_items::Size>,
 }
 
 impl PermissionRefusedData {
@@ -317,7 +394,21 @@ impl PermissionRefusedData {
             refusal,
             tool,
             large,
+            waiting: false,
+            size: None,
         }
+    }
+
+    /// This card with the refused item's size.
+    pub fn sized(mut self, size: crate::permission_items::Size) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    /// This card, for a call that waits for its answer.
+    pub fn while_waiting(mut self) -> Self {
+        self.waiting = true;
+        self
     }
 }
 
@@ -333,6 +424,9 @@ pub enum PermissionChoice {
     AlwaysAllow,
     /// **Keep refused**: nothing changes.
     KeepRefused,
+    /// **Never**: added to the plugin's Blocked list in this workspace, so what it covers is
+    /// refused at once, with no card, until the person unblocks it.
+    Never,
     /// **Reload**, after **Always allow** on a file card: restarts the plugin in the card's
     /// workspace so the new folder applies.
     Reload,
@@ -349,6 +443,8 @@ pub enum RefusedChoice {
     AllowedAlways,
     /// **Keep refused**.
     Refused,
+    /// **Never**: blocked.
+    Blocked,
 }
 
 /// Where the **Reload** a file grant needs stands.
@@ -387,6 +483,9 @@ pub fn note(choice: RefusedChoice, resource: RefusedResource, target: &str) -> S
         }
         RefusedChoice::AllowedAlways => format!("Allowed always: {target}."),
         RefusedChoice::Refused => "Kept refused.".to_owned(),
+        RefusedChoice::Blocked => {
+            format!("Blocked: {target}. The person said never: it is refused at once from now on.")
+        }
     }
 }
 

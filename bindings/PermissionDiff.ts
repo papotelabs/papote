@@ -3,7 +3,13 @@ import type { PluginPermissions } from "./PluginPermissions";
 
 /**
  * What the new version asks for beside the version it replaces. For a new install, `added`
- * is everything it asks for.
+ * and `addedItems` are everything it asks for.
+ *
+ * `added` and `removed` are the block the cards draw, which cannot say every glob
+ * ([`Manifest::permissions`]); `addedItems` and `removedItems` are the requested items
+ * themselves, so a glob an update adds (any network host, or every `.pem` file under the home
+ * folder) is never missed: either list holding anything is an added permission, which always
+ * asks.
  */
 export type PermissionDiff = { 
 /**
@@ -13,4 +19,13 @@ added: PluginPermissions,
 /**
  * What the version it replaces asked for that it no longer does.
  */
-removed: PluginPermissions, };
+removed: PluginPermissions, 
+/**
+ * The items (`network:https://*.docker.io`) it requests that the version it replaces did
+ * not, as written, sorted.
+ */
+addedItems: Array<string>, 
+/**
+ * The items the version it replaces requested that it no longer does, sorted.
+ */
+removedItems: Array<string>, };

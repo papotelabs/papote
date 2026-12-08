@@ -45,7 +45,7 @@ pub struct PluginSourceProbeResult {
     /// A name for the form to start from: the address's host, or the folder's name.
     pub suggested_name: String,
     /// The badge the root grants whatever the source is named: "Papote" when it is the Papote
-    /// catalogue's root (row 203 D13); `null` for none. Adding it then needs `confirmBadge`.
+    /// catalogue's root; `null` for none. Adding it then needs `confirmBadge`.
     pub badge: Option<String>,
     /// What loading the repository against the root found wrong; `null` when it verified.
     /// The source can still be added: its row then shows the problem until a check passes.

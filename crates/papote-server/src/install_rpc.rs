@@ -33,11 +33,16 @@ pub struct PluginInstallPlanParams {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PluginInstallPlanResult {
-    /// Give it to `plugin.install` before `expiresAt`. The package read is kept under it, so
-    /// installing does not read the folder or zip again.
+    /// Give it to `plugin.install` within `expiresInMs`. The package read is kept under it,
+    /// so installing does not read the folder or zip again.
     pub plan_id: InstallPlanId,
-    /// When the plan and its package are dropped if not installed.
+    /// When the plan and its package are dropped if not installed, by the **server's** clock:
+    /// not to be compared with the browser's, which may differ (a hosted server, a clock
+    /// set wrong). The view counts `expiresInMs` from when the answer arrived.
     pub expires_at: Timestamp,
+    /// How long from this answer the plan is kept, in milliseconds: the time the install view
+    /// counts down from when it receives it, so neither clock is read against the other.
+    pub expires_in_ms: u32,
     /// What installing would do: `kind` (new, update, reinstall, downgrade), `replaces`, the
     /// permission diff, conflicts, `shadowedByLocal` and the `problems` that block it.
     pub plan: InstallPlan,

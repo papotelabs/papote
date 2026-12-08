@@ -147,6 +147,39 @@ async fn streams_text_from_sse() {
 }
 
 #[tokio::test]
+async fn a_stream_that_fails_midway_still_reports_its_usage() {
+    let sse = [
+        r#"{"type":"message_start","message":{"usage":{"input_tokens":900,"output_tokens":1}}}"#,
+        r#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}"#,
+        r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#,
+    ]
+    .iter()
+    .map(|d| format!("event: x\ndata: {d}\n\n"))
+    .collect::<String>();
+    let (url, _) = serve(vec![http(
+        "200 OK",
+        "content-type: text/event-stream\r\n",
+        &sse,
+    )])
+    .await;
+    let p = provider(url);
+    let mut stream = p.stream(&request()).await.unwrap();
+    let mut seen = Vec::new();
+    while let Some(item) = stream.next_event().await {
+        seen.push(item);
+    }
+    let usage = seen.iter().find_map(|i| match i {
+        Ok(ProviderEvent::Usage(u)) => Some(u.input_tokens),
+        _ => None,
+    });
+    assert_eq!(usage, Some(900), "the input already read is counted");
+    assert!(
+        matches!(seen.last(), Some(Err(_))),
+        "then the failure: {seen:?}"
+    );
+}
+
+#[tokio::test]
 async fn retries_an_overload_then_reports_rate_limits_with_their_wait() {
     let busy = http(
         "529 Overloaded",

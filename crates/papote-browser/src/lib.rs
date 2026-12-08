@@ -1,9 +1,8 @@
-//! The core browser service of the Browser plugin (wiki: Browser plugin › Contributions › 1.
-//! Core browser service; build piece 1, *Engine start*).
+//! The core browser service of the Browser plugin (wiki: Browser plugin › The engine).
 //!
 //! The engine, its process and its pixels belong to the core, never to the plugin (decision 11):
-//! the plugin's backend will reach it through the `browser.*` core requests that piece 2 adds on
-//! top of [`BrowserService`]. This crate:
+//! the plugin's backend reaches it through the `browser.*` core requests, which [`Browser`]
+//! answers on top of [`BrowserService`]. This crate:
 //!
 //! - **finds the engine** ([`find`]): the `browser` setting when given, else the default browser
 //!   of the machine that runs the server when it is Chromium-based, else an installed Edge or
@@ -12,8 +11,11 @@
 //!   the person's everyday profile, with the debugging channel on a pipe ([`launch`],
 //!   [`CdpPipe`]): no port, so no other program can reach it (threat model: anything that
 //!   reaches the channel controls the signed-in profile);
-//! - **stops it when idle** ([`BrowserService`], 10 minutes by default, the plugin's
-//!   `idleMinutes`).
+//! - **stops it when idle** ([`BrowserService`], after [`DEFAULT_IDLE`], server-wide and not a
+//!   setting), and closes a conversation's page after its own idle time ([`PAGE_IDLE`],
+//!   10 minutes without a call from that conversation or a stream watching the page);
+//! - **guards an agent's page** ([`Browser`]): its own requests pass the origin rules, names
+//!   resolved, and the machine's own services are reached only from a local page.
 //!
 //! Every process goes through `papote-process`: the browser's whole tree lives in a Job object
 //! (Windows) or process group (Unix) and dies with the service.
@@ -23,6 +25,7 @@ mod capture;
 mod cdp;
 mod choose;
 mod client;
+mod dialog;
 mod guard;
 mod input;
 mod input_scripts;
@@ -30,16 +33,22 @@ mod keys;
 mod launch;
 mod locate;
 mod lookup;
+mod on_page;
 mod ops;
 mod page;
+mod page_idle;
 mod page_log;
 mod pages;
 mod popups;
 mod relay;
+mod resolve;
 mod screencast;
 mod scripts;
 mod service;
+mod slot;
+mod top;
 mod wheel;
+mod world;
 
 #[cfg(test)]
 mod choose_tests;
@@ -47,15 +56,18 @@ mod choose_tests;
 mod history_tests;
 #[cfg(test)]
 mod parse_tests;
+#[cfg(test)]
+mod test_pipe;
 
 pub use cdp::{CdpPipe, MAX_MESSAGE};
 pub use choose::{Choice, DefaultBrowser, DefaultLookup, Facts, Reason, choose, is_chromium};
 pub use launch::{Engine, EngineInfo, launch};
 pub use lookup::{facts, find};
 pub use pages::Browser;
+pub use resolve::{Lookup, system_lookup};
 pub use service::{
-    BrowserService, DEFAULT_IDLE, DEFAULT_START_TIMEOUT, EngineConfig, ProgramChoice, profile_dir,
-    screenshots_dir,
+    BrowserService, DEFAULT_IDLE, DEFAULT_START_TIMEOUT, EngineConfig, PAGE_IDLE, ProgramChoice,
+    profile_dir, screenshots_dir,
 };
 
 use std::path::PathBuf;
@@ -123,4 +135,8 @@ pub enum BrowserError {
     /// A message for the debugging channel held a NUL byte, which ends a message on the pipe.
     #[error("a message for the browser cannot hold a NUL byte")]
     BadMessage,
+    /// Looking for the browser (the setting's program, the default, Edge, Chrome) could not
+    /// run; no browser is started rather than one the setting did not name.
+    #[error("could not look for the browser to start: {0}")]
+    Lookup(String),
 }

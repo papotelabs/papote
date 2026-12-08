@@ -137,3 +137,61 @@ async fn removing_the_plugin_from_the_workspace_ends_its_terminals() {
     host.shutdown().await;
     ends(&late).await;
 }
+
+/// A machine with nothing on it, counting how often detection looks at it.
+#[derive(Default)]
+struct CountingSystem {
+    looks: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait::async_trait]
+impl papote_terminal::profiles::System for CountingSystem {
+    fn env_var(&self, _: &str) -> Option<String> {
+        self.looks
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        None
+    }
+    async fn is_executable_file(&self, _: &Path) -> bool {
+        false
+    }
+    async fn is_file(&self, _: &Path) -> bool {
+        false
+    }
+    async fn canonical(&self, _: &Path) -> Option<std::path::PathBuf> {
+        None
+    }
+    async fn read_to_string(&self, _: &Path) -> Option<String> {
+        None
+    }
+    async fn read_dir_names(&self, _: &Path) -> Vec<String> {
+        Vec::new()
+    }
+    async fn probe(&self, _: &Path, _: &[&str], _: Duration) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+/// Any granted caller may ask `refresh`: a burst of them detects once.
+#[tokio::test]
+async fn a_refresh_right_after_a_detection_answers_that_one() {
+    let system = Arc::new(CountingSystem::default());
+    let terminals = Terminals::with_source(
+        Arc::new(CountingIds::default()),
+        Source::Machine(
+            system.clone(),
+            papote_terminal::profiles::Platform::current(),
+        ),
+    );
+    let looks = || system.looks.load(std::sync::atomic::Ordering::Relaxed);
+    terminals.profiles(true).await;
+    let once = looks();
+    assert!(once > 0, "the first use detects");
+    for _ in 0..5 {
+        terminals.profiles(true).await;
+    }
+    assert_eq!(
+        looks(),
+        once,
+        "no detection again within {REDETECT_AFTER:?}"
+    );
+}

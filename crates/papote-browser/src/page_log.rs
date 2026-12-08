@@ -13,6 +13,11 @@ pub(crate) const MAX_ENTRIES: usize = 500;
 const MAX_REQUESTS: usize = 2000;
 /// The longest text of one log entry, in characters.
 pub(crate) const MAX_ENTRY_TEXT: usize = 4000;
+/// The longest address of one log entry, in characters: a page can make requests with
+/// megabytes of query string.
+pub(crate) const MAX_ENTRY_URL: usize = 2000;
+/// The most documents a page remembers the status of; they are forgotten all at once past it.
+const MAX_DOCUMENTS: usize = 256;
 
 /// What a page's events tell, written by its event task.
 #[derive(Debug)]
@@ -79,12 +84,25 @@ impl PageLog {
             self.blocked.insert(id.to_owned());
         }
         self.problems.blocked_requests += 1;
-        self.last_blocked = Some((url.to_owned(), reason.to_owned()));
+        let url = cut_url(url);
+        self.last_blocked = Some((url.clone(), cut(reason.to_owned())));
         let at_ms = self.at_ms();
         self.push(LogEntry::BlockedRequest {
-            url: url.to_owned(),
+            url,
             method: method.to_owned(),
             reason: cut(reason.to_owned()),
+            at_ms,
+        });
+    }
+
+    /// Records a JavaScript dialog the core answered ([`crate::dialog`]): a console line of
+    /// level `dialog`, its message page content.
+    pub(crate) fn dialog(&mut self, kind: &str, message: &str, how: &str) {
+        let message = cut(prefix(message).to_owned());
+        let at_ms = self.at_ms();
+        self.push(LogEntry::Console {
+            level: "dialog".into(),
+            text: format!("{kind} {message:?}: {how}"),
             at_ms,
         });
     }
@@ -160,13 +178,13 @@ impl PageLog {
     /// `Network.requestWillBeSent`: its URL and method kept, the oldest forgotten past the cap.
     fn request_sent(&mut self, p: &Value) {
         let id = text_at(p, "/requestId").to_owned();
-        if self.request_order.len() == MAX_REQUESTS {
-            if let Some(old) = self.request_order.pop_front() {
-                self.requests.remove(&old);
-            }
+        if self.request_order.len() == MAX_REQUESTS
+            && let Some(old) = self.request_order.pop_front()
+        {
+            self.requests.remove(&old);
         }
         let request = (
-            text_at(p, "/request/url").to_owned(),
+            cut_url(text_at(p, "/request/url")),
             text_at(p, "/request/method").to_owned(),
         );
         self.request_order.push_back(id.clone());
@@ -180,8 +198,11 @@ impl PageLog {
             .and_then(Value::as_f64)
             .map(|s| s as u16)
             .unwrap_or(0);
-        let url = text_at(p, "/response/url").to_owned();
+        let url = cut_url(text_at(p, "/response/url"));
         if text_at(p, "/type") == "Document" {
+            if self.documents.len() >= MAX_DOCUMENTS {
+                self.documents.clear();
+            }
             self.documents
                 .insert(text_at(p, "/loaderId").to_owned(), (status, url.clone()));
         }
@@ -212,19 +233,47 @@ impl PageLog {
 }
 
 /// A console call's arguments as text: strings as they are, other values as JSON or as the
-/// browser describes them.
+/// browser describes them. Each is cut before it is copied, and the line stops growing past
+/// [`MAX_ENTRY_TEXT`]: a page can log a string of hundreds of megabytes.
 fn console_text(args: &[Value]) -> String {
     let one = |arg: &Value| match arg.get("value") {
-        Some(Value::String(s)) => s.clone(),
-        Some(other) => other.to_string(),
-        None => arg
-            .get("unserializableValue")
-            .or_else(|| arg.get("description"))
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned(),
+        Some(Value::String(s)) => prefix(s).to_owned(),
+        Some(other) => prefix(&other.to_string()).to_owned(),
+        None => prefix(
+            arg.get("unserializableValue")
+                .or_else(|| arg.get("description"))
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        )
+        .to_owned(),
     };
-    args.iter().map(one).collect::<Vec<_>>().join(" ")
+    let mut text = String::new();
+    for (i, arg) in args.iter().enumerate() {
+        if text.chars().count() > MAX_ENTRY_TEXT {
+            break;
+        }
+        if i > 0 {
+            text.push(' ');
+        }
+        text.push_str(&one(arg));
+    }
+    text
+}
+
+/// `text` up to one character past [`MAX_ENTRY_TEXT`], so [`cut`] still marks it cut.
+fn prefix(text: &str) -> &str {
+    match text.char_indices().nth(MAX_ENTRY_TEXT + 1) {
+        Some((end, _)) => &text[..end],
+        None => text,
+    }
+}
+
+/// `url` cut at [`MAX_ENTRY_URL`] characters.
+fn cut_url(url: &str) -> String {
+    match url.char_indices().nth(MAX_ENTRY_URL) {
+        Some((end, _)) => format!("{}…", &url[..end]),
+        None => url.to_owned(),
+    }
 }
 
 /// An exception's description (its message and stack), else CDP's text, and where.

@@ -17,7 +17,7 @@ pub async fn problem(text: &str) -> Option<String> {
     // credentials to that host.
     if is_network_path(text) {
         return Some(format!(
-            "folder {text:?} is a network (UNC) path, which is not accepted"
+            r"folder {text:?} is a \\?\ or network (UNC) path, which is not accepted"
         ));
     }
     if !path.is_absolute() {

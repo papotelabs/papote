@@ -146,8 +146,12 @@ impl std::fmt::Debug for BrowserLink {
 }
 
 impl PartialEq for BrowserLink {
+    /// By identity, `program` included: two links that offer the `browser` setting to different
+    /// engines are not the same link.
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.source, &other.source) && Arc::ptr_eq(&self.origins, &other.origins)
+        Arc::ptr_eq(&self.source, &other.source)
+            && Arc::ptr_eq(&self.origins, &other.origins)
+            && Arc::ptr_eq(&self.program, &other.program)
     }
 }
 

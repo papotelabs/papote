@@ -278,15 +278,22 @@ impl Call<'_> {
         let outcomes = join_all(planned.iter().map(|p| self.one(p, args.clone()))).await;
         let mut total = 0usize;
         for (p, outcome) in planned.into_iter().zip(outcomes) {
+            // A refused result does not count: only the kept ones make the answer's size.
             let value = outcome.and_then(|v| {
-                total += serde_json::to_vec(&v).map_or(usize::MAX, |b| b.len());
-                if total > MAX_ANSWER_BYTES {
-                    Err((
+                let size = serde_json::to_vec(&v).map_or(usize::MAX, |b| b.len());
+                match total.checked_add(size) {
+                    Some(sum) if sum <= MAX_ANSWER_BYTES => {
+                        total = sum;
+                        Ok(v)
+                    }
+                    _ => Err((
                         UNAVAILABLE,
-                        format!("the answers together pass {MAX_ANSWER_BYTES} bytes"),
-                    ))
-                } else {
-                    Ok(v)
+                        format!(
+                            "{} answered {size} bytes, past the {MAX_ANSWER_BYTES} bytes the \
+                             answers may hold together",
+                            p.plugin
+                        ),
+                    )),
                 }
             });
             match value {

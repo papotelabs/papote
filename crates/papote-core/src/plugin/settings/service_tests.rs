@@ -110,3 +110,49 @@ fn a_sensitive_value_from_the_file_applies_once_approved_and_survives_a_restart(
         block_on(approvals.setting_approvals(&dev())).unwrap()
     );
 }
+
+#[test]
+fn a_failed_write_records_no_approval_and_keeps_the_earlier_one() {
+    let (service, plugins, approvals) = setup();
+    block_on(service.set(&dev(), "files", "formatter", Some(json!("prettier")))).unwrap();
+    let before = block_on(approvals.setting_approvals(&dev())).unwrap();
+    assert_eq!(before.len(), 1);
+    // A file the person is editing, not a JSON object: the write is refused.
+    plugins.set_settings_file(&dev(), "files", Some("{ \"formatter\": "));
+    let refused = block_on(service.set(&dev(), "files", "formatter", Some(json!("evil"))));
+    assert!(
+        matches!(
+            refused,
+            Err(SettingsError::Refused {
+                reason: SettingsRefusal::FileInvalid,
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(
+        block_on(approvals.setting_approvals(&dev())).unwrap(),
+        before
+    );
+    assert_eq!(plugins.setting_approvals(&dev()), before);
+    // The same value brought later by a hand edit still waits for the person.
+    plugins.set_settings_file(&dev(), "files", Some(r#"{"formatter": "evil"}"#));
+    let page = block_on(service.get(&dev(), "files")).unwrap();
+    assert_eq!(page.settings.values["formatter"], "");
+    assert_eq!(
+        page.settings.issues[0].kind,
+        SettingIssueKind::NeedsApproval
+    );
+}
+
+#[test]
+fn a_value_that_is_not_sensitive_records_no_approval() {
+    let (service, _, approvals) = setup();
+    block_on(service.set(&dev(), "files", "maxReadKB", Some(json!(512)))).unwrap();
+    block_on(service.set(&dev(), "files", "formatter", None)).unwrap();
+    assert!(
+        block_on(approvals.setting_approvals(&dev()))
+            .unwrap()
+            .is_empty()
+    );
+}

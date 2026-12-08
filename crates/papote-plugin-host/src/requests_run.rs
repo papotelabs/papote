@@ -10,7 +10,9 @@
 //!    each request; `terminal.person` and `browser.person` do not stand for it). Another
 //!    view's call, one naming no view, or anything else (a slot call) is refused. A timer's
 //!    tick (`serving` null) alone is answered for `run.list`, `run.read` and `run.forget`
-//!    (the grant still required), and refused `run.start` and `run.stop`. A plugin never names the owner: an `owner` param is an unknown field, refused
+//!    (the grant still required), and refused `run.start` and `run.stop`; it acts for no one.
+//!
+//!    A plugin never names the owner: an `owner` param is an unknown field, refused
 //!    (`-32602`) like any other.
 //! 3. **The request,** parsed strictly (`-32602` for bad params, a `"v"` other than
 //!    [`RUN_API`] included) and done on the plugin's table of runs in the workspace
@@ -24,6 +26,10 @@
 //!
 //! Answered here: [`RUN_LIST`], [`RUN_READ`], [`RUN_STOP`] and [`RUN_FORGET`]; [`RUN_START`] in
 //! [`crate::requests_run_start`]. Any other method is `-32601`.
+//!
+//! A refusal carries a reason code in `error.data.reason` ([`reason`]), so the plugin
+//! branches on it, never on the English message: `not-granted`, `no-runs`, `no-caller`,
+//! `not-for-person`, `not-granted-person`, `held`, `no-call`, and those of [`run_reason`].
 
 use papote_core::ids::{ConversationId, ScriptRunId, WorkspaceSlug};
 use papote_core::plugin::browser::RelayedRequest;
@@ -36,18 +42,21 @@ use papote_runs::{Owner, RunInfo, Runs};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use std::ops::Deref;
 use std::sync::Arc;
 
 use crate::callers::{self, Callers};
 use crate::host::Inner;
-use crate::requests::{Answer, SettingsNow};
+use crate::requests::{Answer, Refusal, Reply, SettingsNow};
 use crate::requests_browser::Granted;
-use crate::requests_terminal::{FolderNow, INVALID_PARAMS, REFUSED};
+pub(crate) use crate::requests_run_reason::{reason, run_reason};
+use crate::requests_terminal::FolderNow;
+use crate::rpc_codes::{INVALID_PARAMS, NO_METHOD, REFUSED};
 use crate::run_link::{RunLink, RunTables};
 use crate::terminal_titles::short_title;
+pub(crate) use crate::versioned_params::versioned;
+use crate::versioned_params::{Versioned, parse_at};
 
-/// JSON-RPC: no such method.
-const NO_METHOD: i64 = -32601;
 /// `run.read`'s `maxBytes` when absent: what one `pump` tick carries (wiki: Runner plugin, Logs
 /// and history, "at most 48 KiB per run").
 const READ_DEFAULT_BYTES: usize = 48 * 1024;
@@ -130,24 +139,55 @@ impl Inner {
     }
 }
 
-/// What every request needs once the grant and the caller are known.
-pub(crate) struct Ctx<'a> {
+/// What every request needs once the grant is checked, whoever asks.
+pub(crate) struct Scope<'a> {
     pub access: &'a RunAccess,
     pub tables: &'a Arc<RunTables>,
-    /// Who asks: the person, or an agent for its conversation.
-    pub asker: Owner,
     pub method: &'a str,
 }
 
-impl Ctx<'_> {
+impl Scope<'_> {
     pub(crate) fn runs(&self) -> Arc<Runs> {
         self.tables.runs(&self.access.ws, &self.access.plugin)
     }
 
-    pub(crate) fn refused(&self, why: impl std::fmt::Display) -> (i64, String) {
-        (REFUSED, format!("{}: {why}", self.method))
+    /// A `-32001` for `method`, saying `why`, with its reason code.
+    pub(crate) fn refuse(&self, reason: &'static str, why: impl std::fmt::Display) -> Refusal {
+        refusal(reason, format!("{}: {why}", self.method))
     }
 
+    /// What `papote-runs` could not do, with its reason code.
+    pub(crate) fn run_failed(&self, e: &papote_runs::RunError) -> Refusal {
+        self.refuse(run_reason(e), e)
+    }
+}
+
+/// A request that acts for someone: the person, or an agent for its conversation. A timer's
+/// tick acts for no one and never gets one.
+pub(crate) struct Ctx<'a> {
+    pub scope: Scope<'a>,
+    /// Who asks.
+    pub asker: Owner,
+}
+
+impl<'a> Deref for Ctx<'a> {
+    type Target = Scope<'a>;
+
+    fn deref(&self) -> &Scope<'a> {
+        &self.scope
+    }
+}
+
+/// A `-32001` with its reason code.
+fn refusal(reason: &'static str, message: String) -> Refusal {
+    Refusal {
+        code: REFUSED,
+        message,
+        reason: Some(reason),
+    }
+}
+
+impl Ctx<'_> {
     /// Whether the approval mode lets this agent's `hold` go ahead now ([`RunDesk::ask`]).
     ///
     /// [`RunDesk::ask`]: papote_core::plugin::hold_desk::HoldDesk::ask
@@ -155,7 +195,7 @@ impl Ctx<'_> {
         &self,
         conversation: &ConversationId,
         hold: RunHold,
-    ) -> Result<(), (i64, String)> {
+    ) -> Result<(), Refusal> {
         use papote_core::plugin::hold_desk::HoldVerdict;
         let what = match hold.action {
             RunAction::Start => "the start",
@@ -169,29 +209,43 @@ impl Ctx<'_> {
             .ask(conversation, &self.access.plugin, hold)
         {
             HoldVerdict::Go => Ok(()),
-            HoldVerdict::Held => Err(self.refused(format!(
-                "Papote holds this call until the person allows {what}; the agent is told \
-                 their answer"
-            ))),
-            HoldVerdict::NoCall => Err(self.refused(format!(
-                "an agent's run request is answered only during its tool call, where the \
-                 person can be asked ({what} was not done)"
-            ))),
+            HoldVerdict::Held => Err(self.refuse(
+                reason::HELD,
+                format!(
+                    "Papote holds this call until the person allows {what}; the agent is told \
+                     their answer"
+                ),
+            )),
+            HoldVerdict::NoCall => Err(self.refuse(
+                reason::NO_CALL,
+                format!(
+                    "an agent's run request is answered only during its tool call, where the \
+                     person can be asked ({what} was not done)"
+                ),
+            )),
         }
     }
 }
 
-/// Answers `method` with `params` (a [`RelayedRequest`]) for a runner.
+/// Answers `method` with `params` (a [`RelayedRequest`]) for a runner, each refusal as
+/// `(code, message)`: [`reply`] without the reason codes, for the tests written against it.
+#[cfg(test)]
 pub(crate) async fn answer(access: RunAccess, method: String, params: Value) -> Answer {
+    reply(access, method, params).await.map_err(Refusal::pair)
+}
+
+/// Answers `method` with `params` (a [`RelayedRequest`]) for a runner.
+pub(crate) async fn reply(access: RunAccess, method: String, params: Value) -> Reply {
     let plugin = &access.plugin;
     if !(access.granted)() {
-        return Err((
-            REFUSED,
+        return Err(refusal(
+            reason::NOT_GRANTED,
             format!("{method}: plugin {plugin} is not granted runs (permissions.host: [\"run\"])"),
         ));
     }
     let Some(tables) = access.link.tables.clone() else {
-        return Err((REFUSED, format!("{method}: this Papote runs no scripts")));
+        let why = format!("{method}: this Papote runs no scripts");
+        return Err(refusal(reason::NO_RUNS, why));
     };
     let relayed: RelayedRequest = serde_json::from_value(params).map_err(|e| {
         (
@@ -199,49 +253,58 @@ pub(crate) async fn answer(access: RunAccess, method: String, params: Value) -> 
             format!("{method}: not a relayed request: {e}"),
         )
     })?;
-    // A timer's tick serves no message (`serving` is null): it may only read and forget, which
-    // act for no one, so its `asker` is never looked at.
-    let tick = relayed.serving.is_none() && TICK_METHODS.contains(&method.as_str());
-    let asker = if tick {
-        Owner::Person
-    } else {
-        let caller = relayed
-            .serving
-            .and_then(|id| access.callers.of(id))
-            .ok_or_else(|| {
-                (
-                    REFUSED,
-                    format!(
-                        "{method}: answered only while the plugin serves an agent's tool call \
-                         or the person's view (a timer's tick may only list, read and forget)"
-                    ),
-                )
-            })?;
-        owner(caller).map_err(|why| (REFUSED, format!("{method}: {why}")))?
+    let scope = Scope {
+        access: &access,
+        tables: &tables,
+        method: &method,
     };
-    if !tick && asker == Owner::Person && !(access.person_granted)() {
-        return Err((
-            REFUSED,
+    let p = relayed.params;
+    // A timer's tick serves no message (`serving` is null): it may only read and forget,
+    // which act for no one.
+    if relayed.serving.is_none() && TICK_METHODS.contains(&method.as_str()) {
+        return for_anyone(&scope, p).await;
+    }
+    let caller = relayed
+        .serving
+        .and_then(|id| access.callers.of(id))
+        .ok_or_else(|| {
+            refusal(
+                reason::NO_CALLER,
+                format!(
+                    "{method}: answered only while the plugin serves an agent's tool call or \
+                     the person's view (a timer's tick may only list, read and forget)"
+                ),
+            )
+        })?;
+    let asker =
+        owner(caller).map_err(|why| refusal(reason::NOT_FOR_PERSON, format!("{method}: {why}")))?;
+    if asker == Owner::Person && !(access.person_granted)() {
+        return Err(refusal(
+            reason::NOT_GRANTED_PERSON,
             format!(
                 "{method}: plugin {plugin} is not granted the person's runs (permissions.host: \
                  [\"run.person\"]), so its views do not act for the person"
             ),
         ));
     }
-    let ctx = Ctx {
-        access: &access,
-        tables: &tables,
-        asker,
-        method: &method,
-    };
-    let p = relayed.params;
     match method.as_str() {
-        RUN_START => crate::requests_run_start::start(&ctx, parse(&method, p)?).await,
-        RUN_STOP => stop(&ctx, parse(&method, p)?).await,
-        RUN_FORGET => forget(&ctx, parse(&method, p)?),
-        RUN_LIST => list(&ctx, parse(&method, p)?).await,
-        RUN_READ => read(&ctx, parse(&method, p)?),
-        _ => Err((NO_METHOD, format!("the core answers no {method:?}"))),
+        RUN_START => {
+            let ctx = Ctx { scope, asker };
+            crate::requests_run_start::start(&ctx, parse(&method, p)?).await
+        }
+        RUN_STOP => stop(&Ctx { scope, asker }, parse(&method, p)?).await,
+        _ => for_anyone(&scope, p).await,
+    }
+}
+
+/// The requests that act for no one, whoever asks: `run.list`, `run.read`, `run.forget`.
+async fn for_anyone(scope: &Scope<'_>, p: Value) -> Reply {
+    let method = scope.method;
+    match method {
+        RUN_FORGET => forget(scope, parse(method, p)?),
+        RUN_LIST => Ok(list(scope, parse(method, p)?).await?),
+        RUN_READ => read(scope, parse(method, p)?),
+        _ => Err((NO_METHOD, format!("the core answers no {method:?}")).into()),
     }
 }
 
@@ -257,29 +320,16 @@ fn owner(caller: callers::Caller) -> Result<Owner, String> {
     }
 }
 
-/// A request's `"v"`.
-pub(crate) trait Versioned {
-    fn version(&self) -> Option<u64>;
-}
-
 /// `params` read as `T`, refusing an unknown field and a version other than [`RUN_API`].
 pub(crate) fn parse<T: DeserializeOwned + Versioned>(
     method: &str,
     params: Value,
 ) -> Result<T, (i64, String)> {
-    let parsed: T =
-        serde_json::from_value(params).map_err(|e| (INVALID_PARAMS, format!("{method}: {e}")))?;
-    match parsed.version() {
-        None | Some(RUN_API) => Ok(parsed),
-        Some(v) => Err((
-            INVALID_PARAMS,
-            format!("{method}: version {v} is not served; this Papote serves {RUN_API}"),
-        )),
-    }
+    parse_at(RUN_API, method, params)
 }
 
 /// The run named by a request.
-fn run_id(ctx: &Ctx<'_>, text: &str) -> Result<ScriptRunId, (i64, String)> {
+fn run_id(ctx: &Scope<'_>, text: &str) -> Result<ScriptRunId, (i64, String)> {
     ScriptRunId::parse(text).map_err(|e| (INVALID_PARAMS, format!("{}: {e}", ctx.method)))
 }
 
@@ -314,9 +364,6 @@ pub(crate) struct StopParams {
     run: String,
 }
 
-macro_rules! versioned {
-    ($($t:ty),*) => {$(impl $crate::requests_run::Versioned for $t { fn version(&self) -> Option<u64> { self.v } })*};
-}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ForgetParams {
@@ -325,12 +372,11 @@ pub(crate) struct ForgetParams {
 }
 
 versioned!(ListParams, ReadParams, StopParams, ForgetParams);
-pub(crate) use versioned;
 
 /// `{ runs: [record] }`, oldest first: every run the table holds, live and recently ended,
 /// whoever started it. An agent's `owner` carries its conversation's title as it is now, when
 /// it has one.
-async fn list(ctx: &Ctx<'_>, _: ListParams) -> Answer {
+async fn list(ctx: &Scope<'_>, _: ListParams) -> Answer {
     let mut runs = Vec::new();
     for info in ctx.runs().list() {
         let mut entry = record(&info)?;
@@ -351,9 +397,9 @@ async fn list(ctx: &Ctx<'_>, _: ListParams) -> Answer {
 /// `{ chunks: [{ stream, ts, text }], cursor, dropped, run: record }`: the log after `cursor`,
 /// and the run as it is now, so a reader learns its end in the same answer. Any caller reads
 /// any run (Decision 6).
-fn read(ctx: &Ctx<'_>, p: ReadParams) -> Answer {
+fn read(ctx: &Scope<'_>, p: ReadParams) -> Reply {
     let id = run_id(ctx, &p.run)?;
-    let run = ctx.runs().get(&id).map_err(|e| ctx.refused(e))?;
+    let run = ctx.runs().get(&id).map_err(|e| ctx.run_failed(&e))?;
     let max = p
         .max_bytes
         .unwrap_or(READ_DEFAULT_BYTES)
@@ -363,25 +409,25 @@ fn read(ctx: &Ctx<'_>, p: ReadParams) -> Answer {
     let log = run.read(p.cursor, max);
     Ok(
         json!({ "chunks": log.chunks, "cursor": log.cursor, "dropped": log.dropped,
-        "run": record(&info)? }),
+        "run": record(&info).map_err(Refusal::from)? }),
     )
 }
 
 /// `{}`: drops the ended run and its log from the table, for the plugin to call once it has
 /// stored them. Whoever holds the id may: it ends nothing, so it is not held. A live run is
 /// refused (`-32001`).
-fn forget(ctx: &Ctx<'_>, p: ForgetParams) -> Answer {
+fn forget(ctx: &Scope<'_>, p: ForgetParams) -> Reply {
     let id = run_id(ctx, &p.run)?;
-    ctx.runs().forget(&id).map_err(|e| ctx.refused(e))?;
+    ctx.runs().forget(&id).map_err(|e| ctx.run_failed(&e))?;
     Ok(json!({}))
 }
 
 /// The run's final record, once its whole tree has ended. An agent stops its conversation's
 /// runs freely; another's live run (the person's, another conversation's) under the approval
 /// mode. A run already ended is answered as it is.
-async fn stop(ctx: &Ctx<'_>, p: StopParams) -> Answer {
+async fn stop(ctx: &Ctx<'_>, p: StopParams) -> Reply {
     let id = run_id(ctx, &p.run)?;
-    let run = ctx.runs().get(&id).map_err(|e| ctx.refused(e))?;
+    let run = ctx.runs().get(&id).map_err(|e| ctx.run_failed(&e))?;
     let info = run.info();
     if let Owner::Agent { conversation } = &ctx.asker
         && info.state.is_live()
@@ -398,9 +444,13 @@ async fn stop(ctx: &Ctx<'_>, p: StopParams) -> Answer {
         };
         ctx.approve(conversation, hold)?;
     }
-    record(&run.stop().await)
+    Ok(record(&run.stop().await)?)
 }
 
 #[cfg(test)]
 #[path = "requests_run_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "requests_run_reason_tests.rs"]
+mod reason_tests;

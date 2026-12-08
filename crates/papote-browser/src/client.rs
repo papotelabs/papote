@@ -211,6 +211,14 @@ fn route(shared: &Shared, mut message: Value) {
         .get_mut("params")
         .map(Value::take)
         .unwrap_or(Value::Null);
+    // A session detached: its events end, so whoever listens to it (a page, a child's guard)
+    // is done. A page's own detach comes on the browser's session; a frame's or a worker's
+    // (flattened, auto-attached) on its parent's.
+    if method == "Target.detachedFromTarget"
+        && let Some(detached) = params.get("sessionId").and_then(Value::as_str)
+    {
+        lock(&shared.sessions).remove(detached);
+    }
     match message.get("sessionId").and_then(Value::as_str) {
         Some(session) => {
             let mut sessions = lock(&shared.sessions);
@@ -222,11 +230,6 @@ fn route(shared: &Shared, mut message: Value) {
             }
         }
         None => {
-            if method == "Target.detachedFromTarget" {
-                if let Some(session) = params.get("sessionId").and_then(Value::as_str) {
-                    lock(&shared.sessions).remove(session);
-                }
-            }
             if let Some(tx) = lock(&shared.browser).as_ref() {
                 let _ = tx.send(Event { method, params });
             }

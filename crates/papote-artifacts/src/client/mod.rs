@@ -1,13 +1,13 @@
-//! The reader of a plugin source (wiki: Updates and distribution › Fetching, states and what
-//! the person sees): loads a TUF repository over https or from a folder, verifies it against
-//! the root the person (or the build) trusts, and builds its [`index`]. Used by
-//! `papote-server`; nothing here decides when to check or what the person sees.
+//! The reader of a plugin source (wiki: Updates and distribution › Checks and states): loads a
+//! TUF repository over https or from a folder, verifies it against the root the person (or the
+//! build) trusts, and builds its [`index`]. Used by `papote-server`; nothing here decides when
+//! to check or what the person sees.
 //!
 //! **Per source on disk** (`plugin-sources/<id>/`, given as `state_dir`):
 //! `tuf-state/<root8>/`, `tough`'s datastore of the last metadata trusted (so an older copy is
 //! refused as a rollback), and [`index::INDEX_FILE`], rewritten whole after each success.
 //!
-//! **Expiry** (row 203 D5): an https source is read on the TUF clock, every role's expiry
+//! **Expiry**: an https source is read on the TUF clock, every role's expiry
 //! enforced. A folder (an offline export, a copy on a share) is not: its timestamp and snapshot
 //! would lapse a week after it was made, so only its root and targets expiry are enforced, and
 //! the rollback protection stays (it does not depend on expiry in `tough`).

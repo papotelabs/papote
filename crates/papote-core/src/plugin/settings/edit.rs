@@ -53,12 +53,14 @@ pub fn set_value(
     if file.is_empty() {
         return Ok(None);
     }
-    Ok(Some(pretty(&Value::Object(file))))
+    pretty(&Value::Object(file)).map(Some)
 }
 
-/// `value` with sorted keys, two-space indented, ending in a newline.
-fn pretty(value: &Value) -> String {
-    let mut text = serde_json::to_string_pretty(&canonical(value)).unwrap_or_default();
+/// `value` with sorted keys, two-space indented, ending in a newline. A failure is an error,
+/// never an empty text, which would write a file without the person's overrides.
+fn pretty(value: &Value) -> Result<String, SettingsError> {
+    let mut text = serde_json::to_string_pretty(&canonical(value))
+        .map_err(|e| SettingsError::Io(format!("the settings could not be written out: {e}")))?;
     text.push('\n');
-    text
+    Ok(text)
 }

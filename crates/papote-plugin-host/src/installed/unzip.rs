@@ -4,8 +4,9 @@
 //! Every entry is checked before anything of it is written:
 //! - its name is relative and stays inside: no leading `/`, no drive, no `..` (zip-slip);
 //! - it is a plain file or folder: no link, device, pipe or socket (by its Unix mode);
-//! - its name is one any OS can hold: UTF-8, no `:` (a Windows stream) or `\`, no Windows
-//!   device name (`CON`, `NUL`, `COM1`…), no part ending in a dot or a space;
+//! - its name is one any OS can hold: UTF-8, no `:` (a Windows stream), `\`, `<`, `>`, `"`, `|`,
+//!   `?`, `*` or control character, no Windows device name (`CON`, `NUL`, `COM1`…), no part
+//!   ending in a dot or a space;
 //! - it is new: a file is created, never opened over one (two entries of one path).
 //!
 //! A macOS Finder zip's litter (the `__MACOSX/` folder of resource forks, `.DS_Store` files) is
@@ -18,7 +19,6 @@
 
 use super::package::Limits;
 use papote_core::plugin::install_package::{PackageRefusal, UnsafeEntry};
-use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -28,14 +28,6 @@ const TYPE_MASK: u32 = 0o170_000;
 const TYPE_FILE: u32 = 0o100_000;
 const TYPE_DIR: u32 = 0o040_000;
 const TYPE_LINK: u32 = 0o120_000;
-
-/// The SHA-256 of the file at `path`, lowercase hex. Blocking.
-pub(crate) fn file_sha256(path: &Path) -> io::Result<String> {
-    let mut hash = Sha256::new();
-    let mut file = fs::File::open(path)?;
-    io::copy(&mut file, &mut hash)?;
-    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
-}
 
 /// Unpacks the zip at `zip` into `to` (made here, absent before), under `limits`.
 pub(crate) fn unzip(zip: &Path, to: &Path, limits: Limits) -> Result<(), PackageRefusal> {
@@ -158,7 +150,12 @@ pub(crate) fn parts_of(name: &str) -> Result<Vec<String>, UnsafeEntry> {
     if name.starts_with('/') || name.starts_with('\\') || drive {
         return Err(UnsafeEntry::Outside);
     }
-    if name.contains(['\\', ':', '\0']) {
+    // What Windows refuses in a name (as `papote_core::plugin::permissions` refuses in a root),
+    // NUL and every other control character included.
+    if name
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*'))
+    {
         return Err(UnsafeEntry::BadName);
     }
     let mut parts = Vec::new();

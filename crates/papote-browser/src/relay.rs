@@ -10,11 +10,11 @@
 use crate::client::{CALL_TIMEOUT, CdpClient};
 use crate::keys::{browser_chord, key_code, modifier_bits};
 use crate::page::lock;
-use papote_core::plugin::browser::BrowserFailure;
 use papote_core::plugin::browser::screencast::relay::{
     KeyKind, MouseKind, ScreencastKeyParams, ScreencastMouseParams,
 };
 use papote_core::plugin::browser::screencast::{RelayInput, RelayQueue};
+use papote_core::plugin::browser::{BrowserFailure, Modifier};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -207,9 +207,11 @@ pub(crate) fn mouse_event(m: &ScreencastMouseParams) -> Value {
 /// happens. The key code comes from the shell, else from `code`, else from `key`.
 pub(crate) fn key_event(k: &ScreencastKeyParams) -> Value {
     let bits = modifier_bits(&k.modifiers);
+    // Alt, Ctrl or Meta with Enter is a command, not a typed line break; Shift+Enter types one.
+    let command = modifier_bits(&[Modifier::Alt, Modifier::Control, Modifier::Meta]);
     let text = match (&k.text, k.kind) {
         (Some(t), _) if !t.is_empty() => Some(t.as_str()),
-        (None, KeyKind::Down) if k.key == "Enter" && bits & (1 | 2 | 4) == 0 => Some("\r"),
+        (None, KeyKind::Down) if k.key == "Enter" && bits & command == 0 => Some("\r"),
         _ => None,
     };
     let kind = match k.kind {

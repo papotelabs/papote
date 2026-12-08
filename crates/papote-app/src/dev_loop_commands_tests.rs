@@ -2,6 +2,7 @@
 //! and refused outside the loop. Nothing here exits the app or opens a file.
 
 use super::*;
+use crate::MAIN;
 use crate::mock_ipc::{invoke, window};
 use serde_json::json;
 use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
@@ -33,10 +34,14 @@ fn active(dir: &Path, failed: bool) -> DevLoop {
 fn only_the_main_window_may_use_them() {
     let app = app(DevLoop::default());
     let other = window(&app, "plugin-view");
-    for cmd in ["dev_loop_status", "dev_restart", "dev_open_build_log"] {
+    for (cmd, what) in [
+        ("dev_loop_status", "follow Papote's dev loop"),
+        ("dev_restart", "restart Papote"),
+        ("dev_open_build_log", "open the build log"),
+    ] {
         assert_eq!(
             invoke(&other, cmd, json!({})),
-            Err(json!("Only Papote's main window may restart Papote.")),
+            Err(json!(format!("Only Papote's main window may {what}."))),
             "{cmd}"
         );
     }

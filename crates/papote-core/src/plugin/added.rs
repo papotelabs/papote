@@ -19,6 +19,7 @@ mod plan;
 pub use plan::{AddPlan, PlannedPlugin};
 
 use super::PluginError;
+use super::grant_items::GrantItems;
 use super::manifest::{BackendKind, Manifest};
 use super::names::PluginId;
 use super::permissions::{Permissions, ProgramRequirement};
@@ -50,10 +51,19 @@ pub struct PluginGrant {
     /// plugin's runner is started from it (its file roots are enforced; the rest is not yet);
     /// a native plugin's is not enforced.
     pub permissions: Permissions,
+    /// The plugin's permissions as items: the Granted and Blocked lists (wiki: Permissions and
+    /// approval levels › 3), the truth `permissions` is a view of ([`super::grant_items`]).
+    /// Both empty in a grant recorded before them, which reads Granted from `permissions`.
+    /// Always sent; optional in TypeScript only so views built before it still type.
+    #[serde(default)]
+    #[ts(as = "Option<GrantItems>", optional)]
+    pub items: GrantItems,
     /// Where each granted program was found, by granted name (wiki: Plugin sandbox › Grants and
     /// recorded paths): resolved on the `PATH` when the plugin is added and again by **Detect
-    /// again** (`PluginGateway::detect_programs`), never at start, so a
-    /// changed `PATH` changes nothing afterwards. A name not found has no entry (the runner
+    /// again** (`PluginGateway::detect_programs`), and rechecked in the background at server
+    /// start (`PluginGateway::recheck_programs_at_start`: not-usable ones are found again, a
+    /// recorded path stays pinned and only has its version read again), never when a plugin
+    /// starts, so a changed `PATH` changes nothing for a program still fine. A name not found has no entry (the runner
     /// answers `program-missing`).
     #[ts(type = "Record<string, string>")]
     pub program_paths: BTreeMap<String, PathBuf>,
@@ -136,6 +146,10 @@ impl PluginGrant {
         Self {
             plugin: m.id.clone(),
             version: m.version.clone(),
+            items: GrantItems {
+                granted: m.requests.iter().map(|r| r.item.clone()).collect(),
+                ..Default::default()
+            },
             permissions: m.permissions.clone(),
             program_paths: BTreeMap::new(),
             program_checks: Vec::new(),
@@ -328,16 +342,29 @@ fn visit<'a>(
 }
 
 /// The plugin ids `m`'s contributions declare `conflicts` with (wiki: Plugin manifest, 5.
-/// Offering a slot); anything that is not a plugin id is left out.
+/// Offering a slot); anything that is not a plugin id is left out, and so is `m`'s own id.
+/// Read from contributions to plugins' slots only: a core slot's entry (`shell.link`…) is
+/// typed and refuses fields it does not know, so it cannot carry `conflicts`.
 pub fn declared_conflicts(m: &Manifest) -> BTreeSet<String> {
     m.contribute
         .other
         .values()
         .flatten()
-        .filter_map(|entry| entry.get("conflicts").and_then(Value::as_array))
+        .flat_map(|entry| entry_plugin_ids(entry, "conflicts", &m.id))
+        .collect()
+}
+
+/// The plugin ids of the list `key` of a contribution `entry` as written (`before`,
+/// `after`, `conflicts`): anything that is not a plugin id is left out, and so is `own`,
+/// the contributing plugin, which cannot order itself or conflict with itself.
+pub fn entry_plugin_ids(entry: &Value, key: &str, own: &PluginId) -> Vec<String> {
+    entry
+        .get(key)
+        .and_then(Value::as_array)
+        .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .filter(|id| PluginId::parse(id).is_ok() && *id != m.id.as_str())
+        .filter(|id| PluginId::parse(id).is_ok() && *id != own.as_str())
         .map(str::to_owned)
         .collect()
 }

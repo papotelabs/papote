@@ -25,7 +25,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use papote_core::plugin::activity::{ActivityInterface, ActivityOutcome, PROCESS_STARTED};
-use papote_core::plugin::mcp::MAX_LINE;
+use papote_core::plugin::grant_desk::GrantAskAnswer;
 use papote_core::plugin::missing_program::PROGRAM_MISSING;
 use papote_core::plugin::permissions::HostOs;
 use papote_core::plugin::program_env::{
@@ -46,6 +46,10 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The folder of the runs' home and temporary folders, inside `${data}`.
 pub const RUNS_FOLDER: &str = ".papote-runs";
+
+/// What [`run`] keeps of each output stream (wiki: Plugin sandbox › Limits, 4 MiB per stream);
+/// the rest is read and dropped. Its own limit, equal to the channel's line limit only by chance.
+pub const RUN_OUTPUT_CAP: usize = 4 * 1024 * 1024;
 
 /// Removes, off the async threads, the run folders under `own_data` that a crashed runner left:
 /// those whose owner process is gone ([`run_folders::sweep`]), never one of this runner or of
@@ -114,7 +118,26 @@ async fn check(broker: &Arc<Broker>, request: &Request) -> Result<Checked, RunEr
         );
         error
     };
-    let programs = broker.programs();
+    // The runner is ending ([`crate::child::stop_all`]): even when it could not take every
+    // place among the runs in time, nothing starts now.
+    if *broker.stopping.borrow() {
+        let why = "the plugin is stopping".to_owned();
+        return Err(refuse(RunError::Failed(why.clone()), why));
+    }
+    let mut programs = broker.programs();
+    if !programs.iter().any(|p| p.name == name) {
+        // Not listed: the run waits while the agent's approval level and the person answer
+        // (wiki: Permissions and approval levels › 5, step ③).
+        match broker.ask_grant(&format!("program:{name}")).await {
+            GrantAskAnswer::Granted => programs = broker.programs(),
+            GrantAskAnswer::Refused { message } => {
+                // The answer was given: no card of the sandbox's own follows.
+                let error = refuse(RunError::NotGranted(message.clone()), message);
+                return Err(error);
+            }
+            GrantAskAnswer::Unavailable => {}
+        }
+    }
     let Some(granted) = programs.iter().find(|p| p.name == name) else {
         let why = format!("{name} is not a program the plugin was granted");
         broker.report_not_granted(ActivityInterface::Process, name.clone(), why.clone());
@@ -152,6 +175,13 @@ async fn check(broker: &Arc<Broker>, request: &Request) -> Result<Checked, RunEr
         },
         None => broker.own_data.clone(),
     };
+    // A place among the runs before the variables: a run refused as busy reads no secret.
+    let Ok(permit) = broker.runs.clone().try_acquire_owned() else {
+        return Err(refuse(
+            RunError::Busy,
+            format!("{} runs are under way already", crate::broker::MAX_RUNS),
+        ));
+    };
     let mut extra = Vec::new();
     for (key, value) in &request.env {
         match variable(broker, key, value).await {
@@ -160,12 +190,6 @@ async fn check(broker: &Arc<Broker>, request: &Request) -> Result<Checked, RunEr
         }
     }
     with_homes(&mut extra, &broker.homes, &name);
-    let Ok(permit) = broker.runs.clone().try_acquire_owned() else {
-        return Err(refuse(
-            RunError::Busy,
-            format!("{} runs are under way already", crate::broker::MAX_RUNS),
-        ));
-    };
     Ok(Checked {
         name,
         path,
@@ -184,17 +208,37 @@ struct RunFolders {
 }
 
 impl RunFolders {
-    /// Makes the next run's folders; a failure is reported for `name`.
+    /// Makes the next run's folders; a failure is reported for `name`. They are made anew,
+    /// never followed: `${data}` is the plugin's, so the component may have left a link under
+    /// the runs folder, or at the next run's predictable name, which would put the run's home
+    /// (and the runner's own writes) wherever it leads. A name taken by anything is a failure,
+    /// and what was there is left alone.
     async fn make(broker: &Broker, name: &str) -> Result<Self, RunError> {
         let n = broker.run_count.fetch_add(1, Ordering::Relaxed);
-        let base = broker
-            .own_data
-            .join(RUNS_FOLDER)
-            .join(run_folders::run_folder_name(n));
+        let runs = broker.own_data.join(RUNS_FOLDER);
+        let base = runs.join(run_folders::run_folder_name(n));
         let (home, temp) = (base.join("home"), base.join("tmp"));
+        let claimed = async {
+            tokio::fs::create_dir_all(&runs).await?;
+            let meta = tokio::fs::symlink_metadata(&runs).await?;
+            if crate::workspace_folders::is_link(&meta) || !meta.is_dir() {
+                return Err(std::io::Error::other(format!(
+                    "{} is not a plain folder",
+                    runs.display()
+                )));
+            }
+            tokio::fs::create_dir(&base).await
+        };
+        if let Err(e) = claimed.await {
+            return Err(failed(
+                broker,
+                name,
+                format!("cannot make its folders: {e}"),
+            ));
+        }
         let made = async {
-            tokio::fs::create_dir_all(&home).await?;
-            tokio::fs::create_dir_all(&temp).await
+            tokio::fs::create_dir(&home).await?;
+            tokio::fs::create_dir(&temp).await
         };
         if let Err(e) = made.await {
             crate::child::remove_folder(&base).await;
@@ -314,7 +358,7 @@ async fn read_capped<R: AsyncRead + Unpin>(pipe: Option<R>) -> (Vec<u8>, u64) {
                 return (kept, dropped);
             }
         };
-        let room = MAX_LINE.saturating_sub(kept.len()).min(n);
+        let room = RUN_OUTPUT_CAP.saturating_sub(kept.len()).min(n);
         kept.extend_from_slice(&buf[..room]);
         dropped += (n - room) as u64;
     }
@@ -333,7 +377,7 @@ fn failed(broker: &Broker, name: &str, why: String) -> RunError {
 
 /// The value of one of the plugin's variables, for a name off the denylist: a declared secret,
 /// resolved; a folder in a read-write pre-open, as the host sees it; or a literal, as is.
-async fn variable(broker: &Broker, key: &str, value: &str) -> Result<String, String> {
+async fn variable(broker: &Arc<Broker>, key: &str, value: &str) -> Result<String, String> {
     check_name(key)?;
     match classify(value).map_err(|e| format!("{key}: {e}"))? {
         EnvValue::Secret(reference) => broker.resolve(reference).await,

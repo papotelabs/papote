@@ -14,6 +14,7 @@
 
 use super::names::PluginId;
 use super::permissions::{Permissions, ProgramPermissions, SecretDecl, ToolHome, parse_program};
+use super::request_view::RequestView;
 use crate::ids::WorkspaceSlug;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -42,6 +43,13 @@ pub struct UngrantedPermissions {
     pub workspace: WorkspaceSlug,
     /// Only what is new, never empty: confirmed with `plugin.grantNew` as it is here.
     pub permissions: Permissions,
+    /// The new items, each in words with its size and a checkbox on the update card
+    /// ([`crate::plugin::request_view`]); ticked but for the `optional` ones. Computed by the
+    /// core from `permissions`, so [`PluginGrant`](super::added::PluginGrant) is never widened
+    /// by it. Always sent; optional in TypeScript only so older callers type.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<RequestView>>", optional)]
+    pub requests: Vec<RequestView>,
 }
 
 /// `plugin.reload`'s answer.

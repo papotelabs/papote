@@ -1,5 +1,5 @@
 //! What went wrong reading a source, in the three classes the person sees (wiki: Updates and
-//! distribution › Fetching, states and what the person sees): `unreachable`, `expired`,
+//! distribution › Checks and states): `unreachable`, `expired`,
 //! `untrusted`. The classes are the spec; mapping `tough`'s errors to them is here.
 //!
 //! **Fails closed:** an error this mapping does not know is `untrusted`, never `unreachable`,

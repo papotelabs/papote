@@ -201,7 +201,8 @@ impl OutputStore for FakeCommands {
     }
 
     /// Size bound only: the fake keeps no dates nor workspaces, so `before` is ignored and every
-    /// saved output counts; the oldest (first saved) go first.
+    /// saved output counts; the oldest (first saved) go first, and the newest stays even when it
+    /// alone passes `max_bytes`, as the contract says.
     async fn prune_outputs(
         &self,
         _workspace: &WorkspaceSlug,
@@ -210,9 +211,10 @@ impl OutputStore for FakeCommands {
     ) -> Result<u64, StoreError> {
         let mut kept = 0u64;
         let mut removed = 0;
-        for o in lock(&self.outputs).iter_mut().rev().filter(|o| !o.removed) {
+        let mut outputs = lock(&self.outputs);
+        for (i, o) in outputs.iter_mut().rev().filter(|o| !o.removed).enumerate() {
             kept += o.text.len() as u64;
-            if kept > max_bytes {
+            if i > 0 && kept > max_bytes {
                 o.text.clear();
                 o.removed = true;
                 removed += 1;

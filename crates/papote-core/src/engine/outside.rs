@@ -9,13 +9,13 @@
 //! tree. The next segment resumes the agent's session with a note of what it missed.
 
 use super::drive::{Driven, Flow, Run, cap_reached};
-use super::outside_prompt::{PromptPlan, new_message, segment_prompt};
+use super::outside_prompt::{PromptPlan, new_messages_of, segment_prompt};
 use super::signal::{Flag, race};
 use super::{Engine, EngineError};
 use crate::card::TurnCap;
 use crate::ids::MessageId;
 use crate::message::{Message, MessageStatus, Role};
-use crate::outside::{SegmentRequest, SegmentStream, ToolRequest};
+use crate::outside::{SegmentInbox, SegmentRequest, SegmentStream, ToolRequest};
 use crate::provider::{Provider, ProviderError, ProviderErrorKind, Usage};
 use crate::store::ChangeSet;
 use std::collections::VecDeque;
@@ -57,6 +57,13 @@ pub(super) struct Segment {
     pub(super) stepped: bool,
     /// The next message the agent predicted, kept on the conversation if the turn ends well.
     pub(super) suggestion: Option<String>,
+    /// Where the person's messages queued meanwhile are handed over; `None` when the agent
+    /// takes none while it runs.
+    pub(super) inbox: Option<Arc<dyn SegmentInbox>>,
+    /// The queued messages handed to the inbox and not yet read, in the order handed.
+    pub(super) handed: VecDeque<MessageId>,
+    /// The count of the run's queue pulse last looked at ([`super::signal::Pulse`]).
+    pub(super) seen: u64,
 }
 
 impl Engine {
@@ -89,6 +96,8 @@ impl Engine {
             }
             let notice = replaced.clone();
             match self.segment(run, provider.as_ref(), stop, notice).await? {
+                // Messages the agent did not read before it finished: the next segment's.
+                SegmentEnd::Done if self.read_queued(run).await? => {}
                 SegmentEnd::Done => {
                     self.complete(run).await?;
                     return Ok(Driven::Ended);
@@ -141,20 +150,28 @@ impl Engine {
         let (session, fresh) = self
             .open_session(run, provider.name(), agent, notice)
             .await?;
+        // Looked at before the queue is read: a message queued from here on is handed over.
+        let seen = run.signals.queued.count();
+        // The person's messages queued meanwhile: read now, the start of this segment's prompt.
+        self.read_queued(run).await?;
         let synced: Option<MessageId> = run.session().and_then(|s| s.synced.clone());
+        // Taken only once the agent has started: a start that fails or is stopped keeps them.
+        let (notes, noted) = self.peek_notes(&run.conv.id).unzip();
+        let links = self.turn_link_ids(run).await;
         let plan = PromptPlan {
             turn: &run.turn.id,
             fresh,
             synced: synced.as_ref(),
-            notes: self.take_notes(&run.conv.id),
+            notes,
+            links: &links,
         };
-        // The new message's images go beside the prompt; those not sent are named in it.
+        // The new messages' images go beside the prompt; those not sent are named in it.
         // From the latest compaction's summary on, when there is one: a fresh session reads it.
         let mut history = super::compact::compacted_view(&run.history, &run.conv);
-        let images = match new_message(&history, &run.turn.id) {
-            Some(u) => self.segment_images(&run.choice, &mut history[u]).await?,
-            None => Vec::new(),
-        };
+        let mut images = Vec::new();
+        for u in new_messages_of(&history, &plan) {
+            images.extend(self.segment_images(&run.choice, &mut history[u]).await?);
+        }
         let prompt = segment_prompt(&history, &plan);
         let request = SegmentRequest {
             run: run.turn.id.clone(),
@@ -184,10 +201,14 @@ impl Engine {
             }
             Some(Ok(stream)) => stream,
         };
+        if let Some(sent) = noted {
+            self.drop_notes(&run.conv.id, sent);
+        }
         let model = run
             .session()
             .and_then(|s| s.model.clone())
             .unwrap_or_else(|| run.choice.model.clone());
+        let inbox = stream.inbox();
         let mut seg = Segment {
             stream,
             model,
@@ -197,8 +218,16 @@ impl Engine {
             cap: None,
             stepped: false,
             suggestion: None,
+            inbox,
+            handed: VecDeque::new(),
+            seen,
         };
-        self.read_segment(run, &mut seg, provider, stop).await
+        let end = self.read_segment(run, &mut seg, provider, stop).await;
+        // Handed but never read: they wait again, for the next segment or turn.
+        for id in &seg.handed {
+            self.queue.unhand(id);
+        }
+        end
     }
 
     /// A new step: counted, and its answer saved as `streaming`.

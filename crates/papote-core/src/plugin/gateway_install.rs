@@ -39,6 +39,9 @@ impl PluginGateway {
     /// the grant of each workspace it is added to: confirmed with
     /// [`PluginGateway::grant_new`], as after a Reload. `None` when it was removed, when a
     /// local plugin of its id keeps shadowing it, or when its manifest is refused.
+    ///
+    /// A store error reading the grants is answered only once the swap is put in force: what
+    /// is on disk runs either way.
     pub async fn installed_changed(
         &self,
         plugin: &PluginId,
@@ -50,14 +53,19 @@ impl PluginGateway {
         }
         let found = self.host.found();
         let answer = match found.get(plugin.as_str()) {
-            Some(manifest) if !removed => Some(PluginReload {
-                plugin: plugin.clone(),
-                version: manifest.version.clone(),
-                ungranted: self.ungranted_everywhere(plugin, manifest).await?,
-            }),
+            Some(manifest) if !removed => Some(
+                self.ungranted_everywhere(plugin, manifest)
+                    .await
+                    .map(|ungranted| PluginReload {
+                        plugin: plugin.clone(),
+                        version: manifest.version.clone(),
+                        ungranted,
+                    }),
+            ),
             _ => None,
         };
+        // Swapped already: put in force before a store error is answered.
         self.host.reloaded(plugin);
-        Ok(answer)
+        answer.transpose()
     }
 }

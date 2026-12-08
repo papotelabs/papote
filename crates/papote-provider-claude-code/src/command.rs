@@ -2,7 +2,6 @@
 //! allowlist) and its folder (wiki: Claude Code provider › The process). Pure but for reading
 //! the variables it is handed.
 
-use crate::input::takes_stream_json;
 use crate::tmp::TMP_VAR;
 use papote_core::choice::Effort;
 use papote_core::outside::{SegmentRequest, SessionStart};
@@ -143,6 +142,12 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
             // A `prompt_suggestion` line after the result: the person's likely next message.
             "--prompt-suggestions",
             "true",
+            // The person's messages as stream-json user lines on stdin, which stays open: one
+            // queued while the segment runs is read between two steps of the same turn.
+            "--input-format",
+            "stream-json",
+            // Each user line is echoed on stdout when read: the engine records it read there.
+            "--replay-user-messages",
         ])
         .arg("--mcp-config")
         .arg(mcp_config);
@@ -159,9 +164,6 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
     spec = spec
         .arg("--max-budget-usd")
         .arg(format!("{:.6}", request.budget_micros as f64 / 1_000_000.0));
-    if takes_stream_json(&request.images) {
-        spec = spec.arg("--input-format").arg("stream-json");
-    }
     spec = match &request.session {
         SessionStart::New(id) => spec.arg("--session-id").arg(id),
         SessionStart::Resume(id) => spec.arg("--resume").arg(id),
@@ -176,6 +178,8 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
     spec.env(TMP_VAR, tmp)
         .env(CREDENTIAL_VAR, credential)
         .cwd(folder)
+        // The Job object's hard cap on Windows, behind the segment's own readings.
+        .memory_limit(request.limits.max_memory)
         .stdin(Io::Piped)
         .stdout(Io::Piped)
         .stderr(Io::Piped)
@@ -263,17 +267,23 @@ mod tests {
         assert_eq!(at("--prompt-suggestions").as_deref(), Some("true"));
         assert_eq!(at("--model"), None, "default leaves the plan's model");
         assert!(!a.iter().any(|x| x.contains("secret") || x.contains("cred")));
-        assert_eq!(at("--input-format"), None, "no image: plain text on stdin");
+        assert_eq!(
+            at("--input-format").as_deref(),
+            Some("stream-json"),
+            "the person's messages are stream-json lines, with or without images"
+        );
+        assert!(a.iter().any(|x| x == "--replay-user-messages"));
         assert_eq!(spec.env_var("CLAUDE_CODE_TMPDIR"), Some("tmp".as_ref()));
         assert_eq!(
             spec.env_var("MCP_TOOL_TIMEOUT"),
             Some(MCP_TOOL_TIMEOUT_MS.as_ref()),
             "a long Papote call is waited on, not dropped"
         );
+        assert_eq!(spec.memory_limit_bytes(), Some(4096 * 1024 * 1024));
     }
 
     #[test]
-    fn images_switch_stdin_to_stream_json() {
+    fn images_keep_stdin_stream_json() {
         let mut with_image = request(SessionStart::Resume("u-1".into()), "haiku");
         with_image.images = vec![papote_core::outside::SegmentImage {
             mime: papote_core::attachment::ImageMime::Png,

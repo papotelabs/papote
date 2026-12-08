@@ -1,7 +1,7 @@
 //! Finding the program of a custom profile (wiki: Terminal plugin, Profiles): an absolute path,
 //! or a bare name looked up on the server's `PATH` as the detected shells are.
 
-use super::path_search::{is_absolute, join};
+use super::path_search::{find_on_path, is_absolute};
 use super::{Platform, System};
 use std::path::PathBuf;
 
@@ -29,24 +29,11 @@ pub async fn find_program(sys: &dyn System, program: &str, platform: Platform) -
         }
         return None;
     }
+    // A relative path with a folder is never looked up.
     if program.contains('/') || (windows && program.contains('\\')) {
         return None;
     }
-    let path = sys.env_var("PATH")?;
-    let separator = if windows { ';' } else { ':' };
-    for dir in path.split(separator) {
-        let dir = dir.trim().trim_matches('"');
-        if dir.is_empty() || !is_absolute(dir, windows) {
-            continue;
-        }
-        for name in &names {
-            let candidate = join(dir, name, windows);
-            if sys.is_executable_file(&candidate).await {
-                return Some(candidate);
-            }
-        }
-    }
-    None
+    find_on_path(sys, &names, windows).await
 }
 
 /// `program` itself, then, on Windows and when its file name has no extension, `program`

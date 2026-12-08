@@ -13,6 +13,7 @@ use crate::host::{Host, lock};
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::added::{Found, PluginGrant, required_by};
 use papote_core::plugin::manifest::{BackendKind, Manifest};
+use papote_core::plugin::names::PluginId;
 use papote_core::plugin::slot_view::slot_views;
 use papote_core::plugin::unusable::{HostPlace, UnusableRoot};
 use papote_core::plugin::view::{
@@ -25,6 +26,19 @@ use std::path::Path;
 /// The error shown for a plugin added to a workspace whose folder is no longer found.
 pub const NOT_FOUND_ANY_MORE: &str =
     "this plugin is added to the workspace but is no longer found in the plugin folders";
+
+/// The ids of the plugins whose grant is in `old` or in `new` but not in both.
+fn changed_plugins(old: &[PluginGrant], new: &[PluginGrant]) -> BTreeSet<String> {
+    let only_in = |a: &[PluginGrant], b: &[PluginGrant]| {
+        a.iter()
+            .filter(|g| !b.contains(g))
+            .map(|g| g.plugin.to_string())
+            .collect::<Vec<_>>()
+    };
+    let mut changed: BTreeSet<String> = only_in(old, new).into_iter().collect();
+    changed.extend(only_in(new, old));
+    changed
+}
 
 impl Host {
     /// Every plugin found: the valid manifests and the refused folders with their fault.
@@ -46,17 +60,7 @@ impl Host {
                 .into_iter()
                 .filter(|p| !list.iter().any(|n| &n.plugin == p))
                 .collect();
-            let mut changed: BTreeSet<String> = BTreeSet::new();
-            for g in &old {
-                if !list.contains(g) {
-                    changed.insert(g.plugin.to_string());
-                }
-            }
-            for g in &list {
-                if !old.contains(g) {
-                    changed.insert(g.plugin.to_string());
-                }
-            }
+            let changed = changed_plugins(&old, &list);
             let mut slots = lock(&self.inner.slots);
             let dropped: Vec<_> = old
                 .iter()
@@ -67,16 +71,8 @@ impl Host {
         };
         // Its terminals end with it (Terminal plugin, What happens to a session), and its
         // runs (Runner plugin, Where the processes live).
-        if let Some(sandbox) = self.inner.sandbox.as_ref() {
-            for plugin in &gone {
-                if let Some(terminals) = &sandbox.terminal.terminals {
-                    terminals.end_soon(ws, plugin);
-                }
-                if let Some(runs) = &sandbox.run.tables {
-                    runs.end_soon(ws, plugin);
-                }
-            }
-        }
+        self.end_sessions_of(ws, &gone);
+        self.forget_state_of(ws, &gone);
         let required: Vec<String> = changed
             .iter()
             .filter_map(|id| found.get(id))
@@ -117,6 +113,41 @@ impl Host {
         } else {
             let changed: Vec<&str> = changed.iter().map(String::as_str).collect();
             self.inner.tell_slot_owners(ws, &changed);
+        }
+    }
+
+    /// Ends the terminals and runs of the `gone` plugins in `ws`.
+    fn end_sessions_of(&self, ws: &WorkspaceSlug, gone: &[PluginId]) {
+        let Some(sandbox) = self.inner.sandbox.as_ref() else {
+            return;
+        };
+        for plugin in gone {
+            if let Some(terminals) = &sandbox.terminal.terminals {
+                terminals.end_soon(ws, plugin);
+            }
+            if let Some(runs) = &sandbox.run.tables {
+                runs.end_soon(ws, plugin);
+            }
+        }
+    }
+
+    /// Forgets what the host kept of the `gone` plugins in `ws`: what **Allow once** lent them
+    /// and their settings as last read. Added again, a plugin starts with no loan, and its
+    /// settings are read anew.
+    fn forget_state_of(&self, ws: &WorkspaceSlug, gone: &[PluginId]) {
+        if gone.is_empty() {
+            return;
+        }
+        let keys: Vec<(WorkspaceSlug, String)> =
+            gone.iter().map(|p| (ws.clone(), p.to_string())).collect();
+        let mut lent = lock(&self.inner.lent);
+        for key in &keys {
+            lent.remove(key);
+        }
+        drop(lent);
+        let mut settings = lock(&self.inner.settings);
+        for key in &keys {
+            settings.remove(key);
         }
     }
 
@@ -227,6 +258,12 @@ impl Host {
             .as_ref()
             .map(|g| g.permissions.host.clone())
             .unwrap_or_default();
+        // The interface changes only for a grant that records a power plugin: an edited
+        // `plugin.json` cannot gain them without the plugin being added again.
+        if grant.as_ref().is_some_and(|g| g.power) {
+            view.ui = m.ui.clone();
+        }
+        view.frames = m.frames.clone();
         view.added = grant;
         view.tabs = m.contribute.tabs.clone();
         view.status = status;
@@ -242,7 +279,7 @@ impl Host {
         view.working_folder = m.contribute.working_folder.clone();
         view.slot_views = slot_views(m, found);
         let folder = lock(&self.inner.folders).get(ws).cloned();
-        view.workspace_has = workspace_has(m, folder.as_deref());
+        view.workspace_has = self.workspace_facts(m, folder.as_deref());
         view.settings = Some(self.inner.settings_of(ws, m).settings);
         view
     }
@@ -285,6 +322,8 @@ fn empty_view(id: String, name: String, state: PluginState) -> PluginView {
         slot_views: Vec::new(),
         workspace_has: BTreeMap::new(),
         settings: None,
+        ui: None,
+        frames: BTreeMap::new(),
     }
 }
 
@@ -293,20 +332,6 @@ pub(crate) fn names_workspace_paths(m: &Manifest) -> bool {
     m.contribute
         .whens()
         .any(|w| !w.workspace_paths().is_empty())
-}
-
-/// For each path a `when.workspaceHas` of `m` names, whether it exists in `folder`: a path
-/// ending in `/` must be a folder. Without a folder every path is missing. A few `stat`s,
-/// cheap enough for the sync paths that build a view.
-fn workspace_has(m: &Manifest, folder: Option<&Path>) -> BTreeMap<String, bool> {
-    m.contribute
-        .whens()
-        .flat_map(|w| w.workspace_paths())
-        .map(|p| {
-            let found = folder.is_some_and(|f| path_exists(f, p));
-            (p.clone(), found)
-        })
-        .collect()
 }
 
 /// A plugin added to the workspace (whose added plugins are `added`) whose folder is no longer
@@ -355,3 +380,7 @@ pub(crate) fn path_exists(folder: &Path, p: &str) -> bool {
         full.exists()
     }
 }
+
+#[cfg(test)]
+#[path = "added_tests.rs"]
+mod tests;

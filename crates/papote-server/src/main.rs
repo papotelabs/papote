@@ -21,6 +21,7 @@ use anyhow::Context;
 use papote_core::boot::{BootStep, FailureKind};
 use papote_core::engine::{DEFAULT_SYSTEM_PROMPT, EngineConfig};
 use papote_core::plugin::activity_log::ActivityLog;
+use papote_core::process_owners::ProcessOwners;
 use papote_core::time::Clock;
 use papote_plugin_host::InstalledStore;
 use papote_plugin_host::installed::Incoming;
@@ -146,7 +147,9 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     boot.log("database open");
     // The sidecar detects and chooses (Settings › Providers & models); a Detect does again.
     boot.waiting("the providers");
-    let providers = providers(&args, Arc::new(store.clone()), boot).await?;
+    // Who owns each process the server starts: one registry, shared by every spawn's owner.
+    let owners = ProcessOwners::new(Arc::new(SystemClock));
+    let providers = providers(&args, Arc::new(store.clone()), boot, owners.clone()).await?;
     let sweep_store = store.clone();
 
     boot.waiting("the secret store");
@@ -169,6 +172,7 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     }
     let mut stores = papote_server::Stores::sqlite(Arc::new(store));
     stores.secrets = secrets;
+    stores.owners = owners;
     let incoming = Arc::new(Incoming::new(&sandbox.app_data));
     let sweep = incoming.clone();
     for w in tokio::task::spawn_blocking(move || sweep.sweep()).await? {
@@ -180,12 +184,12 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
         incoming,
     });
     stores.sources = Some(sources);
-    // Papote-wide, beside the database: a damaged file turns every experimental feature off.
+    // Papote-wide, beside the database: a damaged file gives every flag its default.
     let data_dir = args.data_dir.clone();
     let (experimental, warning) =
         tokio::task::spawn_blocking(move || Experimental::load(&data_dir)).await?;
     if let Some(warning) = warning {
-        eprintln!("papote-server: {warning}; every experimental feature is off");
+        eprintln!("papote-server: {warning}; every experimental feature has its default");
     }
     stores.experimental = Arc::new(experimental);
     let data_dir = args.data_dir.clone();
@@ -258,6 +262,17 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     boot.ready(port)?;
     // In the background: a slow or unreachable source never holds up the start.
     app.start_source_checks().await;
+    // Also in the background: programs missing or unfit are looked for again, and the recorded
+    // ones' versions read again (wiki: Plugin sandbox › Grants and recorded paths).
+    {
+        let plugins = app.plugins.clone();
+        drop(tokio::spawn(async move {
+            let report = plugins.recheck_programs_at_start().await;
+            for failure in &report.failures {
+                eprintln!("papote-server: recheck of plugin programs failed: {failure}");
+            }
+        }));
+    }
     eprintln!("papote-server: listening on 127.0.0.1:{port}");
 
     if args.exit_on_stdin_close {
@@ -276,15 +291,26 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     }
     let reason = tokio::select! {
         reason = trigger.fired() => reason,
-        // The accept loop never ends on its own; a panic in it does.
+        // The accept loop never ends on its own; a panic in it does. The stop runs all the
+        // same, so turns are marked interrupted and plugins stopped; the handle, finished and
+        // read, gives way to a finished stand-in for the stop to abort and await.
         ended = &mut server => {
-            ended?;
-            return Ok(());
+            server = tokio::spawn(async {});
+            accept_ended(ended)
         }
     };
     let outcome = shutdown::stop(&app, server, &reason, shutdown::LIMIT).await;
     // Exits here: stdin's blocking read would hold a runtime's drop.
     std::process::exit(outcome.exit_code(&reason));
+}
+
+/// Why the server stops when its accept loop ended on its own: a failure (exit code 1).
+fn accept_ended(ended: Result<(), tokio::task::JoinError>) -> StopReason {
+    let why = match ended {
+        Ok(()) => "the accept loop ended".to_owned(),
+        Err(e) => format!("the accept loop failed: {e}"),
+    };
+    StopReason { why, code: 1 }
 }
 
 /// Fires `trigger` on the first stop signal; a second one, during the stop, exits at once.
@@ -321,6 +347,15 @@ async fn drain(input: &mut (impl AsyncBufRead + Unpin)) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn an_accept_loop_that_ends_is_a_failed_stop() {
+        let panicked = tokio::spawn(async { panic!("accept") }).await;
+        let reason = accept_ended(panicked);
+        assert_eq!(reason.code, 1);
+        assert!(reason.why.contains("failed"), "{}", reason.why);
+        assert_eq!(accept_ended(Ok(())).code, 1);
+    }
 
     #[tokio::test]
     async fn draining_stdin_reads_past_bytes_that_are_not_utf8() {

@@ -4,7 +4,8 @@
 //! A call that traps (the epoch deadline, a bug) leaves the instance unusable: the component
 //! model forbids entering an instance again after a trap. The runner then drops the store and
 //! instantiates again from the linked `PluginPre`, so the next call works; **the plugin's
-//! in-memory state is lost**, which is accepted (wiki: Plugin sandbox, row 130 D3).
+//! in-memory state is lost**, which is accepted (wiki: Plugin sandbox › Timeouts, memory and
+//! state).
 //!
 //! Every instance gets the same WASI context, built once at start ([`crate::preopen`]): its
 //! pre-opens are the folders opened and checked then, never opened again by their paths, so
@@ -12,7 +13,7 @@
 
 use std::time::Duration;
 
-use wasmtime::Store;
+use wasmtime::{Store, UpdateDeadline};
 use wasmtime_wasi::WasiCtx;
 
 use std::sync::Arc;
@@ -113,17 +114,35 @@ impl Plugin {
         &self.timers
     }
 
-    /// Passes one JSON-RPC message to `rpc.handle`. `limit` bounds the time the guest runs
-    /// (epoch deadline) and, with a little slack, the whole call including host waits.
+    /// Passes one JSON-RPC message to `rpc.handle`. `limit` bounds the call's wall-clock
+    /// time, host waits included: the epoch deadline ends guest code that runs past it, and a
+    /// host wait past it (with a little slack) ends the call. The time the core is asked about
+    /// an access is not counted by either ([`crate::held`]).
     pub async fn handle(&mut self, message: &str, limit: Duration) -> anyhow::Result<Outcome> {
+        self.store.data_mut().start_budget(limit);
+        let budget = self.store.data().budget;
         self.store.set_epoch_deadline(ticks(limit));
-        let call = self
-            .bindings
-            .papote_plugin_rpc()
-            .call_handle(&mut self.store, message);
-        let failed = match tokio::time::timeout(limit + HOST_WAIT_SLACK, call).await {
-            Ok(Ok(answer)) => return Ok(Outcome::Answer(answer)),
-            Ok(Err(e)) => {
+        let broker = self.broker.clone();
+        let ended = {
+            let call = self
+                .bindings
+                .papote_plugin_rpc()
+                .call_handle(&mut self.store, message);
+            tokio::pin!(call);
+            loop {
+                let left = budget.remaining(&broker.held, HOST_WAIT_SLACK);
+                if left.is_zero() {
+                    break None;
+                }
+                // Past `left` the budget is read again: a question to the person moved its end.
+                if let Ok(ended) = tokio::time::timeout(left, call.as_mut()).await {
+                    break Some(ended);
+                }
+            }
+        };
+        let failed = match ended {
+            Some(Ok(answer)) => return Ok(Outcome::Answer(answer)),
+            Some(Err(e)) => {
                 let interrupted = e
                     .downcast_ref::<wasmtime::Trap>()
                     .is_some_and(|t| *t == wasmtime::Trap::Interrupt);
@@ -136,7 +155,7 @@ impl Plugin {
                     detail: format!("{e:#}"),
                 }
             }
-            Err(_) => Outcome::Failed {
+            None => Outcome::Failed {
                 reason: "timeout",
                 detail: "a host wait outlasted the limit".into(),
             },
@@ -186,7 +205,18 @@ async fn instantiate(
 ) -> anyhow::Result<(Store<State>, bindings::Plugin)> {
     let mut store = Store::new(pre.engine(), state);
     store.limiter(|s| &mut s.limits);
-    store.epoch_deadline_trap();
+    // At the deadline, the guest goes on for what is left of the call's allowance, which the
+    // time held for the person extends; once none is left it traps as `epoch_deadline_trap`
+    // would, so a timeout still reads as `Trap::Interrupt`.
+    store.epoch_deadline_callback(|ctx| {
+        let left = ctx.data().time_left();
+        if left.is_zero() {
+            Err(wasmtime::Trap::Interrupt.into())
+        } else {
+            Ok(UpdateDeadline::Continue(ticks(left)))
+        }
+    });
+    store.data_mut().start_budget(INSTANTIATE_LIMIT);
     store.set_epoch_deadline(ticks(INSTANTIATE_LIMIT));
     let bindings = pre.instantiate_async(&mut store).await?;
     Ok((store, bindings))

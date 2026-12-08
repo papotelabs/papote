@@ -95,6 +95,17 @@ impl ToolFilter {
             Some(allow) => allow.iter().any(|p| glob(p, name)),
         }
     }
+
+    /// Whether the tool of dotted name `name` is on a denylist: this filter's, or its caller's
+    /// for a nested run. A tool that follows another ([`crate::tools::offered_to`]) is never
+    /// offered when denied by name.
+    pub fn denies(&self, name: &str) -> bool {
+        if ALWAYS_PRESENT.contains(&name) {
+            return false;
+        }
+        self.deny.iter().any(|p| glob(p, name))
+            || self.outer.as_ref().is_some_and(|o| o.denies(name))
+    }
 }
 
 /// Whether `name` matches `pattern`, where `*` stands for any run of characters.

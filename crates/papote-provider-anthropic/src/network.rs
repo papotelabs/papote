@@ -83,9 +83,7 @@ impl Network for AnthropicNetwork {
                 .await;
             let response = match sent {
                 Ok(r) => r,
-                Err(e)
-                    if attempt < self.config.max_retries && (e.is_connect() || e.is_timeout()) =>
-                {
+                Err(e) if attempt < self.config.max_retries && resend(&e) => {
                     attempt += 1;
                     tokio::time::sleep(backoff(self.config.first_backoff, attempt)).await;
                     continue;
@@ -132,6 +130,14 @@ impl Network for AnthropicNetwork {
             return Err(error);
         }
     }
+}
+
+/// Whether a request that failed with `e` may be sent again: only when it never reached the
+/// API (no connection, a connect timeout included). A read timeout waiting for the headers
+/// comes after the request was sent; the API may be answering it, and a second one would be
+/// billed too.
+fn resend(e: &reqwest::Error) -> bool {
+    e.is_connect()
 }
 
 /// The most of an error response's body that is read. A real error is a few hundred bytes; a
@@ -277,6 +283,34 @@ mod tests {
             stream.next_frame().await.is_none(),
             "nothing after the error"
         );
+    }
+
+    #[tokio::test]
+    async fn a_request_sent_and_timed_out_is_not_sent_again() {
+        // Accepts, reads nothing back: the request went out, no answer comes.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1/messages", listener.local_addr().unwrap());
+        let holding = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            drop(socket);
+        });
+        let client = reqwest::Client::builder()
+            .read_timeout(Duration::from_millis(200))
+            .build()
+            .unwrap();
+        let timed_out = client.post(&url).body("{}").send().await.unwrap_err();
+        assert!(timed_out.is_timeout(), "{timed_out}");
+        assert!(!resend(&timed_out), "it may be running: not sent twice");
+        holding.abort();
+
+        // Nothing listens: the request never left.
+        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1/messages", closed.local_addr().unwrap());
+        drop(closed);
+        // Windows retries a refused connection for about 2 s: no read timeout to cut it short.
+        let refused = reqwest::Client::new().post(&url).send().await.unwrap_err();
+        assert!(resend(&refused), "{refused:?}");
     }
 
     #[test]

@@ -4,7 +4,7 @@
 //! use ([`crate::plugin::browser::mark_untrusted`]).
 
 use crate::plugin::browser::mark_untrusted;
-use crate::time::Timestamp;
+use crate::time::{Timestamp, format_rfc3339, parse_rfc3339};
 use crate::window_console::{ConsoleEntry, ConsoleLevel, WindowLog};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -140,23 +140,7 @@ pub fn render(windows: &[WindowLog], query: &Query) -> String {
     {
         return NOTHING_RECEIVED.to_owned();
     }
-    // The newest `limit` entries after filtering, over every window: walk newest first.
-    let mut room = query.limit;
-    let mut chosen: Vec<(&WindowLog, Vec<&ConsoleEntry>)> = Vec::new();
-    for w in windows {
-        let mut kept: Vec<&ConsoleEntry> = Vec::new();
-        for e in w.entries.iter().rev().filter(|e| query.keeps(e)) {
-            if room == 0 {
-                break;
-            }
-            kept.push(e);
-            room -= 1;
-        }
-        kept.reverse();
-        if !kept.is_empty() {
-            chosen.push((w, kept));
-        }
-    }
+    let chosen = newest_matching(windows, query);
     if chosen.is_empty() {
         return NOTHING_MATCHES.to_owned();
     }
@@ -165,27 +149,7 @@ pub fn render(windows: &[WindowLog], query: &Query) -> String {
         if i > 0 {
             body.push('\n');
         }
-        body.push_str(&format!(
-            "window {} (page load; first seen {}, last reported {}, {} dropped)\n",
-            w.id,
-            format_rfc3339(w.first_seen.0),
-            format_rfc3339(w.last_report.0),
-            w.dropped
-        ));
-        for e in entries {
-            body.push_str(&format!(
-                "{} {} {} {}\n",
-                format_rfc3339(e.time.0),
-                e.level.as_str(),
-                e.source.as_str(),
-                indented_after_first(&e.text)
-            ));
-            for line in e.stack.iter().flat_map(|s| s.lines()) {
-                body.push_str("    ");
-                body.push_str(line);
-                body.push('\n');
-            }
-        }
+        render_window(&mut body, w, entries);
     }
     let shown: usize = chosen.iter().map(|(_, e)| e.len()).sum();
     format!(
@@ -195,108 +159,59 @@ pub fn render(windows: &[WindowLog], query: &Query) -> String {
     )
 }
 
+/// The newest `limit` entries after filtering, over every window: walk newest first. Windows
+/// with no entry kept are left out; each window's entries come oldest first.
+fn newest_matching<'a>(
+    windows: &'a [WindowLog],
+    query: &Query,
+) -> Vec<(&'a WindowLog, Vec<&'a ConsoleEntry>)> {
+    let mut room = query.limit;
+    let mut chosen = Vec::new();
+    for w in windows {
+        let mut kept: Vec<&ConsoleEntry> = w
+            .entries
+            .iter()
+            .rev()
+            .filter(|e| query.keeps(e))
+            .take(room)
+            .collect();
+        room -= kept.len();
+        kept.reverse();
+        if !kept.is_empty() {
+            chosen.push((w, kept));
+        }
+    }
+    chosen
+}
+
+/// Appends the header of `w` and its `entries`, each with its stack lines indented.
+fn render_window(body: &mut String, w: &WindowLog, entries: &[&ConsoleEntry]) {
+    body.push_str(&format!(
+        "window {} (page load; first seen {}, last reported {}, {} dropped)\n",
+        w.id,
+        format_rfc3339(w.first_seen.0),
+        format_rfc3339(w.last_report.0),
+        w.dropped
+    ));
+    for e in entries {
+        body.push_str(&format!(
+            "{} {} {} {}\n",
+            format_rfc3339(e.time.0),
+            e.level.as_str(),
+            e.source.as_str(),
+            indented_after_first(&e.text)
+        ));
+        for line in e.stack.iter().flat_map(|s| s.lines()) {
+            body.push_str("    ");
+            body.push_str(line);
+            body.push('\n');
+        }
+    }
+}
+
 /// `text` with every line after the first indented, so an entry stays one block.
 fn indented_after_first(text: &str) -> String {
     text.lines().collect::<Vec<_>>().join("\n    ")
-}
-
-/// `ms` since the Unix epoch as an RFC 3339 UTC time with milliseconds.
-pub fn format_rfc3339(ms: i64) -> String {
-    let days = ms.div_euclid(86_400_000);
-    let in_day = ms.rem_euclid(86_400_000);
-    let (y, m, d) = civil_from_days(days);
-    format!(
-        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z",
-        in_day / 3_600_000,
-        in_day / 60_000 % 60,
-        in_day / 1000 % 60,
-        in_day % 1000
-    )
-}
-
-/// The year, month and day of `days` since 1970-01-01 (proleptic Gregorian).
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (yoe + era * 400 + i64::from(m <= 2), m, d)
-}
-
-/// Days since 1970-01-01 of a civil date.
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = y - i64::from(m <= 2);
-    let era = y.div_euclid(400);
-    let yoe = y.rem_euclid(400);
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
-/// An RFC 3339 time (`2026-01-31T12:00:00Z`, `…12:00:00.5+02:00`) as milliseconds since the
-/// Unix epoch; `None` when it is not one.
-pub fn parse_rfc3339(text: &str) -> Option<i64> {
-    let b = text.as_bytes();
-    let num = |from: usize, len: usize| -> Option<i64> {
-        let digits = b.get(from..from + len)?;
-        digits
-            .iter()
-            .all(u8::is_ascii_digit)
-            .then(|| digits.iter().fold(0, |n, d| n * 10 + i64::from(d - b'0')))
-    };
-    let at = |i: usize| b.get(i).copied();
-    let (y, mo, d) = (num(0, 4)?, num(5, 2)?, num(8, 2)?);
-    if at(4)? != b'-' || at(7)? != b'-' || !matches!(at(10)?, b'T' | b't' | b' ') {
-        return None;
-    }
-    let (h, mi, s) = (num(11, 2)?, num(14, 2)?, num(17, 2)?);
-    if at(13)? != b':' || at(16)? != b':' {
-        return None;
-    }
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let month_days = match mo {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return None,
-    };
-    if !(1..=month_days).contains(&d) || h > 23 || mi > 59 || s > 60 {
-        return None;
-    }
-    let mut i = 19;
-    let mut millis = 0;
-    if at(i) == Some(b'.') {
-        let start = i + 1;
-        i = start;
-        while at(i).is_some_and(|c| c.is_ascii_digit()) {
-            i += 1;
-        }
-        if i == start {
-            return None;
-        }
-        for (k, c) in b[start..i].iter().take(3).enumerate() {
-            millis += i64::from(c - b'0') * 10_i64.pow(2 - k as u32);
-        }
-    }
-    let offset = match at(i)? {
-        b'Z' | b'z' if i + 1 == b.len() => 0,
-        sign @ (b'+' | b'-') if i + 6 == b.len() && at(i + 3)? == b':' => {
-            let (oh, om) = (num(i + 1, 2)?, num(i + 4, 2)?);
-            if oh > 23 || om > 59 {
-                return None;
-            }
-            let minutes = oh * 60 + om;
-            if sign == b'+' { minutes } else { -minutes }
-        }
-        _ => return None,
-    };
-    let secs = days_from_civil(y, mo, d) * 86_400 + h * 3600 + mi * 60 + s - offset * 60;
-    Some(secs * 1000 + millis)
 }
 
 #[cfg(test)]
@@ -360,39 +275,6 @@ mod tests {
                 )],
             ),
         ]
-    }
-
-    #[test]
-    fn times_round_trip_through_rfc3339() {
-        assert_eq!(format_rfc3339(0), "1970-01-01T00:00:00.000Z");
-        assert_eq!(
-            format_rfc3339(1_800_000_000_123),
-            "2027-01-15T08:00:00.123Z"
-        );
-        assert_eq!(format_rfc3339(-1), "1969-12-31T23:59:59.999Z");
-        for ms in [0, 951_782_400_000, 1_709_208_000_999, 1_800_000_000_123] {
-            assert_eq!(parse_rfc3339(&format_rfc3339(ms)), Some(ms), "{ms}");
-        }
-        assert_eq!(
-            parse_rfc3339("2026-01-31T12:00:00+02:00"),
-            parse_rfc3339("2026-01-31T10:00:00Z")
-        );
-        assert_eq!(
-            parse_rfc3339("2026-01-31T12:00:00.5z"),
-            parse_rfc3339("2026-01-31T12:00:00Z").map(|t| t + 500)
-        );
-        for bad in [
-            "",
-            "2026-01-31",
-            "2026-02-30T00:00:00Z",
-            "2026-01-31T24:00:00Z",
-            "2026-01-31T00:00:00",
-            "2026-01-31T00:00:00+0200",
-            "yesterday",
-            "2026-01-31T00:00:00.Z",
-        ] {
-            assert_eq!(parse_rfc3339(bad), None, "{bad}");
-        }
     }
 
     #[test]

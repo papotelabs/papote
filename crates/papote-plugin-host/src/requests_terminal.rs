@@ -46,12 +46,9 @@ use crate::terminal_link::{TerminalLink, Terminals};
 use crate::terminal_titles::short_title;
 use crate::{requests_terminal_control as control, requests_terminal_io as io};
 
-/// JSON-RPC: invalid params.
-pub(crate) const INVALID_PARAMS: i64 = -32602;
-/// JSON-RPC: no such method.
-const NO_METHOD: i64 = -32601;
-/// The core could not do what was asked.
-pub(crate) const REFUSED: i64 = -32001;
+use crate::rpc_codes::{INVALID_PARAMS, NO_METHOD, REFUSED};
+pub(crate) use crate::versioned_params::versioned;
+use crate::versioned_params::{Versioned, parse_at};
 
 /// The workspace's folder now, `None` when it has none or the host is gone.
 pub(crate) type FolderNow = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
@@ -254,20 +251,7 @@ pub(crate) fn parse<T: DeserializeOwned + Versioned>(
     method: &str,
     params: Value,
 ) -> Result<T, (i64, String)> {
-    let parsed: T =
-        serde_json::from_value(params).map_err(|e| (INVALID_PARAMS, format!("{method}: {e}")))?;
-    match parsed.version() {
-        None | Some(TERMINAL_API) => Ok(parsed),
-        Some(v) => Err((
-            INVALID_PARAMS,
-            format!("{method}: version {v} is not served; this Papote serves {TERMINAL_API}"),
-        )),
-    }
-}
-
-/// A request's `"v"`.
-pub(crate) trait Versioned {
-    fn version(&self) -> Option<u64>;
+    parse_at(TERMINAL_API, method, params)
 }
 
 #[derive(Deserialize)]
@@ -298,11 +282,7 @@ pub(crate) struct CloseParams {
     force: bool,
 }
 
-macro_rules! versioned {
-    ($($t:ty),*) => {$(impl $crate::requests_terminal::Versioned for $t { fn version(&self) -> Option<u64> { self.v } })*};
-}
 versioned!(ListProfiles, ListSessions, CloseParams);
-pub(crate) use versioned;
 
 /// `{ profiles: [{ id, name, icon, source, default }], chosenMissing }`: argv and environment
 /// are left out, so an agent never sees a profile's command line.

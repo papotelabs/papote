@@ -47,6 +47,16 @@ impl Engine {
     /// wait on a loop stuck in a wait the stop does not reach; the caller bounds it in time
     /// and can read what is still held from [`Engine::in_progress`].
     pub async fn shutdown(&self) -> Result<usize, EngineError> {
+        let interrupted = self.release_turns().await;
+        self.stop_plugins().await;
+        interrupted
+    }
+
+    /// The first half of [`Engine::shutdown`]: [`Engine::begin_shutdown`], the wait for every
+    /// holder to let go, and the turns left running marked interrupted. A caller that bounds
+    /// this wait in time still calls [`Engine::stop_plugins`] when the bound runs out, so a
+    /// stuck loop never leaves the plugins' processes running.
+    pub async fn release_turns(&self) -> Result<usize, EngineError> {
         self.begin_shutdown();
         let holders: Vec<Arc<Flag>> = {
             let map = self.busy.lock().unwrap_or_else(|p| p.into_inner());
@@ -55,9 +65,13 @@ impl Engine {
         for released in holders {
             released.wait().await;
         }
-        let interrupted = self.recover().await;
+        self.recover().await
+    }
+
+    /// The second half of [`Engine::shutdown`]: stops the plugins' processes
+    /// ([`crate::plugin::PluginHost::shutdown`]); none starts again.
+    pub async fn stop_plugins(&self) {
         self.ports.plugins.shutdown().await;
-        interrupted
     }
 
     /// The conversations an action or a loop still holds, for the log of a stop that ran out

@@ -5,6 +5,7 @@
 use crate::config::default_model;
 use crate::demo::DemoProvider;
 use crate::provider_admin::{BuildError, ProviderFactory};
+use papote_core::process_owners::ProcessOwners;
 use papote_core::provider::Provider;
 use papote_core::provider_list::{Decision, Detection};
 use papote_core::provider_pick::Picked;
@@ -22,6 +23,8 @@ pub struct RealFactory {
     pub anthropic_base_url: String,
     /// The app's data folder, absolute: Claude Code's configs and scratch folder go in it.
     pub data_dir: PathBuf,
+    /// Where Claude Code's processes are registered as their conversations'.
+    owners: Arc<ProcessOwners>,
     made: Mutex<Made>,
 }
 
@@ -38,8 +41,15 @@ impl RealFactory {
             model,
             anthropic_base_url,
             data_dir,
+            owners: ProcessOwners::detached(),
             made: Mutex::default(),
         }
+    }
+
+    /// The same, Claude Code's processes registered in `owners` (the server's).
+    pub fn with_owners(mut self, owners: Arc<ProcessOwners>) -> Self {
+        self.owners = owners;
+        self
     }
 
     fn anthropic(&self, made: &mut Made) -> Result<Arc<dyn Provider>, BuildError> {
@@ -77,7 +87,8 @@ impl RealFactory {
             program.clone(),
             self.data_dir.clone(),
             papote_provider_anthropic::prices(),
-        );
+        )
+        .with_owners(self.owners.clone());
         let provider: Arc<dyn Provider> = Arc::new(ClaudeCodeProvider::new(config));
         made.claude = Some((program, provider.clone()));
         provider

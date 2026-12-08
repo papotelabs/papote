@@ -62,18 +62,14 @@ fn cut(text: &str, max: usize) -> String {
 /// notice, nor the same title within [`REPEAT_AFTER`].
 #[derive(Debug, Default)]
 pub struct NoticeGate {
-    last: Option<(Instant, String)>,
+    last: Option<Instant>,
     titles: Vec<(Instant, String)>,
 }
 
 impl NoticeGate {
     /// Whether `title` may go out `now`; remembers it when it may.
     pub fn allow(&mut self, title: &str, now: Instant) -> bool {
-        if self
-            .last
-            .as_ref()
-            .is_some_and(|(at, _)| now.duration_since(*at) < MIN_GAP)
-        {
+        if self.last.is_some_and(|at| now.duration_since(at) < MIN_GAP) {
             return false;
         }
         self.titles
@@ -81,7 +77,7 @@ impl NoticeGate {
         if self.titles.iter().any(|(_, t)| t == title) {
             return false;
         }
-        self.last = Some((now, title.to_owned()));
+        self.last = Some(now);
         self.titles.push((now, title.to_owned()));
         true
     }

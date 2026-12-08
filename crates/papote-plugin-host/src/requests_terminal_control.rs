@@ -19,10 +19,10 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::requests::Answer;
-use crate::requests_terminal::INVALID_PARAMS;
 use crate::requests_terminal::{Ctx, versioned};
 use crate::requests_terminal_create::size;
 use crate::requests_terminal_io::session;
+use crate::rpc_codes::INVALID_PARAMS;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

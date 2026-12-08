@@ -4,11 +4,20 @@
 
 use super::super::added::PluginGrant;
 use super::super::permissions::{ProgramRequirement, parse_program};
-use super::super::program_check::{ProgramCheck, judge, recorded_paths};
+use super::super::program_check::{
+    ProgramCheck, judge, recheck_checks, recheck_plan, recorded_paths,
+};
 use super::{GatewayError, PluginGateway};
 use crate::ids::WorkspaceSlug;
-use crate::not_found::NotFoundReason;
-use crate::plugin::PluginError;
+
+/// What the recheck at start did ([`PluginGateway::recheck_programs_at_start`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RecheckReport {
+    /// How many grants were rewritten.
+    pub changed: usize,
+    /// One line per workspace the recheck could not finish, to log.
+    pub failures: Vec<String>,
+}
 
 impl PluginGateway {
     /// **Detect again**: finds the plugin's granted programs on the `PATH` anew, reads their
@@ -24,15 +33,7 @@ impl PluginGateway {
         self.check(workspace).await?;
         let _hold = self.hold(workspace)?;
         let mut added = self.store.added_plugins(workspace).await?;
-        let grant = added
-            .iter_mut()
-            .find(|g| g.plugin.as_str() == plugin)
-            .ok_or_else(|| {
-                PluginError::not_found(
-                    NotFoundReason::NotAdded,
-                    format!("plugin {plugin} is not added to workspace {workspace}"),
-                )
-            })?;
+        let grant = super::grant::grant_in(&mut added, workspace, plugin)?;
         self.record_programs(grant).await;
         let grant = grant.clone();
         self.store
@@ -40,6 +41,67 @@ impl PluginGateway {
             .await?;
         self.host.set_added(workspace, added);
         Ok(grant)
+    }
+
+    /// The **recheck at server start**, for every workspace and every added plugin with
+    /// programs: a program not usable (or with no recorded path, or whose recorded file is gone)
+    /// is found on the `PATH` again; one at a recorded path keeps that pin and only has its
+    /// `--version` read again there ([`recheck_plan`]). A grant is written back (store, then
+    /// host) only when its checks or paths changed. A failure for one workspace is returned in
+    /// the report and the others go on. Meant to run in the background, after the server is up.
+    pub async fn recheck_programs_at_start(&self) -> RecheckReport {
+        let mut report = RecheckReport::default();
+        let workspaces = match self.store.workspaces().await {
+            Ok(w) => w,
+            Err(e) => {
+                report.failures.push(format!("listing workspaces: {e}"));
+                return report;
+            }
+        };
+        for workspace in workspaces {
+            match self.recheck_workspace_programs(&workspace.slug).await {
+                Ok(n) => report.changed += n,
+                Err(e) => report
+                    .failures
+                    .push(format!("workspace {}: {e}", workspace.slug)),
+            }
+        }
+        report
+    }
+
+    /// The recheck of one workspace's grants, under its hold; how many grants changed.
+    async fn recheck_workspace_programs(
+        &self,
+        workspace: &WorkspaceSlug,
+    ) -> Result<usize, GatewayError> {
+        let _hold = self.hold(workspace)?;
+        let mut added = self.store.added_plugins(workspace).await?;
+        let mut changed = 0;
+        for grant in &mut added {
+            let requirements = grant.program_requirements();
+            if requirements.is_empty() {
+                continue;
+            }
+            let plan = recheck_plan(&requirements, &grant.program_paths, |p| p.exists());
+            let located = self.host.locate_programs(&plan.locate).await;
+            let mut to_read = plan.pinned.clone();
+            to_read.extend(located.clone());
+            let outputs = self.host.version_outputs(&to_read).await;
+            let checks = recheck_checks(&requirements, &plan, &located, &outputs);
+            let paths = recorded_paths(&checks);
+            if checks != grant.program_checks || paths != grant.program_paths {
+                grant.program_checks = checks;
+                grant.program_paths = paths;
+                changed += 1;
+            }
+        }
+        if changed > 0 {
+            self.store
+                .set_added_plugins(workspace, added.clone())
+                .await?;
+            self.host.set_added(workspace, added);
+        }
+        Ok(changed)
     }
 
     /// Records in `grant` how each of its granted programs stands now, and the usable ones'

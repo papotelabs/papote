@@ -16,19 +16,19 @@
 //!
 //! Installing stops the sidecar first (its database closes cleanly), then hands over to the
 //! installer, which closes the app; on Windows the NSIS installer runs in passive mode and
-//! starts the new Papote when done.
+//! starts the new Papote when done. An installer that does not start leaves Papote running: the
+//! sidecar is started again ([`crate::supervisor::Handle::resume`]).
 //!
 //! **Behind the `updates` experimental flag** (Settings › Experimental, read from the server's
 //! `experimental.json` by [`experimental_flag`]): while it is off nothing checks on a schedule,
 //! nothing installs on quit, and the commands refuse.
 
-use crate::SIDECAR_GRACE;
 use crate::check_limit::{self, CHECK_TIMEOUT};
 use crate::error_chain::{full_chain, with_cause};
 use crate::experimental_flag::{self, UpdatesFlag};
 use crate::log_file::now_ms;
 use crate::release_mirrors;
-use crate::supervisor::Handle;
+use crate::supervisor::{Handle, STOP_WAIT};
 use crate::update_offer::{self, Offer};
 use crate::update_settings::{self, UpdateChannel, UpdateCheck, UpdateInstall, UpdateSettings};
 use crate::update_source;
@@ -331,7 +331,7 @@ impl Updates {
             // Called on Windows just before the installer starts and the app exits: the
             // sidecar closes its database cleanly instead of being killed with the app.
             .on_before_exit(move || {
-                tauri::async_runtime::block_on(sidecar.shutdown(SIDECAR_GRACE));
+                tauri::async_runtime::block_on(sidecar.shutdown(STOP_WAIT));
             })
             .build()
             .map_err(|e| format!("Papote's updater could not start: {e}"))?;

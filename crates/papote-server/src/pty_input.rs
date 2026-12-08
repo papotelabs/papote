@@ -13,7 +13,6 @@
 
 use crate::hub::ConnId;
 use crate::methods::App;
-use crate::pty_methods::no_stream;
 use crate::pty_rpc::{PTY_INPUT_MAX_BYTES, PtyHoldParams, PtyInputParams, PtyResizeParams};
 use crate::rpc::{RpcError, codes, parse_params};
 use base64::Engine as _;
@@ -62,10 +61,7 @@ impl App {
     pub(crate) async fn pty_input(&self, conn: ConnId, params: Value) -> Result<Value, RpcError> {
         let p: PtyInputParams = parse_params(params)?;
         let bytes = input_bytes(&p.data)?;
-        let seat = self
-            .pty
-            .seat(conn, &p.stream)
-            .ok_or_else(|| no_stream(&p.stream))?;
+        let seat = self.acting_seat(conn, &p.stream).await?;
         seat.input(&bytes).await.map_err(refused)?;
         Ok(json!({}))
     }
@@ -84,22 +80,16 @@ impl App {
                 ),
             ));
         }
-        let seat = self
-            .pty
-            .seat(conn, &p.stream)
-            .ok_or_else(|| no_stream(&p.stream))?;
+        let seat = self.acting_seat(conn, &p.stream).await?;
         seat.resize(TermSize::new(p.cols, p.rows))
             .await
             .map_err(refused)?;
         Ok(json!({}))
     }
 
-    pub(crate) fn pty_hold(&self, conn: ConnId, params: Value) -> Result<Value, RpcError> {
+    pub(crate) async fn pty_hold(&self, conn: ConnId, params: Value) -> Result<Value, RpcError> {
         let p: PtyHoldParams = parse_params(params)?;
-        let seat = self
-            .pty
-            .seat(conn, &p.stream)
-            .ok_or_else(|| no_stream(&p.stream))?;
+        let seat = self.acting_seat(conn, &p.stream).await?;
         seat.hold();
         Ok(json!({}))
     }

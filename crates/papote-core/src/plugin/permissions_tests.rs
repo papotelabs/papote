@@ -98,6 +98,14 @@ fn hostile_paths_are_refused() {
         "${workspace}/C:/x",
         "${workspace}/NUL",
         "${workspace}/con.txt",
+        "${workspace}/CONIN$",
+        "${workspace}/conout$.log",
+        "${workspace}/clock$",
+        "${workspace}/COM¹",
+        "${workspace}/lpt³.txt",
+        "${workspace}/out.",
+        "${workspace}/out /x",
+        "C:/tools.../x",
         "/x/a\u{0}b",
         "/x/a?b",
         "relative",
@@ -111,6 +119,8 @@ fn hostile_paths_are_refused() {
     for ok in [
         "${workspace}",
         "${workspace}/.git",
+        "${workspace}/./x",
+        "${workspace}/com10",
         "/var/run/x.sock",
         "C:/tools",
     ] {

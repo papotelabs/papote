@@ -5,7 +5,8 @@
 //! `files.write` grant ([`papote_core::plugin::gateway::PluginGateway::granted_roots`]), a path is
 //! placed among them lexically ([`place`]) and every look walks from its root refusing links
 //! ([`fs_read::walk`]). A path is absolute, or relative to the plugin's first granted folder
-//! (`${workspace}` for Files and Git). No new grant: whoever may read a folder may watch it.
+//! (`${workspace}` for Files and Git); the exact text `.` names that folder itself, the only path
+//! with a `.` segment accepted. No new grant: whoever may read a folder may watch it.
 //!
 //! **How.** No file-system notification crate: one task per watch looks at the paths' signatures
 //! (a file's size and date; a folder's entries' names, sizes and dates, one level) every second
@@ -14,7 +15,9 @@
 //! watch. The shell hands it to the plugin's running views, which keep the ones whose `id` is
 //! theirs. A path that does not exist yet may be watched: its appearing is a change. The first
 //! look is silent. A watch ends with `fs.unwatch`, when it is replaced (same connection, plugin
-//! and `id`), or when its connection ends ([`FsWatches::release`]).
+//! and `id`), when its connection ends ([`FsWatches::release`]), and as soon as the plugin may
+//! no longer read one of its paths: the grant is read again before each look, so a revoked
+//! folder, a plugin removed or a workspace deleted ends it ([`still_granted`]).
 
 use crate::fs_read;
 use crate::fs_rpc::{FsErrorData, FsErrorReason};
@@ -23,6 +26,7 @@ use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params};
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::event::PluginEvent;
+use papote_core::plugin::gateway::PluginGateway;
 use papote_core::plugin::granted_roots::{GrantedRoot, MAX_REQUESTED_PATH, check_requested, place};
 use papote_core::plugin::names::PluginId;
 use papote_core::view::EventSink;
@@ -64,7 +68,8 @@ pub struct FsWatchParams {
     /// The view's name for this watch: letters, digits, `_`, `.`, `-`, 1 to 64. Watching again
     /// with the same one replaces the paths.
     pub id: String,
-    /// Absolute paths, or paths relative to the plugin's first granted folder.
+    /// Absolute paths, or paths relative to the plugin's first granted folder; `"."` names that
+    /// folder itself.
     pub paths: Vec<String>,
 }
 
@@ -102,13 +107,19 @@ impl FsWatches {
         });
     }
 
-    /// How many watches `conn` holds (tests).
-    pub fn count(&self, conn: ConnId) -> usize {
-        lock(&self.held).keys().filter(|k| k.0 == conn).count()
+    /// How many watches `conn` holds that still run.
+    #[cfg(test)]
+    fn count(&self, conn: ConnId) -> usize {
+        lock(&self.held)
+            .iter()
+            .filter(|(k, task)| k.0 == conn && !task.is_finished())
+            .count()
     }
 
     fn start(&self, key: Key, task: JoinHandle<()>) -> Result<(), JoinHandle<()>> {
         let mut held = lock(&self.held);
+        // A watch that ended by itself (its grant gone) holds no place.
+        held.retain(|_, task| !task.is_finished());
         let mine = held
             .keys()
             .filter(|k| k.0 == key.0 && k.1 == key.1 && k.2 == key.2 && k.3 != key.3)
@@ -179,7 +190,12 @@ impl App {
             plugin,
             id: p.id,
         };
-        let task = tokio::spawn(watch(self.hub.clone(), event, targets));
+        let task = tokio::spawn(watch(
+            self.hub.clone(),
+            self.plugins.clone(),
+            event,
+            targets,
+        ));
         if let Err(task) = self.watches.start(key, task) {
             task.abort();
             return Err(invalid(format!("at most {MAX_WATCHES} watches a plugin")));
@@ -212,11 +228,13 @@ fn check_id(id: &str) -> Result<(), RpcError> {
     }
 }
 
-/// `text` placed among the roots: absolute, or under the first root. Lexical; the walk at each
-/// look refuses links.
+/// `text` placed among the roots: absolute, `.` for the first root itself, or under the first
+/// root. Lexical; the walk at each look refuses links.
 fn target_of(roots: &[GrantedRoot], text: &str) -> Result<Target, RpcError> {
     let path = if Path::new(text).is_absolute() || text.starts_with(['/', '\\']) {
         fs_read::normalise(&check_requested(text).map_err(|e| invalid(e.to_string()))?)
+    } else if text == "." {
+        fs_read::normalise(&roots[0].path)
     } else {
         let relative = relative(text)?;
         fs_read::normalise(&roots[0].path.join(relative))
@@ -253,11 +271,19 @@ struct Event {
     id: String,
 }
 
-/// Looks at the targets every second, and tells the views which changed.
-async fn watch(hub: Arc<Hub>, event: Event, targets: Vec<Target>) {
+/// Looks at the targets every second, and tells the views which changed; ends once the plugin
+/// may no longer read one of them.
+async fn watch(hub: Arc<Hub>, plugins: PluginGateway, event: Event, mut targets: Vec<Target>) {
     let mut before = looked_at(&targets).await;
     loop {
         tokio::time::sleep(EVERY).await;
+        let roots = plugins
+            .granted_roots(&event.workspace, event.plugin.as_str())
+            .await;
+        let Some(granted) = roots.ok().and_then(|r| still_granted(&r, &targets)) else {
+            return;
+        };
+        targets = granted;
         let now = looked_at(&targets).await;
         let changed: Vec<&str> = targets
             .iter()
@@ -277,6 +303,21 @@ async fn watch(hub: Arc<Hub>, event: Event, targets: Vec<Target>) {
     }
 }
 
+/// `targets` placed again among the plugin's `roots` as they are now, each walked from the root
+/// that holds it now; `None` when one is no longer under any (a folder revoked, no folder left).
+fn still_granted(roots: &[GrantedRoot], targets: &[Target]) -> Option<Vec<Target>> {
+    targets
+        .iter()
+        .map(|t| {
+            let placed = place(roots, &t.path)?;
+            Some(Target {
+                root: placed.root.path.clone(),
+                ..t.clone()
+            })
+        })
+        .collect()
+}
+
 async fn looked_at(targets: &[Target]) -> Vec<u64> {
     let targets = targets.to_vec();
     tokio::task::spawn_blocking(move || {
@@ -292,6 +333,11 @@ async fn looked_at(targets: &[Target]) -> Vec<u64> {
 /// What a path looks like now, as one number: 0 when it is not there or not reachable without a
 /// link; a file's size and date; a folder's entries' names, sizes and dates.
 fn signature(root: &Path, path: &Path) -> u64 {
+    signature_capped(root, path, MAX_ENTRIES)
+}
+
+/// [`signature`], a folder's first `cap` entries by name looked at.
+fn signature_capped(root: &Path, path: &Path, cap: usize) -> u64 {
     let Ok(real) = fs_read::walk(root, path) else {
         return 0;
     };
@@ -301,23 +347,26 @@ fn signature(root: &Path, path: &Path) -> u64 {
     let mut hasher = DefaultHasher::new();
     meta.is_dir().hash(&mut hasher);
     if meta.is_dir() {
-        let mut rows: Vec<(String, u64, Option<std::time::SystemTime>)> =
-            match std::fs::read_dir(&real) {
-                Ok(entries) => entries
-                    .flatten()
-                    .take(MAX_ENTRIES)
-                    .filter_map(|e| {
-                        let m = e.metadata().ok()?;
-                        Some((
-                            e.file_name().to_string_lossy().into_owned(),
-                            m.len(),
-                            m.modified().ok(),
-                        ))
-                    })
-                    .collect(),
-                Err(_) => return 0,
-            };
-        rows.sort();
+        let Ok(entries) = std::fs::read_dir(&real) else {
+            return 0;
+        };
+        // The names sorted before the cap: which ones are looked at must not hang on the order
+        // the system lists them in. Those past it count only by their number.
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        entries.len().hash(&mut hasher);
+        let rows: Vec<(String, u64, Option<std::time::SystemTime>)> = entries
+            .iter()
+            .take(cap)
+            .filter_map(|e| {
+                let m = e.metadata().ok()?;
+                Some((
+                    e.file_name().to_string_lossy().into_owned(),
+                    m.len(),
+                    m.modified().ok(),
+                ))
+            })
+            .collect();
         rows.hash(&mut hasher);
     } else {
         meta.len().hash(&mut hasher);

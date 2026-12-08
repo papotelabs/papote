@@ -7,8 +7,9 @@ use super::drive::Run;
 use super::home::OUTSIDE_WORKSPACE_NOTE;
 use super::{Engine, EngineError};
 use crate::ids::WorkspaceSlug;
-use crate::instructions::{Layers, PluginLine, ProposableLine, WorkspaceLayer};
+use crate::instructions::{Layers, LinkLine, PluginLine, ProposableLine, WorkspaceLayer};
 use crate::learn::lesson::INSTRUCTIONS_FILE;
+use crate::link_mcp::LINK_MCP;
 use crate::plugin::added::proposable;
 use crate::propose::PROPOSE_PLUGIN;
 
@@ -27,15 +28,37 @@ impl Engine {
             },
             Some(slug) => Layers {
                 rules: rules.clone(),
-                workspace: Some(
-                    self.workspace_layer(slug, run.agent.filter.allows(PROPOSE_PLUGIN))
-                        .await?,
-                ),
+                workspace: Some(self.workspace_layer_of(run, slug).await?),
                 // Layer 4: the agent file's body; the Assistant's fixed text for the Assistant.
                 agent: run.agent.instructions.clone(),
             },
         };
         Ok(layers.render())
+    }
+
+    /// Layers 2 and 3 for `run`, in `slug`: the workspace and its plugins, then the MCP links
+    /// its turn offers (frozen for the turn, as their tools are), and whether the agent may
+    /// propose a plugin or a link.
+    async fn workspace_layer_of(
+        &self,
+        run: &Run,
+        slug: &WorkspaceSlug,
+    ) -> Result<WorkspaceLayer, EngineError> {
+        let filter = &run.agent.filter;
+        let mut layer = self
+            .workspace_layer(slug, filter.allows(PROPOSE_PLUGIN))
+            .await?;
+        layer.links = self
+            .turn_links(run)
+            .await
+            .links()
+            .map(|l| LinkLine {
+                id: l.id.to_string(),
+                name: l.name.clone(),
+            })
+            .collect();
+        layer.can_link = filter.allows(LINK_MCP) && self.link_ports().is_some();
+        Ok(layer)
     }
 
     /// Whether Settings › Experimental has experimental plugins on, read now.
@@ -98,6 +121,8 @@ impl Engine {
             plugins,
             can_propose,
             proposable,
+            links: Vec::new(),
+            can_link: false,
             instructions,
         })
     }

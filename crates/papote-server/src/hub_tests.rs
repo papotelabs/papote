@@ -260,3 +260,96 @@ async fn a_failed_load_lets_the_waiting_sub_load_again() {
     assert!(done.changed().await.is_err());
     assert!(matches!(hub.prepare(&topic()), Prepared::Load));
 }
+
+#[test]
+fn a_sub_after_the_last_unsub_loads_again_rather_than_fails() {
+    let hub = Hub::default();
+    let (tx, mut rx) = Outbox::new(64);
+    assert!(matches!(
+        hub.sub_step(&topic(), 1, &tx, |_, _| String::new()),
+        SubStep::Load
+    ));
+    hub.loaded(&topic(), Some(json!({ "a": 1 })));
+    assert!(matches!(
+        hub.sub_step(&topic(), 1, &tx, |seq, v| format!("{seq} {v}")),
+        SubStep::Attached
+    ));
+    assert_eq!(rx.try_recv().unwrap(), r#"0 {"a":1}"#);
+    // The last watcher leaves: the value is forgotten, and the next `sub` loads it again
+    // (with `prepare` then `attach`, it could be told Ready, then find nothing to attach to).
+    hub.detach(&topic(), 1);
+    let (other, _seen) = Outbox::new(64);
+    assert!(matches!(
+        hub.sub_step(&topic(), 2, &other, |_, _| String::new()),
+        SubStep::Load
+    ));
+}
+
+#[test]
+fn a_patch_that_does_not_apply_reaches_the_subscribers_after_a_gap() {
+    let hub = Hub::default();
+    assert!(matches!(hub.prepare(&topic()), Prepared::Load));
+    hub.loaded(&topic(), Some(json!({ "a": 1 })));
+    let (tx, mut rx) = Outbox::new(64);
+    assert!(hub.attach(&topic(), 1, &tx, |_, _| String::new()));
+    rx.try_recv().unwrap();
+    let missing = PatchOp::Append {
+        path: path!["nowhere", "text"],
+        text: "x".into(),
+    };
+    hub.publish(&topic(), vec![missing]);
+    let patch: Value = serde_json::from_str(&rx.try_recv().unwrap()).unwrap();
+    assert_eq!(patch["params"]["seq"], 2, "seq 1 is skipped: {patch}");
+    assert!(matches!(hub.prepare(&topic()), Prepared::Load));
+}
+
+#[test]
+fn a_load_outrun_by_more_patches_than_kept_is_not_kept() {
+    let hub = Hub::default();
+    assert!(matches!(hub.prepare(&topic()), Prepared::Load));
+    for i in 0..=MAX_BUFFERED {
+        hub.publish(&topic(), vec![PatchOp::set(path!["a"], &i)]);
+    }
+    hub.loaded(&topic(), Some(json!({ "a": 0 })));
+    assert!(
+        matches!(hub.prepare(&topic()), Prepared::Load),
+        "the stale snapshot is loaded again"
+    );
+    // The next load, not outrun, is kept.
+    hub.publish(&topic(), vec![PatchOp::set(path!["a"], &7)]);
+    hub.loaded(&topic(), Some(json!({ "a": 0 })));
+    let (tx, mut rx) = Outbox::new(64);
+    assert!(hub.attach(&topic(), 1, &tx, |_, v| v.to_string()));
+    assert_eq!(rx.try_recv().unwrap(), r#"{"a":7}"#);
+}
+
+#[test]
+fn a_later_set_supersedes_every_buffered_patch_under_it() {
+    let conv = Topic::parse("conversation/c_01J00000000000000000000000").unwrap();
+    let hub = Hub::default();
+    assert!(matches!(hub.prepare(&conv), Prepared::Load));
+    let text = path!["messages", "m_1", "text"];
+    for _ in 0..MAX_BUFFERED - 2 {
+        let append = PatchOp::Append {
+            path: text.clone(),
+            text: "x".into(),
+        };
+        hub.publish(&conv, vec![append]);
+    }
+    hub.publish(
+        &conv,
+        vec![PatchOp::set(
+            path!["messages", "m_1"],
+            &json!({ "text": "whole" }),
+        )],
+    );
+    hub.publish(&conv, vec![PatchOp::set(path!["other"], &1)]);
+    // The store already holds the whole message: the appends before it would double it.
+    let saved = json!({ "messages": { "m_1": { "text": "whole" } } });
+    hub.loaded(&conv, Some(saved));
+    let (tx, mut rx) = Outbox::new(64);
+    assert!(hub.attach(&conv, 1, &tx, |_, v| v.to_string()));
+    let view: Value = serde_json::from_str(&rx.try_recv().unwrap()).unwrap();
+    assert_eq!(view["messages"]["m_1"]["text"], "whole");
+    assert_eq!(view["other"], 1);
+}

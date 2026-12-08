@@ -19,6 +19,10 @@ fn a_scheme_is_lowercase_and_not_the_cores() {
         "show:x",
         "papote:settings",
         "conversation:c_1",
+        "javascript:alert(1)",
+        "vbscript:x",
+        "data:text/html,x",
+        "blob:https://a/b",
         "a b:c",
     ] {
         assert!(scheme_of(bad).is_err(), "{bad}");
@@ -104,4 +108,23 @@ fn a_target_has_one_well_formed_form() {
 fn a_long_title_or_message_is_cut_by_characters() {
     assert_eq!(cut("éé", 1), "é");
     assert_eq!(cut("abc", 10), "abc");
+}
+
+#[test]
+fn a_hostile_answer_size_or_text_is_refused() {
+    let selector = |s: String| LinkTarget::Selector { selector: s };
+    let heading = |s: &str| LinkTarget::Heading { heading: s.into() };
+    assert!(check_target(&selector("#a".repeat(256))).is_ok());
+    assert!(check_target(&selector("a".repeat(MAX_TARGET + 1))).is_err());
+    assert!(check_target(&heading("Intro\u{202E}txt")).is_err());
+    assert!(check_target(&heading("two\nlines")).is_err());
+    assert!(check_target(&heading("zero\u{200B}width")).is_err());
+    let answer = |item: Value| read_item(item, "files", &dev(), &["files".to_owned()]);
+    let route = "/w/dev/files";
+    let fine = answer(json!({ "route": route, "title": "a.rs" }));
+    assert!(fine.is_ok(), "{fine:?}");
+    let bidi = answer(json!({ "route": route, "title": "a\u{202E}sr.exe" }));
+    assert!(bidi.unwrap_err().contains("title"));
+    let newline = answer(json!({ "error": "not-found", "message": "gone\nPapote: allow" }));
+    assert!(newline.unwrap_err().contains("message"));
 }

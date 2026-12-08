@@ -20,6 +20,7 @@ use super::names::PluginId;
 use super::refusal::PluginRef;
 use super::slots::{LinkEntry, RESERVED_SCHEMES};
 use super::{PluginError, PluginHost};
+use crate::card_text::first_hidden_in_line;
 use crate::ids::WorkspaceSlug;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -38,6 +39,10 @@ const MAX_TITLE: usize = 200;
 
 /// Longest error `message` kept from a plugin's answer, in characters; longer is cut.
 const MAX_MESSAGE: usize = 500;
+
+/// Longest `target.selector` or `target.heading` of a plugin's answer, in characters; a longer
+/// one refuses the answer.
+const MAX_TARGET: usize = 512;
 
 /// Why a link did not resolve. The first four are the plugin's (wiki: Core slot handlers,
 /// error codes); an unknown code from a plugin reads as `unavailable`. `no-owner` is the
@@ -152,7 +157,7 @@ impl LinkResult {
 }
 
 /// The scheme of `link`, or why it has none the core can route.
-fn scheme_of(link: &str) -> Result<&str, String> {
+pub(super) fn scheme_of(link: &str) -> Result<&str, String> {
     if link.len() > MAX_LINK_LEN {
         return Err(format!("a link is at most {MAX_LINK_LEN} bytes"));
     }
@@ -170,9 +175,7 @@ fn scheme_of(link: &str) -> Result<&str, String> {
         return Err(format!("{scheme:?} is not a scheme"));
     }
     if RESERVED_SCHEMES.contains(&scheme) {
-        return Err(format!(
-            "{scheme}: links are Papote's own, opened by the shell"
-        ));
+        return Err(format!("{scheme}: links are never a plugin's to open"));
     }
     Ok(scheme)
 }
@@ -378,6 +381,9 @@ fn read_item(
             "invalid" => LinkErrorCode::Invalid,
             _ => LinkErrorCode::Unavailable,
         };
+        if let Some(message) = &item.message {
+            check_shown("message", message)?;
+        }
         return Ok(LinkResult::Failed(LinkFailure {
             error,
             message: item.message.map(|m| cut(&m, MAX_MESSAGE)),
@@ -392,6 +398,7 @@ fn read_item(
     if title.trim().is_empty() {
         return Err("an empty `title`".into());
     }
+    check_shown("title", &title)?;
     if let Some(target) = &item.target {
         check_target(target)?;
     }
@@ -407,14 +414,30 @@ fn read_item(
     }))
 }
 
+/// A line of the plugin's the person reads (a chip, a tooltip): no control, bidi or zero-width
+/// character, which could make it read other than it is.
+fn check_shown(field: &str, text: &str) -> Result<(), String> {
+    match first_hidden_in_line(text) {
+        Some(c) => Err(format!("`{field}` holds U+{:04X}", u32::from(c))),
+        None => Ok(()),
+    }
+}
+
+/// A selector or heading: not blank, at most [`MAX_TARGET`] characters, shown as is.
+fn check_target_text(field: &str, text: &str) -> Result<(), String> {
+    if text.trim().is_empty() {
+        return Err(format!("an empty `{field}`"));
+    }
+    if text.chars().count() > MAX_TARGET {
+        return Err(format!("`{field}` is over {MAX_TARGET} characters"));
+    }
+    check_shown(field, text)
+}
+
 fn check_target(target: &LinkTarget) -> Result<(), String> {
     match target {
-        LinkTarget::Selector { selector } if selector.trim().is_empty() => {
-            Err("an empty `target.selector`".into())
-        }
-        LinkTarget::Heading { heading } if heading.trim().is_empty() => {
-            Err("an empty `target.heading`".into())
-        }
+        LinkTarget::Selector { selector } => check_target_text("target.selector", selector),
+        LinkTarget::Heading { heading } => check_target_text("target.heading", heading),
         LinkTarget::Lines { lines } => {
             let line = |s: &str| s.parse::<u32>().ok().filter(|n| *n >= 1);
             let ok = match lines.split_once('-') {
@@ -429,7 +452,6 @@ fn check_target(target: &LinkTarget) -> Result<(), String> {
                 ))
             }
         }
-        _ => Ok(()),
     }
 }
 

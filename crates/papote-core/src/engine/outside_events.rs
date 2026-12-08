@@ -3,7 +3,7 @@
 
 use super::drive::{Run, cap_reached};
 use super::outside::{Segment, SegmentEnd};
-use super::signal::{Flag, race};
+use super::signal::Flag;
 use super::{Engine, EngineError};
 use crate::card::TurnCap;
 use crate::outside::{OutsideSession, SegmentEvent};
@@ -19,7 +19,7 @@ impl Engine {
         stop: &Flag,
     ) -> Result<SegmentEnd, EngineError> {
         loop {
-            let Some(next) = race(stop, seg.stream.next_event()).await else {
+            let Some(next) = self.next_or_hand(run, seg, stop).await? else {
                 // The open step's usage so far still counts; its text is dropped by the stop.
                 self.count_step(run, seg, provider);
                 return Ok(SegmentEnd::Stopped);
@@ -117,6 +117,9 @@ impl Engine {
                 self.fail(run, ProviderError::new(ProviderErrorKind::Other, said))
                     .await?;
                 return Ok(Some(SegmentEnd::Waiting));
+            }
+            SegmentEvent::UserMessageRead => {
+                return self.on_user_read(run, seg, provider, stop).await;
             }
             SegmentEvent::Finished => {
                 // Saved with the header when the turn completes.

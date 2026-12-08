@@ -1,7 +1,8 @@
 //! Plugin settings as the host holds them (wiki: Plugin manifest, Stored values): the file
 //! `<workspace folder>/.papote/settings/<plugin id>.json`, read and resolved by the core's rules
 //! ([`papote_core::plugin::settings`]), kept per workspace and plugin, and written atomically
-//! (a temporary file in the same folder, then a rename) from the settings page.
+//! from the settings page. A cloned repository controls that file, so it is read and written
+//! only as [`crate::settings_file`] allows: never through a link, never past its cap.
 //!
 //! Whenever what a plugin gets changes, from the watcher ([`crate::settings_watch`]), a write, an
 //! approval or a new folder, the running process gets `papote/settings.changed`
@@ -10,35 +11,22 @@
 //! While the folder is gone the values last read stay in use and the page is read-only.
 
 use crate::host::{Inner, lock, running};
+use crate::settings_file::{self, Seen, look, read};
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::PluginError;
 use papote_core::plugin::manifest::Manifest;
 use papote_core::plugin::settings::edit::set_value;
 use papote_core::plugin::settings::resolve::{changed, resolve};
 use papote_core::plugin::settings::{
-    MAX_FILE, PluginSettings, ReadOnlyReason, SETTINGS_CHANGED, SETTINGS_DIR, SettingApproval,
-    SettingsError, SettingsPage, SettingsRefusal,
+    PluginSettings, ReadOnlyReason, SETTINGS_CHANGED, SettingApproval, SettingsError, SettingsPage,
+    SettingsRefusal,
 };
 use papote_core::plugin::view::paths;
 use papote_core::view::{PatchOp, Topic};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
-use std::time::SystemTime;
-
-/// What was seen of a settings file, to tell a change without reading it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Seen {
-    /// The workspace has no folder.
-    NoFolder,
-    /// The workspace's folder is not there.
-    FolderGone,
-    /// No settings file.
-    Absent,
-    /// A file of this size and modification time.
-    File(u64, Option<SystemTime>),
-}
 
 /// One plugin's settings in one workspace, as last read.
 #[derive(Debug, Clone)]
@@ -49,39 +37,10 @@ pub(crate) struct Cached {
     pub settings: PluginSettings,
 }
 
-/// The settings file of `plugin` under `folder`.
-pub(crate) fn file_of(folder: &Path, plugin: &str) -> PathBuf {
-    folder.join(SETTINGS_DIR).join(format!("{plugin}.json"))
-}
-
-/// Looks at the settings file of `plugin` in `folder` without reading it.
-pub(crate) fn look(folder: Option<&Path>, plugin: &str) -> Seen {
-    let Some(folder) = folder else {
-        return Seen::NoFolder;
-    };
-    match std::fs::metadata(file_of(folder, plugin)) {
-        Ok(m) => Seen::File(m.len(), m.modified().ok()),
-        Err(_) if !folder.is_dir() => Seen::FolderGone,
-        Err(_) => Seen::Absent,
-    }
-}
-
-/// Reads the file seen as `seen`: its text, or why it is ignored whole.
-fn read(folder: Option<&Path>, plugin: &str, seen: &Seen) -> Result<Option<String>, String> {
-    match (seen, folder) {
-        (Seen::File(len, _), _) if *len > MAX_FILE => {
-            Err(format!("is over {} KiB", MAX_FILE / 1024))
-        }
-        (Seen::File(..), Some(folder)) => std::fs::read_to_string(file_of(folder, plugin))
-            .map(Some)
-            .map_err(|e| format!("cannot be read: {e}")),
-        _ => Ok(None),
-    }
-}
-
 impl Inner {
-    /// The page of `m` in `ws`: from the cache, else read now (a small file, as the view's
-    /// `workspaceHas` stats are).
+    /// The page of `m` in `ws`: from the cache, else read now (a small, capped file, as the
+    /// view's `workspaceHas` stats are). Blocking on a miss: an async path calls
+    /// [`Inner::fill_settings`] first.
     pub(crate) fn settings_of(&self, ws: &WorkspaceSlug, m: &Manifest) -> SettingsPage {
         let key = (ws.clone(), m.id.to_string());
         let cached = lock(&self.settings).get(&key).cloned();
@@ -98,6 +57,36 @@ impl Inner {
             schema: m.settings.clone(),
             settings: cached.settings,
         }
+    }
+
+    /// Reads, off the async threads, the settings of those of `manifests` not cached yet in `ws`,
+    /// so that the [`Inner::settings_of`] calls that follow are served from the cache. The
+    /// async paths (`slot.call`, `slot.list`, a start's `initialize`) call it first: a miss
+    /// would otherwise stat and read the repository's file on a runtime thread.
+    pub(crate) async fn fill_settings(
+        self: &Arc<Self>,
+        ws: &WorkspaceSlug,
+        manifests: &[Manifest],
+    ) {
+        let missing: Vec<Manifest> = {
+            let cache = lock(&self.settings);
+            manifests
+                .iter()
+                .filter(|m| !cache.contains_key(&(ws.clone(), m.id.to_string())))
+                .cloned()
+                .collect()
+        };
+        if missing.is_empty() {
+            return;
+        }
+        let (host, ws) = (self.clone(), ws.clone());
+        // A failed task leaves the misses to `settings_of`, which reads them then.
+        let _ = tokio::task::spawn_blocking(move || {
+            for m in &missing {
+                host.settings_of(&ws, m);
+            }
+        })
+        .await;
     }
 
     /// Reads and resolves the settings of `m` in `ws`; `before` is what was held, kept while the
@@ -210,7 +199,8 @@ impl Inner {
         }
     }
 
-    fn is_added(&self, ws: &WorkspaceSlug, plugin: &str) -> bool {
+    /// Whether `plugin` is added to `ws` (its grant is recorded there).
+    pub(crate) fn is_added(&self, ws: &WorkspaceSlug, plugin: &str) -> bool {
         let added = lock(&self.added);
         self.grant_in(&added, ws, plugin).is_some()
     }
@@ -300,8 +290,8 @@ impl Inner {
     }
 }
 
-/// Sets `key` in the file of `m` under `folder`: written through a temporary file and a rename,
-/// or deleted when no override is left.
+/// Sets `key` in the file of `m` under `folder`: written through a fresh temporary file and a
+/// rename, or deleted when no override is left; never through a link ([`settings_file`]).
 fn write_file(
     folder: Option<&Path>,
     m: &Manifest,
@@ -331,26 +321,18 @@ fn write_file(
             format!("the settings file {why}: nothing was written"),
         )
     })?;
-    let path = file_of(folder, plugin);
+    let path = settings_file::file_of(folder, plugin);
     let io = |e: std::io::Error| SettingsError::Io(format!("{}: {e}", path.display()));
     match set_value(&m.settings, text.as_deref(), key, value)? {
-        None => match std::fs::remove_file(&path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
-            _ => Ok(()),
-        },
-        Some(new) => {
-            let dir = folder.join(SETTINGS_DIR);
-            std::fs::create_dir_all(&dir).map_err(io)?;
-            let temp = dir.join(format!(".{plugin}.json.tmp"));
-            std::fs::write(&temp, new).map_err(io)?;
-            std::fs::rename(&temp, &path).map_err(|e| {
-                let _ = std::fs::remove_file(&temp);
-                io(e)
-            })
-        }
+        None => settings_file::remove(folder, plugin).map_err(io),
+        Some(new) => settings_file::write(folder, plugin, &new).map_err(io),
     }
 }
 
 #[cfg(test)]
 #[path = "settings_tests.rs"]
 mod settings_tests;
+
+#[cfg(test)]
+#[path = "settings_link_tests.rs"]
+mod settings_link_tests;

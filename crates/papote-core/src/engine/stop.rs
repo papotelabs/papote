@@ -190,8 +190,12 @@ impl Engine {
     /// The tool message of the turn's last complete answer, with a "stopped" result for each
     /// of its calls that has none; `None` when every call has its result.
     fn stopped_results(&self, saved: &[Message], turn: &Turn) -> Option<Message> {
-        // This turn's own: a nested run's messages may stand between a call and its results.
-        let saved: Vec<&Message> = saved.iter().filter(|m| m.turn_id == turn.id).collect();
+        // This turn's own: a nested run's messages may stand between a call and its results,
+        // and so may a message the person queued meanwhile, which is not read yet.
+        let saved: Vec<&Message> = saved
+            .iter()
+            .filter(|m| m.turn_id == turn.id && m.status != MessageStatus::Queued)
+            .collect();
         let a = saved
             .iter()
             .rposition(|m| m.role == Role::Assistant && m.status == MessageStatus::Complete)?;

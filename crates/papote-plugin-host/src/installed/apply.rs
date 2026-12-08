@@ -15,7 +15,7 @@
 //! folders stay as they were. A failure in 5 is a warning; the next load sweeps it.
 
 use super::tree::{copy_tree, mark_read_only, mark_writable, remove_tree, tree_sha256};
-use super::{InstalledStore, STAGING, TRASH};
+use super::{InstalledStore, STAGING, TRASH, unique};
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::added::Found;
 use papote_core::plugin::install::{InstallOrigin, InstalledIndex, InstalledVersion};
@@ -27,10 +27,6 @@ use papote_core::plugin::manifest::Manifest;
 use papote_core::plugin::names::PluginId;
 use papote_core::time::Timestamp;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-/// Numbers the staging and trash folders of this process.
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// A package unpacked to a folder of its own, ready to be planned and installed. Step 2 (a
 /// folder or a zip, row 202) makes one: a copy of the folder, or the zip unpacked, in a
@@ -88,7 +84,7 @@ impl InstalledStore {
     ) -> Result<InstallPlan, InstallError> {
         let index = {
             let _hold = self.hold();
-            self.read_or_recover().index
+            self.read_or_recover().loaded.index
         };
         self.plan_over(&index, candidate, scope)
     }
@@ -131,7 +127,7 @@ impl InstalledStore {
         now: Timestamp,
     ) -> Result<Applied, InstallError> {
         let _hold = self.hold();
-        let mut index = self.read_or_recover().index;
+        let mut index = self.read_for_change()?;
         let plan = self.plan_over(&index, candidate, scope)?;
         let plugin = plan.plugin.to_string();
         if plan != *shown {
@@ -229,7 +225,7 @@ impl InstalledStore {
     /// require the active version at a range the kept one leaves.
     pub fn undo(&self, plugin: &str, found: &Found) -> Result<Applied, InstallError> {
         let _hold = self.hold();
-        let mut index = self.read_or_recover().index;
+        let mut index = self.read_for_change()?;
         let not_installed = || InstallRefusal::NotInstalled {
             plugin: plugin.to_owned(),
         };
@@ -275,6 +271,10 @@ impl InstalledStore {
     /// Removes `plugin` from disk, every version of it. Refused while `added_in` (the
     /// workspaces it is added to, from the store) is not empty. Returns what could not be
     /// removed now (swept at the next load: the record no longer names it).
+    ///
+    /// `added_in` is read outside this store's lock: the caller holds what keeps a
+    /// `plugin.add` from coming between that read and this call, until the removal is in force
+    /// (the server's `hold_for_uninstall`).
     pub fn remove(
         &self,
         plugin: &str,
@@ -282,7 +282,7 @@ impl InstalledStore {
     ) -> Result<Vec<String>, InstallError> {
         check_uninstall(plugin, added_in)?;
         let _hold = self.hold();
-        let mut index = self.read_or_recover().index;
+        let mut index = self.read_for_change()?;
         let before = index.plugins.len();
         index.plugins.retain(|id, _| id.as_str() != plugin);
         if index.plugins.len() == before {
@@ -349,10 +349,4 @@ fn record_install(
         .collect();
     record.versions.retain(|v, _| keep(v));
     dropped
-}
-
-/// A folder name no other change of this server, nor of another, uses.
-fn unique() -> String {
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    format!("{}-{n}", std::process::id())
 }

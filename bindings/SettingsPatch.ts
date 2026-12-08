@@ -89,6 +89,10 @@ claudeIdleMinutes?: number,
  */
 claudeMaxProcesses?: number, 
 /**
+ * New [`WorkspaceSettings::claude_max_memory_mb`] (512 to 32768).
+ */
+claudeMaxMemoryMb?: number, 
+/**
  * The workspace's folder ([`Workspace::folder`]): absent keeps it, `null` clears it, a
  * path sets it. The server checks that a path is absolute and an existing folder before
  * the engine sees it (the core does no IO).

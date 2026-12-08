@@ -108,7 +108,10 @@ impl Live {
             .engine
             .add_attachment(&self.conv, image.to_vec())
             .await?;
-        Ok(self.engine.send_with(&self.conv, text, &[info.id]).await?)
+        let sent = self.engine.send_with(&self.conv, text, &[info.id]).await?;
+        Ok(sent
+            .into_turn()
+            .ok_or("the message was queued: a turn is running")?)
     }
 
     /// The text of the last answer; empty when there is none.

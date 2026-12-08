@@ -24,12 +24,14 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// One agent's default in one workspace. Each field absent: that value comes from the next
-/// step (the launch default). Never empty when stored: setting an empty one clears it.
+/// step (the agent's file, the workspace's general default, then the launch default). Never
+/// empty when stored: setting an empty one clears it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct AgentDefault {
-    /// A configured provider. Alone, the agent runs on that provider's default model.
+    /// A configured provider. Alone, the agent keeps the model the steps below chose when this
+    /// provider offers it, else runs on the provider's default model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub provider: Option<String>,
@@ -64,7 +66,7 @@ impl AgentDefault {
             provider: self.provider.clone(),
             model: self.model.clone(),
             effort: self.effort.map(Some),
-            approval_mode: self.approval_mode,
+            approval_mode: self.approval_mode.clone(),
         }
     }
 }
@@ -111,22 +113,9 @@ pub struct AgentDefaultView {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct GeneralAgentDefaultView {
-    /// The provider, when set.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub provider: Option<String>,
-    /// The model, when set.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub model: Option<String>,
-    /// The effort, when set.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub effort: Option<Effort>,
-    /// The approval mode of a new conversation, when set.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub approval_mode: Option<ApprovalMode>,
+    /// The default as saved, at the top level of the view (an empty one when none is).
+    #[serde(flatten)]
+    pub default: AgentDefault,
     /// It names a provider or model no longer available, so new conversations skip it (its
     /// approval mode still applies).
     pub unavailable: bool,
@@ -224,8 +213,8 @@ impl ChoiceOptions {
         // The approval mode names nothing that can go away: it holds even when the rest is skipped.
         // The agent's default first, then the general one, then `important-only`.
         if let Some(mode) = default
-            .and_then(|d| d.approval_mode)
-            .or_else(|| general.and_then(|g| g.approval_mode))
+            .and_then(|d| d.approval_mode.clone())
+            .or_else(|| general.and_then(|g| g.approval_mode.clone()))
         {
             choice.approval_mode = mode;
         }
@@ -262,9 +251,12 @@ impl ChoiceOptions {
         if let (Some(tier), Some(provider), None) = (file.tier, &patch.provider, &patch.model)
             && *provider != base.provider
         {
+            // A mapping that names a model the provider no longer offers is left out, as
+            // `apply_tier` does: the provider's own model runs rather than the call failing.
             applied.model = tiers
                 .provider(provider)
                 .resolve(tier)
+                .filter(|(_, model)| self.offers(provider, model))
                 .map(|(_, model)| model.to_owned());
         }
         let mut choice = self.apply(&base, &applied)?;
@@ -276,12 +268,8 @@ impl ChoiceOptions {
     /// standing in; leaves it when none is mapped there (or the model is no longer offered).
     fn apply_tier(&self, choice: &mut Choice, asked: Tier, tiers: &TierTable) -> TierUse {
         let map = tiers.provider(&choice.provider);
-        let offered = |model: &str| {
-            self.provider(&choice.provider)
-                .is_some_and(|p| p.models.iter().any(|m| m.id == model))
-        };
         let used = match map.resolve(asked) {
-            Some((used, model)) if offered(model) => {
+            Some((used, model)) if self.offers(&choice.provider, model) => {
                 choice.model = model.to_owned();
                 Some(used)
             }
@@ -292,6 +280,12 @@ impl ChoiceOptions {
             provider: choice.provider.clone(),
             used,
         }
+    }
+
+    /// Whether `provider` is configured and offers `model`.
+    fn offers(&self, provider: &str, model: &str) -> bool {
+        self.provider(provider)
+            .is_some_and(|p| p.models.iter().any(|m| m.id == model))
     }
 
     /// The launch default (first provider, its default model, its effort) for `agent`.

@@ -3,7 +3,7 @@
 
 use papote_core::choice::ChoicePatch;
 use papote_core::conversation::{Conversation, ConversationState};
-use papote_core::ids::{AttachmentId, ConversationId, RunId, WorkspaceSlug};
+use papote_core::ids::{AttachmentId, ConversationId, MessageId, RunId, WorkspaceSlug};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -104,12 +104,23 @@ pub struct ConversationSendParams {
     pub attachments: Option<Vec<AttachmentId>>,
 }
 
-/// `conversation.send` result: the turn started. Its progress arrives as patches.
+/// `conversation.send` result: exactly one of `turn` and `queued`. On the person's turn the
+/// message starts a turn (`turn`; the messages still queued are read first, then this one),
+/// whose progress arrives as patches. While a turn runs or waits on a card, the message is
+/// saved `queued` in it (`queued`: its id, already set at `["messages", id]`): the model reads
+/// it as soon as its provider allows, when it leaves with `null` at `["messages", id]` and is
+/// set again, `complete`, under a new id. `conversation.unqueue` takes it back until then.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ConversationSendResult {
-    /// The turn.
-    pub turn: RunId,
+    /// The turn started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub turn: Option<RunId>,
+    /// The id of the message queued.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub queued: Option<MessageId>,
 }
 
 /// `conversation.stop` params.
@@ -122,7 +133,9 @@ pub struct ConversationStopParams {
 }
 
 /// `conversation.stop` result. Sent once the stop is saved; its patches (the message
-/// `stopped`, expired cards, the conversation back to `your-turn`) precede it.
+/// `stopped`, expired cards, the conversation back to `your-turn`) precede it. When messages
+/// were queued during the turn stopped, a new turn starts from them at once ("stop and read
+/// this"): its patches follow (the conversation `working`, the messages read).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ConversationStopResult {
@@ -177,9 +190,10 @@ pub struct CompactWith {
     pub model: String,
 }
 
-/// `conversation.compact` result, after its patch of the conversation. `-32009` (conflict)
+/// `conversation.compact` result, after its patch of the conversation. `-32002` (conflict)
 /// when it is not the person's turn, nothing was said since the last compaction, or the
-/// summariser failed (its words in the message); busy while another action holds it.
+/// summariser failed (its words in the message); `-32003` (busy) while another action holds
+/// it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ConversationCompactResult {

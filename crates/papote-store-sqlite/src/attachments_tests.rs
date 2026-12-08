@@ -121,6 +121,58 @@ async fn a_refused_tie_leaves_the_whole_commit_unsaved() {
 }
 
 #[tokio::test]
+async fn a_message_removed_frees_its_images_for_the_copy_saved_in_the_same_commit() {
+    let (store, conv, msg) = saved().await;
+    let a = attachment(1, &conv, 10);
+    store.add_attachment(a.clone(), png(2, 2)).await.unwrap();
+    store
+        .commit(ChangeSet {
+            attachments: vec![tie(&a, &msg)],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    // A queued message read: removed, saved again under a later id, its image tied anew.
+    let mut copy = records().messages[0].clone();
+    copy.id = MessageId::parse(&format!("m_{:026}", 40)).unwrap();
+    store
+        .commit(ChangeSet {
+            messages_removed: vec![(conv.clone(), msg.clone())],
+            messages: vec![copy.clone()],
+            attachments: vec![tie(&a, &copy.id)],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let ids: Vec<MessageId> = store
+        .messages(&conv)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|m| m.id)
+        .collect();
+    assert_eq!(ids.last(), Some(&copy.id), "last, by its id");
+    assert!(!ids.contains(&msg));
+    let tied = store.attachment(&a.info.id).await.unwrap().unwrap();
+    assert_eq!(tied.message, Some(copy.id.clone()));
+    let header = store.conversation(&conv).await.unwrap().unwrap();
+    assert_eq!(header.message_count, 2);
+
+    // Removed alone (taken back): its image is unsent again, and counted out.
+    store
+        .commit(ChangeSet {
+            messages_removed: vec![(conv.clone(), copy.id.clone())],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let free = store.attachment(&a.info.id).await.unwrap().unwrap();
+    assert_eq!(free.message, None);
+    let header = store.conversation(&conv).await.unwrap().unwrap();
+    assert_eq!(header.message_count, 1);
+}
+
+#[tokio::test]
 async fn only_old_unsent_attachments_are_purged_at_start() {
     let (store, conv, msg) = saved().await;
     let old_unsent = attachment(1, &conv, 10);

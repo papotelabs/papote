@@ -130,3 +130,35 @@ fn an_uninstall_waits_for_no_change_under_way() {
     drop(deleting);
     assert!(block_on(s.gateway.hold_for_uninstall(&id())).is_ok());
 }
+
+#[test]
+fn a_store_error_after_the_swap_still_puts_the_new_version_in_force() {
+    let s = setup_with(vec![tools("1.0.0", &[])]);
+    s.store.fail_workspaces(true);
+    assert!(matches!(
+        block_on(s.gateway.installed_changed(&id(), Some(now("2.0.0")))),
+        Err(GatewayError::Store(_))
+    ));
+    // The catalogue holds the new version: it runs, whatever the answer.
+    assert_eq!(s.plugins.reloads(), ["swap tools 2.0.0", "reloaded tools"]);
+}
+
+#[test]
+fn a_store_error_during_a_folder_sync_still_puts_every_plugin_in_force() {
+    let s = setup_with(vec![tools("1.0.0", &[])]);
+    s.plugins
+        .set_folder_sync(crate::plugin::local_folder::FolderSync {
+            changed: vec![id(), PluginId::parse("demo").unwrap()],
+            ..Default::default()
+        });
+    s.store.fail_workspaces(true);
+    let folder = PathBuf::from("dev");
+    assert!(matches!(
+        block_on(s.gateway.local_folder_changed(&folder, true)),
+        Err(GatewayError::Store(_))
+    ));
+    assert_eq!(
+        s.plugins.reloads(),
+        ["sync dev true", "reloaded tools", "reloaded demo"]
+    );
+}

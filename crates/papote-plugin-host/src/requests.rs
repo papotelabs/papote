@@ -21,7 +21,17 @@
 //! - the `browser.*` family ([`BROWSER_PREFIX`]), from a wasm plugin's runner only: the core's
 //!   browser (wiki: Browser plugin, decision 11), answered by [`crate::requests_browser`] from
 //!   [`crate::Sandbox::browser`], for a plugin granted `permissions.host: ["browser"]`, on the
-//!   page of the caller its runner serves (piece 7, decision 14).
+//!   page of the caller its runner serves (piece 7, decision 14);
+//! - the `run.*` family ([`RUN_PREFIX`]), from a wasm plugin's runner only: the workspace's
+//!   runs of its scripts (wiki: Runner plugin, Where the processes live), answered by
+//!   [`crate::requests_run`] from [`crate::Sandbox::run`], for a plugin granted
+//!   `permissions.host: ["run"]`, for the caller its runner serves; its refusals carry a reason
+//!   code (`error.data.reason`, [`Refusal`]);
+//! - `grant.ask`, from a wasm plugin's runner only: an access its grant does not list, asked of
+//!   the agent's approval level ([`crate::requests_grant::with_grants`]).
+//!
+//! - [`PROCESSES_OWNERS`], from a native plugin only: who owns each process Papote started
+//!   (wiki: Monitor plugin), answered by [`crate::process_owners`] from the server's registry.
 //!
 //! Anything else is answered `-32601`.
 
@@ -41,22 +51,79 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
-use crate::host::Inner;
+use crate::host::{Inner, Slot};
+use crate::process_owners::OwnersNow;
 use crate::sandbox::{ClaudeSource, Secrets};
+use papote_core::process_owners::PROCESSES_OWNERS;
 
-/// JSON-RPC: invalid params.
-const INVALID_PARAMS: i64 = -32602;
-/// JSON-RPC: no such method.
-const NO_METHOD: i64 = -32601;
-/// The core refused or could not give what was asked (Papote's "not available").
-const REFUSED: i64 = -32001;
+use crate::rpc_codes::{INVALID_PARAMS, NO_METHOD, REFUSED};
 
 /// An answer to a request: its result, or `(code, message)`.
 pub(crate) type Answer = Result<Value, (i64, String)>;
 
+/// Why a request was not answered, as the process is told it: a JSON-RPC error. `reason`,
+/// when set, is a stable code sent as `error.data.reason` (`no-caller`, `not-granted`…), so
+/// a plugin branches on it rather than on the English `message`, which may change.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Refusal {
+    pub code: i64,
+    pub message: String,
+    pub reason: Option<&'static str>,
+}
+
+impl From<(i64, String)> for Refusal {
+    /// A refusal with no reason code: the families that give none yet.
+    fn from((code, message): (i64, String)) -> Self {
+        Self {
+            code,
+            message,
+            reason: None,
+        }
+    }
+}
+
+impl From<Refusal> for (i64, String) {
+    /// The reason code dropped: for an answerer that gives none yet, whose `?` meets one.
+    fn from(refusal: Refusal) -> Self {
+        (refusal.code, refusal.message)
+    }
+}
+
+impl Refusal {
+    /// `(code, message)`, the reason dropped: for the tests written against [`Answer`].
+    #[cfg(test)]
+    pub(crate) fn pair(self) -> (i64, String) {
+        self.into()
+    }
+}
+
+/// What a process is answered: its result, or a [`Refusal`].
+pub(crate) type Reply = Result<Value, Refusal>;
+
 /// Answers a process's requests to the core, by method and params.
 pub(crate) type Requests =
+    Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Reply> + Send>> + Send + Sync>;
+
+/// `answer` as a [`Reply`]: a family whose refusals carry no reason code.
+pub(crate) fn plain(
+    answer: impl Future<Output = Answer> + Send + 'static,
+) -> Pin<Box<dyn Future<Output = Reply> + Send>> {
+    Box::pin(async move { answer.await.map_err(Refusal::from) })
+}
+
+/// [`Requests`] answering [`Answer`]s, for the tests written against them.
+#[cfg(test)]
+pub(crate) type PlainRequests =
     Arc<dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Answer> + Send>> + Send + Sync>;
+
+/// `requests`, each refusal as `(code, message)`.
+#[cfg(test)]
+pub(crate) fn plain_requests(requests: Requests) -> PlainRequests {
+    Arc::new(move |method, params| {
+        let reply = requests(method, params);
+        Box::pin(async move { reply.await.map_err(Refusal::pair) })
+    })
+}
 
 /// The secret ids a runner is answered for, shared with the host so that a grant changed while
 /// it runs (an **Always allow**, an **Allow once**) applies to its next `secret.read`.
@@ -100,22 +167,52 @@ pub(crate) fn settings_now(inner: Weak<Inner>, ws: WorkspaceSlug, plugin: String
     Arc::new(move || inner.upgrade()?.settings_answer(&ws, &plugin))
 }
 
+impl Inner {
+    /// What `settings.get` answers `slot`'s process.
+    pub(crate) fn settings_now(&self, slot: &Slot) -> SettingsNow {
+        settings_now(
+            self.me.clone(),
+            slot.ws.clone(),
+            slot.manifest.id.to_string(),
+        )
+    }
+
+    /// What answers `slot.call` from `slot`'s process.
+    pub(crate) fn slot_calls(&self, slot: &Slot) -> SlotCalls {
+        slot_calls(
+            self.me.clone(),
+            slot.ws.clone(),
+            slot.manifest.id.to_string(),
+        )
+    }
+
+    /// What answers the requests of `slot`'s process when it is a native plugin's.
+    pub(crate) fn native_requests(&self, slot: &Slot) -> Requests {
+        let owners = crate::process_owners::owners_now(self.me.clone());
+        native(self.settings_now(slot), self.slot_calls(slot), owners)
+    }
+}
+
 fn answer_settings(settings: &SettingsNow) -> Answer {
     settings().ok_or_else(|| (REFUSED, "the core is stopping".into()))
 }
 
-/// The requests a native plugin may make: [`SETTINGS_GET`], [`SLOT_CALL`] and [`SLOT_LIST`].
-pub(crate) fn native(settings: SettingsNow, slots: SlotCalls) -> Requests {
+/// The requests a native plugin may make: [`SETTINGS_GET`], [`SLOT_CALL`], [`SLOT_LIST`] and
+/// [`PROCESSES_OWNERS`] (power plugins only: a runner is answered `-32601` for it).
+pub(crate) fn native(settings: SettingsNow, slots: SlotCalls, owners: OwnersNow) -> Requests {
     Arc::new(move |method, params| {
         if is_slot_request(&method) {
-            return slots(&method, params);
+            return plain(slots(&method, params));
+        }
+        if method == PROCESSES_OWNERS {
+            return plain(owners());
         }
         let answer = if method == SETTINGS_GET {
             answer_settings(&settings)
         } else {
             Err((NO_METHOD, format!("the core answers no {method:?}")))
         };
-        Box::pin(async move { answer })
+        plain(async move { answer })
     })
 }
 
@@ -164,30 +261,30 @@ pub(crate) fn runner(sources: RunnerSources) -> Requests {
     } = sources;
     Arc::new(move |method, params| {
         if is_slot_request(&method) {
-            return slots(&method, params);
+            return plain(slots(&method, params));
         }
         if method == CLAUDE_STATUS {
-            return Box::pin(claude_status(claude.clone(), params));
+            return plain(claude_status(claude.clone(), params));
         }
         if method.starts_with(BROWSER_PREFIX) {
             let (access, plugin) = (browser.clone(), plugin.clone());
-            return Box::pin(crate::requests_browser::answer(
+            return plain(crate::requests_browser::answer(
                 access, plugin, method, params,
             ));
         }
         if method.starts_with(TERMINAL_PREFIX) {
             let access = terminal.clone();
-            return Box::pin(crate::requests_terminal::answer(access, method, params));
+            return plain(crate::requests_terminal::answer(access, method, params));
         }
         if method.starts_with(RUN_PREFIX) {
             let access = run.clone();
-            return Box::pin(crate::requests_run::answer(access, method, params));
+            return Box::pin(crate::requests_run::reply(access, method, params));
         }
         let now = declared.lock().unwrap_or_else(|p| p.into_inner()).clone();
         let (secrets, ws, plugin, declared) = (secrets.clone(), ws.clone(), plugin.clone(), now);
         let locked = locked.clone();
         let settings = (method == SETTINGS_GET).then(|| answer_settings(&settings));
-        Box::pin(async move {
+        plain(async move {
             if let Some(answer) = settings {
                 return answer;
             }
@@ -274,7 +371,7 @@ mod tests {
     async fn a_runner_reads_only_its_declared_secrets_that_have_a_value() -> Result<(), String> {
         let declared: Declared = Arc::new(Mutex::new(vec!["unset".into()]));
         let locked = LockedReads::default();
-        let requests = runner(RunnerSources {
+        let requests = plain_requests(runner(RunnerSources {
             secrets: Secrets(Arc::new(OneSecret)),
             claude: ClaudeSource::default(),
             browser: Default::default(),
@@ -295,7 +392,7 @@ mod tests {
                 let method = method.to_owned();
                 Box::pin(async move { Ok(json!({ "asked": params, "method": method })) })
             }),
-        });
+        }));
         // A slot call and a slot list go to the host's answerer, params as sent.
         assert_eq!(
             requests(SLOT_CALL.into(), json!({ "slot": "github.x" })).await,
@@ -337,6 +434,9 @@ mod tests {
         // Counted, so a tool call that fails after it is marked; the other refusals are not.
         assert_eq!(locked.load(Ordering::SeqCst), 1);
         assert!(matches!(ask("files.read", "x").await, Err((NO_METHOD, _))));
+        // Who owns Papote's processes is a power plugin's question, never a runner's.
+        let owners = requests(PROCESSES_OWNERS.into(), json!({})).await;
+        assert!(matches!(owners, Err((NO_METHOD, _))), "{owners:?}");
         let bad = requests(SECRET_READ.into(), json!({})).await;
         assert!(matches!(bad, Err((INVALID_PARAMS, _))));
         Ok(())

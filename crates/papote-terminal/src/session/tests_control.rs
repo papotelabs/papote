@@ -340,3 +340,51 @@ async fn a_close_refused_for_a_take_over_leaves_the_session_registered() {
         .unwrap();
     assert!(sessions.get(session.id()).is_err());
 }
+
+#[tokio::test]
+async fn a_holders_keys_queued_behind_another_write_stop_once_a_viewer_takes_the_hold() {
+    let sessions = sessions();
+    let session = create(&sessions, shell()).await;
+    let (holder, viewer) = (session.seat(), session.seat());
+    let input = session.shared().writer.lock().await;
+    let keys = holder.input(b"echo late\r");
+    tokio::pin!(keys);
+    // Polled once: it holds now, and waits for its turn at the input.
+    tokio::select! {
+        biased;
+        done = &mut keys => panic!("it waits for the input: {done:?}"),
+        () = std::future::ready(()) => {}
+    }
+    viewer.hold();
+    drop(input);
+    assert!(matches!(
+        keys.await,
+        Err(SessionError::Seat(SeatError::NotHolder))
+    ));
+    assert_eq!(session.typing(), None, "nothing was typed for the person");
+    sessions.close_all(Close::Kill).await;
+}
+
+#[tokio::test]
+async fn an_agents_resize_queued_before_a_take_over_is_refused() {
+    let sessions = sessions();
+    let session = create(&sessions, agents_shell()).await;
+    let before = session.size();
+    let owner = agent(1);
+    let resize = session.resize_as(&owner, TermSize::new(100, 40));
+    tokio::pin!(resize);
+    // Polled once: it passes the rules and is queued for the PTY's owner, which has not run.
+    tokio::select! {
+        biased;
+        done = &mut resize => panic!("it waits for the PTY's owner: {done:?}"),
+        () = std::future::ready(()) => {}
+    }
+    let take_over = session.take_over();
+    assert!(matches!(
+        resize.await,
+        Err(SessionError::Access(AccessError::Held))
+    ));
+    assert_eq!(session.size(), before, "the emulator kept its size");
+    drop(take_over);
+    sessions.close_all(Close::Kill).await;
+}

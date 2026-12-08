@@ -286,3 +286,26 @@ fn the_host_is_lent_to_the_plugin() {
     assert!(backend.host_mut().spawn(&request).is_err());
     assert_eq!(spawns.borrow().asked.len(), 1);
 }
+
+#[test]
+fn stop_kills_the_server_and_the_next_call_starts_another() {
+    let (mut backend, spawns) = backend();
+    let mut out = Outbox::default();
+    assert!(!backend.stop(&mut out), "none runs yet");
+    assert_eq!(backend.session_root(), None);
+    let first = next_server(&spawns, HashMap::new());
+    backend
+        .call_tool("status", &json!({}), &mut out)
+        .expect("status");
+    assert_eq!(backend.session_root(), Some(ROOT));
+    let mut out = Outbox::default();
+    assert!(backend.stop(&mut out));
+    assert!(first.borrow().ended, "killed");
+    assert_eq!(timer_on(&out), Some(false), "the timer stops with it");
+    assert_eq!(backend.session_root(), None);
+    next_server(&spawns, HashMap::new());
+    backend
+        .call_tool("status", &json!({}), &mut out)
+        .expect("status");
+    assert_eq!(spawns.borrow().asked.len(), 2);
+}

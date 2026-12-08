@@ -29,10 +29,10 @@ pub struct Listing<'a> {
 pub fn view(listing: &Listing<'_>) -> ProvidersView {
     let d = listing.detection;
     let offered = |p: Picked| listing.decision.offered.contains(&p);
+    // Anthropic and Claude Code (the demo's row is made apart, below). A forced default that
+    // cannot run is offered too, and its row says it is not configured.
     let state_of = |p: Picked| {
-        // The demo runs wherever it is offered; a forced default that cannot run is offered
-        // too, and its row says it is not configured.
-        if can_be_default(p, d, offered(p)) {
+        if can_be_default(p, d, false) {
             ProviderState::Available
         } else {
             ProviderState::NotConfigured

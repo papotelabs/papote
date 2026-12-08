@@ -3,14 +3,14 @@
 //! Which buttons a reason takes (wiki: Core tools and cards › `turn-failed`):
 //! - `interrupted`: **Resume** and **Stop**.
 //! - `context-full`: **Switch model** and **Stop**. A plain **Retry** would send the same request
-//!   to the same window and fail again. **Compact and retry** is the eventual answer there, but
-//!   compaction is not built; the core does not know context windows either, so **Switch
-//!   model** takes any model the provider offers.
+//!   to the same window and fail again. **Compact and retry** is the eventual answer there
+//!   (roadmap; the person can compact by hand, [`super::compact`]). **Switch model** takes any
+//!   model the provider offers: it is not checked against the context window last reported.
 //! - `no-tier-mapped`: **Switch model** and **Stop**; a Retry would find no tier mapped again.
 //! - every other reason: **Retry**, **Switch model** and **Stop**.
 
 use super::answer::choice_outcome;
-use super::{Engine, EngineError};
+use super::{Engine, EngineError, wire};
 use crate::card::{
     CardOutcome, CardStatus, Choice, ChoiceOutcome, TurnFailedChoice, TurnFailedReason,
 };
@@ -76,8 +76,8 @@ impl Engine {
             }
             _ => Err(EngineError::Invalid(format!(
                 "a turn-failed card with reason {} takes no {}",
-                wire_name(&reason),
-                wire_name(&choice)
+                wire(&reason),
+                wire(&choice)
             ))),
         }
     }
@@ -103,14 +103,5 @@ impl Engine {
         next.mark_chosen(&patch);
         conv.set_choice(next);
         Ok(model.to_owned())
-    }
-}
-
-/// A unit variant as on the wire (`context-full`, `retry`); its debug form if it has no serde
-/// name (never, for the enums named here).
-fn wire_name<T: serde::Serialize + std::fmt::Debug>(value: &T) -> String {
-    match serde_json::to_value(value) {
-        Ok(serde_json::Value::String(name)) => name,
-        _ => format!("{value:?}"),
     }
 }

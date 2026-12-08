@@ -114,9 +114,22 @@ pub enum ProviderErrorKind {
     Other,
 }
 
+impl ProviderErrorKind {
+    /// The words an error's text starts with.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unavailable => "unavailable",
+            Self::RateLimit => "rate limited",
+            Self::ContextFull => "context full",
+            Self::Authentication => "authentication failed",
+            Self::Other => "provider error",
+        }
+    }
+}
+
 /// A provider failure. `message` must already have secrets removed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{kind:?}: {message}")]
+#[error("{}: {message}", .kind.as_str())]
 pub struct ProviderError {
     /// The kind.
     pub kind: ProviderErrorKind,
@@ -184,7 +197,9 @@ pub trait Provider: Send + Sync {
     }
     /// The price of a model. Unknown models get a conservative (high) price so caps still bind.
     fn price(&self, model: &str) -> ModelPrice;
-    /// The models it offers, for the header chip and to check a change of model. Never empty.
+    /// The models it offers, for the header chip and to check a change of model. May be empty
+    /// (a [`LayeredProvider`] over an empty price table): a provider does not know its default
+    /// model, so [`crate::providers::Providers::options`] adds that one when it is missing.
     fn models(&self) -> Vec<ModelOption>;
     /// Its kind, for the shell; a model API unless it says.
     fn kind(&self) -> ProviderKind {
@@ -240,6 +255,12 @@ pub trait Parser: Send {
     fn feed(&mut self, frame: RawFrame) -> Result<Vec<ProviderEvent>, ProviderError>;
     /// Called once the frames end: a stream that ended without finishing is an error.
     fn finish(&mut self) -> Result<Vec<ProviderEvent>, ProviderError>;
+    /// What the answer already says when it fails before its end (a transport error, an
+    /// error frame, a stream cut short): given before the error, so the usage already read is
+    /// counted toward the caps and the budget. None by default.
+    fn salvage(&mut self) -> Vec<ProviderEvent> {
+        Vec::new()
+    }
 }
 
 /// Prices by model id, with a fallback for models it does not know.
@@ -337,6 +358,7 @@ impl<P: Presentation, N: Network, R: Parsing> Provider for LayeredProvider<P, N,
             parser: self.parsing.parser(),
             queue: VecDeque::new(),
             done: false,
+            failure: None,
         }))
     }
 }
@@ -346,6 +368,8 @@ struct LayeredStream {
     parser: Box<dyn Parser>,
     queue: VecDeque<ProviderEvent>,
     done: bool,
+    /// The error that ended the stream, given once what the parser salvaged is.
+    failure: Option<ProviderError>,
 }
 
 #[async_trait]
@@ -356,7 +380,7 @@ impl EventStream for LayeredStream {
                 return Some(Ok(event));
             }
             if self.done {
-                return None;
+                return self.failure.take().map(Err);
             }
             let parsed = match self.raw.next_frame().await {
                 Some(Ok(frame)) => self.parser.feed(frame),
@@ -370,7 +394,8 @@ impl EventStream for LayeredStream {
                 Ok(events) => self.queue.extend(events),
                 Err(e) => {
                     self.done = true;
-                    return Some(Err(e));
+                    self.queue.extend(self.parser.salvage());
+                    self.failure = Some(e);
                 }
             }
         }

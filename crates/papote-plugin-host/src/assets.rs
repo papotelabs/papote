@@ -57,9 +57,13 @@ fn open(dir: &Path, path: &str, kind: ImageKind) -> Result<PathBuf, String> {
 /// The bytes of a declared image, checked as at load. Blocking.
 pub(crate) fn read(dir: &Path, path: &str, kind: ImageKind) -> Result<Vec<u8>, String> {
     let file = open(dir, path, kind)?;
-    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > cap(kind) || !kind.matches(&bytes) {
-        return Err(format!("{path:?} changed while it was read"));
+    let changed = || format!("{path:?} changed while it was read");
+    let bytes = crate::files::read_capped(&file, cap(kind)).map_err(|e| match e {
+        crate::files::ReadError::Io(e) => e.to_string(),
+        crate::files::ReadError::TooLarge(_) => changed(),
+    })?;
+    if !kind.matches(&bytes) {
+        return Err(changed());
     }
     Ok(bytes)
 }
@@ -116,20 +120,32 @@ pub(crate) fn agent_names(dir: &Path, patterns: &[String]) -> Vec<String> {
 /// The agent files `patterns` find, read, for [`papote_core::plugin::PluginHost::agent_files`]:
 /// paths relative to the plugin folder; one too large or not UTF-8 carries its error. Blocking.
 pub(crate) fn agent_texts(dir: &Path, patterns: &[String]) -> Vec<AgentText> {
+    let Ok(root) = dir.canonicalize() else {
+        return Vec::new();
+    };
     agent_paths(dir, patterns)
         .into_iter()
         .map(|path| {
-            let text = std::fs::read(dir.join(&path))
-                .map_err(|e| e.to_string())
-                .and_then(|bytes| {
-                    if bytes.len() > MAX_AGENT_FILE {
-                        return Err(format!("it is larger than {} KiB", MAX_AGENT_FILE / 1024));
-                    }
-                    String::from_utf8(bytes).map_err(|_| "it is not UTF-8 text".to_owned())
-                });
+            let text = agent_text(&root, &dir.join(&path));
             AgentText { path, text }
         })
         .collect()
+}
+
+/// The text of one agent file: resolved once more and read through that resolved path, so a
+/// link swapped in since [`agent_paths`] looked is refused, and read only up to its cap.
+fn agent_text(root: &Path, file: &Path) -> Result<String, String> {
+    let real = file.canonicalize().map_err(|e| e.to_string())?;
+    if !real.starts_with(root) {
+        return Err("it leads outside the plugin folder".to_owned());
+    }
+    let bytes = crate::files::read_capped(&real, MAX_AGENT_FILE as u64).map_err(|e| match e {
+        crate::files::ReadError::TooLarge(_) => {
+            format!("it is larger than {} KiB", MAX_AGENT_FILE / 1024)
+        }
+        crate::files::ReadError::Io(e) => e.to_string(),
+    })?;
+    String::from_utf8(bytes).map_err(|_| "it is not UTF-8 text".to_owned())
 }
 
 /// The agent files `patterns` find, relative to `dir` and sorted: a file path

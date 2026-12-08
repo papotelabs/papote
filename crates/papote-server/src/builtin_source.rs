@@ -21,7 +21,7 @@
 use crate::boot_out::BootOut;
 use crate::source_checks::same_fingerprint;
 use papote_artifacts::client::root_fingerprint;
-use papote_core::plugin::sources::{SavedSource, SourceChannel, SourceId, SourceKind};
+use papote_core::plugin::sources::{SavedSource, SourceChannel, SourceId, SourceKind, SourcesFile};
 use papote_plugin_host::sources::{ROOT_FILE, SourcesStore};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -101,7 +101,7 @@ pub fn register(store: &SourcesStore, bundle: &Path) -> Result<Registered, Strin
     let root_kept = std::fs::read(state_dir.join(ROOT_FILE)).is_ok_and(|kept| kept == root);
 
     let mut file = store.read().file;
-    let (done, new_root) = match file.sources.iter_mut().find(|s| s.id == id) {
+    let (done, new_root) = match file.sources.iter().find(|s| s.id == id) {
         Some(s) if s.kind != SourceKind::OfflineExport => {
             return Err(format!("the source {id} is not an offline export"));
         }
@@ -113,22 +113,17 @@ pub fn register(store: &SourcesStore, bundle: &Path) -> Result<Registered, Strin
             if same_root && root_kept && s.address.as_deref() == Some(address.as_str()) {
                 return Ok(Registered::Unchanged);
             }
-            s.address = Some(address);
-            s.root_fingerprint = Some(fingerprint);
-            if !same_root {
-                // What was learnt of the old root's repository means nothing to the new one.
-                s.last_checked = None;
-                s.unreachable_since = None;
-                s.problem = None;
-            }
             (Registered::Updated, !same_root)
         }
-        None => {
-            file.sources
-                .push(new_source(id.clone(), address, fingerprint));
-            (Registered::Created, true)
-        }
+        None => (Registered::Created, true),
     };
+    let change = Change {
+        address,
+        fingerprint,
+        new_root,
+    };
+    // Tried on the copy read first, so a result that breaks the file's rules changes nothing.
+    change.apply(&mut file, &id);
     file.check()?;
     if new_root {
         remove_state(&state_dir)?;
@@ -136,13 +131,45 @@ pub fn register(store: &SourcesStore, bundle: &Path) -> Result<Registered, Strin
     if new_root || !root_kept {
         keep_root(&state_dir, &root)?;
     }
-    store
-        .change(|f| {
-            *f = file.clone();
-            Ok(())
-        })
-        .map_err(|e| e.to_string())?;
+    // The edit made again to the file as it is under the store's lock, not the copy put back.
+    if let Err(e) = store.change(|f| {
+        change.apply(f, &id);
+        Ok(())
+    }) {
+        if new_root {
+            // As `SourcesStore::add`: no new root is left for a record that was not saved; the
+            // next start writes both again.
+            let _ = remove_state(&state_dir);
+        }
+        return Err(e.to_string());
+    }
     Ok(done)
+}
+
+/// What [`register`] sets on the built-in source's record.
+struct Change {
+    address: String,
+    fingerprint: String,
+    /// The root is another: what was learnt of the old root's repository is forgotten.
+    new_root: bool,
+}
+
+impl Change {
+    /// Sets the record `id` in `file`, adding it when it is not there.
+    fn apply(&self, file: &mut SourcesFile, id: &SourceId) {
+        let Some(s) = file.sources.iter_mut().find(|s| s.id == *id) else {
+            let new = new_source(id.clone(), self.address.clone(), self.fingerprint.clone());
+            file.sources.push(new);
+            return;
+        };
+        s.address = Some(self.address.clone());
+        s.root_fingerprint = Some(self.fingerprint.clone());
+        if self.new_root {
+            s.last_checked = None;
+            s.unreachable_since = None;
+            s.problem = None;
+        }
+    }
 }
 
 /// The source as first saved: on, stable, never checked, no badge of its own (its root gives
@@ -173,11 +200,12 @@ fn remove_state(dir: &Path) -> Result<(), String> {
     }
 }
 
-/// Writes `root` as `<dir>/root.json`, the folder made if need be.
+/// Writes `root` as `<dir>/root.json`, whole ([`crate::atomic_file`]), the folder made if need
+/// be.
 fn keep_root(dir: &Path, root: &[u8]) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = dir.join(ROOT_FILE);
-    std::fs::write(&path, root).map_err(|e| format!("{}: {e}", path.display()))
+    crate::atomic_file::write(&path, root).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 #[cfg(test)]

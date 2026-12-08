@@ -18,19 +18,26 @@ export type PluginSourcePlanResult = {
 source: PlanSource, 
 /**
  * The origin of the installed version the plan replaces, when one is installed: `file`
- * means the install switches a file install to this source (row 202 D4: only when the
- * person asks, so the confirmation says so).
+ * means the install switches a file install to this source (only when the person asks, so
+ * the confirmation says so).
  */
 replacesOrigin: InstallOrigin | null, 
 /**
- * Give it to `plugin.install` before `expiresAt`. The package read is kept under it, so
- * installing does not read the folder or zip again.
+ * Give it to `plugin.install` within `expiresInMs`. The package read is kept under it,
+ * so installing does not read the folder or zip again.
  */
 planId: InstallPlanId, 
 /**
- * When the plan and its package are dropped if not installed.
+ * When the plan and its package are dropped if not installed, by the **server's** clock:
+ * not to be compared with the browser's, which may differ (a hosted server, a clock
+ * set wrong). The view counts `expiresInMs` from when the answer arrived.
  */
 expiresAt: Timestamp, 
+/**
+ * How long from this answer the plan is kept, in milliseconds: the time the install view
+ * counts down from when it receives it, so neither clock is read against the other.
+ */
+expiresInMs: number, 
 /**
  * What installing would do: `kind` (new, update, reinstall, downgrade), `replaces`, the
  * permission diff, conflicts, `shadowedByLocal` and the `problems` that block it.

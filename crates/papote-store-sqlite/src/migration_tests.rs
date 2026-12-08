@@ -70,7 +70,10 @@ async fn migration_2_keeps_old_conversations_and_allows_none() {
         store.conversation(&old.id).await.unwrap(),
         Some(old.clone())
     );
-    assert_eq!(store.conversations(&dev).await.unwrap(), [old.clone()]);
+    assert_eq!(
+        store.conversations(&dev).await.unwrap(),
+        std::slice::from_ref(&old)
+    );
 
     let home = conv(2, None);
     store
@@ -84,7 +87,10 @@ async fn migration_2_keeps_old_conversations_and_allows_none() {
         store.conversation(&home.id).await.unwrap(),
         Some(home.clone())
     );
-    assert_eq!(store.conversations(&dev).await.unwrap(), [old.clone()]);
+    assert_eq!(
+        store.conversations(&dev).await.unwrap(),
+        std::slice::from_ref(&old)
+    );
     assert_eq!(
         store.all_conversations().await.unwrap(),
         [old, home.clone()]

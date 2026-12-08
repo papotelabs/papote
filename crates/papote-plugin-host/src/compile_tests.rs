@@ -213,10 +213,7 @@ async fn a_compile_past_its_timeout_is_stopped_and_fails_saying_so() {
     )
     .await;
     let err = outcome.unwrap_err();
-    assert!(
-        err.contains("took over 0 seconds, so it was stopped"),
-        "{err}"
-    );
+    assert!(err.contains("took over 500 ms, so it was stopped"), "{err}");
     // Stopped at the timeout, not after the sleep: the tree was killed.
     assert!(
         began.elapsed() < Duration::from_secs(30),
@@ -225,8 +222,56 @@ async fn a_compile_past_its_timeout_is_stopped_and_fails_saying_so() {
     );
 }
 
+/// A fake runner that writes its environment beside it (`env.txt`) and prints a digest.
+fn env_dumping_runner(dir: &Path) -> PathBuf {
+    let digest = "a".repeat(64);
+    #[cfg(windows)]
+    {
+        let path = dir.join("env-runner.cmd");
+        let script = format!("@set > \"%~dp0env.txt\"\r\n@echo {digest}\r\n");
+        std::fs::write(&path, script).unwrap();
+        path
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join("env-runner");
+        let script = format!("#!/bin/sh\nenv > \"$(dirname \"$0\")/env.txt\"\necho {digest}\n");
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+}
+
+#[tokio::test]
+async fn the_compile_gets_the_allow_listed_environment_not_the_servers() {
+    // A variable of this process the allow-list leaves out (`USERPROFILE`, `USER`…): the
+    // server's own environment holds such ones, tokens included.
+    let kept: Vec<String> = crate::native_env::inherited(std::env::vars_os())
+        .into_iter()
+        .map(|(k, _)| k.to_string_lossy().into_owned())
+        .collect();
+    let Some(left_out) = std::env::vars()
+        .map(|(k, _)| k)
+        .find(|k| !k.starts_with('=') && !kept.contains(k))
+    else {
+        return; // Nothing to leave out in this environment.
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let runner = env_dumping_runner(dir.path());
+    let outcome = compile(runner, dir.path().join("c.wasm"), dir.path().join("cache")).await;
+    assert_eq!(outcome, Ok("a".repeat(64)));
+    let seen = std::fs::read_to_string(dir.path().join("env.txt")).unwrap();
+    let names: Vec<&str> = seen.lines().filter_map(|l| l.split('=').next()).collect();
+    assert!(
+        !names.iter().any(|n| n.eq_ignore_ascii_case(&left_out)),
+        "{left_out} reached the compile: {names:?}"
+    );
+}
+
 #[test]
 fn a_timeout_is_said_in_minutes_or_seconds() {
     assert_eq!(spoken(COMPILE_TIMEOUT), "10 minutes");
     assert_eq!(spoken(Duration::from_secs(5)), "5 seconds");
+    assert_eq!(spoken(Duration::from_millis(250)), "250 ms");
 }

@@ -391,3 +391,65 @@ mod commands;
 
 #[path = "updater_settings_tests.rs"]
 mod settings;
+
+/// A sidecar that starts at once on port 4100 and runs until stopped.
+struct Runs;
+
+struct Running4100;
+
+#[async_trait]
+impl Running for Running4100 {
+    async fn exited(&mut self) -> String {
+        std::future::pending().await
+    }
+    async fn stop(self: Box<Self>, _grace: Duration) {}
+}
+
+#[async_trait]
+impl Starter for Runs {
+    async fn start(
+        &self,
+        _token: &LaunchToken,
+        _tracker: &Tracker,
+    ) -> Result<(u16, Box<dyn Running>), BootFailure> {
+        Ok((4100, Box::new(Running4100)))
+    }
+}
+
+#[tokio::test]
+async fn a_failed_install_after_the_sidecar_stopped_starts_it_again() {
+    let tracker = Arc::new(Tracker::new(Box::new(|_| {}), Box::new(|_| {}), || 0, None));
+    let (sidecar, task) = supervise(Arc::new(Runs), RestartPolicy::default(), tracker, |_| {});
+    tokio::spawn(task);
+    let wait = Duration::from_secs(5);
+    assert!(sidecar.launch(wait).await.is_ok());
+
+    let dir = Dir::new("install-failed");
+    updates_flag_on(&dir.0);
+    let repositories = Ok(vec![BASE.to_owned()]);
+    let (u, _) = Updates::new(
+        "0.1.0".into(),
+        &dir.0,
+        repositories,
+        sidecar.clone(),
+        "main",
+    );
+    put(&u, Stage::Ready);
+    u.lock().machine.start_install().unwrap();
+    // What the updater's `on_before_exit` does just before it tries the installer.
+    sidecar.shutdown(wait).await;
+    assert_eq!(
+        sidecar.launch(wait).await.unwrap_err(),
+        "Papote is closing."
+    );
+
+    let status = u.install_failed(app().handle(), "the installer could not be started");
+    let UpdateState::Error { message, .. } = status.state else {
+        panic!("{:?}", status.state);
+    };
+    assert_eq!(
+        message,
+        "Installing Papote's update failed: the installer could not be started."
+    );
+    assert_eq!(sidecar.launch(wait).await.map(|l| l.port), Ok(4100));
+}

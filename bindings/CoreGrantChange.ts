@@ -20,4 +20,12 @@ addNetwork?: Array<string>,
 /**
  * Network entries to take back.
  */
-removeNetwork?: Array<string>, };
+removeNetwork?: Array<string>, 
+/**
+ * Items to take out of Blocked (`program:docker`).
+ */
+unblock?: Array<string>, 
+/**
+ * Items to add to Blocked (**Block**): a named program or host leaves the granted lists.
+ */
+block?: Array<string>, };

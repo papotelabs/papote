@@ -4,6 +4,7 @@
 //! return the turn to run; the caller (the server) then awaits [`Engine::drive`] on its runtime.
 //! Everything is saved before it is published, and saved after every message and tool result.
 
+mod add_plugin_source;
 mod agent_defaults;
 mod agents;
 mod answer;
@@ -17,13 +18,17 @@ mod choose;
 mod command;
 mod command_grant;
 mod command_run;
+mod command_words;
 mod compact;
 mod core_tools;
 mod create_workspace;
 mod delete_workspace;
 mod drive;
+mod error;
 mod export;
+mod feedback;
 mod gate;
+mod grant_hold;
 mod hold;
 mod home;
 mod images;
@@ -31,17 +36,28 @@ mod instructions;
 mod learn;
 mod learn_answer;
 mod learn_tools;
+mod lending;
+mod level_move;
+mod levels;
 mod lifecycle;
+mod link_call;
+mod link_mcp;
+mod links;
 mod model_notice;
+mod notify_tools;
 mod origin_gate;
 mod output_retention;
 mod outside;
 mod outside_calls;
 mod outside_events;
 mod outside_prompt;
+mod outside_queue;
+mod pause;
+mod permission_tools;
 mod plugin_call;
 mod presets;
 mod propose;
+mod queue;
 mod recover;
 mod refused;
 mod run;
@@ -62,19 +78,25 @@ mod tools;
 mod turn_failed;
 pub mod turn_watch;
 mod working_folder;
+mod workspace_hold;
 mod workspaces;
 
 #[cfg(test)]
 mod tests;
 
 pub use compact::Summariser;
+pub use error::EngineError;
 pub use learn::LearnEstimate;
+pub use levels::{LevelEntry, LevelUses, LevelView, MAX_RULES};
+pub use links::{LINK_FIRST_USE_NOTE, LINK_GATE_NOTE, LinkRefreshHook};
+pub use queue::Sent;
 pub use secret_reveal::{RevealError, Revealed};
 
 use crate::attachment::ImageLimits;
 use crate::card::{CORE_OWNER, Card, CardBody, CardStatus};
 use crate::conversation::{Conversation, Turn, Workspace};
-use crate::ids::{CardId, ConversationId, IdGen, RunId, ToolCallId, WorkspaceSlug};
+use crate::feedback::{Feedback, feedback_key};
+use crate::ids::{CardId, ConversationId, IdGen, MessageId, RunId, ToolCallId, WorkspaceSlug};
 use crate::not_found::NotFoundReason;
 use crate::path;
 use crate::plugin::PluginHost;
@@ -82,7 +104,7 @@ use crate::plugin::gateway::PluginGateway;
 use crate::plugin::refused_desk::RefusalDesk;
 use crate::plugin::secrets::{NoSecretStore, SecretSource};
 use crate::providers::ProviderSet;
-use crate::store::{ChangeSet, Store, StoreError};
+use crate::store::{ChangeSet, Store};
 use crate::time::{Clock, Timestamp};
 use crate::view::{ConversationSnapshot, EventSink, PatchOp, Topic, WorkspaceSnapshot};
 use std::collections::HashMap;
@@ -124,71 +146,6 @@ pub struct Ports {
     pub sink: Arc<dyn EventSink>,
 }
 
-/// A rule refused the action, or the store failed.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum EngineError {
-    /// No such record; `reason` says which kind (`data.reason` of the `-32001` error).
-    #[error("not found: {what}")]
-    NotFound {
-        /// What was not found.
-        reason: NotFoundReason,
-        /// It, for the message.
-        what: String,
-    },
-    /// The request breaks a rule of its own (bad answer, empty message).
-    #[error("invalid: {0}")]
-    Invalid(String),
-    /// The request does not fit the current state (a turn is running, card already answered).
-    #[error("conflict: {0}")]
-    Conflict(String),
-    /// A workspace cannot be deleted while a conversation in it has a turn running or waiting
-    /// for a card (`workspace.delete`): those conversations, oldest first.
-    #[error("conflict: a turn is in progress in {} conversation(s) of workspace {workspace}", conversations.len())]
-    WorkspaceRunning {
-        /// The workspace.
-        workspace: WorkspaceSlug,
-        /// Its conversations with a turn in progress.
-        conversations: Vec<ConversationId>,
-    },
-    /// `workspace.delete` with its folder: the folder could not be moved to the trash, so the
-    /// workspace was kept whole. The person may retry, or delete it without its folder.
-    #[error(
-        "conflict: the folder of workspace {workspace} could not be moved to the trash: {message}"
-    )]
-    FolderNotTrashed {
-        /// The workspace.
-        workspace: WorkspaceSlug,
-        /// Why, as the trash said it.
-        message: String,
-    },
-    /// Another action on the same conversation is in progress; try again.
-    #[error("busy: another action on this conversation is in progress")]
-    Busy,
-    /// The store failed.
-    #[error(transparent)]
-    Store(#[from] StoreError),
-    /// A model call the person asked for outside a turn (a compaction) failed: the
-    /// provider's words, secrets already removed.
-    #[error("the provider failed: {0}")]
-    Provider(String),
-}
-
-impl From<crate::provider::ProviderError> for EngineError {
-    fn from(e: crate::provider::ProviderError) -> Self {
-        EngineError::Provider(e.message)
-    }
-}
-
-impl EngineError {
-    /// A [`EngineError::NotFound`].
-    pub fn not_found(reason: NotFoundReason, what: impl Into<String>) -> Self {
-        EngineError::NotFound {
-            reason,
-            what: what.into(),
-        }
-    }
-}
-
 /// The agent loop and conversation rules.
 pub struct Engine {
     ports: Ports,
@@ -202,9 +159,17 @@ pub struct Engine {
     /// Where the refusals of plugin tool calls are kept for their turn
     /// ([`Engine::with_refusal_desk`]).
     refusals: Arc<RefusalDesk>,
+    /// Where a plugin's not-listed access waits during a tool call for this turn's approval
+    /// level ([`Engine::grant_desk`], [`grant_hold`]).
+    grants: Arc<crate::plugin::grant_desk::GrantDesk>,
+    /// The approval levels the person has ([`Engine::with_levels`]), read when a turn starts.
+    levels: Arc<dyn crate::approval_levels::LevelStore>,
     /// Where the plugin host holds an agent's `open` for the person, and what **Allow once**
     /// lent each conversation's page ([`Engine::with_origin_desk`]).
     origins: Arc<crate::plugin::browser::OriginDesk>,
+    /// The browser whose conversation pages are closed when their conversation ends or is
+    /// purged ([`Engine::with_browser`]); none by default.
+    browser: Arc<dyn crate::plugin::browser::BrowserSource>,
     /// Where the plugin host holds an agent's `terminal.create` for the person when the
     /// approval mode asks ([`Engine::with_terminal_desk`]).
     terminals: Arc<crate::plugin::terminal::CreateDesk>,
@@ -215,8 +180,9 @@ pub struct Engine {
     /// `sensitive` setting records the approval with the value ([`Engine::with_settings`]);
     /// `None`: written to the file alone, which a `sensitive` setting refuses.
     settings: Option<crate::plugin::settings::service::SettingsService>,
-    /// What **Allow once** lent and the notes for the next step ([`refused`]).
-    permits: Mutex<refused::Permits>,
+    /// What **Allow once** and never-ask lent, the plugin calls they reach, and the notes for
+    /// the next step ([`lending`], [`refused`]).
+    permits: Mutex<lending::Permits>,
     /// Where `papote.show_secret` checks a secret is set ([`Engine::with_secret_source`]).
     secrets: Arc<dyn SecretSource>,
     /// When each conversation last raised notifications, for `papote.notify`'s rate limit.
@@ -256,9 +222,19 @@ pub struct Engine {
     flag_source: Arc<dyn crate::experimental::FlagSource>,
     /// What the enabled sources offer, for `papote.search_plugins` ([`Engine::with_plugin_offers`]).
     offers: Arc<dyn crate::plugin::offers::PluginOffers>,
+    /// The disk and the sources for `papote.add_plugin_source` and
+    /// `papote.reload_plugin_source` ([`Engine::with_folder_sources`]).
+    folder_sources: Arc<dyn crate::plugin::folder_sources::FolderSources>,
     /// What the person's window reported to its console, for `papote.window_console`
     /// ([`Engine::with_window_console`]). In memory; empty by default.
     window_console: Arc<crate::window_console::WindowConsole>,
+    /// One change of a workspace's record or presets at a time ([`workspace_hold`]).
+    workspace_locks: workspace_hold::WorkspaceLocks,
+    /// The MCP links' registry and each turn's frozen snapshot ([`Engine::with_links`]).
+    links: links::EngineLinks,
+    /// What became of the person's queued messages: read, handed over or taken back
+    /// ([`queue`]).
+    queue: signal::QueueDesk,
 }
 
 impl Engine {
@@ -279,7 +255,10 @@ impl Engine {
             config,
             busy: Mutex::new(HashMap::new()),
             refusals: Arc::default(),
+            grants: Arc::default(),
+            levels: Arc::new(crate::approval_levels::NoLevels),
             origins: Arc::default(),
+            browser: Arc::new(crate::plugin::browser::NoBrowser),
             terminals: Arc::default(),
             runs: Arc::default(),
             settings: None,
@@ -299,7 +278,11 @@ impl Engine {
             dev_loop: false,
             flag_source: Arc::new(crate::experimental::ExperimentalFlags::default()),
             offers: Arc::new(crate::plugin::offers::NoPluginOffers),
+            folder_sources: Arc::new(crate::plugin::folder_sources::NoFolderSources),
             window_console,
+            workspace_locks: Mutex::default(),
+            links: Default::default(),
+            queue: Default::default(),
         }
     }
 
@@ -336,6 +319,19 @@ impl Engine {
         self.refusals.clone()
     }
 
+    /// Uses `desk` for what a plugin's code reaches beyond its permissions during a tool call:
+    /// the plugin host (`papote_plugin_host::Host::set_grant_desk`) asks it, this engine's turns
+    /// answer ([`grant_hold`]). Without it nothing is asked.
+    pub fn with_grant_desk(mut self, desk: Arc<crate::plugin::grant_desk::GrantDesk>) -> Self {
+        self.grants = desk;
+        self
+    }
+
+    /// The desk of [`Engine::with_grant_desk`].
+    pub fn grant_desk(&self) -> Arc<crate::plugin::grant_desk::GrantDesk> {
+        self.grants.clone()
+    }
+
     /// Every workspace.
     pub async fn workspaces(&self) -> Result<Vec<Workspace>, EngineError> {
         Ok(self.ports.store.workspaces().await?)
@@ -350,7 +346,9 @@ impl Engine {
         let messages = self.ports.store.messages(id).await?;
         let cards = self.ports.store.cards(id).await?;
         let turns = self.ports.store.turns(id).await?;
+        let feedback = self.ports.store.feedback(id).await?;
         Ok(ConversationSnapshot {
+            feedback: feedback.into_iter().map(|f| (f.key(), f)).collect(),
             conversation,
             messages: messages.into_iter().map(|m| (m.id.clone(), m)).collect(),
             cards: cards.into_iter().map(|k| (k.id.clone(), k)).collect(),
@@ -478,6 +476,25 @@ impl Engine {
         }
     }
 
+    /// Publishes a rating whole, at `["feedback", key]`.
+    fn publish_feedback(&self, f: &Feedback) {
+        self.ports.sink.publish(
+            &Topic::Conversation(f.conversation_id.clone()),
+            vec![PatchOp::set(path!["feedback", f.key()], f)],
+        );
+    }
+
+    /// Publishes that a rating is gone: `null` at `["feedback", key]`.
+    fn publish_feedback_removed(&self, conv: &ConversationId, message: Option<&MessageId>) {
+        self.ports.sink.publish(
+            &Topic::Conversation(conv.clone()),
+            vec![PatchOp::set(
+                path!["feedback", feedback_key(message)],
+                &serde_json::Value::Null,
+            )],
+        );
+    }
+
     fn publish_card(&self, card: &Card) {
         self.ports.sink.publish(
             &Topic::Conversation(card.conversation_id.clone()),
@@ -486,10 +503,11 @@ impl Engine {
     }
 }
 
-/// A serde enum's wire name (`rate-limit`), for fallback texts.
-fn wire<T: serde::Serialize>(value: &T) -> String {
+/// A serde unit variant's wire name (`rate-limit`, `retry`), for texts; its debug form if
+/// it has no serde name (never, for the enums named so).
+fn wire<T: serde::Serialize + std::fmt::Debug>(value: &T) -> String {
     match serde_json::to_value(value) {
-        Ok(serde_json::Value::String(s)) => s,
-        _ => String::new(),
+        Ok(serde_json::Value::String(name)) => name,
+        _ => format!("{value:?}"),
     }
 }

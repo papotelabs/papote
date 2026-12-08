@@ -9,7 +9,7 @@
 mod documents;
 mod incoming;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::marker::PhantomData;
 use std::time::{Duration, Instant};
 
@@ -87,7 +87,6 @@ pub struct Session<S: Server> {
     decoder: Decoder,
     next_id: i64,
     replies: HashMap<i64, Result<Value, (i64, String)>>,
-    abandoned: HashSet<i64>,
     diagnostics: BTreeMap<String, Vec<Value>>,
     progress: BTreeMap<String, Progress>,
     quiescent: bool,
@@ -140,7 +139,6 @@ impl<S: Server> Session<S> {
             decoder: Decoder::default(),
             next_id: 0,
             replies: HashMap::new(),
-            abandoned: HashSet::new(),
             diagnostics: BTreeMap::new(),
             progress: BTreeMap::new(),
             quiescent: !S::SERVER_STATUS,
@@ -284,7 +282,6 @@ impl<S: Server> Session<S> {
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                self.abandoned.insert(id);
                 let _ = self.notify("$/cancelRequest", json!({ "id": id }));
                 return Err(Failure::Busy);
             }

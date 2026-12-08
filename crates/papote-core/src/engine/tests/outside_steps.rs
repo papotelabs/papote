@@ -76,3 +76,47 @@ fn a_call_still_queued_when_the_agent_finishes_is_answered_and_recorded() {
         .collect();
     assert_eq!(results, [true], "the history holds a result for the call");
 }
+
+#[test]
+fn the_notes_for_the_next_step_outlive_a_start_that_fails() {
+    use crate::card::{CardAnswer, TurnFailedChoice};
+    use crate::fakes::block_on;
+    use crate::provider::{ProviderError, ProviderErrorKind};
+
+    let w = cc();
+    let note = "Allowed once for this turn: https://h.org. You may retry.";
+    w.engine
+        .permits()
+        .notes
+        .entry(w.conv.clone())
+        .or_default()
+        .push(note.into());
+    w.agent
+        .start_fails
+        .lock()
+        .unwrap()
+        .push_back(ProviderError::new(
+            ProviderErrorKind::RateLimit,
+            "slow down",
+        ));
+    w.send("Go");
+    assert!(w.agent.requests()[0].prompt.contains(note));
+
+    // The start failed: the agent never read them, so the retry's start carries them again.
+    w.agent.script(vec![Do::Start("claude-ran"), Do::Finish]);
+    let card = w.pending_card();
+    let retry = CardAnswer::TurnFailed {
+        choice: TurnFailedChoice::Retry,
+        provider: None,
+        model: None,
+    };
+    let run = block_on(w.engine.answer_card(&card.id, &retry))
+        .unwrap()
+        .unwrap();
+    block_on(w.engine.drive(&run)).unwrap();
+    let requests = w.agent.requests();
+    assert_eq!(requests.len(), 2);
+    assert!(requests[1].prompt.contains(note), "{}", requests[1].prompt);
+    // Started: they are sent once.
+    assert!(!w.engine.permits().notes.contains_key(&w.conv));
+}

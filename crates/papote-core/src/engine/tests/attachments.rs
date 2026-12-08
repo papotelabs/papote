@@ -95,7 +95,7 @@ fn an_unknown_or_ended_conversation_takes_no_image() {
         NotFoundReason::UnknownConversation,
     );
     block_on(w.engine.set_state(&w.conv, ConversationState::Ended)).unwrap();
-    assert!(matches!(add(&w, png(1, 1)), Err(EngineError::Conflict(_))));
+    assert!(matches!(add(&w, png(1, 1)), Err(EngineError::Ended)));
 }
 
 #[test]
@@ -108,6 +108,8 @@ fn a_send_holds_its_images_first_ties_them_and_needs_no_text() {
         w.engine
             .send_with(&w.conv, "  ", &[a.id.clone(), b.id.clone()]),
     )
+    .unwrap()
+    .into_turn()
     .unwrap();
     let user = &w.messages()[0];
     assert_eq!(user.role, Role::User);
@@ -122,7 +124,13 @@ fn a_send_holds_its_images_first_ties_them_and_needs_no_text() {
     // With text: the images, then the text; the title stays the first one.
     let c = add(&w, gif(5, 5)).unwrap();
     w.provider.push_text("Ok.");
-    let run = block_on(w.engine.send_with(&w.conv, "Look", &[c.id.clone()])).unwrap();
+    let run = block_on(
+        w.engine
+            .send_with(&w.conv, "Look", std::slice::from_ref(&c.id)),
+    )
+    .unwrap()
+    .into_turn()
+    .unwrap();
     block_on(w.engine.drive(&run)).unwrap();
     let last_user = w
         .messages()
@@ -148,7 +156,10 @@ fn a_send_refuses_images_unknown_elsewhere_sent_twice_or_too_many() {
     let other = other_conversation(&w);
     let foreign = block_on(w.engine.add_attachment(&other, png(1, 1))).unwrap();
     invalid(
-        block_on(w.engine.send_with(&w.conv, "hi", &[foreign.id.clone()])),
+        block_on(
+            w.engine
+                .send_with(&w.conv, "hi", std::slice::from_ref(&foreign.id)),
+        ),
         "not one of this conversation",
     );
     let unknown = AttachmentId::parse(&format!("a_{:026}", 999)).unwrap();
@@ -177,7 +188,8 @@ fn a_send_refuses_images_unknown_elsewhere_sent_twice_or_too_many() {
 
     // Eight is allowed; once sent, an image cannot be sent again.
     w.provider.push_text("Many.");
-    let run = block_on(w.engine.send_with(&w.conv, "", &nine[..8])).unwrap();
+    let sent = block_on(w.engine.send_with(&w.conv, "", &nine[..8])).unwrap();
+    let run = sent.into_turn().unwrap();
     block_on(w.engine.drive(&run)).unwrap();
     invalid(
         block_on(w.engine.send_with(&w.conv, "again", &nine[..1])),
@@ -197,7 +209,8 @@ fn only_an_unsent_image_is_removed() {
         NotFoundReason::UnknownAttachment,
     );
     w.provider.push_text("Seen.");
-    let run = block_on(w.engine.send_with(&w.conv, "", &[b.id.clone()])).unwrap();
+    let sent = block_on(w.engine.send_with(&w.conv, "", std::slice::from_ref(&b.id))).unwrap();
+    let run = sent.into_turn().unwrap();
     block_on(w.engine.drive(&run)).unwrap();
     assert!(matches!(
         block_on(w.engine.remove_attachment(&b.id)),
@@ -234,7 +247,13 @@ fn unsent_images_older_than_a_day_go_at_start_and_sent_ones_stay() {
     let unsent = add(&w, png(1, 1)).unwrap();
     let sent = add(&w, png(1, 1)).unwrap();
     w.provider.push_text("Ok.");
-    let run = block_on(w.engine.send_with(&w.conv, "", &[sent.id.clone()])).unwrap();
+    let run = block_on(
+        w.engine
+            .send_with(&w.conv, "", std::slice::from_ref(&sent.id)),
+    )
+    .unwrap()
+    .into_turn()
+    .unwrap();
     block_on(w.engine.drive(&run)).unwrap();
     assert_eq!(block_on(w.engine.purge_unsent_attachments()).unwrap(), 0);
     w.clock.advance(UNSENT_KEPT_MS);

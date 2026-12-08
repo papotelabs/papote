@@ -17,7 +17,8 @@ use crate::card::{CORE_OWNER, Card, CardBody};
 use crate::conversation::{Conversation, ConversationState, TurnStatus};
 use crate::history::CUT_OFF;
 use crate::ids::{MessageId, ToolCallId};
-use crate::message::{Block, Message, MessageStatus, Role, ToolFailure, ToolImage};
+use crate::link_mcp::LINK_MCP;
+use crate::message::{Block, CommandMeta, Message, MessageStatus, Role, ToolFailure, ToolImage};
 use crate::plugin::added::PluginGrant;
 use crate::plugin::names::PluginId;
 use crate::propose::PROPOSE_PLUGIN;
@@ -48,6 +49,35 @@ pub(super) enum CallEnd {
     HandedOff,
 }
 
+/// A call's result, before it is saved with the cards it raised.
+struct CallResult {
+    content: String,
+    is_error: bool,
+    cards: Vec<Card>,
+    failure: Option<ToolFailure>,
+    images: Vec<ToolImage>,
+    command: Option<CommandMeta>,
+    /// The step changed the conversation's header (`run.conv`): saved with the result.
+    header_changed: bool,
+    /// A `papote.call_agent` handoff: the conversation has another agent.
+    handed_off: bool,
+}
+
+impl CallResult {
+    fn new(content: String, is_error: bool, cards: Vec<Card>) -> Self {
+        Self {
+            content,
+            is_error,
+            cards,
+            failure: None,
+            images: Vec::new(),
+            command: None,
+            header_changed: false,
+            handed_off: false,
+        }
+    }
+}
+
 pub(super) enum ToolStep {
     /// The call's result.
     Done { content: String, is_error: bool },
@@ -61,6 +91,8 @@ pub(super) enum ToolStep {
     },
     /// A plugin's tool: call it through the host.
     Plugin { plugin: PluginId, tool: String },
+    /// An MCP link's tool: call its server ([`Engine::call_link`]).
+    Link(Box<super::links::LinkCall>),
     /// A command the core checked: run it ([`Engine::run_command`]), raced against Stop.
     Command(Box<super::command::CommandPlan>),
     /// A `papote.call_agent` checked (and confirmed where asked): a nested run or a handoff
@@ -157,96 +189,33 @@ impl Engine {
         call: PendingCall<'_>,
         results_at: &mut Option<usize>,
     ) -> Result<CallEnd, EngineError> {
-        let PendingCall { id, name, input } = call;
-        self.mark_call_started(run, id).await?;
-        let mut header_changed = false;
-        let mut handed_off = false;
-        let mut command = None;
-        let mut failure = None;
-        let mut images = Vec::new();
-        let (content, is_error, new_cards) =
-            match self.call_tool(run, cards, added, id, name, input).await {
-                ToolStep::Done { content, is_error } => (content, is_error, Vec::new()),
-                ToolStep::Failed { content, cards } => (content, true, cards),
-                ToolStep::FailedWith {
-                    content,
-                    failure: why,
-                } => {
-                    failure = Some(why);
-                    (content, true, Vec::new())
-                }
-                ToolStep::Shown { content, card } => (content, false, vec![*card]),
-                ToolStep::Header { content, conv } => {
-                    run.conv = *conv;
-                    header_changed = true;
-                    (content, false, Vec::new())
-                }
-                ToolStep::Plugin { plugin, tool } => {
-                    let call = self.call_plugin(run, id, &plugin, &tool, input);
-                    match race(stop, call).await {
-                        Some(result) => {
-                            let ended = result?;
-                            if let Some(card) = ended.held {
-                                self.wait_on(run, *card).await?;
-                                return Ok(CallEnd::Suspend);
-                            }
-                            failure = ended.failure;
-                            images = ended.images;
-                            (ended.content, ended.is_error, ended.cards)
-                        }
-                        None => return Ok(CallEnd::Stopped),
-                    }
-                }
-                // Dropping the run on a stop kills the process tree.
-                ToolStep::Command(plan) => match race(stop, self.run_command(run, id, *plan)).await
-                {
-                    Some(ran) => {
-                        let ran = ran?;
-                        command = ran.meta;
-                        (ran.content, ran.is_error, ran.cards)
-                    }
-                    None => return Ok(CallEnd::Stopped),
-                },
-                // Not raced: the nested run checks Stop itself, and ends its turn when it sees it.
-                ToolStep::Agent(plan) => match self.run_agent_call(run, stop, id, *plan).await? {
-                    AgentEnd::Result { content, is_error } => (content, is_error, Vec::new()),
-                    AgentEnd::HandedOff { content } => {
-                        handed_off = true;
-                        (content, false, Vec::new())
-                    }
-                    AgentEnd::Suspend => {
-                        self.keep_waiting(run).await?;
-                        return Ok(CallEnd::Suspend);
-                    }
-                    AgentEnd::Stopped => return Ok(CallEnd::Stopped),
-                },
-                ToolStep::Show(card) => {
-                    self.wait_on(run, *card).await?;
-                    return Ok(CallEnd::Suspend);
-                }
-                ToolStep::StillWaiting => {
-                    self.keep_waiting(run).await?;
-                    return Ok(CallEnd::Suspend);
-                }
-            };
+        self.mark_call_started(run, call.id).await?;
+        let step = self
+            .call_tool(run, cards, added, call.id, call.name, call.input)
+            .await;
+        let r = match self.settle_step(run, stop, call, step).await? {
+            Ok(result) => result,
+            Err(ended) => return Ok(ended),
+        };
         let block = Block::ToolResult {
-            tool_call_id: id.clone(),
-            content: content.clone(),
-            is_error,
-            command,
-            failure,
-            images: images.clone(),
+            tool_call_id: call.id.clone(),
+            content: r.content.clone(),
+            is_error: r.is_error,
+            command: r.command,
+            failure: r.failure,
+            images: r.images.clone(),
         };
         let i = self.results_message(run, results_at);
-        let ties = tool_image_ties(&images, &run.conv.id, &run.history[i].id);
+        let ties = tool_image_ties(&r.images, &run.conv.id, &run.history[i].id);
         run.history[i].blocks.push(block);
-        if header_changed {
+        if r.header_changed {
             run.sync_choice();
         }
         self.commit(ChangeSet {
             messages: vec![run.history[i].clone()],
-            cards: new_cards.clone(),
-            conversations: header_changed
+            cards: r.cards.clone(),
+            conversations: r
+                .header_changed
                 .then(|| run.conv.clone())
                 .into_iter()
                 .collect(),
@@ -255,23 +224,114 @@ impl Engine {
         })
         .await?;
         self.publish_message(&run.history[i]);
-        if header_changed {
+        if r.header_changed {
             self.publish_conversation(&run.conv);
         }
-        for card in &new_cards {
+        for card in &r.cards {
             self.publish_card(card);
         }
-        for card in &new_cards {
+        for card in &r.cards {
             self.tell_notified(&run.conv, card).await;
         }
-        if handed_off {
+        if r.handed_off {
             return Ok(CallEnd::HandedOff);
         }
         Ok(CallEnd::Recorded {
-            content,
-            is_error,
-            images,
+            content: r.content,
+            is_error: r.is_error,
+            images: r.images,
         })
+    }
+
+    /// Carries `step` out: a plugin call, a command or an agent call is run (the first two
+    /// raced against Stop), a card is shown. `Ok` with the call's result to save, or `Err`
+    /// with how the call ended without one (a card waits, a stop).
+    async fn settle_step(
+        &self,
+        run: &mut Run,
+        stop: &Flag,
+        call: PendingCall<'_>,
+        step: ToolStep,
+    ) -> Result<Result<CallResult, CallEnd>, EngineError> {
+        let PendingCall { id, input, .. } = call;
+        Ok(Ok(match step {
+            ToolStep::Done { content, is_error } => CallResult::new(content, is_error, Vec::new()),
+            ToolStep::Failed { content, cards } => CallResult::new(content, true, cards),
+            ToolStep::FailedWith { content, failure } => CallResult {
+                failure: Some(failure),
+                ..CallResult::new(content, true, Vec::new())
+            },
+            ToolStep::Shown { content, card } => CallResult::new(content, false, vec![*card]),
+            ToolStep::Header { content, conv } => {
+                run.conv = *conv;
+                CallResult {
+                    header_changed: true,
+                    ..CallResult::new(content, false, Vec::new())
+                }
+            }
+            ToolStep::Plugin { plugin, tool } => {
+                let Some(ended) =
+                    race(stop, self.call_plugin(run, id, &plugin, &tool, input)).await
+                else {
+                    return Ok(Err(CallEnd::Stopped));
+                };
+                let ended = ended?;
+                if let Some(card) = ended.held {
+                    self.wait_on(run, *card).await?;
+                    return Ok(Err(CallEnd::Suspend));
+                }
+                CallResult {
+                    failure: ended.failure,
+                    images: ended.images,
+                    ..CallResult::new(ended.content, ended.is_error, ended.cards)
+                }
+            }
+            ToolStep::Link(call) => {
+                let Some(ended) = race(stop, self.call_link(run, *call, input)).await else {
+                    return Ok(Err(CallEnd::Stopped));
+                };
+                let ended = ended?;
+                CallResult {
+                    failure: ended.failure,
+                    images: ended.images,
+                    ..CallResult::new(ended.content, ended.is_error, Vec::new())
+                }
+            }
+            // Dropping the run on a stop kills the process tree.
+            ToolStep::Command(plan) => {
+                let Some(ran) = race(stop, self.run_command(run, id, *plan)).await else {
+                    return Ok(Err(CallEnd::Stopped));
+                };
+                let ran = ran?;
+                CallResult {
+                    command: ran.meta,
+                    ..CallResult::new(ran.content, ran.is_error, ran.cards)
+                }
+            }
+            // Not raced: the nested run checks Stop itself, and ends its turn when it sees it.
+            ToolStep::Agent(plan) => match self.run_agent_call(run, stop, id, *plan).await? {
+                AgentEnd::Result { content, is_error } => {
+                    CallResult::new(content, is_error, Vec::new())
+                }
+                AgentEnd::HandedOff { content } => CallResult {
+                    handed_off: true,
+                    ..CallResult::new(content, false, Vec::new())
+                },
+                AgentEnd::Suspend => {
+                    self.keep_waiting(run).await?;
+                    return Ok(Err(CallEnd::Suspend));
+                }
+                AgentEnd::Stopped => return Ok(Err(CallEnd::Stopped)),
+            },
+            ToolStep::Show(card) => {
+                self.wait_on(run, *card).await?;
+                return Ok(Err(CallEnd::Suspend));
+            }
+            ToolStep::StillWaiting => {
+                self.keep_waiting(run).await?;
+                return Ok(Err(CallEnd::Suspend));
+            }
+        }))
     }
 
     /// The index of the tool message results go in: `results_at`, else a new one pushed at
@@ -333,8 +393,13 @@ impl Engine {
         }
         match name {
             PROPOSE_PLUGIN => self.propose(run, id, input, added).await,
+            LINK_MCP => self.link_mcp(run, id, input).await,
             ASK => self.ask_step(run, id, input),
-            other => self.plugin_call_step(run, id, other, input).await,
+            // A link's id is never a plugin's added in the same workspace: its tools first.
+            other => match self.link_call_step(run, id, other, input).await {
+                Some(step) => step,
+                None => self.plugin_call_step(run, id, other, input).await,
+            },
         }
     }
 
@@ -367,8 +432,9 @@ impl Engine {
             return unknown(name);
         };
         match self.plugin_gate(run, id, &plugin, &tool, input).await {
-            Some(card) => ToolStep::Show(Box::new(card)),
-            None => ToolStep::Plugin { plugin, tool },
+            Ok(Some(card)) => ToolStep::Show(Box::new(card)),
+            Ok(None) => ToolStep::Plugin { plugin, tool },
+            Err(refused) => ToolStep::error(refused),
         }
     }
 
@@ -410,10 +476,7 @@ pub(super) fn plugin_tool(name: &str) -> Option<(PluginId, String)> {
 }
 
 pub(super) fn unknown(name: &str) -> ToolStep {
-    ToolStep::Done {
-        content: format!("unknown tool: {name}"),
-        is_error: true,
-    }
+    ToolStep::error(format!("unknown tool: {name}"))
 }
 
 impl ToolStep {
@@ -422,6 +485,14 @@ impl ToolStep {
         ToolStep::Done {
             content: content.into(),
             is_error: true,
+        }
+    }
+
+    /// The call's result, not an error.
+    pub(super) fn ok(content: impl Into<String>) -> Self {
+        ToolStep::Done {
+            content: content.into(),
+            is_error: false,
         }
     }
 }

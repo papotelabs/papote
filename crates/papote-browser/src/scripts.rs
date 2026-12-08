@@ -15,31 +15,44 @@ fn literal(text: &str) -> String {
     Value::String(text.to_owned()).to_string()
 }
 
-/// Run before the scripts of every new document until removed: writes `items` into the
-/// `localStorage` of the first real document (not `about:blank`), once. A document whose
-/// storage is refused (`data:`, an opaque origin) is left alone.
-pub(crate) fn write_local_storage(items: &BTreeMap<String, String>) -> String {
+/// Run before the scripts of every new document until removed (at the `open`'s `load`): writes
+/// `items` into the `localStorage` of the top-level document of `origin` (the origin of the URL
+/// the `open` names), so never into a redirect target of another site or any frame. A document
+/// whose storage is refused is left alone.
+pub(crate) fn write_local_storage(items: &BTreeMap<String, String>, origin: &str) -> String {
     let items = serde_json::to_string(items).unwrap_or_else(|_| "{}".into());
     format!(
-        "(() => {{ if (location.protocol === 'about:') return; \
+        "(() => {{ if (window !== window.top || location.origin !== {origin}) return; \
          try {{ const items = {items}; \
          for (const k of Object.keys(items)) localStorage.setItem(k, items[k]); }} \
-         catch (e) {{}} }})()"
+         catch (e) {{}} }})()",
+        origin = literal(origin)
     )
+}
+
+/// The origin `url` writes `localStorage` values into, as `location.origin` reads it; `None`
+/// for a URL with no storage of its own (an opaque origin: `about:`, `data:`, a bad URL).
+pub(crate) fn storage_origin(url: &str) -> Option<String> {
+    let origin = url::Url::parse(url).ok()?.origin();
+    origin.is_tuple().then(|| origin.ascii_serialization())
 }
 
 /// The page's address and title.
 pub(crate) const WHERE: &str = "({ url: location.href, title: document.title })";
 
 /// The visible text of the element `selector` finds, or of the page; `null` when nothing
-/// matches.
+/// matches. Cut in the page one past [`MAX_TEXT`], so a huge page does not cross the channel
+/// whole and [`cut_text`] still tells it was cut.
 pub(crate) fn text_of(selector: Option<&str>) -> String {
     let target = match selector {
         Some(s) => format!("document.querySelector({})", literal(s)),
         None => "(document.body || document.documentElement)".into(),
     };
+    // In UTF-16 units: a character is at most two, so this keeps at least MAX_TEXT + 1.
+    let most = (MAX_TEXT + 1) * 2;
     format!(
-        "(() => {{ const el = {target}; return el ? (el.innerText ?? el.textContent ?? '') : null; }})()"
+        "(() => {{ const el = {target}; if (!el) return null; \
+         return (el.innerText ?? el.textContent ?? '').slice(0, {most}); }})()"
     )
 }
 

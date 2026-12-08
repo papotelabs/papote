@@ -22,21 +22,35 @@
 //! **Keep**) is a later part, and the purge must call the filler's `remove` first once built.
 //! A conversation without one works in its workspace's folder, which a deletion never touches
 //! (the slot's `Workspace --> [*]`).
+//!
+//! **Browser page.** The page a conversation's agent drove is closed when the conversation
+//! ends (the person's **End**, or its agent's `papote.close`) and when it is
+//! purged, rather than live on until the browser's idle stop ([`Engine::with_browser`]).
 
 use super::{Engine, EngineError};
-use crate::conversation::{Conversation, ConversationState};
+use crate::conversation::{Conversation, ConversationState, TurnStatus};
 use crate::housekeeping::parse_title;
 use crate::ids::ConversationId;
 use crate::not_found::NotFoundReason;
 use crate::path;
+use crate::plugin::browser::{BrowserSource, PageOwner};
 use crate::store::ChangeSet;
 use crate::view::{PatchOp, Topic};
+use std::sync::Arc;
 
 /// How long a deletion may be undone, in milliseconds, unless the server sets another
 /// ([`Engine::with_undo_window`]).
 pub const DEFAULT_UNDO_WINDOW_MS: i64 = 10_000;
 
 impl Engine {
+    /// Uses `browser` to close a conversation's page when the conversation ends or is purged
+    /// (the plugin host answers `browser.*` on the same one). Without it nothing is closed: the
+    /// browser's idle stop does.
+    pub fn with_browser(mut self, browser: Arc<dyn BrowserSource>) -> Self {
+        self.browser = browser;
+        self
+    }
+
     /// Sets how long a deletion may be undone, in milliseconds (at least 0).
     pub fn with_undo_window(mut self, ms: i64) -> Self {
         self.undo_window_ms = ms.max(0);
@@ -73,7 +87,18 @@ impl Engine {
         })
         .await?;
         self.publish_conversation(&conv);
+        if target == ConversationState::Ended {
+            self.close_page(id).await;
+        }
         Ok(conv)
+    }
+
+    /// Closes the page conversation `id`'s agent drove, if any: the conversation ended or was
+    /// purged. A browser that does not run has nothing to close.
+    pub(super) async fn close_page(&self, id: &ConversationId) {
+        self.browser
+            .close(&PageOwner::Conversation(id.clone()))
+            .await;
     }
 
     /// Gives conversation `id` the title the person typed, by the rules of `papote.rename`
@@ -188,8 +213,22 @@ impl Engine {
             let Ok(_hold) = self.hold(&id) else {
                 continue;
             };
+            // A turn still open (deleted while waiting on a card) never reaches its end, which
+            // drops what **Allow once** lent it: dropped here.
+            let open: Vec<_> = self
+                .ports
+                .store
+                .turns(&id)
+                .await?
+                .into_iter()
+                .filter(|t| matches!(t.status, TurnStatus::Running | TurnStatus::Waiting))
+                .collect();
             self.ports.store.purge_conversation(&id).await?;
+            for turn in &open {
+                self.turn_over(&turn.id);
+            }
             self.forget(&id);
+            self.close_page(&id).await;
             self.tell_outside_agents(&id).await;
             purged.push(id);
         }
@@ -206,10 +245,38 @@ impl Engine {
         }
     }
 
-    /// Drops what the engine keeps in memory for a purged conversation.
+    /// Drops what the engine keeps in memory for a purged conversation: its notices, the hosts
+    /// lent to its page, whether its working folder is known, the programs never-ask lent it,
+    /// the notes for its next step and any plugin's question still held on one of its cards.
+    /// (What **Allow once** lent its turns went when each turn ended, or at the purge for a turn
+    /// left open.)
     fn forget(&self, id: &ConversationId) {
-        let mut notified = self.notified.lock().unwrap_or_else(|p| p.into_inner());
-        notified.remove(id);
+        self.notified
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(id);
+        self.origins.forget(id);
+        self.folders_known
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(id);
+        let held: Vec<_> = {
+            let mut permits = self.permits();
+            permits.forget_conversation(id);
+            permits.notes.remove(id);
+            let cards: Vec<_> = permits
+                .waiting
+                .iter()
+                .filter(|(_, q)| &q.ask.conversation == id)
+                .map(|(card, _)| card.clone())
+                .collect();
+            cards
+                .iter()
+                .filter_map(|card| permits.waiting.remove(card))
+                .collect()
+        };
+        // Dropped once the lock is released: a dropped question wakes its runner.
+        drop(held);
     }
 
     /// Publishes `null` at `conv`'s key on `conversations` and its workspace's topic: it

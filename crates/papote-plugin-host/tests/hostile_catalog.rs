@@ -127,7 +127,7 @@ fn a_refused_manifest_is_keyed_folder_and_its_name() {
     put(&root, "a-first", &manifest("dup").to_string(), true);
     put(&root, "b-second", &manifest("dup").to_string(), true);
     put(&root, "broken", "{ not json", true);
-    let (catalog, _) = Catalog::load(&[root.clone()]);
+    let (catalog, _) = Catalog::load(std::slice::from_ref(&root));
     let keys: Vec<String> = catalog.entries.iter().map(|e| e.key()).collect();
     assert_eq!(keys, ["dup", "folder:b-second", "folder:broken"]);
     assert!(
@@ -150,7 +150,7 @@ async fn a_refused_folder_named_like_a_plugin_id_does_not_hide_that_plugin() {
     let root = folder("shadow");
     put(&root, "demo", "{ broken", true);
     put(&root, "zz-real-demo", &manifest("demo").to_string(), true);
-    let (catalog, _) = Catalog::load(&[root.clone()]);
+    let (catalog, _) = Catalog::load(std::slice::from_ref(&root));
     let host = host(catalog);
     let source = host.view_source(&ws(), "demo", "views/tab.js").await;
     assert_eq!(source.ok().as_deref(), Some("// zz-real-demo"));
@@ -189,7 +189,7 @@ async fn a_refused_folder_named_like_a_plugin_id_does_not_hide_that_plugin() {
 async fn views_are_only_the_declared_files_inside_the_folder() {
     let root = folder("views");
     put(&root, "good", &manifest("good").to_string(), true);
-    let (catalog, _) = Catalog::load(&[root.clone()]);
+    let (catalog, _) = Catalog::load(std::slice::from_ref(&root));
     let host = host(catalog);
     for path in [
         "views/../plugin.json",
@@ -254,7 +254,7 @@ async fn a_view_over_the_size_cap_is_refused() {
     let view = root.join("heavy/views/tab.js");
     let cap = papote_plugin_host::MAX_VIEW as usize;
     std::fs::write(&view, "x".repeat(cap)).unwrap();
-    let (catalog, _) = Catalog::load(&[root.clone()]);
+    let (catalog, _) = Catalog::load(std::slice::from_ref(&root));
     let host = host(catalog);
     assert_eq!(
         host.view_source(&ws(), "heavy", "views/tab.js")

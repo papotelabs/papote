@@ -186,11 +186,11 @@ fn lists_the_assistant_then_files_then_plugins_and_settles_clashes() {
         vec![
             ("assistant", true),
             ("reviewer", true),
-            ("assistant", false),
+            ("assistant (.papote/agents/assistant.md)", false),
             ("broken", false),
-            ("reviewer", false),
+            ("reviewer (.papote/agents/z.md)", false),
             ("git.engineer", true),
-            ("git.engineer", false),
+            ("git.engineer (agents/engineer.md)", false),
         ]
     );
     assert_eq!(agents[1].entry.path.as_deref(), Some(".papote/agents/a.md"));
@@ -212,6 +212,52 @@ fn lists_the_assistant_then_files_then_plugins_and_settles_clashes() {
     assert_eq!(agents[5].entry.path.as_deref(), Some("agents/again.md"));
     assert_eq!(agents[5].instructions, "You are a careful Git engineer.");
     assert!(agents[6].instructions.is_empty());
+}
+
+#[test]
+fn a_broken_file_never_lists_a_loaded_agents_name() {
+    let workspace = vec![
+        AgentText {
+            path: ".papote/agents/assistant.md".into(),
+            text: Err("not UTF-8".into()),
+        },
+        text(".papote/agents/X.md", "no header"),
+        text(".papote/agents/x.md", "no header"),
+        text(".papote/agents/y.md", "---\nname: x\ndescription: d\n---\n"),
+    ];
+    let names: Vec<String> = assemble(workspace, BTreeMap::new())
+        .into_iter()
+        .map(|a| a.entry.name)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "assistant",
+            "X",
+            "assistant (.papote/agents/assistant.md)",
+            "x (.papote/agents/x.md)",
+            "x",
+        ]
+    );
+}
+
+#[test]
+fn an_override_may_leave_its_name_out() {
+    let agents = assemble_with(
+        Vec::new(),
+        BTreeMap::new(),
+        vec![text(
+            ".papote/agents/overrides/assistant.md",
+            "---\ndescription: Mine.\n---\nBe brief.\n",
+        )],
+    );
+    let a = &agents[0];
+    assert_eq!(a.entry.override_problem, None);
+    assert_eq!(
+        (a.entry.name.as_str(), a.entry.description.as_str()),
+        ("assistant", "Mine.")
+    );
+    assert_eq!(a.instructions, "Be brief.");
 }
 
 /// The filter of the one agent `plugin` lends, its file being `body`.
@@ -272,6 +318,12 @@ fn a_lent_agent_has_what_it_names_and_never_a_glob_over_plugins() {
             Some(&["*".into(), "git.log".into(), "*.write".into()])
         ),
         ["docker.*", "git.log"]
+    );
+    // The core's tools only one by one: a glob would reach every one of them.
+    let core = ["papote.*", "papote.de*", "papote.ask", "papote.run_trimmed"];
+    assert_eq!(
+        lent_allowlist("docker", Some(&core.map(String::from))),
+        ["docker.*", "papote.ask", "papote.run_trimmed"]
     );
     // The git engineer of the wiki's example: its list, plus git's own (already listed).
     let git = lent_filter("git", GIT_ENGINEER);

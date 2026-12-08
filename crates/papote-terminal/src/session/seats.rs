@@ -178,11 +178,13 @@ impl Seat {
 
     /// Types the person's keys, if this seat holds; the person may always type, whatever the
     /// share or a take-over.
+    /// The hold is checked again once the input is this call's: a viewer that took the hold
+    /// while these keys waited behind another write stops them.
     pub async fn input(&self, bytes: &[u8]) -> Result<(), SessionError> {
-        if !self.holds() {
-            return Err(SeatError::NotHolder.into());
-        }
-        self.session.write(bytes).await?;
+        holding(self.shared(), self.id)?;
+        self.session
+            .write_if(bytes, || holding(self.shared(), self.id))
+            .await?;
         self.shared()
             .lock()
             .control
@@ -190,12 +192,13 @@ impl Seat {
         Ok(())
     }
 
-    /// Sets the terminal's size to the holder's.
+    /// Sets the terminal's size to the holder's; the hold is checked again when the resize's
+    /// turn comes.
     pub async fn resize(&self, size: TermSize) -> Result<(), SessionError> {
-        if !self.holds() {
-            return Err(SeatError::NotHolder.into());
-        }
-        self.session.resize(size).await
+        holding(self.shared(), self.id)?;
+        let (shared, id) = (Arc::clone(self.session.shared()), self.id);
+        let allowed = move || holding(&shared, id);
+        self.session.resize_if(size, Box::new(allowed)).await
     }
 
     pub(super) fn shared(&self) -> &Shared {
@@ -217,6 +220,14 @@ impl Drop for Seat {
 impl std::fmt::Debug for Seat {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Seat").field("id", &self.id).finish()
+    }
+}
+
+/// `Ok` while seat `id` holds the session, else [`SeatError::NotHolder`].
+fn holding(shared: &Shared, id: SeatId) -> Result<(), SessionError> {
+    match shared.lock().seats.holder() {
+        Some(holder) if holder == id => Ok(()),
+        _ => Err(SeatError::NotHolder.into()),
     }
 }
 

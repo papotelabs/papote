@@ -1,13 +1,18 @@
 //! Atomic replacement of a published metadata file.
 //!
-//! The release server serves the `metadata/` folder while `papote-publish refresh` rewrites
-//! `timestamp.json` and `snapshot.json` from a timer. `tough` truncates and rewrites in place, so
-//! a client could read half a file; here the new bytes go to a temporary file in the same folder
-//! (same filesystem, so the rename is atomic) and replace the target only once complete and
-//! synced. A reader sees the old file or the new one, never a mix.
+//! The release server serves the `metadata/` folder while `papote-publish` rewrites it (every
+//! change, and `refresh` from a timer). `tough` truncates and rewrites in place, so a client
+//! could read half a file; here the new bytes go to a temporary file in the same folder (same
+//! filesystem, so the rename is atomic) and replace the target only once complete and synced. A
+//! reader sees the old file or the new one, never a mix.
+//!
+//! The temporary file has a name no one can guess (`.<name>.<random>.tmp`) and is created with
+//! `create_new`, which refuses a name that exists, a link included: nothing planted beside the
+//! target is ever opened or written through (the approach of the server's `atomic_file`).
 
 use crate::Error;
-use std::fs::{self, File};
+use crate::staged::random_suffix;
+use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -16,7 +21,7 @@ use std::time::{Duration, SystemTime};
 const STALE_AFTER: Duration = Duration::from_secs(3600);
 
 /// Writes `bytes` to `dir/name`, replacing any file there atomically. A leftover temporary file
-/// of a crashed run is reused (same pid) or swept once stale, so it never blocks the next run.
+/// of a crashed run is swept once stale; a fresh one may be a concurrent run's and is left.
 ///
 /// On Unix the file is made `0664` explicitly: the folder is setgid and group-writable, so the
 /// new file takes the folder's group, and the group must be able to replace it next time
@@ -32,7 +37,7 @@ pub async fn write_atomic(dir: &Path, name: &str, bytes: Vec<u8>) -> Result<(), 
 fn write_blocking(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), Error> {
     fs::create_dir_all(dir).map_err(Error::io(dir))?;
     sweep_stale(dir, name);
-    let tmp = dir.join(format!(".{name}.tmp-{}", std::process::id()));
+    let tmp = dir.join(format!(".{name}.{}.tmp", random_suffix()?));
     let target = dir.join(name);
     let result = write_tmp(&tmp, bytes)
         .map_err(Error::io(&tmp))
@@ -46,9 +51,13 @@ fn write_blocking(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-/// Writes, flushes and syncs `bytes` to `tmp`, truncating a leftover of the same name.
+/// Creates `tmp`, which must not exist (not even as a link), and writes, flushes and syncs
+/// `bytes` to it.
 fn write_tmp(tmp: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut file = File::create(tmp)?;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(tmp)?;
     file.write_all(bytes)?;
     file.flush()?;
     #[cfg(unix)]
@@ -59,16 +68,20 @@ fn write_tmp(tmp: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
-/// Removes stale `.{name}.tmp-*` files of crashed runs. Failures are ignored: a leftover is
-/// harmless, only untidy.
+/// Removes stale `.{name}.*.tmp` files of crashed runs (and `.{name}.tmp-<pid>` ones of
+/// earlier builds). Failures are ignored: a leftover is harmless, only untidy.
 fn sweep_stale(dir: &Path, name: &str) {
-    let prefix = format!(".{name}.tmp-");
+    let prefix = format!(".{name}.");
+    let ours = |file: &str| {
+        file.strip_prefix(&prefix)
+            .is_some_and(|rest| rest.ends_with(".tmp") || rest.starts_with("tmp-"))
+    };
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path: PathBuf = entry.path();
-        let stale = entry.file_name().to_string_lossy().starts_with(&prefix)
+        let stale = ours(&entry.file_name().to_string_lossy())
             && entry
                 .metadata()
                 .and_then(|m| m.modified())
@@ -84,7 +97,7 @@ fn sweep_stale(dir: &Path, name: &str) {
 /// Syncs the folder so the rename survives a power cut (Unix only; best effort).
 fn sync_dir(dir: &Path) {
     #[cfg(unix)]
-    if let Ok(handle) = File::open(dir) {
+    if let Ok(handle) = fs::File::open(dir) {
         let _ = handle.sync_all();
     }
     #[cfg(not(unix))]
@@ -125,21 +138,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_leftover_temp_file_does_not_break_the_next_write() {
+    async fn a_stale_leftover_is_swept_and_a_fresh_one_left_to_its_run() {
         let dir = tempfile::tempdir().unwrap();
-        let leftover = dir
-            .path()
-            .join(format!(".timestamp.json.tmp-{}", std::process::id()));
-        fs::write(
-            &leftover,
-            b"partial garbage that is longer than the new bytes",
-        )
-        .unwrap();
+        let stale = [
+            ".timestamp.json.0123456789abcdef.tmp",
+            ".timestamp.json.tmp-42",
+        ];
+        for name in stale {
+            let file = fs::File::create(dir.path().join(name)).unwrap();
+            let old = SystemTime::now() - STALE_AFTER - Duration::from_secs(60);
+            file.set_modified(old).unwrap();
+        }
+        let fresh = ".timestamp.json.fedcba9876543210.tmp";
+        fs::write(dir.path().join(fresh), b"a concurrent run's").unwrap();
         write_atomic(dir.path(), "timestamp.json", b"new".to_vec())
             .await
             .unwrap();
         assert_eq!(fs::read(dir.path().join("timestamp.json")).unwrap(), b"new");
-        assert_eq!(names(dir.path()), ["timestamp.json"]);
+        assert_eq!(names(dir.path()), [fresh, "timestamp.json"]);
     }
 
     #[tokio::test]

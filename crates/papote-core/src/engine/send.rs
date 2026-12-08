@@ -1,12 +1,14 @@
 //! Sending the person's message: its text and the images uploaded for it, saved with the turn
-//! it starts in one commit, the images tied to the message in that same commit.
+//! it starts in one commit, the images tied to the message in that same commit. While a turn
+//! runs, the message is queued instead ([`super::queue`]); a turn started on the person's
+//! turn reads the messages still queued first.
 
+use super::queue::Sent;
 use super::{Engine, EngineError};
 use crate::attachment::{AttachmentTie, describe};
-use crate::conversation::{ConversationState, Turn, TurnStatus, usd_to_micros};
+use crate::conversation::{Conversation, ConversationState, Turn, TurnStatus, usd_to_micros};
 use crate::ids::{AttachmentId, ConversationId, MessageId, RunId};
 use crate::message::{Block, Message, MessageStatus, Role};
-use crate::store::ChangeSet;
 use std::collections::HashSet;
 
 /// The title of a conversation whose first message holds images and no text.
@@ -15,48 +17,149 @@ const IMAGE_TITLE: &str = "Image";
 impl Engine {
     /// Saves the person's message and starts a turn. Returns the turn, to pass to [`Engine::drive`].
     /// On `your-turn` or `done` (a done conversation resumes like one on the person's turn);
-    /// `Conflict` on `ended` (reopen it first) and while a turn runs or waits on a card.
+    /// [`EngineError::Ended`] on `ended` (reopen it first); `Conflict` while a turn waits on a
+    /// card or is saved but not driven yet, `Busy` while the loop drives one: this never
+    /// queues ([`Engine::send_with`] does). Messages still queued are read first, in order.
     pub async fn send(&self, id: &ConversationId, text: &str) -> Result<RunId, EngineError> {
-        self.send_with(id, text, &[]).await
+        match self.send_or_queue(id, text, &[], false).await? {
+            Sent::Turn(run) => Ok(run),
+            Sent::Queued(_) => Err(EngineError::Conflict(
+                "a turn is already running or waiting for a card".into(),
+            )),
+        }
     }
 
-    /// [`Engine::send`] with images: each an unsent attachment of this conversation
+    /// The person's message, with images: each an unsent attachment of this conversation
     /// (`Invalid` otherwise, as for more than [`crate::attachment::ImageLimits::per_message`]
     /// or one named twice). The text may then be empty. The message holds the images first,
     /// in the order given, then the text.
+    ///
+    /// On `your-turn` or `done` it starts a turn ([`Sent::Turn`], to pass to
+    /// [`Engine::drive`]), whose first messages are those still queued, in order, then this
+    /// one. While a turn runs or waits on a card (`working`, `needs-you`) it is saved
+    /// `queued` in that turn ([`Sent::Queued`]) and read by the model as soon as the provider
+    /// allows. [`EngineError::Ended`] on `ended`; `Busy` while another short action holds the
+    /// conversation.
     pub async fn send_with(
         &self,
         id: &ConversationId,
         text: &str,
         attachments: &[AttachmentId],
-    ) -> Result<RunId, EngineError> {
+    ) -> Result<Sent, EngineError> {
+        self.send_or_queue(id, text, attachments, true).await
+    }
+
+    /// Starts a turn from the queued messages alone, read in order, on the person's turn
+    /// (`your-turn` or `done`): those left queued after a restart. `Conflict` when none is
+    /// queued or a turn is in progress; [`EngineError::Ended`] on `ended`; `Busy` while
+    /// another action holds the conversation.
+    pub async fn send_queued(&self, id: &ConversationId) -> Result<RunId, EngineError> {
+        let _hold = self.hold(id)?;
+        let conv = self.conversation(id).await?;
+        match conv.state {
+            ConversationState::Ended => Err(EngineError::Ended),
+            ConversationState::Working | ConversationState::NeedsYou => Err(EngineError::Conflict(
+                "a turn is in progress: it reads the queued messages itself".into(),
+            )),
+            ConversationState::YourTurn | ConversationState::Done => {
+                self.start_turn(conv, "", &[]).await
+            }
+        }
+    }
+
+    async fn send_or_queue(
+        &self,
+        id: &ConversationId,
+        text: &str,
+        attachments: &[AttachmentId],
+        may_queue: bool,
+    ) -> Result<Sent, EngineError> {
         let text = text.trim();
         if text.is_empty() && attachments.is_empty() {
             return Err(EngineError::Invalid("the message is empty".into()));
         }
         self.check_image_list(attachments)?;
+        // A loop drives a turn: the message waits in it, and the loop is told.
+        if may_queue && let Some(signals) = self.driving(id)? {
+            let conv = self.conversation(id).await?;
+            let queued = self
+                .queue_message(&conv, &signals.run, text, attachments)
+                .await?;
+            signals.queued.bump();
+            return Ok(Sent::Queued(queued));
+        }
         let _hold = self.hold(id)?;
-        let mut conv = self.conversation(id).await?;
-        if conv.state == ConversationState::Ended {
-            return Err(EngineError::Conflict(
-                "the conversation is ended; reopen it first".into(),
-            ));
-        }
-        if !matches!(
-            conv.state,
-            ConversationState::YourTurn | ConversationState::Done
-        ) {
-            return Err(EngineError::Conflict(
+        let conv = self.conversation(id).await?;
+        match conv.state {
+            ConversationState::Ended => Err(EngineError::Ended),
+            ConversationState::Working | ConversationState::NeedsYou if may_queue => {
+                // A turn waits on a card, or is saved and not driven yet: its loop reads it.
+                let Some(open) = self.ports.store.open_turn(id).await? else {
+                    return Err(EngineError::Conflict(
+                        "the conversation is working but has no open turn".into(),
+                    ));
+                };
+                let turn = self.top_turn(open).await?.id;
+                let queued = self.queue_message(&conv, &turn, text, attachments).await?;
+                Ok(Sent::Queued(queued))
+            }
+            ConversationState::Working | ConversationState::NeedsYou => Err(EngineError::Conflict(
                 "a turn is already running or waiting for a card".into(),
-            ));
+            )),
+            ConversationState::YourTurn | ConversationState::Done => self
+                .start_turn(conv, text, attachments)
+                .await
+                .map(Sent::Turn),
         }
-        let mut blocks = self.image_blocks(id, attachments).await?;
+    }
+
+    /// Starts a turn on the person's turn, the conversation held: the messages still queued
+    /// are read first, in order, then the new one (`text` and `attachments`, none when both
+    /// are empty). `Conflict` when that leaves no message at all.
+    pub(super) async fn start_turn(
+        &self,
+        mut conv: Conversation,
+        text: &str,
+        attachments: &[AttachmentId],
+    ) -> Result<RunId, EngineError> {
+        let id = conv.id.clone();
+        let mut blocks = self.image_blocks(&id, attachments).await?;
         if !text.is_empty() {
             blocks.push(Block::Text {
                 text: text.to_owned(),
             });
         }
-        let settings = self.settings_of(&conv).await?;
+        let queued = self.queued_messages(&id).await?;
+        let taken = self
+            .queue
+            .take(queued.iter().map(|m| m.id.clone()).collect());
+        let queued: Vec<Message> = queued
+            .into_iter()
+            .filter(|m| taken.contains(&m.id))
+            .collect();
+        if queued.is_empty() && blocks.is_empty() {
+            return Err(EngineError::Conflict("no message is queued".into()));
+        }
+        let started = self
+            .save_turn_start(&mut conv, &queued, blocks, attachments)
+            .await;
+        if started.is_err() {
+            self.queue.untake(&taken);
+        }
+        started
+    }
+
+    /// Saves a new turn with its messages: `queued` read in order, then a new one of
+    /// `blocks` (none when empty) tying `attachments`. Publishes them.
+    async fn save_turn_start(
+        &self,
+        conv: &mut Conversation,
+        queued: &[Message],
+        blocks: Vec<Block>,
+        attachments: &[AttachmentId],
+    ) -> Result<RunId, EngineError> {
+        let id = conv.id.clone();
+        let settings = self.settings_of(conv).await?;
         let now = self.ports.clock.now();
         let turn = Turn {
             id: RunId::generate(self.ports.ids.as_ref()),
@@ -70,44 +173,44 @@ impl Engine {
             started_at: now,
             ended_at: None,
             parent: None,
+            handed_from: Vec::new(),
         };
-        let msg = Message {
-            id: MessageId::generate(self.ports.ids.as_ref()),
-            conversation_id: id.clone(),
-            turn_id: turn.id.clone(),
-            role: Role::User,
-            status: MessageStatus::Complete,
-            created_at: now,
-            blocks,
-        };
+        let read: Vec<Message> = queued.iter().map(|m| self.read_copy(m, &turn.id)).collect();
+        let mut changes = super::queue::read_changes(queued, &read);
+        if !blocks.is_empty() {
+            let msg = Message {
+                id: MessageId::generate(self.ports.ids.as_ref()),
+                conversation_id: id.clone(),
+                turn_id: turn.id.clone(),
+                role: Role::User,
+                status: MessageStatus::Complete,
+                created_at: now,
+                blocks,
+            };
+            changes
+                .attachments
+                .extend(attachments.iter().map(|a| AttachmentTie {
+                    attachment: a.clone(),
+                    conversation: id.clone(),
+                    message: msg.id.clone(),
+                }));
+            changes.messages.push(msg);
+        }
         conv.state = ConversationState::Working;
         conv.next_message = None;
         conv.updated_at = now;
-        conv.message_count = conv.message_count.saturating_add(1);
         if conv.title.is_empty() {
-            conv.title = if text.is_empty() {
-                IMAGE_TITLE.to_owned()
-            } else {
-                title_from(text)
-            };
+            conv.title = first_title(&changes.messages);
         }
-        let ties = attachments
-            .iter()
-            .map(|a| AttachmentTie {
-                attachment: a.clone(),
-                conversation: id.clone(),
-                message: msg.id.clone(),
-            })
-            .collect();
-        self.commit(ChangeSet {
-            conversations: vec![conv.clone()],
-            messages: vec![msg.clone()],
-            turns: vec![turn.clone()],
-            attachments: ties,
-            ..Default::default()
-        })
-        .await?;
-        self.publish_message(&msg);
+        changes.conversations = vec![conv.clone()];
+        changes.turns = vec![turn.clone()];
+        let messages = changes.messages.clone();
+        self.commit(changes).await?;
+        self.publish_unqueued(queued);
+        for msg in &messages {
+            self.publish_message(msg);
+        }
+        let conv = self.conversation(&id).await?;
         self.publish_conversation(&conv);
         Ok(turn.id)
     }
@@ -131,7 +234,7 @@ impl Engine {
     }
 
     /// The `Image` block of each attachment, each checked to be an unsent one of `conv`.
-    async fn image_blocks(
+    pub(super) async fn image_blocks(
         &self,
         conv: &ConversationId,
         attachments: &[AttachmentId],
@@ -168,4 +271,20 @@ pub(super) fn title_from(text: &str) -> String {
         title.pop();
     }
     title
+}
+
+/// The title a turn's first messages give an untitled conversation: the first text among
+/// them, else [`IMAGE_TITLE`] for images alone.
+fn first_title(messages: &[Message]) -> String {
+    let text = messages
+        .iter()
+        .flat_map(|m| &m.blocks)
+        .find_map(|b| match b {
+            Block::Text { text } if !text.trim().is_empty() => Some(text.trim()),
+            _ => None,
+        });
+    match text {
+        Some(text) => title_from(text),
+        None => IMAGE_TITLE.to_owned(),
+    }
 }

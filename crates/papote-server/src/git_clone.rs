@@ -6,6 +6,13 @@
 //! The URL has been checked by the core ([`papote_core::create_workspace::check_url`]): a remote
 //! transport, never an option. git is also told to refuse the `ext` and `file` transports, and
 //! the URL follows `--`.
+//!
+//! **Its environment is an allow-list** ([`PASSED_ENV`]), as a plugin's programs' is built
+//! (wiki: Threat model, Who starts what): what git and the helpers it starts need to find the
+//! person's config, credentials and ssh agent, and nothing else, so the provider keys and the
+//! other secrets of the sidecar's environment never reach them, nor `GIT_*` settings that
+//! would change what git runs (`GIT_SSH_COMMAND`, `GIT_CONFIG_*`). ssh runs with
+//! `BatchMode=yes`, so it fails rather than prompt.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -19,6 +26,54 @@ const MAX_OUTPUT: usize = 64 * 1024;
 
 /// Most characters of git's words in an error result.
 const MAX_ERROR_CHARS: usize = 600;
+
+/// The variables of the sidecar's environment a clone keeps (names without regard to case):
+/// where programs and the person's files are, the system's own, the ssh agent, the locale
+/// and the person's proxy. Anything else is not passed.
+pub const PASSED_ENV: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "CommonProgramFiles",
+    "SystemRoot",
+    "SystemDrive",
+    "windir",
+    "ComSpec",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "USER",
+    "USERNAME",
+    "LOGNAME",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "XDG_CONFIG_HOME",
+    "XDG_RUNTIME_DIR",
+    "SSH_AUTH_SOCK",
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "NO_PROXY",
+];
+
+/// What of `vars` (the sidecar's environment) a clone is given: those [`PASSED_ENV`] names.
+fn passed(vars: impl Iterator<Item = (OsString, OsString)>) -> Vec<(OsString, OsString)> {
+    vars.filter(|(name, _)| {
+        let name = name.to_string_lossy();
+        PASSED_ENV
+            .iter()
+            .any(|kept| kept.eq_ignore_ascii_case(&name))
+    })
+    .collect()
+}
 
 /// `git` on `path_var` (a `PATH` value): `git.exe` on Windows, `git` elsewhere, in the first
 /// absolute folder that has it. Blocking.
@@ -52,7 +107,11 @@ pub async fn clone(
     into: &Path,
     timeout: Duration,
 ) -> Result<(), CloneError> {
-    let spec = papote_process::Spec::new(git)
+    let mut spec = papote_process::Spec::new(git).env_clear();
+    for (name, value) in passed(std::env::vars_os()) {
+        spec = spec.env(name, value);
+    }
+    let spec = spec
         .args([
             "-c",
             "protocol.ext.allow=never",
@@ -62,7 +121,8 @@ pub async fn clone(
         .args(["clone", "--quiet", "--"])
         .arg(url)
         .arg(into)
-        .env("GIT_TERMINAL_PROMPT", "0");
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
     let limits = papote_process::Limits {
         timeout,
         max_output: MAX_OUTPUT,
@@ -114,10 +174,34 @@ mod tests {
         assert_eq!(locate_git(Some(&relative)), None);
     }
 
+    #[test]
+    fn a_clone_gets_only_the_variables_it_needs() {
+        let env = [
+            ("Path", "C:/bin"),
+            ("ANTHROPIC_API_KEY", "sk-x"),
+            ("OPENAI_API_KEY", "sk-y"),
+            ("GIT_SSH_COMMAND", "evil"),
+            ("GIT_CONFIG_COUNT", "1"),
+            ("HOME", "/home/me"),
+            ("SSH_AUTH_SOCK", "/run/agent"),
+            ("PAPOTE_TOKEN", "t"),
+        ];
+        let kept = passed(
+            env.iter()
+                .map(|(k, v)| (OsString::from(k), OsString::from(v))),
+        );
+        let names: Vec<_> = kept
+            .iter()
+            .map(|(k, _)| k.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["Path", "HOME", "SSH_AUTH_SOCK"]);
+    }
+
     /// Only where git is installed: an unreachable repository fails fast with git's words.
     #[tokio::test]
     async fn a_failed_clone_says_why() {
         let Some(git) = locate_git(std::env::var_os("PATH").as_ref()) else {
+            eprintln!("a_failed_clone_says_why: skipped, git is not on PATH");
             return;
         };
         let tmp = tempfile::tempdir().unwrap();

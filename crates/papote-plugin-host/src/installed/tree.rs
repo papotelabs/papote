@@ -74,7 +74,7 @@ pub(crate) fn tree_sha256(root: &Path) -> io::Result<String> {
         hash.update((bytes.len() as u64).to_le_bytes());
         hash.update(&bytes);
     }
-    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(crate::files::hex(&hash.finalize()))
 }
 
 /// Copies the tree under `from` into `to`, which must not exist yet.

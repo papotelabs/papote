@@ -13,7 +13,8 @@
 //!
 //! A port written in an `https://` or `http://` grant replaces the default one.
 
-use super::sandbox::{NetworkEntry, NetworkScheme};
+use super::permissions::is_loopback_name;
+use super::sandbox::{ANY_PORT, NetworkEntry, NetworkScheme};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// How the plugin reaches a target: the same `host:port` is granted by different entries
@@ -45,7 +46,10 @@ pub fn granting<'a>(
             Reach::HttpProxy => matches!(e.scheme, NetworkScheme::Https | NetworkScheme::Http),
             Reach::Socket => e.scheme == NetworkScheme::Tcp,
         };
-        scheme_ok && e.port == port && normalize(&e.host) == host
+        let host_of_entry = normalize(&e.host);
+        // Every port only for an entry of the core's grant naming the local machine.
+        let port_ok = e.port == port || (e.port == ANY_PORT && is_loopback_name(&host_of_entry));
+        scheme_ok && port_ok && host_of_entry == host
     })
 }
 
@@ -71,7 +75,7 @@ pub fn address_allowed(granted: &str, address: IpAddr) -> bool {
 }
 
 /// An address no granted name may lead to unless the grant names it: loopback, private
-/// (RFC 1918, unique local `fc00::/7`), link-local, shared (`100.64.0.0/10`), unspecified,
+/// (RFC 1918, unique local `fc00::/7`, site-local `fec0::/10`), link-local, shared (`100.64.0.0/10`), unspecified,
 /// broadcast, multicast, documentation, protocol-assignment (`192.0.0.0/24`), benchmarking
 /// (`198.18.0.0/15`) and reserved (`240.0.0.0/4`) ranges.
 pub fn is_internal(address: IpAddr) -> bool {
@@ -104,20 +108,27 @@ fn internal_v6(a: Ipv6Addr) -> bool {
     a.is_loopback()
         || a.is_unspecified()
         || a.is_multicast()
-        // fc00::/7 unique local, fe80::/10 link-local, 2001:db8::/32 documentation.
+        // fc00::/7 unique local, fe80::/10 link-local, fec0::/10 site-local (deprecated, still
+        // routed inside some networks), 2001:db8::/32 documentation.
         || (first & 0xfe00) == 0xfc00
         || (first & 0xffc0) == 0xfe80
+        || (first & 0xffc0) == 0xfec0
         || (first == 0x2001 && a.segments()[1] == 0x0db8)
 }
 
-/// An IPv4 address carried in IPv6 is judged as IPv4: mapped (`::ffff:127.0.0.1`), or behind
+/// An IPv4 address carried in IPv6 is judged as IPv4: mapped (`::ffff:127.0.0.1`), behind
 /// the NAT64 well-known prefix (`64:ff9b::/96`), which a DNS64 resolver hands out for any IPv4
-/// address and the network's gateway translates back.
-fn canonical(address: IpAddr) -> IpAddr {
+/// address and the network's gateway translates back, IPv4-compatible (`::7f00:1`, deprecated),
+/// wrapped by 6to4 (`2002:c0a8:101::/48` holds `192.168.1.1`) or a Teredo client's
+/// (`2001:0::/32`).
+pub(crate) fn canonical(address: IpAddr) -> IpAddr {
     match address {
         IpAddr::V6(v6) => v6
             .to_ipv4_mapped()
             .or_else(|| nat64(v6))
+            .or_else(|| compatible(v6))
+            .or_else(|| six_to_four(v6))
+            .or_else(|| teredo(v6))
             .map(IpAddr::V4)
             .unwrap_or(IpAddr::V6(v6)),
         v4 => v4,
@@ -131,6 +142,33 @@ fn nat64(v6: Ipv6Addr) -> Option<Ipv4Addr> {
     (s[..6] == prefix).then(|| {
         let [.., a, b, c, d] = v6.octets();
         Ipv4Addr::new(a, b, c, d)
+    })
+}
+
+/// The IPv4 address of an IPv4-compatible one, `::a.b.c.d` (`::/96`), save `::` and `::1`,
+/// which are IPv6's own unspecified and loopback addresses.
+fn compatible(v6: Ipv6Addr) -> Option<Ipv4Addr> {
+    let s = v6.segments();
+    let own = v6.is_unspecified() || v6.is_loopback();
+    (s[..6] == [0; 6] && !own).then(|| {
+        let [.., a, b, c, d] = v6.octets();
+        Ipv4Addr::new(a, b, c, d)
+    })
+}
+
+/// The IPv4 address a 6to4 address (`2002:WWXX:YYZZ::/48`) wraps.
+fn six_to_four(v6: Ipv6Addr) -> Option<Ipv4Addr> {
+    let o = v6.octets();
+    (v6.segments()[0] == 0x2002).then(|| Ipv4Addr::new(o[2], o[3], o[4], o[5]))
+}
+
+/// The client's IPv4 address in a Teredo address (`2001:0::/32`): its last 32 bits, inverted
+/// (RFC 4380). Teredo peers reach that address directly, so it is what the address leads to.
+fn teredo(v6: Ipv6Addr) -> Option<Ipv4Addr> {
+    let s = v6.segments();
+    (s[0] == 0x2001 && s[1] == 0).then(|| {
+        let [.., a, b, c, d] = v6.octets();
+        Ipv4Addr::new(!a, !b, !c, !d)
     })
 }
 
@@ -201,6 +239,30 @@ mod tests {
     }
 
     #[test]
+    fn a_loopback_entry_with_any_port_covers_every_port_of_that_host_only() {
+        let g = vec![
+            entry(NetworkScheme::Https, "127.0.0.1", ANY_PORT),
+            entry(NetworkScheme::Tcp, "localhost", ANY_PORT),
+            // Never meaningful for another host, whatever wrote it.
+            entry(NetworkScheme::Https, "example.org", ANY_PORT),
+        ];
+        for port in [9, 443, 61997, 65535] {
+            assert!(granting(&g, Reach::HttpProxy, "127.0.0.1", port).is_some());
+            assert!(granting(&g, Reach::Socket, "localhost", port).is_some());
+        }
+        assert!(
+            granting(&g, Reach::Socket, "127.0.0.1", 9).is_none(),
+            "scheme"
+        );
+        assert!(
+            granting(&g, Reach::HttpProxy, "localhost", 9).is_none(),
+            "host"
+        );
+        assert!(granting(&g, Reach::HttpProxy, "10.0.0.1", 9).is_none());
+        assert!(granting(&g, Reach::HttpProxy, "example.org", 9).is_none());
+    }
+
+    #[test]
     fn internal_addresses_need_a_grant_that_names_them() {
         let ip = |s: &str| {
             s.parse::<IpAddr>()
@@ -224,12 +286,28 @@ mod tests {
             "198.19.255.254",
             "240.0.0.1",
             "64:ff9b::10.0.0.1",
+            // Deprecated forms that still carry internal addresses.
+            "fec0::1",
+            "::7f00:1",
+            "::10.0.0.1",
+            "2002:c0a8:101::1",
+            "2002:7f00:1::",
+            // Teredo, whose client is 10.0.0.1 (inverted in the last 32 bits).
+            "2001:0:4136:e378:8000:63bf:f5ff:fffe",
         ] {
             assert!(is_internal(ip(internal)), "{internal}");
             assert!(!address_allowed("example.org", ip(internal)), "{internal}");
         }
         assert!(address_allowed("example.org", ip("93.184.216.34")));
         assert!(address_allowed("example.org", ip("2606:2800:220:1::1")));
+        // 6to4 or IPv4-compatible around a public address is public.
+        assert!(address_allowed("example.org", ip("2002:5db8:d822::1")));
+        assert!(address_allowed("example.org", ip("::93.184.216.34")));
+        // Teredo whose client is 93.184.216.34.
+        assert!(address_allowed(
+            "example.org",
+            ip("2001:0:4136:e378:8000:63bf:a247:27dd")
+        ));
         // The grant names the address, or localhost for a loopback one.
         assert!(address_allowed("10.1.2.3", ip("10.1.2.3")));
         assert!(!address_allowed("10.1.2.3", ip("10.1.2.4")));

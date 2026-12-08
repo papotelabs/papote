@@ -30,7 +30,7 @@ pub struct WorkspaceSettings {
     /// ([`PLUGIN_IDLE_MINUTES_RANGE`]); **0 means never**. Default 10. A plugin whose manifest
     /// says `backend.keepAlive: true` is never stopped so. A stopped plugin starts again on its
     /// next call. Rows written before it existed load the default.
-    #[serde(default = "default_idle_minutes")]
+    #[serde(default = "default_plugin_idle_minutes")]
     pub plugin_idle_minutes: u32,
     /// The most bytes a lesson may grow `.papote/instructions.md` or a workspace agent file
     /// to, 1024 to 65536 ([`INSTRUCTIONS_MAX_BYTES_RANGE`]); default 8192. These files are read
@@ -96,6 +96,11 @@ pub struct WorkspaceSettings {
     /// Claude Code processes at once, 1 to 16; default 4. One more waits for a slot.
     #[serde(default = "crate::claude_limits::default_max_processes")]
     pub claude_max_processes: u32,
+    /// MB (MiB) the process tree of one Claude Code segment (`claude` and what it starts) may
+    /// hold, 512 to 32768 ([`crate::claude_limits::CLAUDE_MAX_MEMORY_MB_RANGE`]); default 4096.
+    /// Past it the tree is killed and the turn fails.
+    #[serde(default = "crate::claude_limits::default_max_memory_mb")]
+    pub claude_max_memory_mb: u32,
 }
 
 fn default_own_working_folder() -> bool {
@@ -129,7 +134,7 @@ impl WorkspaceSettings {
 /// Allowed values of [`WorkspaceSettings::plugin_idle_minutes`]: never (0) to a day.
 pub const PLUGIN_IDLE_MINUTES_RANGE: std::ops::RangeInclusive<u32> = 0..=1_440;
 
-fn default_idle_minutes() -> u32 {
+fn default_plugin_idle_minutes() -> u32 {
     10
 }
 
@@ -155,7 +160,7 @@ impl Default for WorkspaceSettings {
             max_cost_per_turn: 5.0,
             activity_keep_days: default_keep_days(),
             activity_max_entries: default_max_entries(),
-            plugin_idle_minutes: default_idle_minutes(),
+            plugin_idle_minutes: default_plugin_idle_minutes(),
             instructions_max_bytes: default_instructions_max_bytes(),
             read_page_max_bytes: default_read_page_max_bytes(),
             own_working_folder_by_default: default_own_working_folder(),
@@ -171,13 +176,14 @@ impl Default for WorkspaceSettings {
             claude_start_seconds: crate::claude_limits::default_start_seconds(),
             claude_idle_minutes: crate::claude_limits::default_idle_minutes(),
             claude_max_processes: crate::claude_limits::default_max_processes(),
+            claude_max_memory_mb: crate::claude_limits::default_max_memory_mb(),
         }
     }
 }
 
 /// A partial change of [`WorkspaceSettings`]: absent fields keep their value.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 #[ts(export)]
 pub struct SettingsPatch {
     /// New max steps per turn, at least 1.
@@ -263,20 +269,20 @@ pub struct SettingsPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub claude_max_processes: Option<u32>,
+    /// New [`WorkspaceSettings::claude_max_memory_mb`] (512 to 32768).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub claude_max_memory_mb: Option<u32>,
     /// The workspace's folder ([`Workspace::folder`]): absent keeps it, `null` clears it, a
     /// path sets it. The server checks that a path is absolute and an existing folder before
     /// the engine sees it (the core does no IO).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional, type = "string | null")]
+    #[serde(skip_serializing_if = "Option::is_none", with = "crate::present")]
+    #[ts(optional, as = "Option<Option<String>>")]
     pub folder: Option<Option<String>>,
     /// The workspace's avatar ([`Workspace::avatar`]): absent keeps it, `null` goes back to
     /// the face derived from the slug, an avatar sets it once
     /// [`WorkspaceAvatar::validate`] accepts it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none", with = "crate::present")]
+    #[ts(optional, as = "Option<Option<WorkspaceAvatar>>")]
     pub avatar: Option<Option<WorkspaceAvatar>>,
 }
-
-/// `SettingsPatch`'s `Deserialize`, through a wire struct ts-rs does not see.
-#[path = "conversation_patch.rs"]
-mod patch;

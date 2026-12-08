@@ -9,6 +9,10 @@
 //! the loop then waits for [`Handle::retry`] (the boot screen's **Retry**), which starts over
 //! with a fresh policy, or for the app to close.
 //!
+//! [`Handle::shutdown`] stops the sidecar, giving it the server's whole graceful stop
+//! ([`STOP_GRACE`]). The loop then waits: the app exits, or, when an update's install failed
+//! after the stop, [`Handle::resume`] starts the sidecar again.
+//!
 //! Every start, line, stop and give-up is told to the boot [`Tracker`]. Starting is behind the
 //! [`Starter`] trait so this logic is tested with fakes.
 
@@ -91,7 +95,7 @@ pub enum Status {
         /// Why the last run ended.
         failure: BootFailure,
     },
-    /// The app is closing.
+    /// Stopped by [`Handle::shutdown`]: the app is closing, or an update is installing.
     Stopped,
 }
 
@@ -104,16 +108,28 @@ pub struct Handle {
     retry: Arc<watch::Sender<u64>>,
 }
 
-/// How long the loop gives a stopping sidecar before killing it.
-pub const STOP_GRACE: Duration = Duration::from_secs(2);
+/// The bound of the server's own graceful stop, `LIMIT` in `papote-server`'s `shutdown.rs`
+/// (wiki: Updates and distribution › The graceful stop): in it the server interrupts the turns
+/// under way, stops the plugins' processes and writes what Activity still queues. The app does
+/// not depend on the server crate, so the number is repeated here; a test holds the two equal.
+pub const SERVER_STOP_LIMIT: Duration = Duration::from_secs(8);
+
+/// How long the loop gives a stopping sidecar before killing its tree: the server's whole
+/// graceful stop, and a second for it to log its last line and exit. Shorter, the kill would cut
+/// the stop and lose what Activity still queued.
+pub const STOP_GRACE: Duration = Duration::from_secs(SERVER_STOP_LIMIT.as_secs() + 1);
+
+/// How long [`Handle::shutdown`]'s callers (the app's exit, an update's install) wait for the
+/// loop: [`STOP_GRACE`], and a second for the kill that may follow it.
+pub const STOP_WAIT: Duration = Duration::from_secs(STOP_GRACE.as_secs() + 1);
 
 /// What a run that ended on its own says.
 fn crashed(how: String) -> BootFailure {
     BootFailure::new(FailureKind::Crashed, how)
 }
 
-/// Builds the loop. The caller spawns the returned future on the runtime; it ends when the
-/// sidecar is stopped through [`Handle::shutdown`].
+/// Builds the loop. The caller spawns the returned future on the runtime; it runs until every
+/// [`Handle`] is gone (a stopped loop waits for [`Handle::resume`]).
 pub fn supervise(
     starter: Arc<dyn Starter>,
     mut policy: RestartPolicy,
@@ -136,20 +152,25 @@ pub fn supervise(
     };
     let task = async move {
         loop {
-            let Some(failure) = run.until_give_up(&mut policy).await else {
-                return;
-            };
-            // Retries asked before this give-up do not count.
-            retry_rx.borrow_and_update();
-            run.status.send_replace(Status::GaveUp {
-                failure: failure.clone(),
-            });
-            run.tracker.gave_up(&failure);
-            on_give_up(&failure);
-            if !run.retry_asked(&mut retry_rx).await {
+            if let Some(failure) = run.until_give_up(&mut policy).await {
+                // Retries asked before this give-up do not count.
+                retry_rx.borrow_and_update();
+                run.status.send_replace(Status::GaveUp {
+                    failure: failure.clone(),
+                });
+                run.tracker.gave_up(&failure);
+                on_give_up(&failure);
+                if run.retry_asked(&mut retry_rx).await {
+                    // `Handle::retry` has already set `Starting`.
+                    policy.reset();
+                    continue;
+                }
+            }
+            // Stopped: the app exits, or an update's install failed after stopping it.
+            if !run.resumed().await {
                 return;
             }
-            // `Handle::retry` has already set `Starting`.
+            run.status.send_replace(Status::Starting);
             policy.reset();
         }
     };
@@ -167,9 +188,12 @@ struct Supervision {
 }
 
 impl Supervision {
-    /// Marks the loop stopped.
+    /// Marks the loop stopped, unless [`Handle::resume`] already took the stop back (its
+    /// `Starting` stands, so a `launch` meanwhile waits for the new start).
     fn stopped(&self) {
-        self.status.send_replace(Status::Stopped);
+        if *self.stop.borrow() {
+            self.status.send_replace(Status::Stopped);
+        }
     }
 
     /// Starts the sidecar again and again, as `policy` allows, until a failure it gives up on.
@@ -256,6 +280,15 @@ impl Supervision {
             }
         }
     }
+
+    /// Waits, once stopped, for [`Handle::resume`]; `false` when every handle is gone.
+    async fn resumed(&mut self) -> bool {
+        // Checked first: with the handles gone the flag may still read "not stopped".
+        if self.stop.has_changed().is_err() {
+            return false;
+        }
+        self.stop.wait_for(|stop| !*stop).await.map(|_| ()).is_ok()
+    }
 }
 
 /// Resolves once a stop is asked for (or the handle is gone). The guard `wait_for` returns is
@@ -310,15 +343,33 @@ impl Handle {
         self.status.borrow().clone()
     }
 
-    /// Stops the sidecar and waits, up to `wait`, for the loop to say it has.
+    /// Starts the sidecar again after [`Handle::shutdown`], with a fresh restart policy and a new
+    /// token: an update's install that failed once the sidecar was stopped leaves Papote
+    /// running, and it needs its backend. Once the loop is `Stopped`, the status is `Starting`
+    /// when this returns (a loop still stopping sets it itself as it resumes). Returns false,
+    /// doing nothing, when no stop was asked for.
+    pub fn resume(&self) -> bool {
+        let resumed = self
+            .stop
+            .send_if_modified(|stop| std::mem::replace(stop, false));
+        if resumed {
+            self.status.send_if_modified(|s| {
+                let stopped = *s == Status::Stopped;
+                if stopped {
+                    *s = Status::Starting;
+                }
+                stopped
+            });
+        }
+        resumed
+    }
+
+    /// Stops the sidecar and waits, up to `wait` ([`STOP_WAIT`] in the app), for the loop to
+    /// say it has: `Stopped`, which a loop that gave up reaches at once too.
     pub async fn shutdown(&self, wait: Duration) {
         self.stop.send_replace(true);
         let mut rx = self.status.subscribe();
-        let _ = tokio::time::timeout(
-            wait,
-            rx.wait_for(|s| matches!(s, Status::Stopped | Status::GaveUp { .. })),
-        )
-        .await;
+        let _ = tokio::time::timeout(wait, rx.wait_for(|s| *s == Status::Stopped)).await;
     }
 }
 

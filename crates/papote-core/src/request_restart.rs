@@ -66,6 +66,7 @@ pub fn parse_request_restart(input: &Value) -> Result<NotificationData, String> 
             label: BUTTON.to_owned(),
             app: AppAction::DevRestart,
         }),
+        mcp_link: None,
     })
 }
 

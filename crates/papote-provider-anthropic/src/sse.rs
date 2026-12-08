@@ -22,7 +22,8 @@ impl std::fmt::Display for EventTooLong {
     }
 }
 
-/// Buffers bytes until a blank line ends an event. Handles `\n` and `\r\n` line ends.
+/// Buffers bytes until a blank line ends an event. A line ends with `\r\n`, `\n` or `\r`, as
+/// the SSE format allows, in any mix (a proxy may rewrite them).
 ///
 /// `start` is where the unread bytes begin and `scanned` how far the search for a blank line
 /// has got, so a chunk is scanned once (not the whole buffer again) and an event taken costs no
@@ -86,20 +87,17 @@ impl SseDecoder {
         parse(&String::from_utf8_lossy(rest))
     }
 
-    /// Position, relative to `start`, of the first blank line and the length of its separator,
-    /// searching only what an earlier call has not. The search resumes three bytes back: the
-    /// `\r\n\r\n` it did not see whole may have had its first bytes in the last chunk.
+    /// Position, relative to `start`, of the first blank line (two line ends in a row) and
+    /// the length of its separator, searching only what an earlier call has not. The search
+    /// resumes three bytes back: the `\r\n\r\n` it did not see whole may have had its first
+    /// bytes in the last chunk.
     fn find_blank_line(&mut self) -> Option<(usize, usize)> {
         let from = self.scanned.saturating_sub(3).max(self.start);
-        let found = (from..self.buf.len()).find_map(|i| {
-            let rest = &self.buf[i..];
-            if rest.starts_with(b"\r\n\r\n") {
-                Some((i - self.start, 4))
-            } else if rest.starts_with(b"\n\n") {
-                Some((i - self.start, 2))
-            } else {
-                None
-            }
+        let buf = &self.buf;
+        let found = (from..buf.len()).find_map(|i| {
+            let first = line_end(buf, i)?;
+            let second = line_end(buf, i + first)?;
+            Some((i - self.start, first + second))
         });
         if found.is_none() {
             self.scanned = self.buf.len();
@@ -108,10 +106,25 @@ impl SseDecoder {
     }
 }
 
+/// The length of the line end at `i` in `buf` (`\r\n` 2, `\n` or `\r` 1); `None` when there is
+/// none, or a `\r` ends the bytes so far and the next one may be its `\n`.
+fn line_end(buf: &[u8], i: usize) -> Option<usize> {
+    match buf.get(i)? {
+        b'\n' => Some(1),
+        b'\r' => match buf.get(i + 1)? {
+            b'\n' => Some(2),
+            _ => Some(1),
+        },
+        _ => None,
+    }
+}
+
 fn parse(text: &str) -> Option<RawFrame> {
     let mut event = None;
     let mut data: Vec<&str> = Vec::new();
-    for line in text.lines() {
+    // Each of `\r\n`, `\n` and `\r` ends a line; the empty piece between `\r` and `\n` is
+    // skipped, as no field has an empty name.
+    for line in text.split(['\r', '\n']).filter(|l| !l.is_empty()) {
         let (field, value) = line.split_once(':').unwrap_or((line, ""));
         let value = value.strip_prefix(' ').unwrap_or(value);
         match field {
@@ -159,6 +172,30 @@ mod tests {
                     }
                 }
                 assert_eq!(got, ["one", "two"], "cut at {cut} of {sep:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_lone_cr_or_mixed_line_ends_end_events_too() {
+        for sep in ["\r\r", "\r\n\n", "\n\r\n", "\n\r", "\r\r\n"] {
+            let wire = format!("event: a\rdata: one{sep}data: two\r\ndata: 3{sep}");
+            for cut in 0..=wire.len() {
+                let mut d = SseDecoder::default();
+                let mut got = Vec::new();
+                for part in [&wire[..cut], &wire[cut..]] {
+                    d.push(part.as_bytes());
+                    while let Some(f) = d.next_frame().unwrap() {
+                        got.push((f.event, f.data));
+                    }
+                }
+                got.extend(d.finish().map(|f| (f.event, f.data)));
+                let a = Some("a".to_owned());
+                assert_eq!(
+                    got,
+                    [(a, "one".into()), (None, "two\n3".into())],
+                    "cut at {cut} of {sep:?}"
+                );
             }
         }
     }

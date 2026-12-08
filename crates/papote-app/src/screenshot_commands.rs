@@ -7,15 +7,22 @@
 //! captures the screen **first**, so the picture shows what the person was looking at, then
 //! brings the main window to the front (restored if minimised), then emits [`GLOBAL_KEY_EVENT`]
 //! to it. Like `launch`, the commands answer the main window only.
+//!
+//! Only the installed Papote takes system-wide keys: a dev build answers `taken` and leaves
+//! them to it ([`crate::flavour::Flavour::takes_system_keys`]).
 
 use crate::MAIN;
 use crate::capture_store::{CaptureHandle, Captures, EXPIRY};
-use crate::global_keys::{GlobalKeyAnswer, GlobalKeys, RegisterFailure, Registrar};
+use crate::flavour::Flavour;
+use crate::global_keys::{
+    GlobalKeyAnswer, GlobalKeys, LeftToTheRelease, RegisterFailure, Registrar,
+};
+use crate::main_window;
 use crate::screen_capture::{CaptureFailure, Shot, capture_cursor_monitor};
 use serde::Serialize;
 use std::time::Instant;
 use tauri::ipc::Response;
-use tauri::{AppHandle, Emitter, Manager, State, Webview};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, Webview};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use ts_rs::TS;
 
@@ -94,15 +101,9 @@ pub struct GlobalKeyEvent {
     pub error: Option<CaptureError>,
 }
 
-fn main_only(webview: &Webview) -> Result<(), CaptureError> {
-    if webview.label() == MAIN {
-        Ok(())
-    } else {
-        Err(CaptureError::new(
-            CaptureErrorCode::Refused,
-            "Only Papote's main window may capture the screen.",
-        ))
-    }
+fn main_only<R: Runtime>(webview: &Webview<R>) -> Result<(), CaptureError> {
+    main_window::main_only(webview.label(), "capture the screen")
+        .map_err(|why| CaptureError::new(CaptureErrorCode::Refused, why))
 }
 
 /// Captures the monitor under the mouse and holds it; answers its handle and size.
@@ -125,8 +126,8 @@ pub async fn capture_screen(
 
 /// The PNG of a held capture, as raw bytes (an `ArrayBuffer` in the page, not JSON), once.
 #[tauri::command]
-pub async fn take_capture(
-    webview: Webview,
+pub async fn take_capture<R: Runtime>(
+    webview: Webview<R>,
     captures: State<'_, Captures>,
     handle: CaptureHandle,
 ) -> Result<Response, CaptureError> {
@@ -143,20 +144,38 @@ pub async fn take_capture(
 }
 
 /// Registers, replaces or releases (`keys` = null) the system-wide key of command `id`.
-/// `taken` when another program holds the key. Errors are sentences: a binding the system
+/// `taken` when another program holds the key, and always in a dev build, which leaves the
+/// keys to the installed Papote ([`registrar`]). Errors are sentences: a binding the system
 /// cannot hold, or a failure of the system.
+///
+/// The global-shortcut plugin registers on the main thread and waits for it, while the keys'
+/// lock is held: the work goes to a blocking thread, never an async worker.
 #[tauri::command]
-pub async fn global_key_set(
-    webview: Webview,
-    app: AppHandle,
-    keys_held: State<'_, GlobalKeys>,
+pub async fn global_key_set<R: Runtime>(
+    webview: Webview<R>,
+    app: AppHandle<R>,
     id: String,
     keys: Option<String>,
 ) -> Result<GlobalKeyAnswer, String> {
-    if webview.label() != MAIN {
-        return Err("Only Papote's main window may set a system-wide key.".into());
+    main_window::main_only(webview.label(), "set a system-wide key")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let held = app
+            .try_state::<GlobalKeys>()
+            .ok_or("The system-wide keys are unavailable.")?;
+        held.set(registrar(&app).as_ref(), &id, keys.as_deref())
+    })
+    .await
+    .map_err(|e| format!("The system-wide key could not be set ({e})."))?
+}
+
+/// The system's keys as this flavour may use them: the global-shortcut plugin in the release, a
+/// registrar that takes none in a dev build ([`Flavour::takes_system_keys`]).
+fn registrar<R: Runtime>(app: &AppHandle<R>) -> Box<dyn Registrar + '_> {
+    if Flavour::current().takes_system_keys() {
+        Box::new(PluginRegistrar(app))
+    } else {
+        Box::new(LeftToTheRelease)
     }
-    keys_held.set(&PluginRegistrar(&app), &id, keys.as_deref())
 }
 
 /// A new page started loading in the main window (a reload or a navigation): releases every
@@ -165,13 +184,13 @@ pub async fn global_key_set(
 /// goes to a blocking thread: a `global_key_set` holding the keys' lock waits on the main
 /// thread. The new page's first `global_key_set` comes only once its scripts have loaded and
 /// the shell has booted, well after this ran.
-pub(crate) fn page_load_started(app: &AppHandle) {
+pub(crate) fn page_load_started<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let Some(keys) = app.try_state::<GlobalKeys>() else {
             return;
         };
-        if let Err(e) = keys.clear(&PluginRegistrar(&app)) {
+        if let Err(e) = keys.clear(registrar(&app).as_ref()) {
             crate::say(
                 &app,
                 &format!("releasing the system-wide keys of the old page: {e}"),
@@ -200,7 +219,7 @@ fn hold(
 }
 
 /// Frees an untaken capture once it expired, rather than at the next capture.
-fn expire_later(app: AppHandle) {
+fn expire_later<R: Runtime>(app: AppHandle<R>) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(EXPIRY).await;
         if let Some(captures) = app.try_state::<Captures>() {
@@ -210,9 +229,9 @@ fn expire_later(app: AppHandle) {
 }
 
 /// The global-shortcut plugin as the [`Registrar`] of [`GlobalKeys`].
-struct PluginRegistrar<'a>(&'a AppHandle);
+struct PluginRegistrar<'a, R: Runtime>(&'a AppHandle<R>);
 
-impl Registrar for PluginRegistrar<'_> {
+impl<R: Runtime> Registrar for PluginRegistrar<'_, R> {
     fn register(&self, key: Shortcut) -> Result<(), RegisterFailure> {
         self.0
             .global_shortcut()
@@ -247,13 +266,13 @@ fn register_failure(error: tauri_plugin_global_shortcut::Error) -> RegisterFailu
 /// A system-wide press, heard on the main thread: the work goes to a blocking thread at once,
 /// as a capture takes a moment and the keys' lock must not be taken on the main thread (a
 /// `global_key_set` holding it waits on that thread).
-fn pressed(app: &AppHandle, shortcut: Shortcut) {
+fn pressed<R: Runtime>(app: &AppHandle<R>, shortcut: Shortcut) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || on_press(&app, &shortcut));
 }
 
 /// Capture first, then the window to the front, then the event.
-fn on_press(app: &AppHandle, shortcut: &Shortcut) {
+fn on_press<R: Runtime>(app: &AppHandle<R>, shortcut: &Shortcut) {
     let Some(id) = app
         .try_state::<GlobalKeys>()
         .and_then(|keys| keys.command_of(shortcut))
@@ -271,7 +290,7 @@ fn on_press(app: &AppHandle, shortcut: &Shortcut) {
     if held.is_ok() {
         expire_later(app.clone());
     }
-    bring_to_front(app);
+    bring_to_front(app, "a system-wide key was pressed");
     let (capture, error) = match held {
         Ok(info) => (Some(info), None),
         Err(error) => (None, Some(error)),
@@ -285,11 +304,13 @@ fn on_press(app: &AppHandle, shortcut: &Shortcut) {
     }
 }
 
-/// Shows, restores and focuses the main window. Windows may refuse the focus to a program in
-/// the background; the window then waits behind its taskbar button, the veil open in it.
-pub(crate) fn bring_to_front(app: &AppHandle) {
+/// Shows, restores and focuses the main window, because `why` (a system-wide key was pressed,
+/// Papote was launched again), which the log line says when there is no window. Windows may
+/// refuse the focus to a program in the background; the window then waits behind its taskbar
+/// button, the veil open in it.
+pub(crate) fn bring_to_front<R: Runtime>(app: &AppHandle<R>, why: &str) {
     let Some(window) = app.get_webview_window(MAIN) else {
-        crate::say(app, "a system-wide key was pressed, but there is no window");
+        crate::say(app, &format!("{why}, but there is no window"));
         return;
     };
     // A minimised window ignores a bare `set_focus`.

@@ -12,13 +12,14 @@
 //! - exactly one Papote catalogue, with no address and no fingerprint of its own (the build
 //!   gives both), its name and badge fixed;
 //! - every other source has a valid name, a badge that is valid and not reserved, an address
-//!   fitting its kind (https for a URL, an absolute path for a folder), and a root fingerprint
-//!   when it is a TUF repository.
+//!   fitting its kind (https for a URL, an absolute local path for a folder), and a root
+//!   fingerprint when it is a TUF repository.
 //!
 //! A file that breaks them is unreadable: set aside and replaced by the default, the Papote
 //! catalogue alone, on.
 
-use crate::slug::{numbered, slug_of};
+use super::granted_roots::is_network_path;
+use crate::slug::{numbered, slug_or};
 use crate::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -93,11 +94,7 @@ impl SourceId {
     /// is neither in `taken` nor reserved. A name with no letter or digit gives `source`.
     pub fn for_name(name: &str, taken: &[SourceId]) -> Result<Self, InvalidSourceId> {
         let invalid = |e: crate::ids::InvalidSlug| InvalidSourceId(e.0);
-        let mut base = slug_of(name).map_err(invalid)?;
-        // `slug_of` falls back to `workspace` for a name that leaves nothing.
-        if base.as_str() == "workspace" && !name.to_lowercase().contains("workspace") {
-            base = crate::ids::WorkspaceSlug::parse("source").map_err(invalid)?;
-        }
+        let base = slug_or(name, "source").map_err(invalid)?;
         let last = u32::try_from(taken.len() + RESERVED_IDS.len())
             .unwrap_or(u32::MAX)
             .saturating_add(1);
@@ -442,9 +439,17 @@ pub fn is_reserved_label(label: &str) -> bool {
 /// `address` for a source of `kind`: an absolute folder, or an https URL with a host and no
 /// space. Plain http is refused, as for the release repository. The URL is checked fully when
 /// the source is added; this is the file's rule.
+///
+/// A folder is never a network path (`\\server\share`): reading one makes Windows send the
+/// person's NTLM credentials to that server, so a saved file holding one is refused too.
 pub fn check_address(kind: SourceKind, address: &str) -> Result<(), String> {
     if kind == SourceKind::PapoteCatalogue {
         return Ok(());
+    }
+    if kind.address_is_folder() && is_network_path(address) {
+        return Err(format!(
+            "the folder {address:?} is a network (UNC) path, which is not accepted"
+        ));
     }
     if kind.address_is_folder() {
         return match Path::new(address).is_absolute() {

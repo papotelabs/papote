@@ -1,7 +1,8 @@
 //! The SQLite store against hostile content and a damaged database: text of any shape round
 //! trips byte for byte, commits from many tasks at once all land, a commit is whole or absent
 //! (wiki: Backend design, Storage; Agent protocol, When the backend restarts), and a damaged
-//! file or row is an error, never a panic or a silent wrong read.
+//! file or a damaged record read by its key is an error, never a panic or a silent wrong read;
+//! a listing skips a damaged row and reports it, so the others stay readable.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -80,6 +81,7 @@ fn base(title: &str) -> ChangeSet {
             started_at: Timestamp(1),
             ended_at: None,
             parent: None,
+            handed_from: Vec::new(),
         }],
         ..Default::default()
     }
@@ -265,7 +267,7 @@ async fn a_commit_that_fails_midway_leaves_nothing_behind() {
 }
 
 #[tokio::test]
-async fn a_damaged_row_is_reported_as_corrupt() {
+async fn a_damaged_row_is_corrupt_when_read_and_skipped_from_a_listing() {
     let dir = folder("row");
     let path = dir.join("papote.db");
     let store = SqliteStore::open(&path).unwrap();
@@ -285,10 +287,8 @@ async fn a_damaged_row_is_reported_as_corrupt() {
         )
         .unwrap();
     }
-    assert!(matches!(
-        store.messages(&conv_id()).await,
-        Err(StoreError::Corrupt(_))
-    ));
+    let listed = store.messages(&conv_id()).await.unwrap();
+    assert_eq!(listed, [message(10, "fine")], "the damaged one is skipped");
     assert!(matches!(
         store.conversation(&conv_id()).await,
         Err(StoreError::Corrupt(_))

@@ -1,8 +1,9 @@
 //! Hostile `screencast.*` calls over the WebSocket, against a fake browser (no Chromium needed):
 //! params of the wrong shape, input out of range, a stream that is not this connection's or
-//! never was, input to an agent's page, acknowledgements and stops out of order, and a
-//! connection that closes with its streams open. Each is refused with its code, the browser
-//! never hears what was refused, and a closed connection's streams are stopped.
+//! never was, input to an agent's page, acknowledgements and stops out of order, a connection
+//! that closes with its streams open, and a stream whose plugin may no longer watch. Each is
+//! refused with its code, the browser never hears what was refused, and a closed connection's
+//! streams are stopped.
 
 use crate::common;
 use crate::screencast_ws::plugin;
@@ -367,4 +368,38 @@ async fn a_closed_connection_stops_its_streams_and_only_its_own() {
         .call("screencast.ack", json!({ "stream": theirs, "frame": 1 }))
         .await;
     assert_eq!(ack["result"], json!({}), "{ack}");
+}
+
+#[tokio::test]
+async fn a_stream_ends_once_its_plugin_may_no_longer_watch() {
+    let s = setup().await;
+    let mut c = client(s.server.port).await;
+    let acked = watch(&mut c, json!("person")).await;
+    let typed = watch(&mut c, json!("person")).await;
+
+    // The `browser` grant taken back: input is refused at once and the stream stopped.
+    let revoke = json!({ "workspace": "default", "plugin": "viewer",
+        "permissions": { "host": ["browser"] } });
+    let revoked = c.call("plugin.revoke", revoke).await;
+    assert!(revoked.get("error").is_none(), "{revoked}");
+    let late = c.call("screencast.mouse", mouse(typed, 1.0, 1.0)).await;
+    assert_eq!(code(&late), -32001, "{late}");
+    assert!(s.browser.seen().stopped.contains(&typed));
+
+    // The plugin removed: the next acknowledgement past the re-check's interval stops it too.
+    let default = WorkspaceSlug::parse("default").unwrap();
+    s.server
+        .app
+        .plugins
+        .remove(&default, "viewer")
+        .await
+        .unwrap();
+    // `RECHECK_EVERY` is 1 s.
+    tokio::time::sleep(Duration::from_millis(1_050)).await;
+    let late = c
+        .call("screencast.ack", json!({ "stream": acked, "frame": 1 }))
+        .await;
+    assert_eq!(code(&late), -32001, "{late}");
+    assert!(s.browser.seen().stopped.contains(&acked));
+    assert!(s.browser.seen().inputs.is_empty());
 }

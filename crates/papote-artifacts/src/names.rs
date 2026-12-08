@@ -44,7 +44,8 @@ pub enum TargetPath {
 }
 
 /// Device names Windows reserves in every folder, with or without an extension (`nul.zip` is
-/// the device `NUL`). `COM0` and `LPT0` are included, as recent Windows reserves them too.
+/// the device `NUL`). The numbered ones (`COM0`-`COM9`, `LPT0`-`LPT9`) are matched by
+/// [`is_windows_device`].
 const WINDOWS_DEVICES: [&str; 4] = ["con", "prn", "aux", "nul"];
 
 /// Checks one path segment: not empty, not `.` or `..`, no separator, no drive, control or
@@ -70,7 +71,8 @@ pub fn check_segment(what: &str, s: &str) -> Result<(), Error> {
 
 /// Whether Windows reads `s` as a device: its part before the first `.`, without trailing
 /// spaces, is `CON`, `PRN`, `AUX`, `NUL`, `COM0`-`COM9` or `LPT0`-`LPT9` (any case, and the
-/// superscript digits ¹²³ Windows also accepts).
+/// superscript digits ¹²³ Windows also accepts). `COM0` and `LPT0` are included, as recent
+/// Windows reserves them too.
 fn is_windows_device(s: &str) -> bool {
     let stem = s
         .split('.')

@@ -1,4 +1,5 @@
-//! Starting a child with extra pipes on Windows, by `CreateProcessW` itself.
+//! Starting a child with extra pipes on Windows, by `CreateProcessW` itself; and one with a
+//! memory limit, which needs a Job object of ours (`process-wrap` keeps its own to itself).
 //!
 //! The standard library cannot: a child built on the MSVC C runtime (Chromium is) finds its
 //! descriptors 3 and up only in `STARTUPINFO.lpReserved2`, a table the runtime of the parent
@@ -13,6 +14,7 @@
 
 mod block;
 pub(crate) mod launcher;
+pub(crate) mod memory;
 pub(crate) mod pty;
 pub(crate) mod pty_front;
 mod pty_host;
@@ -24,15 +26,15 @@ use std::io;
 use std::os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::ExitStatusExt;
 use std::process::ExitStatus;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use windows::Win32::Foundation::{
     HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-    SetInformationJobObject, TerminateJobObject,
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_JOB_MEMORY,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
 };
 use windows::Win32::System::Pipes::CreatePipe;
 use windows::Win32::System::Threading::{
@@ -57,12 +59,13 @@ pub(crate) fn spawn_lock() -> MutexGuard<'static, ()> {
     SPAWN.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// A child this module started: its process, its Job object (whose only handle this is, so
-/// dropping it kills the tree) and this process's ends of its standard pipes.
+/// A child this module started: its process, its Job object (whose only strong handle this is,
+/// so dropping it kills the tree; a [`crate::MemoryMeter`] holds it weakly) and this process's
+/// ends of its standard pipes.
 #[derive(Debug)]
 pub(crate) struct RawChild {
     process: OwnedHandle,
-    job: OwnedHandle,
+    pub(crate) job: Arc<OwnedHandle>,
     pid: u32,
     status: Option<ExitStatus>,
     pub(crate) stdin: Option<ChildStdin>,
@@ -109,7 +112,7 @@ pub(crate) fn spawn(spec: &Spec) -> io::Result<(RawChild, Vec<(u32, File)>)> {
         None
     };
     let cwd: Option<Vec<u16>> = spec.cwd.as_ref().map(|dir| wide(dir.as_os_str()));
-    let job = new_job()?;
+    let job = new_job(spec.memory_limit)?;
 
     let inherited: Vec<HANDLE> = [&stdin, &stdout, &stderr]
         .into_iter()
@@ -130,9 +133,13 @@ pub(crate) fn spawn(spec: &Spec) -> io::Result<(RawChild, Vec<(u32, File)>)> {
     startup.StartupInfo.hStdInput = HANDLE(raw(&stdin.theirs));
     startup.StartupInfo.hStdOutput = HANDLE(raw(&stdout.theirs));
     startup.StartupInfo.hStdError = HANDLE(raw(&stderr.theirs));
-    startup.StartupInfo.cbReserved2 = u16::try_from(table.len())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "too many descriptors"))?;
-    startup.StartupInfo.lpReserved2 = table.as_mut_ptr();
+    // No extra pipe (a spec here for its memory limit): no table, as the standard library
+    // starts a child, which then finds its three streams in the standard handles alone.
+    if !extra.is_empty() {
+        startup.StartupInfo.cbReserved2 = u16::try_from(table.len())
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "too many descriptors"))?;
+        startup.StartupInfo.lpReserved2 = table.as_mut_ptr();
+    }
     startup.lpAttributeList = attributes.list;
     let mut flags = CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
     if env.is_some() {
@@ -179,7 +186,7 @@ pub(crate) fn spawn(spec: &Spec) -> io::Result<(RawChild, Vec<(u32, File)>)> {
     }
     let child = RawChild {
         process,
-        job,
+        job: Arc::new(job),
         pid: info.dwProcessId,
         status: None,
         stdin: stdin.ours.map(ChildStdin::from_std_handle).transpose()?,
@@ -304,14 +311,20 @@ fn pipe_for(flow: Flow) -> io::Result<Given> {
     })
 }
 
-/// A new Job object that kills its processes when its last handle closes.
-fn new_job() -> io::Result<OwnedHandle> {
+/// A new Job object that kills its processes when its last handle closes and, given
+/// `memory_limit`, refuses an allocation that would take its processes' commit charge past it.
+fn new_job(memory_limit: Option<u64>) -> io::Result<OwnedHandle> {
     // SAFETY: no attributes and no name: an anonymous job.
     let job = unsafe { CreateJobObjectW(None, PCWSTR::null()) }?;
     // SAFETY: CreateJobObjectW succeeded: the handle is new and ours.
     let job = unsafe { OwnedHandle::from_raw_handle(job.0) };
     let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if let Some(bytes) = memory_limit {
+        limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_JOB_MEMORY;
+        // A limit past the address space is no limit: the most the field holds.
+        limits.JobMemoryLimit = usize::try_from(bytes).unwrap_or(usize::MAX);
+    }
     // SAFETY: the job handle is open; the pointer and size describe `limits`.
     unsafe {
         SetInformationJobObject(

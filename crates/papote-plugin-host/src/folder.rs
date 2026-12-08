@@ -98,7 +98,7 @@ impl Host {
     /// found judged as wasm ([`judged_kind`]) whose effective permissions (its grant in `ws`
     /// when added, else its manifest's) name `${workspace}`: its `noFolder` entries follow the
     /// folder. Always, the view of each added plugin whose `when.workspaceHas` names a path.
-    fn publish_folder_views(&self, ws: &WorkspaceSlug, flipped: bool) {
+    pub(crate) fn publish_folder_views(&self, ws: &WorkspaceSlug, flipped: bool) {
         let found = self.found_plugins();
         let keys: Vec<String> = {
             let added = lock(&self.inner.added);

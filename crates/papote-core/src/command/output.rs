@@ -6,6 +6,7 @@
 //! An id is `out_<n>`, numbered per conversation from 1 by the store; a read names the
 //! conversation too, so one conversation never reads another's output.
 
+use super::compact::clip_chars;
 use crate::conversation::WorkspaceSettings;
 use crate::ids::{ConversationId, WorkspaceSlug};
 use crate::store::StoreError;
@@ -104,6 +105,9 @@ pub struct NewOutput {
     pub exit_code: Option<i32>,
     /// The text.
     pub text: String,
+    /// When it was saved, from the core's [`Clock`](crate::time::Clock): the date retention's
+    /// `before` is compared with ([`OutputStore::prune_outputs`]).
+    pub created_at: Timestamp,
 }
 
 /// Where outputs are saved: SQLite in `papote-store-sqlite`, in memory in the fakes.
@@ -169,26 +173,55 @@ impl OutputRetention {
     }
 }
 
-/// Lines `from..=to` (1-based) of `text`, at most `max` of them, each prefixed with its number;
-/// the error text when the range is outside the text. A longer range returns the first `max`
-/// lines and says where to continue.
-pub fn read_lines(text: &str, from: usize, to: usize, max: usize) -> Result<String, String> {
+/// Lines `from..=to` (1-based) of `text`, each prefixed with its number: at most `max_lines` of
+/// them and about `max_chars` characters in all (a longer line is cut to `max_chars`, and the
+/// first line is always given); the error text when the range is outside the text. A longer
+/// range returns what fits and says where to continue.
+pub fn read_lines(
+    text: &str,
+    from: usize,
+    to: usize,
+    max_lines: usize,
+    max_chars: usize,
+) -> Result<String, String> {
     let lines: Vec<&str> = text.lines().collect();
     let total = lines.len();
     if from == 0 || to < from || from > total {
         return Err(format!("range outside the output: it has {total} lines"));
     }
-    let last = to.min(total).min(from + max.max(1) - 1);
-    let mut out: Vec<String> = (from..=last)
-        .map(|n| format!("{n}: {}", lines[n - 1]))
-        .collect();
-    if last < to.min(total) {
+    let end = to.min(total);
+    let last = end.min(from + max_lines.max(1) - 1);
+    let mut out = within_chars(
+        (from..=last).map(|n| format!("{n}: {}", clip_chars(lines[n - 1], max_chars))),
+        max_chars,
+    );
+    let next = from + out.len();
+    if next <= end {
+        let most = if next <= last {
+            format!("{max_chars} characters")
+        } else {
+            format!("{max_lines} lines")
+        };
         out.push(format!(
-            "[{max} lines at most per read: continue from line {}]",
-            last + 1
+            "[{most} at most per read: continue from line {next}]"
         ));
     }
     Ok(out.join("\n"))
+}
+
+/// The first of `lines` whose total stays within `max_chars` (the first always).
+fn within_chars(lines: impl Iterator<Item = String>, max_chars: usize) -> Vec<String> {
+    let mut kept = Vec::new();
+    let mut used = 0;
+    for line in lines {
+        let size = line.chars().count() + 1;
+        if !kept.is_empty() && used + size > max_chars {
+            break;
+        }
+        used += size;
+        kept.push(line);
+    }
+    kept
 }
 
 /// Words that mark an error line (case-insensitive), for `papote.trim_log`.
@@ -202,23 +235,30 @@ const ERROR_WORDS: [&str; 7] = [
     "denied",
 ];
 
-/// The error lines of `text`, numbered as in the whole text, at most `max`; then how many
-/// error lines were left out, and the line count, so `papote.read_output` can fetch context.
-pub fn trim_log(text: &str, max: usize) -> String {
+/// The error lines of `text`, numbered as in the whole text: at most `max_lines` of them and
+/// about `max_chars` characters in all, a longer line cut; then how many error lines were left
+/// out, and the line count, so `papote.read_output` can fetch context.
+pub fn trim_log(text: &str, max_lines: usize, max_chars: usize) -> String {
     let total = text.lines().count();
-    let errors: Vec<String> = text
+    let errors: Vec<(usize, &str)> = text
         .lines()
         .enumerate()
         .filter(|(_, line)| {
             let lower = line.to_lowercase();
             ERROR_WORDS.iter().any(|w| lower.contains(w))
         })
-        .map(|(i, line)| format!("{}: {line}", i + 1))
         .collect();
     if errors.is_empty() {
         return format!("No error lines found in {total} lines.");
     }
-    let shown = errors.len().min(max.max(1));
+    let kept = within_chars(
+        errors
+            .iter()
+            .take(max_lines.max(1))
+            .map(|(i, line)| format!("{}: {}", i + 1, clip_chars(line, max_chars))),
+        max_chars,
+    );
+    let shown = kept.len();
     let mut out = vec![format!(
         "{} error lines of {total} lines{}",
         errors.len(),
@@ -231,7 +271,7 @@ pub fn trim_log(text: &str, max: usize) -> String {
             String::new()
         }
     )];
-    out.extend(errors.into_iter().take(shown));
+    out.extend(kept);
     out.join("\n")
 }
 
@@ -254,14 +294,20 @@ mod tests {
             .map(|n| format!("l{n}"))
             .collect::<Vec<_>>()
             .join("\n");
-        assert_eq!(read_lines(&text, 2, 3, 400).unwrap(), "2: l2\n3: l3");
-        let capped = read_lines(&text, 1, 10, 4).unwrap();
+        assert_eq!(
+            read_lines(&text, 2, 3, 400, 30_000).unwrap(),
+            "2: l2\n3: l3"
+        );
+        let capped = read_lines(&text, 1, 10, 4, 30_000).unwrap();
         assert!(capped.starts_with("1: l1\n2: l2\n3: l3\n4: l4\n"));
         assert!(capped.ends_with("continue from line 5]"));
-        assert_eq!(read_lines(&text, 9, 99, 400).unwrap(), "9: l9\n10: l10");
+        assert_eq!(
+            read_lines(&text, 9, 99, 400, 30_000).unwrap(),
+            "9: l9\n10: l10"
+        );
         for (from, to) in [(0, 1), (11, 12), (5, 4)] {
             assert_eq!(
-                read_lines(&text, from, to, 400),
+                read_lines(&text, from, to, 400, 30_000),
                 Err("range outside the output: it has 10 lines".into())
             );
         }
@@ -270,15 +316,41 @@ mod tests {
     #[test]
     fn trim_log_keeps_error_lines_with_their_numbers() {
         let text = "ok\nerror[E0308]: mismatched\nok\nthread 'x' panicked\nFAILED a\n";
-        let out = trim_log(text, 2);
+        let out = trim_log(text, 2, 30_000);
         assert_eq!(
             out,
             "3 error lines of 5 lines, the first 2 shown, 1 left out\n\
              2: error[E0308]: mismatched\n4: thread 'x' panicked"
         );
         assert_eq!(
-            trim_log("all good\n", 10),
+            trim_log("all good\n", 10, 30_000),
             "No error lines found in 1 lines."
         );
+    }
+
+    #[test]
+    fn a_very_long_line_is_cut_and_a_result_stays_within_its_characters() {
+        let long = "x".repeat(4 * 1024 * 1024);
+        let text = format!("{long}\nshort\n{long}\nerror: {long}");
+        let read = read_lines(&text, 1, 4, 400, 2_000).unwrap();
+        assert!(read.chars().count() < 2_100, "{}", read.len());
+        assert!(read.starts_with("1: xxx") && read.contains("[… line cut]"));
+        assert!(read.ends_with("[2000 characters at most per read: continue from line 2]"));
+        // A long line after a short one waits for the next read, which gives it the whole budget.
+        let next = read_lines(&text, 2, 4, 400, 2_000).unwrap();
+        assert!(next.starts_with("2: short\n[2000 characters"));
+        assert!(next.ends_with("continue from line 3]"));
+        let third = read_lines(&text, 3, 4, 400, 2_000).unwrap();
+        assert!(third.starts_with("3: xxx") && third.ends_with("continue from line 4]"));
+
+        let log = format!("{long}\nerror: {long}\nerror: one\nfail: {long}");
+        let trimmed = trim_log(&log, 100, 2_000);
+        assert!(trimmed.chars().count() < 2_100, "{}", trimmed.len());
+        assert!(
+            trimmed.starts_with(
+                "3 error lines of 4 lines, the first 1 shown, 2 left out\n2: error: xxx"
+            )
+        );
+        assert!(trimmed.ends_with("[… line cut]"));
     }
 }

@@ -46,6 +46,11 @@ thiserror.workspace = true
 zip.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 
+# A settings file a repository brings is opened with `O_NOFOLLOW | O_NONBLOCK` (settings_file):
+# never through a link, and a FIFO does not block the open.
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
 [dev-dependencies]
 papote-core = { workspace = true, features = ["fakes"] }
 tokio = { workspace = true, features = ["rt", "macros", "time"] }

@@ -163,10 +163,11 @@ impl BootLine {
     }
 }
 
-/// Characters a start-up text never holds: controls (line breaks included) and the
-/// bidirectional overrides and isolates, which could make a log line read as another.
+/// Characters a start-up text never holds: controls (line breaks included) and the hidden
+/// ones (bidirectional controls, zero-width and format characters, `card_text`'s set), which
+/// could make a log line read as another.
 fn refused_char(c: char) -> bool {
-    c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+    c.is_control() || crate::card_text::is_hidden(c)
 }
 
 /// `text` made printable on one line: refused characters become spaces, runs of spaces one,
@@ -176,11 +177,8 @@ pub fn clean_text(text: &str) -> String {
         .chars()
         .map(|c| if refused_char(c) { ' ' } else { c })
         .collect();
-    let mut out = printable.split_whitespace().collect::<Vec<_>>().join(" ");
-    if out.chars().count() > MAX_TEXT {
-        out = out.chars().take(MAX_TEXT - 1).collect();
-        out.push('…');
-    }
+    let joined = printable.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out = crate::card_text::cut(&joined, MAX_TEXT);
     if out.is_empty() {
         out.push('?');
     }

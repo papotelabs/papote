@@ -20,6 +20,8 @@ mod idle_stop;
 mod native_proxy;
 mod no_folder;
 mod plugin_env;
+mod power_ui;
+mod process_owners;
 mod repository_manifests;
 mod required_by;
 mod served_slots;

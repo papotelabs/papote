@@ -72,7 +72,7 @@ fn a_migration_is_preceded_by_a_snapshot_of_the_old_data() {
     drop(conn);
 
     let name = format!("papote.db.before-v16.{STAMP}.sqlite");
-    assert_eq!(snapshots(dir.path()), [name.clone()]);
+    assert_eq!(snapshots(dir.path()), std::slice::from_ref(&name));
     // The row still in the `-wal` file is in the snapshot, at the old version.
     assert_eq!(contents(&dir.path().join(name)), (16, vec!["dev".into()]));
     assert_eq!(contents(&db), (MIGRATIONS.len(), vec!["dev".into()]));

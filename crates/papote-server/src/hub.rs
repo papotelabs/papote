@@ -31,7 +31,7 @@ use papote_core::plugin::sources_view::{PLUGIN_SOURCES_CHANGED, PluginSourcesCha
 use papote_core::plugin::updates::{PLUGIN_UPDATES_CHANGED, PluginUpdatesChanged};
 use papote_core::view::{EventSink, NOTICE, Notice, PatchOp, PathSeg, Topic, apply};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use tokio::sync::watch;
 
@@ -48,8 +48,26 @@ struct TopicState {
     /// Set while a `sub` loads the snapshot; dropped when it is in, which wakes the `sub`s
     /// that came meanwhile ([`Prepared::Wait`]).
     loader: Option<watch::Sender<()>>,
+    /// The patches published while the snapshot loads, at most [`MAX_BUFFERED`].
     buffer: Vec<PatchOp>,
+    /// More were published during this load than [`MAX_BUFFERED`]: the buffer was dropped,
+    /// so the snapshot being loaded is stale and is not kept; the `sub` loads again.
+    stale: bool,
     subscribers: HashMap<ConnId, Outbox>,
+}
+
+/// Most patches kept while a snapshot loads: past it the load is stale ([`TopicState::stale`])
+/// rather than the buffer growing without bound under the hub's lock.
+pub const MAX_BUFFERED: usize = 4096;
+
+/// What a `sub` does next ([`Hub::sub_step`]).
+pub enum SubStep {
+    /// The snapshot was sent and the connection watches the topic.
+    Attached,
+    /// Load the snapshot, then call [`Hub::loaded`] and take the next step.
+    Load,
+    /// Another `sub` is loading it: wait until the receiver closes, then take the next step.
+    Wait(watch::Receiver<()>),
 }
 
 /// Whether a snapshot must be loaded before attaching.
@@ -86,11 +104,34 @@ impl Hub {
         let state = topics.entry(topic.clone()).or_default();
         if state.view.is_some() {
             Prepared::Ready
-        } else if let Some(loader) = &state.loader {
-            Prepared::Wait(loader.subscribe())
         } else {
-            state.loader = Some(watch::channel(()).0);
-            Prepared::Load
+            load_or_wait(state)
+        }
+    }
+
+    /// One step of a `sub`, under one lock: attaches when the topic's value is in memory
+    /// (sending, through `outbox` and before any later patch, the message `reply` builds from
+    /// `(seq, snapshot)`), else says whether to load it or wait for the `sub` loading it. As
+    /// the check and the attach are one, a last `unsub` elsewhere cannot drop the topic in
+    /// between: the `sub` loads it again instead of failing.
+    pub fn sub_step(
+        &self,
+        topic: &Topic,
+        conn: ConnId,
+        outbox: &Outbox,
+        reply: impl FnOnce(u64, &Value) -> String,
+    ) -> SubStep {
+        let mut topics = self.lock();
+        let state = topics.entry(topic.clone()).or_default();
+        if let Some(view) = &state.view {
+            // A closed outbox means the connection is gone; it is dropped on the next publish.
+            let _ = outbox.send(reply(state.seq, view));
+            state.subscribers.insert(conn, outbox.clone());
+            return SubStep::Attached;
+        }
+        match load_or_wait(state) {
+            Prepared::Wait(done) => SubStep::Wait(done),
+            Prepared::Load | Prepared::Ready => SubStep::Load,
         }
     }
 
@@ -115,15 +156,17 @@ impl Hub {
         let Some(state) = topics.get_mut(topic) else {
             return;
         };
-        if state.view.is_none() {
-            if let Some(mut view) = snapshot {
-                let ok = lay_over(&mut view, newer, &state.buffer);
-                state.view = ok.then_some(view);
-            }
+        if state.view.is_none()
+            && !state.stale
+            && let Some(mut view) = snapshot
+        {
+            let ok = lay_over(&mut view, newer, &state.buffer);
+            state.view = ok.then_some(view);
         }
         // Wakes the `sub`s waiting on this load.
         state.loader = None;
-        state.buffer.clear();
+        state.buffer = Vec::new();
+        state.stale = false;
         if state.view.is_none() && state.subscribers.is_empty() {
             topics.remove(topic);
         }
@@ -265,20 +308,32 @@ impl EventSink for Hub {
         let Some(state) = topics.get_mut(topic) else {
             return; // Nobody watches it; the next `sub` loads it from the store.
         };
+        let mut failed = false;
         match state.view.as_mut() {
-            None if state.loader.is_some() => state.buffer.extend(ops.iter().cloned()),
+            None if state.loader.is_some() => {
+                if state.stale || state.buffer.len() + ops.len() > MAX_BUFFERED {
+                    state.stale = true;
+                    state.buffer = Vec::new();
+                } else {
+                    state.buffer.extend(ops.iter().cloned());
+                }
+            }
             None => {}
             Some(view) => {
                 if ops.iter().any(|op| apply(view, op).is_err()) {
                     eprintln!("papote-server: patch did not apply to {topic}; next sub reloads it");
                     state.view = None;
+                    failed = true;
                 }
             }
         }
         if state.subscribers.is_empty() {
             return;
         }
-        state.seq += 1;
+        // A patch that did not apply here would leave each subscriber's copy as wrong as the
+        // server's was: it goes out after a skipped `seq`, so every one sees a gap and
+        // subscribes again.
+        state.seq += if failed { 2 } else { 1 };
         let text = notification(
             "patch",
             &PatchNotice {
@@ -340,6 +395,16 @@ impl EventSink for Hub {
     }
 }
 
+/// A load to start for a topic with no value, or the one under way to wait for.
+fn load_or_wait(state: &mut TopicState) -> Prepared {
+    if let Some(loader) = &state.loader {
+        Prepared::Wait(loader.subscribe())
+    } else {
+        state.loader = Some(watch::channel(()).0);
+        Prepared::Load
+    }
+}
+
 /// Lays `newer` over a snapshot just read, then applies the patches buffered while it was
 /// read, but for those under a path of `newer` (it holds them already) and those a later
 /// buffered `set` replaces: the store may already hold what they did (a whole message saved
@@ -352,19 +417,34 @@ fn lay_over(view: &mut Value, newer: Vec<(Vec<PathSeg>, Value)>, buffer: &[Patch
             return false;
         }
     }
-    let path_of = |op: &PatchOp| match op {
-        PatchOp::Set { path, .. } | PatchOp::Append { path, .. } => path.clone(),
-    };
-    buffer.iter().enumerate().all(|(i, op)| {
+    // One pass from the end: the roots of the `set`s seen so far are those later than the op.
+    let mut later_sets: HashSet<String> = HashSet::new();
+    let mut superseded = vec![false; buffer.len()];
+    for (i, op) in buffer.iter().enumerate().rev() {
         let path = path_of(op);
-        let superseded = buffer[i + 1..].iter().any(
-            |later| matches!(later, PatchOp::Set { path: root, .. } if path.starts_with(root)),
-        );
+        superseded[i] = (0..=path.len()).any(|n| later_sets.contains(&key(&path[..n])));
+        if let PatchOp::Set { path, .. } = op {
+            later_sets.insert(key(path));
+        }
+    }
+    buffer.iter().zip(superseded).all(|(op, superseded)| {
+        let path = path_of(op);
         if superseded || newer_paths.iter().any(|root| path.starts_with(root)) {
             return true;
         }
         apply(view, op).is_ok()
     })
+}
+
+fn path_of(op: &PatchOp) -> &[PathSeg] {
+    match op {
+        PatchOp::Set { path, .. } | PatchOp::Append { path, .. } => path,
+    }
+}
+
+/// A path as a key of a set: its segments as JSON, which tells a key from an index.
+fn key(path: &[PathSeg]) -> String {
+    serde_json::to_string(path).unwrap_or_default()
 }
 
 #[cfg(test)]

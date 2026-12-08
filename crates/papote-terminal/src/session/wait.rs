@@ -17,7 +17,9 @@ use super::run::Shared;
 use super::{Session, SessionError, SessionEvent, SessionState};
 use regex::{Regex, RegexBuilder};
 use serde::Serialize;
+use std::iter::Peekable;
 use std::ops::RangeInclusive;
+use std::str::Chars;
 use std::time::Duration;
 use tokio::sync::broadcast::{self, error::RecvError, error::TryRecvError};
 use tokio::time::{Instant, sleep_until};
@@ -151,27 +153,54 @@ impl Session {
         wait: &Wait,
     ) -> Result<Waited, SessionError> {
         let events = self.subscribe();
-        let from = self.log_cursor();
+        let mark = Mark::now(self.shared());
         self.write_as(caller, bytes).await?;
         let echo = typed_line(bytes);
-        Ok(wait_on(self.shared(), events, from, wait, echo.as_deref()).await)
+        Ok(wait_on(self.shared(), events, &mark, wait, echo.as_deref()).await)
     }
 
     /// Waits as `wait` says for the output after log position `from`, as
     /// [`Session::write_and_wait`] does after its write.
     pub async fn wait(&self, from: u64, wait: &Wait) -> Waited {
-        wait_on(self.shared(), self.subscribe(), from, wait, None).await
+        let mark = Mark {
+            from,
+            pending: String::new(),
+        };
+        wait_on(self.shared(), self.subscribe(), &mark, wait, None).await
     }
 }
 
-/// The wait itself, on the session's state and a receiver taken before `from` was read.
+/// Where the output a wait matches begins: the log's position before the write, and the
+/// line that was being written then (the shell's prompt, typically). [`LineLog::since`]
+/// gives that line again after `from`, so without skipping it a pattern for the prompt would
+/// match the one on screen before the write and end the wait before the command ran.
+///
+/// [`LineLog::since`]: super::log::LineLog::since
+pub(crate) struct Mark {
+    from: u64,
+    pending: String,
+}
+
+impl Mark {
+    /// The log's position and its line being written, read under one lock.
+    pub(crate) fn now(shared: &Shared) -> Self {
+        let state = shared.lock();
+        Self {
+            from: state.log.end(),
+            pending: state.log.pending(),
+        }
+    }
+}
+
+/// The wait itself, on the session's state and a receiver taken before `mark` was read.
 pub(crate) async fn wait_on(
     shared: &Shared,
     mut events: broadcast::Receiver<SessionEvent>,
-    from: u64,
+    mark: &Mark,
     wait: &Wait,
     echo: Option<&str>,
 ) -> Waited {
+    let from = mark.from;
     let started = Instant::now();
     let deadline = started + wait.timeout;
     let mut quiet_at = started + wait.quiet;
@@ -179,7 +208,7 @@ pub(crate) async fn wait_on(
     let quiet_applies = wait.until.is_none();
     let mut ended = shared.lock().status != SessionState::Running;
     let reason = loop {
-        if matches(shared, from, wait, echo) {
+        if matches(shared, mark, wait, echo) {
             break WaitEnd::Matched;
         }
         if ended {
@@ -245,18 +274,7 @@ fn typed_line(bytes: &[u8]) -> Option<String> {
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
-            '\x1b' => {
-                // CSI: parameters up to a final byte `@`..`~`; otherwise one character.
-                if chars.next_if_eq(&'[').is_some() {
-                    for next in chars.by_ref() {
-                        if ('@'..='~').contains(&next) {
-                            break;
-                        }
-                    }
-                } else {
-                    chars.next();
-                }
-            }
+            '\x1b' => skip_escape(&mut chars),
             '\r' | '\n' => plain.push('\n'),
             c if c.is_control() => {}
             c => plain.push(c),
@@ -264,6 +282,16 @@ fn typed_line(bytes: &[u8]) -> Option<String> {
     }
     let line = plain.lines().rev().map(str::trim).find(|l| !l.is_empty())?;
     Some(line.to_owned())
+}
+
+/// Skips what follows an `ESC`: a CSI sequence (parameters up to a final byte `@`..`~`), or
+/// otherwise one character.
+fn skip_escape(chars: &mut Peekable<Chars<'_>>) {
+    if chars.next_if_eq(&'[').is_some() {
+        chars.find(|next| ('@'..='~').contains(next));
+    } else {
+        chars.next();
+    }
 }
 
 /// Where the output after the echo of `echo` begins in `text` (the output since the write):
@@ -287,26 +315,45 @@ fn after_echo(text: &str, echo: &str) -> usize {
 }
 
 /// Whether the unfinished line `body` ends with the start of `echo`: it is being typed.
+/// Only the suffixes no longer than `echo` can be its start, so only the last
+/// `echo.chars().count()` characters of `body` are tried: a check on every output burst
+/// stays linear in the echo's length, not quadratic in the line's.
 fn echo_in_progress(body: &str, echo: &str) -> bool {
-    body.char_indices()
-        .map(|(i, _)| &body[i..])
-        .filter(|suffix| suffix.chars().count() <= echo.chars().count())
-        .any(|suffix| echo.starts_with(suffix))
+    let longest = echo.chars().count();
+    let tail = body
+        .char_indices()
+        .rev()
+        .take(longest)
+        .last()
+        .map_or(body.len(), |(i, _)| i);
+    body[tail..]
+        .char_indices()
+        .any(|(i, _)| echo.starts_with(&body[tail + i..]))
 }
 
-/// Whether `until` matches the end of the output since `from`, after the echo of what was
-/// typed (`echo`, see [`typed_line`]) when there is one.
-fn matches(shared: &Shared, from: u64, wait: &Wait, echo: Option<&str>) -> bool {
+/// Whether `until` matches the end of the output since `mark`, past the line that was being
+/// written at the mark and the echo of what was typed (`echo`, see [`typed_line`]) when
+/// there is one.
+fn matches(shared: &Shared, mark: &Mark, wait: &Wait, echo: Option<&str>) -> bool {
     let Some(until) = &wait.until else {
         return false;
     };
     let text = {
         let state = shared.lock();
-        let start = from.max(state.log.end().saturating_sub(HAYSTACK_CHARS));
+        let start = mark
+            .from
+            .max(state.log.end().saturating_sub(HAYSTACK_CHARS));
         let mut text = state.log.since(start).text;
-        // The echo is at the start of the output: out of a flooded haystack there is none.
-        if let Some(echo) = echo.filter(|_| start == from) {
-            text.drain(..after_echo(&text, echo));
+        // The prompt and the echo are at the start of the output: out of a flooded haystack
+        // there are none. A line redrawn since the mark (it no longer starts with what it
+        // held) has lost the old prompt, so nothing is skipped for it.
+        if start == mark.from {
+            if text.starts_with(&mark.pending) {
+                text.drain(..mark.pending.len());
+            }
+            if let Some(echo) = echo {
+                text.drain(..after_echo(&text, echo));
+            }
         }
         text
     };

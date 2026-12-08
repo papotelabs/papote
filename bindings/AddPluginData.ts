@@ -6,6 +6,9 @@ import type { Lends } from "./Lends";
 import type { PlannedPlugin } from "./PlannedPlugin";
 import type { PluginPermissions } from "./PluginPermissions";
 import type { ProgramFlag } from "./ProgramFlag";
+import type { RequestView } from "./RequestView";
+import type { ToolView } from "./ToolView";
+import type { UiClaims } from "./UiClaims";
 import type { UnusableRoot } from "./UnusableRoot";
 
 /**
@@ -75,6 +78,16 @@ hostFlags: Array<HostFlag>,
  */
 backend: BackendKind | null, 
 /**
+ * The items it requests, in words, each with its size and whether it is optional; computed
+ * by the core ([`crate::plugin::request_view`]). Absent from a card written before it
+ * existed (read as none).
+ */
+requests: Array<RequestView>, 
+/**
+ * Its tools with the size each declares. Absent from a card written before it existed.
+ */
+tools: Array<ToolView>, 
+/**
  * Set when the plugin is not installed yet: **Add** installs it from this source first,
  * through the Marketplace's own install and its confirmation, then adds it. The card's
  * manifest fields are then the source's listing (name, version, description); `lends`,
@@ -83,4 +96,14 @@ backend: BackendKind | null,
  * answer carries that plan. `null` for an installed plugin, and in a card written before
  * it existed.
  */
-install: InstallFrom | null, };
+install: InstallFrom | null, 
+/**
+ * A power plugin (`"power": true`), as [`PlannedPlugin::power`]. False for a plugin to
+ * install (its listing says nothing of it), and in a card written before it existed.
+ */
+power: boolean, 
+/**
+ * What it claims of Papote's interface, as [`PlannedPlugin::ui`]; absent when nothing,
+ * and for a plugin to install.
+ */
+ui?: UiClaims, };

@@ -73,9 +73,15 @@ impl OutputStore for SqliteStore {
                     .map_err(backend)?;
                 tx.execute(
                     "INSERT INTO command_outputs (conversation, number, argv, exit_code, text, \
-                     created_at) VALUES (?1, ?2, ?3, ?4, ?5, \
-                     CAST(strftime('%s', 'now') AS INTEGER) * 1000)",
-                    params![conv, n, argv, output.exit_code, output.text],
+                     created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        conv,
+                        n,
+                        argv,
+                        output.exit_code,
+                        output.text,
+                        output.created_at.0
+                    ],
                 )
                 .map_err(backend)?;
                 tx.commit().map_err(backend)?;
@@ -226,6 +232,7 @@ mod tests {
             argv: vec!["cargo".into(), "test".into()],
             exit_code: code,
             text: text.into(),
+            created_at: Timestamp(1),
         };
         let a1 = store.save_output(out(&a, Some(1), "x\ny")).await.unwrap();
         let a2 = store.save_output(out(&a, None, "")).await.unwrap();
@@ -263,30 +270,16 @@ mod tests {
         id
     }
 
-    async fn save(store: &SqliteStore, c: &ConversationId, text: &str) -> OutputId {
+    /// Saves `text` for `c`, dated `at` by the core's clock.
+    async fn save(store: &SqliteStore, c: &ConversationId, text: &str, at: i64) -> OutputId {
         let output = NewOutput {
             conversation: c.clone(),
             argv: vec!["cargo".into()],
             exit_code: Some(0),
             text: text.into(),
+            created_at: Timestamp(at),
         };
         store.save_output(output).await.unwrap()
-    }
-
-    async fn age(store: &SqliteStore, c: &ConversationId, id: &OutputId, at: i64) {
-        let (c, n) = (c.as_str().to_owned(), id.number() as i64);
-        store
-            .run(move |conn| {
-                conn.execute(
-                    "UPDATE command_outputs SET created_at = ?3 \
-                     WHERE conversation = ?1 AND number = ?2",
-                    params![c, n, at],
-                )
-                .map_err(backend)?;
-                Ok(())
-            })
-            .await
-            .unwrap();
     }
 
     async fn removed(store: &SqliteStore, c: &ConversationId, id: &OutputId) -> bool {
@@ -299,11 +292,10 @@ mod tests {
         let dev = WorkspaceSlug::parse("dev").unwrap();
         let a = conversation_in(&store, 1, "dev").await;
         let other = conversation_in(&store, 2, "other").await;
-        let old = save(&store, &a, "old\n").await;
-        let fresh = save(&store, &a, "fresh\n").await;
-        let theirs = save(&store, &other, "theirs\n").await;
-        age(&store, &a, &old, 1_000).await;
-        age(&store, &other, &theirs, 1_000).await;
+        // Dated by the core's clock, not SQLite's: 1 ms short of the cut-off is old enough.
+        let old = save(&store, &a, "old\n", 4_999).await;
+        let fresh = save(&store, &a, "fresh\n", 5_000).await;
+        let theirs = save(&store, &other, "theirs\n", 1_000).await;
 
         let gone = store.prune_outputs(&dev, Timestamp(5_000), u64::MAX).await;
         assert_eq!(gone.unwrap(), 1);
@@ -320,7 +312,7 @@ mod tests {
                 .unwrap(),
             0
         );
-        assert_eq!(save(&store, &a, "next").await.as_str(), "out_3");
+        assert_eq!(save(&store, &a, "next", 6_000).await.as_str(), "out_3");
     }
 
     #[tokio::test]
@@ -329,12 +321,9 @@ mod tests {
         let dev = WorkspaceSlug::parse("dev").unwrap();
         let a = conversation_in(&store, 1, "dev").await;
         let b = conversation_in(&store, 2, "dev").await;
-        let first = save(&store, &a, "1111").await;
-        let second = save(&store, &b, "2222").await;
-        let third = save(&store, &a, "3333").await;
-        for (c, id, at) in [(&a, &first, 10), (&b, &second, 20), (&a, &third, 30)] {
-            age(&store, c, id, at).await;
-        }
+        let first = save(&store, &a, "1111", 10).await;
+        let second = save(&store, &b, "2222", 20).await;
+        let third = save(&store, &a, "3333", 30).await;
         // 8 bytes fit the newest two.
         assert_eq!(store.prune_outputs(&dev, Timestamp(0), 8).await.unwrap(), 1);
         assert!(removed(&store, &a, &first).await);

@@ -16,7 +16,7 @@ use crate::conversation::TurnStatus;
 use crate::engine::EngineError;
 use crate::fakes::block_on;
 use crate::plugin::added::Found;
-use crate::plugin::browser::{OriginHold, OriginRules, Verdict};
+use crate::plugin::browser::{Held, OriginHold, OriginRules, Verdict};
 use crate::plugin::fake::{DuringCall, FakePlugins};
 use crate::plugin::fake_settings::MemoryApprovals;
 use crate::plugin::manifest::parse;
@@ -95,7 +95,7 @@ fn browser_world_with(kind: &str) -> (World, SettingsService) {
                     host,
                     url: URL.into(),
                 };
-                assert!(desk.hold(conv, plugin, hold));
+                assert_eq!(desk.hold(conv, plugin, hold), Held::OnTheCall);
             }
         })));
     w.plugins
@@ -296,4 +296,24 @@ fn always_allow_is_refused_on_a_card_naming_no_host() {
     w.send("Remove it.");
     let refused = answer(&w, ConfirmChoice::AlwaysAllow, None).unwrap_err();
     assert!(refused.to_string().contains("no Always allow"), "{refused}");
+}
+
+#[test]
+fn always_allow_without_a_settings_store_says_so_in_one_sentence() {
+    let w = browser_world("array");
+    // An engine with no settings service, sharing the host's desk.
+    let w = World {
+        engine: w.restarted().with_origin_desk(w.engine.origin_desk()),
+        ..w
+    };
+    w.send("Check the docs.");
+    let err = answer(&w, ConfirmChoice::AlwaysAllow, None).unwrap_err();
+    let EngineError::Conflict(message) = err else {
+        panic!("{err:?}")
+    };
+    assert_eq!(
+        message,
+        "could not add docs.stripe.com to allowedHosts: Papote has no store for the approval \
+         this setting needs"
+    );
 }

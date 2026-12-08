@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dev-dependencies]
 toml.workspace = true
+# A crate folder for the fixture of the test-binary check.
+tempfile.workspace = true
 
 [lints]
 workspace = true

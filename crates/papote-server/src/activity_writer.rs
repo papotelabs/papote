@@ -1,4 +1,4 @@
-//! Writes the Activity log to its store in batches (wiki: MVP scope, row 169).
+//! Writes the Activity log to its store in batches (wiki: Plugin sandbox › Activity in the core).
 //!
 //! [`papote_core::plugin::activity_log::ActivityLog::record`] only queues: the runner's reports
 //! never wait on the disk. Every [`FLUSH_EVERY`] this writer takes what is queued and writes it
@@ -96,6 +96,14 @@ impl ActivityWriter {
         }
     }
 
+    /// Runs `work` with no flush or prune under way, and none starting until it ends: for
+    /// `workspace.delete`, so a batch being written cannot put a deleted workspace's rows
+    /// back, nor its numbering.
+    pub async fn hold<T>(&self, work: impl Future<Output = T>) -> T {
+        let _busy = self.busy.lock().await;
+        work.await
+    }
+
     /// Applies `workspace`'s retention now (after it changed).
     pub async fn prune(&self, workspace: &WorkspaceSlug) -> Result<u64, StoreError> {
         let _busy = self.busy.lock().await;
@@ -133,5 +141,33 @@ impl ActivityWriter {
     ) -> Result<Vec<ActivityEntry>, StoreError> {
         self.flush_logged().await;
         self.activity.list_activity(workspace, filter).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Test helpers panic on a broken setup: that is a failing test.
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use papote_core::fakes::FakeClock;
+    use papote_store_sqlite::SqliteStore;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn no_flush_runs_while_a_deletion_holds_the_writer() {
+        let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+        let hub = Arc::new(crate::hub::Hub::default());
+        let log = Arc::new(ActivityLog::new(Arc::new(FakeClock::default()), hub));
+        let writer = Arc::new(ActivityWriter::new(log, store.clone(), store));
+        let (go, wait) = tokio::sync::oneshot::channel::<()>();
+        let held = writer.clone();
+        let deletion = tokio::spawn(async move { held.hold(wait).await });
+        tokio::task::yield_now().await;
+        let flush = tokio::time::timeout(Duration::from_millis(200), writer.flush()).await;
+        assert!(flush.is_err(), "a flush ran during the deletion");
+        go.send(()).unwrap();
+        deletion.await.unwrap().unwrap();
+        writer.flush().await.unwrap();
     }
 }

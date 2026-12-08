@@ -86,6 +86,20 @@ async fn a_launcher_gets_plain_arguments_and_its_output_through_the_pipes() {
 }
 
 #[tokio::test]
+async fn a_launcher_runs_with_no_lookup_in_the_current_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = launcher(
+        dir.path(),
+        "env.cmd",
+        "@echo off\r\necho NO_CWD=%NoDefaultCurrentDirectoryInExePath%\r\n",
+    );
+    let mut child = spawn(&piped(Spec::new(&script).env_clear())).unwrap();
+    let (out, _, code) = finish(&mut child).await;
+    assert_eq!(out.trim_end(), "NO_CWD=1");
+    assert_eq!(code, Some(0));
+}
+
+#[tokio::test]
 async fn an_argument_cmd_would_read_refuses_the_start_and_nothing_runs() {
     let dir = tempfile::tempdir().unwrap();
     let ran = dir.path().join("ran.txt");

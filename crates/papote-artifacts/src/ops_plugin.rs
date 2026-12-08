@@ -1,5 +1,5 @@
 //! `add-plugin`: publishes a plugin package, which is **the install zip** (wiki: Updates and
-//! distribution › Publishing changes). The zip is read by the installer's own reader
+//! distribution › Publishing). The zip is read by the installer's own reader
 //! (`papote_plugin_host::installed::Incoming`), so publishing refuses exactly what installing
 //! would: `plugin.json` at the root or in the one top folder, only the files it names, each
 //! present, a Finder zip's `__MACOSX/` and `.DS_Store` ignored, the manifest checked as at load.
@@ -83,7 +83,7 @@ pub async fn add_plugin(
         None => None,
     };
     record.papote = manifest.papote.clone();
-    record.card = card(&manifest, logo.as_ref().map(|(name, _)| name.clone()));
+    record.card = card(&manifest, logo.as_ref().map(|(name, _)| name.clone()))?;
 
     let zip_name = plugin_target(id, &version, &file)?;
     let repository = repo.load().await?;
@@ -174,10 +174,12 @@ fn logo_file(asset: &Asset) -> Result<&'static str, Error> {
     }
 }
 
-/// The card fields of `manifest`; empty text is left out.
-fn card(manifest: &Manifest, logo: Option<String>) -> Card {
+/// The card fields of `manifest`; empty text is left out. A mark that cannot be written as
+/// text fails the publication: the input is the publisher's own manifest, and a card silently
+/// without its mark would ship.
+fn card(manifest: &Manifest, logo: Option<String>) -> Result<Card, Error> {
     let text = |s: &str| (!s.trim().is_empty()).then(|| s.to_string());
-    Card {
+    Ok(Card {
         name: text(&manifest.name),
         description: text(&manifest.description),
         category: manifest.category.as_deref().and_then(text),
@@ -193,7 +195,9 @@ fn card(manifest: &Manifest, logo: Option<String>) -> Card {
         mark: manifest
             .mark
             .as_ref()
-            .and_then(|m| serde_json::to_string(m).ok()),
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|e| Error::Invalid(format!("The package's mark cannot be published: {e}")))?,
         experimental: manifest.experimental,
-    }
+    })
 }

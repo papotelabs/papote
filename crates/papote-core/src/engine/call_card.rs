@@ -46,6 +46,8 @@ impl Engine {
             self.publish_card(card);
         }
         self.publish_conversation(&run.conv);
+        // Its own turn ended: what **Allow once** lent it goes, as at any turn's end.
+        self.turn_over(&run.turn.id);
         Ok(())
     }
 

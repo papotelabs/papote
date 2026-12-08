@@ -37,6 +37,7 @@ impl Engine {
         slug: &WorkspaceSlug,
         patch: &SettingsPatch,
     ) -> Result<WorkspaceSettings, EngineError> {
+        let edit = self.edit_workspace(slug).await;
         let mut ws = self.workspace(slug).await?;
         apply_workspace_fields(&mut ws.settings, patch)?;
         super::settings_command::apply(&mut ws.settings, patch)?;
@@ -59,6 +60,8 @@ impl Engine {
             .sink
             .publish(&Topic::Workspace(slug.clone()), ops);
         self.publish_in_list(&ws).await?;
+        // Let go only once published: a deletion waiting on the hold publishes its `null` after.
+        drop(edit);
         if folder_changed {
             self.ports
                 .plugins
@@ -79,7 +82,7 @@ impl Engine {
 
 /// A ranged field of a patch: its wire name, its new value, its range, a note on the range's
 /// low end, and the field it sets.
-type Ranged<'a> = (
+pub(super) type Ranged<'a> = (
     &'static str,
     Option<u32>,
     RangeInclusive<u32>,
@@ -146,7 +149,20 @@ fn apply_workspace_fields(
             &mut settings.read_page_max_bytes,
         ),
     ];
-    for (name, value, range, low_note, field) in ranged {
+    apply_ranged(ranged)?;
+    if let Some(own) = patch.own_working_folder_by_default {
+        settings.own_working_folder_by_default = own;
+    }
+    Ok(())
+}
+
+/// Sets each ranged field a patch names, all or none: every value is checked against its range
+/// first, and the first one outside it is `Invalid`, with nothing set.
+pub(super) fn apply_ranged<'a>(
+    fields: impl IntoIterator<Item = Ranged<'a>>,
+) -> Result<(), EngineError> {
+    let mut named: Vec<(u32, &'a mut u32)> = Vec::new();
+    for (name, value, range, low_note, field) in fields {
         let Some(value) = value else { continue };
         if !range.contains(&value) {
             return Err(EngineError::Invalid(format!(
@@ -155,10 +171,10 @@ fn apply_workspace_fields(
                 range.end()
             )));
         }
-        *field = value;
+        named.push((value, field));
     }
-    if let Some(own) = patch.own_working_folder_by_default {
-        settings.own_working_folder_by_default = own;
+    for (value, field) in named {
+        *field = value;
     }
     Ok(())
 }

@@ -30,8 +30,8 @@ impl ClaudeStatusSource for Fixed {
     }
 }
 
-fn runner_with(claude: ClaudeSource) -> Result<Requests, String> {
-    Ok(runner(RunnerSources {
+fn runner_with(claude: ClaudeSource) -> Result<PlainRequests, String> {
+    Ok(plain_requests(runner(RunnerSources {
         secrets: Secrets::default(),
         claude,
         browser: Default::default(),
@@ -49,7 +49,7 @@ fn runner_with(claude: ClaudeSource) -> Result<Requests, String> {
         locked: LockedReads::default(),
         settings: Arc::new(|| Some(json!({}))),
         slots: Arc::new(|_, _| Box::pin(async { Ok(json!({})) })),
-    }))
+    })))
 }
 
 #[tokio::test]
@@ -75,6 +75,7 @@ async fn refresh_reaches_the_source_and_the_plan_is_answered_as_held() -> Result
         resets_at: Some(1_763_748_600),
         five_hour: None,
         seven_day: None,
+        seven_day_overage: None,
         models: None,
         using_overage: false,
         reported_at: Some(Timestamp(1_763_731_200_000)),
@@ -110,10 +111,11 @@ async fn bad_params_and_an_unavailable_source_are_refused() -> Result<(), String
 
 #[tokio::test]
 async fn a_native_plugin_is_not_answered() {
-    let requests = native(
+    let requests = plain_requests(native(
         Arc::new(|| Some(json!({}))),
         Arc::new(|_, _| Box::pin(async { Ok(json!({})) })),
-    );
+        Arc::new(|| Box::pin(async { Ok(json!({})) })),
+    ));
     let answer = requests(CLAUDE_STATUS.into(), json!({})).await;
     assert!(matches!(answer, Err((NO_METHOD, _))));
 }

@@ -9,9 +9,6 @@ use crate::log_file::{LogFile, now_ms};
 use log::{LevelFilter, Log, Metadata, Record};
 use std::sync::OnceLock;
 
-/// The column the lines carry in `papote.log`.
-const SOURCE: &str = "update";
-
 /// The targets (module path prefixes) let through.
 const TARGETS: [&str; 2] = ["papote_app", "tauri_plugin_updater"];
 
@@ -20,6 +17,19 @@ struct FileLogger(LogFile);
 /// Whether a record of `target` at `level` belongs in the file.
 fn wanted(target: &str, level: log::Level) -> bool {
     level <= log::Level::Info && TARGETS.iter().any(|t| target.starts_with(t))
+}
+
+/// The column a record of `target` carries in `papote.log`: the app's module that logged it
+/// (`updater`, `experimental_flag`), `updater` for the updater plugin's, else `app`.
+fn column(target: &str) -> &str {
+    if target.starts_with("tauri_plugin_updater") {
+        return "updater";
+    }
+    target
+        .strip_prefix("papote_app::")
+        .and_then(|rest| rest.split("::").next())
+        .filter(|module| !module.is_empty())
+        .unwrap_or("app")
 }
 
 impl Log for FileLogger {
@@ -31,7 +41,7 @@ impl Log for FileLogger {
         if self.enabled(record.metadata()) {
             self.0.write(
                 now_ms(),
-                SOURCE,
+                column(record.target()),
                 &format!("{} {}", record.level(), record.args()),
             );
         }
@@ -66,7 +76,17 @@ mod tests {
     }
 
     #[test]
-    fn the_records_kept_reach_the_file_in_the_update_column() {
+    fn each_record_is_in_the_column_of_its_module() {
+        assert_eq!(column("papote_app::updater"), "updater");
+        assert_eq!(column("papote_app::updater::install"), "updater");
+        assert_eq!(column("papote_app::experimental_flag"), "experimental_flag");
+        assert_eq!(column("tauri_plugin_updater::updater"), "updater");
+        assert_eq!(column("papote_app"), "app");
+        assert_eq!(column("papote_app::"), "app");
+    }
+
+    #[test]
+    fn the_records_kept_reach_the_file_in_their_column() {
         let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let path = dir.path().join("papote.log");
         let file = LogFile::open(&path).unwrap_or_else(|e| panic!("{e}"));
@@ -80,16 +100,13 @@ mod tests {
                     .build(),
             );
         };
-        record("papote_app::updater", Level::Warn, "kept");
+        record("papote_app::experimental_flag", Level::Warn, "kept");
         record("reqwest::connect", Level::Error, "dropped: another crate");
         record("tauri_plugin_updater", Level::Trace, "dropped: too fine");
         logger.flush();
         assert!(file.flush(std::time::Duration::from_secs(5)));
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         assert_eq!(text.lines().count(), 1, "{text}");
-        assert!(
-            text.contains("update") && text.contains("WARN kept"),
-            "{text}"
-        );
+        assert!(text.contains("experimental_flag  WARN kept"), "{text}");
     }
 }

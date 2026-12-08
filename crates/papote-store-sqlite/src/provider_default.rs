@@ -79,7 +79,8 @@ impl ProviderDefaultStore for SqliteStore {
         self.run(move |conn| {
             match model {
                 Some(model) => conn.execute(
-                    "INSERT INTO tier_models (provider, tier, model) VALUES (?1, ?2, ?3)                      ON CONFLICT (provider, tier) DO UPDATE SET model = excluded.model",
+                    "INSERT INTO tier_models (provider, tier, model) VALUES (?1, ?2, ?3) \
+                     ON CONFLICT (provider, tier) DO UPDATE SET model = excluded.model",
                     params![provider, tier.as_str(), model],
                 ),
                 None => conn.execute(

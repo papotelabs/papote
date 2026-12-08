@@ -71,8 +71,11 @@ fn the_agent_forgets_a_conversation_at_its_purge_not_at_its_deletion() {
     assert!(w.forgotten().is_empty(), "Undo must still find its files");
 
     w.clock.advance(DEFAULT_UNDO_WINDOW_MS);
-    assert_eq!(block_on(w.engine.purge_due()).unwrap(), [w.conv.clone()]);
-    assert_eq!(w.forgotten(), [w.conv.clone()]);
+    assert_eq!(
+        block_on(w.engine.purge_due()).unwrap(),
+        std::slice::from_ref(&w.conv)
+    );
+    assert_eq!(w.forgotten(), std::slice::from_ref(&w.conv));
 }
 
 #[test]
@@ -90,5 +93,5 @@ fn a_deletion_finished_at_start_is_forgotten_too() {
     let w = world();
     block_on(w.engine.delete(&w.conv)).unwrap();
     assert_eq!(block_on(w.engine.finish_deletions()).unwrap(), 1);
-    assert_eq!(w.forgotten(), [w.conv.clone()]);
+    assert_eq!(w.forgotten(), std::slice::from_ref(&w.conv));
 }

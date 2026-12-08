@@ -113,7 +113,7 @@ fn marking_read_tells_every_window_what_changed() {
     let b = bell();
     let one = block_on(b.bell.raise(in_workspace("dev", "a"))).unwrap();
     let two = block_on(b.bell.raise(in_workspace("dev", "b"))).unwrap();
-    let read = block_on(b.bell.mark_read(&[one.id.clone()])).unwrap();
+    let read = block_on(b.bell.mark_read(std::slice::from_ref(&one.id))).unwrap();
     assert_eq!(read.ids, vec![one.id.clone()]);
     assert_eq!(read.unread, 1);
     assert_eq!(b.sink.reads(), vec![read]);
@@ -328,10 +328,12 @@ fn a_question_settles_with_the_answers_and_skips_the_dismissed() {
             answer(2, &["x"], None, true),
         ],
     }));
-    let settled = settled_of(&card).unwrap();
+    let settled = settled_of(&card, Timestamp(50)).unwrap();
     assert_eq!(settled.summary.as_deref(), Some("SQLite, WAL; later"));
-    // Not settled yet: the card's creation stands in for when.
-    assert_eq!(settled.at, Timestamp(1));
+    // No time on the card: now stands in, not its creation hours earlier.
+    assert_eq!(settled.at, Timestamp(50));
+    card.settled_at = Some(Timestamp(7));
+    assert_eq!(settled_of(&card, Timestamp(50)).unwrap().at, Timestamp(7));
 }
 
 fn answer(index: u32, selected: &[&str], other: Option<&str>, dismissed: bool) -> QuestionAnswer {

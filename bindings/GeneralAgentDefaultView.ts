@@ -8,23 +8,25 @@ import type { Effort } from "./Effort";
  */
 export type GeneralAgentDefaultView = { 
 /**
- * The provider, when set.
- */
-provider?: string, 
-/**
- * The model, when set.
- */
-model?: string, 
-/**
- * The effort, when set.
- */
-effort?: Effort, 
-/**
- * The approval mode of a new conversation, when set.
- */
-approvalMode?: ApprovalMode, 
-/**
  * It names a provider or model no longer available, so new conversations skip it (its
  * approval mode still applies).
  */
-unavailable: boolean, };
+unavailable: boolean, 
+/**
+ * A configured provider. Alone, the agent keeps the model the steps below chose when this
+ * provider offers it, else runs on the provider's default model.
+ */
+provider?: string, 
+/**
+ * A model of `provider`, which must then be given too.
+ */
+model?: string, 
+/**
+ * The effort; absent: the provider's default.
+ */
+effort?: Effort, 
+/**
+ * When a new conversation's commands ask first; absent: `important-only`. Applied even when
+ * the provider or model it is stored with is no longer available.
+ */
+approvalMode?: ApprovalMode, };

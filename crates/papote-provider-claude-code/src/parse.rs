@@ -21,6 +21,30 @@ const SYNTHETIC: &str = "<synthetic>";
 /// picture it never saw: the segment fails instead.
 const IMAGE_REFUSED: &str = "API Error: an image";
 
+/// The `result.terminal_reason`s `claude` 2.1.319 knows. A good result with another one ended
+/// in a way Papote does not know, and fails `other` (wiki: Claude Code provider › Errors).
+const TERMINAL_REASONS: &[&str] = &[
+    "blocking_limit",
+    "rapid_refill_breaker",
+    "prompt_too_long",
+    "image_error",
+    "model_error",
+    "api_error",
+    "malformed_tool_use_exhausted",
+    "aborted_streaming",
+    "aborted_tools",
+    "stop_hook_prevented",
+    "hook_stopped",
+    "tool_deferred",
+    "max_turns",
+    "background_requested",
+    "completed",
+    "budget_exhausted",
+    "structured_output_retry_exhausted",
+    "tool_deferred_unavailable",
+    "turn_setup_failed",
+];
+
 /// What one line said.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Parsed {
@@ -46,6 +70,9 @@ pub(crate) enum Parsed {
         /// Marks a failure.
         is_error: bool,
     },
+    /// `claude` read the next message the person queued (`--replay-user-messages` echoed its
+    /// user line): every echo but the first, which is the prompt's.
+    UserRead,
     /// A line for the person.
     Notice(String),
     /// The plan's usage.
@@ -80,6 +107,8 @@ pub(crate) struct Parser {
     limit_resets_at: Option<u64>,
     /// The model `system/init` named, whose context window the result reports.
     model: Option<String>,
+    /// The user lines of stdin echoed so far (`--replay-user-messages`), the prompt's first.
+    echoes: usize,
 }
 
 impl Parser {
@@ -96,7 +125,7 @@ impl Parser {
             "system" => self.system(&v),
             "stream_event" => self.stream_event(&v["event"]),
             "assistant" => self.assistant(&v["message"]),
-            "user" => user(&v["message"]),
+            "user" => self.user(&v),
             "rate_limit_event" => self.rate_limit(&v["rate_limit_info"]),
             "result" => {
                 let window = context_window(&v["modelUsage"], self.model.as_deref());
@@ -206,6 +235,14 @@ impl Parser {
     }
 
     fn result(&self, v: &Value, now: u64) -> Parsed {
+        let denied = denied_tools(v);
+        if !denied.is_empty() {
+            // Papote's tools run with `dontAsk` and are never refused by claude itself.
+            eprintln!(
+                "papote-server: claude-code: claude refused calls on its own side: {}",
+                denied.join(", ")
+            );
+        }
         let errors: Vec<&str> = v["errors"]
             .as_array()
             .into_iter()
@@ -217,6 +254,12 @@ impl Parser {
         }
         if str_at(v, "subtype") == "error_max_budget_usd" {
             return Parsed::BudgetReached;
+        }
+        let reason = str_at(v, "terminal_reason");
+        let unknown = !reason.is_empty() && !TERMINAL_REASONS.contains(&reason);
+        if str_at(v, "subtype") == "success" && v["is_error"] != Value::Bool(true) && unknown {
+            let said = format!("Claude Code ended for a reason Papote does not know ({reason})");
+            return Parsed::Failed(ProviderError::new(ProviderErrorKind::Other, said));
         }
         if str_at(v, "subtype") == "success" && v["is_error"] != Value::Bool(true) {
             return Parsed::Done {
@@ -274,6 +317,19 @@ impl Parser {
     }
 }
 
+/// The tools of `result.permission_denials` (`[{ tool_name, … }]`), which should be none.
+pub(crate) fn denied_tools(v: &Value) -> Vec<&str> {
+    v["permission_denials"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|d| match str_at(d, "tool_name") {
+            "" => "a tool",
+            name => name,
+        })
+        .collect()
+}
+
 /// The failure of a message `claude` made itself to say an image could not be read.
 fn image_refused(m: &Value) -> Option<Parsed> {
     if str_at(m, "model") != SYNTHETIC {
@@ -328,33 +384,6 @@ fn init(v: &Value) -> Parsed {
     }
 }
 
-fn user(m: &Value) -> Vec<Parsed> {
-    m["content"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|b| str_at(b, "type") == "tool_result")
-        .map(|b| Parsed::AgentResult {
-            call_id: str_at(b, "tool_use_id").to_owned(),
-            content: result_text(&b["content"]),
-            is_error: b["is_error"].as_bool().unwrap_or(false),
-        })
-        .collect()
-}
-
-/// A tool result's content: a string, or text blocks joined.
-fn result_text(content: &Value) -> String {
-    match content {
-        Value::String(s) => s.clone(),
-        Value::Array(blocks) => blocks
-            .iter()
-            .filter_map(|b| b["text"].as_str())
-            .collect::<Vec<_>>()
-            .join("\n"),
-        _ => String::new(),
-    }
-}
-
 fn plan_usage(info: &Value) -> PlanUsage {
     let window = |w: &Value| {
         w.is_object().then(|| PlanWindow {
@@ -369,6 +398,7 @@ fn plan_usage(info: &Value) -> PlanUsage {
         resets_at: info["resetsAt"].as_u64(),
         five_hour: window(&windows["five_hour"]),
         seven_day: window(&windows["seven_day"]),
+        seven_day_overage: window(&windows["seven_day_overage_included"]),
         models: model_windows(windows, &window),
         using_overage: info["isUsingOverage"].as_bool().unwrap_or(false),
         // Set by the engine when it saves the report.
@@ -376,9 +406,15 @@ fn plan_usage(info: &Value) -> PlanUsage {
     }
 }
 
+/// The `seven_day_<x>` suffixes that are not a model: `overage_included` is the seven-day
+/// window counting paid extra usage (`PlanUsage::seven_day_overage`). Any other suffix starting
+/// with `overage` is skipped too, in case the CLI adds a variant.
+const NOT_MODELS: &[&str] = &["overage_included"];
+
 /// The `seven_day_<model>` windows of a report (`seven_day_fable`), by the model's name;
 /// `None` when there is none. Which models the CLI reports is not verified: the name is read
-/// from the key, so a model added later shows without a change here.
+/// from the key, so a model added later shows without a change here. The suffixes in
+/// `NOT_MODELS`, and any starting with `overage`, are left out.
 fn model_windows(
     windows: &Value,
     window: &dyn Fn(&Value) -> Option<PlanWindow>,
@@ -388,7 +424,8 @@ fn model_windows(
         .iter()
         .filter_map(|(key, w)| {
             let model = key.strip_prefix("seven_day_")?;
-            (!model.is_empty()).then(|| Some((model.to_owned(), window(w)?)))?
+            let not_model = NOT_MODELS.contains(&model) || model.starts_with("overage");
+            (!model.is_empty() && !not_model).then(|| Some((model.to_owned(), window(w)?)))?
         })
         .collect();
     (!found.is_empty()).then_some(found)
@@ -427,6 +464,9 @@ fn text_event(text: &str, make: fn(String) -> ProviderEvent) -> Vec<Parsed> {
 fn str_at<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or_default()
 }
+
+#[path = "parse_user.rs"]
+mod user;
 
 #[cfg(test)]
 #[path = "parse_tests.rs"]

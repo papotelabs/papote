@@ -67,6 +67,81 @@ fn activities(r: &Runner) -> Vec<&Value> {
 }
 
 #[tokio::test]
+async fn an_access_the_grant_does_not_list_waits_for_the_core_and_is_refused_as_it_says() {
+    let port = server().await;
+    let lab = Lab::new();
+    let mut r = Runner::start(&lab.config()).await;
+    let url = json!({ "url": format!("http://localhost:{port}/x") });
+
+    // The core says nobody can be asked: refused as before, and reported as a refusal a grant
+    // would cure (`notGranted`), which raises the sandbox's own card.
+    let got = r.tool("fetch", url.clone()).await;
+    assert!(is_error(&got), "{got}");
+    assert_eq!(r.grant_asks, [format!("network:http://localhost:{port}")]);
+    let cured = activities(&r)
+        .iter()
+        .filter(|a| a["notGranted"] == true)
+        .count();
+    assert_eq!(cured, 1, "{:?}", activities(&r));
+
+    // The core answers: refused by the person. The message reaches the plugin, and no card of
+    // the sandbox's own follows.
+    r.grant_answer = json!({ "answer": "refused", "message": "blocked by the person: x" });
+    let got = r.tool("fetch", url.clone()).await;
+    assert!(is_error(&got), "{got}");
+    assert!(text(&got).contains("blocked by the person: x"), "{got}");
+    let cured = activities(&r)
+        .iter()
+        .filter(|a| a["notGranted"] == true)
+        .count();
+    assert_eq!(
+        cured,
+        1,
+        "a refusal that was answered raises no card: {:?}",
+        activities(&r)
+    );
+    assert_eq!(r.grant_asks.len(), 2);
+
+    // The program and the secret are asked the same way.
+    r.tool("run", json!({ "program": "git" })).await;
+    r.tool("secret", json!({ "id": "token" })).await;
+    assert_eq!(r.grant_asks[2], "program:git");
+    assert!(r.grant_asks[3].ends_with("/token"), "{:?}", r.grant_asks);
+    r.stop().await;
+}
+
+/// "The call waits, with its timeout paused" (wiki: Plugin sandbox › Refusals and the card): a
+/// person who takes longer than the call's limit over the card does not end the call, and the
+/// component keeps its state.
+#[tokio::test]
+async fn a_question_to_the_person_pauses_the_calls_timeout() {
+    let port = server().await;
+    let lab = Lab::new();
+    let mut config = lab.config();
+    config.limits.tool_call_ms = 800;
+    let mut r = Runner::start(&config).await;
+    assert_eq!(text(&r.tool("count", json!({})).await), "1");
+
+    r.grant_answer = json!({ "answer": "refused", "message": "declined by the person" });
+    r.grant_delay = std::time::Duration::from_millis(2500);
+    let url = json!({ "url": format!("http://localhost:{port}/x") });
+    let got = r.tool("fetch", url).await;
+    assert!(is_error(&got), "the call was ended instead: {got}");
+    assert!(text(&got).contains("declined by the person"), "{got}");
+
+    r.grant_delay = std::time::Duration::ZERO;
+    assert_eq!(
+        text(&r.tool("count", json!({})).await),
+        "2",
+        "the component was restarted, its state lost"
+    );
+    // A loop still ends at the limit: only the question is not counted.
+    let spun = r.tool("spin", json!({})).await;
+    assert_eq!(spun["error"]["data"]["reason"], "timeout", "{spun}");
+    r.stop().await;
+}
+
+#[tokio::test]
 async fn network_programs_and_secrets_go_through_the_grant() {
     let port = server().await;
     let lab = Lab::new();
@@ -140,8 +215,8 @@ async fn network_programs_and_secrets_go_through_the_grant() {
     let expect = [
         ("http", "allowed"),
         ("http", "refused"),
+        // A refused `secret:` header is one refusal, of the secret: not again of the request.
         ("secrets", "refused"),
-        ("http", "refused"),
         ("process", "allowed"),
         ("process", "allowed"),
         ("process", "refused"),

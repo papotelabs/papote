@@ -56,7 +56,8 @@ model: string,
  */
 effort: Effort | null, 
 /**
- * When `papote.run_trimmed` asks the person first (the PAME panel's Approval entry).
+ * The id of its approval level (the PAME panel's Approval entry), which judges its tool
+ * calls and commands; an id no level has any more reads as `important-only`.
  * Changed with `conversation.choose` like the four above, from the next turn. Rows
  * written before it existed load the default, `important-only`.
  */

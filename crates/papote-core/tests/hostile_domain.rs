@@ -272,7 +272,7 @@ fn a_damaged_record_still_gives_a_well_formed_history() {
         msg(10, Role::Assistant, Complete, vec![call("d")]),
         msg(11, Role::Assistant, Complete, vec![call("e")]),
     ];
-    let history = llm_history(&messages);
+    let history = llm_history(&messages, &[]);
     assert_paired(&history);
     let all = format!("{history:?}");
     for gone in ["ghost", "zzz", "half", "Partial"] {
@@ -294,7 +294,7 @@ fn a_damaged_record_still_gives_a_well_formed_history() {
         .collect();
     let names: Vec<&str> = cut.iter().map(|c| c.0.as_str()).collect();
     assert_eq!(names, ["b", "c", "d", "e"]);
-    assert!(llm_history(&[]).is_empty());
+    assert!(llm_history(&[], &[]).is_empty());
 }
 
 fn question(multi: bool) -> Value {

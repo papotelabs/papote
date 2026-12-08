@@ -6,6 +6,7 @@
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use papote_core::plugin::sandbox::Access;
 
@@ -24,14 +25,28 @@ pub enum Folder {
 impl Broker {
     /// The host folder of `guest` for a program's run, `need` saying whether it must exist,
     /// with every link below the pre-open resolved; `None` when it is not in a pre-open with
-    /// `access`, is not a folder, or leads outside its pre-open.
-    pub async fn host_folder(&self, guest: &str, access: Access, need: Folder) -> Option<PathBuf> {
+    /// `access`, is not a folder, or leads outside its pre-open. The pre-open itself must
+    /// still be the folder opened at start ([`Broker::check_pinned`]): the check below its
+    /// root would pass against whatever a link put in its place.
+    pub async fn host_folder(
+        self: &Arc<Self>,
+        guest: &str,
+        access: Access,
+        need: Folder,
+    ) -> Option<PathBuf> {
         let (preopen, path) = self.locate(guest, access)?;
-        let root = preopen.host.clone();
-        tokio::task::spawn_blocking(move || folder_inside(&root, &path, need))
-            .await
-            .ok()
-            .flatten()
+        let (root, name) = (preopen.host.clone(), preopen.guest.clone());
+        let broker = self.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(why) = broker.check_pinned(&root, &name) {
+                eprintln!("runner: {why}");
+                return None;
+            }
+            folder_inside(&root, &path, need)
+        })
+        .await
+        .ok()
+        .flatten()
     }
 }
 

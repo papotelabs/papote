@@ -54,6 +54,7 @@ fn grant(read: &[&str], write: &[&str], cache: &[&str]) -> PluginGrant {
         component_sha256: None,
         added_at: Timestamp(1),
         allowed_tools: Default::default(),
+        items: Default::default(),
         power: false,
     }
 }

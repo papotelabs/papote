@@ -12,8 +12,9 @@
 //! - `plugin.sourceProbe`, `plugin.sourceAdd`: of `kind: "local-folder"` or `"offline-export"`
 //!   only.
 //! - `plugin.sourceUpdate`, `plugin.sourceRemove`, `plugin.sourcePlan`, `plugin.sourceCheck`
-//!   with an `id`, and `plugin.remoteLogo`: when the source named is a saved folder-backed one
-//!   (an id saved nowhere goes on, to the method's own `unknown-source`).
+//!   with an `id`, `plugin.sourceReload` and `plugin.remoteLogo`: when the source named is a
+//!   saved folder-backed one (an id saved nowhere goes on, to the method's own
+//!   `unknown-source`).
 //! - `plugin.sourceMove`: when the source moved, and the one it goes before if named, are.
 //! - `plugin.remoteList`: answers the plugins of the offline-export sources only (a local
 //!   folder has no index); network sources' plugins are left out

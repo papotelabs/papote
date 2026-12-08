@@ -9,6 +9,8 @@ use crate::broker::tests::broker;
 use papote_core::plugin::sandbox::{Access, Preopen};
 
 mod hostile;
+mod limits;
+mod swapped;
 
 /// A mover that removes the item, as the trash does, and counts its calls.
 fn removing(calls: &Mutex<Vec<PathBuf>>) -> impl Fn(&Path) -> Result<(), Failure> + '_ {
@@ -117,7 +119,10 @@ fn a_file_goes_to_the_trash_and_comes_back() {
         .unwrap()
         .expect("a small file keeps an undo copy");
     assert!(!item.exists());
-    assert_eq!(calls.lock().unwrap().as_slice(), [item.clone()]);
+    assert_eq!(
+        calls.lock().unwrap().as_slice(),
+        std::slice::from_ref(&item)
+    );
     l.undo.restore(&token).unwrap();
     assert_eq!(std::fs::read_to_string(&item).unwrap(), "alpha");
     assert_eq!(l.undo.restore(&token), Err(Failure::Expired), "one use");

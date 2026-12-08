@@ -109,6 +109,7 @@ fn add_adds_the_plugin_with_its_requirements_and_resumes_the_turn() {
         choice: AddChoice::Add,
         reason: None,
         plan: None,
+        declined: Default::default(),
     };
     let resumed = block_on(w.engine.answer_card(&card.id, &answer)).unwrap();
     assert_eq!(resumed.as_ref(), Some(&run));
@@ -129,6 +130,77 @@ fn add_adds_the_plugin_with_its_requirements_and_resumes_the_turn() {
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
 }
 
+fn grant_of(w: &World, id: &str) -> crate::plugin::added::PluginGrant {
+    block_on(w.store.added_plugins(&w.slug))
+        .unwrap()
+        .into_iter()
+        .find(|g| g.plugin.as_str() == id)
+        .unwrap()
+}
+
+#[test]
+fn an_unticked_item_is_not_granted_and_stays_not_listed() {
+    let w = world();
+    found(&w);
+    w.provider
+        .push_tool_call("toolu_1", "papote__propose_plugin", propose("app"));
+    w.provider.push_text("Done.");
+    let run = w.send("Build it.");
+    let card = w.pending_card();
+    let answer = CardAnswer::AddPlugin {
+        choice: AddChoice::Add,
+        reason: None,
+        plan: None,
+        declined: [(
+            "git".to_owned(),
+            vec!["network:https://git.example.com".to_owned()],
+        )]
+        .into(),
+    };
+    block_on(w.engine.answer_card(&card.id, &answer)).unwrap();
+    block_on(w.engine.drive(&run)).unwrap();
+
+    assert_eq!(added(&w), ["git", "app"]);
+    assert!(
+        grant_of(&w, "git").granted_items().is_empty(),
+        "what was unticked is not granted"
+    );
+    assert!(grant_of(&w, "git").permissions.network.is_empty());
+    assert_eq!(
+        grant_of(&w, "app").permissions.network,
+        ["https://app.example.com"],
+        "what stayed ticked is"
+    );
+}
+
+#[test]
+fn an_item_the_plugin_does_not_request_cannot_be_unticked() {
+    let w = world();
+    found(&w);
+    w.provider
+        .push_tool_call("toolu_1", "papote__propose_plugin", propose("app"));
+    w.provider.push_text("Done.");
+    let run = w.send("Build it.");
+    let card = w.pending_card();
+    let answer = CardAnswer::AddPlugin {
+        choice: AddChoice::Add,
+        reason: None,
+        plan: None,
+        declined: [(
+            "app".to_owned(),
+            vec!["network:https://other.example.com".to_owned()],
+        )]
+        .into(),
+    };
+    block_on(w.engine.answer_card(&card.id, &answer)).unwrap();
+    block_on(w.engine.drive(&run)).unwrap();
+    assert!(added(&w).is_empty(), "nothing is added");
+    let Some(CardOutcome::AddPlugin(o)) = &w.cards()[0].outcome else {
+        panic!("{:?}", w.cards()[0])
+    };
+    assert_eq!(o.decision, AddDecision::Failed);
+}
+
 #[test]
 fn decline_adds_nothing_and_tells_the_model_why() {
     let w = world();
@@ -142,12 +214,14 @@ fn decline_adds_nothing_and_tells_the_model_why() {
         choice: AddChoice::Decline,
         reason: Some("x".repeat(1001)),
         plan: None,
+        declined: Default::default(),
     };
     assert!(block_on(w.engine.answer_card(&card.id, &long)).is_err());
     let answer = CardAnswer::AddPlugin {
         choice: AddChoice::Decline,
         reason: Some(" not now ".into()),
         plan: None,
+        declined: Default::default(),
     };
     block_on(w.engine.answer_card(&card.id, &answer)).unwrap();
     block_on(w.engine.drive(&run)).unwrap();
@@ -184,6 +258,7 @@ fn a_card_whose_plan_changed_fails_instead_of_granting_more() {
         choice: AddChoice::Add,
         reason: None,
         plan: None,
+        declined: Default::default(),
     };
     block_on(w.engine.answer_card(&card.id, &answer)).unwrap();
     block_on(w.engine.drive(&run)).unwrap();

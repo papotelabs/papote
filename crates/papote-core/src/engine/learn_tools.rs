@@ -117,12 +117,13 @@ impl Engine {
                 return Ok(None);
             };
             let turns = self.ports.store.turns(id).await?;
-            let messages = self.ports.store.messages(id).await?;
+            let messages = self.record_messages(id).await?;
             let cards = self.ports.store.cards(id).await?;
-            Ok::<_, EngineError>(Some((conv, turns, messages, cards)))
+            let feedback = self.ports.store.feedback(id).await?;
+            Ok::<_, EngineError>(Some((conv, turns, messages, cards, feedback)))
         };
         match read.await {
-            Ok(Some((conv, turns, messages, cards))) => {
+            Ok(Some((conv, turns, messages, cards, feedback))) => {
                 if args.from > 0 && args.from >= messages.len() {
                     return failed(format!(
                         "from {} is past the last message ({})",
@@ -130,7 +131,15 @@ impl Engine {
                         messages.len().saturating_sub(1)
                     ));
                 }
-                let p = page(&conv, &turns, &messages, &cards, args.from, Some(cap));
+                let p = page(
+                    &conv,
+                    &turns,
+                    &messages,
+                    &cards,
+                    &feedback,
+                    args.from,
+                    Some(cap),
+                );
                 done(p.text)
             }
             Ok(None) => failed("unknown conversation: it was deleted"),
@@ -163,8 +172,9 @@ impl Engine {
         }
         let mut out = format!(
             "## Papote's built-in rules (every agent; they ship with Papote: never a target)\n{}\n\n\
-             ## The Assistant's own instructions (built in: never a target)\n{ASSISTANT_INSTRUCTIONS}\n\n",
-            self.config.system_prompt.trim_end()
+             ## The Assistant's own instructions (never a target)\n{}\n\n",
+            self.config.system_prompt.trim_end(),
+            assistant_in_effect(&agents),
         );
         let teacher_path = override_path(TEACHER);
         let teacher = match self.teacher_override(Some(slug)).await {
@@ -212,8 +222,9 @@ impl Engine {
         let e = &agent.entry;
         match (&e.origin, folder, &e.path) {
             (AgentOrigin::Papote, ..) => Ok(format!(
-                "{} is built in: never a target. Its own instructions:\n{ASSISTANT_INSTRUCTIONS}",
-                e.name
+                "{} is Papote's own: never a target. {}",
+                e.name,
+                assistant_in_effect(std::slice::from_ref(agent))
             )),
             (AgentOrigin::Workspace, Some(folder), Some(path)) => {
                 match self.agent_files.read_text(folder, path).await? {
@@ -284,9 +295,7 @@ impl Engine {
         }
         if !proposal.messages.contains_key(conv) {
             let messages = self
-                .ports
-                .store
-                .messages(conv)
+                .record_messages(conv)
                 .await
                 .map_err(|e| e.to_string())?;
             let ids = messages.into_iter().map(|m| m.id.to_string()).collect();
@@ -379,5 +388,23 @@ fn agent_line(a: &Agent) -> String {
         format!("{}: {what}", e.name)
     } else {
         format!("{}: {what}. {}", e.name, e.description)
+    }
+}
+
+/// The Assistant's instructions as its turns run them, from `agents` as `Engine::agents` lists
+/// them: the workspace's override when one loads (as `Engine::run_agent` reads it), else the
+/// built-in text. Neither is a lesson's target.
+fn assistant_in_effect(agents: &[Agent]) -> String {
+    let own = agents.iter().find_map(|a| {
+        let e = &a.entry;
+        let path = e.override_path.as_deref()?;
+        (e.name == crate::choice::ASSISTANT && e.override_problem.is_none()).then_some((path, a))
+    });
+    match own {
+        Some((path, a)) => format!(
+            "The workspace's override {path} is in effect:\n{}",
+            a.instructions
+        ),
+        None => format!("The built-in text is in effect:\n{ASSISTANT_INSTRUCTIONS}"),
     }
 }

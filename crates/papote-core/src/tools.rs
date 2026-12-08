@@ -1,8 +1,13 @@
-//! Tool names and the tools the core offers the model in Slice 1.
+//! Tool names, and the core's own tools: which it offers the model, in a workspace or outside
+//! any.
 //!
 //! Tools are written `<plugin>.<tool>` in Papote and `<plugin>__<tool>` on the wire, since
 //! provider APIs accept only `^[a-zA-Z0-9_-]{1,64}$`.
 
+use crate::add_plugin_source::{
+    ADD_PLUGIN_SOURCE, ADD_PLUGIN_SOURCE_DESCRIPTION, RELOAD_PLUGIN_SOURCE,
+    RELOAD_PLUGIN_SOURCE_DESCRIPTION, add_plugin_source_schema, reload_plugin_source_schema,
+};
 use crate::agents_tool::{LIST_AGENTS, LIST_AGENTS_DESCRIPTION, list_agents_schema};
 use crate::ask::{ASK, ASK_DESCRIPTION, ask_schema};
 use crate::call_agent::{CALL_AGENT, CALL_AGENT_DESCRIPTION, call_agent_schema};
@@ -17,7 +22,12 @@ use crate::housekeeping::{
     CLOSE, CLOSE_DESCRIPTION, GUIDE, GUIDE_DESCRIPTION, RENAME, RENAME_DESCRIPTION, TAG,
     TAG_DESCRIPTION, close_schema, guide_schema, rename_schema, tag_schema,
 };
+use crate::link_mcp::{LINK_MCP, LINK_MCP_DESCRIPTION, link_mcp_schema};
 use crate::notify::{NOTIFY, NOTIFY_DESCRIPTION, notify_schema};
+use crate::permission_tools::{
+    LIST_PERMISSIONS, LIST_PERMISSIONS_DESCRIPTION, REQUEST_PERMISSION,
+    REQUEST_PERMISSION_DESCRIPTION, list_permissions_schema, request_permission_schema,
+};
 use crate::propose::{PROPOSE_PLUGIN, PROPOSE_PLUGIN_DESCRIPTION, propose_plugin_schema};
 use crate::provider::ToolSpec;
 use crate::request_restart::{
@@ -43,8 +53,9 @@ pub fn dotted_name(wire: &str) -> String {
     wire.replacen("__", ".", 1)
 }
 
-/// The core's tools: the ten, `delete_workspace` (offered everywhere), and outside them the two
-/// settings tools, `list_agents` and `create_workspace`. No step is offered all of them: see [`core_tools_for`].
+/// Every core tool (`papote.request_restart` aside, [`request_restart_tool`]). No step is
+/// offered all of them: [`WORKSPACE_ONLY_TOOLS`] need a workspace, [`OUTSIDE_ONLY_TOOLS`]
+/// need none; see [`core_tools_for`].
 pub fn core_tools() -> Vec<ToolSpec> {
     let tool = |name: &str, description: &str, input_schema| ToolSpec {
         name: wire_name(name),
@@ -72,6 +83,17 @@ pub fn core_tools() -> Vec<ToolSpec> {
             SEARCH_PLUGINS_DESCRIPTION,
             search_plugins_schema(),
         ),
+        tool(
+            ADD_PLUGIN_SOURCE,
+            ADD_PLUGIN_SOURCE_DESCRIPTION,
+            add_plugin_source_schema(),
+        ),
+        tool(
+            RELOAD_PLUGIN_SOURCE,
+            RELOAD_PLUGIN_SOURCE_DESCRIPTION,
+            reload_plugin_source_schema(),
+        ),
+        tool(LINK_MCP, LINK_MCP_DESCRIPTION, link_mcp_schema()),
         tool(TAG, TAG_DESCRIPTION, tag_schema()),
         tool(RENAME, RENAME_DESCRIPTION, rename_schema()),
         tool(CLOSE, CLOSE_DESCRIPTION, close_schema()),
@@ -84,6 +106,16 @@ pub fn core_tools() -> Vec<ToolSpec> {
             SET_SETTINGS,
             SET_SETTINGS_DESCRIPTION,
             set_settings_schema(),
+        ),
+        tool(
+            LIST_PERMISSIONS,
+            LIST_PERMISSIONS_DESCRIPTION,
+            list_permissions_schema(),
+        ),
+        tool(
+            REQUEST_PERMISSION,
+            REQUEST_PERMISSION_DESCRIPTION,
+            request_permission_schema(),
         ),
         tool(LIST_AGENTS, LIST_AGENTS_DESCRIPTION, list_agents_schema()),
         tool(CALL_AGENT, CALL_AGENT_DESCRIPTION, call_agent_schema()),
@@ -112,29 +144,43 @@ pub fn request_restart_tool() -> ToolSpec {
 
 /// The core's tools that need a workspace, so are not offered to a conversation outside any:
 /// secrets belong to a plugin or a workspace, there is no other agent to call, no plugin
-/// guide, and the add-plugin card adds to a workspace.
+/// guide, the add-plugin and link-mcp cards add to a workspace, and a plugin source is added
+/// from, or read again in, a workspace's folder.
 pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
-    "papote.show_secret",
-    "papote.call_agent",
-    "papote.guide",
-    "papote.propose_plugin",
-    "papote.search_plugins",
-    "papote.get_settings",
-    "papote.set_settings",
-    "papote.list_agents",
+    SHOW_SECRET,
+    CALL_AGENT,
+    GUIDE,
+    PROPOSE_PLUGIN,
+    SEARCH_PLUGINS,
+    ADD_PLUGIN_SOURCE,
+    RELOAD_PLUGIN_SOURCE,
+    LINK_MCP,
+    GET_SETTINGS,
+    SET_SETTINGS,
+    LIST_PERMISSIONS,
+    REQUEST_PERMISSION,
+    LIST_AGENTS,
 ];
 
 /// Whether an agent whose file's tool rules are `filter` is offered, and may call, the tool of
-/// dotted name `name`. `papote.search_plugins` follows `papote.propose_plugin`: it finds the
-/// ids that tool takes, so an agent allowed to propose may search, whether or not its file
-/// names the newer tool.
+/// dotted name `name`. [`FOLLOW_PROPOSE_PLUGIN`] follow `papote.propose_plugin`: they find, or
+/// make offered, the ids that tool takes, so an agent allowed to propose may use them, whether
+/// or not its file names the newer tools; unless its denylist names them.
 pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
-    filter.allows(name) || (name == SEARCH_PLUGINS && filter.allows(PROPOSE_PLUGIN))
+    filter.allows(name)
+        || (FOLLOW_PROPOSE_PLUGIN.contains(&name)
+            && filter.allows(PROPOSE_PLUGIN)
+            && !filter.denies(name))
 }
+
+/// The core's tools an agent is offered wherever it may call `papote.propose_plugin`
+/// ([`offered_to`]).
+pub const FOLLOW_PROPOSE_PLUGIN: &[&str] =
+    &[SEARCH_PLUGINS, ADD_PLUGIN_SOURCE, RELOAD_PLUGIN_SOURCE];
 
 /// The core's tools offered only to a conversation outside any workspace: making a workspace
 /// moves the conversation into it, and one already in a workspace cannot move.
-pub const OUTSIDE_ONLY_TOOLS: &[&str] = &["papote.create_workspace"];
+pub const OUTSIDE_ONLY_TOOLS: &[&str] = &[CREATE_WORKSPACE];
 
 /// The core's tools for a step: [`core_tools`] without [`OUTSIDE_ONLY_TOOLS`] in a workspace,
 /// without [`WORKSPACE_ONLY_TOOLS`] outside any.
@@ -180,8 +226,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            16,
-            "the ten, window_console, search_plugins, the two settings tools, list_agents and delete_workspace: {inside:?}"
+            21,
+            "the ten, window_console, search_plugins, the two plugin source tools, link_mcp, the two settings tools, the two permission tools, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);

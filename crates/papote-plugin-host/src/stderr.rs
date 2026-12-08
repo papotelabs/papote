@@ -47,6 +47,43 @@ fn escape(text: &str) -> String {
     out
 }
 
+/// `text` as one line of the server's log may show a plugin's words: cut to [`ECHO_WIDTH`]
+/// characters, its control characters escaped ([`escape`]). Formatting stops at the cut, so a
+/// 4 MiB value is never written out whole first.
+pub(crate) fn shown(text: std::fmt::Arguments<'_>) -> String {
+    /// Keeps the first [`ECHO_WIDTH`] characters, then fails the formatting.
+    struct Capped {
+        kept: String,
+        chars: usize,
+        cut: bool,
+    }
+    impl std::fmt::Write for Capped {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            for c in s.chars() {
+                if self.chars == ECHO_WIDTH {
+                    self.cut = true;
+                    return Err(std::fmt::Error);
+                }
+                self.kept.push(c);
+                self.chars += 1;
+            }
+            Ok(())
+        }
+    }
+    let mut out = Capped {
+        kept: String::new(),
+        chars: 0,
+        cut: false,
+    };
+    // An error is the cut (or a `Display` that failed): what was kept is shown either way.
+    let _ = std::fmt::Write::write_fmt(&mut out, text);
+    let mut line = escape(&out.kept);
+    if out.cut {
+        line.push_str(" [cut]");
+    }
+    line
+}
+
 /// The end of one process's stderr.
 pub struct StderrTail {
     label: String,

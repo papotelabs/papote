@@ -11,7 +11,7 @@
 //! [`crate::Spec::require_plain_batch_args`] is therefore refused unless every argument is made
 //! of characters no reading of `cmd.exe` gives a meaning to.
 
-use crate::ProcessError;
+use crate::{ProcessError, Spec};
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
@@ -21,6 +21,17 @@ use std::path::Path;
 /// `cmd.exe`. Space, `=` and `,` split a batch file's `%1`…`%9`, which is why the standard
 /// library quotes an argument holding them; `%*`, which every launcher uses, keeps them whole.
 const PLAIN_PUNCTUATION: &str = r" _.:/\=@,+-";
+
+/// Set to `1` for a batch file: `cmd.exe` then looks for the programs the file names on `PATH`
+/// only, not first in the current folder, which may be a workspace an agent writes in.
+pub(crate) const NO_CWD_IN_EXE_PATH: &str = "NoDefaultCurrentDirectoryInExePath";
+
+/// `spec` with [`NO_CWD_IN_EXE_PATH`] set when its program is a batch file; `None` when it is
+/// not one, and nothing changes.
+pub(crate) fn with_batch_env(spec: &Spec) -> Option<Spec> {
+    let wide: Vec<u16> = spec.program.as_os_str().encode_wide().collect();
+    super::block::is_batch_file(&wide).then(|| spec.clone().env(NO_CWD_IN_EXE_PATH, "1"))
+}
 
 /// Whether `c` may appear in an argument handed to a batch launcher.
 fn is_plain(c: char) -> bool {
@@ -57,6 +68,15 @@ pub(crate) fn check(program: &Path, args: &[OsString]) -> Result<(), ProcessErro
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_batch_file_is_told_not_to_look_in_the_current_folder() {
+        let spec = Spec::new(r"C:\npm\pnpm.cmd").env_clear();
+        let with = with_batch_env(&spec).expect("a batch file");
+        assert_eq!(with.env_var(NO_CWD_IN_EXE_PATH), Some("1".as_ref()));
+        assert!(with_batch_env(&Spec::new(r"C:\bin\node.exe")).is_none());
+        assert!(with_batch_env(&Spec::new("run.BAT")).is_some());
+    }
+
     fn args(list: &[&str]) -> Vec<OsString> {
         list.iter().map(OsString::from).collect()
     }
@@ -92,7 +112,7 @@ mod tests {
                 "{bad:?}: {error:?}"
             );
             let text = error.to_string();
-            assert!(text.contains("pnpm.CMD is a .cmd launcher"), "{text}");
+            assert!(text.contains("pnpm.CMD is a batch file"), "{text}");
             assert!(text.contains(&format!("{expected:?}")), "{text}");
             assert!(!text.contains('\n'), "one line: {text}");
         }

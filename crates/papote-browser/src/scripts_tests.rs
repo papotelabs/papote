@@ -65,9 +65,31 @@ fn values_reach_scripts_as_json_never_as_code() {
     assert!(script.contains(r#"document.querySelector("a[title='x'] \"); alert(1); (\"")"#));
     let mut items = BTreeMap::new();
     items.insert("k</script>".to_owned(), "v\"'`".to_owned());
-    let script = write_local_storage(&items);
+    let script = write_local_storage(&items, "http://localhost:1420");
     assert!(script.contains(r#"{"k</script>":"v\"'`"}"#), "{script}");
     assert!(has_text("it's").contains(r#""it's""#));
+}
+
+#[test]
+fn local_storage_goes_only_to_the_top_document_of_the_opened_origin() {
+    let items = BTreeMap::from([("token".to_owned(), "secret".to_owned())]);
+    let script = write_local_storage(&items, "http://localhost:1420");
+    assert!(
+        script.contains(
+            r#"if (window !== window.top || location.origin !== "http://localhost:1420") return;"#
+        ),
+        "{script}"
+    );
+    assert_eq!(
+        storage_origin("http://LocalHost:1420/w/dev?x=1").as_deref(),
+        Some("http://localhost:1420")
+    );
+    assert_eq!(
+        storage_origin("https://example.com:443/").as_deref(),
+        Some("https://example.com")
+    );
+    assert_eq!(storage_origin("about:blank"), None);
+    assert_eq!(storage_origin("data:text/html,x"), None);
 }
 
 #[test]

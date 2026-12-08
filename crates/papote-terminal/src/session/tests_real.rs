@@ -102,6 +102,31 @@ async fn a_session_echoes_knows_its_id_and_reports_its_exit() {
 }
 
 #[tokio::test]
+async fn a_sessions_program_is_registered_as_its_own_until_it_exits() {
+    use papote_core::process_owners::{ProcessOwner, ProcessOwners};
+    let owners = ProcessOwners::new(Arc::new(papote_core::fakes::FakeClock::default()));
+    let ws = papote_core::ids::WorkspaceSlug::parse("dev").unwrap();
+    let sessions = sessions().with_owners(owners.clone(), ws.clone());
+    let conversation = ConversationId::parse("c_01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap();
+    let mut new = shell();
+    new.owner = Owner::Agent {
+        conversation: conversation.clone(),
+    };
+    let session = create(&sessions, new).await;
+    let rows: Vec<ProcessOwner> = owners.snapshot().into_iter().map(|r| r.owner).collect();
+    let session_id = session.id().clone();
+    let expected = ProcessOwner::Terminal {
+        session: session_id,
+        conversation: Some(conversation),
+        workspace: Some(ws),
+    };
+    assert_eq!(rows, [expected]);
+    session.write(b"exit 0\r").await.unwrap();
+    tokio::time::timeout(LIMIT, session.ended()).await.unwrap();
+    assert!(owners.snapshot().is_empty(), "its row goes when it exits");
+}
+
+#[tokio::test]
 async fn the_line_log_has_the_text_without_its_colours() {
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("colours.txt");

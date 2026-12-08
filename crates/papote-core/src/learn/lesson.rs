@@ -214,13 +214,26 @@ pub fn apply_edit(current: &str, old: &str, new: &str) -> Result<String, String>
         out.push('\n');
         return Ok(out);
     }
-    match current.matches(old).count() {
+    match occurrences(current, old) {
         1 => Ok(current.replacen(old, new, 1)),
         0 => Err("the text to replace (old) is not in the file as it is now".into()),
         n => Err(format!(
             "the text to replace (old) is in the file {n} times; give more of it"
         )),
     }
+}
+
+/// How many times `needle` (not empty) starts in `hay`, overlapping ones counted: `- a\n- a`
+/// is twice in `- a\n- a\n- a`, so an edit of it is ambiguous.
+fn occurrences(hay: &str, needle: &str) -> usize {
+    let mut count = 0;
+    let mut from = 0;
+    while let Some(at) = hay[from..].find(needle) {
+        count += 1;
+        let start = from + at;
+        from = start + hay[start..].chars().next().map_or(1, char::len_utf8);
+    }
+    count
 }
 
 /// The checks on a file's new text: under `cap` bytes, or no larger than before for a file

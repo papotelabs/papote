@@ -4,6 +4,7 @@
 
 use super::grant::check_program_name;
 use super::output::OutputId;
+use super::settings::COMMAND_TRIM_LINES_RANGE;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -33,7 +34,8 @@ file inside the working folder).";
 
 /// `papote.read_output`'s description.
 pub const READ_OUTPUT_DESCRIPTION: &str = "Lines `from` to `to` (1-based, inclusive) of a saved \
-command output, by its id (out_<n>); at most 400 lines a read.";
+command output, by its id (out_<n>). A read is capped in lines and characters (the workspace's \
+settings): a longer range returns what fits and says where to continue; a very long line is cut.";
 
 /// The `inputSchema` of `papote.run_trimmed`.
 pub fn run_trimmed_schema() -> Value {
@@ -47,7 +49,7 @@ pub fn run_trimmed_schema() -> Value {
             "cwd": { "type": "string",
                 "description": "The folder to run in; default the working folder. Inside it." },
             "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": MAX_TIMEOUT_SECONDS,
-                "description": "Default 120. The process tree is killed after it." },
+                "description": "Default: the workspace's setting. The process tree is killed after it." },
             "raw": { "type": "boolean", "description": "Skip compaction; the size cap applies." }
         }
     })
@@ -61,7 +63,8 @@ pub fn trim_log_schema() -> Value {
         "properties": {
             "output": { "type": "string", "pattern": "^out_[0-9]+$" },
             "path": { "type": "string" },
-            "maxLines": { "type": "integer", "minimum": 1, "description": "Default 100." }
+            "maxLines": { "type": "integer", "minimum": 1, "maximum": *COMMAND_TRIM_LINES_RANGE.end(),
+                "description": "Default: the workspace's setting." }
         }
     })
 }
@@ -130,11 +133,13 @@ pub fn parse_run(input: &Value) -> Result<RunInput, String> {
             "timeoutSeconds must be 1 to {MAX_TIMEOUT_SECONDS}"
         )));
     }
-    if w.cwd
-        .as_deref()
-        .is_some_and(|c| c.trim().is_empty() || c.contains('\0'))
-    {
-        return Err(invalid("cwd is empty"));
+    if let Some(cwd) = &w.cwd {
+        if cwd.trim().is_empty() {
+            return Err(invalid("cwd is empty"));
+        }
+        if cwd.contains('\0') {
+            return Err(invalid("cwd holds a NUL character"));
+        }
     }
     Ok(RunInput {
         argv: w.argv,
@@ -170,7 +175,8 @@ pub enum LogSource {
     Path(String),
 }
 
-/// A checked `papote.trim_log` call: the source and the most lines to show.
+/// A checked `papote.trim_log` call: the source and the most lines to show, at most the top of
+/// [`COMMAND_TRIM_LINES_RANGE`] (a larger `maxLines` is lowered, not refused).
 pub fn parse_trim(input: &Value) -> Result<(LogSource, Option<usize>), String> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -189,10 +195,11 @@ pub fn parse_trim(input: &Value) -> Result<(LogSource, Option<usize>), String> {
     let source = match (w.output, w.path) {
         (Some(o), None) => LogSource::Output(OutputId::parse(&o).map_err(invalid)?),
         (None, Some(p)) if !p.trim().is_empty() => LogSource::Path(p),
-        (Some(_), Some(_)) => return Err("give output or path, not both".into()),
+        (Some(_), Some(_)) => return Err(invalid("give output or path, not both")),
         _ => return Err(invalid("give output or path")),
     };
-    Ok((source, w.max_lines))
+    let most = *COMMAND_TRIM_LINES_RANGE.end() as usize;
+    Ok((source, w.max_lines.map(|m| m.min(most))))
 }
 
 #[cfg(test)]
@@ -231,7 +238,13 @@ mod tests {
         let both = json!({ "output": "out_1", "path": "a.log" });
         assert_eq!(
             parse_trim(&both).unwrap_err(),
-            "give output or path, not both"
+            "invalid params: give output or path, not both"
+        );
+        let (_, max) = parse_trim(&json!({ "output": "out_1", "maxLines": 1_000_000 })).unwrap();
+        assert_eq!(max, Some(1_000));
+        assert_eq!(
+            parse_run(&json!({ "argv": ["cargo"], "cwd": "a\u{0}" })).unwrap_err(),
+            "invalid params: cwd holds a NUL character"
         );
         let (src, max) = parse_trim(&json!({ "path": "a.log", "maxLines": 5 })).unwrap();
         assert_eq!((src, max), (LogSource::Path("a.log".into()), Some(5)));

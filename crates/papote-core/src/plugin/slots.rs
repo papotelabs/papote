@@ -1,18 +1,32 @@
-//! The core slots Files needs, typed: `shell.pane`, `shell.command`, `shell.menu`,
+//! The entries of the core slots, typed: `shell.pane`, `shell.command`, `shell.menu`,
 //! `shell.viewer`, `shell.search`, `shell.link` (wiki: Plugin manifest, The slots Files needs:
-//! field lists; the choices made where they were open are under its "As built in the MVP").
+//! field lists; the choices made where they were open are under its "As built in the MVP"),
+//! then `shell.fence` (wiki: Diagrams plugin), `shell.widget` with the [`PropType`] of its
+//! props, and `conversation.workingFolder` (wiki: Core slot handlers). [`KeyList`] is a
+//! command's `keys`, one binding or a list.
 //!
 //! Each entry is read strictly (an unknown key refuses the manifest) and served to the shell
 //! as written, in the plugin's view. Calling a `handler` goes through `plugin.call`, as a
 //! status item's does; what the shell draws and when is the shell's.
 
+use super::power_ui::{ViewRuntime, is_true, yes};
 use super::prepared::PreparedConversation;
 use super::when::When;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use ts_rs::TS;
 
-/// Reserved link schemes: the core's own (wiki: Core slot handlers, Reserved schemes).
-pub const RESERVED_SCHEMES: [&str; 3] = ["conversation", "show", "papote"];
+/// Link schemes no plugin may open: the core's own (wiki: Core slot handlers, Reserved
+/// schemes), and those that run or embed content (`javascript`, `vbscript`, `data`, `blob`),
+/// which the shell never draws as a link.
+pub const RESERVED_SCHEMES: [&str; 7] = [
+    "conversation",
+    "show",
+    "papote",
+    "javascript",
+    "vbscript",
+    "data",
+    "blob",
+];
 
 /// The `submenu` value listing the `shell.viewer` matches of the item.
 pub const VIEWERS_SUBMENU: &str = "core:viewers";
@@ -52,6 +66,14 @@ pub struct PaneEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub when: Option<When>,
+    /// Where the view runs: a worker (absent) or, for a power plugin, the page.
+    #[serde(default, skip_serializing_if = "ViewRuntime::is_worker")]
+    #[ts(as = "Option<ViewRuntime>", optional)]
+    pub runtime: ViewRuntime,
+    /// A page view is drawn in a shadow root of its own unless this is `false`; absent when true.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    #[ts(as = "Option<bool>", optional)]
+    pub shadow: bool,
 }
 
 /// `shell.pane`'s `badge`: a handler returning `{ text, tone }`.
@@ -135,7 +157,7 @@ pub struct MenuEntry {
     #[ts(optional)]
     pub icon: Option<String>,
     /// The `id` of this plugin's own `shell.command` the item runs. Exactly one of `command`,
-    /// `handler`, `submenu` and `prepared`.
+    /// `handler`, `submenu`, `prepared` and `copy`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub command: Option<String>,
@@ -153,6 +175,11 @@ pub struct MenuEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub prepared: Option<PreparedConversation>,
+    /// The item puts one of the place's facts on the clipboard, written by the shell in the
+    /// person's click: no backend is involved. Needs `permissions.host` `clipboard.write`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub copy: Option<MenuCopy>,
     /// Sort key inside the plugin's block; free text. Absent: declaration order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -172,6 +199,21 @@ pub struct MenuEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub when: Option<When>,
+}
+
+/// What a `copy` menu item puts on the clipboard: the string fact `fact` of the place's
+/// context (an item whose fact is missing or not a string copies nothing and says so).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct MenuCopy {
+    /// The fact's name (`path`, `name`).
+    pub fact: String,
+    /// The fact is a path relative to the workspace folder, `/`-separated: the shell copies it
+    /// joined to the folder, with the folder's own separators.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub absolute: bool,
 }
 
 /// A `shell.viewer` entry: a view that shows a file type.
@@ -200,6 +242,14 @@ pub struct ViewerEntry {
     /// Tie-break between viewers of the same specificity; higher first.
     #[serde(default)]
     pub priority: i32,
+    /// Where the view runs, as a pane's `runtime`.
+    #[serde(default, skip_serializing_if = "ViewRuntime::is_worker")]
+    #[ts(as = "Option<ViewRuntime>", optional)]
+    pub runtime: ViewRuntime,
+    /// As a pane's `shadow`.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    #[ts(as = "Option<bool>", optional)]
+    pub shadow: bool,
 }
 
 /// A `shell.fence` entry: draws the fenced blocks of `langs` in every Markdown document, by the
@@ -266,6 +316,14 @@ pub struct WidgetEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub when: Option<When>,
+    /// Where the view runs, as a pane's `runtime`.
+    #[serde(default, skip_serializing_if = "ViewRuntime::is_worker")]
+    #[ts(as = "Option<ViewRuntime>", optional)]
+    pub runtime: ViewRuntime,
+    /// As a pane's `shadow`.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    #[ts(as = "Option<bool>", optional)]
+    pub shadow: bool,
 }
 
 /// `shell.viewer`'s `match`: it matches when either list does. At least one is not empty.

@@ -67,11 +67,21 @@ pub fn load_hashed(
 
 /// Makes the cache in `cache_dir` hold the component at `wasm` compiled by this engine, and
 /// returns the SHA-256 (lowercase hex) of the bytes compiled: the `--compile` mode. Unlike
-/// [`load_hashed`], it stops once the cache is written (nothing is loaded to run), and a cache
-/// it cannot write is an error, since holding it is the whole point. Blocking.
+/// [`load_hashed`], nothing is loaded: a cache file is named by the bytes' hash and this
+/// engine's compatibility, so one that holds a compiled component is taken as this component
+/// compiled, without being loaded to be checked (which maps and checks it, the work of a
+/// start); a damaged one is compiled again by the start that cannot load it. A cache it cannot
+/// write is an error, since holding it is the whole point. Blocking.
 pub fn compile_to_cache(engine: &Engine, wasm: &Path, cache_dir: &Path) -> anyhow::Result<String> {
-    let (found, digest) = lookup(engine, wasm, cache_dir)?;
-    if let Found::Missing { cached, bytes } = found {
+    let bytes = std::fs::read(wasm).with_context(|| format!("reading {}", wasm.display()))?;
+    let digest = sha256_hex(&bytes);
+    let cached = cache_dir.join(cache_name(engine, &digest));
+    let held = cached.is_file()
+        && matches!(
+            Engine::detect_precompiled_file(&cached),
+            Ok(Some(wasmtime::Precompiled::Component))
+        );
+    if !held {
         write_cache(&cached, &compile(engine, &bytes)?).context("writing the compiled cache")?;
     }
     Ok(digest)
@@ -205,13 +215,16 @@ fn in_use(e: &std::io::Error) -> bool {
     cfg!(windows) && e.raw_os_error().is_some_and(|code| IN_USE.contains(&code))
 }
 
-/// Links WASI 0.2 (its filesystem watched), `wasi:http` and the `papote:plugin` imports, then checks the
-/// component's imports once; a component importing anything else does not start.
+/// Links WASI 0.2 (its filesystem watched, its name lookups gated by the live grant),
+/// `wasi:http` and the `papote:plugin` imports, then checks the component's imports once; a
+/// component importing anything else does not start.
 pub fn link(engine: &Engine, component: &Component) -> anyhow::Result<PluginPre<State>> {
     let mut linker: Linker<State> = Linker::new(engine);
     wasmtime_wasi::p2::add_to_linker_async(&mut linker)?;
     // `wasi:filesystem` watched: each open and refusal is reported (`crate::files`).
     crate::files::add_to_linker(&mut linker)?;
+    // Name lookups only while a `tcp://` grant is live (`crate::lookups`).
+    crate::lookups::add_to_linker(&mut linker)?;
     // Every request is checked against the grant (`State::send_request`, `crate::network`).
     wasmtime_wasi_http::add_only_http_to_linker_async(&mut linker)?;
     bindings::papote::plugin::host::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;

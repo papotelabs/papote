@@ -31,6 +31,9 @@ const MAX_BODY: usize = 4 * 1024 * 1024;
 /// How long a call waits for its `tool_use` to be read from the stream.
 const SEEN_WAIT: Duration = Duration::from_secs(5);
 
+/// The pause after a failed `accept`, before the next.
+const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
+
 /// The protocol version answered when the client names none or one this
 /// server does not support (the MCP spec's negotiation rule).
 const PROTOCOL: &str = "2025-06-18";
@@ -83,7 +86,7 @@ impl Seen {
 pub(crate) struct Route {
     credential: String,
     tools: Vec<ToolSpec>,
-    events: mpsc::UnboundedSender<Item>,
+    events: mpsc::Sender<Item>,
     /// The calls announced on its stream.
     pub seen: Arc<Seen>,
     in_flight: AtomicUsize,
@@ -116,6 +119,8 @@ impl Endpoint {
         tokio::spawn(async move {
             loop {
                 let Ok((stream, _)) = listener.accept().await else {
+                    // Out of sockets or handles, say: a pause, so the loop does not spin.
+                    tokio::time::sleep(ACCEPT_PAUSE).await;
                     continue;
                 };
                 let endpoint = serving.clone();
@@ -146,7 +151,7 @@ impl Endpoint {
         run: &str,
         credential: String,
         tools: Vec<ToolSpec>,
-        events: mpsc::UnboundedSender<Item>,
+        events: mpsc::Sender<Item>,
     ) -> Arc<Route> {
         let route = Arc::new(Route {
             credential,
@@ -233,7 +238,7 @@ impl Endpoint {
 /// Runs a `tools/call` through the engine and answers its result. When the engine holds the
 /// result (a card waits, the cap is reached) the call is never answered: it waits until the
 /// segment is over, its process killed.
-async fn call(route: &Route, params: &Value) -> Value {
+pub(crate) async fn call(route: &Route, params: &Value) -> Value {
     let name = params["name"].as_str().unwrap_or_default();
     if !route.tools.iter().any(|t| t.name == name) {
         return tool_error(format!("unknown tool: {name}"));
@@ -250,19 +255,37 @@ async fn call(route: &Route, params: &Value) -> Value {
         reply: Box::new(Reply(tx)),
     };
     let mut ended = route.ended.subscribe();
-    route.in_flight.fetch_add(1, Ordering::SeqCst);
-    let answered = if route.events.send(Item::Request(request)).is_ok() {
+    let in_flight = InFlight::new(&route.in_flight);
+    let answered = if route.events.send(Item::Request(request)).await.is_ok() {
         rx.await.ok()
     } else {
         None
     };
-    route.in_flight.fetch_sub(1, Ordering::SeqCst);
+    drop(in_flight);
     match answered {
         Some(answer) => call_result(answer),
         None => {
             let _ = ended.wait_for(|over| *over).await;
             tool_error("the run ended before this call's result was sent".into())
         }
+    }
+}
+
+/// One call counted in [`Route::in_flight`] while it lives. Hyper drops a call's future when
+/// `claude` closes the connection: the count goes down then too, so a later silence is not
+/// read as a Papote call still running.
+struct InFlight<'a>(&'a AtomicUsize);
+
+impl<'a> InFlight<'a> {
+    fn new(count: &'a AtomicUsize) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Self(count)
+    }
+}
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
 

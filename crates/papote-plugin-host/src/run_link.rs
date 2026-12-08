@@ -16,18 +16,16 @@ use papote_core::plugin::names::PluginId;
 use papote_core::plugin::run::RunDesk;
 use papote_core::time::Clock;
 use papote_runs::Runs;
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 
+use crate::per_plugin::{PerPlugin, end_each};
 use crate::terminal_titles::{ConversationTitles, NoTitles};
-
-type Key = (WorkspaceSlug, PluginId);
 
 /// The tables of runs of every workspace.
 pub struct RunTables {
     ids: Arc<dyn IdGen>,
     clock: Arc<dyn Clock>,
-    tables: Mutex<HashMap<Key, Arc<Runs>>>,
+    tables: PerPlugin<Runs>,
 }
 
 impl RunTables {
@@ -36,41 +34,33 @@ impl RunTables {
         Self {
             ids,
             clock,
-            tables: Mutex::default(),
+            tables: PerPlugin::default(),
         }
-    }
-
-    fn lock(&self) -> MutexGuard<'_, HashMap<Key, Arc<Runs>>> {
-        self.tables.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     /// The runs of `plugin` in `ws`, an empty table on first use. `maxRuns` applies to each
     /// table.
     pub fn runs(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> Arc<Runs> {
-        self.lock()
-            .entry((ws.clone(), plugin.clone()))
-            .or_insert_with(|| Arc::new(Runs::new(self.ids.clone(), self.clock.clone())))
-            .clone()
+        self.tables.get_or(ws, plugin, || {
+            Runs::new(self.ids.clone(), self.clock.clone())
+        })
     }
 
     /// The runs of `plugin` in `ws`, when it has had a table since it was added. Never makes one.
     pub fn existing(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> Option<Arc<Runs>> {
-        self.lock().get(&(ws.clone(), plugin.clone())).cloned()
+        self.tables.existing(ws, plugin)
     }
 
     /// Whether `runs` is still the table of `plugin` in `ws`: false once the plugin was
     /// removed, so a start that finished after the removal stops what it started.
     pub fn is_current(&self, ws: &WorkspaceSlug, plugin: &PluginId, runs: &Arc<Runs>) -> bool {
-        self.lock()
-            .get(&(ws.clone(), plugin.clone()))
-            .is_some_and(|held| Arc::ptr_eq(held, runs))
+        self.tables.is_current(ws, plugin, runs)
     }
 
     /// Stops every run of `plugin` in `ws` and forgets them (it was removed from the
     /// workspace).
     pub async fn end(&self, ws: &WorkspaceSlug, plugin: &PluginId) {
-        let removed = self.lock().remove(&(ws.clone(), plugin.clone()));
-        if let Some(runs) = removed {
+        if let Some(runs) = self.tables.take(ws, plugin) {
             runs.stop_all().await;
         }
     }
@@ -82,21 +72,17 @@ impl RunTables {
         if self.existing(ws, plugin).is_none() {
             return;
         }
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            let (me, ws, plugin) = (self.clone(), ws.clone(), plugin.clone());
-            runtime.spawn(async move { me.end(&ws, &plugin).await });
-        }
+        let (me, ws, plugin) = (self.clone(), ws.clone(), plugin.clone());
+        crate::per_plugin::end_soon(async move { me.end(&ws, &plugin).await });
     }
 
     /// Stops every run of every workspace at once (the server stops; its children would die
     /// with it anyway).
     pub async fn end_all(&self) {
-        let all: Vec<Arc<Runs>> = self.lock().drain().map(|(_, r)| r).collect();
-        let mut ends = tokio::task::JoinSet::new();
-        for runs in all {
-            ends.spawn(async move { runs.stop_all().await });
-        }
-        while ends.join_next().await.is_some() {}
+        end_each(self.tables.take_all(), |runs| async move {
+            runs.stop_all().await
+        })
+        .await;
     }
 }
 

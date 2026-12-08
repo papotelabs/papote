@@ -1,6 +1,8 @@
 //! `<program> --version` for the version check of a plugin's programs (wiki: Plugin sandbox ›
-//! Grants and recorded paths): run when a plugin is added and by **Detect again**, never at
-//! start. The core reads the version from the output
+//! Grants and recorded paths; Detect again and the `--version` check): run when a plugin is
+//! added, by **Detect again**, at **Always allow** of a program, and at each server start in
+//! the background (the recheck of every added plugin's programs); never when a plugin starts,
+//! which takes each path from its grant. The core reads the version from the output
 //! ([`papote_core::plugin::program_check::first_semver`]).
 //!
 //! Each program runs through `papote-process`, all at once, with the environment built as the

@@ -173,13 +173,14 @@ fn arguments_are_checked() {
 #[test]
 fn the_result_is_bounded_and_says_when_the_sources_were_not_read() {
     let hits = run(None, false, &[]);
-    let text: Value = serde_json::from_str(&render(&hits, None)).unwrap();
+    let text: Value = serde_json::from_str(&render(&hits, None).unwrap()).unwrap();
     assert_eq!(text["plugins"][1]["id"], "git");
     assert_eq!(text["plugins"][1]["installed"], false);
     assert!(text.get("more").is_none());
 
     let installed: Vec<PluginHit> = hits.into_iter().filter(|h| h.installed).collect();
-    let text: Value = serde_json::from_str(&render(&installed, Some("disk full"))).unwrap();
+    let text: Value =
+        serde_json::from_str(&render(&installed, Some("disk full")).unwrap()).unwrap();
     assert!(
         text["sourcesUnread"]
             .as_str()
@@ -199,7 +200,7 @@ fn the_result_is_bounded_and_says_when_the_sources_were_not_read() {
             added: false,
         })
         .collect();
-    let text: Value = serde_json::from_str(&render(&many, None)).unwrap();
+    let text: Value = serde_json::from_str(&render(&many, None).unwrap()).unwrap();
     assert_eq!(text["plugins"].as_array().unwrap().len(), RESULTS_MAX);
     assert_eq!(text["more"], 2);
 }

@@ -11,8 +11,11 @@ use super::super::reload::{PluginReload, UngrantedPermissions, grant_more, is_em
 use super::{GatewayError, PluginGateway};
 use crate::ids::WorkspaceSlug;
 use crate::not_found::NotFoundReason;
+use crate::permission_items::legacy::items_of;
+use crate::permission_items::{Item, RiskSizes};
 use crate::plugin::PluginError;
 use crate::plugin::permissions::Permissions;
+use crate::plugin::request_view::{RequestView, requests_of};
 
 impl PluginGateway {
     /// **Reload**: reads `plugin`'s manifest again from its folder (an id, or a refused folder's
@@ -30,13 +33,14 @@ impl PluginGateway {
         let manifest = found.get(id.as_str()).ok_or_else(|| {
             PluginError::not_found(NotFoundReason::UnknownPlugin, format!("plugin {id}"))
         })?;
-        let answer = PluginReload {
+        // Reread already: put in force before a store error is answered.
+        let ungranted = self.ungranted_everywhere(&id, manifest).await;
+        self.host.reloaded(&id);
+        Ok(PluginReload {
             plugin: id.clone(),
             version: manifest.version.clone(),
-            ungranted: self.ungranted_everywhere(&id, manifest).await?,
-        };
-        self.host.reloaded(&id);
-        Ok(answer)
+            ungranted: ungranted?,
+        })
     }
 
     /// Per workspace `id` is added to, in the order of the workspaces, what `manifest` asks
@@ -52,11 +56,13 @@ impl PluginGateway {
             let Some(grant) = added.iter().find(|g| g.plugin == *id) else {
                 continue;
             };
-            let new = ungranted(&manifest.permissions, &grant.permissions);
+            let new = ungranted(&grant.unblocked(&manifest.permissions), &grant.permissions);
             if !is_empty(&new) {
+                let requests = new_requests(manifest, &new);
                 out.push(UngrantedPermissions {
                     workspace: workspace.slug,
                     permissions: new,
+                    requests,
                 });
             }
         }
@@ -69,12 +75,18 @@ impl PluginGateway {
     /// [`ChangeRefusal::Changed`] (reload and ask again), so one confirmation never grants more
     /// than the person saw. The grant then also records the manifest's version, its component's
     /// hash now and where its programs are found; a running runner gets the grant at once, and
-    /// the plugin is restarted so new file roots apply.
+    /// a plugin starting or running is restarted so new file roots apply (one not running
+    /// starts with them, and is not started by this).
+    ///
+    /// `declined` are the new items the person left unticked on the update card: they are not
+    /// granted and stay not listed. Each must be one of the new items, else the call is refused
+    /// ([`PluginError::Invalid`]) and nothing is granted.
     pub async fn grant_new(
         &self,
         workspace: &WorkspaceSlug,
         plugin: &str,
         shown: &Permissions,
+        declined: &[String],
     ) -> Result<(), GatewayError> {
         self.check(workspace).await?;
         let _hold = self.hold(workspace)?;
@@ -83,24 +95,27 @@ impl PluginGateway {
         let manifest = found.get(plugin).ok_or_else(|| {
             PluginError::not_found(NotFoundReason::UnknownPlugin, format!("plugin {plugin}"))
         })?;
-        let grant = added
-            .iter_mut()
-            .find(|g| g.plugin.as_str() == plugin)
-            .ok_or_else(|| {
-                PluginError::not_found(
-                    NotFoundReason::NotAdded,
-                    format!("plugin {plugin} is not added to workspace {workspace}"),
-                )
-            })?;
-        let new = ungranted(&manifest.permissions, &grant.permissions);
+        let grant = super::grant::grant_in(&mut added, workspace, plugin)?;
+        let new = ungranted(&grant.unblocked(&manifest.permissions), &grant.permissions);
         if new != *shown {
             return Err(ChangeRefusal::Changed(PluginRef::of(&found, plugin)).into());
         }
-        grant_more(&mut grant.permissions, &new);
-        grant
-            .permissions
-            .validate()
-            .map_err(|e| PluginError::Unavailable(format!("cannot grant it: {e}")))?;
+        let mut next = grant.permissions.clone();
+        grant_more(&mut next, &new);
+        next.validate()
+            .map_err(|e| PluginError::Invalid(format!("cannot grant it: {e}")))?;
+        grant.replace_permissions(next);
+        let new_items = items_of(plugin, &new);
+        for text in declined {
+            let item = Item::parse(text)
+                .map_err(|e| PluginError::Invalid(format!("declined {text}: {e}")))?;
+            if !new_items.contains(&item) || !grant.remove_granted(&item) {
+                return Err(PluginError::Invalid(format!(
+                    "{text} is not one of the new items: it cannot be left unticked"
+                ))
+                .into());
+            }
+        }
         grant.version = manifest.version.clone();
         self.record_programs(grant).await;
         self.record_component(manifest, grant).await?;
@@ -108,10 +123,24 @@ impl PluginGateway {
             .set_added_plugins(workspace, added.clone())
             .await?;
         self.host.set_added(workspace, added);
-        // A start failure shows on the topic; the grant is recorded either way.
-        let _ = self.host.restart(workspace, plugin).await;
+        self.restart_if_running(workspace, plugin).await;
         Ok(())
     }
+}
+
+/// The items of `new` (what a reload asks for beyond a grant), as the manifest requested them:
+/// its words, size and reason, in the order the manifest lists them.
+fn new_requests(manifest: &Manifest, new: &Permissions) -> Vec<RequestView> {
+    let wanted = items_of(manifest.id.as_str(), new);
+    let sizes = RiskSizes::shipped();
+    requests_of(manifest, &sizes)
+        .into_iter()
+        .filter(|r| {
+            Item::parse(&r.item)
+                .map(|item| wanted.contains(&item))
+                .unwrap_or(false)
+        })
+        .collect()
 }
 
 impl PluginGateway {

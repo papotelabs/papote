@@ -8,16 +8,24 @@
 //! redirect is paused again as a new request, so it is checked too. A refused request is
 //! recorded in the page's log as blocked before it fails, and never sent.
 //!
+//! Each request is judged three ways: by the rules on its URL's text; by the addresses its name
+//! resolves to ([`crate::resolve`]), so a public name of a private address is refused; and, for
+//! the machine's own names, by where the page is ([`crate::top`]), so only a local page reaches
+//! the machine's services.
+//!
 //! A frame of another site and a worker run in a target of their own, whose requests the
 //! page's session does not see. The page's session auto-attaches to them
 //! (`Target.setAutoAttach`, flattened, each paused until resumed): each gets `Fetch` the same
-//! way, and its own children in turn, before it runs (`Runtime.runIfWaitingForDebugger`).
+//! way, and its own children in turn, before it runs (`Runtime.runIfWaitingForDebugger`). One
+//! whose `Fetch` cannot be turned on is left paused, and logged.
 //!
 //! The person's page has no guard: it is not limited.
 
 use crate::client::{CALL_TIMEOUT, CdpClient, Event};
 use crate::page::lock;
 use crate::page_log::PageLog;
+use crate::resolve::Resolver;
+use crate::top::SharedTop;
 use papote_core::plugin::browser::PageAccess;
 use serde_json::{Value, json};
 use std::future::Future;
@@ -29,6 +37,10 @@ use tokio::task::JoinSet;
 /// read by the guard at each request.
 pub(crate) type SharedAccess = Arc<Mutex<PageAccess>>;
 
+/// Why a target the guard could not guard is left paused, as its log says.
+const UNGUARDED: &str = "a frame or worker whose requests Papote could not guard: it was left \
+                         paused, so it never ran";
+
 /// The `Fetch` filter: every request, paused before it is sent.
 fn every_request() -> Value {
     json!({ "patterns": [{ "urlPattern": "*", "requestStage": "Request" }] })
@@ -39,30 +51,46 @@ fn auto_attach() -> Value {
     json!({ "autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true })
 }
 
+/// What a page's guards share: the engine, the rules, where the page is, the log and the
+/// resolver.
+#[derive(Clone)]
+pub(crate) struct Ward {
+    pub(crate) client: CdpClient,
+    pub(crate) access: SharedAccess,
+    pub(crate) top: SharedTop,
+    pub(crate) log: Arc<Mutex<PageLog>>,
+    pub(crate) resolver: Resolver,
+}
+
 /// The guard of one session (the page's or a child target's): decides its paused requests and
 /// guards the targets it attaches.
 pub(crate) struct Guard {
-    client: CdpClient,
+    ward: Ward,
     session: String,
-    access: SharedAccess,
-    log: Arc<Mutex<PageLog>>,
+    /// The page's main frame, for the page's own session: its document requests are
+    /// navigations, and its commits move the page ([`crate::top`]). `None` for a child.
+    main_frame: Option<String>,
     /// The children's guards and the decisions under way; aborted with this guard.
     tasks: JoinSet<()>,
 }
 
 impl Guard {
-    /// The guard of `session`, not yet enabled.
-    pub(crate) fn new(
-        client: &CdpClient,
-        session: &str,
-        access: SharedAccess,
-        log: Arc<Mutex<PageLog>>,
-    ) -> Self {
+    /// The guard of the page's own `session`, whose main frame is `main_frame`; not yet
+    /// enabled.
+    pub(crate) fn new(ward: Ward, session: &str, main_frame: &str) -> Self {
         Self {
-            client: client.clone(),
+            ward,
             session: session.to_owned(),
-            access,
-            log,
+            main_frame: Some(main_frame.to_owned()),
+            tasks: JoinSet::new(),
+        }
+    }
+
+    fn child(ward: Ward, session: &str) -> Self {
+        Self {
+            ward,
+            session: session.to_owned(),
+            main_frame: None,
             tasks: JoinSet::new(),
         }
     }
@@ -70,17 +98,19 @@ impl Guard {
     /// Turns `Fetch` and the auto-attach on for the session. Before anything loads in it.
     pub(crate) async fn enable(&self) -> Result<(), crate::client::CdpError> {
         let session = Some(self.session.as_str());
-        self.client
+        let client = &self.ward.client;
+        client
             .call(session, "Fetch.enable", every_request(), CALL_TIMEOUT)
             .await?;
-        self.client
+        client
             .call(session, "Target.setAutoAttach", auto_attach(), CALL_TIMEOUT)
             .await?;
         Ok(())
     }
 
     /// Acts on one event of the session: a paused request is decided, an attached target is
-    /// guarded. Never waits for the browser: what it sends goes from tasks of the guard.
+    /// guarded, a main-frame commit moves the page. Never waits for the browser: what it sends
+    /// goes from tasks of the guard.
     pub(crate) fn on_event(&mut self, event: &Event) {
         // Finished decisions and ended children are let go as they come.
         while self.tasks.try_join_next().is_some() {}
@@ -90,40 +120,71 @@ impl Guard {
                 let Some(child) = event.params.get("sessionId").and_then(Value::as_str) else {
                     return;
                 };
-                let worker = event
+                let url = event
                     .params
-                    .pointer("/targetInfo/type")
+                    .pointer("/targetInfo/url")
                     .and_then(Value::as_str)
-                    .is_some_and(|kind| kind.ends_with("worker"));
-                let guard = Guard::new(&self.client, child, self.access.clone(), self.log.clone());
-                self.tasks.spawn(guard_child(guard, worker));
+                    .unwrap_or_default()
+                    .to_owned();
+                let guard = Guard::child(self.ward.clone(), child);
+                self.tasks.spawn(guard_child(guard, url));
+            }
+            "Page.frameNavigated" if self.main_frame.is_some() => {
+                let frame = &event.params["frame"];
+                if frame.get("parentId").is_none()
+                    && let Some(url) = frame.get("url").and_then(Value::as_str)
+                {
+                    lock(&self.ward.top).committed(url);
+                }
             }
             _ => {}
         }
     }
 
     /// Lets a paused request go when the rules allow it; else records it blocked and fails it.
+    /// A name to resolve is resolved in the decision's task, so other requests do not wait.
     fn decide(&mut self, params: &Value) {
-        let text = |ptr: &str| params.pointer(ptr).and_then(Value::as_str).unwrap_or("");
-        let id = text("/requestId").to_owned();
-        let url = text("/request/url");
-        let verdict = lock(&self.access).check_request(url);
-        let (method, params) = match verdict {
-            Ok(()) => ("Fetch.continueRequest", json!({ "requestId": id })),
-            Err(why) => {
-                let network = params.get("networkId").and_then(Value::as_str);
-                lock(&self.log).blocked(url, text("/request/method"), &why, network);
-                (
-                    "Fetch.failRequest",
-                    json!({ "requestId": id, "errorReason": "BlockedByClient" }),
-                )
-            }
+        let text = |ptr: &str| {
+            params
+                .pointer(ptr)
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned()
         };
-        let client = self.client.clone();
+        let id = text("/requestId");
+        let url = text("/request/url");
+        let method = text("/request/method");
+        let network = params
+            .get("networkId")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let navigation = self
+            .main_frame
+            .as_deref()
+            .is_some_and(|main| text("/resourceType") == "Document" && text("/frameId") == main);
+        // Judged now, in the order the page made them: where the page is changes with events.
+        let local = lock(&self.ward.top).check(&url, navigation);
+        let access = lock(&self.ward.access).clone();
+        let ward = self.ward.clone();
         let session = self.session.clone();
         self.tasks.spawn(async move {
+            let verdict = match local {
+                Ok(()) => ward.resolver.check_request(&access, &url).await,
+                refused => refused,
+            };
+            let (method, params) = match verdict {
+                Ok(()) => ("Fetch.continueRequest", json!({ "requestId": id })),
+                Err(why) => {
+                    lock(&ward.log).blocked(&url, &method, &why, network.as_deref());
+                    (
+                        "Fetch.failRequest",
+                        json!({ "requestId": id, "errorReason": "BlockedByClient" }),
+                    )
+                }
+            };
             // A page gone meanwhile has nothing left to decide.
-            let _ = client
+            let _ = ward
+                .client
                 .call(Some(&session), method, params, CALL_TIMEOUT)
                 .await;
         });
@@ -131,16 +192,15 @@ impl Guard {
 }
 
 /// Guards a child target attached paused: its events from now on, `Fetch` and the auto-attach
-/// on it, then it runs. A child whose `Fetch` cannot be turned on is left paused, so it never
-/// sends a request unguarded (a frame stays blank), save a worker, whose requests the browser
-/// may not let a worker's session pause: it runs.
-fn guard_child(mut guard: Guard, worker: bool) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+/// on it, then it runs. A child whose `Fetch` cannot be turned on, a frame or a worker, is left
+/// paused and logged, so it never sends a request unguarded (a frame stays blank, a worker
+/// never starts). The task ends when the child is detached (its events end).
+fn guard_child(mut guard: Guard, url: String) -> Pin<Box<dyn Future<Output = ()> + Send>> {
     Box::pin(async move {
-        let mut events = guard.client.events(&guard.session);
-        let enabled = guard.enable().await;
-        if enabled.is_ok() || worker {
-            let _ = guard
-                .client
+        let client = guard.ward.client.clone();
+        let mut events = client.events(&guard.session);
+        if guard.enable().await.is_ok() {
+            let _ = client
                 .call(
                     Some(&guard.session),
                     "Runtime.runIfWaitingForDebugger",
@@ -148,9 +208,16 @@ fn guard_child(mut guard: Guard, worker: bool) -> Pin<Box<dyn Future<Output = ()
                     CALL_TIMEOUT,
                 )
                 .await;
+        } else {
+            let url = if url.is_empty() { "about:blank" } else { &url };
+            lock(&guard.ward.log).blocked(url, "GET", UNGUARDED, None);
         }
         while let Some(event) = events.recv().await {
             guard.on_event(&event);
         }
     })
 }
+
+#[cfg(test)]
+#[path = "guard_tests.rs"]
+mod tests;

@@ -192,9 +192,11 @@ impl Rules {
 }
 
 /// The person's take-over of a session: while one is alive, agents' writes, resizes and closes
-/// answer [`AccessError::Held`]. Dropping it releases the session, so the server keeps it with
-/// the person's connection and it cannot outlive that connection. Several may be alive (two
-/// windows); the session is held while any is.
+/// answer [`AccessError::Held`]. Dropping it releases the session. The server keeps one per
+/// session with the plugin's views in the workspace, not with a connection (the host's
+/// `Terminals`, wiki: Terminal plugin, Take over): it ends on `terminal.release`, the
+/// session's close, the last view of the plugin in the workspace closing, or the plugin
+/// leaving the workspace. Several may be alive; the session is held while any is.
 #[must_use = "the take-over ends when this is dropped"]
 pub struct TakeOver {
     shared: Arc<Shared>,
@@ -295,10 +297,23 @@ impl Session {
         Ok(())
     }
 
-    /// Resizes it for `caller`, if the rules let it ([`Op::Resize`]).
+    /// Resizes it for `caller`, if the rules let it ([`Op::Resize`]). As for a write, the
+    /// rules are checked again when the resize's turn comes, so a take-over made while it
+    /// was queued refuses it.
     pub async fn resize_as(&self, caller: &Caller, size: TermSize) -> Result<(), SessionError> {
         self.check(caller, Op::Resize)?;
-        self.resize(size).await
+        let (owner, caller, shared) = (
+            self.owner().clone(),
+            caller.clone(),
+            Arc::clone(self.shared()),
+        );
+        let allowed = move || {
+            let state = shared.lock();
+            let control = &state.control;
+            let held = control.take_overs > 0;
+            Ok(rule(&owner, control.share, held, &caller, Op::Resize)?)
+        };
+        self.resize_if(size, Box::new(allowed)).await
     }
 }
 

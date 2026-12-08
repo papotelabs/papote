@@ -5,6 +5,7 @@ use super::signal::RunSignals;
 use crate::choice::Choice;
 use crate::conversation::{Conversation, Turn};
 use crate::message::Message;
+use crate::permission_items::{ApprovalLevel, RiskSizes};
 use crate::provider::Provider;
 use std::sync::Arc;
 
@@ -16,6 +17,12 @@ pub(in crate::engine) struct Run {
     pub history: Vec<Message>,
     /// The PAME this drive runs on, taken when it started: a change applies from the next.
     pub choice: Choice,
+    /// The approval level [`Run::choice`] names, read with the workspace's overrides when the
+    /// drive started ([`super::levels`]): what asks, what goes ahead and what is refused.
+    pub level: ApprovalLevel,
+    /// The Risk sizes table, read when the drive started: what sizes the acts [`Run::level`]
+    /// judges.
+    pub sizes: RiskSizes,
     /// The provider of [`Run::choice`], resolved once when the drive starts: a Detect that
     /// replaces the engine's set never changes a turn already running. `None`: not offered.
     pub provider: Option<Arc<dyn Provider>>,
@@ -46,6 +53,7 @@ impl Run {
         turn: Turn,
         history: Vec<Message>,
         choice: Choice,
+        level: ApprovalLevel,
         provider: Option<Arc<dyn Provider>>,
         agent: super::agents::RunAgent,
     ) -> Run {
@@ -54,6 +62,8 @@ impl Run {
             conv: self.conv.clone(),
             history,
             choice,
+            level,
+            sizes: self.sizes.clone(),
             provider,
             agent,
             signals: self.signals.clone(),
@@ -62,14 +72,22 @@ impl Run {
 
     /// A handoff over a PAME change the person made during the turn: `apply` puts it on that
     /// change, so the loop's next save does not bring the old agent back. None made: nothing.
-    pub(in crate::engine) fn hand_over_latest<E>(
+    /// A failure is logged: the handoff stands in the run, and the change the person made is
+    /// kept as they made it.
+    pub(in crate::engine) fn hand_over_latest<E: std::fmt::Display>(
         &self,
         apply: impl FnOnce(&Choice) -> Result<Choice, E>,
     ) {
         if self.signals.latest_choice().is_some() {
-            let _ = self
+            let changed = self
                 .signals
                 .change_choice(|latest| apply(latest.unwrap_or(&self.choice)));
+            if let Some(Err(e)) = changed {
+                eprintln!(
+                    "papote-core: turn {}: the handoff could not be put on the person's latest  change of agent or model: {e}",
+                    self.turn.id
+                );
+            }
         }
     }
 

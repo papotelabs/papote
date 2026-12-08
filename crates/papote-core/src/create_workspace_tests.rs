@@ -49,6 +49,8 @@ fn a_bad_call_is_invalid_params() {
         json!({ "name": "x" }),
         json!({ "name": "   ", "folder": { "kind": "new" } }),
         json!({ "name": "a\nb", "folder": { "kind": "new" } }),
+        json!({ "name": "a\rb", "folder": { "kind": "new" } }),
+        json!({ "name": "\u{202E}nalp", "folder": { "kind": "new" } }),
         json!({ "name": "x".repeat(NAME_MAX + 1), "folder": { "kind": "new" } }),
         json!({ "name": "x", "folder": { "kind": "open" } }),
         json!({ "name": "x", "folder": { "kind": "new", "url": "https://h/r" } }),
@@ -88,6 +90,11 @@ fn only_remote_repository_urls_reach_git() {
         "a/b@host:path",
         "@host:path",
         "user@:path",
+        // ssh reads a host or user that starts with '-' as an option.
+        "x@-oProxyCommand=calc:repo",
+        "ssh://-oProxyCommand=calc/r",
+        "ssh://git@-oProxyCommand=calc/r",
+        "https://-host/r",
     ] {
         assert!(check_url(bad).is_err(), "{bad:?}");
     }
@@ -131,7 +138,10 @@ fn a_given_path_overrides_the_root_and_must_be_absolute() {
         plan_folder(&new, None, &s),
         Ok(FolderPlan::New { path: given })
     );
-    for path in ["relative/x", "  ", r"\\host\share\x"] {
+    let root = abs("");
+    let climbs = abs("..");
+    let up = abs("a/../..");
+    for path in ["relative/x", "  ", r"\\host\share\x", &root, &climbs, &up] {
         let open = FolderChoice::Open { path: path.into() };
         assert!(plan_folder(&open, Some(&abs("r")), &s).is_err(), "{path}");
     }
@@ -160,6 +170,10 @@ fn the_schema_is_closed_and_the_result_names_the_workspace() {
     assert!(
         text.contains("Dashboard") && text.contains("first dashboard") && text.contains("declin"),
         "it proposes the Dashboard once and sets it up when added: {text}"
+    );
+    assert!(
+        text.contains("power plugin") && text.contains("\"power\": true"),
+        "it sets up the workspace's own power plugin: {text}"
     );
     let text = created("R", &slug("r"), &abs("r"), Some("https://h/r"));
     assert!(text.contains("Cloned https://h/r"), "{text}");

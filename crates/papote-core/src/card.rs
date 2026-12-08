@@ -1,10 +1,10 @@
 //! Card records: what the core saves for each card it shows, and the person's answers.
 //!
-//! The core's kinds built: `question` (from `papote.ask`), `confirmation` (from
-//! `papote.confirm`), `notification` (from `papote.notify`), `secret` (from
-//! `papote.show_secret`), `add-plugin` (from `papote.propose_plugin`), `budget-paused`,
-//! `turn-failed`, `working-folder-failed` and `permission-refused` (raised by the core). `data` is written once when
-//! the card is shown; `status` and `outcome` change when the person answers (the answers and
+//! The core's kinds: `question` (from `papote.ask`), `confirmation` (from `papote.confirm` and
+//! the gate), `notification` (from `papote.notify`), `secret` (from `papote.show_secret`),
+//! `add-plugin` (from `papote.propose_plugin`), `link-mcp` (from `papote.link_mcp`), `agent-call` (from `papote.call_agent`),
+//! `lessons` (from learning), and `budget-paused`, `turn-failed`, `working-folder-failed` and
+//! `permission-refused` (raised by the core). `data` is written once when the card is shown; `status` and `outcome` change when the person answers (the answers and
 //! outcomes are in [`crate::card_answer`], re-exported here).
 
 use crate::call_agent::AgentCallData;
@@ -12,6 +12,7 @@ pub use crate::card_answer::*;
 use crate::confirm::ConfirmationData;
 use crate::ids::{CardId, ConversationId, RunId, ToolCallId};
 use crate::learn::lesson::LessonsData;
+use crate::link_mcp::LinkMcpData;
 use crate::notify::NotificationData;
 use crate::plugin::refused::PermissionRefusedData;
 use crate::propose::AddPluginData;
@@ -87,6 +88,8 @@ pub enum CardBody {
     Secret(SecretCardData),
     /// From `papote.propose_plugin`.
     AddPlugin(Box<AddPluginData>),
+    /// From `papote.link_mcp`: the turn waits for **Link** or **Decline**.
+    LinkMcp(Box<LinkMcpData>),
     /// From a `nested` `papote.call_agent`: the call and its run; waits for nobody.
     AgentCall(AgentCallData),
     /// The turn hit its cap (or a budget).
@@ -280,6 +283,7 @@ impl Card {
             CardBody::Notification(_) => "notification",
             CardBody::Secret(_) => "secret",
             CardBody::AddPlugin(_) => "add-plugin",
+            CardBody::LinkMcp(_) => "link-mcp",
             CardBody::AgentCall(_) => "agent-call",
             CardBody::BudgetPaused(_) => "budget-paused",
             CardBody::TurnFailed(_) => "turn-failed",
@@ -293,7 +297,7 @@ impl Card {
 
 /// Reads a record by its `owner`: the core's kinds for `papote`, a [`PluginCard`] otherwise.
 mod card_serde {
-    use super::{CORE_OWNER, Card, CardBody, CardOutcome, CardStatus, PluginCard};
+    use super::{CORE_OWNER, Card, CardBody, CardStatus, PluginCard};
     use crate::ids::{CardId, ConversationId, RunId, ToolCallId};
     use crate::time::Timestamp;
     use serde::de::Error as _;
@@ -315,12 +319,19 @@ mod card_serde {
         data: Value,
         fallback: String,
         status: Option<CardStatus>,
-        outcome: Option<CardOutcome>,
+        outcome: Option<Value>,
     }
 
     impl<'de> Deserialize<'de> for Card {
         fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
             let raw = Raw::deserialize(d)?;
+            let outcome = match raw.outcome {
+                Some(v) if raw.owner == CORE_OWNER => Some(
+                    crate::card_answer::outcome_of_kind(&raw.kind, v).map_err(D::Error::custom)?,
+                ),
+                Some(v) => Some(serde_json::from_value(v).map_err(D::Error::custom)?),
+                None => None,
+            };
             let body = if raw.owner == CORE_OWNER {
                 let tagged = json!({ "kind": raw.kind, "data": raw.data });
                 match serde_json::from_value::<CardBody>(tagged).map_err(D::Error::custom)? {
@@ -349,7 +360,7 @@ mod card_serde {
                 body,
                 fallback: raw.fallback,
                 status: raw.status,
-                outcome: raw.outcome,
+                outcome,
             })
         }
     }

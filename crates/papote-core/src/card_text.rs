@@ -9,7 +9,7 @@
 //!   their `\u{…}` escape, so `U+202E` cannot make a command read in another order and a
 //!   hidden character cannot hide a word.
 
-use crate::confirm::{ACTION_MAX, ConfirmationData};
+use crate::confirm::{ACTION_MAX, ConfirmationData, DETAILS_MAX};
 
 /// Most characters of a call's arguments shown in a card's code block; past it they are cut,
 /// so a call with a long text (a note) still makes a card of bounded size.
@@ -49,7 +49,7 @@ pub fn code_span(text: &str) -> String {
 /// Whether `c` changes how text around it reads without showing itself: a bidirectional
 /// control, a zero-width or other format character, a tag character, or a control character
 /// other than a line break or a tab.
-fn is_hidden(c: char) -> bool {
+pub(crate) fn is_hidden(c: char) -> bool {
     matches!(c,
         '\u{00AD}' | '\u{061C}' | '\u{180E}'
         | '\u{200B}'..='\u{200F}'
@@ -60,6 +60,19 @@ fn is_hidden(c: char) -> bool {
         | '\u{FFF9}'..='\u{FFFB}'
         | '\u{E0000}'..='\u{E007F}')
         || (c.is_control() && c != '\n' && c != '\t')
+}
+
+/// The first character of `text` that cannot be in a line a plugin wrote for the person to
+/// read (a name, a title, a heading): a hidden one ([`is_hidden`]), a line break or a tab.
+pub(crate) fn first_hidden_in_line(text: &str) -> Option<char> {
+    text.chars().find(|&c| c.is_control() || is_hidden(c))
+}
+
+/// Whether `text` can stand as one line the person reads, from an agent (a title, a workspace
+/// name, a card's action): no line break, tab or hidden character ([`first_hidden_in_line`]),
+/// so `"a\rb"` or a `U+202E` cannot make it read as something else in a list.
+pub(crate) fn is_one_line(text: &str) -> bool {
+    first_hidden_in_line(text).is_none()
 }
 
 /// `text` with every hidden character ([`is_hidden`]) written as its escape, `\u{202E}`.
@@ -75,12 +88,13 @@ pub fn visible(text: &str) -> String {
     out
 }
 
-/// `data` as the person may see it: its `action` and `details` [`visible`], the action cut
-/// again to [`ACTION_MAX`] (an escape is longer than the character it shows). The engine
-/// applies it to every `confirmation` card it raises, whichever gate built it.
+/// `data` as the person may see it: its `action` and `details` [`visible`], then cut to
+/// [`ACTION_MAX`] and [`DETAILS_MAX`] (an escape is longer than the character it shows), so no
+/// card stored and published to every window is larger. The engine applies it to every
+/// `confirmation` card it raises, whichever gate built it.
 pub fn shown(mut data: ConfirmationData) -> ConfirmationData {
     data.action = cut(&visible(&data.action), ACTION_MAX);
-    data.details = visible(&data.details);
+    data.details = cut(&visible(&data.details), DETAILS_MAX);
     data
 }
 
@@ -116,5 +130,35 @@ mod tests {
             "a\\u{200B}b\\u{FEFF}c\\u{2066}d\\u{001B}e"
         );
         assert_eq!(visible("two\nlines\tand é"), "two\nlines\tand é");
+    }
+
+    #[test]
+    fn one_line_refuses_breaks_and_hidden_characters() {
+        assert!(is_one_line("Fix the parser · é"));
+        for bad in [
+            "a\rb",
+            "a\nb",
+            "a\tb",
+            "\u{202E}gnp.exe",
+            "a\u{200B}b",
+            "a\u{200E}b",
+        ] {
+            assert!(!is_one_line(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_cards_details_are_cut_to_their_bound() {
+        use crate::confirm::{ConfirmSource, ConfirmWhy};
+        let data = ConfirmationData {
+            source: ConfirmSource::Agent,
+            action: "Do it".into(),
+            details: "x".repeat(5 * DETAILS_MAX),
+            why: ConfirmWhy::HardToUndo,
+            tool: None,
+            host: None,
+            first_use: false,
+        };
+        assert_eq!(shown(data).details.chars().count(), DETAILS_MAX);
     }
 }

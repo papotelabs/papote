@@ -22,14 +22,6 @@ use serde_json::Value;
 /// Longest reason the person may give for a decline, in characters.
 pub const DECLINE_REASON_MAX: usize = 1000;
 
-/// The result of a `papote.propose_plugin` call that shows no card.
-fn done(content: impl Into<String>, is_error: bool) -> ToolStep {
-    ToolStep::Done {
-        content: content.into(),
-        is_error,
-    }
-}
-
 impl Engine {
     /// What a `papote.propose_plugin` call does, given the plugins added to the conversation's
     /// workspace. An installed plugin's card is read from the manifests found; one the enabled
@@ -44,11 +36,11 @@ impl Engine {
     ) -> ToolStep {
         if run.conv.workspace.is_none() {
             // Not offered outside a workspace; a call anyway is an unknown tool.
-            return done(format!("unknown tool: {PROPOSE_PLUGIN}"), true);
+            return ToolStep::error(format!("unknown tool: {PROPOSE_PLUGIN}"));
         }
         let args = match parse_propose(input) {
             Ok(args) => args,
-            Err(e) => return done(e, true),
+            Err(e) => return ToolStep::error(e),
         };
         let found = self.ports.plugins.found();
         // An experimental plugin is as unknown to the agent as to the Marketplace while the
@@ -58,15 +50,15 @@ impl Engine {
             && found.get(&args.id).is_some_and(|m| m.experimental)
             && !added.iter().any(|g| g.plugin.as_str() == args.id);
         if hidden {
-            return done(UNKNOWN_PLUGIN_ID, true);
+            return ToolStep::error(UNKNOWN_PLUGIN_ID);
         }
         let data = match plan_add(&found, added, &args.id) {
             Ok(plan) => {
                 let place = self.ports.plugins.place(run.conv.workspace.as_ref());
-                AddPluginData::of(&plan, args.reason.trim(), &place)
+                AddPluginData::of(&plan, &args.reason, &place, &run.sizes)
             }
             Err(ChangeError::Refused(ChangeRefusal::AlreadyAdded(_))) => {
-                return done("Already added.", false);
+                return ToolStep::ok("Already added.");
             }
             // Not found, or a refused folder (whose key is never a plugin id): a source may
             // offer it.
@@ -74,10 +66,10 @@ impl Engine {
                 Ok(offer) => Some(AddPluginData::to_install(&offer, args.reason.trim())),
                 Err(step) => return step,
             },
-            Err(ChangeError::Refused(r)) => return done(format!("install failed: {r}"), true),
+            Err(ChangeError::Refused(r)) => return ToolStep::error(format!("install failed: {r}")),
         };
         let Some(data) = data else {
-            return done(UNKNOWN_PLUGIN_ID, true);
+            return ToolStep::error(UNKNOWN_PLUGIN_ID);
         };
         let fallback = data.fallback();
         ToolStep::Show(Box::new(self.new_card(
@@ -94,32 +86,28 @@ impl Engine {
     /// search leaves it out.
     async fn offered(&self, id: &str) -> Result<OfferedPlugin, ToolStep> {
         let offered = self.offers.offered().await.map_err(|why| {
-            done(
-                format!("{UNKNOWN_PLUGIN_ID} (The marketplace sources could not be read: {why}.)"),
-                true,
-            )
+            ToolStep::error(format!(
+                "{UNKNOWN_PLUGIN_ID} (The marketplace sources could not be read: {why}.)"
+            ))
         })?;
         let offer = offered
             .into_iter()
             .find(|o| o.plugin.id.as_str() == id && !o.plugin.stale)
-            .ok_or_else(|| done(UNKNOWN_PLUGIN_ID, true))?;
+            .ok_or_else(|| ToolStep::error(UNKNOWN_PLUGIN_ID))?;
         // As unknown as to the Marketplace while the setting is off (it is not installed here,
         // so it cannot be added already).
         if offer.plugin.card.experimental && !self.experimental_plugins() {
-            return Err(done(UNKNOWN_PLUGIN_ID, true));
+            return Err(ToolStep::error(UNKNOWN_PLUGIN_ID));
         }
         if !offer.plugin.compatible {
             let needs = match &offer.plugin.papote {
                 Some(range) => format!(": it needs Papote {range}"),
                 None => String::new(),
             };
-            return Err(done(
-                format!(
-                    "not compatible with this Papote version: {id} {}{needs}. Do not propose it.",
-                    offer.plugin.version
-                ),
-                true,
-            ));
+            return Err(ToolStep::error(format!(
+                "not compatible with this Papote version: {id} {}{needs}. Do not propose it.",
+                offer.plugin.version
+            )));
         }
         Ok(offer)
     }
@@ -136,6 +124,7 @@ impl Engine {
         choice: AddChoice,
         reason: Option<&str>,
         plan: Option<&AddPlan>,
+        declined: &std::collections::BTreeMap<String, Vec<String>>,
     ) -> Result<(CardStatus, Option<CardOutcome>), EngineError> {
         let outcome = |decision, reason: Option<String>, also_added| {
             Some(CardOutcome::AddPlugin(AddPluginOutcome {
@@ -167,7 +156,8 @@ impl Engine {
         let shown = match &data.install {
             None => data.shown_plan(),
             Some(from) => self.installed_plan(data, &from.source_name, plan)?,
-        };
+        }
+        .declining(declined);
         let added = match self.gateway.add(workspace, &data.id, &shown).await {
             Ok(ids) => ids.into_iter().filter(|i| *i != data.id).collect(),
             // Added meanwhile (by the person, or by this answer before a failed save).

@@ -14,16 +14,30 @@
 //!
 //! A refusal outside any turn (a status handler, a view's call) has no conversation to hold a
 //! card: it is logged by Activity, and shown once, for the server's life, as a [`Notice`]
-//! naming the plugin and the target.
+//! naming the plugin and the target. A plugin picks its targets, so it could raise one saved
+//! notice per host it makes up: at most [`MAX_NOTICED`] are shown per plugin and workspace,
+//! the last saying that the others are only in Activity. That also bounds what the desk keeps.
+//! Within one call, at most [`MAX_PER_CALL`] distinct refusals are kept for its cards.
 
 use super::activity::Activity;
 use super::missing_program::MissingProgram;
-use super::names::PluginId;
+use super::names::{GrantOwner, PluginId};
 use super::refused::Refusal;
 use crate::ids::WorkspaceSlug;
 use crate::view::{EventSink, Notice};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
+
+/// The distinct refusals outside a turn noticed per plugin and workspace, for the server's
+/// life; the next ones are only logged.
+pub const MAX_NOTICED: usize = 5;
+
+/// The distinct refusals one tool call keeps for its cards; the next ones are only logged.
+pub const MAX_PER_CALL: usize = 50;
+
+/// The body of a refusal notice.
+const TAKE_BACK: &str =
+    "Removing the plugin on its store page takes back everything it was granted.";
 
 /// Tool calls under way and the refusals they hit; the notices already shown.
 #[derive(Default)]
@@ -37,7 +51,8 @@ pub struct RefusalDesk {
 struct State {
     next: u64,
     calls: Vec<Open>,
-    noticed: HashSet<(WorkspaceSlug, Refusal)>,
+    /// The refusals noticed, by workspace and plugin: at most [`MAX_NOTICED`] each.
+    noticed: HashMap<(WorkspaceSlug, GrantOwner), Vec<Refusal>>,
     missing: HashSet<(WorkspaceSlug, MissingProgram)>,
 }
 
@@ -91,27 +106,36 @@ impl RefusalDesk {
                 .calls
                 .iter_mut()
                 .find(|c| c.workspace == activity.workspace && activity.plugin == c.plugin);
-            // No ticket: the call was stopped meanwhile; Activity has the line.
-            if let Some(open) = open {
+            // No ticket: the call was stopped meanwhile; Activity has the line. A repeat or one
+            // past the cap: Activity has it too.
+            if let Some(open) = open
+                && open.refused.len() < MAX_PER_CALL
+                && !open.refused.contains(&refusal)
+            {
                 open.refused.push(refusal);
             }
             return;
         }
-        if !state
-            .noticed
-            .insert((activity.workspace.clone(), refusal.clone()))
-        {
+        let key = (activity.workspace.clone(), refusal.plugin.clone());
+        let noticed = state.noticed.entry(key).or_default();
+        if noticed.len() >= MAX_NOTICED || noticed.contains(&refusal) {
             return;
         }
+        noticed.push(refusal.clone());
+        let body = if noticed.len() == MAX_NOTICED {
+            format!(
+                "{TAKE_BACK} Its other refusals here are only listed in Activity, until Papote \
+                 restarts."
+            )
+        } else {
+            TAKE_BACK.to_owned()
+        };
         drop(state);
         if let Some(sink) = &self.sink {
             sink.notice(Notice {
                 workspace: activity.workspace.clone(),
                 title: refusal.fallback(),
-                body: Some(
-                    "Removing the plugin on its store page takes back everything it was granted."
-                        .to_owned(),
-                ),
+                body: Some(body),
                 refused: Some(refusal),
                 secret_store_locked: false,
                 program_missing: None,
@@ -149,19 +173,14 @@ pub struct CallTicket<'a> {
 }
 
 impl CallTicket<'_> {
-    /// The refusals reported for this call so far, each once, in order; they are taken.
+    /// The refusals reported for this call so far, each once, in order, at most
+    /// [`MAX_PER_CALL`]; they are taken.
     pub fn take(&self) -> Vec<Refusal> {
         let mut state = self.desk.lock();
-        let Some(open) = state.calls.iter_mut().find(|c| c.key == self.key) else {
-            return Vec::new();
-        };
-        let mut out: Vec<Refusal> = Vec::new();
-        for r in std::mem::take(&mut open.refused) {
-            if !out.contains(&r) {
-                out.push(r);
-            }
+        match state.calls.iter_mut().find(|c| c.key == self.key) {
+            Some(open) => std::mem::take(&mut open.refused),
+            None => Vec::new(),
         }
-        out
     }
 }
 
@@ -253,6 +272,49 @@ mod tests {
         internal.not_granted = false;
         desk.report(&internal);
         assert_eq!(sink.0.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_plugin_making_up_targets_raises_a_bounded_number_of_notices() {
+        let sink = Arc::new(Notices::default());
+        let desk = RefusalDesk::new(sink.clone());
+        for n in 0..40 {
+            desk.report(&refused(
+                "git",
+                &format!("https://a{n}.example:443/"),
+                false,
+            ));
+        }
+        let notices = sink.0.lock().unwrap().clone();
+        assert_eq!(notices.len(), MAX_NOTICED);
+        let last = notices[MAX_NOTICED - 1].body.as_deref().unwrap_or_default();
+        assert!(last.contains("only listed in Activity"), "{last}");
+        // Another plugin has its own count.
+        desk.report(&refused("demo", "https://a0.example:443/", false));
+        assert_eq!(sink.0.lock().unwrap().len(), MAX_NOTICED + 1);
+        let kept: usize = desk.lock().noticed.values().map(Vec::len).sum();
+        assert_eq!(kept, MAX_NOTICED + 1, "what the desk keeps is bounded too");
+    }
+
+    #[test]
+    fn a_call_keeps_each_refusal_once_and_a_bounded_number_of_them() {
+        let desk = RefusalDesk::default();
+        let ws = WorkspaceSlug::parse("main").unwrap();
+        let ticket = desk.begin(&ws, &PluginId::parse("git").unwrap());
+        for _ in 0..3 {
+            desk.report(&refused("git", "https://a.org:443/", true));
+        }
+        assert_eq!(
+            desk.lock().calls[0].refused.len(),
+            1,
+            "a repeat is not stored"
+        );
+        for n in 0..(MAX_PER_CALL * 2) {
+            desk.report(&refused("git", &format!("https://b{n}.org:443/"), true));
+        }
+        let taken = ticket.take();
+        assert_eq!(taken.len(), MAX_PER_CALL);
+        assert_eq!(taken[0].target, "https://a.org");
     }
 
     #[test]

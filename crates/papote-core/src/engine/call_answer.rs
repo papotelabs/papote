@@ -51,16 +51,25 @@ impl Engine {
         }
         match name {
             crate::settings_tool::SET_SETTINGS => self.apply_settings_call(run, input).await,
+            crate::permission_tools::REQUEST_PERMISSION => {
+                self.apply_permission_call(run, input).await
+            }
             crate::delete_workspace::DELETE_WORKSPACE => {
                 self.apply_delete_workspace_call(run, input).await
+            }
+            crate::add_plugin_source::ADD_PLUGIN_SOURCE => {
+                self.apply_add_plugin_source_call(run, input).await
             }
             crate::call_agent::CALL_AGENT => match crate::call_agent::parse_call(input) {
                 Ok(plan) => ToolStep::Agent(Box::new(plan)),
                 Err(e) => ToolStep::error(e),
             },
-            _ => match plugin_tool(name) {
-                Some((plugin, tool)) => ToolStep::Plugin { plugin, tool },
-                None => unknown(name),
+            _ => match self.allowed_link_step(run, name).await {
+                Some(step) => step,
+                None => match plugin_tool(name) {
+                    Some((plugin, tool)) => ToolStep::Plugin { plugin, tool },
+                    None => unknown(name),
+                },
             },
         }
     }
@@ -108,6 +117,10 @@ fn card_result(card: &Card) -> ToolStep {
         }
         (CardBody::AddPlugin(data), _, Some(CardOutcome::AddPlugin(o))) => {
             let (content, is_error) = result_text(data, o);
+            ToolStep::Done { content, is_error }
+        }
+        (CardBody::LinkMcp(data), _, Some(CardOutcome::LinkMcp(o))) => {
+            let (content, is_error) = crate::link_mcp::result_text(data, o);
             ToolStep::Done { content, is_error }
         }
         (CardBody::Lessons(data), _, Some(CardOutcome::Lessons(o))) => {

@@ -11,7 +11,8 @@
 //!   any gated call. **Allow once** lends the host to the conversation ([`OriginDesk::lend`]),
 //!   **Always allow** adds it to the plugin's `allowedHosts`; either runs the call again.
 //!
-//! In memory: a restart forgets what was lent once (a restart also cuts off the calls).
+//! In memory: a restart forgets what was lent once (a restart also cuts off the calls), and
+//! the engine forgets a conversation's loans when it purges the conversation.
 
 use crate::ids::ConversationId;
 use crate::plugin::names::PluginId;
@@ -25,6 +26,21 @@ pub struct OriginHold {
     pub host: String,
     /// The address the agent's page was to open.
     pub url: String,
+}
+
+/// What [`OriginDesk::hold`] did with a hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    /// Put on the one call of the plugin under way: the person is asked when it returns.
+    OnTheCall,
+    /// No call of the plugin is under way for the conversation (stopped, or none was made by
+    /// an agent's turn): the request is refused without asking.
+    NoCall,
+    /// The call already holds an `open`: this one is refused meanwhile.
+    AlreadyHeld,
+    /// Two calls of the plugin are under way in the conversation and the desk cannot tell
+    /// which one asks: the request is refused without asking, to be tried again.
+    SeveralCalls,
 }
 
 /// The holds of the tool calls under way and the hosts lent to each conversation.
@@ -68,22 +84,25 @@ impl OriginDesk {
         HoldTicket { desk: self, key }
     }
 
-    /// Puts `hold` on the oldest call of `plugin` under way for `conversation` that holds
-    /// nothing yet. False when there is none (the call was stopped, or no engine opened one):
-    /// the host then refuses the request without asking. The first hold of a call wins; a
-    /// second `open` in the same call is refused meanwhile.
-    pub fn hold(&self, conversation: &ConversationId, plugin: &PluginId, hold: OriginHold) -> bool {
+    /// Puts `hold` on the call of `plugin` under way for `conversation`, when there is exactly
+    /// one. The desk knows a call only by its conversation and plugin, so with two calls of the
+    /// plugin under way at once (a provider bridge calling tools in parallel) it cannot tell
+    /// which one made the `open`: it holds neither, rather than drop the result of a call that
+    /// asked nothing ([`Held::SeveralCalls`]). Only the first `open` of a call is held.
+    pub fn hold(&self, conversation: &ConversationId, plugin: &PluginId, hold: OriginHold) -> Held {
         let mut state = self.lock();
-        let open = state
+        let mut calls = state
             .calls
             .iter_mut()
-            .find(|c| &c.conversation == conversation && &c.plugin == plugin && c.held.is_none());
-        match open {
-            Some(open) => {
+            .filter(|c| &c.conversation == conversation && &c.plugin == plugin);
+        match (calls.next(), calls.next()) {
+            (None, _) => Held::NoCall,
+            (Some(_), Some(_)) => Held::SeveralCalls,
+            (Some(open), None) if open.held.is_some() => Held::AlreadyHeld,
+            (Some(open), None) => {
                 open.held = Some(hold);
-                true
+                Held::OnTheCall
             }
-            None => false,
         }
     }
 
@@ -94,6 +113,11 @@ impl OriginDesk {
             .entry(conversation.clone())
             .or_default()
             .insert(host.to_owned());
+    }
+
+    /// Forgets what was lent to `conversation`: it was purged, and its id is never used again.
+    pub fn forget(&self, conversation: &ConversationId) {
+        self.lock().lent.remove(conversation);
     }
 
     /// The hosts lent to `conversation`.
@@ -149,25 +173,60 @@ mod tests {
         let browser = PluginId::parse("browser").unwrap();
         let a = desk.begin(&conv("V"), &browser);
         let b = desk.begin(&conv("W"), &browser);
-        assert!(desk.hold(&conv("W"), &browser, hold("b.org")));
-        assert!(
-            !desk.hold(&conv("W"), &browser, hold("c.org")),
+        assert_eq!(
+            desk.hold(&conv("W"), &browser, hold("b.org")),
+            Held::OnTheCall
+        );
+        assert_eq!(
+            desk.hold(&conv("W"), &browser, hold("c.org")),
+            Held::AlreadyHeld,
             "one hold a call"
         );
-        assert!(!desk.hold(&conv("X"), &browser, hold("c.org")), "no call");
+        assert_eq!(desk.hold(&conv("X"), &browser, hold("c.org")), Held::NoCall);
         assert_eq!(a.take(), None);
         assert_eq!(b.take(), Some(hold("b.org")));
         assert_eq!(b.take(), None, "taken once");
         drop(a);
-        assert!(!desk.hold(&conv("V"), &browser, hold("a.org")), "closed");
+        assert_eq!(
+            desk.hold(&conv("V"), &browser, hold("a.org")),
+            Held::NoCall,
+            "closed"
+        );
     }
 
     #[test]
-    fn hosts_lent_stay_with_their_conversation() {
+    fn two_calls_of_a_plugin_at_once_hold_nothing_rather_than_guess() {
+        let desk = OriginDesk::default();
+        let browser = PluginId::parse("browser").unwrap();
+        let first = desk.begin(&conv("V"), &browser);
+        let second = desk.begin(&conv("V"), &browser);
+        // Either call may have made the `open`: neither is held, so neither loses its result.
+        assert_eq!(
+            desk.hold(&conv("V"), &browser, hold("b.org")),
+            Held::SeveralCalls
+        );
+        assert_eq!(first.take(), None);
+        assert_eq!(second.take(), None);
+        // Once one has ended, the other's `open` is held on it.
+        drop(first);
+        assert_eq!(
+            desk.hold(&conv("V"), &browser, hold("b.org")),
+            Held::OnTheCall
+        );
+        assert_eq!(second.take(), Some(hold("b.org")));
+    }
+
+    #[test]
+    fn hosts_lent_stay_with_their_conversation_until_it_is_forgotten() {
         let desk = OriginDesk::default();
         desk.lend(&conv("V"), "docs.stripe.com");
         desk.lend(&conv("V"), "docs.stripe.com");
+        desk.lend(&conv("W"), "a.org");
         assert_eq!(desk.lent(&conv("V")), vec!["docs.stripe.com".to_owned()]);
-        assert!(desk.lent(&conv("W")).is_empty());
+        assert!(desk.lent(&conv("X")).is_empty());
+        desk.forget(&conv("V"));
+        assert!(desk.lent(&conv("V")).is_empty());
+        assert_eq!(desk.lent(&conv("W")), vec!["a.org".to_owned()]);
+        assert!(!desk.lock().lent.contains_key(&conv("V")), "nothing kept");
     }
 }

@@ -123,7 +123,7 @@ fn verdicts(v: &Verdicts) -> Vec<HoldVerdict> {
 #[test]
 fn important_only_and_never_start_without_asking() {
     for mode in [ApprovalMode::ImportantOnly, ApprovalMode::Never] {
-        let (w, seen) = runner_world(mode, 2, RunAction::Start);
+        let (w, seen) = runner_world(mode.clone(), 2, RunAction::Start);
         let run = w.send("Start dev twice.");
         assert_eq!(w.turn(&run).status, TurnStatus::Completed, "{mode:?}");
         assert_eq!(verdicts(&seen), [HoldVerdict::Go, HoldVerdict::Go]);
@@ -132,9 +132,29 @@ fn important_only_and_never_start_without_asking() {
 }
 
 #[test]
-fn ask_every_holds_each_start_on_the_gate_card() {
+fn ask_every_asks_before_each_call_and_that_yes_covers_its_start() {
+    // *Ask every* asks about every act, a plugin's tool call included: the card is the call's
+    // own, and the start it makes is not asked a second time.
     let (w, seen) = runner_world(ApprovalMode::AskEvery, 2, RunAction::Start);
     let run = w.send("Start dev twice.");
+    assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
+    let card = w.pending_card();
+    let CardBody::Confirmation(data) = &card.body else {
+        panic!("not a confirmation: {card:?}")
+    };
+    assert_eq!(data.source, ConfirmSource::Gate);
+    assert_eq!(data.tool.as_deref(), Some("runner.start"));
+    answer(&w, ConfirmChoice::Confirm, None);
+    assert_eq!(w.turn(&run).status, TurnStatus::Waiting, "the second too");
+    answer(&w, ConfirmChoice::Confirm, None);
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed);
+    assert_eq!(verdicts(&seen), [HoldVerdict::Go, HoldVerdict::Go]);
+}
+
+#[test]
+fn ask_for_shells_holds_the_start_on_the_gate_card() {
+    let (w, seen) = runner_world(ApprovalMode::AskLarge, 1, RunAction::Start);
+    let run = w.send("Start dev.");
     assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
     let card = w.pending_card();
     let CardBody::Confirmation(data) = &card.body else {
@@ -146,13 +166,9 @@ fn ask_every_holds_each_start_on_the_gate_card() {
     assert_eq!(data.action, "Start the script dev");
     assert!(data.details.contains("pnpm dev"), "{}", data.details);
     assert!(data.details.contains("In ` web `."), "{}", data.details);
-
-    answer(&w, ConfirmChoice::Confirm, None);
-    assert_eq!(w.turn(&run).status, TurnStatus::Waiting, "the second too");
     answer(&w, ConfirmChoice::Confirm, None);
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
-    use HoldVerdict::{Go, Held};
-    assert_eq!(verdicts(&seen), [Held, Go, Held, Go]);
+    assert_eq!(verdicts(&seen), [HoldVerdict::Held, HoldVerdict::Go]);
 }
 
 #[test]
@@ -174,7 +190,7 @@ fn ask_large_asks_for_the_first_start_of_a_turn_only() {
 
 #[test]
 fn a_held_restart_is_one_start_card_that_says_it_stops_the_live_run() {
-    let (w, seen) = runner_world(ApprovalMode::AskEvery, 1, RunAction::Restart);
+    let (w, seen) = runner_world(ApprovalMode::AskLarge, 1, RunAction::Restart);
     let run = w.send("Restart dev.");
     let card = w.pending_card();
     let CardBody::Confirmation(data) = &card.body else {
@@ -195,7 +211,7 @@ fn a_held_restart_is_one_start_card_that_says_it_stops_the_live_run() {
 
 #[test]
 fn a_held_stop_of_anothers_run_is_carded_as_run_stop_and_may_be_declined() {
-    let (w, seen) = runner_world(ApprovalMode::AskEvery, 1, RunAction::Stop);
+    let (w, seen) = runner_world(ApprovalMode::AskLarge, 1, RunAction::Stop);
     let run = w.send("Stop dev.");
     let card = w.pending_card();
     let CardBody::Confirmation(data) = &card.body else {

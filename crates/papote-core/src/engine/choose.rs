@@ -6,10 +6,11 @@
 //! keeps the PAME it started with, every save of the loop carries the change, and the loop's
 //! last act before letting go is to save one made after its last save.
 
+use super::agents::file_choice_in;
 use super::drive::Run;
 use super::signal::RunSignals;
 use super::{Engine, EngineError};
-use crate::agent_file::FileChoice;
+use crate::agent_file::{Agent, FileChoice};
 use crate::choice::{ASSISTANT, AgentOption, Choice, ChoiceOptions, ChoicePatch, Effort};
 use crate::conversation::{Conversation, ConversationState};
 use crate::ids::{ConversationId, WorkspaceSlug};
@@ -80,19 +81,24 @@ impl Engine {
         own_working_folder: Option<bool>,
     ) -> Result<Conversation, EngineError> {
         let agent = choice.agent.as_deref().unwrap_or(ASSISTANT);
-        let (file, agent_default, general) = match slug {
-            Some(slug) => {
-                self.workspace(slug).await?;
-                let file = self.file_choice(slug, agent).await?;
-                (
-                    file,
-                    self.ports.store.agent_defaults(slug).await?.remove(agent),
-                    self.ports.store.general_agent_default(slug).await?,
-                )
-            }
-            None => (FileChoice::default(), None, None),
+        if let Some(mode) = &choice.approval_mode {
+            self.ensure_level(mode).await?;
+        }
+        let (ws, agent_default, general) = match slug {
+            Some(slug) => (
+                Some(self.workspace(slug).await?),
+                self.ports.store.agent_defaults(slug).await?.remove(agent),
+                self.ports.store.general_agent_default(slug).await?,
+            ),
+            None => (None, None, None),
         };
-        let chosen = self.choice_options_in(slug).await?.resolve_new(
+        // One read of the agents gives both the file's step and what the chip offers.
+        let (agents, options) = self.agent_choices(slug).await?;
+        let file = match slug {
+            Some(_) => file_choice_in(&agents, agent),
+            None => FileChoice::default(),
+        };
+        let chosen = options.resolve_new(
             &file,
             agent_default.as_ref(),
             general.as_ref(),
@@ -101,16 +107,8 @@ impl Engine {
         )?;
         let mut conv = self.blank_conversation(slug);
         conv.set_choice(chosen);
-        if let Some(slug) = slug {
-            let wanted = match own_working_folder {
-                Some(own) => own,
-                None => {
-                    self.workspace(slug)
-                        .await?
-                        .settings
-                        .own_working_folder_by_default
-                }
-            };
+        if let (Some(slug), Some(ws)) = (slug, &ws) {
+            let wanted = own_working_folder.unwrap_or(ws.settings.own_working_folder_by_default);
             conv.own_working_folder = wanted && self.has_working_folder_filler(slug).await?;
         }
         self.commit(ChangeSet {
@@ -169,12 +167,18 @@ impl Engine {
         patch: &ChoicePatch,
     ) -> Result<Conversation, EngineError> {
         let mut conv = self.conversation(id).await?;
+        if let Some(mode) = &patch.approval_mode {
+            self.ensure_level(mode).await?;
+        }
+        let mode_before = conv.approval_mode.clone();
         // The workspace's agents are read only when the agent changes.
-        let options = match patch.agent {
-            Some(_) => self.choice_options_in(conv.workspace.as_ref()).await?,
-            None => self.choice_options(),
+        let (agents, options) = match patch.agent {
+            Some(_) => self.agent_choices(conv.workspace.as_ref()).await?,
+            None => (Vec::new(), self.choice_options()),
         };
-        let full = self.with_agent_choice(&conv, patch, &options).await?;
+        let full = self
+            .with_agent_choice(&conv, patch, (&agents, &options))
+            .await?;
         let driven = {
             let map = self.busy.lock().unwrap_or_else(|p| p.into_inner());
             match map.get(id).map(|held| &held.signals) {
@@ -193,6 +197,7 @@ impl Engine {
                 })
                 .ok_or(EngineError::Busy)??;
             conv.set_choice(next);
+            self.mode_changed(&conv, &mode_before);
             self.publish_choice(&conv);
             return Ok(conv);
         }
@@ -202,6 +207,7 @@ impl Engine {
         next.mark_chosen(patch);
         if next != conv.choice() {
             conv.set_choice(next);
+            self.mode_changed(&conv, &mode_before);
             conv.updated_at = self.ports.clock.now();
             self.commit(ChangeSet {
                 conversations: vec![conv.clone()],
@@ -213,15 +219,24 @@ impl Engine {
         Ok(conv)
     }
 
+    /// What never-ask lent `conv` goes when its approval mode is no longer `before`: a mode
+    /// that asks must not read it, and a program is looked for again on `PATH` the next time.
+    fn mode_changed(&self, conv: &Conversation, before: &crate::choice::ApprovalMode) {
+        if &conv.approval_mode != before {
+            self.forget_never_ask(&conv.id);
+        }
+    }
+
     /// `patch` completed for a switch of agent: the new agent's model and effort, resolved in
     /// the usual order (Settings default › agent file › launch default), for each of them the
     /// person did not set on this conversation themselves (`model_chosen`, `effort_chosen`)
-    /// and `patch` does not name. Without a change of agent, `patch` as it is.
+    /// and `patch` does not name. Without a change of agent, `patch` as it is. `agents` and
+    /// `options` are the conversation's workspace's, read once ([`Engine::agent_choices`]).
     pub(super) async fn with_agent_choice(
         &self,
         conv: &Conversation,
         patch: &ChoicePatch,
-        options: &ChoiceOptions,
+        (agents, options): (&[Agent], &ChoiceOptions),
     ) -> Result<ChoicePatch, EngineError> {
         let mut full = patch.clone();
         let Some(agent) = patch.agent.as_deref().filter(|a| *a != conv.agent) else {
@@ -229,7 +244,7 @@ impl Engine {
         };
         let (file, default, general) = match &conv.workspace {
             Some(slug) => (
-                self.file_choice(slug, agent).await?,
+                file_choice_in(agents, agent),
                 self.ports.store.agent_defaults(slug).await?.remove(agent),
                 self.ports.store.general_agent_default(slug).await?,
             ),

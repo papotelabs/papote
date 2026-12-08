@@ -73,7 +73,7 @@ impl Probe {
 }
 
 /// The ids of the processes in `job`, in the job's order.
-fn job_members(job: &OwnedHandle) -> io::Result<Vec<u32>> {
+pub(super) fn job_members(job: &OwnedHandle) -> io::Result<Vec<u32>> {
     let mut room = FIRST_ROOM;
     loop {
         // The list's header (two `u32`) takes one `usize` on 64-bit and two on 32-bit; a

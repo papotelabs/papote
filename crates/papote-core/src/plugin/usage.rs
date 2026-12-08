@@ -120,6 +120,8 @@ pub fn tally<'a>(entries: impl IntoIterator<Item = &'a ActivityEntry>) -> Vec<Pl
             ActivityOutcome::Revoked => {}
             ActivityOutcome::Allowed => match a.interface {
                 ActivityInterface::Grant => {}
+                // An outside server's call is no host use of a plugin: no total of its own yet.
+                ActivityInterface::Mcp => {}
                 ActivityInterface::Http | ActivityInterface::Sockets => {
                     usage.network.add(a.count, a.bytes)
                 }

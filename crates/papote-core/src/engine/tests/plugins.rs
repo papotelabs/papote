@@ -47,7 +47,12 @@ fn a_plugin_tool_runs_and_its_card_is_saved() {
 
     let req = &w.provider.requests()[0];
     let names: Vec<&str> = req.tools.iter().map(|t| t.name.as_str()).collect();
-    let mut expected: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
+    let mut expected: Vec<String> = core_tools_for(true)
+        .into_iter()
+        .map(|t| t.name)
+        // Offered only by an engine with link ports, which this one has not.
+        .filter(|n| n != "papote__link_mcp")
+        .collect();
     expected.push("demo__roll_dice".into());
     assert_eq!(names, expected);
     assert_eq!(
@@ -55,7 +60,10 @@ fn a_plugin_tool_runs_and_its_card_is_saved() {
         [("demo".into(), "roll_dice".into(), json!({ "count": 2 }))]
     );
     // Made for this conversation, so the host can act for it (Browser plugin decision 14).
-    assert_eq!(w.plugins.tool_conversations(), [w.conv.clone()]);
+    assert_eq!(
+        w.plugins.tool_conversations(),
+        std::slice::from_ref(&w.conv)
+    );
 
     let msgs = w.messages();
     let Block::ToolCall { name, .. } = &msgs[1].blocks[0] else {

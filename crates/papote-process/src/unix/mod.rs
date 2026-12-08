@@ -1,6 +1,7 @@
 //! What the Unix spawns of this crate share beyond `process-wrap`: the lock that keeps a
 //! terminal's descriptors out of other children, and the terminal itself ([`pty`]).
 
+pub(crate) mod memory;
 pub(crate) mod pty;
 pub(crate) mod pty_front;
 

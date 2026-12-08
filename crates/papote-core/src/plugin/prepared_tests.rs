@@ -128,7 +128,7 @@ fn placeholders_read_escapes_and_refuse_bad_braces() {
 fn each_fault_of_a_preset_is_refused() {
     let cases: Vec<(&str, Edit)> = vec![
         (
-            "exactly one of `command`, `handler`, `submenu` and `prepared`",
+            "exactly one of `command`, `handler`, `submenu`, `prepared` and `copy`",
             Box::new(|v| menu0(v)["submenu"] = json!("core:viewers")),
         ),
         (
@@ -276,6 +276,7 @@ fn the_shipped_plugins_still_load() {
             "files:explain-file@files.editor",
             "files:explain-lines@files.editor-selection",
             "files:write-tests@files.editor-selection",
+            "security:investigate-all@security.findings",
             "wiki:summarise-page@wiki.page",
             "wiki:update-page@wiki.page",
             "wiki:write-page@wiki.page",

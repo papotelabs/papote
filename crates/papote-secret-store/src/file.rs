@@ -40,8 +40,8 @@ pub fn write(path: &Path, env: &Envelope) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let name = path
         .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("secrets.json");
+        .ok_or_else(|| std::io::Error::other("the store's file has no name"))?
+        .to_string_lossy();
     let mut suffix = [0u8; 6];
     getrandom::fill(&mut suffix).map_err(|e| std::io::Error::other(e.to_string()))?;
     let suffix: String = suffix.iter().map(|b| format!("{b:02x}")).collect();

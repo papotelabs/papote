@@ -20,6 +20,11 @@ the workspace, hard to undo, or granting reach. The turn waits; the result is `C
 /// Most characters of `action`.
 pub const ACTION_MAX: usize = 120;
 
+/// Most characters of a card's `details`: a `papote.call_agent` card quotes a task of up to
+/// 20,000 characters whole; past it a card is cut (`card_text::shown`), and `papote.confirm`
+/// refuses longer ones.
+pub const DETAILS_MAX: usize = 24_000;
+
 /// Most characters of the person's reason for a decline.
 pub const REASON_MAX: usize = 1_000;
 
@@ -52,8 +57,8 @@ pub enum ConfirmWhy {
 pub enum ConfirmSource {
     /// `papote.confirm`.
     Agent,
-    /// The core's gate: before `papote.run_trimmed`, as the conversation's approval mode asks.
-    /// A plugin tool its manifest marks will take it too; that part is not built yet.
+    /// The core's gate: before a tool call or a command the conversation's approval level
+    /// asks for, a plugin's tool as well as a core one ([`ConfirmWhy`] says why).
     Gate,
 }
 
@@ -137,7 +142,7 @@ pub fn confirm_schema() -> Value {
         "properties": {
             "action": { "type": "string", "minLength": 1, "maxLength": ACTION_MAX,
                 "description": "What you will do, one line." },
-            "details": { "type": "string", "minLength": 1,
+            "details": { "type": "string", "minLength": 1, "maxLength": DETAILS_MAX,
                 "description": "Markdown: the paths, targets, amounts." },
             "why": { "type": "string",
                 "enum": ["outside-workspace", "hard-to-undo", "grants-reach"] }
@@ -161,13 +166,21 @@ pub fn parse_confirm(input: &Value) -> Result<ConfirmationData, String> {
         why,
     } = serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
     let action = action.trim().to_owned();
-    if action.is_empty() || action.chars().count() > ACTION_MAX || action.contains('\n') {
+    if action.is_empty()
+        || action.chars().count() > ACTION_MAX
+        || !crate::card_text::is_one_line(&action)
+    {
         return Err(format!(
-            "invalid params: action must be one line of 1 to {ACTION_MAX} characters"
+            "invalid params: action must be one line of 1 to {ACTION_MAX} visible characters"
         ));
     }
     if details.trim().is_empty() {
         return Err("invalid params: details is empty".into());
+    }
+    if details.chars().count() > DETAILS_MAX {
+        return Err(format!(
+            "invalid params: details is over {DETAILS_MAX} characters"
+        ));
     }
     if matches!(why, ConfirmWhy::ChangesWorkspace | ConfirmWhy::FirstUse) {
         return Err(
@@ -257,6 +270,11 @@ mod tests {
         assert!(parse_confirm(&input("")).is_err());
         assert!(parse_confirm(&input(&"x".repeat(121))).is_err());
         assert!(parse_confirm(&input("two\nlines")).is_err());
+        assert!(parse_confirm(&input("a\rb")).is_err());
+        assert!(parse_confirm(&input("rm \u{202E}gnp.exe")).is_err());
+        let mut long = input("ok");
+        long["details"] = json!("x".repeat(DETAILS_MAX + 1));
+        assert!(parse_confirm(&long).is_err());
         let mut extra = input("ok");
         extra["more"] = json!(1);
         assert!(parse_confirm(&extra).is_err());

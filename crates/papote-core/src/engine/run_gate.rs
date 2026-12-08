@@ -42,7 +42,8 @@ impl Engine {
     /// person, by the conversation's approval mode and the run cards of the turn confirmed so
     /// far.
     pub(super) async fn run_asks(&self, run: &Run, id: &ToolCallId) -> Result<bool, EngineError> {
-        self.held_call_asks(run, id, is_run_card).await
+        self.held_call_asks(run, id, is_run_card, "capability:run")
+            .await
     }
 
     /// The gate's card holding call `id`, whose start or stop `hold` describes.

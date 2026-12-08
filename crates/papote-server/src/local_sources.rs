@@ -61,12 +61,34 @@ pub struct PluginSourceReloadResult {
     pub refused: Vec<String>,
 }
 
+/// The row of a folder written as a network path, never read.
+const NETWORK: &str = "A network (UNC) path is not read.";
+
+/// Whether the local folder `address` must never be read: a network path (`\\host\share`),
+/// which Windows would answer by sending the person's NTLM credentials to `host`. `sourceAdd`
+/// refuses one, but a source saved before that check, or written into `sources.json` by hand,
+/// still holds it, so every reader of a saved address asks this first.
+fn is_network(address: &str) -> bool {
+    papote_core::plugin::granted_roots::is_network_path(address)
+}
+
 /// The enabled saved local folders, in priority order: read at start with the command line's.
+/// One written as a network path is left out, with a log line (wiki: Threat model).
 pub fn saved_folders(file: &SourcesFile) -> Vec<PathBuf> {
     file.sources
         .iter()
         .filter(|s| s.enabled && s.kind == SourceKind::LocalFolder)
-        .filter_map(|s| s.address.as_deref().map(PathBuf::from))
+        .filter_map(|s| s.address.as_deref())
+        .filter(|address| {
+            let network = is_network(address);
+            if network {
+                eprintln!(
+                    "papote-server: local folder {address}: a network (UNC) path is not read"
+                );
+            }
+            !network
+        })
+        .map(PathBuf::from)
         .collect()
 }
 
@@ -108,9 +130,16 @@ pub(crate) fn count_plugins(dir: &Path) -> Option<u32> {
 
 /// A local folder's row with its state from the disk (it is never checked as a repository):
 /// `ok` with the count of its plugins, or `unreachable` when the folder is gone, and
-/// `lastChecked` when its plugins were last read (`reads`). An off row stays off. Blocking.
+/// `lastChecked` when its plugins were last read (`reads`). An off row stays off. A network
+/// path is `unreachable` without touching it. Blocking.
 pub(crate) fn local_state(mut view: SourceView, reads: &FolderReads) -> SourceView {
     if view.kind != SourceKind::LocalFolder || !view.enabled {
+        return view;
+    }
+    if view.address.as_deref().is_some_and(is_network) {
+        view.state = SourceState::Unreachable;
+        view.plugin_count = None;
+        view.message = Some(NETWORK.to_owned());
         return view;
     }
     if let Some(at) = view
@@ -206,14 +235,35 @@ impl App {
 
     async fn source_reload(&self, params: Value) -> Result<Value, RpcError> {
         let p: PluginSourceReloadParams = parse_params(params)?;
+        let (sync, plugins) = self.reload_folder_source(&p.id).await?;
+        to_json(&PluginSourceReloadResult {
+            plugins,
+            refused: sync.refused,
+        })
+    }
+
+    /// The local folder source `id` (saved, or a command line folder's derived id) read again:
+    /// what is new added, what was there reloaded, put in force and told to every window.
+    /// Refused: a source that is not a local folder (`-32602`), an unknown one or one that is
+    /// off (`unknown-source`: its plugins are not loaded, so there is nothing to read again).
+    pub(crate) async fn reload_folder_source(
+        &self,
+        id: &str,
+    ) -> Result<
+        (
+            papote_core::plugin::local_folder::FolderSync,
+            Vec<PluginReload>,
+        ),
+        RpcError,
+    > {
         let sources = self.plugin_sources()?;
         let store = sources.store.clone();
         let ((), read) = blocking(move || Ok(((), store.read()))).await?;
-        let folder = match read.file.get(&p.id) {
+        let folder = match read.file.get(id) {
             Some(s) if s.kind != SourceKind::LocalFolder => {
                 return Err(RpcError::new(
                     codes::INVALID_PARAMS,
-                    format!("source {} is not a local folder: Check now reads it", p.id),
+                    format!("source {id} is not a local folder: Check now reads it"),
                 ));
             }
             // Off: its plugins are not loaded, so there is nothing to read again.
@@ -221,29 +271,31 @@ impl App {
             Some(s) => s.address.clone().map(PathBuf::from),
             None => derived_rows(&sources.command_line, &read.file, &sources.folder_reads)
                 .into_iter()
-                .find(|r| r.id.as_str() == p.id)
+                .find(|r| r.id.as_str() == id)
                 .and_then(|r| r.address.map(PathBuf::from)),
         };
-        let folder = folder.ok_or(SourceRefusal::UnknownSource { id: p.id })?;
-        let (sync, plugins) = self.apply_folder(&folder, true).await?;
+        let folder = folder.ok_or_else(|| SourceRefusal::UnknownSource { id: id.to_owned() })?;
+        let read = self.apply_folder(&folder, true).await?;
         // Its row now says when it was read (`apply_folder` recorded it).
         self.hub.plugin_sources_changed();
-        to_json(&PluginSourceReloadResult {
-            plugins,
-            refused: sync.refused,
-        })
+        Ok(read)
     }
 
-    /// The saved local folder source `id` as it is now, if it is one.
+    /// The saved local folder source `id` as it is now, if it is one. A read that fails is
+    /// logged, so the sync it skips is not silent.
     pub(crate) async fn local_folder_of(
         &self,
         sources: &crate::sources_methods::PluginSources,
         id: &str,
     ) -> Option<SavedSource> {
         let store = sources.store.clone();
-        let read = tokio::task::spawn_blocking(move || store.read())
-            .await
-            .ok()?;
+        let read = match tokio::task::spawn_blocking(move || store.read()).await {
+            Ok(read) => read,
+            Err(e) => {
+                eprintln!("papote-server: the plugin sources could not be read for {id}: {e}");
+                return None;
+            }
+        };
         read.file
             .get(id)
             .filter(|s| s.kind == SourceKind::LocalFolder)
@@ -259,11 +311,6 @@ impl App {
         else {
             return;
         };
-        // A source saved before the check existed: never touch `\\host\share` (NTLM leak).
-        if papote_core::plugin::granted_roots::is_network_path(address) {
-            eprintln!("papote-server: local folder {address}: a network (UNC) path is not read");
-            return;
-        }
         match self.apply_folder(Path::new(address), present).await {
             Ok((sync, _)) => {
                 for why in sync.refused {
@@ -274,8 +321,9 @@ impl App {
         }
     }
 
-    /// The catalogue change of one folder, put in force and told to every window.
-    async fn apply_folder(
+    /// The catalogue change of one folder, put in force and told to every window. A network
+    /// path is refused `bad-address` before anything touches it ([`is_network`]).
+    pub(crate) async fn apply_folder(
         &self,
         folder: &Path,
         present: bool,
@@ -286,6 +334,12 @@ impl App {
         ),
         RpcError,
     > {
+        if is_network(&folder.to_string_lossy()) {
+            return Err(SourceRefusal::BadAddress {
+                message: NETWORK.to_owned(),
+            }
+            .into());
+        }
         let (sync, reloads) = self.plugins.local_folder_changed(folder, present).await?;
         if let (true, Some(sources)) = (present, self.sources.as_ref()) {
             sources.folder_reads.read(folder, self.installs.now());

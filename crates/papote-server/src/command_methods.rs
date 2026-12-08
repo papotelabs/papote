@@ -62,6 +62,13 @@ impl App {
         to_json(self.engine.core_grant(&p.workspace).await?)
     }
 
+    /// `settings.corePermissions`: the same grant as the two lists of Settings › This workspace ›
+    /// Permissions, each item with its words and size (`PermissionsView`).
+    pub(crate) async fn core_permissions(&self, params: Value) -> Result<Value, RpcError> {
+        let p: SettingsCoreGrantParams = parse_params(params)?;
+        to_json(self.engine.core_permissions(&p.workspace).await?)
+    }
+
     /// `settings.changeCoreGrant`.
     pub(crate) async fn change_core_grant(&self, params: Value) -> Result<Value, RpcError> {
         let p: SettingsChangeCoreGrantParams = parse_params(params)?;

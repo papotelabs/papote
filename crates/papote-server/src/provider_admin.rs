@@ -125,13 +125,20 @@ impl ProviderAdmin {
         let detection = detector.detect().await;
         let detected_at = Some(clock.now());
         let saved = store.provider_default().await?;
-        let decision = decide(
-            config.force.as_ref(),
-            saved.as_deref().and_then(Picked::parse),
-            &detection,
-            config.debug_demo,
-        );
-        let set = ProviderSet::new(factory.build(&decision, &detection)?);
+        let chosen = choose(&config, factory.as_ref(), saved.as_deref(), &detection);
+        // A saved default that cannot be made must not stop the sidecar from starting: the
+        // automatic choice stands in until it can, and the saved one is kept.
+        let (decision, providers) = match (chosen, &saved) {
+            (Ok(made), _) => made,
+            (Err(e), Some(id)) => {
+                eprintln!(
+                    "papote-server: the saved default provider {id} could not be made ({e}): automatic instead"
+                );
+                choose(&config, factory.as_ref(), None, &detection)?
+            }
+            (Err(e), None) => return Err(e.into()),
+        };
+        let set = ProviderSet::new(providers);
         set.replace_saved_tiers(store.tier_models().await?);
         let said = format!("provider {} ({})", decision.default, decision.reason);
         let state = State {
@@ -231,10 +238,12 @@ impl ProviderAdmin {
             }
         }
         let saved = provider.map(str::to_owned);
-        self.store.set_provider_default(saved.clone()).await?;
+        // Made before it is saved: a default that cannot be made is neither saved nor applied.
         let detection = state.detection.clone();
+        let made = choose(&self.config, self.factory.as_ref(), provider, &detection)?;
+        self.store.set_provider_default(saved.clone()).await?;
         let detected_at = state.detected_at;
-        self.apply(&mut state, detection, detected_at, saved)?;
+        self.put(&mut state, made, detection, detected_at, saved);
         Ok(self.view(&state))
     }
 
@@ -272,13 +281,25 @@ impl ProviderAdmin {
         detected_at: Option<Timestamp>,
         saved: Option<String>,
     ) -> Result<(), AdminError> {
-        let decision = decide(
-            self.config.force.as_ref(),
-            saved.as_deref().and_then(Picked::parse),
+        let made = choose(
+            &self.config,
+            self.factory.as_ref(),
+            saved.as_deref(),
             &detection,
-            self.config.debug_demo,
-        );
-        let providers = self.factory.build(&decision, &detection)?;
+        )?;
+        self.put(state, made, detection, detected_at, saved);
+        Ok(())
+    }
+
+    /// Replaces the engine's set with what was `made`, and the state with what it was made of.
+    fn put(
+        &self,
+        state: &mut State,
+        (decision, providers): (Decision, Providers),
+        detection: Detection,
+        detected_at: Option<Timestamp>,
+        saved: Option<String>,
+    ) {
         self.set.replace(providers);
         *state = State {
             detection,
@@ -286,7 +307,6 @@ impl ProviderAdmin {
             detected_at,
             saved,
         };
-        Ok(())
     }
 
     fn view(&self, state: &State) -> ProvidersView {
@@ -299,6 +319,23 @@ impl ProviderAdmin {
             saved: state.saved.as_deref(),
         })
     }
+}
+
+/// The default chosen from `detection` and the `saved` one, and the providers made for it.
+fn choose(
+    config: &AdminConfig,
+    factory: &dyn ProviderFactory,
+    saved: Option<&str>,
+    detection: &Detection,
+) -> Result<(Decision, Providers), BuildError> {
+    let decision = decide(
+        config.force.as_ref(),
+        saved.and_then(Picked::parse),
+        detection,
+        config.debug_demo,
+    );
+    let providers = factory.build(&decision, detection)?;
+    Ok((decision, providers))
 }
 
 /// The detector, factory and store of [`ProviderAdmin::fixed`].

@@ -58,8 +58,7 @@ impl App {
             Some(text) => Some(checked_root(&text).await?),
             None => None,
         };
-        let before = self.general.view();
-        let after = self
+        let (before, after) = self
             .general
             .set(GeneralSettings {
                 new_workspaces_folder: folder,

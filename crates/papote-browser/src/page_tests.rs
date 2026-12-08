@@ -161,3 +161,84 @@ fn a_blocked_request_is_logged_and_counted_once() {
         Some("http://10.0.0.1/x.png")
     );
 }
+
+#[tokio::test]
+async fn a_page_that_fails_to_be_made_closes_its_window() {
+    use crate::test_pipe::{client, sent, write};
+    let (client, mut reads, mut writes, _pumps) = client();
+    let service = crate::BrowserService::new(crate::EngineConfig::new(&std::env::temp_dir()));
+    let cast =
+        crate::screencast::Casts::new(service).of(&papote_core::plugin::browser::PageOwner::Person);
+    let resolver = crate::resolve::Resolver::new(crate::resolve::system_lookup());
+    let browser = async {
+        let create = sent(&mut reads).await;
+        assert_eq!(create["method"], "Target.createTarget");
+        write(
+            &mut writes,
+            json!({ "id": create["id"], "result": { "targetId": "T1" } }),
+        )
+        .await;
+        let attach = sent(&mut reads).await;
+        assert_eq!(attach["method"], "Target.attachToTarget");
+        write(
+            &mut writes,
+            json!({ "id": attach["id"], "error": { "code": -32000, "message": "no" } }),
+        )
+        .await;
+        let close = sent(&mut reads).await;
+        write(&mut writes, json!({ "id": close["id"], "result": {} })).await;
+        close
+    };
+    let (made, close) = tokio::join!(
+        Page::create(
+            &client,
+            Size::default(),
+            PageAccess::Unrestricted,
+            cast,
+            resolver
+        ),
+        browser
+    );
+    assert!(made.is_err());
+    assert_eq!(close["method"], "Target.closeTarget");
+    assert_eq!(close["params"]["targetId"], "T1");
+}
+
+#[test]
+fn log_addresses_are_cut_and_documents_are_capped() {
+    use crate::page_log::MAX_ENTRY_URL;
+    let mut log = PageLog::new();
+    let long = format!("http://h/?q={}", "x".repeat(MAX_ENTRY_URL * 2));
+    log.blocked(&long, "GET", "refused", None);
+    log.record(
+        &event(
+            "Network.responseReceived",
+            json!({ "requestId": "1", "type": "Image", "loaderId": "L",
+                "response": { "url": long, "status": 500 } }),
+        ),
+        "F",
+    );
+    for entry in log.logs().entries {
+        let url = match entry {
+            LogEntry::BlockedRequest { url, .. } | LogEntry::FailedRequest { url, .. } => url,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            url.chars().count(),
+            MAX_ENTRY_URL + 1,
+            "cut, with its ellipsis"
+        );
+    }
+    for i in 0..1000 {
+        log.record(
+            &event(
+                "Network.responseReceived",
+                json!({ "requestId": format!("d{i}"), "type": "Document",
+                    "loaderId": format!("L{i}"), "response": { "url": "http://h/", "status": 200 } }),
+            ),
+            "F",
+        );
+    }
+    assert_eq!(log.document_status("L999"), Some(200));
+    assert_eq!(log.document_status("L0"), None, "the oldest are forgotten");
+}

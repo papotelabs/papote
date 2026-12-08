@@ -21,8 +21,8 @@
 
 use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::browser::{
-    BrowserAnswer, BrowserFailure, BrowserRequest, OriginHold, OriginRules, PageAccess, PageOwner,
-    RelayedRequest, Verdict,
+    BrowserAnswer, BrowserFailure, BrowserRequest, Held, OriginHold, OriginRules, PageAccess,
+    PageOwner, RelayedRequest, Verdict,
 };
 use papote_core::plugin::host::HostCapability;
 use papote_core::plugin::names::PluginId;
@@ -36,10 +36,7 @@ use crate::host::Inner;
 use crate::requests::Answer;
 use crate::sandbox::BrowserLink;
 
-/// JSON-RPC: invalid params.
-const INVALID_PARAMS: i64 = -32602;
-/// The core could not do what was asked.
-const REFUSED: i64 = -32001;
+use crate::rpc_codes::{INVALID_PARAMS, REFUSED};
 
 /// Whether the plugin's grant holds `host: browser` now.
 pub(crate) type Granted = Arc<dyn Fn() -> bool + Send + Sync>;
@@ -177,16 +174,23 @@ fn access_for(
                     host: host.clone(),
                     url: params.url.clone(),
                 };
-                let why = if access.link.origins.hold(conversation, plugin, hold) {
-                    format!(
+                let why = match access.link.origins.hold(conversation, plugin, hold) {
+                    Held::OnTheCall => format!(
                         "{method}: Papote holds this call until the person allows {host}; \
                          the agent is told their answer"
-                    )
-                } else {
-                    format!(
+                    ),
+                    Held::NoCall => format!(
                         "{method}: {host} needs the person's go-ahead, which is asked only \
                          during an agent's tool call"
-                    )
+                    ),
+                    Held::AlreadyHeld => format!(
+                        "{method}: {host} needs the person's go-ahead, and this call already \
+                         waits for it on another host"
+                    ),
+                    Held::SeveralCalls => format!(
+                        "{method}: {host} needs the person's go-ahead, which Papote cannot ask \
+                         while two calls of this plugin run at once; try again once one ends"
+                    ),
                 };
                 return Err((REFUSED, why));
             }

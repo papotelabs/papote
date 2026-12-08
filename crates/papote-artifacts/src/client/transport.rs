@@ -1,5 +1,5 @@
 //! The https transport of a remote source: `tough`'s [`Transport`] over the workspace's
-//! `reqwest` (wiki: Updates and distribution › Fetching, states and what the person sees),
+//! `reqwest` (wiki: Updates and distribution › Checks and states),
 //! rather than `tough`'s own `http` feature, which would bring a second HTTP and TLS stack.
 //!
 //! **Rules:** https only; at most [`MAX_REDIRECTS`] redirects, each to https; [`TIMEOUT`] per

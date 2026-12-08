@@ -10,7 +10,9 @@ use rusqlite::params;
 
 /// The tables holding rows kept for a workspace, besides `workspaces` and `conversations`;
 /// each names it in a `workspace` column. Every one goes with the workspace.
-const ROWS_OF_A_WORKSPACE: [&str; 8] = [
+const ROWS_OF_A_WORKSPACE: [&str; 10] = [
+    "level_overrides",
+    "workspace_mcp_links",
     "workspace_plugins",
     "agent_defaults",
     "general_agent_defaults",
@@ -86,11 +88,31 @@ impl SqliteStore {
                 let sql = format!("DELETE FROM {table} WHERE workspace = ?1");
                 tx.execute(&sql, [&slug]).map_err(backend)?;
             }
+            move_notifications_out(&tx, &slug)?;
             tx.commit().map_err(backend)?;
             Ok(Some(moved))
         })
         .await
     }
+}
+
+/// The bell's entries of a deleted workspace: those about a conversation follow it out of the
+/// workspace (no workspace, in the column and the body), as the conversations move; a plugin's
+/// notice, about no conversation, goes with the workspace. So no entry names a gone slug, and a
+/// new workspace of the same slug inherits none.
+fn move_notifications_out(tx: &rusqlite::Transaction<'_>, slug: &str) -> Result<(), StoreError> {
+    tx.execute(
+        "DELETE FROM notifications WHERE workspace = ?1 AND conversation IS NULL",
+        [slug],
+    )
+    .map_err(backend)?;
+    tx.execute(
+        "UPDATE notifications SET workspace = NULL, body = json_remove(body, '$.workspace') \
+         WHERE workspace = ?1",
+        [slug],
+    )
+    .map_err(backend)?;
+    Ok(())
 }
 
 #[cfg(test)]

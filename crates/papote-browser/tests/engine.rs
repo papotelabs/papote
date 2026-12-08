@@ -219,7 +219,11 @@ async fn a_setting_naming_a_missing_program_says_so() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn chrome_starts_through_the_setting() {
-    let Some(chrome) = papote_browser::facts(None).await.chrome else {
+    let Some(chrome) = papote_browser::facts(None)
+        .await
+        .expect("the lookup ran")
+        .chrome
+    else {
         println!("skipped: Chrome is not installed");
         return;
     };
@@ -233,4 +237,33 @@ async fn chrome_starts_through_the_setting() {
     let answer = get_version(&info.cdp, 1).await;
     assert!(answer.contains("Headless"), "{answer}");
     assert!(service.stop().await.expect("stop"));
+}
+
+/// A clock stopped at the epoch: the test reads the rows, not their times.
+struct Epoch;
+
+impl papote_core::time::Clock for Epoch {
+    fn now(&self) -> papote_core::time::Timestamp {
+        papote_core::time::Timestamp(0)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_running_engine_is_registered_as_the_browser() {
+    use papote_core::process_owners::{ProcessOwner, ProcessOwners};
+    let data = tempfile::tempdir().expect("temp folder");
+    let owners = ProcessOwners::new(std::sync::Arc::new(Epoch));
+    let config = EngineConfig::new(data.path());
+    let service = BrowserService::with_owners(config, owners.clone());
+    let Some(info) = start(&service).await else {
+        return;
+    };
+    let rows: Vec<_> = owners
+        .snapshot()
+        .into_iter()
+        .map(|r| (Some(r.pid), r.owner))
+        .collect();
+    assert_eq!(rows, [(info.pid, ProcessOwner::Browser)]);
+    assert!(service.stop().await.expect("it stops"));
+    assert!(owners.snapshot().is_empty(), "its row goes with it");
 }

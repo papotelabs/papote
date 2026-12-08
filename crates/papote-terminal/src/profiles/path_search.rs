@@ -3,11 +3,16 @@
 use super::System;
 use std::path::PathBuf;
 
-/// The first `file` (a full file name, `git.exe`) in a folder of `PATH` that is an executable
-/// file. Windows' `PATH` separator is used for [`Platform::Windows`](super::Platform), `:`
-/// otherwise; empty entries and relative ones are skipped, as a relative `PATH` entry would
-/// resolve against the server's own folder.
-pub(crate) async fn find_on_path(sys: &dyn System, file: &str, windows: bool) -> Option<PathBuf> {
+/// The first of `files` (full file names, `git.exe`) that is an executable file in a folder of
+/// `PATH`: each folder in order, every name tried in it before the next folder, as Windows
+/// tries `PATHEXT`. Windows' `PATH` separator is used for
+/// [`Platform::Windows`](super::Platform), `:` otherwise; empty entries and relative ones are
+/// skipped, as a relative `PATH` entry would resolve against the server's own folder.
+pub(crate) async fn find_on_path(
+    sys: &dyn System,
+    files: &[impl AsRef<str>],
+    windows: bool,
+) -> Option<PathBuf> {
     let path = sys.env_var("PATH")?;
     let separator = if windows { ';' } else { ':' };
     for dir in path.split(separator) {
@@ -15,9 +20,11 @@ pub(crate) async fn find_on_path(sys: &dyn System, file: &str, windows: bool) ->
         if dir.is_empty() || !is_absolute(dir, windows) {
             continue;
         }
-        let candidate = join(dir, file, windows);
-        if sys.is_executable_file(&candidate).await {
-            return Some(candidate);
+        for file in files {
+            let candidate = join(dir, file.as_ref(), windows);
+            if sys.is_executable_file(&candidate).await {
+                return Some(candidate);
+            }
         }
     }
     None

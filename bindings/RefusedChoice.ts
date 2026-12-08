@@ -3,4 +3,4 @@
 /**
  * What the person chose, as the outcome records it.
  */
-export type RefusedChoice = "allowed-once" | "allowed-always" | "refused";
+export type RefusedChoice = "allowed-once" | "allowed-always" | "refused" | "blocked";

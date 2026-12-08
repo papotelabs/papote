@@ -6,7 +6,7 @@
 //! every OS without a file-notification dependency; a change shows within about a second.
 
 use crate::host::{Inner, lock};
-use crate::settings::look;
+use crate::settings_file::look;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -39,12 +39,23 @@ pub(crate) fn start(inner: Weak<Inner>) {
 }
 
 impl Inner {
-    /// One look at every settings file read so far, reading again those that changed.
+    /// One look at every settings file read so far, reading again those that changed. An entry
+    /// of a plugin no longer added to its workspace (removed, its workspace deleted, an id
+    /// gone) is dropped instead: it would otherwise be looked at every second for ever.
     pub(crate) fn watch_settings_once(self: Arc<Self>) {
-        let read: Vec<_> = lock(&self.settings)
+        let held: Vec<_> = lock(&self.settings)
             .iter()
             .map(|((ws, plugin), c)| (ws.clone(), plugin.clone(), c.seen.clone()))
             .collect();
+        let (read, stale): (Vec<_>, Vec<_>) = held
+            .into_iter()
+            .partition(|(ws, plugin, _)| self.is_added(ws, plugin));
+        if !stale.is_empty() {
+            let mut cache = lock(&self.settings);
+            for (ws, plugin, _) in stale {
+                cache.remove(&(ws, plugin));
+            }
+        }
         for (ws, plugin, seen) in read {
             let folder = lock(&self.folders).get(&ws).cloned();
             if look(folder.as_deref(), &plugin) == seen {

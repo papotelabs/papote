@@ -4,7 +4,7 @@ use super::contribute::Side;
 use super::manifest::{BackendKind, ManifestError, parse};
 use serde_json::{Value, json};
 
-fn valid() -> Value {
+pub(super) fn valid() -> Value {
     json!({
         "$schema": "https://papote.dev/schema/plugin/1.json",
         "id": "demo",
@@ -27,13 +27,15 @@ fn valid() -> Value {
     })
 }
 
-fn with(edit: impl FnOnce(&mut Value)) -> Result<super::manifest::Manifest, ManifestError> {
+pub(super) fn with(
+    edit: impl FnOnce(&mut Value),
+) -> Result<super::manifest::Manifest, ManifestError> {
     let mut v = valid();
     edit(&mut v);
     parse(&v.to_string())
 }
 
-fn invalid_text(edit: impl FnOnce(&mut Value)) -> String {
+pub(super) fn invalid_text(edit: impl FnOnce(&mut Value)) -> String {
     match with(edit) {
         Err(ManifestError::Invalid(t)) => t,
         other => panic!("expected Invalid, got {other:?}"),
@@ -84,7 +86,7 @@ fn the_plugin_mark_is_read_and_absent_by_default() {
     use crate::workspace_avatar::AvatarColouring;
     assert_eq!(with(|_| {}).unwrap().mark, None);
     let m = with(|v| v["mark"] = good_mark()).unwrap();
-    assert!(m.warnings.is_empty(), "{:?}", m.warnings);
+    assert!(only_the_objects_note(&m.warnings), "{:?}", m.warnings);
     let mark = m.mark.unwrap();
     assert_eq!(mark.colouring, AvatarColouring::Honey);
     assert_eq!(mark.pieces.len(), 3);
@@ -175,7 +177,13 @@ fn a_bad_mark_is_dropped_with_a_warning_and_never_refuses_the_plugin() {
     })
     .unwrap();
     assert_eq!(m.mark, None);
-    assert_eq!(m.warnings.len(), 1, "{:?}", m.warnings);
+    let marks = m.warnings.iter().filter(|w| w.starts_with("mark:")).count();
+    assert_eq!(marks, 1, "{:?}", m.warnings);
+}
+
+/// No warning but the one that says the fixture writes `permissions` as the older object.
+fn only_the_objects_note(warnings: &[String]) -> bool {
+    warnings.iter().all(|w| w.starts_with("permissions:"))
 }
 
 #[test]
@@ -294,11 +302,13 @@ fn a_new_slot_handler_needs_a_backend() {
 }
 
 #[test]
-fn a_manifest_claiming_the_papote_scheme_is_refused() {
-    let text = invalid_text(|v| {
-        v["contribute"]["shell.link"] = json!([{ "scheme": "papote", "handler": "resolve" }]);
-    });
-    assert!(text.contains("reserved"), "{text}");
+fn a_manifest_claiming_a_reserved_scheme_is_refused() {
+    for scheme in ["papote", "javascript", "vbscript", "data", "blob"] {
+        let text = invalid_text(|v| {
+            v["contribute"]["shell.link"] = json!([{ "scheme": scheme, "handler": "resolve" }]);
+        });
+        assert!(text.contains("reserved"), "{scheme}: {text}");
+    }
 }
 
 #[test]
@@ -319,7 +329,7 @@ fn bad_permissions() {
     let prog = invalid_text(|v| v["permissions"]["programs"]["always"] = json!(["node~22"]));
     assert!(prog.contains("programs"), "{prog}");
     let unknown = with(|v| v["permissions"]["camera"] = json!(true));
-    assert!(matches!(unknown, Err(ManifestError::Syntax(t)) if t.contains("camera")));
+    assert!(matches!(unknown, Err(ManifestError::Invalid(t)) if t.contains("camera")));
 }
 
 #[test]
@@ -411,45 +421,4 @@ fn only_a_power_plugin_has_a_native_backend() {
     // `power` is a boolean, not any value.
     let text = with(|v| v["power"] = json!("yes"));
     assert!(matches!(text, Err(ManifestError::Syntax(_))), "{text:?}");
-}
-
-#[test]
-fn confirm_marks_the_four_reasons_and_refuses_others() {
-    use super::manifest::ConfirmReason;
-    let m = with(|v| {
-        v["tools"] = json!(["push", "drop", "share", "write_note"]);
-        v["confirm"] = json!({ "push": "outside-workspace", "drop": "hard-to-undo",
-            "share": "grants-reach", "write_note": "changes-workspace" });
-    })
-    .unwrap();
-    let marks: Vec<(&str, ConfirmReason)> =
-        m.confirm.iter().map(|(t, r)| (t.as_str(), *r)).collect();
-    assert_eq!(
-        marks,
-        [
-            ("drop", ConfirmReason::HardToUndo),
-            ("push", ConfirmReason::OutsideWorkspace),
-            ("share", ConfirmReason::GrantsReach),
-            ("write_note", ConfirmReason::ChangesWorkspace)
-        ]
-    );
-    assert!(with(|v| v["confirm"] = json!({ "roll_dice": "reversible" })).is_err());
-}
-
-#[test]
-fn the_papote_range_is_read_and_checked_against_a_version() {
-    let m = with(|v| v["papote"] = json!(">=0.3 <0.5")).unwrap();
-    assert_eq!(m.papote.as_deref(), Some(">=0.3 <0.5"));
-    assert_eq!(m.papote_fault("0.4.2"), None);
-    assert_eq!(
-        m.papote_fault("0.5.0").as_deref(),
-        Some("it needs Papote >=0.3 <0.5, and this is 0.5.0")
-    );
-    assert_eq!(
-        with(|_| {}).unwrap().papote_fault("9.9.9"),
-        None,
-        "no range: any"
-    );
-    let text = invalid_text(|v| v["papote"] = json!("soon"));
-    assert!(text.contains("papote: range \"soon\""), "{text}");
 }

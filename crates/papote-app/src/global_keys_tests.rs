@@ -247,3 +247,18 @@ fn a_key_set_again_after_clearing_is_registered_again() {
     assert_eq!(*system.held.borrow(), [key("Alt+P")]);
     assert_eq!(keys.command_of(&key("Alt+P")).as_deref(), Some("a.b"));
 }
+
+#[test]
+fn a_dev_build_takes_no_key_and_answers_taken() {
+    let keys = GlobalKeys::default();
+    assert_eq!(
+        keys.set(&LeftToTheRelease, "screenshot.capture", Some("Alt+P")),
+        Ok(GlobalKeyAnswer::Taken)
+    );
+    assert_eq!(keys.command_of(&key("Alt+P")), None);
+    assert_eq!(
+        keys.set(&LeftToTheRelease, "screenshot.capture", None),
+        Ok(GlobalKeyAnswer::Ok)
+    );
+    assert_eq!(keys.clear(&LeftToTheRelease), Ok(()));
+}

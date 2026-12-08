@@ -9,7 +9,7 @@ use crate::choice::ChoicePatch;
 use crate::conversation::{Conversation, ConversationState};
 use crate::ids::{ConversationId, RunId, WorkspaceSlug};
 use crate::learn::transcript::{page, tokens_of};
-use crate::learn::{LEARNING_TAG, MAX_SELECTED, TEACHER};
+use crate::learn::{LEARNING_TAG, TEACHER};
 use crate::provider::Usage;
 use crate::store::ChangeSet;
 use serde::{Deserialize, Serialize};
@@ -53,9 +53,10 @@ impl Engine {
         let mut tokens = 0;
         for conv in &selected {
             let turns = self.ports.store.turns(&conv.id).await?;
-            let messages = self.ports.store.messages(&conv.id).await?;
+            let messages = self.record_messages(&conv.id).await?;
             let cards = self.ports.store.cards(&conv.id).await?;
-            tokens += tokens_of(&page(conv, &turns, &messages, &cards, 0, None).text);
+            let feedback = self.ports.store.feedback(&conv.id).await?;
+            tokens += tokens_of(&page(conv, &turns, &messages, &cards, &feedback, 0, None).text);
         }
         let instructions = self.teacher_instructions(Some(slug)).await;
         let usage = Usage {
@@ -81,7 +82,7 @@ impl Engine {
     /// `papote.teacher`, tagged `learning`, on `choice`'s provider, model and effort (else the
     /// teacher's default in the workspace, else the `best` tier), whose first message names
     /// them. Returns it and the turn to [`Engine::drive`]. Each conversation must be of `slug`
-    /// and not running or waiting on a card; 1 to [`MAX_SELECTED`] of them, each once.
+    /// and not running or waiting on a card; at least one, each once, with no upper limit.
     pub async fn learn(
         &self,
         slug: &WorkspaceSlug,
@@ -115,10 +116,10 @@ impl Engine {
         slug: &WorkspaceSlug,
         ids: &[ConversationId],
     ) -> Result<Vec<Conversation>, EngineError> {
-        if ids.is_empty() || ids.len() > MAX_SELECTED {
-            return Err(EngineError::Invalid(format!(
-                "select 1 to {MAX_SELECTED} conversations to learn from"
-            )));
+        if ids.is_empty() {
+            return Err(EngineError::Invalid(
+                "select at least one conversation to learn from".to_owned(),
+            ));
         }
         let mut seen = HashSet::new();
         let mut out = Vec::with_capacity(ids.len());

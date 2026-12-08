@@ -4,7 +4,7 @@
 //! **Probe** reads the repository's root (given, or fetched from
 //! `<address>/metadata/1.root.json`), shows its fingerprint, version and expiry, tries loading
 //! the repository against it with a throwaway state, and says which badge the root grants
-//! ("Papote" for the catalogue's, row 203 D13). It trusts and saves nothing.
+//! ("Papote" for the catalogue's). It trusts and saves nothing.
 //!
 //! **Add** reads the root again and saves the source only if its fingerprint is still the one
 //! the person confirmed (`root-changed` otherwise), its root in `plugin-sources/<id>/root.json`
@@ -17,7 +17,8 @@
 //! `-32602`.
 //!
 //! **Behind `remoteMarketplace`:** while it is off, both answer `-32008` (`FeatureDisabledData`)
-//! for any kind but a local folder ([`crate::source_gate`]).
+//! for any kind but the folder-backed ones, a local folder and an offline export
+//! ([`crate::source_gate`]).
 
 use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
@@ -25,13 +26,14 @@ use crate::source_add_rpc::{
     PluginSourceAddParams, PluginSourceProbeParams, PluginSourceProbeResult,
 };
 use crate::source_checks::{SourceChecks, channel_of, problem_of, same_fingerprint};
-use crate::sources_methods::blocking;
+use crate::sources_methods::{PluginSources, blocking};
 use papote_artifacts::client::Address;
 use papote_artifacts::client::probe::{RootFetchError, RootInfo, read_root};
 use papote_core::plugin::granted_roots::is_network_path;
-use papote_core::plugin::sources::{SourceChannel, SourceKind, check_address};
+use papote_core::plugin::sources::{SourceChannel, SourceId, SourceKind, check_address};
 use papote_core::plugin::sources_edit::{NewSource, SourceRefusal};
 use papote_core::time::Timestamp;
+use papote_plugin_host::sources::SourcesRead;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -127,9 +129,7 @@ impl App {
             confirm_badge: p.confirm_badge.unwrap_or(false),
             root_badge,
         };
-        let store = sources.store.clone();
-        let (id, read) = blocking(move || store.add(new, root.as_deref())).await?;
-        self.hub.plugin_sources_changed();
+        let (id, read) = self.save_source(&sources, new, root).await?;
         let view = read.file.view(id.as_str(), &sources.catalogue);
         let view = view.ok_or_else(|| SourceRefusal::UnknownSource { id: id.to_string() })?;
         if p.kind.is_tuf() {
@@ -140,6 +140,21 @@ impl App {
         }
         let view = crate::local_sources::local_state(view, &sources.folder_reads);
         to_json(sources.checks.with_health(view))
+    }
+
+    /// Saves `new` (its `root` written first, for a repository) in `sources.json` and tells
+    /// every window `plugin.sourcesChanged`. Answers its id and the file as saved; a refusal
+    /// ([`SourceRefusal`]) or a disk failure saves nothing.
+    pub(crate) async fn save_source(
+        &self,
+        sources: &PluginSources,
+        new: NewSource,
+        root: Option<Vec<u8>>,
+    ) -> Result<(SourceId, SourcesRead), RpcError> {
+        let store = sources.store.clone();
+        let saved = blocking(move || store.add(new, root.as_deref())).await?;
+        self.hub.plugin_sources_changed();
+        Ok(saved)
     }
 }
 
@@ -155,13 +170,13 @@ fn not_the_catalogue(kind: SourceKind) -> Result<(), RpcError> {
 }
 
 /// `address` as a repository of `kind`: an https URL, or a folder that is there.
-async fn address_of(kind: SourceKind, address: &str) -> Result<Address, SourceRefusal> {
+pub(crate) async fn address_of(kind: SourceKind, address: &str) -> Result<Address, SourceRefusal> {
     let bad = |message: String| SourceRefusal::BadAddress { message };
     // Before any file system call: touching `\\host\share` makes Windows send NTLM
     // credentials to that host.
     if kind.address_is_folder() && is_network_path(address) {
         return Err(bad(format!(
-            "the folder {address:?} is a network (UNC) path, which is not accepted"
+            r"the folder {address:?} is a \\?\ or network (UNC) path, which is not accepted"
         )));
     }
     check_address(kind, address).map_err(bad)?;

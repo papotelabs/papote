@@ -1,16 +1,17 @@
-//! The core's tools that do not wait on the person, plus `papote.confirm`'s card:
-//! `papote.notify`, `papote.request_restart` (dev loop only), `papote.window_console` (reads
-//! the window's console, offered always) and `papote.show_secret` (a card
-//! that waits for nobody), `papote.guide`
-//! (a plugin's guide), and the housekeeping on the conversation (`papote.tag`,
-//! `papote.rename`, `papote.close`). Also the press of a notification's button.
+//! The core's tools that do not wait on the person, plus `papote.confirm`'s card: the
+//! dispatch of every core tool of this kind, `papote.window_console` (reads the window's
+//! console, offered always), `papote.show_secret` (a card that waits for nobody),
+//! `papote.guide` (a plugin's guide), the workspace's settings, and the housekeeping on the
+//! conversation (`papote.tag`, `papote.rename`, `papote.close`). The notifications
+//! (`papote.notify`, `papote.request_restart`, a button's press) are in `notify_tools`.
 
+use super::Engine;
 use super::drive::Run;
 use super::tools::ToolStep;
-use super::{Engine, EngineError};
+use crate::add_plugin_source::{ADD_PLUGIN_SOURCE, RELOAD_PLUGIN_SOURCE};
 use crate::agents_tool::{self, LIST_AGENTS};
 use crate::call_agent::CALL_AGENT;
-use crate::card::{CardAnswer, CardBody, CardOutcome};
+use crate::card::CardBody;
 use crate::confirm::{self, CONFIRM, parse_confirm};
 use crate::create_workspace::CREATE_WORKSPACE;
 use crate::delete_workspace::DELETE_WORKSPACE;
@@ -18,13 +19,10 @@ use crate::housekeeping::{
     CLOSE, CLOSE_RESULT, GUIDE, NO_GUIDE, RENAME, TAG, UNKNOWN_PLUGIN, apply_tags, parse_close,
     parse_guide, parse_title, renamed,
 };
-use crate::ids::ToolCallId;
-use crate::ids::WorkspaceSlug;
+use crate::ids::{ToolCallId, WorkspaceSlug};
 use crate::message::{Block, Role, ToolFailure};
-use crate::notify::{
-    self, NOTIFY, NotificationData, NotificationOutcome, NotifyAction, RATE_LIMITED, command_parts,
-    parse_notify, take_slot_of,
-};
+use crate::notify::{self, NOTIFY};
+use crate::permission_tools::{LIST_PERMISSIONS, REQUEST_PERMISSION};
 use crate::plugin::PluginError;
 use crate::plugin::added::PluginGrant;
 use crate::plugin::secrets::{SecretReadError, SecretSource};
@@ -34,7 +32,6 @@ use crate::settings_tool::{self, GET_SETTINGS, SET_SETTINGS};
 use crate::show_secret::{
     self, LOCKED, NOT_SET, SHOW_SECRET, SecretRef, UNKNOWN_REFERENCE, parse_show_secret,
 };
-use crate::store::ChangeSet;
 use crate::window_console::WindowConsole;
 use crate::window_console_tool::{WINDOW_CONSOLE, parse_window_console, render};
 use serde_json::Value;
@@ -52,14 +49,14 @@ pub(super) const NEEDS_ADDED: &[&str] = &[
 pub(super) const NEVER_ASKS_CONFIRMED: &str =
     "Confirmed. (Not asked: this conversation is set to never ask.)";
 
-fn failed(content: impl Into<String>) -> ToolStep {
+pub(super) fn failed(content: impl Into<String>) -> ToolStep {
     ToolStep::Done {
         content: content.into(),
         is_error: true,
     }
 }
 
-fn done(content: impl Into<String>) -> ToolStep {
+pub(super) fn done(content: impl Into<String>) -> ToolStep {
     ToolStep::Done {
         content: content.into(),
         is_error: false,
@@ -108,8 +105,9 @@ impl Engine {
                 Ok(data) => self.show_notification(run, id, data, request_restart::ASKED),
                 Err(e) => failed(e),
             },
-            GET_SETTINGS | SET_SETTINGS | LIST_AGENTS | CALL_AGENT | SHOW_SECRET | GUIDE
-            | SEARCH_PLUGINS => match &run.conv.workspace {
+            GET_SETTINGS | SET_SETTINGS | LIST_PERMISSIONS | REQUEST_PERMISSION | LIST_AGENTS
+            | CALL_AGENT | SHOW_SECRET | GUIDE | SEARCH_PLUGINS | ADD_PLUGIN_SOURCE
+            | RELOAD_PLUGIN_SOURCE => match &run.conv.workspace {
                 None => failed(format!("unknown tool: {name}")),
                 Some(ws) => self.workspace_tool(run, ws, id, name, input, added).await,
             },
@@ -141,11 +139,16 @@ impl Engine {
         match name {
             GET_SETTINGS => self.get_settings_tool(ws, input).await,
             SET_SETTINGS => self.set_settings_tool(run, ws, id, input).await,
+            LIST_PERMISSIONS => self.list_permissions_tool(run, ws, input).await,
+            REQUEST_PERMISSION => self.request_permission_tool(run, ws, id, input).await,
             LIST_AGENTS => self.list_agents_tool(run, ws, input).await,
             CALL_AGENT => self.call_agent_tool(run, id, input).await,
             SHOW_SECRET => self.show_secret(run, ws, id, input, added).await,
             GUIDE => self.guide(ws, input).await,
             SEARCH_PLUGINS => self.search_plugins_tool(input, added).await,
+            // Always the gate's card, whatever the approval mode.
+            ADD_PLUGIN_SOURCE => self.add_plugin_source_tool(run, ws, id, input).await,
+            RELOAD_PLUGIN_SOURCE => self.reload_plugin_source_tool(ws, input).await,
             _ => failed(format!("unknown tool: {name}")),
         }
     }
@@ -153,7 +156,7 @@ impl Engine {
     /// `papote.confirm`: its card, or the go-ahead at once in a conversation set to never ask.
     fn confirm_tool(&self, run: &Run, id: &ToolCallId, input: &Value) -> ToolStep {
         match parse_confirm(input) {
-            Ok(_) if !run.choice.approval_mode.asks_important() => done(NEVER_ASKS_CONFIRMED),
+            Ok(_) if self.never_asks(run) => done(NEVER_ASKS_CONFIRMED),
             Ok(data) => {
                 let text = confirm::fallback(&data);
                 let body = CardBody::Confirmation(data);
@@ -235,7 +238,27 @@ impl Engine {
             Ok(p) => p,
             Err(e) => return failed(e),
         };
-        if !run.choice.approval_mode.asks_important() {
+        // The level judges each setting the call changes (`settings.change:maxCostPerTurn`):
+        // any Deny refuses the call, any Ask holds it on the card, else it is applied.
+        let keys: Vec<String> = match serde_json::to_value(&patch) {
+            Ok(Value::Object(fields)) => fields
+                .into_iter()
+                .filter(|(_, v)| !v.is_null())
+                .map(|(k, _)| k)
+                .collect(),
+            _ => Vec::new(),
+        };
+        let verdicts: Vec<_> = keys
+            .iter()
+            .map(|k| self.judge(run, &format!("settings.change:{k}")).state)
+            .collect();
+        if verdicts.contains(&crate::permission_items::State::Deny) {
+            return failed(
+                "refused by the agent's approval level: it may not change these settings here"
+                    .to_owned(),
+            );
+        }
+        if !verdicts.contains(&crate::permission_items::State::Ask) && !verdicts.is_empty() {
             return self.apply_settings(ws, &patch, false).await;
         }
         let now = match self.workspace(ws).await {
@@ -278,95 +301,6 @@ impl Engine {
             Ok(_) => done(settings_tool::changed_text(&before, patch, asked)),
             Err(e) => failed(e.to_string()),
         }
-    }
-
-    fn notify(&self, run: &Run, id: &ToolCallId, input: &Value, added: &[PluginGrant]) -> ToolStep {
-        let data = match parse_notify(input) {
-            Ok(data) => data,
-            Err(e) => return failed(e),
-        };
-        if let Some(NotifyAction::Command { command, .. }) = &data.action {
-            if !self.command_offered(command, added, run.conv.workspace.as_ref()) {
-                return failed(format!("unknown command: {command}"));
-            }
-        }
-        self.show_notification(run, id, data, notify::SHOWN)
-    }
-
-    /// Shows a `notification` card answering the call `id` with `result`, within the rate limit
-    /// that `papote.notify` and `papote.request_restart` share; the bell entry follows it
-    /// ([`Engine::tell_notified`]).
-    fn show_notification(
-        &self,
-        run: &Run,
-        id: &ToolCallId,
-        data: NotificationData,
-        result: &str,
-    ) -> ToolStep {
-        let fits = {
-            let mut sent = self.notified.lock().unwrap_or_else(|p| p.into_inner());
-            take_slot_of(&mut sent, &run.conv.id, self.ports.clock.now())
-        };
-        if !fits {
-            return failed(RATE_LIMITED);
-        }
-        let text = notify::fallback(&data);
-        let mut card = self.new_card(
-            &run.turn,
-            Some(id.clone()),
-            CardBody::Notification(data),
-            text,
-        );
-        card.status = None;
-        ToolStep::Shown {
-            content: result.into(),
-            card: Box::new(card),
-        }
-    }
-
-    /// Whether `<plugin>.<command>` is a `shell.command` of a plugin added to this workspace
-    /// whose `when` holds, as far as the core can judge it (wiki: Core tools and cards,
-    /// `papote.notify`): `workspaceHas` and `setting` read from the plugin's view in the
-    /// workspace, as the shell reads them. `file` (the open file) is a fact of the shell only,
-    /// which judges it again when the button is pressed.
-    fn command_offered(
-        &self,
-        command: &str,
-        added: &[PluginGrant],
-        workspace: Option<&WorkspaceSlug>,
-    ) -> bool {
-        let Some((plugin, cmd)) = command_parts(command) else {
-            return false;
-        };
-        if !added.iter().any(|g| g.plugin.as_str() == plugin) {
-            return false;
-        }
-        let found = self.ports.plugins.found();
-        let Some(entry) = found
-            .get(plugin)
-            .and_then(|m| m.contribute.commands.iter().find(|c| c.id == cmd))
-        else {
-            return false;
-        };
-        let Some(when) = &entry.when else {
-            return true;
-        };
-        let Some(workspace) = workspace else {
-            return false;
-        };
-        let snapshot = self.ports.plugins.snapshot(workspace);
-        let view = snapshot.get(plugin);
-        let has = |path: &String| view.is_some_and(|v| v.workspace_has.get(path) == Some(&true));
-        let value = |key: &String| {
-            view.and_then(|v| v.settings.as_ref())
-                .and_then(|s| s.values.get(key))
-        };
-        when.workspace_paths().iter().all(has)
-            && when
-                .setting
-                .iter()
-                .flatten()
-                .all(|(key, wanted)| value(key) == Some(wanted))
     }
 
     async fn show_secret(
@@ -421,46 +355,6 @@ impl Engine {
             Err(PluginError::NotFound { .. }) => failed(UNKNOWN_PLUGIN),
             Err(e) => failed(e.to_string()),
         }
-    }
-
-    /// The person pressed a notification's button: the shell ran its link or command, and the
-    /// card's outcome becomes `{ pressed: true }`. Pressing again changes nothing. The card
-    /// waits for nobody, so the conversation is not held.
-    pub(super) async fn press_notification(
-        &self,
-        mut card: crate::card::Card,
-        answer: &CardAnswer,
-    ) -> Result<(), EngineError> {
-        let has_button = matches!(
-            &card.body,
-            CardBody::Notification(NotificationData {
-                action: Some(_),
-                ..
-            })
-        );
-        if !matches!(answer, CardAnswer::Notification {}) {
-            return Err(EngineError::Invalid(
-                "this answer does not fit a notification card".into(),
-            ));
-        }
-        if !has_button {
-            return Err(EngineError::Invalid(
-                "this notification has no button".into(),
-            ));
-        }
-        if card.outcome.is_some() {
-            return Ok(());
-        }
-        card.outcome = Some(CardOutcome::Notification(NotificationOutcome {
-            pressed: true,
-        }));
-        self.commit(ChangeSet {
-            cards: vec![card.clone()],
-            ..Default::default()
-        })
-        .await?;
-        self.publish_card(&card);
-        Ok(())
     }
 }
 

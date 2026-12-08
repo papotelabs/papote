@@ -60,22 +60,27 @@ impl Page {
             self.resize(size).await?;
         }
         lock(&self.log).reset();
-        let script = if params.local_storage.is_empty() {
-            None
-        } else {
-            let source = scripts::write_local_storage(&params.local_storage);
-            let added = self
-                .call(
-                    "Page.addScriptToEvaluateOnNewDocument",
-                    json!({ "source": source }),
-                )
-                .await?;
-            added
-                .get("identifier")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
+        let origin = scripts::storage_origin(&params.url);
+        let script = match origin {
+            Some(origin) if !params.local_storage.is_empty() => {
+                let source = scripts::write_local_storage(&params.local_storage, &origin);
+                let added = self
+                    .call(
+                        "Page.addScriptToEvaluateOnNewDocument",
+                        json!({ "source": source }),
+                    )
+                    .await?;
+                added
+                    .get("identifier")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            }
+            _ => None,
         };
+        // The open's navigation, and its redirects, are judged by where it goes ([`crate::top`]).
+        lock(&self.top).opening = crate::top::host_of(&params.url);
         let loaded = self.navigate(params).await;
+        lock(&self.top).opening = None;
         if let Some(identifier) = script {
             // Once only: a later document of the page is not written again.
             self.call(
@@ -270,28 +275,6 @@ impl Page {
             }
             tokio::time::sleep(POLL).await;
         }
-    }
-
-    /// Runs `expression` in the page and answers its value; a thrown error is the failure.
-    pub(crate) async fn evaluate(&self, expression: &str) -> Result<Value, BrowserFailure> {
-        let answer = self
-            .call(
-                "Runtime.evaluate",
-                json!({ "expression": expression, "returnByValue": true, "awaitPromise": true }),
-            )
-            .await?;
-        if let Some(details) = answer.get("exceptionDetails") {
-            let text = details
-                .pointer("/exception/description")
-                .or_else(|| details.get("text"))
-                .and_then(Value::as_str)
-                .unwrap_or("the page's script failed");
-            return Err(BrowserFailure::Failed(text.to_owned()));
-        }
-        Ok(answer
-            .pointer("/result/value")
-            .cloned()
-            .unwrap_or(Value::Null))
     }
 }
 

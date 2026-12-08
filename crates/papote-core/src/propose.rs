@@ -7,12 +7,15 @@
 //! `requires` adds with it; so the add, when the person answers, is refused if what the
 //! plugins ask for is no longer what the card showed.
 
+use crate::permission_items::RiskSizes;
 use crate::plugin::added::{AddPlan, PlannedPlugin};
 use crate::plugin::host::{HostFlag, host_flags};
-use crate::plugin::large::{ProgramFlag, backend_of, program_flags};
+use crate::plugin::large::{ProgramFlag, program_flags};
 use crate::plugin::manifest::{BackendKind, Manifest};
 use crate::plugin::offers::OfferedPlugin;
 use crate::plugin::permissions::Permissions;
+use crate::plugin::power_ui::UiClaims;
+use crate::plugin::request_view::{RequestView, ToolView, requests_of, tools_of};
 use crate::plugin::sources::SourceId;
 use crate::plugin::unusable::{HostPlace, UnusableRoot};
 use serde::{Deserialize, Serialize};
@@ -71,12 +74,14 @@ pub struct ProposeArgs {
     pub reason: String,
 }
 
-/// Reads and checks the arguments. The error text goes to the model.
+/// Reads and checks the arguments; the reason is kept trimmed. The error text goes to the
+/// model.
 pub fn parse_propose(input: &Value) -> Result<ProposeArgs, String> {
-    let args: ProposeArgs =
+    let mut args: ProposeArgs =
         serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
-    let len = args.reason.trim().chars().count();
-    if len == 0 || args.reason.chars().count() > REASON_MAX {
+    args.reason = args.reason.trim().to_owned();
+    let len = args.reason.chars().count();
+    if len == 0 || len > REASON_MAX {
         return Err(format!(
             "invalid params: reason must be 1 to {REASON_MAX} characters"
         ));
@@ -192,6 +197,14 @@ pub struct AddPluginData {
     /// card written before it existed.
     #[serde(default)]
     pub backend: Option<BackendKind>,
+    /// The items it requests, in words, each with its size and whether it is optional; computed
+    /// by the core ([`crate::plugin::request_view`]). Absent from a card written before it
+    /// existed (read as none).
+    #[serde(default)]
+    pub requests: Vec<RequestView>,
+    /// Its tools with the size each declares. Absent from a card written before it existed.
+    #[serde(default)]
+    pub tools: Vec<ToolView>,
     /// Set when the plugin is not installed yet: **Add** installs it from this source first,
     /// through the Marketplace's own install and its confirmation, then adds it. The card's
     /// manifest fields are then the source's listing (name, version, description); `lends`,
@@ -201,6 +214,15 @@ pub struct AddPluginData {
     /// it existed.
     #[serde(default)]
     pub install: Option<InstallFrom>,
+    /// A power plugin (`"power": true`), as [`PlannedPlugin::power`]. False for a plugin to
+    /// install (its listing says nothing of it), and in a card written before it existed.
+    #[serde(default)]
+    pub power: bool,
+    /// What it claims of Papote's interface, as [`PlannedPlugin::ui`]; absent when nothing,
+    /// and for a plugin to install.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ui: Option<UiClaims>,
 }
 
 /// The source a not-installed plugin of an `add-plugin` card is installed from, as
@@ -238,16 +260,26 @@ impl AddPluginData {
             program_flags: Vec::new(),
             host_flags: Vec::new(),
             backend: None,
+            requests: Vec::new(),
+            tools: Vec::new(),
             install: Some(InstallFrom {
                 source: p.source.clone(),
                 source_name: offer.source_name.clone(),
             }),
+            power: false,
+            ui: None,
         }
     }
 
     /// The card for `plan` (its last entry is the plugin proposed), as `target` describes it,
-    /// judged for `place` (`unusableHere`).
-    pub fn of(plan: &[&Manifest], reason: &str, place: &HostPlace) -> Option<Self> {
+    /// judged for `place` (`unusableHere`), every request sized by `sizes` (the person's Risk
+    /// sizes table: the card grants on **Add** what it shows).
+    pub fn of(
+        plan: &[&Manifest],
+        reason: &str,
+        place: &HostPlace,
+        sizes: &RiskSizes,
+    ) -> Option<Self> {
         let (target, requires) = plan.split_last()?;
         Some(Self {
             id: target.id.to_string(),
@@ -256,13 +288,17 @@ impl AddPluginData {
             description: target.description.clone(),
             reason: reason.to_owned(),
             lends: Lends::of(target),
-            requires: AddPlan::of(requires, place).plugins,
+            requires: AddPlan::of(requires, place).with_sizes(sizes).plugins,
             permissions: target.permissions.clone(),
             unusable_here: place.unusable_for(target.backend.as_ref(), &target.permissions),
             program_flags: program_flags(&target.permissions),
             host_flags: host_flags(&target.permissions.host),
-            backend: backend_of(target),
+            backend: target.backend_kind(),
+            requests: requests_of(target, sizes),
+            tools: tools_of(target),
             install: None,
+            power: target.power,
+            ui: target.ui_claims(),
         })
     }
 
@@ -280,6 +316,11 @@ impl AddPluginData {
             host_flags: self.host_flags.clone(),
             backend: self.backend,
             program_checks: Vec::new(),
+            requests: self.requests.clone(),
+            tools: self.tools.clone(),
+            declined: Vec::new(),
+            power: self.power,
+            ui: self.ui.clone(),
         });
         AddPlan { plugins }
     }

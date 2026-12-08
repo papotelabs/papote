@@ -45,9 +45,9 @@ impl Engine {
             },
             args.query.as_deref(),
         );
-        ToolStep::Done {
-            content: render(&hits, unread.as_deref()),
-            is_error: false,
+        match render(&hits, unread.as_deref()) {
+            Ok(text) => ToolStep::ok(text),
+            Err(e) => ToolStep::error(e),
         }
     }
 }

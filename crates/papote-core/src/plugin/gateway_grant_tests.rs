@@ -41,7 +41,7 @@ fn grant_of(s: &Setup) -> PluginGrant {
 }
 
 /// The host says `tools` is in `state` in `dev`.
-fn in_state(s: &Setup, state: &str) {
+pub(super) fn in_state(s: &Setup, state: &str) {
     let view = json!({
         "id": "tools", "name": "Tools", "version": "1.0.0", "description": "",
         "keywords": [], "warnings": [], "added": null, "host": [], "unusableHere": [],

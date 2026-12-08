@@ -76,6 +76,7 @@ fn usage_plan() -> PlanUsage {
         resets_at: None,
         five_hour: None,
         seven_day: Some(window(0.19)),
+        seven_day_overage: None,
         models: None,
         using_overage: false,
         reported_at: None,
@@ -218,4 +219,25 @@ async fn refresh_runs_detect_and_answers_its_result() {
     let status = source.status(false).await.unwrap();
     assert_eq!(detector.0.load(Ordering::SeqCst), 2);
     assert_eq!(status.cli.version.as_deref(), Some("2.1.2"));
+}
+
+#[tokio::test]
+async fn refreshes_close_together_run_claude_once() {
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    let (source, detector, usage) = source_with(store, Some(usage_plan())).await;
+    let source = Arc::new(source);
+    let asked: Vec<_> = (0..5)
+        .map(|_| {
+            let source = source.clone();
+            tokio::spawn(async move { source.status(true).await })
+        })
+        .collect();
+    for one in asked {
+        let status = one.await.unwrap().unwrap();
+        assert_eq!(status.cli.version.as_deref(), Some("2.1.2"));
+    }
+    source.status(true).await.unwrap();
+    // The start's Detect, then one for all six refreshes; `/usage` once.
+    assert_eq!(detector.0.load(Ordering::SeqCst), 2);
+    assert_eq!(usage.runs.load(Ordering::SeqCst), 1);
 }

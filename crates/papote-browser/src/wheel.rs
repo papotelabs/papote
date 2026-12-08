@@ -2,9 +2,10 @@
 //! `mouseWheel`) at an element or a point, each step left to settle, and what scrolled. Nothing
 //! is scrolled into view first: a wheel bug is about where the pointer is.
 
+use crate::client::CdpError;
 use crate::input_scripts as js;
 use crate::locate::added;
-use crate::page::Page;
+use crate::page::{Page, failed};
 use crate::scripts;
 use papote_core::plugin::browser::{
     BrowserFailure, Point, ScrollContainer, ScrollOffset, Scrolled, WheelAt, WheelParams, Wheeled,
@@ -94,12 +95,7 @@ impl Page {
                     WHEEL_ANSWER,
                 )
                 .await
-                .map_err(|_| {
-                    BrowserFailure::Failed(format!(
-                        "the page did not take the wheel event within {} s: it renders no                          frames (hidden behind another tab?)",
-                        WHEEL_ANSWER.as_secs()
-                    ))
-                })?;
+                .map_err(wheel_failure)?;
             last = self.settle(last).await?;
         }
         let url = self.place().await.map(|p| p.url).unwrap_or_default();
@@ -148,6 +144,20 @@ impl Page {
     }
 }
 
+/// A wheel event the browser did not take, as the request's failure: unanswered in time means
+/// the page renders no frames; any other failure (the browser stopped, a protocol error) says
+/// what it was.
+fn wheel_failure(error: CdpError) -> BrowserFailure {
+    match error {
+        CdpError::Timeout { .. } => BrowserFailure::Failed(format!(
+            "the page did not take the wheel event within {} s: it renders no frames (hidden \
+             behind another tab?)",
+            WHEEL_ANSWER.as_secs()
+        )),
+        other => failed(other),
+    }
+}
+
 /// Every container of `after` whose offsets differ from `before`'s, in `after`'s order.
 fn moved(before: &Offsets, after: &Offsets) -> Vec<Scrolled> {
     after
@@ -170,6 +180,24 @@ mod tests {
 
     fn at(top: f64, left: f64) -> ScrollOffset {
         ScrollOffset { top, left }
+    }
+
+    #[test]
+    fn only_an_unanswered_wheel_blames_the_frames_and_the_message_reads_whole() {
+        let timeout = wheel_failure(CdpError::Timeout {
+            method: "Input.dispatchMouseEvent".into(),
+            seconds: 5,
+        });
+        let BrowserFailure::Failed(text) = timeout else {
+            panic!("a failure")
+        };
+        assert!(text.contains("renders no frames (hidden"), "{text}");
+        assert!(!text.contains("  "), "no run of spaces: {text:?}");
+        let stopped = wheel_failure(CdpError::Closed);
+        assert!(
+            matches!(&stopped, BrowserFailure::Failed(m) if m == "the browser has stopped"),
+            "{stopped:?}"
+        );
     }
 
     #[test]

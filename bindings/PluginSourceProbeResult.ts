@@ -29,7 +29,7 @@ fetched: boolean,
 suggestedName: string, 
 /**
  * The badge the root grants whatever the source is named: "Papote" when it is the Papote
- * catalogue's root (row 203 D13); `null` for none. Adding it then needs `confirmBadge`.
+ * catalogue's root; `null` for none. Adding it then needs `confirmBadge`.
  */
 badge: string | null, 
 /**

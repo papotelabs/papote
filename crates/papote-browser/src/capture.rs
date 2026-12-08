@@ -2,6 +2,7 @@
 //! the browser itself (`Page.captureScreenshot`), sized for the model and the plugin's message
 //! line, and saved as a file in Papote's data folder.
 
+use crate::client::CdpError;
 use crate::input_scripts as js;
 use crate::page::{Page, failed};
 use base64::Engine as _;
@@ -15,6 +16,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio::time::Instant;
 
 /// The encodings tried, in order, until one is at most [`SCREENSHOT_MAX_BYTES`]: PNG, whose
 /// text stays sharp, then JPEG of falling quality for a page of photographs.
@@ -24,8 +26,9 @@ const ENCODINGS: [(&str, Option<u8>); 4] = [
     ("jpeg", Some(70)),
     ("jpeg", Some(50)),
 ];
-/// How long one capture may take: a long page is painted beyond the window first.
-const CAPTURE_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long all the encodings of one screenshot may take together: a long page is painted
+/// beyond the window first, and the whole call stays under the 120 s a plugin's request waits.
+const CAPTURE_BUDGET: Duration = Duration::from_secs(90);
 /// How many screenshots are kept in an owner's folder; older ones are deleted as new ones come.
 pub(crate) const KEPT: usize = 100;
 
@@ -61,7 +64,7 @@ pub(crate) fn fit(region: Region) -> Option<(Region, f64, bool)> {
 }
 
 /// One encoded image.
-struct Shot {
+pub(crate) struct Shot {
     mime: ImageMime,
     data: String,
     bytes: Vec<u8>,
@@ -164,54 +167,86 @@ impl Page {
         scale: f64,
         beyond: bool,
     ) -> Result<Shot, BrowserFailure> {
-        let mut last = 0;
-        for (format, quality) in ENCODINGS {
-            let mut params = json!({
-                "format": format,
-                "clip": { "x": clip.x, "y": clip.y, "width": clip.width,
-                          "height": clip.height, "scale": scale },
-                "captureBeyondViewport": beyond,
-                "fromSurface": true,
-            });
-            if let Some(quality) = quality {
-                params["quality"] = json!(quality);
-            }
-            let taken = self
-                .client
-                .call(
-                    Some(self.session()),
-                    "Page.captureScreenshot",
-                    params,
-                    CAPTURE_TIMEOUT,
-                )
-                .await
-                .map_err(failed)?;
-            let data = taken
-                .get("data")
-                .and_then(Value::as_str)
-                .ok_or_else(|| BrowserFailure::Failed("the browser sent no image".into()))?;
-            let bytes = STANDARD.decode(data).map_err(|e| {
-                BrowserFailure::Failed(format!("the browser's image is not base64: {e}"))
-            })?;
-            last = bytes.len();
-            if bytes.len() <= SCREENSHOT_MAX_BYTES {
-                let mime = if format == "png" {
-                    ImageMime::Png
-                } else {
-                    ImageMime::Jpeg
-                };
-                return Ok(Shot {
-                    mime,
-                    data: data.to_owned(),
-                    bytes,
-                });
-            }
-        }
-        Err(BrowserFailure::Failed(format!(
-            "the screenshot is {last} bytes even as a JPEG of quality 50, over the \
-             {SCREENSHOT_MAX_BYTES} a screenshot may be; take one element instead"
-        )))
+        encode_within(clip, scale, beyond, CAPTURE_BUDGET, |params, timeout| {
+            self.client.call(
+                Some(self.session()),
+                "Page.captureScreenshot",
+                params,
+                timeout,
+            )
+        })
+        .await
     }
+}
+
+/// `clip` at `scale` through `take` (`Page.captureScreenshot` with its params and how long it
+/// may wait), in the first encoding of [`ENCODINGS`] that fits [`SCREENSHOT_MAX_BYTES`], all
+/// of them within `budget`: one deadline for the whole loop, so a slow page never makes the
+/// call outlast the plugin's request.
+pub(crate) async fn encode_within<F, Fut>(
+    clip: Region,
+    scale: f64,
+    beyond: bool,
+    budget: Duration,
+    take: F,
+) -> Result<Shot, BrowserFailure>
+where
+    F: Fn(Value, Duration) -> Fut,
+    Fut: std::future::Future<Output = Result<Value, CdpError>>,
+{
+    let deadline = Instant::now() + budget;
+    let over = || {
+        BrowserFailure::Failed(format!(
+            "the screenshot took over {} s; take one element instead",
+            budget.as_secs()
+        ))
+    };
+    let mut last = 0;
+    for (format, quality) in ENCODINGS {
+        let mut params = json!({
+            "format": format,
+            "clip": { "x": clip.x, "y": clip.y, "width": clip.width,
+                      "height": clip.height, "scale": scale },
+            "captureBeyondViewport": beyond,
+            "fromSurface": true,
+        });
+        if let Some(quality) = quality {
+            params["quality"] = json!(quality);
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(over());
+        }
+        let taken = match take(params, left).await {
+            Ok(taken) => taken,
+            Err(CdpError::Timeout { .. }) => return Err(over()),
+            Err(other) => return Err(failed(other)),
+        };
+        let data = taken
+            .get("data")
+            .and_then(Value::as_str)
+            .ok_or_else(|| BrowserFailure::Failed("the browser sent no image".into()))?;
+        let bytes = STANDARD.decode(data).map_err(|e| {
+            BrowserFailure::Failed(format!("the browser's image is not base64: {e}"))
+        })?;
+        last = bytes.len();
+        if bytes.len() <= SCREENSHOT_MAX_BYTES {
+            let mime = if format == "png" {
+                ImageMime::Png
+            } else {
+                ImageMime::Jpeg
+            };
+            return Ok(Shot {
+                mime,
+                data: data.to_owned(),
+                bytes,
+            });
+        }
+    }
+    Err(BrowserFailure::Failed(format!(
+        "the screenshot is {last} bytes even as a JPEG of quality 50, over the \
+         {SCREENSHOT_MAX_BYTES} a screenshot may be; take one element instead"
+    )))
 }
 
 /// The region an element's `document_box` measured.

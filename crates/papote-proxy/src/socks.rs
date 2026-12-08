@@ -73,7 +73,7 @@ async fn negotiate(
     client.read_exact(&mut methods).await?;
     if two[0] != VERSION || !methods.contains(&USER_PASSWORD) {
         client.write_all(&[VERSION, NO_METHOD]).await?;
-        eprintln!("papote-proxy: refused a SOCKS client offering no user and password");
+        crate::refusals::refused("refused a SOCKS client offering no user and password");
         return Ok(None);
     }
     client.write_all(&[VERSION, USER_PASSWORD]).await?;
@@ -83,7 +83,7 @@ async fn negotiate(
     if two[0] != AUTH_VERSION {
         // Not the sub-negotiation it agreed to: what follows cannot be read as one.
         client.write_all(&[AUTH_VERSION, FAILURE]).await?;
-        eprintln!("papote-proxy: refused a SOCKS client sending no RFC 1929 credential");
+        crate::refusals::refused("refused a SOCKS client sending no RFC 1929 credential");
         return Ok(None);
     }
     let _user = read_short(client).await?;
@@ -93,7 +93,7 @@ async fn negotiate(
         .and_then(|p| credentials.grant(&p));
     let Some(grant) = grant else {
         client.write_all(&[AUTH_VERSION, FAILURE]).await?;
-        eprintln!("papote-proxy: refused a SOCKS client without a valid credential");
+        crate::refusals::refused("refused a SOCKS client without a valid credential");
         return Ok(None);
     };
     client.write_all(&[AUTH_VERSION, SUCCEEDED]).await?;

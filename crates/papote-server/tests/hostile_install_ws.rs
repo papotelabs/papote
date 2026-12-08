@@ -149,7 +149,8 @@ async fn install_params_of_the_wrong_shape_are_invalid_params() {
         assert_eq!(reply["error"]["code"], -32602, "{method} {params}: {reply}");
     }
     // By position (JSON-RPC allows it): read in the fields' order, so a path that is not there.
-    let r = c.call("plugin.installPlan", json!(["/x", "copy"])).await;
+    let gone = tmp.path().join("gone").display().to_string();
+    let r = c.call("plugin.installPlan", json!([gone, "copy"])).await;
     assert_eq!(refusal(&r)["reason"], "not-found", "{r}");
     // The connection lives on.
     nothing_installed(&mut c).await;
@@ -187,6 +188,10 @@ async fn paths_that_name_nothing_a_device_or_climb_out_are_refused() {
         let r = tokio::time::timeout(Duration::from_secs(10), plan(&mut c, device))
             .await
             .unwrap_or_else(|_| panic!("{device}: never answered"));
+        // A bare device name is relative: refused before anything reads it.
+        if r["error"]["code"] == -32602 {
+            continue;
+        }
         assert_eq!(r["error"]["code"], -32002, "{device}: {r}");
         let why = r["error"]["data"]["reason"].as_str().unwrap();
         assert!(

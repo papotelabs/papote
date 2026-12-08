@@ -50,7 +50,7 @@ const AUTH: (&str, &str) = ("Authorization", "Bearer c0ffee");
 async fn it_lists_the_tools_to_the_holder_of_the_credential_only() {
     let endpoint = Endpoint::start().await.unwrap();
     let port = endpoint.port();
-    let (tx, _rx) = mpsc::unbounded_channel();
+    let (tx, _rx) = mpsc::channel(crate::segment::CHANNEL);
     let _route = endpoint.register("r_1", "c0ffee".into(), vec![tool()], tx);
     let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
 
@@ -83,7 +83,7 @@ async fn it_lists_the_tools_to_the_holder_of_the_credential_only() {
 async fn a_call_waits_for_its_tool_use_then_for_the_engine() {
     let endpoint = Endpoint::start().await.unwrap();
     let port = endpoint.port();
-    let (tx, mut rx) = mpsc::unbounded_channel();
+    let (tx, mut rx) = mpsc::channel(crate::segment::CHANNEL);
     let route = endpoint.register("r_1", "c0ffee".into(), vec![tool()], tx);
     let call = json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
         "name": "files__read", "arguments": {"path": "a"},
@@ -120,7 +120,7 @@ async fn a_call_waits_for_its_tool_use_then_for_the_engine() {
 async fn a_held_call_ends_only_with_its_segment() {
     let endpoint = Endpoint::start().await.unwrap();
     let port = endpoint.port();
-    let (tx, mut rx) = mpsc::unbounded_channel();
+    let (tx, mut rx) = mpsc::channel(crate::segment::CHANNEL);
     let route = endpoint.register("r_1", "c0ffee".into(), vec![tool()], tx);
     route.seen.add("toolu_1");
     let call = json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
@@ -144,7 +144,7 @@ async fn a_held_call_ends_only_with_its_segment() {
 async fn an_unknown_tool_or_an_unannounced_call_is_an_error_result() {
     let endpoint = Endpoint::start().await.unwrap();
     let port = endpoint.port();
-    let (tx, _rx) = mpsc::unbounded_channel();
+    let (tx, _rx) = mpsc::channel(crate::segment::CHANNEL);
     let _route = endpoint.register("r_1", "c0ffee".into(), vec![tool()], tx);
     let call = |name: &str, meta: Value| {
         json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
@@ -155,4 +155,30 @@ async fn an_unknown_tool_or_an_unannounced_call_is_an_error_result() {
     assert_eq!(text, "unknown tool: Bash");
     let (_, body) = post(port, "/mcp/r_1", &[AUTH], &call("files__read", json!({}))).await;
     assert_eq!(body.unwrap()["result"]["isError"], true);
+}
+
+#[tokio::test]
+async fn a_call_dropped_while_it_waits_leaves_nothing_in_flight() {
+    let endpoint = Endpoint::start().await.unwrap();
+    let (tx, mut rx) = mpsc::channel(crate::segment::CHANNEL);
+    let route = endpoint.register("r_1", "c0ffee".into(), vec![tool()], tx);
+    route.seen.add("toolu_1");
+    let params = json!({"name": "files__read", "_meta": {"claudecode/toolUseId": "toolu_1"}});
+    let calling = tokio::spawn({
+        let route = route.clone();
+        async move { call(&route, &params).await }
+    });
+    // Kept, so the call waits for its answer as one the engine is running does.
+    let Some(Item::Request(_request)) = rx.recv().await else {
+        panic!("the call reached the segment");
+    };
+    assert_eq!(route.in_flight(), 1);
+    // As hyper does when claude closes the connection.
+    calling.abort();
+    assert!(calling.await.unwrap_err().is_cancelled());
+    assert_eq!(
+        route.in_flight(),
+        0,
+        "the dropped call is no longer counted"
+    );
 }

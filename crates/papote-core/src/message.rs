@@ -33,6 +33,12 @@ pub enum MessageStatus {
     /// The person stopped the turn while this answer streamed (`conversation.stop`). Its
     /// partial text is not kept (the blocks are emptied) and it is never sent back.
     Stopped,
+    /// A person's message sent while a turn ran, waiting to be read (`conversation.send` on a
+    /// working conversation). Its `turnId` is the turn it was sent during. Never in the LLM
+    /// history, and kept out of what reads the conversation's record (export, learning). Once
+    /// the model reads it, it is removed and saved again as a `complete` message under a new
+    /// id, at the point where it was read; until then `conversation.unqueue` can take it back.
+    Queued,
 }
 
 /// One part of a message.

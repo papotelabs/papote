@@ -38,7 +38,7 @@ function rgb(hex) {
 
 /** @param {string} tag @param {string} name */
 function attr(tag, name) {
-  const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag);
+  const m = new RegExp(String.raw`\s${name}="([^"]*)"`).exec(tag);
   if (!m?.[1]) throw new Error(`icon-dev.svg: no ${name} on ${tag}`);
   return m[1];
 }
@@ -79,6 +79,31 @@ function distanceToPolyline(pts, x, y) {
   return best;
 }
 
+/** The badge's colour at the point (x, y) of the icon, or null where the badge is not. */
+function badgeColourAt(x, y, geometry) {
+  const { cx, cy, inner, outer, stroke, chevron, badge } = geometry;
+  const d = Math.hypot(x - cx, y - cy);
+  if (d > outer) return null;
+  if (distanceToPolyline(chevron, x, y) <= stroke) return badge.chevronColour;
+  return d <= inner ? badge.disc : badge.ring;
+}
+
+/** The average of the samples² points of pixel (px, py): the badge's colour where it is, the base pixel's elsewhere. */
+function samplePixel(px, py, samples, geometry, baseRgb, baseA) {
+  let r = 0, g = 0, b = 0, a = 0;
+  for (let sy = 0; sy < samples; sy++) {
+    for (let sx = 0; sx < samples; sx++) {
+      const colour = badgeColourAt(px + (sx + 0.5) / samples, py + (sy + 0.5) / samples, geometry);
+      if (colour) {
+        r += colour[0]; g += colour[1]; b += colour[2]; a += 1;
+      } else {
+        r += baseRgb[0] ?? 0; g += baseRgb[1] ?? 0; b += baseRgb[2] ?? 0; a += baseA;
+      }
+    }
+  }
+  return { r, g, b, a };
+}
+
 /**
  * Draws the badge over `base` (RGBA, `size` px): each pixel the average of samples² points, a
  * point on the badge taking its colour, a point off it the base pixel's (premultiplied, so the
@@ -91,34 +116,23 @@ function drawBadge(base, size, badge) {
   const cy = badge.cy * k;
   const ringHalf = Math.max(badge.ringWidth * k, MIN_RING_PX) / 2;
   const outer = badge.r * k + ringHalf;
-  const inner = badge.r * k - ringHalf;
-  const stroke = Math.max(badge.chevronWidth * k, MIN_CHEVRON_PX) / 2;
-  const chevron = badge.chevron.map(([x = 0, y = 0]) => [x * k, y * k]);
+  const geometry = {
+    cx,
+    cy,
+    outer,
+    inner: badge.r * k - ringHalf,
+    stroke: Math.max(badge.chevronWidth * k, MIN_CHEVRON_PX) / 2,
+    chevron: badge.chevron.map(([x = 0, y = 0]) => [x * k, y * k]),
+    badge,
+  };
   const samples = size <= 64 ? 16 : 6;
   const out = Buffer.from(base);
-  for (let py = Math.floor(cy - outer); py < Math.ceil(cy + outer) && py < size; py++) {
-    for (let px = Math.floor(cx - outer); px < Math.ceil(cx + outer) && px < size; px++) {
-      if (px < 0 || py < 0) continue;
+  for (let py = Math.max(0, Math.floor(cy - outer)); py < Math.ceil(cy + outer) && py < size; py++) {
+    for (let px = Math.max(0, Math.floor(cx - outer)); px < Math.ceil(cx + outer) && px < size; px++) {
       const i = (py * size + px) * 4;
       const baseA = (base[i + 3] ?? 0) / 255;
       const baseRgb = [0, 1, 2].map((c) => (base[i + c] ?? 0) * baseA);
-      let r = 0, g = 0, b = 0, a = 0;
-      for (let sy = 0; sy < samples; sy++) {
-        for (let sx = 0; sx < samples; sx++) {
-          const x = px + (sx + 0.5) / samples;
-          const y = py + (sy + 0.5) / samples;
-          const d = Math.hypot(x - cx, y - cy);
-          let colour = null;
-          if (d <= inner) colour = badge.disc;
-          else if (d <= outer) colour = badge.ring;
-          if (d <= outer && distanceToPolyline(chevron, x, y) <= stroke) colour = badge.chevronColour;
-          if (colour) {
-            r += colour[0]; g += colour[1]; b += colour[2]; a += 1;
-          } else {
-            r += baseRgb[0] ?? 0; g += baseRgb[1] ?? 0; b += baseRgb[2] ?? 0; a += baseA;
-          }
-        }
-      }
+      const { r, g, b, a } = samplePixel(px, py, samples, geometry, baseRgb, baseA);
       if (a > 0) {
         out[i] = Math.round(r / a);
         out[i + 1] = Math.round(g / a);
@@ -144,8 +158,8 @@ function readIco(file) {
   return frames;
 }
 
-/** RGBA pixels of an 8-bit RGBA, non-interlaced PNG. @param {Buffer} data */
-function readPng(data) {
+/** The PNG's size and its concatenated IDAT data. @param {Buffer} data */
+function readPngChunks(data) {
   let at = 8;
   let width = 0, height = 0;
   const idat = [];
@@ -160,7 +174,32 @@ function readPng(data) {
     } else if (type === "IDAT") idat.push(body);
     at += 12 + len;
   }
-  const raw = inflateSync(Buffer.concat(idat));
+  return { width, height, idat: Buffer.concat(idat) };
+}
+
+/** The Paeth predictor of PNG filter 4. */
+function paeth(left, up, ul) {
+  const p = left + up - ul;
+  const [pa, pb, pc] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - ul)];
+  if (pa <= pb && pa <= pc) return left;
+  return pb <= pc ? up : ul;
+}
+
+/** What PNG filter type `filter` predicts from the pixel's left, up and up-left bytes. */
+function predict(filter, left, up, ul) {
+  switch (filter) {
+    case 1: return left;
+    case 2: return up;
+    case 3: return (left + up) >> 1;
+    case 4: return paeth(left, up, ul);
+    default: return 0;
+  }
+}
+
+/** RGBA pixels of an 8-bit RGBA, non-interlaced PNG. @param {Buffer} data */
+function readPng(data) {
+  const { width, height, idat } = readPngChunks(data);
+  const raw = inflateSync(idat);
   const stride = width * 4;
   const out = Buffer.alloc(stride * height);
   for (let y = 0; y < height; y++) {
@@ -170,16 +209,7 @@ function readPng(data) {
       const left = x >= 4 ? (out[y * stride + x - 4] ?? 0) : 0;
       const up = y > 0 ? (out[(y - 1) * stride + x] ?? 0) : 0;
       const ul = x >= 4 && y > 0 ? (out[(y - 1) * stride + x - 4] ?? 0) : 0;
-      let pred = 0;
-      if (filter === 1) pred = left;
-      else if (filter === 2) pred = up;
-      else if (filter === 3) pred = (left + up) >> 1;
-      else if (filter === 4) {
-        const p = left + up - ul;
-        const [pa, pb, pc] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - ul)];
-        pred = pa <= pb && pa <= pc ? left : pb <= pc ? up : ul;
-      }
-      out[y * stride + x] = (v + pred) & 0xff;
+      out[y * stride + x] = (v + predict(filter, left, up, ul)) & 0xff;
     }
   }
   return { width, height, rgba: out };

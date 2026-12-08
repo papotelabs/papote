@@ -27,6 +27,15 @@ pub const WORKING_FOLDER_META: &str = "papote/workingFolder";
 /// Key of the calling conversation (`{ id, title }`) in a `tools/call`'s `_meta`.
 pub const CONVERSATION_META: &str = "papote/conversation";
 
+/// Key, in a handler call's `params._meta`, saying the call comes from a view the manifest
+/// marks `actsForPerson`: the person clicked. Set by the host only, and only `true`, so a
+/// handler that records the person's approval (the Runner's `allow`) can refuse any other
+/// caller. A view's own `_meta` never reaches the plugin under the host's `papote/` keys.
+pub const ACTS_FOR_PERSON_META: &str = "papote/actsForPerson";
+
+/// The prefix of the keys of `_meta` that only the host writes.
+const HOST_META_PREFIX: &str = "papote/";
+
 /// Longest title sent, in characters: the plugin only displays it, so a long one is cut.
 const TITLE_MAX_CHARS: usize = 200;
 
@@ -57,6 +66,33 @@ fn tool_params(
         params["_meta"] = Value::Object(meta);
     }
     params
+}
+
+/// A handler call's params: `args` (an object) with every `papote/…` key of its `_meta` taken
+/// out, since a view writes its `args` and none of them is the host's word, then
+/// [`ACTS_FOR_PERSON_META`] set when `caller` is the person. An emptied `_meta` is dropped.
+fn handler_params(mut args: Value, caller: Option<&Caller>) -> Value {
+    if let Some(meta) = args.get_mut("_meta").and_then(Value::as_object_mut) {
+        meta.retain(|key, _| !key.starts_with(HOST_META_PREFIX));
+        if meta.is_empty()
+            && let Some(args) = args.as_object_mut()
+        {
+            args.remove("_meta");
+        }
+    }
+    if matches!(caller, Some(Caller::Person))
+        && let Some(object) = args.as_object_mut()
+    {
+        let meta = object.entry("_meta").or_insert_with(|| json!({}));
+        match meta.as_object_mut() {
+            Some(meta) => {
+                meta.insert(ACTS_FOR_PERSON_META.into(), true.into());
+            }
+            // A `_meta` that is not an object is the view's: replaced by the host's.
+            None => *meta = json!({ ACTS_FOR_PERSON_META: true }),
+        }
+    }
+    args
 }
 
 /// A `plugin.call` from a view, naming the view the shell says made it (`None`: it named none).
@@ -159,6 +195,7 @@ impl Host {
             .map(|ViewCall(view)| Caller::of_view(&slot.manifest.contribute, view))
             .transpose()
             .map_err(|why| PluginError::Invalid(format!("plugin {plugin}: {why}")))?;
+        let args = handler_params(args, caller.as_ref());
         let _in_use = InUse::of(&slot);
         let client = self.inner.ensure_running(&slot).await?;
         match caller {
@@ -187,6 +224,36 @@ mod tests {
         assert_eq!(
             tool_params("roll", &json!({}), None, None),
             json!({ "name": "roll", "arguments": {} })
+        );
+    }
+
+    #[test]
+    fn only_the_host_says_a_handler_call_acts_for_the_person() {
+        let forged = json!({ "script": "dev", "_meta": {
+            "papote/actsForPerson": true, "papote/conversation": {}, "trace": 7 } });
+        // A view that does not act for the person: the forged keys are gone, its own stay.
+        let view = Caller::View(None);
+        assert_eq!(
+            handler_params(forged.clone(), Some(&view)),
+            json!({ "script": "dev", "_meta": { "trace": 7 } })
+        );
+        // The core's own call: none either.
+        assert_eq!(
+            handler_params(json!({ "_meta": { "papote/actsForPerson": true } }), None),
+            json!({})
+        );
+        // The person's view: set by the host.
+        assert_eq!(
+            handler_params(json!({ "script": "dev" }), Some(&Caller::Person)),
+            json!({ "script": "dev", "_meta": { "papote/actsForPerson": true } })
+        );
+        assert_eq!(
+            handler_params(json!({ "_meta": "x" }), Some(&Caller::Person)),
+            json!({ "_meta": { "papote/actsForPerson": true } })
+        );
+        assert_eq!(
+            handler_params(forged, Some(&Caller::Person))["_meta"],
+            json!({ "papote/actsForPerson": true, "trace": 7 })
         );
     }
 

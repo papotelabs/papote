@@ -26,7 +26,8 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 use crate::requests::Answer;
-use crate::requests_terminal::{Ctx, INVALID_PARAMS, versioned};
+use crate::requests_terminal::{Ctx, versioned};
+use crate::rpc_codes::INVALID_PARAMS;
 use crate::terminal_shape::{Caps, Keep, Shaped, shape};
 
 /// What a stream read on Windows always says (Decision 10).
@@ -224,12 +225,16 @@ fn screen_answer(session: &Session, max_chars: usize) -> Value {
     let screen = session.screen();
     let mut text = String::new();
     let mut kept = 0;
+    // A running count: `text` is never counted again for each row.
+    let mut chars = 0;
     for row in &screen.rows {
-        if text.chars().count() + row.chars().count() + 1 > max_chars {
+        let row_chars = row.chars().count() + 1;
+        if chars + row_chars > max_chars {
             break;
         }
         text.push_str(row);
         text.push('\n');
+        chars += row_chars;
         kept += 1;
     }
     let mut cut = vec![format!(

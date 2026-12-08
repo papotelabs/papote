@@ -4,11 +4,11 @@
 //!
 //! The stop takes no new connection, refuses new actions and turns, lets the turns under way go
 //! as a restart would leave them (`interrupted`, resumable: [`papote_core::engine::Engine::
-//! shutdown`]), stops the plugins' processes, and writes what Activity still queues. It is
-//! bounded by [`LIMIT`], well inside Docker's 10 s grace before its SIGKILL; past it the server
-//! exits anyway, saying what was still under way. Whatever is cut then is what a crash cuts,
-//! and the next start's `recover` mends it. One line is logged when the stop begins, one when it
-//! ends.
+//! shutdown`]), stops the plugins' processes (also when the turns run out of their share of
+//! the time), and writes what Activity still queues. It is bounded by [`LIMIT`], well inside
+//! Docker's 10 s grace before its SIGKILL; past it the server exits anyway, saying what was
+//! still under way. Whatever is cut then is what a crash cuts, and the next start's `recover`
+//! mends it. One line is logged when the stop begins, one when it ends.
 //!
 //! What sets it off is a [`Trigger`]: the binary fires it from the OS signals
 //! ([`crate::os_signals`]) and stdin; a test fires it itself.
@@ -23,7 +23,8 @@ use tokio::task::JoinHandle;
 /// How long the whole stop may take before the server exits anyway.
 pub const LIMIT: Duration = Duration::from_secs(8);
 
-/// Of [`LIMIT`], what the last write of Activity is kept; the engine has the rest.
+/// Of [`LIMIT`], what the last write of Activity is kept; the turns and the plugins share the
+/// rest ([`turns_then_plugins`]).
 const FLUSH_SHARE: Duration = Duration::from_secs(1);
 
 /// What set the stop off, and the exit code it asks for when the stop goes well.
@@ -130,11 +131,17 @@ pub async fn stop(
     accept.abort();
     // Awaited, so the listener is closed when the next line runs: cancelled is its end.
     let _ = accept.await;
-    let engine_share = limit.saturating_sub(FLUSH_SHARE.min(limit / 2));
-    let outcome = match tokio::time::timeout(engine_share, app.engine.shutdown()).await {
-        Ok(Ok(interrupted)) => Outcome::Clean { interrupted },
-        Ok(Err(e)) => Outcome::Failed(e.to_string()),
-        Err(_) => Outcome::TimedOut {
+    let released = turns_then_plugins(
+        app.engine.release_turns(),
+        app.engine.stop_plugins(),
+        began,
+        limit,
+    )
+    .await;
+    let outcome = match released {
+        Some(Ok(interrupted)) => Outcome::Clean { interrupted },
+        Some(Err(e)) => Outcome::Failed(e.to_string()),
+        None => Outcome::TimedOut {
             still: app.engine.in_progress(),
         },
     };
@@ -167,9 +174,68 @@ pub async fn stop(
     outcome
 }
 
+/// Waits for `turns` (the engine letting go) within half of what [`LIMIT`] leaves beside the
+/// flush, then for `plugins` (their processes stopped) until only the flush's share is left.
+/// The plugins are stopped whether or not the turns let go in time: a loop stuck in a wait must
+/// not leave every runner, terminal and run process behind (on Linux nothing else stops them).
+/// `None` when the turns ran out of time.
+async fn turns_then_plugins<T>(
+    turns: impl Future<Output = T>,
+    plugins: impl Future<Output = ()>,
+    began: Instant,
+    limit: Duration,
+) -> Option<T> {
+    let flush = FLUSH_SHARE.min(limit / 2);
+    let before_flush = limit.saturating_sub(flush);
+    let released = tokio::time::timeout(before_flush / 2, turns).await.ok();
+    let left = before_flush.saturating_sub(began.elapsed());
+    if tokio::time::timeout(left, plugins).await.is_err() {
+        eprintln!("papote-server: the plugins' processes were not all stopped in time");
+    }
+    released
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[tokio::test]
+    async fn the_plugins_are_stopped_even_when_the_turns_run_out_of_time() {
+        let stopped = AtomicBool::new(false);
+        let began = Instant::now();
+        let limit = Duration::from_millis(400);
+        let released = turns_then_plugins(
+            std::future::pending::<usize>(),
+            async { stopped.store(true, Ordering::SeqCst) },
+            began,
+            limit,
+        )
+        .await;
+        assert_eq!(released, None);
+        assert!(
+            stopped.load(Ordering::SeqCst),
+            "the plugins were not stopped"
+        );
+        assert!(began.elapsed() < limit, "{:?}", began.elapsed());
+    }
+
+    #[tokio::test]
+    async fn a_clean_release_leaves_the_plugins_the_rest_of_the_time() {
+        let began = Instant::now();
+        // 500 ms before the flush's share, 250 of them for the turns.
+        let limit = Duration::from_millis(1_000);
+        let released = turns_then_plugins(
+            async { 2 },
+            tokio::time::sleep(Duration::from_millis(300)),
+            began,
+            limit,
+        )
+        .await;
+        assert_eq!(released, Some(2));
+        // Longer than the turns' share, inside what is left before the flush: not cut.
+        assert!(began.elapsed() >= Duration::from_millis(300));
+    }
 
     #[tokio::test]
     async fn the_first_reason_stands_and_every_waiter_learns_it() {

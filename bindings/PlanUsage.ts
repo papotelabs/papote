@@ -28,6 +28,11 @@ fiveHour: PlanWindow | null,
  */
 sevenDay: PlanWindow | null, 
 /**
+ * The seven-day window counting paid extra usage (the CLI's `seven_day_overage_included`).
+ * Left out of the JSON when absent, so a report saved before the field existed still loads.
+ */
+sevenDayOverage?: PlanWindow, 
+/**
  * The seven-day windows of single models, by the model's name as the agent wrote it
  * (`fable` for a `seven_day_fable` window). `None` when the report has none; left out
  * of the JSON then, so a report saved before the field existed still loads.

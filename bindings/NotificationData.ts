@@ -16,4 +16,10 @@ body?: string,
 /**
  * The optional button.
  */
-action?: NotifyAction, };
+action?: NotifyAction, 
+/**
+ * The MCP link a turn's notice is about (one that did not answer, or needs signing in
+ * again), so the shell can offer what its status needs. Set by the core alone, never by
+ * `papote.notify`.
+ */
+mcpLink?: string, };

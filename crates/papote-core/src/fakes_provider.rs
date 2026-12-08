@@ -20,6 +20,9 @@ pub enum Script {
     /// The call opens and yields these items, then waits forever without ending, as a model
     /// still answering: for stopping a turn mid-stream.
     Hang(Vec<Result<ProviderEvent, ProviderError>>),
+    /// As [`Script::Stream`], but the call waits once before its first item (and wakes itself
+    /// at once): what runs beside the turn gets in while the model answers.
+    Paused(Vec<Result<ProviderEvent, ProviderError>>),
 }
 
 /// A provider that plays scripted answers in order and records the requests it got.
@@ -87,11 +90,25 @@ pub const FAKE_PRICE: ModelPrice = ModelPrice {
 struct ScriptStream {
     items: VecDeque<Result<ProviderEvent, ProviderError>>,
     hang: bool,
+    /// Waits once before the next item.
+    pause: bool,
 }
 
 #[async_trait]
 impl EventStream for ScriptStream {
     async fn next_event(&mut self) -> Option<Result<ProviderEvent, ProviderError>> {
+        if std::mem::take(&mut self.pause) {
+            let mut waited = false;
+            std::future::poll_fn(|cx| {
+                if std::mem::replace(&mut waited, true) {
+                    std::task::Poll::Ready(())
+                } else {
+                    cx.waker().wake_by_ref();
+                    std::task::Poll::Pending
+                }
+            })
+            .await;
+        }
         match self.items.pop_front() {
             Some(item) => Some(item),
             None if self.hang => std::future::pending().await,
@@ -126,10 +143,17 @@ impl Provider for ScriptedProvider {
             Some(Script::Stream(items)) => Ok(Box::new(ScriptStream {
                 items: items.into(),
                 hang: false,
+                pause: false,
             })),
             Some(Script::Hang(items)) => Ok(Box::new(ScriptStream {
                 items: items.into(),
                 hang: true,
+                pause: false,
+            })),
+            Some(Script::Paused(items)) => Ok(Box::new(ScriptStream {
+                items: items.into(),
+                hang: false,
+                pause: true,
             })),
             Some(Script::Refuse(e)) => Err(e),
             None => Err(ProviderError::new(

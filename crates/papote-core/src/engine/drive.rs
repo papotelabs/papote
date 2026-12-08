@@ -5,10 +5,8 @@
 use super::core_tools::close_requested;
 use super::signal::{Flag, RunSignals, race};
 use super::{Engine, EngineError, wire};
-use crate::card::{
-    BudgetPausedData, BudgetScope, CardBody, TurnCap, TurnFailedData, TurnFailedReason,
-};
-use crate::conversation::{ConversationState, Turn, TurnStatus, micros_to_usd};
+use crate::card::{CardBody, TurnCap, TurnFailedData, TurnFailedReason};
+use crate::conversation::{ConversationState, Turn, TurnStatus};
 use crate::history::llm_history;
 use crate::ids::{ConversationId, MessageId, RunId, ToolCallId};
 use crate::message::{Block, Message, MessageStatus, Role};
@@ -50,10 +48,24 @@ enum StepEnd {
 
 impl Engine {
     /// Runs a turn until it ends, waits on a card, or is stopped ([`Engine::stop`]). Does
-    /// nothing if the turn is not running.
+    /// nothing if the turn is not running. When messages were queued during it and it ended
+    /// on the person's turn (one sent as it completed, or a stop with messages waiting), the
+    /// next turn, which reads them, is driven too ([`Engine::continue_with_queued`]).
     pub async fn drive(&self, run_id: &RunId) -> Result<(), EngineError> {
-        let conv_id = self.turn(run_id).await?.conversation_id;
-        let hold = match self.hold_for_run(&conv_id, run_id).await {
+        let mut run_id = run_id.clone();
+        loop {
+            let conv_id = self.turn(&run_id).await?.conversation_id;
+            self.drive_one(&run_id, &conv_id).await?;
+            match self.continue_with_queued(&conv_id, &run_id).await? {
+                Some(next) => run_id = next,
+                None => return Ok(()),
+            }
+        }
+    }
+
+    /// [`Engine::drive`] of one turn, holding the conversation until the loop lets go.
+    async fn drive_one(&self, run_id: &RunId, conv_id: &ConversationId) -> Result<(), EngineError> {
+        let hold = match self.hold_for_run(conv_id, run_id).await {
             // The server is stopping: the turn stays saved running, for `recover`.
             Err(_) if self.closing.is_raised() => return Ok(()),
             held => held?,
@@ -61,11 +73,11 @@ impl Engine {
         let Some(signals) = hold.signals.clone() else {
             return Err(EngineError::Busy);
         };
-        let driven = self.drive_held(run_id, &conv_id, signals.clone()).await;
+        let driven = self.drive_held(run_id, conv_id, signals.clone()).await;
         // Every answer the loop streamed has ended by now, or the loop failed: none is kept.
-        self.forget_streaming(&conv_id);
+        self.forget_streaming(conv_id);
         // Still held: a change made after the loop's last save is saved here.
-        let settled = self.settle_choice(&signals, &conv_id).await;
+        let settled = self.settle_choice(&signals, conv_id).await;
         driven.and(settled)
     }
 
@@ -85,13 +97,20 @@ impl Engine {
             let conv = self.conversation(conv_id).await?;
             let history = self.history_of(conv_id, &turn).await?;
             let choice = conv.choice();
+            // After a handoff, bounded by the agents it left ([`Engine::turn_agent`]).
             let agent = self
-                .run_agent(conv.workspace.as_ref(), &choice.agent)
+                .turn_agent(conv.workspace.as_ref(), &turn, &choice.agent)
                 .await?;
+            let level = self
+                .level_for(conv.workspace.as_ref(), &choice.approval_mode)
+                .await;
+            let sizes = self.risk_sizes().await;
             let mut run = Run {
                 turn,
                 agent,
                 provider: self.ports.providers.get(&choice.provider),
+                level,
+                sizes,
                 choice,
                 conv,
                 history,
@@ -144,8 +163,12 @@ impl Engine {
                 self.pause(run, cap).await?;
                 return Ok(Driven::Ended);
             }
+            // The person's messages queued meanwhile: read now, after the last tool results.
+            self.read_queued(run).await?;
             match self.step(run, stop).await? {
                 StepEnd::ToolCalls => {}
+                // A message queued while the model answered: the turn goes on with it.
+                StepEnd::Done if self.read_queued(run).await? => {}
                 StepEnd::Done => {
                     self.complete(run).await?;
                     return Ok(Driven::Ended);
@@ -176,7 +199,11 @@ impl Engine {
             return Ok(StepEnd::Failed);
         };
         // From the latest compaction's summary on, when there is one.
-        let mut messages = llm_history(&super::compact::compacted_view(&run.history, &run.conv));
+        let links = self.turn_link_ids(run).await;
+        let mut messages = llm_history(
+            &super::compact::compacted_view(&run.history, &run.conv),
+            &links,
+        );
         // The answers to `permission-refused` cards since the last step.
         self.add_notes(&run.conv.id, &mut messages);
         let attachments = if self.takes_images(&run.choice) {
@@ -271,7 +298,7 @@ impl Engine {
     }
 
     /// The tools offered to the conversation's next step: the core's, the command tools in a
-    /// workspace, and the plugins' there, those the agent may use. `None` when the person
+    /// workspace, and the plugins' and MCP links' there, those the agent may use. `None` when the person
     /// stopped the turn meanwhile.
     pub(super) async fn tools_for(&self, run: &Run, stop: &Flag) -> Option<Vec<ToolSpec>> {
         let mut tools = core_tools_for(run.conv.workspace.is_some());
@@ -289,8 +316,15 @@ impl Engine {
         // Outside any workspace there are no plugins: the host is not asked.
         if let Some(slug) = &run.conv.workspace {
             tools.extend(race(stop, self.ports.plugins.tools(slug)).await?);
+            // The links' tools as the turn's start found them, the same for all its steps.
+            tools.extend(race(stop, self.turn_links(run)).await?.specs());
         }
-        tools.retain(|t| offered_to(&run.agent.filter, &dotted_name(&t.name)));
+        // An agent proposes a link only where a card's **Link** can make one.
+        let can_link = self.link_ports().is_some();
+        tools.retain(|t| {
+            let name = dotted_name(&t.name);
+            offered_to(&run.agent.filter, &name) && (can_link || name != crate::link_mcp::LINK_MCP)
+        });
         Some(tools)
     }
 
@@ -396,42 +430,14 @@ impl Engine {
         .await?;
         self.publish_conversation(&run.conv);
         self.turn_over(&run.turn.id);
+        if run.conv.state == ConversationState::Ended {
+            self.close_page(&run.conv.id).await;
+        }
         if run.conv.state == ConversationState::YourTurn {
             self.tell_turn_finished(&run.conv, &run.history, &run.turn.id)
                 .await;
         }
         Ok(())
-    }
-
-    /// Pauses the turn on a `budget-paused` card with `scope: "turn"`.
-    pub(super) async fn pause(&self, run: &mut Run, cap: TurnCap) -> Result<(), EngineError> {
-        let settings = self.settings_of(&run.conv).await?;
-        let (spent, limit, currency, unit) = match cap {
-            TurnCap::Steps => (
-                f64::from(run.turn.steps),
-                f64::from(settings.max_steps_per_turn),
-                None,
-                "steps",
-            ),
-            TurnCap::Cost => (
-                micros_to_usd(run.turn.cost_micros),
-                settings.max_cost_per_turn,
-                Some("USD".to_owned()),
-                "USD",
-            ),
-        };
-        let data = BudgetPausedData {
-            scope: BudgetScope::Turn,
-            cap: Some(cap),
-            name: None,
-            spent,
-            limit,
-            currency,
-            period: None,
-        };
-        let fallback = format!("Turn cap reached: {spent} of {limit} {unit}. Turn paused.");
-        let card = self.new_card(&run.turn, None, CardBody::BudgetPaused(data), fallback);
-        self.wait_on(run, card).await
     }
 
     /// Raises a `turn-failed` card for a provider failure.

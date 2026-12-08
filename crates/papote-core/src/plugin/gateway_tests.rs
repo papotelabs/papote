@@ -448,3 +448,43 @@ fn not_found_says_what_was_not_found() {
         NotFoundReason::UnknownPlugin
     );
 }
+
+#[test]
+fn an_add_whose_manifest_requests_more_since_the_plan_is_refused() {
+    let Setup {
+        gateway,
+        plugins,
+        store,
+    } = setup();
+    let shown = block_on(gateway.add_plan(&dev(), "app")).unwrap();
+    // A glob the `permissions` block cannot say, requested after the plan was shown.
+    let mut found = plugins.found();
+    let app = found
+        .valid
+        .iter_mut()
+        .find(|m| m.id.as_str() == "app")
+        .unwrap();
+    app.requests
+        .push(crate::permission_items::request::Request {
+            item: crate::permission_items::Item::parse("network:https://*.example.com").unwrap(),
+            version: None,
+            why: None,
+            label: None,
+            optional: false,
+        });
+    plugins.set_found(found);
+    assert_eq!(
+        block_on(gateway.add(&dev(), "app", &shown)),
+        Err(GatewayError::Refused(ChangeRefusal::Changed(named("app"))))
+    );
+    assert!(block_on(store.added_plugins(&dev())).unwrap().is_empty());
+    // A plan sent back with its requests resized and reworded is still the same plan.
+    let mut again = block_on(gateway.add_plan(&dev(), "app")).unwrap();
+    for r in &mut again.plugins[1].requests {
+        r.words = "reworded".into();
+    }
+    assert_eq!(
+        block_on(gateway.add(&dev(), "app", &again)).unwrap(),
+        ["git", "app"]
+    );
+}

@@ -1,34 +1,5 @@
 use super::*;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-
-/// A client over an in-memory pipe, and the browser's ends: what the client wrote, one
-/// message a line, and where to write as the browser.
-fn client() -> (
-    CdpClient,
-    BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>,
-    tokio::io::WriteHalf<tokio::io::DuplexStream>,
-    crate::cdp::Pumps,
-) {
-    let (ours, browser) = tokio::io::duplex(1 << 16);
-    let (from_browser, to_browser) = tokio::io::split(ours);
-    let (pipe, pumps) = crate::cdp::open(to_browser, from_browser);
-    let (reads, writes) = tokio::io::split(browser);
-    (CdpClient::new(pipe), BufReader::new(reads), writes, pumps)
-}
-
-/// The next command the client sent, as JSON.
-async fn sent(reads: &mut BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>) -> Value {
-    let mut bytes = Vec::new();
-    reads.read_until(0, &mut bytes).await.expect("a command");
-    bytes.pop();
-    serde_json::from_slice(&bytes).expect("JSON")
-}
-
-async fn write(writes: &mut tokio::io::WriteHalf<tokio::io::DuplexStream>, message: Value) {
-    let mut bytes = message.to_string().into_bytes();
-    bytes.push(0);
-    writes.write_all(&bytes).await.expect("written");
-}
+use crate::test_pipe::{client, sent, write};
 
 #[tokio::test]
 async fn answers_reach_their_callers_by_id_in_any_order() {
@@ -104,6 +75,25 @@ async fn events_reach_their_session_until_it_is_detached() {
     assert!(events.recv().await.is_none(), "the stream ends");
     assert!(!client.attached("S1"));
     assert!(client.attached("S2"));
+}
+
+#[tokio::test]
+async fn a_childs_detach_on_its_parents_session_ends_the_child() {
+    let (client, _reads, mut writes, _pumps) = client();
+    let mut parent = client.events("PAGE");
+    let mut child = client.events("FRAME");
+    // Flattened: a frame's detach arrives on the page's session, naming the frame's.
+    write(
+        &mut writes,
+        json!({ "method": "Target.detachedFromTarget", "sessionId": "PAGE",
+                "params": { "sessionId": "FRAME", "targetId": "T" } }),
+    )
+    .await;
+    assert!(child.recv().await.is_none(), "the child's stream ends");
+    assert!(!client.attached("FRAME"));
+    let told = parent.recv().await.expect("the page is told");
+    assert_eq!(told.method, "Target.detachedFromTarget");
+    assert!(client.attached("PAGE"));
 }
 
 #[tokio::test]

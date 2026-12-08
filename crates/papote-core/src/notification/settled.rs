@@ -53,9 +53,11 @@ pub struct NotificationCounts {
 }
 
 /// What a settled `card` leaves on its entries; `None` while it is pending or waits for nobody.
-pub fn settled_of(card: &Card) -> Option<NotificationSettled> {
+/// It settled when the card says, else `now`: the card is being settled as this is called, and
+/// its creation may be hours earlier.
+pub fn settled_of(card: &Card, now: Timestamp) -> Option<NotificationSettled> {
     let status = card.status.filter(|s| *s != CardStatus::Pending)?;
-    let at = card.settled_at.unwrap_or(card.created_at);
+    let at = card.settled_at.unwrap_or(now);
     let words = match &card.outcome {
         Some(CardOutcome::Question(q)) => q
             .answers
@@ -71,6 +73,9 @@ pub fn settled_of(card: &Card) -> Option<NotificationSettled> {
         Some(CardOutcome::Confirmation(c)) => c.reason.clone().unwrap_or_default(),
         Some(CardOutcome::AddPlugin(a)) if status == CardStatus::Declined => {
             a.reason.clone().unwrap_or_default()
+        }
+        Some(CardOutcome::LinkMcp(l)) if status == CardStatus::Declined => {
+            l.reason.clone().unwrap_or_default()
         }
         _ => String::new(),
     };

@@ -53,7 +53,7 @@ pub(crate) async fn serve(
         Ok(Err(e)) => return Err(e),
     };
     let Some(grant) = authorization(&head).and_then(|c| credentials.grant(&c)) else {
-        eprintln!("papote-proxy: refused a request without a valid credential");
+        crate::refusals::refused("refused a request without a valid credential");
         let text = "HTTP/1.1 407 Proxy Authentication Required\r\n\
                     Proxy-Authenticate: Basic realm=\"papote\"\r\n\
                     Content-Length: 0\r\nConnection: close\r\n\r\n";

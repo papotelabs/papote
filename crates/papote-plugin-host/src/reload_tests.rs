@@ -136,3 +136,47 @@ async fn the_new_slot_keeps_the_views_open_in_the_shell() {
     host.view_closed(&ws(), "notes");
     assert_eq!(lock(&new.state).busy.views(), 0);
 }
+
+#[tokio::test]
+async fn a_reload_of_an_installed_version_checks_its_id_and_version_as_the_load_does() {
+    use crate::installed::{Candidate, InstalledStore, set_writable};
+    use papote_core::plugin::install::InstallOrigin;
+    use papote_core::plugin::install_plan::InstallScope;
+    let tmp = tempfile::tempdir().unwrap();
+    let store = InstalledStore::new(&tmp.path().join("data"));
+    let unpacked = tmp.path().join("unpacked");
+    std::fs::create_dir_all(&unpacked).unwrap();
+    let m = manifest("notes", "Notes", "1.0.0");
+    std::fs::write(unpacked.join("plugin.json"), m.to_string()).unwrap();
+    let candidate = Candidate {
+        dir: unpacked,
+        origin: InstallOrigin::File {
+            path: "C:/notes.zip".into(),
+        },
+        package_sha256: None,
+    };
+    let (found, local) = (Default::default(), Default::default());
+    let scope = InstallScope {
+        found: &found,
+        local: &local,
+        papote_version: "0.1.0",
+        papote_range: None,
+    };
+    let plan = store.plan(&candidate, &scope).unwrap();
+    let applied = store
+        .apply(&candidate, &plan, &scope, Timestamp(1))
+        .unwrap();
+    let (catalog, _) = Catalog::load_with(&[], Some(&store), &mut |_| {});
+    let host = Host::new(catalog, Arc::new(RecordingSink::default()), "0.0.0-test");
+
+    // The installed folder's manifest edited by hand to say another version.
+    let file = applied.dir.join("plugin.json");
+    set_writable(&file, true).unwrap();
+    std::fs::write(&file, manifest("notes", "Notes", "9.9.9").to_string()).unwrap();
+    let refused = host.reread("notes").await.unwrap_err();
+    assert!(
+        refused.to_string().contains("installed as notes 1.0.0"),
+        "{refused}"
+    );
+    assert_eq!(host.found().get("notes").unwrap().version, "1.0.0");
+}

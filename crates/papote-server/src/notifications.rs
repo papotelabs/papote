@@ -1,4 +1,4 @@
-//! The person's bell over the API (wiki: MVP scope, row 190): the methods
+//! The person's bell over the API (wiki: MVP scope): the methods
 //! `notifications.list`, `notifications.markRead` and `notifications.markAllRead`, and the
 //! sink that turns a plugin's `notice` into a bell entry too.
 //!

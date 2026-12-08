@@ -38,8 +38,8 @@ pub struct PluginSourcePlanResult {
     /// The source downloaded from, for "Signed by <name>'s key (<fingerprint>)".
     pub source: PlanSource,
     /// The origin of the installed version the plan replaces, when one is installed: `file`
-    /// means the install switches a file install to this source (row 202 D4: only when the
-    /// person asks, so the confirmation says so).
+    /// means the install switches a file install to this source (only when the person asks, so
+    /// the confirmation says so).
     pub replaces_origin: Option<InstallOrigin>,
 }
 
@@ -52,8 +52,8 @@ pub struct PlanSource {
     pub id: SourceId,
     /// Its name.
     pub name: String,
-    /// The origin badge its plugins show (Papote when its root is the catalogue's, row 203
-    /// D13); `null` for none.
+    /// The origin badge its plugins show (Papote when its root is the catalogue's); `null`
+    /// for none.
     pub badge: Option<String>,
     /// The fingerprint of the key that vouched for the package, as recorded in
     /// `installed.json`.

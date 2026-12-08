@@ -39,10 +39,72 @@ async fn run_echo(
     wait: &Wait,
     echo: Option<&str>,
 ) -> (Waited, Duration) {
+    let mark = Mark {
+        from,
+        pending: String::new(),
+    };
+    run_from(shared, mark, wait, echo).await
+}
+
+async fn run_from(
+    shared: &Arc<Shared>,
+    mark: Mark,
+    wait: &Wait,
+    echo: Option<&str>,
+) -> (Waited, Duration) {
     let events = shared.events.subscribe();
     let started = Instant::now();
-    let waited = wait_on(shared, events, from, wait, echo).await;
+    let waited = wait_on(shared, events, &mark, wait, echo).await;
     (waited, started.elapsed())
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_prompt_on_screen_before_the_write_is_not_matched() {
+    let shared = shared();
+    shared.output(b"done\r\nuser@host:~$ ");
+    // Taken as `write_and_wait` takes it, the prompt pending.
+    let mark = Mark::now(&shared);
+    assert_eq!(mark.pending, "user@host:~$");
+    program(
+        &shared,
+        vec![(10, b"ls\r\n"), (500, b"a.txt\r\nuser@host:~$ ")],
+    );
+    let echo = typed_line(b"ls\r");
+    let prompt = wait(10_000, Some(r"\$\s*$"), 10);
+    let (waited, took) = run_from(&shared, mark, &prompt, echo.as_deref()).await;
+    assert_eq!(
+        (waited.reason, took),
+        (WaitEnd::Matched, Duration::from_millis(510)),
+        "on the prompt after the command, not the one before the write"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_prompt_before_the_write_is_not_matched_without_an_echo_either() {
+    let shared = shared();
+    shared.output(b"user@host:~$ ");
+    let mark = Mark::now(&shared);
+    let (waited, _) = run_from(&shared, mark, &wait(100, Some(r"\$\s*$"), 2), None).await;
+    assert_eq!(waited.reason, WaitEnd::Timeout);
+}
+
+#[test]
+fn an_echo_in_progress_is_found_on_a_long_line_in_linear_time() {
+    let line = "x".repeat(4_000) + "npm ru";
+    assert!(echo_in_progress(&line, "npm run build"));
+    assert!(!echo_in_progress(&line, "cargo"));
+    // Checked on every output burst: a full line of 4,096 characters, many times over. The
+    // quadratic scan took seconds here; the bounded one takes microseconds.
+    let full = "y".repeat(4_096);
+    let started = std::time::Instant::now();
+    for _ in 0..5_000 {
+        assert!(!echo_in_progress(&full, "ab"));
+    }
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
 }
 
 #[tokio::test(start_paused = true)]

@@ -23,7 +23,7 @@ fn file_origin() -> InstallOrigin {
 
 /// A store under a new temporary folder holding `demo` at `versions` (the first active, the
 /// second kept), recorded as from a file.
-fn store_with(versions: &[&str]) -> (tempfile::TempDir, InstalledStore) {
+pub(super) fn store_with(versions: &[&str]) -> (tempfile::TempDir, InstalledStore) {
     let tmp = tempfile::tempdir().unwrap();
     let store = InstalledStore::new(tmp.path());
     let mut plugin = InstalledPlugin {
@@ -210,7 +210,7 @@ fn a_local_plugin_shadows_the_installed_one_of_its_id() {
     let local = tmp.path().join("local");
     write_plugin(&local.join("demo-dev"), "demo", "1.2.0-dev");
     let mut shadowed = Vec::new();
-    let (catalog, _) = Catalog::load_with(&[local.clone()], Some(&store), &mut |l| {
+    let (catalog, _) = Catalog::load_with(std::slice::from_ref(&local), Some(&store), &mut |l| {
         if let Loading::Shadowed {
             id,
             version,
@@ -288,6 +288,9 @@ fn a_version_must_be_one_plain_folder_name() {
         "1.0.0\0",
     ] {
         assert!(store.version_dir("demo", bad).is_err(), "{bad:?}");
+    }
+    for bad_id in ["..", "../x", "Demo", "a/b", r"a\b", "C:"] {
+        assert!(store.version_dir(bad_id, "1.0.0").is_err(), "{bad_id:?}");
     }
     for ok in ["1.0.0", "1.0.0-beta.1", "1.0.0+build.5"] {
         assert_eq!(

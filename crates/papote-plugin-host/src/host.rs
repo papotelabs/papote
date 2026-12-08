@@ -10,6 +10,7 @@ use papote_core::ids::WorkspaceSlug;
 use papote_core::not_found::NotFoundReason;
 use papote_core::plugin::PluginError;
 use papote_core::plugin::added::PluginGrant;
+use papote_core::plugin::grant_desk::GrantDesk;
 use papote_core::plugin::live_grant::Allowances;
 use papote_core::plugin::manifest::Manifest;
 use papote_core::plugin::settings::SettingApproval;
@@ -107,6 +108,8 @@ pub(crate) struct Inner {
     pub folders: Mutex<HashMap<WorkspaceSlug, PathBuf>>,
     /// The wasm components compiled or being compiled, one per plugin.
     pub compiles: Compiles,
+    /// The `workspaceHas` facts known of each workspace folder ([`crate::workspace_facts`]).
+    pub facts: crate::workspace_facts::Facts,
     /// What **Allow once** lends each plugin in each workspace ([`crate::lent`]).
     pub lent: Mutex<HashMap<(WorkspaceSlug, String), Allowances>>,
     /// Each plugin's settings in each workspace, as last read ([`crate::settings`]).
@@ -123,6 +126,12 @@ pub(crate) struct Inner {
     pub idle: crate::lifecycle::IdleStops,
     /// Set once the server stops ([`crate::shutdown`]): no process starts after it.
     pub closing: std::sync::atomic::AtomicBool,
+    /// Where a not-listed access of a plugin waits for the agent's approval level
+    /// ([`Host::set_grant_desk`]); a desk nobody pumps until the engine shares its own.
+    pub grants: RwLock<Arc<GrantDesk>>,
+    /// Where its processes are registered and `processes.owners` is read
+    /// ([`Host::set_process_owners`]); a detached registry until the server binds its own.
+    pub owners: crate::process_owners::Owners,
 }
 
 /// The plugin host. Cheap to clone. Implements the core's
@@ -168,6 +177,7 @@ impl Host {
             sandbox,
             folders: Mutex::default(),
             compiles: Compiles::default(),
+            facts: Default::default(),
             lent: Mutex::default(),
             settings: Mutex::default(),
             approvals: Mutex::default(),
@@ -176,6 +186,8 @@ impl Host {
             me: me.clone(),
             idle: Default::default(),
             closing: Default::default(),
+            grants: RwLock::default(),
+            owners: RwLock::default(),
         });
         crate::settings_watch::start(Arc::downgrade(&inner));
         if let Some(root) = inner.dev_root() {
@@ -189,9 +201,21 @@ impl Host {
     pub fn catalog(&self) -> Catalog {
         self.inner.catalog()
     }
+
+    /// Shares `desk` with the engine: what a plugin's code reaches beyond its permissions is
+    /// asked of the agent's approval level there ([`GrantDesk`]). Without it nothing is asked
+    /// and such an access is refused as before.
+    pub fn set_grant_desk(&self, desk: Arc<GrantDesk>) {
+        *self.inner.grants.write().unwrap_or_else(|p| p.into_inner()) = desk;
+    }
 }
 
 impl Inner {
+    /// The desk where a plugin's not-listed access waits for the agent's approval level.
+    pub(crate) fn grant_desk(&self) -> Arc<GrantDesk> {
+        read(&self.grants).clone()
+    }
+
     /// The plugins found, as they stand now: a copy of the list (the entries are shared), so
     /// no lock is held while it is read.
     pub fn catalog(&self) -> Catalog {

@@ -294,3 +294,57 @@ fn a_program_gets_its_own_tool_homes_over_the_plugins_variables() {
     with_homes(&mut other, &homes, "git");
     assert!(other.is_empty());
 }
+
+/// A run refused as busy reads none of the secrets its environment names: the place among the
+/// runs is taken first, so Activity shows no read for a run that never was.
+#[tokio::test]
+async fn a_busy_run_reads_no_secret() {
+    let l = lab();
+    let all = u32::try_from(crate::broker::MAX_RUNS).unwrap();
+    let _taken = l.broker.runs.clone().try_acquire_many_owned(all).unwrap();
+    let mut req = request(&shell().0.name, shell().1);
+    req.env = vec![("TOKEN".into(), "secret:demo/token".into())];
+    let got = spawn(&l.broker, req).await;
+    assert!(matches!(got, Err(RunError::Busy)), "{:?}", got.err());
+    let lines = l.captured.lines();
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.contains(r#""interface":"secrets""#)),
+        "{lines:?}"
+    );
+}
+
+/// Once the runner is ending, nothing starts, even when it could not take every place among
+/// the runs in time.
+#[tokio::test]
+async fn nothing_starts_once_the_runner_is_stopping() {
+    let l = lab();
+    l.broker.stopping.send_replace(true);
+    let got = spawn(&l.broker, request(&shell().0.name, shell().1)).await;
+    assert!(
+        matches!(&got, Err(RunError::Failed(why)) if why.contains("stopping")),
+        "{:?}",
+        got.err()
+    );
+}
+
+/// A link the component left at the next run's name, in its own `${data}`, is not followed:
+/// the run fails, nothing is made where it leads, and the link is left alone.
+#[tokio::test]
+async fn a_link_at_the_next_runs_folder_is_not_followed() {
+    let l = lab();
+    let outside = l._dir.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    let runs = l.data.join(RUNS_FOLDER);
+    std::fs::create_dir_all(&runs).unwrap();
+    let next = run_folders::run_folder_name(l.broker.run_count.load(Ordering::Relaxed));
+    crate::broker::tests::link_to(&runs.join(&next), &outside).await;
+    let made = RunFolders::make(&l.broker, "cmd").await;
+    assert!(made.is_err(), "a run's folders made through a link");
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+    assert!(
+        std::fs::symlink_metadata(runs.join(&next)).is_ok(),
+        "left alone"
+    );
+}

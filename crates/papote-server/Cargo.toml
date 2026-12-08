@@ -35,6 +35,8 @@ papote-core.workspace = true
 # The reader of a plugin source (`client`): TUF over https or from a folder, and its index.
 papote-artifacts.workspace = true
 papote-store-sqlite.workspace = true
+# The MCP client of the links (wiki: External MCP servers): the engine's McpClient port.
+papote-mcp-client.workspace = true
 papote-provider-anthropic.workspace = true
 papote-provider-claude-code.workspace = true
 papote-plugin-host.workspace = true

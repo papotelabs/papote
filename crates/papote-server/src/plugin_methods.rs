@@ -31,7 +31,8 @@ use crate::error_data::{
 use crate::hub::ConnId;
 use crate::methods::App;
 use crate::plugin_life_rpc::{
-    PluginDetectProgramsParams, PluginDetectProgramsResult, PluginRevokeParams, PluginRevokeResult,
+    PluginChangePermissionsParams, PluginChangePermissionsResult, PluginDetectProgramsParams,
+    PluginDetectProgramsResult, PluginPermissionsParams, PluginRevokeParams, PluginRevokeResult,
     PluginViewOpenParams,
 };
 use crate::plugin_rpc::{
@@ -46,9 +47,15 @@ use crate::rpc::{RpcError, codes, parse_params, to_json};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use papote_core::ids::WorkspaceSlug;
+use papote_core::link::id::check_add_plugin;
+use papote_core::link::{LinkId, LinkStore};
 use papote_core::plugin::PluginError;
 use papote_core::plugin::gateway::GatewayError;
 use papote_core::plugin::gateway::SearchQuery;
+use papote_core::plugin::names::PluginId;
+use papote_core::plugin::permissions_view;
+use papote_core::plugin::refusal::{ChangeRefusalData, PluginRef};
+use papote_core::plugin::request_view::sized_all;
 use papote_core::plugin::view::PluginsSnapshot;
 use serde_json::{Value, json};
 
@@ -136,6 +143,8 @@ impl App {
             "plugin.addPlan" => self.plugin_add_plan(params).await,
             "plugin.remove" => self.plugin_remove(params).await,
             "plugin.revoke" => self.plugin_revoke(params).await,
+            "plugin.permissions" => self.plugin_permissions(params).await,
+            "plugin.changePermissions" => self.plugin_change_permissions(params).await,
             "plugin.list" => self.plugin_list(params).await,
             "plugin.installed" => self.plugin_installed(params).await,
             "plugin.installPlan" => self.plugin_install_plan(params).await,
@@ -162,7 +171,7 @@ impl App {
             }
             "plugin.detectPrograms" => self.plugin_detect_programs(params).await,
             "plugin.viewOpened" => self.plugin_view_opened(conn, params).await,
-            "plugin.viewClosed" => self.plugin_view_closed(conn, params),
+            "plugin.viewClosed" => self.plugin_view_closed(conn, params).await,
             "plugin.reveal" => self.plugin_reveal(params).await,
             "link.resolve" => self.link_resolve(params).await,
             _ => return None,
@@ -172,13 +181,27 @@ impl App {
 
     async fn plugin_add(&self, params: Value) -> Result<Value, RpcError> {
         let p: PluginAddParams = parse_params(params)?;
+        refuse_link_clash(
+            self.links.admin.ports().store.as_ref(),
+            &p.workspace,
+            &p.plugin,
+        )
+        .await?;
         let added = self.plugins.add(&p.workspace, &p.plugin, &p.plan).await?;
         to_json(&PluginAddResult { added })
     }
 
     async fn plugin_add_plan(&self, params: Value) -> Result<Value, RpcError> {
         let p: PluginAddPlanParams = parse_params(params)?;
+        refuse_link_clash(
+            self.links.admin.ports().store.as_ref(),
+            &p.workspace,
+            &p.plugin,
+        )
+        .await?;
         let plan = self.plugins.add_plan(&p.workspace, &p.plugin).await?;
+        // Sized by the person's Risk sizes table, not only Papote's rows.
+        let plan = plan.with_sizes(&self.engine.risk_sizes().await);
         to_json(&PluginAddPlanResult { plan })
     }
 
@@ -196,6 +219,28 @@ impl App {
             .revoke(&p.workspace, &p.plugin, &p.permissions)
             .await?;
         to_json(&PluginRevokeResult { restarted })
+    }
+
+    /// "What it may touch": the plugin's Granted and Blocked items, each with its size.
+    async fn plugin_permissions(&self, params: Value) -> Result<Value, RpcError> {
+        let p: PluginPermissionsParams = parse_params(params)?;
+        let grant = self.plugins.grant_of(&p.workspace, &p.plugin).await?;
+        let sizes = self.engine.risk_sizes().await;
+        to_json(permissions_view::of_grant(&grant, &sizes))
+    }
+
+    /// **Remove**, **Block** and **Unblock** on a plugin's page.
+    async fn plugin_change_permissions(&self, params: Value) -> Result<Value, RpcError> {
+        let p: PluginChangePermissionsParams = parse_params(params)?;
+        let (grant, restarted) = self
+            .plugins
+            .change_items(&p.workspace, &p.plugin, &p.change)
+            .await?;
+        let sizes = self.engine.risk_sizes().await;
+        to_json(&PluginChangePermissionsResult {
+            permissions: permissions_view::of_grant(&grant, &sizes),
+            restarted,
+        })
     }
 
     /// **Detect again**: the plugin's programs found and checked anew, its grant updated.
@@ -220,9 +265,11 @@ impl App {
         Ok(json!({}))
     }
 
-    fn plugin_view_closed(&self, conn: ConnId, params: Value) -> Result<Value, RpcError> {
+    /// A view closed: the terminal streams of this connection that it alone let attach end.
+    async fn plugin_view_closed(&self, conn: ConnId, params: Value) -> Result<Value, RpcError> {
         let p: PluginViewOpenParams = parse_params(params)?;
         self.plugins.view_closed(conn, &p.workspace, &p.plugin);
+        self.pty_view_closed(conn, &p.workspace, &p.plugin).await;
         Ok(json!({}))
     }
 
@@ -242,10 +289,13 @@ impl App {
 
     async fn plugin_details(&self, params: Value) -> Result<Value, RpcError> {
         let p: PluginDetailsParams = parse_params(params)?;
-        let details = self
+        let mut details = self
             .plugins
             .details(&p.plugin, p.workspace.as_ref())
             .await?;
+        // Sized by the person's Risk sizes table, not only Papote's rows.
+        let sizes = self.engine.risk_sizes().await;
+        details.requests = sized_all(std::mem::take(&mut details.requests), &sizes);
         to_json(&PluginDetailsResult { details })
     }
 
@@ -345,5 +395,91 @@ impl App {
         let p: PluginRestartParams = parse_params(params)?;
         self.plugins.restart(&p.workspace, &p.plugin).await?;
         Ok(json!({}))
+    }
+}
+
+/// Refuses adding `plugin` to `workspace` while an MCP link of the same id is on there
+/// (wiki: External MCP servers › Names): the two would share one dotted tool prefix. A `-32002`
+/// of the `conflict` shape the shell already reads, with the link as `with`, and the words of
+/// [`check_add_plugin`]. An id that is no plugin id is left to the gateway to refuse; a store
+/// that fails is an internal error, not a pass.
+async fn refuse_link_clash(
+    store: &dyn LinkStore,
+    workspace: &WorkspaceSlug,
+    plugin: &str,
+) -> Result<(), RpcError> {
+    let Ok(id) = PluginId::parse(plugin) else {
+        return Ok(());
+    };
+    let on = store
+        .enabled(workspace)
+        .await
+        .map_err(|e| RpcError::new(codes::INTERNAL, e.to_string()))?;
+    let Err(message) = check_add_plugin(&id, on.iter().map(|row| &row.link)) else {
+        return Ok(());
+    };
+    let name = match LinkId::parse(plugin) {
+        Ok(link) => store.link(&link).await.ok().flatten().map(|l| l.name),
+        Err(_) => None,
+    };
+    let refusal = ChangeRefusalData::Conflict {
+        plugin: PluginRef {
+            id: plugin.to_owned(),
+            name: None,
+        },
+        with: PluginRef {
+            id: plugin.to_owned(),
+            name,
+        },
+        plugins: vec![plugin.to_owned(), plugin.to_owned()],
+    };
+    Err(RpcError {
+        code: codes::CONFLICT,
+        message,
+        data: data(&refusal),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use papote_core::fakes::block_on;
+    use papote_core::link::fake::FakeLinkStore;
+    use papote_core::link::record::{Link, LinkAuth};
+
+    fn store_with_lab_on(workspace: &WorkspaceSlug) -> FakeLinkStore {
+        let lab = LinkId::parse("lab").unwrap();
+        let link = Link::new(
+            lab.clone(),
+            "Lab server".into(),
+            "https://lab.example/mcp".into(),
+            LinkAuth::None,
+        );
+        let store = FakeLinkStore::with([link]);
+        block_on(store.set_enabled(workspace, &lab, true)).unwrap();
+        store
+    }
+
+    #[test]
+    fn a_plugin_named_like_a_link_on_here_is_refused_as_a_conflict() {
+        let ws = WorkspaceSlug::parse("dev").unwrap();
+        let store = store_with_lab_on(&ws);
+        let e = block_on(refuse_link_clash(&store, &ws, "lab")).unwrap_err();
+        assert_eq!(e.code, codes::CONFLICT);
+        assert!(e.message.contains("MCP link lab"), "{}", e.message);
+        let data = e.data.unwrap();
+        assert_eq!(data["reason"], "conflict");
+        assert_eq!(data["with"], json!({ "id": "lab", "name": "Lab server" }));
+        assert_eq!(data["plugin"]["id"], "lab");
+    }
+
+    #[test]
+    fn another_id_or_another_workspace_is_not_refused() {
+        let ws = WorkspaceSlug::parse("dev").unwrap();
+        let other = WorkspaceSlug::parse("other").unwrap();
+        let store = store_with_lab_on(&ws);
+        assert!(block_on(refuse_link_clash(&store, &ws, "git")).is_ok());
+        assert!(block_on(refuse_link_clash(&store, &other, "lab")).is_ok());
+        assert!(block_on(refuse_link_clash(&store, &ws, "Not An Id")).is_ok());
     }
 }

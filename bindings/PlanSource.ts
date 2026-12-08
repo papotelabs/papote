@@ -14,8 +14,8 @@ id: SourceId,
  */
 name: string, 
 /**
- * The origin badge its plugins show (Papote when its root is the catalogue's, row 203
- * D13); `null` for none.
+ * The origin badge its plugins show (Papote when its root is the catalogue's); `null`
+ * for none.
  */
 badge: string | null, 
 /**

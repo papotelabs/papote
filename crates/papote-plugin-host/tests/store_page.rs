@@ -106,16 +106,22 @@ async fn images_the_disk_does_not_back_are_dropped_with_a_warning() {
     assert_eq!(view.category.as_deref(), Some("Writing"));
     assert_eq!(view.publisher.as_ref().unwrap().name, "Papote");
     assert_eq!(view.keywords, ["docs"]);
-    assert_eq!(view.warnings.len(), 3, "{:?}", view.warnings);
+    assert_eq!(view.warnings.len(), 4, "{:?}", view.warnings);
+    // The reader names the agent glob outside the folder; the host the images.
     assert!(
-        view.warnings[0].contains("missing.png") && view.warnings[0].contains("does not exist")
-    );
-    assert!(
-        view.warnings[1].contains("not a image/png"),
+        view.warnings[0].starts_with("agents:") && view.warnings[0].contains("../outside"),
         "{:?}",
         view.warnings
     );
-    assert!(view.warnings[2].contains("over"), "{:?}", view.warnings);
+    assert!(
+        view.warnings[1].contains("missing.png") && view.warnings[1].contains("does not exist")
+    );
+    assert!(
+        view.warnings[2].contains("not a image/png"),
+        "{:?}",
+        view.warnings
+    );
+    assert!(view.warnings[3].contains("over"), "{:?}", view.warnings);
 
     let d = host.details("wiki").await.unwrap();
     assert_eq!(d.screenshots.len(), 1);

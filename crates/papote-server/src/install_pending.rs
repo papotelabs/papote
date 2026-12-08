@@ -61,6 +61,11 @@ impl PendingInstalls {
         })
     }
 
+    /// How long a plan is kept from when it is shown.
+    pub fn ttl(&self) -> Duration {
+        self.ttl
+    }
+
     /// Now, by the server's clock: an install's date.
     pub fn now(&self) -> Timestamp {
         self.clock.now()

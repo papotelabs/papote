@@ -98,6 +98,11 @@ impl FakePlugins {
         lock(&self.agent_files).insert(plugin.to_owned(), files);
     }
 
+    /// Answers [`PluginHost::sync_local_folder`] with `sync` from now on.
+    pub fn set_folder_sync(&self, sync: crate::plugin::local_folder::FolderSync) {
+        *lock(&self.folder_sync) = sync;
+    }
+
     /// Answers [`PluginHost::found`] with `found` from now on.
     pub fn set_found(&self, found: Found) {
         *lock(&self.found) = found;
@@ -153,6 +158,12 @@ impl FakePlugins {
     /// Each [`PluginHost::set_allowed_once`] so far, in order.
     pub fn lent(&self) -> Vec<(WorkspaceSlug, PluginId, Allowances)> {
         lock(&self.lent).clone()
+    }
+
+    /// What the plugin's runner was lent when each tool call reached it, in order: the last
+    /// [`PluginHost::set_allowed_once`] for its workspace and plugin before the call.
+    pub fn lent_at_calls(&self) -> Vec<Allowances> {
+        lock(&self.lent_at_calls).clone()
     }
 
     /// Each `reread <key>`, `reloaded <id>` and `swap <id> <version>` so far, in order.

@@ -4,6 +4,8 @@ import type { AddPlan } from "./AddPlan";
 import type { BudgetChoice } from "./BudgetChoice";
 import type { ConfirmChoice } from "./ConfirmChoice";
 import type { LessonAnswer } from "./LessonAnswer";
+import type { LinkDraft } from "./LinkDraft";
+import type { LinkMcpChoice } from "./LinkMcpChoice";
 import type { PermissionChoice } from "./PermissionChoice";
 import type { QuestionAnswer } from "./QuestionAnswer";
 import type { TurnFailedChoice } from "./TurnFailedChoice";
@@ -31,7 +33,41 @@ reason?: string,
  * what is granted; checked against the plan worked out again, as `plugin.add` checks
  * it. Ignored otherwise: an installed plugin's card is its own plan.
  */
-plan?: AddPlan, } | { "kind": "budget-paused", 
+plan?: AddPlan, 
+/**
+ * On **Add**: the items the person left unticked on the card, by plugin id (the
+ * plugin and those added with it). Each stays not listed: it is not granted, and a tool
+ * call that needs it is judged by the approval level. Each must be an item that plugin
+ * requests. Always sent by the shell; optional in TypeScript only so older callers type.
+ */
+declined?: { [key in string]: Array<string> }, } | { "kind": "link-mcp", 
+/**
+ * **Link** (**Turn on here** for an `existing` link) or **Decline**.
+ */
+choice: LinkMcpChoice, 
+/**
+ * The person's reason for a decline (optional, at most 1,000 characters; ignored on
+ * **Link**).
+ */
+reason?: string, 
+/**
+ * On **Link** of a new link: the fields the person settled on the card (id, name,
+ * sign-in kind, header name, call timeout, the secret typed once), the same draft
+ * `mcp.test` takes. Its `url` must be the card's. Absent: the card's data as shown,
+ * with no secret. Never written back: the answer is not saved, only its outcome.
+ */
+draft?: LinkDraft, 
+/**
+ * On **Link** of a new link, required: the tools the person left ticked, by the name
+ * Papote offers them (`mcp.test`'s `tools[].name`). Ignored for an `existing` link.
+ */
+tools?: Array<string>, 
+/**
+ * The person ticked *Connect to <address> on this computer or my network*: required
+ * when the card's `local` is set, and for a `draft.localAddress` a **Test** asked to
+ * confirm.
+ */
+localConfirmed?: boolean, } | { "kind": "budget-paused", 
 /**
  * The button.
  */

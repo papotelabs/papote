@@ -138,7 +138,12 @@ fn a_new_workspace_is_made_in_the_root_and_the_conversation_moves_into_it_mid_tu
     let tools =
         |i: usize| -> Vec<String> { requests[i].tools.iter().map(|t| t.name.clone()).collect() };
     let outside: Vec<String> = core_tools_for(false).into_iter().map(|t| t.name).collect();
-    let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
+    let inside: Vec<String> = core_tools_for(true)
+        .into_iter()
+        .map(|t| t.name)
+        // Offered only by an engine with link ports, which this one has not.
+        .filter(|n| n != "papote__link_mcp")
+        .collect();
     assert_eq!(tools(0), outside);
     assert_eq!(tools(1), inside);
     assert!(requests[0].system.contains(OUTSIDE_WORKSPACE_NOTE));

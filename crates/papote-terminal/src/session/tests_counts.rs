@@ -76,3 +76,31 @@ async fn a_dropped_registry_ends_its_watch() {
     let ended = tokio::time::timeout(LIMIT, async { while rx.changed().await.is_ok() {} }).await;
     assert!(ended.is_ok(), "the watch outlived its registry");
 }
+
+#[tokio::test]
+async fn a_session_started_while_all_are_closed_ends_instead_of_joining() {
+    let sessions = Arc::new(sessions());
+    let starting = {
+        let sessions = Arc::clone(&sessions);
+        tokio::spawn(async move { sessions.create(shell(), Limits::default()).await })
+    };
+    // Past the limit check, its shell being started.
+    while sessions.lock().starting == 0 {
+        tokio::task::yield_now().await;
+    }
+    sessions.close_all(Close::Kill).await;
+
+    let started = tokio::time::timeout(LIMIT, starting)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(started, Err(SessionError::Closed)),
+        "it joined a closed registry: {:?}",
+        started.as_ref().err()
+    );
+    assert!(sessions.list().is_empty());
+    assert_eq!(sessions.counts(), counts(0, 0));
+    let later = sessions.create(shell(), Limits::default()).await;
+    assert!(matches!(later, Err(SessionError::Closed)));
+}

@@ -62,6 +62,14 @@ pub(super) fn cc() -> Cc {
 }
 
 impl Cc {
+    /// The same world, its engine changed by `with` (a builder of [`Engine`]).
+    pub(super) fn with_engine(self, with: impl FnOnce(Engine) -> Engine) -> Self {
+        Self {
+            engine: with(self.engine),
+            ..self
+        }
+    }
+
     pub(super) fn send(&self, text: &str) -> crate::ids::RunId {
         let run = block_on(self.engine.send(&self.conv, text)).unwrap();
         block_on(self.engine.drive(&run)).unwrap();
@@ -418,8 +426,8 @@ fn send_image(w: &Cc, text: &str) -> Vec<u8> {
         Do::EndStep,
         Do::Finish,
     ]);
-    let run = block_on(w.engine.send_with(&w.conv, text, &[info.id])).unwrap();
-    block_on(w.engine.drive(&run)).unwrap();
+    let sent = block_on(w.engine.send_with(&w.conv, text, &[info.id])).unwrap();
+    block_on(w.engine.drive(&sent.into_turn().unwrap())).unwrap();
     bytes
 }
 

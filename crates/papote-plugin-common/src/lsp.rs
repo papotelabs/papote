@@ -5,7 +5,9 @@
 use serde_json::Value;
 
 /// A message larger than this is refused: the stream is out of step, or the server misbehaves.
-const MAX_MESSAGE: usize = 64 * 1024 * 1024;
+/// Parsed into a `serde_json::Value`, a message takes several times its size, inside a
+/// component capped at 256 MiB; and an answer the plugin gives must fit the 4 MiB line anyway.
+const MAX_MESSAGE: usize = 16 * 1024 * 1024;
 /// A header longer than this is refused: a server that writes without ever ending a header
 /// would otherwise grow the buffer without bound.
 const MAX_HEADER: usize = 8 * 1024;
@@ -131,6 +133,8 @@ mod tests {
         for bytes in [
             long,
             format!("Content-Length: {}\r\n\r\n", MAX_MESSAGE + 1).into_bytes(),
+            // 20 MiB: parsed, it would not stay well inside the component's 256 MiB.
+            format!("Content-Length: {}\r\n\r\n", 20 * 1024 * 1024).into_bytes(),
             b"Content-Length: -1\r\n\r\n{}".to_vec(),
             b"Content-Length: 99999999999999999999999\r\n\r\n{}".to_vec(),
         ] {

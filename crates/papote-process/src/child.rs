@@ -1,6 +1,6 @@
 //! Starting a process under supervision and holding it.
 
-use crate::{ChildStderr, ChildStdin, ChildStdout, ProcessError, Spec, pipes};
+use crate::{ChildStderr, ChildStdin, ChildStdout, MemoryMeter, ProcessError, Spec, pipes};
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use std::process::ExitStatus;
 
@@ -16,7 +16,8 @@ pub struct Supervised {
 }
 
 /// The child itself: started by `process-wrap`, or on Windows by this crate when it has extra
-/// pipes (the standard library cannot hand them over there).
+/// pipes (the standard library cannot hand them over there) or a memory limit (`process-wrap`
+/// keeps its Job object to itself, so no limit can be set on it).
 #[derive(Debug)]
 enum Child {
     Wrapped(Box<dyn ChildWrapper>),
@@ -35,11 +36,15 @@ pub fn spawn(spec: &Spec) -> Result<Supervised, ProcessError> {
     };
     pipes::check(&spec.pipes).map_err(failed)?;
     #[cfg(windows)]
+    let batch = crate::windows::launcher::with_batch_env(spec);
+    #[cfg(windows)]
+    let spec = batch.as_ref().unwrap_or(spec);
+    #[cfg(windows)]
     if spec.plain_batch_args {
         crate::windows::launcher::check(&spec.program, &spec.args)?;
     }
     #[cfg(windows)]
-    if !spec.pipes.is_empty() {
+    if !spec.pipes.is_empty() || spec.memory_limit.is_some() {
         let (child, ours) = crate::windows::spawn(spec).map_err(failed)?;
         return Ok(Supervised {
             child: Child::Raw(child),
@@ -137,6 +142,22 @@ impl Supervised {
             #[cfg(windows)]
             Child::Raw(c) => c.id(),
         }
+    }
+
+    /// A reader of the memory its tree holds, for a task that polls it while this is held
+    /// elsewhere ([`MemoryMeter`]). Made once the child has ended, it reads nothing.
+    pub fn memory_meter(&self) -> MemoryMeter {
+        match &self.child {
+            Child::Wrapped(c) => MemoryMeter::rooted_at(c.id()),
+            #[cfg(windows)]
+            Child::Raw(c) => MemoryMeter::job(&c.job),
+        }
+    }
+
+    /// The bytes its tree holds now, as [`MemoryMeter::used`] reads them. Blocks for the few
+    /// milliseconds the reading takes.
+    pub fn memory_used(&self) -> Result<u64, ProcessError> {
+        self.memory_meter().used()
     }
 
     /// The program it runs, for messages.

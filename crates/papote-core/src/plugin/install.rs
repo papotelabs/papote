@@ -8,7 +8,7 @@
 //!
 //! **Invariants of [`InstalledIndex`]** ([`InstalledIndex::check`]): every plugin's `active`
 //! version, and its `previous` when set, has an entry in its `versions`, and `previous` differs
-//! from `active`. An install keeps only those two versions: the rest are pruned.
+//! from `active`. Every version is semver, as it names a folder. An install keeps only those two versions: the rest are pruned.
 
 use super::names::PluginId;
 use crate::time::Timestamp;
@@ -48,6 +48,11 @@ impl InstalledIndex {
             return Err(format!("format {} is not {INSTALLED_FORMAT}", self.format));
         }
         for (id, p) in &self.plugins {
+            // Each version names a folder, `plugins/<id>/<version>/`: semver only, so never
+            // empty, `..`, a separator or a drive.
+            for version in p.versions.keys() {
+                super::semver::check_version(version).map_err(|e| format!("{id}: {e}"))?;
+            }
             if !p.versions.contains_key(&p.active) {
                 return Err(format!("{id}: active version {} has no entry", p.active));
             }

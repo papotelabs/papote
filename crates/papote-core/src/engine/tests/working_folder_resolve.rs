@@ -190,3 +190,37 @@ fn the_setting_is_stored_and_old_rows_load_the_default() {
     let ws = block_on(w.store.workspace(&w.slug)).unwrap().unwrap();
     assert!(!ws.settings.own_working_folder_by_default);
 }
+
+#[test]
+fn a_saved_path_outside_the_workspace_raises_the_card_rather_than_working_in_the_root() {
+    let w = with_filler();
+    w.plugins.push_handler(Ok(made(".papote/work/a")));
+    w.provider.push_text("one");
+    w.send("Go.");
+    // A record whose path leaves the workspace folder (a store edited by hand).
+    let mut conv = w.conversation();
+    let mut folder = conv.working_folder.take().unwrap();
+    folder.path = "../elsewhere".into();
+    conv.working_folder = Some(folder);
+    let set = crate::store::ChangeSet {
+        conversations: vec![conv],
+        ..Default::default()
+    };
+    block_on(w.store.commit(set)).unwrap();
+
+    let engine = w.restarted();
+    let run = block_on(engine.send(&w.conv, "Next.")).unwrap();
+    block_on(engine.drive(&run)).unwrap();
+    assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
+    assert_eq!(
+        methods(&w),
+        ["worktree.create"],
+        "nobody asked to resolve it"
+    );
+    let c = card(&w);
+    let CardBody::WorkingFolderFailed(data) = &c.body else {
+        panic!("{c:?}");
+    };
+    assert!(data.gone, "Retry makes a new folder");
+    assert!(data.message.contains("../elsewhere"), "{}", data.message);
+}

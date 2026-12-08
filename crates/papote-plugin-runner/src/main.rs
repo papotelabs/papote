@@ -17,8 +17,10 @@
 //!   cannot corrupt the channel.
 //! - **The runner's own lines** (wiki: Plugin sandbox › The runner, it is the broker): an
 //!   `activity` notification for each network request, socket, program run, secret and
-//!   file open or refusal, file uses folded per window ([`file_report`]) ([`core::Core::report`]), and a `secret.read` request when the component needs a secret's
-//!   value, answered by the core while the component waits ([`core::Core::route`]). The
+//!   file open or refusal ([`core::Core::report`]; file uses folded per window,
+//!   [`file_report`]), and the runner's requests (a secret's value, `grant.ask` for an access
+//!   the grant does not list, …), answered by the core while the component waits
+//!   ([`core::Core::route`]). All are written by a thread of their own ([`lines`]). The
 //!   component reaches the network, programs and secrets only through the checks of
 //!   [`network`], [`sockets`], [`programs`] and [`broker`].
 //!
@@ -40,7 +42,10 @@ mod config;
 mod core;
 mod file_report;
 mod files;
+mod held;
 mod limits;
+mod lines;
+mod lookups;
 mod nested_links;
 mod network;
 mod plugin;
@@ -105,10 +110,12 @@ async fn run() -> anyhow::Result<()> {
     let config: StartConfig =
         serde_json::from_str(&first).context("reading the start configuration")?;
     let lines = Lines::stdout();
+    // Dropped last, when `run` returns, ended or failed: the queued lines go out first.
+    let _drain = lines::DrainOnDrop(lines.clone(), STOP_LIMIT);
     let core = Core::new(lines.clone());
     let broker = Broker::new(&config, core.clone());
     broker::flush_files_every(&broker, file_report::WINDOW);
-    let sockets = sockets::any_granted(&broker).then(|| sockets::check(broker.clone()));
+    let sockets = sockets::check(broker.clone());
     let prepared = tokio::task::spawn_blocking(move || config::prepare(config)).await??;
     // Built once, from the folders opened and checked by `prepare`; every instance reuses it.
     let (prepared, mut wasi) = tokio::task::spawn_blocking(move || {
@@ -116,6 +123,8 @@ async fn run() -> anyhow::Result<()> {
     })
     .await??;
     preopen::verify(&mut wasi, &prepared.opened).await?;
+    // The runner's own helpers (trash, a run's folders) reach only these folders.
+    broker.pin(&prepared.opened);
     let config = prepared.config;
     // Leftovers of this plugin's runners that crashed, swept while the plugin starts.
     programs::sweep_stale(config.own_data.clone());
@@ -155,7 +164,7 @@ async fn run() -> anyhow::Result<()> {
     let granted = live.clone();
     let messages = core.route(input, move |grant| granted.set_live(grant));
     #[cfg(unix)]
-    stop_on_sigterm(live.clone())?;
+    stop_on_sigterm(live.clone(), lines.clone())?;
     let served = serve::serve(&mut plugin, messages, &lines, &live, limits).await;
     // stdin closed, or the runner failed: its programs end with it, then the folded file uses
     // of the last window go out.
@@ -172,13 +181,15 @@ const STOP_LIMIT: Duration = Duration::from_secs(3);
 /// programs, which lead process groups of their own the host's signal does not reach, reports
 /// the last file uses, and exits.
 #[cfg(unix)]
-fn stop_on_sigterm(broker: std::sync::Arc<Broker>) -> anyhow::Result<()> {
+fn stop_on_sigterm(broker: std::sync::Arc<Broker>, lines: Lines) -> anyhow::Result<()> {
     use tokio::signal::unix::{SignalKind, signal};
     let mut terminate = signal(SignalKind::terminate())?;
     tokio::spawn(async move {
         if terminate.recv().await.is_some() {
             child::stop_all(&broker, STOP_LIMIT).await;
             broker.flush_files();
+            // `exit` runs no destructor: the lines queued are written first.
+            let _ = tokio::task::spawn_blocking(move || lines.drain(STOP_LIMIT)).await;
             std::process::exit(0);
         }
     });

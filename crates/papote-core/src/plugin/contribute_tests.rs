@@ -79,6 +79,36 @@ fn every_slot_files_needs_is_typed() {
 }
 
 #[test]
+fn a_copy_item_names_a_fact_and_does_nothing_else() {
+    let mut v = files_like();
+    v["shell.menu"].as_array_mut().unwrap().push(json!({
+        "id": "copy-path", "place": "files.tree-row", "title": "Copy path",
+        "copy": { "fact": "path", "absolute": true }
+    }));
+    let (c, _) = read(v.clone()).unwrap();
+    let copy = c.menus.last().unwrap().copy.as_ref().unwrap();
+    assert_eq!((copy.fact.as_str(), copy.absolute), ("path", true));
+    assert!(!c.handlers().contains(&"copy-path"));
+    let served = serde_json::to_value(c.menus.last().unwrap()).unwrap();
+    assert_eq!(served["copy"], json!({ "fact": "path", "absolute": true }));
+    let both = refused(|v| {
+        v["shell.menu"][1]["copy"] = json!({ "fact": "path" });
+    });
+    assert!(both.contains("exactly one"), "{both}");
+    for bad in [
+        json!({ "fact": "" }),
+        json!({ "fact": "a b" }),
+        json!({ "fact": "path", "as": "x" }),
+    ] {
+        let mut v = files_like();
+        v["shell.menu"].as_array_mut().unwrap().push(json!({
+            "id": "copy", "place": "files.tree-row", "title": "Copy", "copy": bad
+        }));
+        assert!(read(v).is_err(), "{bad}");
+    }
+}
+
+#[test]
 fn views_and_handlers_include_the_new_slots() {
     let (c, _) = read(files_like()).unwrap();
     let views = c.views();

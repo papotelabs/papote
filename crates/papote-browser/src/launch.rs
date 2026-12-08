@@ -9,6 +9,7 @@
 use crate::BrowserError;
 use crate::cdp::{self, CdpPipe, Pumps};
 use crate::choose::Choice;
+use papote_core::process_owners::Registration;
 use papote_process::{ChildStderr, Flow, Io, Spec, Supervised, spawn};
 use std::collections::VecDeque;
 use std::ffi::OsString;
@@ -57,9 +58,16 @@ pub struct Engine {
     info: EngineInfo,
     pumps: Pumps,
     drain: JoinHandle<()>,
+    /// Its row in the server's process owners, removed when the engine is dropped or stopped.
+    owner: Registration,
 }
 
 impl Engine {
+    /// Keeps `registration`, the browser's row in the process owners, as long as the engine.
+    pub(crate) fn owned_by(&mut self, registration: Registration) {
+        self.owner = registration;
+    }
+
     /// What runs and its channel.
     pub fn info(&self) -> &EngineInfo {
         &self.info
@@ -234,6 +242,7 @@ pub async fn launch(
         },
         pumps,
         drain,
+        owner: Registration::empty(),
     })
 }
 

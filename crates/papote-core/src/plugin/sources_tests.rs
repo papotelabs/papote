@@ -206,6 +206,11 @@ fn a_file_breaking_the_rules_is_refused() {
             "absolute",
         ),
     ];
+    for unc in [r"\\server\share\export", "//server/share/export"] {
+        let mut source = acme();
+        (source.kind, source.address) = (SourceKind::OfflineExport, Some(unc.into()));
+        cases.push((source, "network"));
+    }
     cases.push((
         SavedSource {
             kind: SourceKind::LocalFolder,

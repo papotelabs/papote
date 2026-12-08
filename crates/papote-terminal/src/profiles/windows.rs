@@ -65,7 +65,7 @@ pub(crate) fn windows_powershell_path(system_root: &str) -> PathBuf {
 
 /// `pwsh.exe` on `PATH`, else the highest version folder of `%ProgramFiles%\PowerShell`.
 async fn find_pwsh(sys: &dyn System) -> Option<PathBuf> {
-    if let Some(found) = find_on_path(sys, "pwsh.exe", true).await {
+    if let Some(found) = find_on_path(sys, &["pwsh.exe"], true).await {
         return Some(found);
     }
     let program_files = sys.env_var("ProgramFiles")?;
@@ -97,7 +97,7 @@ fn version_key(name: &str) -> (u32, bool) {
 /// Windows puts `git.exe` in `cmd\`; one folder higher for `mingw64\bin\git.exe`), else
 /// `%ProgramFiles%\Git\bin\bash.exe`. Never `System32\bash.exe`, which is WSL's.
 async fn find_git_bash(sys: &dyn System) -> Option<PathBuf> {
-    if let Some(git) = find_on_path(sys, "git.exe", true).await {
+    if let Some(git) = find_on_path(sys, &["git.exe"], true).await {
         let git = git.display().to_string();
         for up in [2, 3] {
             if let Some(root) = ancestor(&git, up) {

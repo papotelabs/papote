@@ -7,6 +7,7 @@
 //! Values are [`SecretText`], whose `Debug` never prints them, so a value logged by mistake
 //! through a `{:?}` shows as redacted.
 
+mod links;
 pub mod service;
 
 #[cfg(any(test, feature = "fakes"))]
@@ -129,6 +130,15 @@ impl SecretKey {
             owner: plugin.as_str().to_owned(),
             id: id.to_owned(),
         })
+    }
+
+    /// `secret:mcp/<link>.<what>`: a link's secret, under the owner no plugin may take
+    /// ([`crate::link::LINK_OWNER`]). Always valid: a link id is `[a-z0-9-]+`.
+    pub fn link(link: &crate::link::LinkId, secret: crate::link::id::LinkSecret) -> Self {
+        Self {
+            owner: crate::link::LINK_OWNER.to_owned(),
+            id: secret.id_for(link),
+        }
     }
 
     /// Reads `secret:<owner>/<id>` as the store keeps it; `None` when it is not one.

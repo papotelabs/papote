@@ -24,15 +24,15 @@ pub const SET_SETTINGS: &str = "papote.set_settings";
 /// Description of `papote.get_settings`.
 pub const GET_SETTINGS_DESCRIPTION: &str = "This workspace's settings: the per-turn caps \
 (maxStepsPerTurn, maxCostPerTurn in USD), the Activity log's retention (activityKeepDays, \
-activityMaxEntries), pluginIdleMinutes (0: never stop) instructionsMaxBytes (the cap on \
+activityMaxEntries), pluginIdleMinutes (0: never stop), instructionsMaxBytes (the cap on \
 .papote/instructions.md and the workspace's agent files that lessons write) and \
 readPageMaxBytes (the most bytes one page of papote.read_conversation holds).";
 
 /// Description of `papote.set_settings`.
 pub const SET_SETTINGS_DESCRIPTION: &str = "Changes some of this workspace's settings; absent \
-fields keep their value. The person confirms the change on a card unless the conversation is \
-set to never ask; a decline is an error with their reason. The per-turn caps apply from the \
-next turn. Change a setting only when the person asked for it.";
+fields keep their value. The person confirms the change on a card unless the conversation's \
+approval level lets it through; a decline is an error with their reason. The per-turn caps \
+apply from the next turn. Change a setting only when the person asked for it.";
 
 /// The `inputSchema` of `papote.get_settings`: no parameters.
 pub fn get_settings_schema() -> Value {
@@ -122,10 +122,10 @@ pub fn parse_set(input: &Value) -> Result<SettingsPatch, String> {
     if i.max_steps_per_turn == Some(0) {
         return Err("invalid params: maxStepsPerTurn must be at least 1".into());
     }
-    if let Some(c) = i.max_cost_per_turn {
-        if !c.is_finite() || usd_to_micros(c) == 0 {
-            return Err("invalid params: maxCostPerTurn must be above 0".into());
-        }
+    if let Some(c) = i.max_cost_per_turn
+        && (!c.is_finite() || usd_to_micros(c) == 0)
+    {
+        return Err("invalid params: maxCostPerTurn must be above 0".into());
     }
     range(
         "activityKeepDays",
@@ -254,7 +254,7 @@ pub fn changed_text(before: &WorkspaceSettings, patch: &SettingsPatch, asked: bo
         text.push_str(" The per-turn caps apply from the next turn.");
     }
     if !asked {
-        text.push_str(" (Not asked: this conversation is set to never ask.)");
+        text.push_str(" (Not asked: your approval level lets this through.)");
     }
     text
 }

@@ -26,7 +26,7 @@ pub struct Args {
     /// The model of new conversations: `--model`, else `PAPOTE_MODEL`; `None`: the
     /// provider's own default ([`default_model`]).
     pub model: Option<String>,
-    /// The Anthropic API's address.
+    /// The Anthropic API's address, where the API key goes: only debug builds take another.
     pub anthropic_base_url: String,
     /// Exit when standard input closes: the parent (the Tauri app) is gone.
     pub exit_on_stdin_close: bool,
@@ -51,9 +51,9 @@ pub const USAGE: &str =
 [--claude-path <path>] [--model <id>] [--anthropic-base-url <url>] [--exit-on-stdin-close] \
 [--plugins-dir <dir>]... [--catalogue-url <url>] [--catalogue-root <file>] [--dev-loop]
 --plugins-dir defaults to the repository's plugins/ in debug builds.
---allow-origin, --catalogue-url, --catalogue-root and --dev-loop are accepted by debug builds
-only: the second and third replace the Papote catalogue's address and root.json, which the
-build gives; --dev-loop says Papote runs in its dev loop, which rebuilds and relaunches it, so
+--allow-origin, --catalogue-url, --catalogue-root, --anthropic-base-url and --dev-loop are accepted
+by debug builds only: the second and third replace the Papote catalogue's address and root.json,
+which the build gives; the fourth is where ANTHROPIC_API_KEY is sent; --dev-loop says Papote runs in its dev loop, which rebuilds and relaunches it, so
 agents may ask the person for a restart (papote.request_restart).
 The per-launch token is read from the first line of standard input.
 --provider forces the default provider; without it the server chooses, at start and on each
@@ -128,7 +128,6 @@ pub fn parse(
             "--provider-reason" => out.provider_reason = Some(value()?),
             "--claude-path" => out.claude_path = Some(PathBuf::from(value()?)),
             "--model" => model = Some(value()?),
-            "--anthropic-base-url" => out.anthropic_base_url = value()?,
             "--exit-on-stdin-close" => out.exit_on_stdin_close = true,
             "--plugins-dir" => out.plugin_dirs.push(PathBuf::from(value()?)),
             // A release build trusts only the catalogue it was built with.
@@ -137,7 +136,9 @@ pub fn parse(
                 out.catalogue_root = Some(PathBuf::from(value()?))
             }
             "--dev-loop" if cfg!(debug_assertions) => out.dev_loop = true,
-            "--catalogue-url" | "--catalogue-root" | "--dev-loop" => {
+            // Where the API key is sent: a release build sends it only to Anthropic.
+            "--anthropic-base-url" if cfg!(debug_assertions) => out.anthropic_base_url = value()?,
+            "--catalogue-url" | "--catalogue-root" | "--dev-loop" | "--anthropic-base-url" => {
                 return Err(format!("{flag} is accepted only by debug builds"));
             }
             other => return Err(format!("unknown argument {other:?}")),
@@ -169,10 +170,34 @@ mod tests {
         assert!(err.unwrap_err().contains("debug builds"));
         let err = parse(args(&["--data-dir", "d", "--dev-loop"]), None);
         assert!(err.unwrap_err().contains("debug builds"));
-        for flag in ["--catalogue-url", "--catalogue-root"] {
+        for flag in [
+            "--catalogue-url",
+            "--catalogue-root",
+            "--anthropic-base-url",
+        ] {
             let err = parse(args(&["--data-dir", "d", flag, "x"]), None);
             assert!(err.unwrap_err().contains("debug builds"), "{flag}");
         }
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    fn debug_builds_take_another_anthropic_address() {
+        let a = parse(args(&["--data-dir", "d"]), None).unwrap();
+        assert_eq!(
+            a.anthropic_base_url,
+            papote_provider_anthropic::DEFAULT_BASE_URL
+        );
+        let b = parse(
+            args(&[
+                "--data-dir",
+                "d",
+                "--anthropic-base-url",
+                "http://127.0.0.1:9",
+            ]),
+            None,
+        );
+        assert_eq!(b.unwrap().anthropic_base_url, "http://127.0.0.1:9");
     }
 
     #[test]

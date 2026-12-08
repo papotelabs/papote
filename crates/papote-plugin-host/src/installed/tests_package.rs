@@ -5,8 +5,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::package::take_named;
-use super::unzip::{file_sha256, parts_of};
+use super::unzip::parts_of;
 use super::{Incoming, InstalledStore, Limits};
+use crate::files::sha256_file as file_sha256;
 use crate::named_files::Named;
 use papote_core::plugin::install::InstallOrigin;
 use papote_core::plugin::install_package::{InstallFromMode, PackageRefusal, UnsafeEntry};
@@ -135,6 +136,13 @@ fn zip_slip_and_unsafe_names_are_refused_before_anything_is_written_outside() {
         ("CON.txt", UnsafeEntry::BadName),
         ("dir/nul", UnsafeEntry::BadName),
         ("trailing. ", UnsafeEntry::BadName),
+        // Names Windows cannot hold, refused on every OS so a package installs everywhere alike.
+        ("a|b.js", UnsafeEntry::BadName),
+        ("what?.txt", UnsafeEntry::BadName),
+        ("views/*.js", UnsafeEntry::BadName),
+        ("q\"uote.txt", UnsafeEntry::BadName),
+        ("lt<gt>.txt", UnsafeEntry::BadName),
+        ("tab\tname.txt", UnsafeEntry::BadName),
     ];
     for (i, &(name, kind)) in cases.iter().enumerate() {
         let z = zip(

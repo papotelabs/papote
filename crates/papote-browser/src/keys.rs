@@ -169,20 +169,20 @@ impl Key {
                 needs_shift: false,
             });
         }
-        if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u32>().ok()) {
-            if (1..=12).contains(&n) {
-                let key = format!("F{n}");
-                return Some(Self {
-                    key: key.clone(),
-                    shifted: key.clone(),
-                    code: key,
-                    key_code: 111 + n,
-                    types: None,
-                    location: 0,
-                    modifier: None,
-                    needs_shift: false,
-                });
-            }
+        if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u32>().ok())
+            && (1..=12).contains(&n)
+        {
+            let key = format!("F{n}");
+            return Some(Self {
+                key: key.clone(),
+                shifted: key.clone(),
+                code: key,
+                key_code: 111 + n,
+                types: None,
+                location: 0,
+                modifier: None,
+                needs_shift: false,
+            });
         }
         Self::of_code(name)
     }

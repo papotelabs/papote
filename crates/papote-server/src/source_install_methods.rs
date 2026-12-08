@@ -1,5 +1,5 @@
 //! `plugin.sourcePlan`: planning an install from a source (wiki: Updates and distribution ›
-//! Installing from a source, row 203 step 7). Instance-wide: no workspace.
+//! Installing from a source). Instance-wide: no workspace.
 //!
 //! 1. The source must be saved, a TUF repository, and on. A row that is a problem (unreachable,
 //!    expired, untrusted) is checked again first ([`App::recheck`]): it recovers, and the plan
@@ -16,11 +16,11 @@
 //! 5. It is planned with the record's `papote` range and kept as a file's plan:
 //!    `plugin.install { planId }`, `plugin.undoInstall` and `plugin.uninstall` are unchanged.
 //!
-//! **A file install is replaced only on request** (row 202 D4): this method is that request
+//! **A file install is replaced only on request**: this method is that request
 //! (the store page's **Install from <source>…**); nothing calls it on its own. The answer's
 //! `replacesOrigin` lets the confirmation say a file install is being switched.
 //!
-//! **Install and add** (row 203 D6) needs nothing here: the shell runs `plugin.install`, then
+//! **Install and add** needs nothing here: the shell runs `plugin.install`, then
 //! `plugin.addPlan`, and `plugin.add` at once when that plan asks for nothing the install view
 //! did not show.
 //!
@@ -230,10 +230,10 @@ async fn installable(
     plugin: &str,
 ) -> Result<(SavedSource, SourceView), RpcError> {
     let (source, view) = row(sources, id).await?;
-    if !is_problem(view.state) {
-        if let Some(why) = refusal_for_state(&source.id, view.state, view.message.as_deref()) {
-            return Err(why.into());
-        }
+    if !is_problem(view.state)
+        && let Some(why) = refusal_for_state(&source.id, view.state, view.message.as_deref())
+    {
+        return Err(why.into());
     }
     if !source.kind.is_tuf() {
         return Err(SourcePlanRefusal::NotOffered {

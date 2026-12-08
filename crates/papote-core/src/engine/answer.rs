@@ -19,6 +19,14 @@ impl Engine {
     /// Saves the person's answer to a pending card. Returns the turn to [`Engine::drive`] when
     /// the answer resumes it (an answer, **Continue once**, **Resume**, **Retry**, **Switch
     /// model**); `None` when it ends it (**Stop**: the card expires).
+    ///
+    /// What an answer does happens before the card and its turn are saved, because the
+    /// outcome the card keeps says what it did (the plugins added, each lesson written or why
+    /// not). So when that save fails, the card stays pending with its effects done, and the
+    /// person may answer again. Each effect bears a second answer: **Always allow** writes the
+    /// same grant and lends the same origin again, **Add** reads a plugin it already added as
+    /// added (`AlreadyAdded`), and a lesson already written no longer applies to its file and
+    /// is reported failed, never written twice.
     pub async fn answer_card(
         &self,
         id: &CardId,
@@ -102,9 +110,37 @@ impl Engine {
                     choice,
                     reason,
                     plan,
+                    declined,
                 },
             ) => {
-                self.answer_add_plugin(conv, data, *choice, reason.as_deref(), plan.as_ref())
+                self.answer_add_plugin(
+                    conv,
+                    data,
+                    *choice,
+                    reason.as_deref(),
+                    plan.as_ref(),
+                    declined,
+                )
+                .await
+            }
+            (
+                CardBody::LinkMcp(data),
+                CardAnswer::LinkMcp {
+                    choice,
+                    reason,
+                    draft,
+                    tools,
+                    local_confirmed,
+                },
+            ) => {
+                let answer = super::link_mcp::LinkMcpAnswer {
+                    choice: *choice,
+                    reason: reason.as_deref(),
+                    draft: draft.as_ref(),
+                    tools: tools.as_deref(),
+                    local_confirmed: *local_confirmed,
+                };
+                self.answer_link_mcp(conv, &card.turn_id, data, answer)
                     .await
             }
             (CardBody::Lessons(data), CardAnswer::Lessons { lessons }) => {

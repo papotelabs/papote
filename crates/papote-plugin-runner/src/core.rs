@@ -19,6 +19,7 @@ use std::time::Duration;
 use papote_core::plugin::activity::{ACTIVITY, Activity};
 use papote_core::plugin::browser::{BROWSER_PREFIX, RelayedRequest};
 use papote_core::plugin::claude_status::CLAUDE_STATUS;
+use papote_core::plugin::grant_desk::{GRANT_ASK, GrantAskAnswer};
 use papote_core::plugin::live_grant::{GRANT_UPDATE, LiveGrant};
 use papote_core::plugin::run::RUN_PREFIX;
 use papote_core::plugin::sandbox::TOOL_CALL_MS;
@@ -38,6 +39,10 @@ const ID_PREFIX: &str = "runner-";
 
 /// How long the core may take to answer the runner.
 const ANSWER_LIMIT: Duration = Duration::from_secs(30);
+
+/// How long the core may take to answer a [`GRANT_ASK`]: the person is asked, and the call's
+/// own timeout is paused meanwhile; the call ending ends the wait.
+const GRANT_ASK_LIMIT: Duration = Duration::from_secs(3600);
 
 type Pending = Mutex<HashMap<String, oneshot::Sender<Result<Value, String>>>>;
 
@@ -75,6 +80,9 @@ pub struct Core {
     lines: Lines,
     pending: Pending,
     next: AtomicU64,
+    /// Set once [`Core::route`] reads the core's answers: before it, nobody could answer a
+    /// question that waits for the person, so none is asked.
+    routed: std::sync::atomic::AtomicBool,
 }
 
 impl Core {
@@ -84,6 +92,7 @@ impl Core {
             lines,
             pending: Mutex::default(),
             next: AtomicU64::new(1),
+            routed: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -97,6 +106,7 @@ impl Core {
         on_grant: impl Fn(LiveGrant) + Send + 'static,
     ) -> mpsc::UnboundedReceiver<Incoming> {
         let (tx, rx) = mpsc::unbounded_channel();
+        self.routed.store(true, Ordering::SeqCst);
         let core = self.clone();
         tokio::spawn(async move {
             let mut input = input;
@@ -161,29 +171,43 @@ impl Core {
         self.request_within(method, params, ANSWER_LIMIT).await
     }
 
-    /// As [`Core::request`], waiting at most `limit`.
+    /// As [`Core::request`], waiting at most `limit`. Refused at once before [`Core::route`]
+    /// reads stdin (a component's start function calling an import): nobody would read the
+    /// answer. The request is forgotten however the wait ends, the caller's future dropped
+    /// included (its call timed out), so no entry waits for an answer that never comes.
     async fn request_within(
         &self,
         method: &str,
         params: Value,
         limit: Duration,
     ) -> Result<Value, String> {
+        if !self.routed.load(Ordering::SeqCst) {
+            return Err(format!(
+                "{method} is not available while the plugin starts: call it from a request"
+            ));
+        }
         let id = format!("{ID_PREFIX}{}", self.next.fetch_add(1, Ordering::Relaxed));
         let (tx, rx) = oneshot::channel();
         lock(&self.pending).insert(id.clone(), tx);
+        let _forget = Forget {
+            pending: &self.pending,
+            id: &id,
+        };
         let line = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
         if let Err(e) = self.lines.send(&line.to_string()) {
-            lock(&self.pending).remove(&id);
             return Err(format!("cannot reach the core: {e}"));
         }
         match tokio::time::timeout(limit, rx).await {
             Ok(Ok(answer)) => answer,
             Ok(Err(_)) => Err("the core closed the channel".into()),
-            Err(_) => {
-                lock(&self.pending).remove(&id);
-                Err("the core did not answer in time".into())
-            }
+            Err(_) => Err("the core did not answer in time".into()),
         }
+    }
+
+    /// How many of the runner's requests wait for an answer.
+    #[cfg(test)]
+    fn waiting(&self) -> usize {
+        lock(&self.pending).len()
     }
 
     /// The value of the plugin's secret `id`, from the core (which logs the read).
@@ -274,6 +298,32 @@ impl Core {
         self.for_caller(method, serving, params).await
     }
 
+    /// Asks the core whether the plugin may reach `item` (a value such as
+    /// `network:https://quay.io`) that its permissions do not list ([`GRANT_ASK`]), holding the
+    /// access until the agent's approval level and the person have answered. `serving` is the
+    /// id of the message served, filled by the runner. Any failure to ask (an older core, a
+    /// closed channel) is [`GrantAskAnswer::Unavailable`]: the access is refused as it was
+    /// before the question existed. The core pauses the call's own timeout while it waits.
+    pub async fn grant_ask(&self, item: &str, serving: Option<u64>) -> GrantAskAnswer {
+        if !self.routed.load(Ordering::SeqCst) {
+            return GrantAskAnswer::Unavailable;
+        }
+        let params = RelayedRequest {
+            serving,
+            params: json!({ "item": item }),
+        };
+        let Ok(params) = serde_json::to_value(params) else {
+            return GrantAskAnswer::Unavailable;
+        };
+        match self
+            .request_within(GRANT_ASK, params, GRANT_ASK_LIMIT)
+            .await
+        {
+            Ok(answer) => serde_json::from_value(answer).unwrap_or(GrantAskAnswer::Unavailable),
+            Err(_) => GrantAskAnswer::Unavailable,
+        }
+    }
+
     /// Sends `method` with `params`, JSON object text the plugin gave, wrapped with the id of
     /// the message the runner serves ([`RelayedRequest`]), waiting as long as a tool call may.
     async fn for_caller(
@@ -306,6 +356,19 @@ impl Core {
     }
 }
 
+/// Removes a request of the runner's from the pending ones when dropped (a no-op once its
+/// answer settled it).
+struct Forget<'a> {
+    pending: &'a Pending,
+    id: &'a str,
+}
+
+impl Drop for Forget<'_> {
+    fn drop(&mut self) {
+        lock(self.pending).remove(self.id);
+    }
+}
+
 /// `params`, JSON text the plugin gave for `method`, when it is an object.
 fn object(method: &str, params: &str) -> Result<Value, String> {
     let params: Value = serde_json::from_str(params)
@@ -330,49 +393,8 @@ fn grant_update(message: &Value) -> Option<Result<LiveGrant, String>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tokio::io::AsyncBufReadExt;
-
-    #[tokio::test]
-    async fn answers_to_the_runner_are_taken_and_the_rest_passed_on() -> Result<(), String> {
-        let core = Core::new(Lines::sink());
-        let input = concat!(
-            r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
-            "\n",
-            r#"{"jsonrpc":"2.0","id":"runner-1","result":{"value":"s3cret"}}"#,
-            "\n",
-            r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{}}"#,
-            "\n",
-            r#"{"jsonrpc":"2.0","method":"grant.update","params":{"network":[],"programs":[],"secrets":["token"]}}"#,
-            "\n",
-            r#"{"jsonrpc":"2.0","method":"grant.update","params":{"network":"x"}}"#,
-            "\n",
-        );
-        let lines = BufReader::new(input.as_bytes()).lines();
-        let asking = core.clone();
-        let secret = tokio::spawn(async move { asking.secret("token").await });
-        // The request is registered before the answer is read.
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        let (grants, got) = std::sync::mpsc::channel();
-        let mut rx = core.route(lines, move |live| {
-            let _ = grants.send(live);
-        });
-        let mut passed = Vec::new();
-        while let Some(incoming) = rx.recv().await {
-            passed.push(incoming.line);
-        }
-        assert_eq!(passed.len(), 2, "{passed:?}");
-        let live = got.try_recv().map_err(|e| e.to_string())?;
-        assert_eq!(live.secrets, vec!["token".to_owned()]);
-        assert!(got.try_recv().is_err(), "a malformed update is dropped");
-        assert!(passed[0].contains("tools/list"));
-        assert!(passed[1].contains("cancelled"));
-        let value = secret.await.map_err(|e| e.to_string())?;
-        assert_eq!(value, Ok("s3cret".to_owned()));
-        Ok(())
-    }
-}
+#[path = "core_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "core_hostile_tests.rs"]

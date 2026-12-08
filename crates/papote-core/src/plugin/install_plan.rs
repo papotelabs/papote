@@ -14,13 +14,16 @@ use super::manifest::Manifest;
 use super::names::PluginId;
 use super::permissions::Permissions;
 use super::refusal::{PluginRef, RequirementFault};
-use super::reload::ungranted;
+use super::reload::{is_empty, ungranted};
 use super::semver::{Version, satisfies};
 use crate::ids::WorkspaceSlug;
+use crate::permission_items::request::Request;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use ts_rs::TS;
+
+pub use super::install_powers::PowerChanges;
 
 /// What the plan is checked against: the plugins found now and the Papote that runs.
 #[derive(Debug, Clone, Copy)]
@@ -56,7 +59,13 @@ pub enum InstallKind {
 }
 
 /// What the new version asks for beside the version it replaces. For a new install, `added`
-/// is everything it asks for.
+/// and `addedItems` are everything it asks for.
+///
+/// `added` and `removed` are the block the cards draw, which cannot say every glob
+/// ([`Manifest::permissions`]); `addedItems` and `removedItems` are the requested items
+/// themselves, so a glob an update adds (any network host, or every `.pem` file under the home
+/// folder) is never missed: either list holding anything is an added permission, which always
+/// asks.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -65,72 +74,38 @@ pub struct PermissionDiff {
     pub added: Permissions,
     /// What the version it replaces asked for that it no longer does.
     pub removed: Permissions,
+    /// The items (`network:https://*.docker.io`) it requests that the version it replaces did
+    /// not, as written, sorted.
+    pub added_items: Vec<String>,
+    /// The items the version it replaces requested that it no longer does, sorted.
+    pub removed_items: Vec<String>,
 }
 
-/// What the new version can do beyond its `permissions` that the version it replaces could not
-/// (wiki: Plugin abuse review, finding 5). None of it is in the grant, so a reload or an update
-/// would put it in force unseen; an update that gains any of it is never applied by the
-/// auto-update policy ([`super::auto_update::left_for_the_person`]), and the update's review
-/// lists it. For a new install, or a replaced version whose manifest cannot be read, everything
-/// it has counts as gained.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct PowerChanges {
-    /// Agent file globs (`agents`) it lists that the version replaced did not: agents it lends
-    /// to the workspaces it is added to.
-    pub agents_added: Vec<String>,
-    /// Its `note`, the text it puts in every agent's instructions, is new or changed.
-    pub note_changed: bool,
-    /// Tools the version replaced marked in `confirm` that it no longer marks, or marks for
-    /// another reason: they asked on every call and may not now.
-    pub confirm_removed: Vec<String>,
-    /// Other plugins' slots (`contribute` keys of another plugin's id) it contributes to that
-    /// the version replaced did not: its handlers then run in those plugins' calls.
-    pub slots_added: Vec<String>,
-}
-
-impl PowerChanges {
-    /// What `candidate` gains beside `before` (`None`: everything it has).
-    pub fn between(candidate: &Manifest, before: Option<&Manifest>) -> Self {
-        let agents_added = candidate
-            .agents
-            .iter()
-            .filter(|a| before.is_none_or(|b| !b.agents.contains(a)))
-            .cloned()
-            .collect();
-        let note_changed = match before {
-            Some(b) => candidate.note != b.note,
-            None => candidate.note.is_some(),
-        };
-        let confirm_removed = before
-            .map(|b| {
-                b.confirm
-                    .iter()
-                    .filter(|(tool, reason)| candidate.confirm.get(*tool) != Some(*reason))
-                    .map(|(tool, _)| tool.clone())
-                    .collect()
-            })
-            .unwrap_or_default();
-        let slots_added = candidate
-            .contribute
-            .other
-            .keys()
-            .filter(|slot| before.is_none_or(|b| !b.contribute.other.contains_key(*slot)))
-            .cloned()
-            .collect();
+impl PermissionDiff {
+    /// The diff of `candidate` against `before` (`None`: it replaces nothing readable, so
+    /// everything counts as added).
+    fn between(candidate: &Manifest, before: Option<&Manifest>) -> Self {
+        let block: Permissions = before.map(|m| m.permissions.clone()).unwrap_or_default();
+        let old: &[Request] = before.map_or(&[], |m| &m.requests);
         Self {
-            agents_added,
-            note_changed,
-            confirm_removed,
-            slots_added,
+            added: ungranted(&candidate.permissions, &block),
+            removed: ungranted(&block, &candidate.permissions),
+            added_items: items_beyond(&candidate.requests, old),
+            removed_items: items_beyond(old, &candidate.requests),
         }
     }
 
-    /// Whether it gains nothing.
-    pub fn is_empty(&self) -> bool {
-        *self == Self::default()
+    /// Whether the new version asks for anything the replaced one did not.
+    pub fn adds_any(&self) -> bool {
+        !is_empty(&self.added) || !self.added_items.is_empty()
     }
+}
+
+/// The items of `these` that `others` does not request, as text, sorted and each once.
+fn items_beyond(these: &[Request], others: &[Request]) -> Vec<String> {
+    let others: BTreeSet<String> = others.iter().map(|r| r.item.to_string()).collect();
+    let these: BTreeSet<String> = these.iter().map(|r| r.item.to_string()).collect();
+    these.difference(&others).cloned().collect()
 }
 
 /// Why a package cannot be installed now. Every one blocks the install.
@@ -234,11 +209,7 @@ pub fn plan_install(
             Ordering::Less => InstallKind::Downgrade,
         },
     };
-    let before: Permissions = replaced.map(|m| m.permissions.clone()).unwrap_or_default();
-    let permissions = PermissionDiff {
-        added: ungranted(&candidate.permissions, &before),
-        removed: ungranted(&before, &candidate.permissions),
-    };
+    let permissions = PermissionDiff::between(candidate, replaced);
     let powers = PowerChanges::between(candidate, replaced);
     let mut problems = papote_problems(candidate.papote.as_deref(), scope);
     problems.extend(requirement_problems(candidate, scope.found));
@@ -310,6 +281,10 @@ fn requirement_problems(m: &Manifest, found: &Found) -> Vec<InstallProblem> {
 
 /// The plugins found (other than `id`) that require `id` at a range `version` leaves. Used by
 /// a plan and by **Undo** (the version gone back to must still suit them).
+///
+/// A range that cannot be read is not held against `version`: it is the dependent's fault, its
+/// own manifest already warns of it, and holding it would refuse every install of `id`,
+/// security fixes included, until the dependent is fixed.
 pub fn dependent_problems(id: &str, version: &str, found: &Found) -> Vec<InstallProblem> {
     found
         .valid
@@ -317,7 +292,7 @@ pub fn dependent_problems(id: &str, version: &str, found: &Found) -> Vec<Install
         .filter(|m| m.id.as_str() != id)
         .filter_map(|m| {
             let range = m.requires.get(id)?;
-            (satisfies(range, version) != Some(true)).then(|| InstallProblem::BreaksDependent {
+            (satisfies(range, version) == Some(false)).then(|| InstallProblem::BreaksDependent {
                 plugin: PluginRef::of(found, m.id.as_str()),
                 range: range.clone(),
             })

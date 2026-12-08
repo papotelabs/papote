@@ -1,18 +1,26 @@
-//! Grant changes as Activity entries (decided 2026-11-24): interface `grant`, outcome `allowed`
-//! for an **Always allow** and `revoked` for a `plugin.revoke`, so the person can read in
-//! Activity when what a plugin may touch grew or shrank, next to what it reached.
+//! Grant changes as Activity entries (decided 2026-11-24): interface `grant`, so the person can
+//! read in Activity when what a plugin may touch grew or shrank, next to what it reached. One
+//! entry per entry changed; `target` names it (a folder, a host, a program, a secret's id, a
+//! host capability), `access` is set for a `files.read` or `files.write` root. They are never
+//! counted as uses ([`super::usage`]) and never raise a card.
 //!
-//! One entry per entry changed. `target` names the entry (a folder, a host, a program as the
-//! grant holds it, a secret's id, a host capability); `reason` names the grant field it was in
-//! (`files.read`, `files.write`, `files.cache`, `programs.always`, `programs.detect`,
-//! `network`, `embed`, `secrets`, `host`); `access` is set for a `files.read` or `files.write`
-//! root. They are never counted as uses ([`super::usage`]) and never raise a card.
+//! Two vocabularies for `reason`, by where the change came from:
+//! - **The grant's fields** (**Always allow** of a refused card, `plugin.revoke`): outcome
+//!   `allowed` or `revoked`, `reason` the field (`files.read`, `files.write`, `files.cache`,
+//!   `programs.always`, `programs.detect`, `network`, `embed`, `secrets`, `host`); and a
+//!   program lent to a conversation that never asks, `allowed` with `programs.never-ask`.
+//! - **The items lists** (Granted and Blocked, wiki: Permissions and approval levels): `allowed`
+//!   or `revoked` with the item's kind (`program`, `network`, `files.write`…) for an item
+//!   granted or removed; `refused` with `blocked:<kind>` for one blocked; and `allowed` with
+//!   `unblocked:<kind>` for one unblocked, which grants nothing (the item asks again): read the
+//!   reason, not only the outcome, to tell it from a grant.
 
 use super::activity::{Activity, ActivityInterface, ActivityOutcome, FileAccess};
 use super::names::GrantOwner;
 use super::permissions::Permissions;
 use super::refused::Addition;
 use crate::ids::WorkspaceSlug;
+use crate::permission_items::Item;
 
 fn entry(
     workspace: &WorkspaceSlug,
@@ -57,6 +65,58 @@ pub fn allowed(workspace: &WorkspaceSlug, owner: &GrantOwner, addition: &Additio
         target,
         field,
         access,
+    )
+}
+
+/// The entry of `item` added to the Granted list of `owner` in `workspace`: `allowed`, with the
+/// item's kind as the field (`network`, `program`, `files.write`…).
+pub fn item_granted(workspace: &WorkspaceSlug, owner: &GrantOwner, item: &Item) -> Activity {
+    entry(
+        workspace,
+        owner,
+        ActivityOutcome::Allowed,
+        item.target(),
+        item.kind().as_str(),
+        None,
+    )
+}
+
+/// The entry of `item` added to the Blocked list of `owner` in `workspace`: `refused`, with
+/// the reason `blocked:<kind>`.
+pub fn item_blocked(workspace: &WorkspaceSlug, owner: &GrantOwner, item: &Item) -> Activity {
+    entry(
+        workspace,
+        owner,
+        ActivityOutcome::Refused,
+        item.target(),
+        &format!("blocked:{}", item.kind()),
+        None,
+    )
+}
+
+/// The entry of `item` taken out of the Granted list of `owner` in `workspace` (**Remove** on its
+/// page): `revoked`, with the item's kind as the field.
+pub fn item_removed(workspace: &WorkspaceSlug, owner: &GrantOwner, item: &Item) -> Activity {
+    entry(
+        workspace,
+        owner,
+        ActivityOutcome::Revoked,
+        item.target(),
+        item.kind().as_str(),
+        None,
+    )
+}
+
+/// The entry of `item` taken out of the Blocked list of `owner` in `workspace` (**Unblock**):
+/// `allowed`, with the reason `unblocked:<kind>`: the item asks again, it is not granted.
+pub fn item_unblocked(workspace: &WorkspaceSlug, owner: &GrantOwner, item: &Item) -> Activity {
+    entry(
+        workspace,
+        owner,
+        ActivityOutcome::Allowed,
+        item.target(),
+        &format!("unblocked:{}", item.kind()),
+        None,
     )
 }
 

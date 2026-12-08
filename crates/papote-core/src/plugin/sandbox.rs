@@ -15,8 +15,8 @@
 
 use super::added::PluginGrant;
 use super::names::PluginId;
-use super::permissions::{HostOs, check_network, check_path, parse_program};
-use super::root_paths::within;
+use super::permissions::{HostOs, check_core_network, check_network, check_path, parse_program};
+use super::root_paths::{reaches_app_data, within};
 use super::sandbox_roots::{Roots, resolve};
 use crate::ids::WorkspaceSlug;
 pub use homes::program_homes;
@@ -150,6 +150,10 @@ pub enum NetworkScheme {
     /// `tcp://host:port`, through `wasi:sockets`.
     Tcp,
 }
+
+/// The port of an entry that allows every port (`https://127.0.0.1:*`), loopback hosts only
+/// and only in the core's command grant. Port 0 is no real port, so no entry can mean it.
+pub const ANY_PORT: u16 = 0;
 
 /// One allowed `host:port`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -416,10 +420,9 @@ pub fn overlap(
 ) -> Option<Overlap> {
     let os = HostOs::current();
     let inside = |inner: &Path, outer: &Path| within(inner, outer, os);
-    let in_own = own.iter().any(|o| inside(o, app_data) && inside(host, o));
     if inside(host, compiled_root) {
         Some(Overlap::Compiled)
-    } else if (inside(host, app_data) && !in_own) || inside(app_data, host) {
+    } else if reaches_app_data(host, app_data, own, os) {
         Some(Overlap::AppData)
     } else if inside(compiled_root, host) {
         Some(Overlap::Compiled)
@@ -433,6 +436,8 @@ pub fn overlap(
 pub fn network_entries(grant: &PluginGrant) -> Result<Vec<NetworkEntry>, GrantError> {
     let mut network: Vec<NetworkEntry> = Vec::new();
     for text in &grant.permissions.network {
+        // A plugin's entry never has the every-port form of the core's grant.
+        check_network(text).map_err(GrantError::Network)?;
         let entry = network_entry(text)?;
         if !network.contains(&entry) {
             network.push(entry);
@@ -441,9 +446,10 @@ pub fn network_entries(grant: &PluginGrant) -> Result<Vec<NetworkEntry>, GrantEr
     Ok(network)
 }
 
-/// Reads one `permissions.network` entry (also an entry of the core's own command grant).
+/// Reads one entry of the core's own command grant: a `permissions.network` entry, or
+/// `scheme://localhost:*` / `scheme://127.0.0.1:*`, read with port [`ANY_PORT`].
 pub fn network_entry(text: &str) -> Result<NetworkEntry, GrantError> {
-    check_network(text).map_err(GrantError::Network)?;
+    check_core_network(text).map_err(GrantError::Network)?;
     let (scheme, rest, default_port) = if let Some(rest) = text.strip_prefix("https://") {
         (NetworkScheme::Https, rest, Some(443))
     } else if let Some(rest) = text.strip_prefix("http://") {
@@ -454,6 +460,7 @@ pub fn network_entry(text: &str) -> Result<NetworkEntry, GrantError> {
         return Err(GrantError::Network(text.to_owned()));
     };
     let (host, port) = match rest.rsplit_once(':') {
+        Some((host, "*")) => (host, Some(ANY_PORT)),
         Some((host, port)) => (host, port.parse::<u16>().ok()),
         None => (rest, default_port),
     };

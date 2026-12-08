@@ -3,4 +3,4 @@
 /**
  * The host interface of a use.
  */
-export type ActivityInterface = "http" | "sockets" | "process" | "secrets" | "proxy" | "filesystem" | "grant";
+export type ActivityInterface = "http" | "sockets" | "process" | "secrets" | "proxy" | "filesystem" | "grant" | "mcp";

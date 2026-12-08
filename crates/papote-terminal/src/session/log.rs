@@ -67,14 +67,20 @@ impl LineLog {
         self.parser.advance(&mut self.lines, chunk);
     }
 
-    /// What came after position `cursor`. A cursor older than the log starts at its oldest
-    /// line and says how much was dropped; one past the end reads nothing but the line being
-    /// written.
     /// The position after the last finished line.
     pub(crate) fn end(&self) -> u64 {
         self.lines.end
     }
 
+    /// The line being written (a prompt waiting for input), trailing spaces removed: what
+    /// [`LineLog::since`] gives after the finished lines.
+    pub(crate) fn pending(&self) -> String {
+        self.lines.pending()
+    }
+
+    /// What came after position `cursor`. A cursor older than the log starts at its oldest
+    /// line and says how much was dropped; one past the end reads nothing but the line being
+    /// written.
     pub(crate) fn since(&self, cursor: u64) -> LogRead {
         let lines = &self.lines;
         let start = lines.start();

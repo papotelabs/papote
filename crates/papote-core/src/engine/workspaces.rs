@@ -7,16 +7,19 @@
 
 use super::hold::Hold;
 use super::{Engine, EngineError};
-use crate::conversation::{ConversationState, Workspace, WorkspaceSettings};
+use crate::agent_default::AgentDefault;
+use crate::conversation::{Conversation, ConversationState, Workspace, WorkspaceSettings};
 use crate::delete_workspace::holds_other_workspaces;
 use crate::ids::{ConversationId, WorkspaceSlug};
 use crate::path;
+use crate::plugin::added::PluginGrant;
 use crate::plugin::gateway::GatewayError;
 use crate::plugin::permissions::HostOs;
 use crate::plugin::root_paths::within;
 use crate::slug::{numbered, slug_of};
 use crate::view::{PatchOp, Topic, WorkspacesSnapshot};
 use crate::workspace_entry::entry_of;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// How many times a creation reads the slugs again when another one took its slug meanwhile.
@@ -102,6 +105,7 @@ impl Engine {
         name: &str,
     ) -> Result<Workspace, EngineError> {
         let name = name_of(name)?;
+        let _edit = self.edit_workspace(slug).await;
         let mut ws = self.workspace(slug).await?;
         ws.name = name;
         self.commit(crate::store::ChangeSet {
@@ -124,13 +128,19 @@ impl Engine {
     /// no turn starts in one before it has moved. Every refusal comes before the folder is
     /// touched. With `delete_folder`, its plugin processes stop before the folder is trashed
     /// (they may hold files in it); when the trash refuses, they are added back and the call
-    /// fails with [`EngineError::FolderNotTrashed`], the workspace kept whole. A workspace
-    /// without a folder, or whose folder is gone, is deleted.
+    /// fails with [`EngineError::FolderNotTrashed`], the workspace kept whole. When the store
+    /// then fails to delete it, its plugins are added back too (the log says its folder is in
+    /// the trash). A workspace without a folder, or whose folder is gone, is deleted.
+    ///
+    /// It holds the workspace's record ([`Engine::edit_workspace`]) throughout, so a rename or
+    /// a settings change waits, then finds it gone, rather than saving or publishing it again
+    /// after its `null`.
     pub async fn delete_workspace(
         &self,
         slug: &WorkspaceSlug,
         delete_folder: bool,
     ) -> Result<(), EngineError> {
+        let _edit = self.edit_workspace(slug).await;
         let ws = self.workspace(slug).await?;
         if let Some(folder) = ws.folder.as_deref().filter(|_| delete_folder) {
             self.refuse_others_inside(&ws, folder).await?;
@@ -158,9 +168,31 @@ impl Engine {
             GatewayError::Busy => EngineError::Busy,
             other => EngineError::Conflict(other.to_string()),
         })?;
-        if let Some(folder) = ws.folder.as_deref().filter(|_| delete_folder) {
-            self.trash_folder(slug, folder).await?;
+        let trashed = match ws.folder.as_deref().filter(|_| delete_folder) {
+            Some(folder) => Some((folder, self.trash_folder(slug, folder).await?)),
+            None => None,
+        };
+        let deleted = self.delete_record(slug).await;
+        if let (Err(e), Some((folder, added))) = (&deleted, trashed) {
+            // Still recorded: its plugins run again, and the log says where its folder went.
+            eprintln!(
+                "papote-core: workspace {slug}: its folder {folder} was moved to the trash, but  the workspace could not be deleted: {e}"
+            );
+            self.ports.plugins.set_added(slug, added);
         }
+        let (defaults, moved) = deleted?;
+        self.ports.plugins.set_added(slug, Vec::new());
+        self.ports.plugins.set_workspace_folder(slug, None);
+        self.publish_deletion(slug, &moved, defaults.keys());
+        Ok(())
+    }
+
+    /// Deletes the record of workspace `slug`: its agent defaults as they were, for the views,
+    /// and its conversations, moved to no workspace.
+    async fn delete_record(
+        &self,
+        slug: &WorkspaceSlug,
+    ) -> Result<(BTreeMap<String, AgentDefault>, Vec<Conversation>), EngineError> {
         let defaults = self.ports.store.agent_defaults(slug).await?;
         let now = self.ports.clock.now();
         let moved = self
@@ -174,10 +206,7 @@ impl Engine {
                     format!("workspace {slug}"),
                 )
             })?;
-        self.ports.plugins.set_added(slug, Vec::new());
-        self.ports.plugins.set_workspace_folder(slug, None);
-        self.publish_deletion(slug, &moved, defaults.keys());
-        Ok(())
+        Ok((defaults, moved))
     }
 
     /// Refuses to trash `folder`, the folder of `ws`, when another workspace's folder is it or
@@ -212,7 +241,12 @@ impl Engine {
 
     /// Stops the workspace's plugin processes, which may hold files in `folder`, then moves
     /// `folder` to the trash. When the trash refuses, the plugins are added back as they were.
-    async fn trash_folder(&self, slug: &WorkspaceSlug, folder: &str) -> Result<(), EngineError> {
+    /// Returns them, to add back if the deletion fails after the trash.
+    async fn trash_folder(
+        &self,
+        slug: &WorkspaceSlug,
+        folder: &str,
+    ) -> Result<Vec<PluginGrant>, EngineError> {
         let added = self.ports.store.added_plugins(slug).await?;
         self.ports.plugins.set_added(slug, Vec::new());
         if let Err(e) = self.folders.trash(folder).await {
@@ -222,7 +256,7 @@ impl Engine {
                 message: e.to_string(),
             });
         }
-        Ok(())
+        Ok(added)
     }
 
     /// Publishes a deleted workspace: each moved header on its own topic and on
@@ -231,7 +265,7 @@ impl Engine {
     fn publish_deletion<'a>(
         &self,
         slug: &WorkspaceSlug,
-        moved: &[crate::conversation::Conversation],
+        moved: &[Conversation],
         agents: impl Iterator<Item = &'a String>,
     ) {
         for conv in moved {

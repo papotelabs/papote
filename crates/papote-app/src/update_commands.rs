@@ -7,19 +7,14 @@
 //! command here refuses with a sentence saying so ([`Updates::require_enabled`]), the
 //! settings ones too.
 
-use crate::MAIN;
+use crate::main_window::main_only;
 use crate::update_settings::UpdateSettings;
 use crate::update_state::UpdateStatus;
 use crate::updater::Updates;
 use tauri::{AppHandle, Runtime, State, Webview};
 
-fn main_only<R: Runtime>(webview: &Webview<R>) -> Result<(), String> {
-    if webview.label() == MAIN {
-        Ok(())
-    } else {
-        Err("Only Papote's main window may manage Papote's updates.".into())
-    }
-}
+/// What the update commands' refusal says the main window alone may do.
+const MANAGE: &str = "manage Papote's updates";
 
 /// The running version, the channel, the last check and where an update stands.
 #[tauri::command]
@@ -27,7 +22,7 @@ pub async fn update_status<R: Runtime>(
     webview: Webview<R>,
     updates: State<'_, Updates>,
 ) -> Result<UpdateStatus, String> {
-    main_only(&webview)?;
+    main_only(webview.label(), MANAGE)?;
     updates.require_enabled().await?;
     Ok(updates.status())
 }
@@ -39,7 +34,7 @@ pub async fn update_check<R: Runtime>(
     app: AppHandle<R>,
     updates: State<'_, Updates>,
 ) -> Result<UpdateStatus, String> {
-    main_only(&webview)?;
+    main_only(webview.label(), MANAGE)?;
     updates.require_enabled().await?;
     Ok(updates.check(&app).await)
 }
@@ -52,7 +47,7 @@ pub async fn update_download<R: Runtime>(
     app: AppHandle<R>,
     updates: State<'_, Updates>,
 ) -> Result<UpdateStatus, String> {
-    main_only(&webview)?;
+    main_only(webview.label(), MANAGE)?;
     updates.require_enabled().await?;
     updates.download(&app)
 }
@@ -64,7 +59,7 @@ pub async fn update_cancel<R: Runtime>(
     app: AppHandle<R>,
     updates: State<'_, Updates>,
 ) -> Result<UpdateStatus, String> {
-    main_only(&webview)?;
+    main_only(webview.label(), MANAGE)?;
     updates.require_enabled().await?;
     Ok(updates.cancel(&app))
 }
@@ -77,7 +72,7 @@ pub async fn update_install<R: Runtime>(
     app: AppHandle<R>,
     updates: State<'_, Updates>,
 ) -> Result<UpdateStatus, String> {
-    main_only(&webview)?;
+    main_only(webview.label(), MANAGE)?;
     updates.require_enabled().await?;
     updates.install(&app).await
 }
@@ -88,7 +83,7 @@ pub async fn update_settings_get<R: Runtime>(
     webview: Webview<R>,
     updates: State<'_, Updates>,
 ) -> Result<UpdateSettings, String> {
-    main_only(&webview)?;
+    main_only(webview.label(), MANAGE)?;
     updates.require_enabled().await?;
     Ok(updates.settings())
 }
@@ -101,7 +96,7 @@ pub async fn update_settings_set<R: Runtime>(
     updates: State<'_, Updates>,
     settings: UpdateSettings,
 ) -> Result<UpdateSettings, String> {
-    main_only(&webview)?;
+    main_only(webview.label(), MANAGE)?;
     updates.require_enabled().await?;
     updates.set_settings(&app, settings).await
 }

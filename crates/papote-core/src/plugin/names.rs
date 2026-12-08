@@ -14,8 +14,11 @@ pub const MAX_PLUGIN_ID: usize = 24;
 pub const MAX_TOOL_NAME: usize = 38;
 /// Longest contribution id, card kind or handler name.
 pub const MAX_NAME: usize = 64;
-/// Ids the core owns; no plugin may take them.
-pub const RESERVED_IDS: [&str; 3] = ["papote", "shell", "conversation"];
+/// Ids no plugin may take: the core's (`papote`, and `shell` and `conversation`, the owners of
+/// its slots), and `own`, the source of the person's own presets ([`crate::presets::OWN`]): a
+/// plugin `own` would give its presets the ids (`own.<entry>`) of the person's own; and `mcp`,
+/// the owner of the MCP links' secrets ([`crate::link::LINK_OWNER`]), so no plugin reads them.
+pub const RESERVED_IDS: [&str; 5] = ["papote", "shell", "conversation", "own", "mcp"];
 /// Prefix of the key a refused manifest is listed under, `folder:<name>` (wiki: Plugin
 /// runtime, As built in the MVP: the plugin host). Ids never hold `:`, so such a key can never
 /// equal a plugin's id, and a broken folder cannot take a valid plugin's calls.
@@ -55,7 +58,7 @@ impl PluginId {
     pub fn parse(id: &str) -> Result<Self, String> {
         bare("plugin id", id, MAX_PLUGIN_ID)?;
         if RESERVED_IDS.contains(&id) {
-            return Err(format!("plugin id {id:?} is reserved for the core"));
+            return Err(format!("plugin id {id:?} is reserved for Papote"));
         }
         Ok(Self(id.to_owned()))
     }
@@ -251,6 +254,17 @@ pub fn tool_wire_name(plugin: &PluginId, tool: &str) -> String {
     format!("{plugin}__{tool}")
 }
 
+/// A character that changes the direction text is drawn in: the bidi embeddings, overrides
+/// and isolates (U+202A–202E, U+2066–2069) and the marks (U+200E, U+200F, U+061C). Text a
+/// plugin gives that holds one can read other than it is ("Trojan source"), so every check of
+/// a plugin's display text refuses them with this one rule.
+pub fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -259,7 +273,16 @@ mod tests {
     fn plugin_ids() {
         assert!(PluginId::parse("demo").is_ok());
         assert!(PluginId::parse("my-plugin_2").is_ok());
-        for bad in ["", "Demo", "a.b", "a__b", "papote", "shell", "conversation"] {
+        for bad in [
+            "",
+            "Demo",
+            "a.b",
+            "a__b",
+            "papote",
+            "shell",
+            "conversation",
+            "mcp",
+        ] {
             assert!(PluginId::parse(bad).is_err(), "{bad}");
         }
         assert!(PluginId::parse(&"a".repeat(25)).is_err());

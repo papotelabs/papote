@@ -31,6 +31,13 @@ pub(crate) fn run_state(state: SessionState) -> (PtyRunState, Option<i32>) {
     }
 }
 
+/// The offset of a replay's first byte, the replay of `len` bytes ending at `seq`. `None` when
+/// it would start before offset 0, which `papote_terminal`'s ring (counted from 0) never gives:
+/// checked rather than trusted, so a broken invariant sends a snapshot, not wrapped offsets.
+fn replay_start(seq: u64, len: usize) -> Option<u64> {
+    seq.checked_sub(u64::try_from(len).ok()?)
+}
+
 /// Whether `seat` holds, and whether another seat does, when `holder` holds.
 pub(crate) fn hold_of(holder: Option<SeatId>, seat: SeatId) -> (bool, bool) {
     let mine = holder == Some(seat);
@@ -52,6 +59,10 @@ impl Sender {
     pub(crate) async fn run(self, mut attach: Attach) {
         let mut again = false;
         loop {
+            if !self.sound(&attach) {
+                // Sent as a snapshot rather than at wrong offsets.
+                attach = self.seat.attach(None);
+            }
             if !self.start(&attach) || (again && !self.whole_state()) {
                 return;
             }
@@ -82,8 +93,25 @@ impl Sender {
         }
     }
 
+    /// Whether `attach`'s replay starts at an offset at all: logged when it does not.
+    fn sound(&self, attach: &Attach) -> bool {
+        match &attach.start {
+            AttachStart::Replay(bytes) if replay_start(attach.seq, bytes.len()).is_none() => {
+                eprintln!(
+                    "papote-server: pty stream {}: a replay of {} bytes ends at {}: sent as a snapshot",
+                    self.stream,
+                    bytes.len(),
+                    attach.seq
+                );
+                false
+            }
+            _ => true,
+        }
+    }
+
     /// Sends the start of the stream: the snapshot or the replayed bytes, then `pty.replayed`.
-    /// `false` once the connection is gone.
+    /// `false` once the connection is gone. A replay that starts at no offset
+    /// ([`Sender::sound`]) sends nothing but `pty.replayed`.
     fn start(&self, attach: &Attach) -> bool {
         let sent = match &attach.start {
             AttachStart::Snapshot(snapshot) => snapshot
@@ -91,7 +119,7 @@ impl Sender {
                 .chunks(PTY_CHUNK_BYTES)
                 .all(|piece| self.data(attach.seq, piece, true)),
             AttachStart::Replay(bytes) => {
-                let from = attach.seq - bytes.len() as u64;
+                let from = replay_start(attach.seq, bytes.len()).unwrap_or(attach.seq);
                 bytes
                     .chunks(PTY_CHUNK_BYTES)
                     .enumerate()
@@ -190,5 +218,17 @@ impl Sender {
 
     fn send(&self, method: &str, params: &impl serde::Serialize) -> bool {
         self.outbox.send(notification(method, params)).is_ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_replay_longer_than_its_end_starts_nowhere() {
+        assert_eq!(replay_start(10, 4), Some(6));
+        assert_eq!(replay_start(4, 4), Some(0));
+        assert_eq!(replay_start(3, 4), None);
     }
 }

@@ -14,8 +14,11 @@ use tokio::sync::{Mutex, mpsc};
 use tokio::task::JoinHandle;
 
 /// The largest message read from the browser. A screenshot travels as base64 inside one
-/// message, so this is generous; a longer one closes the channel rather than grow without end.
-pub const MAX_MESSAGE: usize = 256 * 1024 * 1024;
+/// message: at most 1568 px a side, even an incompressible PNG is about 13 MiB of base64, so
+/// this leaves room; `read`'s text is cut in the page. A longer message (a page logging a
+/// string of hundreds of megabytes) is skipped, never held: with [`QUEUE`] messages queued the
+/// core holds at most this much per message.
+pub const MAX_MESSAGE: usize = 32 * 1024 * 1024;
 /// Messages queued each way before a sender or the browser waits.
 const QUEUE: usize = 256;
 /// The size of one read from the pipe.
@@ -101,9 +104,14 @@ async fn write_messages<W: AsyncWrite + Unpin>(mut pipe: W, mut queue: mpsc::Rec
 }
 
 /// Splits what the browser writes at each NUL and queues each message, until the pipe ends,
-/// fails, a message grows past [`MAX_MESSAGE`], or nobody holds the channel any more.
+/// fails, or nobody holds the channel any more. A message longer than [`MAX_MESSAGE`] is
+/// skipped to its NUL, never held whole: when it is an answer (its text starts with its `id`)
+/// the caller gets an error in its place at once, else (an event) it is dropped. The channel
+/// stays open, so a page logging a huge string does not stop every other page.
 async fn read_messages<R: AsyncRead + Unpin>(mut pipe: R, queue: mpsc::Sender<String>) {
     let mut pending = Vec::new();
+    // While skipping an oversized message: the id of the answer it is, if any.
+    let mut skipping: Option<Option<u64>> = None;
     let mut chunk = vec![0u8; CHUNK];
     loop {
         let n = match pipe.read(&mut chunk).await {
@@ -112,18 +120,53 @@ async fn read_messages<R: AsyncRead + Unpin>(mut pipe: R, queue: mpsc::Sender<St
         };
         let mut rest = &chunk[..n];
         while let Some(end) = rest.iter().position(|&b| b == 0) {
-            pending.extend_from_slice(&rest[..end]);
+            let message = match skipping.take() {
+                Some(answer) => answer.map(too_large),
+                None => {
+                    pending.extend_from_slice(&rest[..end]);
+                    let bytes = std::mem::take(&mut pending);
+                    match bytes.len() > MAX_MESSAGE {
+                        true => answer_id(&bytes).map(too_large),
+                        false => Some(text_of(bytes)),
+                    }
+                }
+            };
             rest = &rest[end + 1..];
-            let message = String::from_utf8_lossy(&std::mem::take(&mut pending)).into_owned();
-            if queue.send(message).await.is_err() {
+            if let Some(message) = message
+                && queue.send(message).await.is_err()
+            {
                 return;
             }
         }
-        pending.extend_from_slice(rest);
-        if pending.len() > MAX_MESSAGE {
-            return;
+        if skipping.is_none() {
+            pending.extend_from_slice(rest);
+            if pending.len() > MAX_MESSAGE {
+                skipping = Some(answer_id(&pending));
+                pending = Vec::new();
+            }
         }
     }
+}
+
+/// The message's bytes as text, reusing them when they are UTF-8 (the browser's always are).
+fn text_of(bytes: Vec<u8>) -> String {
+    String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+}
+
+/// The id of the answer `start` begins: Chromium writes an answer `{"id":N,…`.
+fn answer_id(start: &[u8]) -> Option<u64> {
+    let rest = start.strip_prefix(b"{\"id\":")?;
+    let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+    std::str::from_utf8(&rest[..digits]).ok()?.parse().ok()
+}
+
+/// The error answer that stands for the oversized answer `id`.
+fn too_large(id: u64) -> String {
+    let message = format!(
+        "the browser's answer was over {} MiB, more than Papote reads",
+        MAX_MESSAGE / (1024 * 1024)
+    );
+    serde_json::json!({ "id": id, "error": { "code": -32000, "message": message } }).to_string()
 }
 
 #[cfg(test)]
@@ -177,5 +220,37 @@ mod tests {
         drop(browser_writes);
         assert_eq!(pipe.recv().await.as_deref(), Some("{\"x\":1}"));
         assert_eq!(pipe.recv().await, None, "a message cut short is dropped");
+    }
+
+    #[tokio::test]
+    async fn an_oversized_message_is_skipped_and_its_caller_told() {
+        let (ours, browser) = tokio::io::duplex(1 << 16);
+        let (from_browser, to_browser) = tokio::io::split(ours);
+        let (pipe, _pumps) = open(to_browser, from_browser);
+        let (_, mut browser_writes) = tokio::io::split(browser);
+        let huge = "a".repeat(MAX_MESSAGE + 1);
+        tokio::spawn(async move {
+            let mut out = Vec::new();
+            out.extend_from_slice(b"{\"id\":7,\"result\":\"");
+            out.extend_from_slice(huge.as_bytes());
+            out.extend_from_slice(b"\"}\0{\"method\":\"Runtime.consoleAPICalled\",\"params\":\"");
+            out.extend_from_slice(huge.as_bytes());
+            out.extend_from_slice(b"\"}\0{\"id\":8,\"result\":{}}\0");
+            browser_writes.write_all(&out).await.expect("write");
+        });
+        let told: serde_json::Value =
+            serde_json::from_str(&pipe.recv().await.expect("the error")).expect("JSON");
+        assert_eq!(told["id"], 7);
+        assert!(
+            told["error"]["message"]
+                .as_str()
+                .unwrap_or_else(|| panic!("an error: {told}"))
+                .contains("MiB")
+        );
+        // The event is dropped; the channel still carries the next answer.
+        assert_eq!(
+            pipe.recv().await.as_deref(),
+            Some("{\"id\":8,\"result\":{}}")
+        );
     }
 }

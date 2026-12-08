@@ -4,6 +4,7 @@
 
 use anyhow::Context;
 use papote_core::ids::ConversationId;
+use papote_core::process_owners::ProcessOwners;
 use papote_core::store::Store;
 use papote_plugin_host::{Sandbox, SourcesStore, runner_beside};
 use papote_server::boot_out::BootOut;
@@ -25,6 +26,7 @@ pub(crate) async fn providers(
     args: &config::Args,
     store: Arc<SqliteStore>,
     boot: &BootOut,
+    owners: Arc<ProcessOwners>,
 ) -> anyhow::Result<ProviderAdmin> {
     let force = provider_admin::force_of(
         args.provider,
@@ -41,11 +43,14 @@ pub(crate) async fn providers(
         Arc::new(EnvDetector {
             claude_path: args.claude_path.clone(),
         }),
-        Arc::new(RealFactory::new(
-            args.model.clone(),
-            args.anthropic_base_url.clone(),
-            data_dir,
-        )),
+        Arc::new(
+            RealFactory::new(
+                args.model.clone(),
+                args.anthropic_base_url.clone(),
+                data_dir,
+            )
+            .with_owners(owners),
+        ),
         store,
         Arc::new(SystemClock),
     )

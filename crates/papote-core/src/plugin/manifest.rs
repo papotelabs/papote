@@ -4,9 +4,11 @@
 //! Strict JSON (no comments or trailing commas, as `serde_json` reads it) and strict keys:
 //! an unknown key is an error, so a typo never passes silently. `requires` is checked when a
 //! plugin is added or removed, `guide` is served by `papote.guide`, and `confirm` holds the
-//! marked tools behind the core's confirmation gate (`engine/gate.rs`). `agents` only names
-//! the agents on the details page (they are not loaded yet), and `note` is layer 3 of the
-//! instructions of a workspace the plugin is added to (`crate::instructions`).
+//! marked tools behind the core's confirmation gate (`engine/gate.rs`). `agents` names the
+//! agent files the plugin lends to the workspaces it is added to (the host reads them,
+//! `PluginHost::agent_files`), and `note` is layer 3 of the instructions of a workspace the
+//! plugin is added to (`crate::instructions`). `ui`, a view's `"runtime": "page"` and the
+//! power-only features of `frames` are a power plugin's alone ([`super::power_ui`]).
 //!
 //! The store page keys (`publisher`, `about`, …) are known keys too, but **lenient**: one that
 //! breaks a rule is dropped with a warning ([`Manifest::warnings`]) and the manifest loads
@@ -15,12 +17,17 @@
 
 use super::contribute::{self, Contributions};
 use super::mark::{self, PluginMark};
-use super::names::{PluginId, check_tool_name};
+use super::names::PluginId;
 use super::offer::{self, OfferEntry};
 use super::permissions::Permissions;
+use super::power_ui::{FrameEntry, UiClaims, UiSection, check_frames, check_page_views, check_ui};
 use super::prepared;
 use super::store_page::{self, ImageKind, RawStorePage, StorePage};
-use checks::{check_backend, check_contribute_needs, check_identity, check_requires, keep_logo};
+use crate::permission_items::Size;
+use crate::permission_items::request::Request;
+use checks::{
+    check_backend, check_contribute_needs, check_identity, check_requires, keep_logo, warn_files,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -107,7 +114,7 @@ pub struct Backend {
     /// Linux's argv.
     #[serde(default)]
     pub linux: Option<Vec<String>>,
-    /// Stays up past the idle stop (no idle stop yet).
+    /// Never stopped for being idle (`PluginHost::set_idle_stop`).
     #[serde(default)]
     pub keep_alive: bool,
 }
@@ -185,10 +192,14 @@ struct Raw {
     backend: Option<Backend>,
     #[serde(default)]
     contribute: BTreeMap<String, Vec<Value>>,
+    // A list of items, or the older object: `perms::read_permissions` reads either.
     #[serde(default)]
-    permissions: Permissions,
+    permissions: Value,
     #[serde(default)]
-    tools: Vec<String>,
+    programs: Option<perms::RawPrograms>,
+    // A map of tools to their size, or the older list of names: `perms::read_tools`.
+    #[serde(default)]
+    tools: perms::RawTools,
     #[serde(default)]
     confirm: BTreeMap<String, ConfirmReason>,
     #[serde(default)]
@@ -207,6 +218,10 @@ struct Raw {
     experimental: bool,
     #[serde(default)]
     power: bool,
+    #[serde(default)]
+    ui: Option<UiSection>,
+    #[serde(default)]
+    frames: BTreeMap<String, FrameEntry>,
     // The store page keys: any JSON here, checked leniently by `store_page::read` (`flatten`
     // cannot be used: serde does not combine it with `deny_unknown_fields`).
     #[serde(default)]
@@ -261,12 +276,23 @@ pub struct Manifest {
     pub backend: Option<Backend>,
     /// What it lends.
     pub contribute: Contributions,
-    /// What it may touch: validated here, enforced by the sandbox and the network proxy.
+    /// What it may touch as the block the sandbox's start configuration, the cards and the RPCs
+    /// read: made from [`Manifest::requests`] (as far as the block can say them) or read from
+    /// the older object; validated here, enforced by the sandbox and the network proxy.
     pub permissions: Permissions,
+    /// The items it requests (wiki: Permissions and approval levels › 3): what the add card
+    /// lists with a checkbox each, and what adding grants. A glob the block cannot say is here
+    /// and not in [`Manifest::permissions`].
+    pub requests: Vec<Request>,
     /// Bare tool names listed early for the add card; the real list comes from `tools/list`.
     pub tools: Vec<String>,
-    /// Tools behind the confirmation gate, by bare name: the core holds every call of one on a
-    /// `confirmation` card (`source: "gate"`) and runs it only once the person confirms.
+    /// The size each tool declares (`tools.<name>.size`); a tool not here is small. A plugin may
+    /// understate it: the add card lists every tool with its size, and the person's Risk sizes
+    /// table overrides it.
+    pub tool_sizes: BTreeMap<String, Size>,
+    /// The tools a level asks about, by bare name, with the reason the gate's card gives:
+    /// made from [`Manifest::tool_sizes`] (medium: `changes-workspace`; large: `hard-to-undo`
+    /// unless the older `confirm` map gave another reason).
     pub confirm: BTreeMap<String, ConfirmReason>,
     /// The settings, by key, each checked against the schema subset, its default included
     /// ([`super::settings::schema::parse_all`]).
@@ -276,7 +302,8 @@ pub struct Manifest {
     pub offer: BTreeMap<String, OfferEntry>,
     /// Hard dependencies: plugin id → semver range, checked when a plugin is added or removed.
     pub requires: BTreeMap<String, String>,
-    /// Agent file globs: their agents are named on the details page, not loaded yet.
+    /// Agent file globs, relative to the plugin folder: the agents it lends to the workspaces
+    /// it is added to (`PluginHost::agent_files`), also named on the details page.
     pub agents: Vec<String>,
     /// Full guide path.
     pub guide: Option<String>,
@@ -287,9 +314,17 @@ pub struct Manifest {
     pub experimental: bool,
     /// A power plugin (`"power": true`): the only kind that may have a `native` backend, which
     /// runs as the person with no sandbox (wiki: Plugin sandbox › Power plugins; spec row 153).
-    /// The add card says so. Not recorded in the grant on its own: the grant pins the backend
-    /// kind, and a native kind is only ever read with `power`.
+    /// The add card says so, and the grant records it (`PluginGrant::power`) beside the backend
+    /// kind it pins.
     pub power: bool,
+    /// How it changes Papote's own interface (a power plugin's only): the views it replaces,
+    /// wraps or injects, its style sheets and the shell's hooks it uses. Drawn only for a grant
+    /// that records `power`, and never in safe mode.
+    pub ui: Option<UiSection>,
+    /// What a `ui-frame` its views embed may be allowed, by origin; for a plugin that is not a
+    /// power plugin, only origins of `permissions.embed` and the features of
+    /// [`super::power_ui::FRAME_FEATURES`].
+    pub frames: BTreeMap<String, FrameEntry>,
     /// The store page keys that passed their checks.
     pub store: StorePage,
     /// Why a store key (or a `logo` of the wrong kind) was dropped, one line each; the host
@@ -298,6 +333,12 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    /// The kind of its backend: `None` without a backend. The add card says "Runs in the
+    /// Papote sandbox" for `wasm`.
+    pub fn backend_kind(&self) -> Option<BackendKind> {
+        self.backend.as_ref().map(Backend::kind)
+    }
+
     /// Every image the manifest declares (logo, screenshots, images of `about`): the only
     /// files `plugin.asset` serves.
     pub fn images(&self) -> BTreeSet<&str> {
@@ -316,6 +357,18 @@ impl Manifest {
             Some(true) => None,
             _ => Some(format!("it needs Papote {range}, and this is {version}")),
         }
+    }
+
+    /// Every file of its `ui`: the module, the replacing and injected views and the style
+    /// sheets. `plugin.view` serves them, and the catalog checks they exist, as for a view.
+    pub fn ui_files(&self) -> BTreeSet<&str> {
+        self.ui.as_ref().map(UiSection::files).unwrap_or_default()
+    }
+
+    /// What it claims of Papote's interface (page views, `ui`, `frames`), for the add card and
+    /// the store page; `None` when it claims nothing.
+    pub fn ui_claims(&self) -> Option<UiClaims> {
+        UiClaims::of(&self.contribute, self.ui.as_ref(), &self.frames)
     }
 
     /// The kind of a declared image, `None` for any other path.
@@ -359,26 +412,29 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
             None
         }
     });
-    raw.permissions.validate().map_err(invalid)?;
+    let (permissions, requests) =
+        perms::read_permissions(id.as_str(), raw.permissions, raw.programs, &mut warnings)
+            .map_err(invalid)?;
+    permissions.validate().map_err(invalid)?;
     if let Some(backend) = &raw.backend {
-        check_backend(backend, &raw.permissions, raw.power).map_err(invalid)?;
+        check_backend(backend, &permissions, raw.power).map_err(invalid)?;
     }
-    for tool in raw.tools.iter().chain(raw.confirm.keys()) {
-        check_tool_name(tool).map_err(|e| invalid(format!("tools: {e}")))?;
-    }
+    let (tools, tool_sizes, confirm) =
+        perms::read_tools(raw.tools, raw.confirm, &mut warnings).map_err(invalid)?;
     check_requires(&raw.requires, &mut warnings).map_err(invalid)?;
+    warn_files(raw.guide.as_deref(), &raw.agents, &mut warnings);
     let settings =
-        super::settings::schema::parse_all(&raw.settings, &raw.permissions).map_err(invalid)?;
+        super::settings::schema::parse_all(&raw.settings, &permissions).map_err(invalid)?;
     let offer = offer::parse(raw.offer).map_err(invalid)?;
     let contribute = contribute::parse(raw.contribute, &mut warnings).map_err(invalid)?;
     prepared::check_place_facts(&id, &offer, &contribute).map_err(invalid)?;
-    check_contribute_needs(
-        &contribute,
-        &raw.permissions,
-        raw.backend.is_some(),
-        &settings,
-    )
-    .map_err(invalid)?;
+    check_contribute_needs(&contribute, &permissions, raw.backend.is_some(), &settings)
+        .map_err(invalid)?;
+    check_page_views(&contribute, raw.power).map_err(invalid)?;
+    if let Some(ui) = &raw.ui {
+        check_ui(ui, raw.power).map_err(invalid)?;
+    }
+    check_frames(&raw.frames, &permissions.embed, raw.power).map_err(invalid)?;
     Ok(Manifest {
         schema: raw.schema,
         id,
@@ -393,9 +449,11 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
         mark,
         backend: raw.backend,
         contribute,
-        permissions: raw.permissions,
-        tools: raw.tools,
-        confirm: raw.confirm,
+        permissions,
+        requests,
+        tools,
+        tool_sizes,
+        confirm,
         settings,
         offer,
         requires: raw.requires,
@@ -404,6 +462,8 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
         note: raw.note,
         experimental: raw.experimental,
         power: raw.power,
+        ui: raw.ui,
+        frames: raw.frames,
         store,
         warnings,
     })
@@ -411,3 +471,6 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
 
 #[path = "manifest_checks.rs"]
 mod checks;
+
+#[path = "manifest_permissions.rs"]
+mod perms;

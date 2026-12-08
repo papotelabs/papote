@@ -22,7 +22,7 @@ const CONVENTIONAL: [&str; 2] = ["README.md", "GUIDE.md"];
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Named {
     /// A start needs it: `plugin.json`, the component or program and the argument files of
-    /// a native backend, the views.
+    /// a native backend, the views, the files of `ui`.
     pub runs: bool,
     /// The manifest names it outright, so a package without it is refused: all but a native
     /// argument (which may be a flag), an agent a pattern finds, `README.md` and `GUIDE.md`.
@@ -50,6 +50,7 @@ pub(crate) fn named_files(source: &Path, m: &Manifest) -> BTreeMap<String, Named
         .views()
         .into_iter()
         .chain(m.contribute.frames())
+        .chain(m.ui_files())
     {
         add(view, true, true);
     }

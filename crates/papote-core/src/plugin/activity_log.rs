@@ -15,7 +15,7 @@
 //! capacity, using only the `set` op. The shell orders by `number`. At start,
 //! [`ActivityLog::load`] seeds each ring with the newest stored entries and resumes numbering.
 
-use super::activity::Activity;
+use super::activity::{Activity, ActivityOutcome};
 use super::activity_store::{ActivityRetention, ActivityStore};
 use super::refused_desk::RefusalDesk;
 use crate::ids::WorkspaceSlug;
@@ -26,8 +26,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use ts_rs::TS;
-
-use super::activity::ActivityOutcome;
 
 /// Entries kept in memory per workspace for the topic; the oldest leaves the window when a new
 /// one comes (it stays in the store).
@@ -118,6 +116,9 @@ struct State {
     /// Recorded, not yet written, oldest first.
     pending: VecDeque<ActivityEntry>,
     dropped: u64,
+    /// The workspaces forgotten since the last flush took its batch: what of them that batch
+    /// holds must not stay in the store, nor go back in the queue.
+    forgotten: BTreeSet<WorkspaceSlug>,
 }
 
 impl State {
@@ -235,11 +236,15 @@ impl ActivityLog {
 
     /// Forgets a deleted workspace (`workspace.delete`): its window, its numbering and its
     /// entries not yet written, so nothing of it reaches the store after its rows went, and a
-    /// workspace created later with the same slug starts empty, numbered from 1.
+    /// workspace created later with the same slug starts empty, numbered from 1. A batch being
+    /// written meanwhile ([`ActivityLog::flush`]) has what it wrote of the workspace removed
+    /// after, and nothing of it queued again; the store still keeps the last number that batch
+    /// gave, which a restart resumes from unless the deletion waits for the flush under way.
     pub fn forget(&self, workspace: &WorkspaceSlug) {
         let mut state = self.lock();
         state.rings.remove(workspace);
         state.pending.retain(|e| &e.activity.workspace != workspace);
+        state.forgotten.insert(workspace.clone());
     }
 
     /// How many entries wait to be written.
@@ -259,6 +264,7 @@ impl ActivityLog {
         let (batch, dropped) = {
             let mut state = self.lock();
             let batch: Vec<ActivityEntry> = state.pending.drain(..).collect();
+            state.forgotten.clear();
             (batch, std::mem::take(&mut state.dropped))
         };
         let mut report = FlushReport {
@@ -276,7 +282,15 @@ impl ActivityLog {
         let touched: BTreeSet<&WorkspaceSlug> =
             batch.iter().map(|e| &e.activity.workspace).collect();
         for workspace in touched {
-            report.pruned += self.prune(activity, store, workspace).await?;
+            let forgotten = self.lock().forgotten.contains(workspace);
+            report.pruned += if forgotten {
+                // Deleted while the batch was written: its rows went before these came.
+                activity
+                    .prune_activity(workspace, Timestamp(i64::MAX), 0)
+                    .await?
+            } else {
+                self.prune(activity, store, workspace).await?
+            };
         }
         Ok(report)
     }
@@ -322,9 +336,14 @@ impl ActivityLog {
         let mut state = self.lock();
         state.dropped += dropped;
         let newer = std::mem::take(&mut state.pending);
-        for entry in batch.into_iter().chain(newer) {
+        let gone = std::mem::take(&mut state.forgotten);
+        let kept = batch
+            .into_iter()
+            .filter(|e| !gone.contains(&e.activity.workspace));
+        for entry in kept.chain(newer) {
             state.queue(entry);
         }
+        state.forgotten = gone;
     }
 }
 

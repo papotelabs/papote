@@ -167,6 +167,13 @@ fn path_and_label(answer: &Value) -> Result<(String, String), String> {
 
 /// A working folder's `path`: relative to the workspace folder, `/`-separated, no drive or
 /// root, no `.` or `..` or empty segment, no control character, no `\`.
+///
+/// Every segment, not only the first, must be a plain Windows file name: on Windows
+/// `PathBuf::join` puts a segment holding a drive (`a/C:x`) in place of the whole path, so a
+/// `:` anywhere would leave the workspace folder. Device names (`CON`, `nul.txt`), the
+/// characters Windows refuses in a name, and a trailing `.` or space (which Windows trims to
+/// another name) are refused with it, whatever the OS, so a path means the same folder
+/// everywhere.
 pub fn check_path(path: &str) -> Result<(), String> {
     let bad = |why: &str| Err(format!("the path {path:?} {why}"));
     if path.is_empty() {
@@ -178,16 +185,49 @@ pub fn check_path(path: &str) -> Result<(), String> {
     if path.contains('\\') {
         return bad("holds a '\\': paths are '/'-separated");
     }
-    if path.starts_with('/') || path.split('/').next().is_some_and(|s| s.contains(':')) {
-        return bad("is absolute: it must be relative to the workspace folder");
+    if path.starts_with('/') || path.contains(':') {
+        return bad(
+            "names a root, a drive or a stream: it must be relative to the workspace folder",
+        );
     }
-    if path
-        .split('/')
-        .any(|s| s.is_empty() || s == "." || s == "..")
-    {
-        return bad("has an empty, '.' or '..' segment");
+    for segment in path.split('/') {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return bad("has an empty, '.' or '..' segment");
+        }
+        if segment.contains(['<', '>', '"', '|', '?', '*']) {
+            return bad("holds a character no file name may hold");
+        }
+        if segment.ends_with(['.', ' ']) {
+            return bad("has a segment ending in '.' or a space");
+        }
+        if is_device_name(segment) {
+            return bad("names a Windows device");
+        }
     }
     Ok(())
+}
+
+/// Whether `segment` is a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0`-`COM9`,
+/// `LPT0`-`LPT9`, `CONIN$`, `CONOUT$`), whatever its case or extension: a folder by that name
+/// would open the device instead.
+fn is_device_name(segment: &str) -> bool {
+    let stem = segment.split('.').next().unwrap_or(segment).trim_end();
+    let upper = stem.to_ascii_uppercase();
+    if matches!(
+        upper.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) {
+        return true;
+    }
+    let (Some(head), Some(tail)) = (upper.get(..3), upper.get(3..)) else {
+        return false;
+    };
+    let mut digit = tail.chars();
+    (head == "COM" || head == "LPT")
+        && digit
+            .next()
+            .is_some_and(|c| c.is_ascii_digit() || "¹²³".contains(c))
+        && digit.next().is_none()
 }
 
 /// The folder `path` names, below `workspace_folder`.

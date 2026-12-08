@@ -7,6 +7,7 @@
 
 use crate::attachment::{SAVED_BELOW, describe};
 use crate::ids::{MessageId, RunId, ToolCallId};
+use crate::link::{LinkId, text::mark_result};
 use crate::message::{Block, Message, MessageStatus, Role, ToolImage};
 use crate::plugin::plugin_text::mark_output;
 
@@ -29,39 +30,65 @@ pub(super) struct PromptPlan<'a> {
     pub synced: Option<&'a MessageId>,
     /// Notes for the next step (answers to `permission-refused` cards), sent once.
     pub notes: Option<String>,
+    /// The ids of the turn's MCP links: their results are marked as an outside server's.
+    pub links: &'a [LinkId],
 }
 
-/// The index of the person's message of `turn` while the agent has not seen it yet (no answer
-/// of the turn is saved): the segment hands over its text and its images.
-pub(super) fn new_message(history: &[Message], turn: &RunId) -> Option<usize> {
-    let delivered = history
-        .iter()
-        .any(|m| m.role == Role::Assistant && &m.turn_id == turn);
-    if delivered {
-        return None;
+/// The indices of the person's messages of `turn` the agent has not seen yet: those that end
+/// the history, after its last answer and after `synced`, the last message its session holds
+/// (`None` for a session that holds nothing of the conversation). The turn's first message,
+/// then each one the person queued and Papote read since (wiki: queued messages). The
+/// segment hands over their text and their images, in order.
+pub(super) fn new_messages(
+    history: &[Message],
+    turn: &RunId,
+    synced: Option<&MessageId>,
+) -> Vec<usize> {
+    let floor = synced
+        .and_then(|s| history.iter().position(|m| &m.id == s))
+        .map_or(0, |at| at + 1);
+    let mut start = history.len();
+    while start > floor
+        && history[start - 1].role == Role::User
+        && &history[start - 1].turn_id == turn
+    {
+        start -= 1;
     }
-    history
-        .iter()
-        .position(|m| m.role == Role::User && &m.turn_id == turn)
+    (start..history.len()).collect()
 }
 
-/// The prompt of a segment. Empty only for a new message of images alone, which go beside it.
+/// [`new_messages`] as a segment of `plan` sees them: a new session has seen nothing.
+pub(super) fn new_messages_of(history: &[Message], plan: &PromptPlan<'_>) -> Vec<usize> {
+    let synced = if plan.fresh { None } else { plan.synced };
+    new_messages(history, plan.turn, synced)
+}
+
+/// The prompt of a segment. Empty only for new messages of images alone, which go beside it.
 pub(super) fn segment_prompt(history: &[Message], plan: &PromptPlan<'_>) -> String {
-    let user = new_message(history, plan.turn);
+    let users = new_messages_of(history, plan);
     let mut parts: Vec<String> = Vec::new();
-    parts.extend(missed_record(history, plan, user));
+    parts.extend(missed_record(history, plan, users.first().copied()));
     parts.extend(plan.notes.clone());
-    match user {
-        Some(u) => parts.extend(Some(text_of(&history[u])).filter(|t| !t.is_empty())),
-        None => parts
-            .push("[Papote] The turn goes on from where it stopped: continue the task.".to_owned()),
+    if users.is_empty() {
+        parts
+            .push("[Papote] The turn goes on from where it stopped: continue the task.".to_owned());
     }
-    let prompt = parts.join("\n\n");
-    // A first `/` would be read as a Claude Code command, even with them disabled.
-    if prompt.starts_with('/') {
-        format!("\n{prompt}")
+    parts.extend(
+        users
+            .iter()
+            .map(|&u| text_of(&history[u]))
+            .filter(|t| !t.is_empty()),
+    );
+    not_a_command(parts.join("\n\n"))
+}
+
+/// `text` as a person's message to the agent: a first `/` would be read as a Claude Code
+/// command, even with them disabled, so it is pushed to the second line.
+pub(super) fn not_a_command(text: String) -> String {
+    if text.starts_with('/') {
+        format!("\n{text}")
     } else {
-        prompt
+        text
     }
 }
 
@@ -75,13 +102,13 @@ fn missed_record(
 ) -> Option<String> {
     if plan.fresh {
         let end = user.unwrap_or(history.len());
-        return transcript(&history[..end]);
+        return transcript(&history[..end], plan.links);
     }
     let meanwhile = meanwhile(history, plan);
     if meanwhile.is_empty() {
-        resume_note(history)
+        resume_note(history, plan.links)
     } else {
-        transcript(&meanwhile)
+        transcript(&meanwhile, plan.links)
     }
 }
 
@@ -104,7 +131,7 @@ fn meanwhile(history: &[Message], plan: &PromptPlan<'_>) -> Vec<Message> {
 
 /// The note for the calls of the last answer, when that answer asked for tools: the session
 /// ended before the agent saw their results (a card, the cap, Stop, a failure, a restart).
-fn resume_note(history: &[Message]) -> Option<String> {
+fn resume_note(history: &[Message], links: &[LinkId]) -> Option<String> {
     let a = history.iter().rposition(|m| {
         m.role == Role::Assistant && m.status == MessageStatus::Complete && !m.blocks.is_empty()
     })?;
@@ -131,9 +158,7 @@ fn resume_note(history: &[Message]) -> Option<String> {
             })
         });
         // A plugin's result is marked as its words, after the cut so the markers stay whole.
-        let mark = |content: &str| {
-            crate::plugin::plugin_text::mark_tool_result(name, &cut(content, RESULT_MAX))
-        };
+        let mark = |content: &str| mark_result(links, name, &cut(content, RESULT_MAX));
         let said = match result {
             Some((content, false)) => format!("result: {}", mark(content)),
             Some((content, true)) => format!("error: {}", mark(content)),
@@ -146,12 +171,16 @@ fn resume_note(history: &[Message]) -> Option<String> {
 
 /// A plain-text transcript of `messages`, newest kept within [`TRANSCRIPT_MAX`]; `None` when
 /// there is nothing to say.
-pub(super) fn transcript(messages: &[Message]) -> Option<String> {
-    transcript_within(messages, TRANSCRIPT_MAX)
+pub(super) fn transcript(messages: &[Message], links: &[LinkId]) -> Option<String> {
+    transcript_within(messages, TRANSCRIPT_MAX, links)
 }
 
 /// A plain-text transcript of `messages`, newest kept within `max` characters.
-pub(super) fn transcript_within(messages: &[Message], max: usize) -> Option<String> {
+pub(super) fn transcript_within(
+    messages: &[Message],
+    max: usize,
+    links: &[LinkId],
+) -> Option<String> {
     // Each call's dotted name, so that a plugin's result is marked as the plugin's words.
     let names: CallNames<'_> = messages
         .iter()
@@ -161,7 +190,7 @@ pub(super) fn transcript_within(messages: &[Message], max: usize) -> Option<Stri
     let lines: Vec<String> = messages
         .iter()
         .flat_map(|m| m.blocks.iter().map(move |b| (m.role, b)))
-        .filter_map(|(role, block)| transcript_line(role, block, &names))
+        .filter_map(|(role, block)| transcript_line(role, block, &names, links))
         .map(|line| cut(&line, LINE_MAX))
         .collect();
     if lines.is_empty() {
@@ -178,7 +207,12 @@ pub(super) fn transcript_within(messages: &[Message], max: usize) -> Option<Stri
 type CallNames<'a> = std::collections::HashMap<&'a ToolCallId, &'a str>;
 
 /// One block of a transcript as a line; `None` for a block it does not show.
-fn transcript_line(role: Role, block: &Block, names: &CallNames<'_>) -> Option<String> {
+fn transcript_line(
+    role: Role,
+    block: &Block,
+    names: &CallNames<'_>,
+    links: &[LinkId],
+) -> Option<String> {
     let line = match (role, block) {
         (Role::User, Block::Text { text }) => format!("Person: {text}"),
         (Role::Assistant, Block::Text { text }) => format!("Assistant: {text}"),
@@ -203,7 +237,7 @@ fn transcript_line(role: Role, block: &Block, names: &CallNames<'_>) -> Option<S
             },
         ) => {
             let kind = if *is_error { "Error" } else { "Result" };
-            let content = result_text(names.get(tool_call_id).copied(), content);
+            let content = result_text(names.get(tool_call_id).copied(), content, links);
             let tool = names.get(tool_call_id).copied();
             format!("{kind}: {content}{}", named_images(images, tool))
         }
@@ -214,9 +248,10 @@ fn transcript_line(role: Role, block: &Block, names: &CallNames<'_>) -> Option<S
 
 /// A result's content on one line; a plugin's (`name` known) marked as its words, cut before
 /// it is marked so the line's own cut never takes the end marker.
-fn result_text(name: Option<&str>, content: &str) -> String {
+fn result_text(name: Option<&str>, content: &str, links: &[LinkId]) -> String {
     match name {
-        Some(name) => one_line(&crate::plugin::plugin_text::mark_tool_result(
+        Some(name) => one_line(&mark_result(
+            links,
             name,
             &cut(&one_line(content), LINE_MAX / 2),
         )),
@@ -243,12 +278,13 @@ fn named_images(images: &[ToolImage], tool: Option<&str>) -> String {
         .collect()
 }
 
-/// The newest of `lines` whose lengths, each with its line break, fit in `max`, in order.
+/// The newest of `lines` whose lengths in characters, each with its line break, fit in `max`,
+/// in order.
 fn newest_within(lines: Vec<String>, max: usize) -> Vec<String> {
     let mut kept: Vec<String> = Vec::new();
     let mut size = 0;
     for line in lines.into_iter().rev() {
-        size += line.len() + 1;
+        size += line.chars().count() + 1;
         if size > max {
             break;
         }
@@ -259,7 +295,7 @@ fn newest_within(lines: Vec<String>, max: usize) -> Vec<String> {
 }
 
 /// The text blocks of `message`; its images go beside the prompt.
-fn text_of(message: &Message) -> String {
+pub(super) fn text_of(message: &Message) -> String {
     message
         .blocks
         .iter()
@@ -275,16 +311,12 @@ fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// At most `max` bytes of `text`, cut on a character boundary, saying so.
+/// At most `max` characters of `text`, saying so when cut.
 fn cut(text: &str, max: usize) -> String {
-    if text.len() <= max {
-        return text.to_owned();
+    match text.char_indices().nth(max) {
+        None => text.to_owned(),
+        Some((end, _)) => format!("{}… (cut)", &text[..end]),
     }
-    let mut end = max;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}… (cut)", &text[..end])
 }
 
 #[cfg(test)]

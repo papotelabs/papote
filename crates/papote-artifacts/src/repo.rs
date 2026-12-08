@@ -9,12 +9,15 @@
 //! timestamp has lapsed. Clients do enforce it.
 
 use crate::Error;
+use crate::atomic::write_atomic;
 use crate::record::{Channel, Record};
+use crate::staged::stage;
 use jiff::{SignedDuration, Timestamp};
 use std::collections::{BTreeMap, HashMap};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use tough::editor::RepositoryEditor;
+use tough::editor::signed::SignedRepository;
 use tough::key_source::{KeySource, LocalKeySource};
 use tough::schema::{Hashes, Target};
 use tough::sign::Sign;
@@ -194,8 +197,8 @@ impl Repo {
             .collect()
     }
 
-    /// Signs `change` over `repository` with `keys`, copies the new files, writes the
-    /// metadata. Returns the new targets version.
+    /// Signs `change` over `repository` with `keys`, copies the new files (checked against
+    /// their signed hashes), writes the metadata (atomically). Returns the new targets version.
     pub async fn commit(
         &self,
         repository: Repository,
@@ -209,6 +212,15 @@ impl Repo {
         let targets_version = next(repository.targets().signed.version)?;
         let snapshot_version = next(repository.snapshot().signed.version)?;
         let timestamp_version = next(repository.timestamp().signed.version)?;
+
+        // Each new file is copied beside its place and checked against the hash about to be
+        // signed: a source that changed since it was hashed fails the change, and nothing is
+        // signed or written.
+        let mut staged = Vec::with_capacity(change.copies.len());
+        for (source, name) in &change.copies {
+            let target = change_target(&change.targets, name)?;
+            staged.push(stage(source, &self.target_file(name), name, target).await?);
+        }
 
         let mut editor = RepositoryEditor::from_repo(self.root_path(), repository)
             .await
@@ -234,12 +246,8 @@ impl Repo {
             "Signing failed (give the keys of the targets, snapshot and timestamp roles with --key)",
         ))?;
 
-        for (source, name) in &change.copies {
-            let dest = self.target_file(name);
-            create_parent(&dest).await?;
-            tokio::fs::copy(source, &dest)
-                .await
-                .map_err(Error::io(source))?;
+        for copy in staged {
+            copy.place().await?;
         }
         for (bytes, name) in &change.writes {
             let dest = self.target_file(name);
@@ -248,11 +256,40 @@ impl Repo {
                 .await
                 .map_err(Error::io(&dest))?;
         }
+        self.write_metadata(&signed).await?;
+        Ok(targets_version.get())
+    }
+
+    /// Writes the signed metadata, each file replaced atomically ([`write_atomic`]): a reader
+    /// of the folder (the release server, a folder source) never sees half a file. `tough`
+    /// writes in place, so it writes into a scratch folder first; the files are then moved in
+    /// `tough`'s order, the root first and the timestamp last, so the timestamp never names a
+    /// snapshot not yet there.
+    async fn write_metadata(&self, signed: &SignedRepository) -> Result<(), Error> {
+        let scratch = tempfile::tempdir().map_err(Error::io(std::env::temp_dir()))?;
         signed
-            .write(self.metadata_dir())
+            .write(scratch.path())
             .await
             .map_err(Error::tuf("Writing the metadata failed"))?;
-        Ok(targets_version.get())
+        let mut names = Vec::new();
+        let mut entries = tokio::fs::read_dir(scratch.path())
+            .await
+            .map_err(Error::io(scratch.path()))?;
+        while let Some(entry) = entries
+            .next_entry()
+            .await
+            .map_err(Error::io(scratch.path()))?
+        {
+            names.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        names.sort_by_key(|name| metadata_order(name));
+        let meta = self.metadata_dir();
+        for name in names {
+            let from = scratch.path().join(&name);
+            let bytes = tokio::fs::read(&from).await.map_err(Error::io(&from))?;
+            write_atomic(&meta, &name, bytes).await?;
+        }
+        Ok(())
     }
 
     /// Refuses a key kept inside the repository folder: the folder is published. Inside is
@@ -364,6 +401,26 @@ pub fn now_rfc3339() -> String {
     Timestamp::from_second(Timestamp::now().as_second())
         .map(|t| t.to_string())
         .unwrap_or_else(|_| Timestamp::now().to_string())
+}
+
+/// Where a metadata file goes in the order of writing: what it names must be there first.
+fn metadata_order(name: &str) -> u8 {
+    match name {
+        n if n.ends_with("root.json") => 0,
+        "snapshot.json" => 2,
+        "timestamp.json" => 3,
+        _ => 1,
+    }
+}
+
+/// The target `name` of a change, which every new file must have.
+fn change_target<'a>(
+    targets: &'a BTreeMap<String, Target>,
+    name: &str,
+) -> Result<&'a Target, Error> {
+    targets
+        .get(name)
+        .ok_or_else(|| Error::Invalid(format!("{name} is copied but not listed as a target.")))
 }
 
 /// A folder as a `file://` URL ending in `/`, as the loader joins file names onto it.

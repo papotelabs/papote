@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 
 use super::*;
+use crate::host::Pipe;
+use papote_plugin_sdk::programs::{Request, RunError, RunOutput};
 
 fn editor_params(slot: &str) -> Value {
     json!({ "workspace": "w", "slot": slot, "args": { "path": "src/main.plain", "version": "v", "rev": 6, "position": { "line": 2, "col": 4 } } })
@@ -130,4 +132,77 @@ fn only_the_servers_files_reach_it() {
     );
     assert!(editor::source_path::<Plain>(&json!({ "args": { "path": "../a.plain" } })).is_err());
     assert!(editor::source_path::<Plain>(&json!({ "args": {} })).is_err());
+}
+
+/// A host that counts its file reads.
+struct CountingReads {
+    files: Files,
+    reads: std::cell::Cell<usize>,
+}
+
+impl Host for CountingReads {
+    fn run(&mut self, request: &Request) -> Result<RunOutput, RunError> {
+        self.files.run(request)
+    }
+
+    fn spawn(&mut self, request: &Request) -> Result<Box<dyn Pipe>, RunError> {
+        self.files.spawn(request)
+    }
+
+    fn read(&self, path: &str) -> Result<String, String> {
+        self.reads.set(self.reads.get() + 1);
+        self.files.read(path)
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        self.files.exists(path)
+    }
+}
+
+/// The server is untrusted: a huge answer is capped before any file is read for it.
+#[test]
+fn a_huge_answer_is_capped_before_its_files_are_read() {
+    let many = 2 * tools::MAX_PLACES;
+    let place = |i: usize| json!({ "uri": uri(&format!("src/f{i}.plain")), "range": { "start": { "line": 0, "character": 0 } } });
+    let outside = json!({ "uri": "file:///C:/elsewhere/lib.plain", "range": { "start": { "line": 0, "character": 0 } } });
+    let mut found: Vec<Value> = vec![outside; many];
+    found.extend((0..many).map(place));
+    let found = Value::Array(found);
+    let (mut session, _wire) = started::<Plain>(
+        HashMap::from([
+            ("textDocument/definition", found.clone()),
+            ("textDocument/references", found),
+        ]),
+        json!({}),
+    );
+    let host = CountingReads {
+        files: files(),
+        reads: std::cell::Cell::new(0),
+    };
+    let answer = editor::call(
+        &mut session,
+        &host,
+        "definition",
+        "src/main.plain",
+        &editor_params("files.editor.definition"),
+    )
+    .expect("answer");
+    assert_eq!(answer["items"].as_array().unwrap().len(), tools::MAX_PLACES);
+    let before = host.reads.get();
+    let answer = editor::call(
+        &mut session,
+        &host,
+        "references",
+        "src/main.plain",
+        &editor_params("files.editor.references"),
+    )
+    .expect("answer");
+    assert_eq!(answer["items"].as_array().unwrap().len(), tools::MAX_PLACES);
+    // The externals are left out first, and only the places kept are read (and the file asked
+    // about, to open it).
+    assert!(
+        host.reads.get() - before <= tools::MAX_PLACES + 1,
+        "{}",
+        host.reads.get() - before
+    );
 }

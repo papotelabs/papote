@@ -185,6 +185,13 @@ impl LateSecrets {
     pub fn bind(&self, service: Arc<SecretService>) {
         let _ = self.0.set(service);
     }
+
+    /// The bound service; refused until [`LateSecrets::bind`].
+    fn service(&self) -> Result<&Arc<SecretService>, SecretReadError> {
+        self.0
+            .get()
+            .ok_or_else(|| SecretReadError::Unavailable("the secret store is not open yet".into()))
+    }
 }
 
 #[async_trait::async_trait]
@@ -195,12 +202,7 @@ impl SecretSource for LateSecrets {
         plugin: &PluginId,
         id: &str,
     ) -> Result<Option<String>, SecretReadError> {
-        match self.0.get() {
-            Some(service) => service.read(workspace, plugin, id).await,
-            None => Err(SecretReadError::Unavailable(
-                "the secret store is not open yet".into(),
-            )),
-        }
+        self.service()?.read(workspace, plugin, id).await
     }
 
     async fn is_set(
@@ -209,12 +211,7 @@ impl SecretSource for LateSecrets {
         plugin: &PluginId,
         id: &str,
     ) -> Result<bool, SecretReadError> {
-        match self.0.get() {
-            Some(service) => service.is_set(workspace, plugin, id).await,
-            None => Err(SecretReadError::Unavailable(
-                "the secret store is not open yet".into(),
-            )),
-        }
+        self.service()?.is_set(workspace, plugin, id).await
     }
 }
 

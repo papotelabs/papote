@@ -22,8 +22,9 @@ pub enum InstallFromMode {
     /// folder change nothing.
     Copy,
     /// **Use this folder while I develop it**: the folder added as a Local folder source, run in
-    /// place. Not built: saved sources do not exist yet, so it is refused
-    /// [`PackageRefusal::NotBuilt`].
+    /// place. Not an install: `plugin.installPlan` refuses it [`PackageRefusal::NotBuilt`], and
+    /// the shell adds the folder with `plugin.sourceAdd` instead (wiki: Updates and
+    /// distribution › Installing from a folder or a zip).
     Develop,
 }
 
@@ -118,7 +119,8 @@ pub enum PackageRefusal {
         /// The system's words.
         message: String,
     },
-    /// A mode that is not built yet: [`InstallFromMode::Develop`].
+    /// A mode an install does not take: [`InstallFromMode::Develop`], which is a local-folder
+    /// source (`plugin.sourceAdd`), not an install.
     #[error("using a folder in place is not built yet: install a copy instead")]
     NotBuilt {
         /// The mode asked for.

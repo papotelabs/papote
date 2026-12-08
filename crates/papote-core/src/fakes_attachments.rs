@@ -2,7 +2,7 @@
 
 use super::{MemoryStore, lock};
 use crate::attachment::{Attachment, AttachmentStore, AttachmentTie};
-use crate::ids::{AttachmentId, ConversationId};
+use crate::ids::{AttachmentId, ConversationId, MessageId};
 use crate::store::StoreError;
 use crate::time::Timestamp;
 use async_trait::async_trait;
@@ -14,19 +14,30 @@ use std::sync::atomic::Ordering;
 pub(super) struct Attachments(BTreeMap<AttachmentId, (Attachment, Vec<u8>)>);
 
 impl Attachments {
-    /// Ties every one of `ties`, or none: refused when one is not an unsent attachment of its
-    /// conversation, as the SQLite store does.
-    pub(super) fn tie(&mut self, ties: &[AttachmentTie]) -> Result<(), StoreError> {
+    /// Unties every attachment of the messages `removed`, then ties every one of `ties`; or
+    /// does neither: refused when a tie names no unsent attachment of its conversation (one
+    /// of a message removed counts as unsent), as the SQLite store does.
+    pub(super) fn tie(
+        &mut self,
+        removed: &[MessageId],
+        ties: &[AttachmentTie],
+    ) -> Result<(), StoreError> {
+        let free_after = |a: &Attachment| a.message.as_ref().is_none_or(|m| removed.contains(m));
         for tie in ties {
             let free = self
                 .0
                 .get(&tie.attachment)
-                .is_some_and(|(a, _)| a.conversation == tie.conversation && a.message.is_none());
+                .is_some_and(|(a, _)| a.conversation == tie.conversation && free_after(a));
             if !free {
                 return Err(StoreError::Backend(format!(
                     "attachment {} is not an unsent attachment of {}",
                     tie.attachment, tie.conversation
                 )));
+            }
+        }
+        for (a, _) in self.0.values_mut() {
+            if a.message.as_ref().is_some_and(|m| removed.contains(m)) {
+                a.message = None;
             }
         }
         for tie in ties {

@@ -3,4 +3,4 @@
 /**
  * Whether a message is whole. Only `complete` messages go into the LLM history.
  */
-export type MessageStatus = "streaming" | "complete" | "interrupted" | "stopped";
+export type MessageStatus = "streaming" | "complete" | "interrupted" | "stopped" | "queued";

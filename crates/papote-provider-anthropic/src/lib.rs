@@ -1,8 +1,8 @@
 //! Anthropic's Messages API as a Papote provider, built from the three agent-run layers:
 //! [`AnthropicPresentation`], [`AnthropicNetwork`] and [`AnthropicParsing`].
 //!
-//! The key comes from the caller (the server reads `ANTHROPIC_API_KEY` in Slice 1, until the
-//! secret store exists). It is sent in a header, removed from any error text, never logged.
+//! The key comes from the caller (`papote-server` reads `ANTHROPIC_API_KEY` from its environment
+//! when it starts). It is sent in a header, removed from any error text, never logged.
 
 mod errors;
 mod network;

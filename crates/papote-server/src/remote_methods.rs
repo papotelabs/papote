@@ -6,7 +6,7 @@
 //! written by [`crate::source_checks`]) and `installed.json`; the merge is the core's
 //! [`papote_core::plugin::remote::remote_list`], read by [`crate::remote_read::remote_plugins`].
 //! A source is healthy when its row is `ok` and its index is for the channel it follows; any
-//! other lists only the plugins installed from it (row 203 D8). Nothing is fetched to list: the
+//! other lists only the plugins installed from it. Nothing is fetched to list: the
 //! index is what the last check verified.
 //!
 //! **When to read again:** on `plugin.sourcesChanged` (a check ended, a source changed) and on

@@ -11,11 +11,13 @@
 //! plugin. With both, both. The core does not throttle it: the owner promises the pace (Files:
 //! at most once every 2 s).
 
+use super::links::scheme_of;
 use super::manifest::Manifest;
 use super::names::PluginId;
 use crate::ids::WorkspaceSlug;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 use ts_rs::TS;
 
 /// The notification a link owner sends.
@@ -79,22 +81,20 @@ impl LinksChanged {
         };
         let asked_schemes = list("schemes")?;
         let asked_links = list("links")?;
-        let mut schemes = asked_schemes.as_ref().map(|s| {
-            s.iter()
-                .filter(|s| own.contains(&s.as_str()))
-                .cloned()
-                .collect::<Vec<_>>()
-        });
+        let mut schemes = asked_schemes
+            .as_ref()
+            .map(|s| once_each(s.iter().filter(|s| own.contains(&s.as_str()))));
+        // A link the core could not route (too long, a control character) is never cached.
         let mut links = asked_links.as_ref().map(|l| {
-            l.iter()
-                .filter(|l| l.split_once(':').is_some_and(|(s, _)| own.contains(&s)))
-                .cloned()
-                .collect::<Vec<_>>()
+            once_each(
+                l.iter()
+                    .filter(|l| scheme_of(l).is_ok_and(|s| own.contains(&s))),
+            )
         });
         if let Some(over) = links.take_if(|l| l.len() > MAX_CHANGED_LINKS) {
             let wide = schemes.get_or_insert_with(Vec::new);
             for link in &over {
-                if let Some((s, _)) = link.split_once(':')
+                if let Ok(s) = scheme_of(link)
                     && !wide.iter().any(|w| w == s)
                 {
                     wide.push(s.to_owned());
@@ -114,6 +114,12 @@ impl LinksChanged {
             links: links.filter(|l| !l.is_empty()),
         })
     }
+}
+
+/// `items` in order, each once.
+fn once_each<'a>(items: impl Iterator<Item = &'a String>) -> Vec<String> {
+    let mut seen: HashSet<&str> = HashSet::new();
+    items.filter(|i| seen.insert(i.as_str())).cloned().collect()
 }
 
 #[cfg(test)]
@@ -169,6 +175,17 @@ mod tests {
         let event = read(json!({ "links": links })).unwrap();
         assert_eq!(event.links, None);
         assert_eq!(event.schemes.unwrap(), ["file"]);
+    }
+
+    #[test]
+    fn links_the_core_could_not_route_are_dropped_and_repeats_relayed_once() {
+        let long = format!("file:{}", "a".repeat(5000));
+        let event = read(json!({ "schemes": ["file", "file"],
+            "links": ["file:a.rs", long, "file:b\n.rs", "file:a.rs"] }))
+        .unwrap();
+        assert_eq!(event.schemes.unwrap(), ["file"]);
+        assert_eq!(event.links.unwrap(), ["file:a.rs"]);
+        assert!(read(json!({ "links": ["file:\u{7}"] })).is_err());
     }
 
     #[test]

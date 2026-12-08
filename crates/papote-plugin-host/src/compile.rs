@@ -21,10 +21,12 @@
 //! so a restart during a compile is not held up by it.
 
 use crate::host::{Host, Inner, lock};
+use crate::lifecycle::spoken;
 use papote_core::plugin::added::PluginGrant;
 use papote_core::plugin::manifest::{BackendKind, Manifest};
 use papote_process::{Limits, Spec};
-use sha2::{Digest, Sha256};
+// The start (`start.rs`) takes the component's digest from here.
+pub(crate) use crate::files::sha256_file;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -130,15 +132,6 @@ pub(crate) fn component_of(dir: &Path, m: &Manifest) -> Option<PathBuf> {
     Some(dir.join(backend.component.as_deref()?))
 }
 
-/// The SHA-256 of the file at `path`, lowercase hex. Blocking.
-pub(crate) fn sha256_file(path: &Path) -> std::io::Result<String> {
-    let bytes = std::fs::read(path)?;
-    Ok(Sha256::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect())
-}
-
 /// The SHA-256 the runner's compile-only mode printed (its last line on stdout): that of the
 /// bytes it compiled. `None` unless that line is 64 lowercase hex digits.
 pub(crate) fn printed_digest(stdout: &[u8]) -> Option<String> {
@@ -160,7 +153,9 @@ async fn compile_within(
     cache: PathBuf,
     timeout: Duration,
 ) -> Outcome {
-    let spec = Spec::new(&runner)
+    // The compile runs no guest code, but it is a process started for an untrusted plugin:
+    // it gets the allow-list a start gives, never the server's whole environment.
+    let spec = crate::native_env::allow_listed(Spec::new(&runner))
         .arg("--compile")
         .arg(&component)
         .arg(&cache);
@@ -187,14 +182,6 @@ async fn compile_within(
             "compiling its component took over {}, so it was stopped",
             spoken(timeout)
         )),
-    }
-}
-
-/// A timeout as said to the person: whole minutes from one minute up, else seconds.
-fn spoken(d: Duration) -> String {
-    match d.as_secs() {
-        s if s >= 60 => format!("{} minutes", s / 60),
-        s => format!("{s} seconds"),
     }
 }
 

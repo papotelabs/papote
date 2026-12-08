@@ -68,7 +68,9 @@ fn hostile_entries_are_skipped_with_why_and_the_rest_planned() {
     let messy = with_backend(
         "messy",
         json!([
-            { "handler": "good", "priority": 9_999_999_999i64 },
+            { "handler": "good", "priority": 3 },
+            { "handler": "huge", "priority": 9_999_999_999i64 },
+            { "handler": "words", "priority": "high" },
             { "priority": 1 },
             { "handler": "tools/call" },
             { "handler": "badfor", "for": { "language": "rust" } },
@@ -82,20 +84,27 @@ fn hostile_entries_are_skipped_with_why_and_the_rest_planned() {
     let (planned, skipped) = run("many", None, false, &[&messy, &lazy]);
     let handlers: Vec<&str> = planned.iter().map(|p| p.handler.as_str()).collect();
     assert_eq!(handlers, ["good"]);
-    assert_eq!(planned[0].priority, 0, "out of i32 range reads as 0");
+    assert_eq!(planned[0].priority, 3);
     let why: Vec<(&str, &str)> = skipped
         .iter()
         .map(|s| (s.contribution.as_str(), s.message.as_str()))
         .collect();
-    assert_eq!(why.len(), 5, "{why:?}");
-    assert!(
-        why[0] == ("#1", "has no `handler`: a data slot calls one"),
+    assert_eq!(why.len(), 7, "{why:?}");
+    // A priority that is no i32 is refused, as a view slot refuses it.
+    assert_eq!(why[0], ("huge", "`priority` must be an integer"), "{why:?}");
+    assert_eq!(
+        why[1],
+        ("words", "`priority` must be an integer"),
         "{why:?}"
     );
-    assert_eq!(why[1].0, "tools/call");
-    assert!(why[2].1.contains("`for` must map"), "{why:?}");
-    assert!(why[3].1.contains("`when.file`"), "{why:?}");
-    assert!(why[4].1.contains("lazy has no backend"), "{why:?}");
+    assert!(
+        why[2] == ("#3", "has no `handler`: a data slot calls one"),
+        "{why:?}"
+    );
+    assert_eq!(why[3].0, "tools/call");
+    assert!(why[4].1.contains("`for` must map"), "{why:?}");
+    assert!(why[5].1.contains("`when.file`"), "{why:?}");
+    assert!(why[6].1.contains("lazy has no backend"), "{why:?}");
 }
 
 #[test]

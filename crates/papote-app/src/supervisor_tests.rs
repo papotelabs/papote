@@ -23,11 +23,17 @@ struct Fake {
     tokens: Mutex<Vec<String>>,
     /// How many runs were stopped through `Running::stop`.
     stopped: Arc<Mutex<u32>>,
+    /// How long a run takes to stop once asked (the server's graceful stop).
+    stop_takes: Duration,
+    /// How many runs were killed: their stop took longer than the grace they were given.
+    killed: Arc<Mutex<u32>>,
 }
 
 struct FakeRunning {
     exit: oneshot::Receiver<String>,
     stopped: Arc<Mutex<u32>>,
+    stop_takes: Duration,
+    killed: Arc<Mutex<u32>>,
 }
 
 #[async_trait]
@@ -35,7 +41,12 @@ impl Running for FakeRunning {
     async fn exited(&mut self) -> String {
         (&mut self.exit).await.unwrap_or_else(|_| "dropped".into())
     }
-    async fn stop(self: Box<Self>, _grace: Duration) {
+    /// As the real sidecar: waits for the stop up to `grace`, then kills.
+    async fn stop(self: Box<Self>, grace: Duration) {
+        tokio::time::sleep(self.stop_takes.min(grace)).await;
+        if self.stop_takes > grace {
+            *self.killed.lock().unwrap() += 1;
+        }
         *self.stopped.lock().unwrap() += 1;
     }
 }
@@ -55,6 +66,8 @@ impl Starter for Fake {
                 Box::new(FakeRunning {
                     exit,
                     stopped: self.stopped.clone(),
+                    stop_takes: self.stop_takes,
+                    killed: self.killed.clone(),
                 }),
             )),
             Some(Script::Fail(why)) => Err(BootFailure::new(FailureKind::Crashed, why)),
@@ -280,4 +293,117 @@ async fn shutdown_after_a_give_up_stops_the_loop() {
     tokio::task::yield_now().await;
     assert_eq!(handle.status(), Status::Stopped);
     assert!(!handle.retry());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_server_gets_its_whole_graceful_stop_before_a_kill() {
+    let (_exit, rx) = oneshot::channel();
+    // A stop near the server's bound: turns interrupted, plugins stopped, Activity written.
+    let fake = Arc::new(Fake {
+        stop_takes: SERVER_STOP_LIMIT - Duration::from_millis(500),
+        ..Fake::default()
+    });
+    fake.script.lock().unwrap().push_back(Script::Run(4100, rx));
+    let (handle, _) = run(fake.clone());
+    handle.launch(WAIT).await.unwrap();
+
+    let begun = Instant::now();
+    handle.shutdown(STOP_WAIT).await;
+    assert_eq!(
+        handle.status(),
+        Status::Stopped,
+        "the exit waited for the stop"
+    );
+    assert_eq!(
+        *fake.killed.lock().unwrap(),
+        0,
+        "killed during its graceful stop"
+    );
+    assert!(begun.elapsed() >= SERVER_STOP_LIMIT - Duration::from_millis(500));
+    assert!(STOP_GRACE > SERVER_STOP_LIMIT && STOP_WAIT > STOP_GRACE);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_server_stuck_past_the_grace_is_killed_within_the_wait() {
+    let (_exit, rx) = oneshot::channel();
+    let fake = Arc::new(Fake {
+        stop_takes: Duration::from_secs(600),
+        ..Fake::default()
+    });
+    fake.script.lock().unwrap().push_back(Script::Run(4100, rx));
+    let (handle, _) = run(fake.clone());
+    handle.launch(WAIT).await.unwrap();
+
+    handle.shutdown(STOP_WAIT).await;
+    assert_eq!(handle.status(), Status::Stopped);
+    assert_eq!(*fake.killed.lock().unwrap(), 1);
+}
+
+#[test]
+fn the_server_stop_limit_is_the_servers_own() {
+    // The app does not depend on papote-server: its \`LIMIT\` is read from the source.
+    let source = include_str!("../../papote-server/src/shutdown.rs");
+    let line = source
+        .lines()
+        .find(|l| l.starts_with("pub const LIMIT: Duration"))
+        .expect("papote-server's shutdown::LIMIT");
+    let secs: u64 = line
+        .split("from_secs(")
+        .nth(1)
+        .and_then(|rest| rest.split(')').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("LIMIT is not in whole seconds: {line}"));
+    assert_eq!(SERVER_STOP_LIMIT, Duration::from_secs(secs));
+}
+
+#[tokio::test(start_paused = true)]
+async fn resume_after_a_shutdown_starts_a_new_sidecar() {
+    let (_exit1, rx1) = oneshot::channel();
+    let (_exit2, rx2) = oneshot::channel();
+    let fake = Arc::new(Fake::default());
+    {
+        let mut s = fake.script.lock().unwrap();
+        s.push_back(Script::Run(4100, rx1));
+        s.push_back(Script::Run(4200, rx2));
+    }
+    let (handle, gave_up) = run(fake.clone());
+    let first = handle.launch(WAIT).await.unwrap();
+    assert!(!handle.resume(), "nothing to resume while running");
+
+    // An update's install stops the sidecar, then fails.
+    handle.shutdown(WAIT).await;
+    assert_eq!(handle.status(), Status::Stopped);
+    assert!(!handle.retry(), "Retry leaves a give-up only");
+
+    assert!(handle.resume());
+    let second = handle.launch(WAIT).await.unwrap();
+    assert_eq!(second.port, 4200);
+    assert_ne!(first.token, second.token);
+    assert!(!handle.resume(), "resumed once");
+    assert!(gave_up.lock().unwrap().is_empty());
+
+    // And the app's exit still stops it.
+    handle.shutdown(WAIT).await;
+    assert_eq!(handle.status(), Status::Stopped);
+    assert_eq!(*fake.stopped.lock().unwrap(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn resume_after_a_shutdown_during_a_give_up_starts_over() {
+    let (_exit, rx) = oneshot::channel();
+    let fake = Arc::new(Fake::default());
+    {
+        let mut s = fake.script.lock().unwrap();
+        s.push_back(Script::FailWith(BootFailure::new(
+            FailureKind::MissingServer,
+            "gone.",
+        )));
+        s.push_back(Script::Run(4500, rx));
+    }
+    let (handle, _) = run(fake);
+    assert!(handle.launch(WAIT).await.is_err());
+    handle.shutdown(WAIT).await;
+    assert_eq!(handle.status(), Status::Stopped);
+    assert!(handle.resume());
+    assert_eq!(handle.launch(WAIT).await.unwrap().port, 4500);
 }

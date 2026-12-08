@@ -13,6 +13,7 @@ mod common;
 
 use common::{Route, browser, dead_address};
 use papote_browser::Browser;
+use papote_browser::Lookup;
 use papote_core::ids::ConversationId;
 use papote_core::plugin::browser::BrowserSource;
 use papote_core::plugin::browser::{
@@ -21,6 +22,8 @@ use papote_core::plugin::browser::{
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::net::IpAddr;
+use std::sync::Arc;
 
 fn agent() -> PageOwner {
     PageOwner::Conversation(ConversationId::parse("c_01HZX3K9Q4M7T2B8C5D6E7F8G9").expect("id"))
@@ -38,6 +41,29 @@ async fn ask(
     };
     let request = BrowserRequest::parse(method, &params)?;
     browser.call(owner, access, request).await
+}
+
+/// The names the tests resolve: `cdn.example.invalid` public, `router.example.invalid` and
+/// `rebind.example.invalid` on the person's network; any other name does not resolve.
+fn names() -> Lookup {
+    Arc::new(|name: String| {
+        let found: Option<IpAddr> = match name.as_str() {
+            "cdn.example.invalid" => "93.184.215.14".parse().ok(),
+            "router.example.invalid" => "192.168.1.1".parse().ok(),
+            "rebind.example.invalid" => "10.0.0.1".parse().ok(),
+            _ => None,
+        };
+        Box::pin(async move {
+            found
+                .map(|ip| vec![ip])
+                .ok_or_else(|| "no such name".into())
+        })
+    })
+}
+
+/// The browser of the tests, resolving [`names`].
+async fn engine(data: &tempfile::TempDir) -> Option<Browser> {
+    browser(data).await.map(|b| b.with_lookup(names()))
 }
 
 async fn logs(browser: &Browser, owner: PageOwner) -> Logs {
@@ -70,6 +96,7 @@ async fn site() -> (String, String) {
 <p id="fetched">waiting</p>
 <img src="{refused_image}">
 <script src="https://cdn.example.invalid/x.js"></script>
+<img src="http://router.example.invalid/admin.png">
 <iframe id="frame"></iframe>
 <button id="pop" onclick="window.open('http://localhost:' + location.port + '/frame')">Pop</button>
 <script>
@@ -101,7 +128,7 @@ async fn site() -> (String, String) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_agents_page_is_held_to_the_rules_and_the_persons_is_not() {
     let data = tempfile::tempdir().expect("a folder");
-    let Some(browser) = browser(&data).await else {
+    let Some(browser) = engine(&data).await else {
         return;
     };
     let (site, in_frame) = site().await;
@@ -132,6 +159,11 @@ async fn an_agents_page_is_held_to_the_rules_and_the_persons_is_not() {
     println!("{agent_logs:#?}");
     let urls = blocked(&agent_logs);
     assert!(urls.iter().any(|u| u.ends_with("/blocked.png")), "{urls:?}");
+    // A public name of a private address: resolved, and refused.
+    assert!(
+        urls.contains(&"http://router.example.invalid/admin.png"),
+        "{urls:?}"
+    );
     // A public host the page was never allowed: sent (it fails, the name resolving nowhere),
     // neither blocked nor held.
     assert!(
@@ -234,5 +266,195 @@ async fn an_agents_page_is_held_to_the_rules_and_the_persons_is_not() {
             if url.ends_with("/blocked.png"))),
         "sent, and refused by nothing listening: {person:?}"
     );
+    browser.service().stop().await.expect("stopped");
+}
+
+/// `ask` with the access `access` for an agent's page.
+async fn ask_as(
+    browser: &Browser,
+    access: PageAccess,
+    method: &str,
+    params: Value,
+) -> Result<BrowserAnswer, BrowserFailure> {
+    let request = BrowserRequest::parse(method, &params)?;
+    browser.call(agent(), access, request).await
+}
+
+/// The text of the agent's page, its markers taken off.
+async fn text(browser: &Browser) -> String {
+    match ask(browser, agent(), "browser.read", json!({})).await {
+        Ok(BrowserAnswer::Read(read)) => common::unmarked(&read.text).to_owned(),
+        other => panic!("read: {other:?}"),
+    }
+}
+
+/// Waits up to 5 s for the agent's page to show `wanted`.
+async fn shows(browser: &Browser, wanted: &str) {
+    let waited = ask(
+        browser,
+        agent(),
+        "browser.wait_for",
+        json!({ "text": wanted, "timeoutMs": 5000 }),
+    )
+    .await;
+    assert!(
+        waited.is_ok(),
+        "{wanted:?}: {waited:?} in {:?}",
+        text(browser).await
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_page_that_is_not_local_does_not_reach_the_machine() {
+    let data = tempfile::tempdir().expect("a folder");
+    let Some(browser) = engine(&data).await else {
+        return;
+    };
+    let local = common::serve(HashMap::from([(
+        "/secret.json",
+        Route {
+            status: "200 OK",
+            headers: "Content-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\n".into(),
+            body: "\"secret\"".into(),
+        },
+    )]))
+    .await;
+    let port = local.rsplit(':').next().expect("a port");
+    // A page on 127.0.0.2, which the setting lists: allowed, but not one of the machine's names.
+    let page = format!(
+        r#"<!doctype html><p id="got">waiting</p><script>
+fetch('http://localhost:{port}/secret.json').then(r => r.text())
+  .then(t => document.getElementById('got').textContent = 'got ' + t,
+        () => document.getElementById('got').textContent = 'refused');
+</script>"#
+    );
+    let listed = common::serve_on("127.0.0.2", HashMap::from([("/", Route::html(page))])).await;
+    let access = PageAccess::Limited(OriginRules::new(["127.0.0.2"]));
+    ask_as(
+        &browser,
+        access.clone(),
+        "browser.open",
+        json!({ "url": listed }),
+    )
+    .await
+    .expect("a listed host opens");
+    shows(&browser, "refused").await;
+    let urls: Vec<String> = blocked(&logs(&browser, agent()).await)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(urls.iter().any(|u| u.contains("/secret.json")), "{urls:?}");
+
+    // A lent name that resolves to the person's network is not opened.
+    let mut lent = OriginRules::default();
+    lent.lend("rebind.example.invalid");
+    let refused = ask_as(
+        &browser,
+        PageAccess::Limited(lent),
+        "browser.open",
+        json!({ "url": "http://rebind.example.invalid/" }),
+    )
+    .await;
+    assert!(
+        matches!(&refused, Err(BrowserFailure::Failed(m)) if m.contains("resolves to 10.0.0.1")),
+        "{refused:?}"
+    );
+    browser.service().stop().await.expect("stopped");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn local_storage_values_reach_only_the_opened_origins_top_document() {
+    let data = tempfile::tempdir().expect("a folder");
+    let Some(browser) = engine(&data).await else {
+        return;
+    };
+    let show = r#"<!doctype html><p id="t"></p><script>
+const v = localStorage.getItem('papote.token');
+document.getElementById('t').textContent = (window === top ? 'top ' : 'frame ') + v;
+if (window !== top) parent.postMessage('frame ' + v, '*');
+</script>"#;
+    // The site on 127.0.0.1; its frame and its redirect target on `localhost`, another origin.
+    let site = common::serve(HashMap::from([("/show", Route::html(show))])).await;
+    let port = site.rsplit(':').next().expect("a port").to_owned();
+    let framed = format!(
+        r#"<!doctype html><p id="t"></p><p id="f"></p>
+<script>
+addEventListener('message', (e) => document.getElementById('f').textContent = e.data);
+document.getElementById('t').textContent = 'top ' + localStorage.getItem('papote.token');
+</script><iframe src="http://localhost:{port}/show"></iframe>"#
+    );
+    let other = common::serve(HashMap::from([
+        ("/framed", Route::html(framed)),
+        (
+            "/hop",
+            Route::redirect(&format!("http://localhost:{port}/show")),
+        ),
+    ]))
+    .await;
+    let storage = json!({ "papote.token": "secret" });
+    let framed = json!({ "url": format!("{other}/framed"), "localStorage": storage });
+    ask(&browser, agent(), "browser.open", framed)
+        .await
+        .expect("opened");
+    shows(&browser, "top secret").await;
+    shows(&browser, "frame null").await;
+    // A redirect to another origin gets nothing.
+    let hop = json!({ "url": format!("{other}/hop"), "localStorage": storage });
+    ask(&browser, agent(), "browser.open", hop)
+        .await
+        .expect("opened");
+    shows(&browser, "top null").await;
+    browser.service().stop().await.expect("stopped");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dialog_never_freezes_the_page() {
+    let data = tempfile::tempdir().expect("a folder");
+    let Some(browser) = engine(&data).await else {
+        return;
+    };
+    let page = r#"<!doctype html><p id="a">none</p><button id="del">Delete</button>
+<script>alert('loaded');
+document.getElementById('del').onclick = () =>
+  document.getElementById('a').textContent = confirm('Delete it?') ? 'deleted' : 'kept';
+setTimeout(() => { if (!confirm('On its own?')) document.title = 'dismissed'; }, 300);
+</script>"#;
+    let site = common::serve(HashMap::from([("/", Route::html(page))])).await;
+    ask(&browser, agent(), "browser.open", json!({ "url": site }))
+        .await
+        .expect("an alert on load does not hold the open");
+    ask(
+        &browser,
+        agent(),
+        "browser.click",
+        json!({ "selector": "#del" }),
+    )
+    .await
+    .expect("clicked");
+    shows(&browser, "deleted").await;
+    let entries = logs(&browser, agent()).await.entries;
+    let dialogs: Vec<&str> = entries
+        .iter()
+        .filter_map(|e| match e {
+            LogEntry::Console { level, text, .. } if level == "dialog" => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    let said = |words: [&str; 2]| dialogs.iter().any(|t| words.iter().all(|w| t.contains(w)));
+    assert!(said(["alert", "loaded"]), "{dialogs:?}");
+    assert!(said(["Delete it?", "accepted"]), "{dialogs:?}");
+    let mut dismissed = false;
+    for _ in 0..30 {
+        if let Ok(BrowserAnswer::Status(status)) =
+            ask(&browser, agent(), "browser.status", json!({})).await
+        {
+            dismissed = status.page.is_some_and(|p| p.title == "dismissed");
+        }
+        if dismissed {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(dismissed, "a confirm no input caused is dismissed");
     browser.service().stop().await.expect("stopped");
 }

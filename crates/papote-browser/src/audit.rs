@@ -7,13 +7,15 @@
 //! page to its origin rules through CDP's `Fetch`, never sees it; and DevTools evaluation is not
 //! held to the page's Content-Security-Policy.
 //!
-//! **In a world of its own.** axe runs in an isolated world of the page's main frame
-//! (`Page.createIsolatedWorld`): it reads the same document, but the page's scripts cannot see
-//! it, replace its functions or forge its result, and it leaves nothing in the page's globals.
-//! Frames are not audited (`iframes: false`): axe would need injecting into each.
+//! **In the core's world.** axe runs in the core's isolated world of the page's main frame
+//! ([`crate::world`]): it reads the same document, but the page's scripts cannot see it,
+//! replace its functions or forge its result, and it leaves nothing in the page's globals. It
+//! is loaded once per document, not at each `audit`. Frames are not audited (`iframes:
+//! false`): axe would need injecting into each.
 
 use crate::client::CALL_TIMEOUT;
-use crate::page::{Page, failed};
+use crate::page::Page;
+use crate::world::thrown;
 use papote_core::plugin::browser::{
     AUDIT_EXAMPLES, AUDIT_SUMMARY_CHARS, Audit, AuditParams, BrowserFailure, Violation,
 };
@@ -24,8 +26,8 @@ use std::time::Duration;
 const AXE_SOURCE: &str = include_str!("../vendor/axe-core/axe.min.js");
 /// The version bundled; the run answers the one that actually ran.
 pub(crate) const AXE_VERSION: &str = "4.14.1";
-/// The isolated world's name, as the browser lists it.
-const WORLD: &str = "papote-audit";
+/// Whether axe is already loaded in the world.
+const LOADED: &str = "typeof axe === 'object' && typeof axe.run === 'function'";
 /// How long one run may take: axe on a large page takes seconds.
 const AUDIT_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -114,19 +116,12 @@ pub(crate) fn summarise(run: &Value) -> Result<(String, Vec<Violation>, [u32; 3]
 impl Page {
     /// Runs axe-core on the page, or the part `params.selector` names.
     pub(crate) async fn audit(&self, params: &AuditParams) -> Result<Audit, BrowserFailure> {
-        let world = self
-            .call(
-                "Page.createIsolatedWorld",
-                json!({ "frameId": self.main_frame, "worldName": WORLD }),
-            )
-            .await?;
-        let context = world
-            .get("executionContextId")
-            .and_then(Value::as_i64)
-            .ok_or_else(|| BrowserFailure::Failed("the browser made no world for axe".into()))?;
-        self.evaluate_in(context, AXE_SOURCE, CALL_TIMEOUT).await?;
+        // Loaded once per document: the world, and axe in it, live until the next navigation.
+        if self.evaluate_axe(LOADED, CALL_TIMEOUT).await? != Value::Bool(true) {
+            self.evaluate_axe(AXE_SOURCE, CALL_TIMEOUT).await?;
+        }
         let run = self
-            .evaluate_in(context, &run_script(params), AUDIT_TIMEOUT)
+            .evaluate_axe(&run_script(params), AUDIT_TIMEOUT)
             .await?;
         if run.get("missing") == Some(&Value::Bool(true)) {
             let selector = params.selector.as_deref().unwrap_or_default();
@@ -154,27 +149,18 @@ impl Page {
         })
     }
 
-    /// Runs `expression` in the execution context `context`, waiting `timeout`; answers its
-    /// value, a thrown error being the failure.
-    async fn evaluate_in(
+    /// Runs `expression` in the core's world ([`crate::world`]), waiting `timeout`; answers
+    /// its value, a thrown error being the failure.
+    async fn evaluate_axe(
         &self,
-        context: i64,
         expression: &str,
         timeout: Duration,
     ) -> Result<Value, BrowserFailure> {
-        let params = json!({ "expression": expression, "contextId": context,
-                             "returnByValue": true, "awaitPromise": true });
-        let answer = self
-            .client
-            .call(Some(self.session()), "Runtime.evaluate", params, timeout)
-            .await
-            .map_err(failed)?;
+        let params = json!({ "expression": expression, "returnByValue": true,
+                             "awaitPromise": true });
+        let answer = self.evaluate_in_world(params, timeout).await?;
         if let Some(details) = answer.get("exceptionDetails") {
-            let text = details
-                .pointer("/exception/description")
-                .or_else(|| details.get("text"))
-                .and_then(Value::as_str)
-                .unwrap_or("the audit's script failed");
+            let (BrowserFailure::Failed(text) | BrowserFailure::Invalid(text)) = thrown(details);
             return Err(BrowserFailure::Failed(format!("axe failed: {text}")));
         }
         Ok(answer

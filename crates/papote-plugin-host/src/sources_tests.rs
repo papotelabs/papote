@@ -179,3 +179,43 @@ fn a_refused_add_writes_neither_the_file_nor_a_root() {
     assert!(!store.path().exists());
     assert!(!tmp.path().join(SOURCES_STATE_FOLDER).exists());
 }
+
+#[test]
+fn a_file_that_cannot_be_read_now_is_left_alone_and_no_change_writes_over_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = SourcesStore::new(tmp.path());
+    // A folder in its place: reading fails with an error other than "not found", as a file
+    // locked by an antivirus scan does on Windows.
+    std::fs::create_dir_all(store.path()).unwrap();
+    std::fs::write(store.path().join("keep"), "k").unwrap();
+    let read = store.read();
+    assert_eq!(read.file, SourcesFile::default());
+    assert!(read.warnings[0].contains("cannot be read now"), "{read:?}");
+    let loaded = store.load();
+    assert_eq!(loaded.warnings.len(), 1);
+    assert!(
+        store.change(|file| file.remove("papote")).is_err(),
+        "a change is refused"
+    );
+    assert!(store.add(globex(), None).is_err());
+    assert!(store.path().join("keep").exists(), "nothing was set aside");
+    assert!(!tmp.path().join("plugins").join(SOURCES_BAD).exists());
+}
+
+#[test]
+fn a_second_bad_file_does_not_replace_the_first_set_aside() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = SourcesStore::new(tmp.path());
+    std::fs::create_dir_all(store.path().parent().unwrap()).unwrap();
+    for bad in ["{ one", "{ two"] {
+        std::fs::write(store.path(), bad).unwrap();
+        store.read();
+    }
+    let plugins = tmp.path().join("plugins");
+    assert_eq!(
+        std::fs::read_to_string(plugins.join(SOURCES_BAD)).unwrap(),
+        "{ one"
+    );
+    let second = plugins.join(format!("{SOURCES_BAD}.2"));
+    assert_eq!(std::fs::read_to_string(second).unwrap(), "{ two");
+}

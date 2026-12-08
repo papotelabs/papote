@@ -11,7 +11,8 @@
 //!
 //! `status.changed`, `view.event` and `linksChanged` reach every watcher of the workspace, so
 //! each is limited per plugin and workspace ([`crate::push_rate`]): the excess is dropped and
-//! logged once per burst.
+//! logged once per burst. What the server logs in the plugin's words (`notifications/message`,
+//! why a push was dropped) has a rate of its own and is cut to one short line ([`log`]).
 
 use crate::client::Client;
 use crate::host::{Inner, Slot, lock, status_params};
@@ -130,11 +131,11 @@ pub(crate) fn on_notification(host: &Inner, slot: &Slot, method: &str, params: V
         STATUS_CHANGED => status_changed(host, slot, &params),
         VIEW_EVENT => match PluginEvent::from_plugin(&slot.ws, id, params) {
             Ok(event) => host.sink.plugin_event(event),
-            Err(e) => eprintln!("papote-server: plugin {id}: {VIEW_EVENT} dropped: {e}"),
+            Err(e) => log(slot, format_args!("{VIEW_EVENT} dropped: {e}")),
         },
         LINKS_CHANGED => match LinksChanged::from_plugin(&slot.ws, &slot.manifest, params) {
             Ok(event) => host.sink.links_changed(event),
-            Err(e) => eprintln!("papote-server: plugin {id}: {LINKS_CHANGED} dropped: {e}"),
+            Err(e) => log(slot, format_args!("{LINKS_CHANGED} dropped: {e}")),
         },
         PLUGIN_NOTICE => notice_raised(host, slot, params),
         // Only a runner reports activity (the component cannot: the runner drops it); a
@@ -146,12 +147,12 @@ pub(crate) fn on_notification(host: &Inner, slot: &Slot, method: &str, params: V
                     crate::lifecycle::count_program(slot, &activity);
                     host.sink.plugin_activity(activity);
                 }
-                Err(e) => eprintln!("papote-server: plugin {id}: {ACTIVITY} dropped: {e}"),
+                Err(e) => log(slot, format_args!("{ACTIVITY} dropped: {e}")),
             }
         }
         "notifications/message" => {
-            let data = params.get("data").cloned().unwrap_or(Value::Null);
-            eprintln!("papote-server: plugin {id} logs: {data}");
+            let data = params.get("data").unwrap_or(&Value::Null);
+            log(slot, format_args!("logs: {data}"));
         }
         _ => {}
     }
@@ -159,7 +160,6 @@ pub(crate) fn on_notification(host: &Inner, slot: &Slot, method: &str, params: V
 
 /// `status.changed`: the new value of one of the plugin's handler items, kept and told.
 fn status_changed(host: &Inner, slot: &Slot, params: &Value) {
-    let id = &slot.manifest.id;
     let item = params.get("id").and_then(Value::as_str).unwrap_or_default();
     let index = slot
         .manifest
@@ -174,19 +174,19 @@ fn status_changed(host: &Inner, slot: &Slot, params: &Value) {
         .and_then(StatusValue::from_plugin);
     match (index, value) {
         (Some(i), Ok(v)) => store(host, slot, i, &v),
-        (None, _) => {
-            eprintln!("papote-server: plugin {id}: {STATUS_CHANGED} for unknown item {item:?}")
-        }
-        (_, Err(e)) => eprintln!("papote-server: plugin {id}: {STATUS_CHANGED}: {e}"),
+        (None, _) => log(
+            slot,
+            format_args!("{STATUS_CHANGED} for unknown item {item:?}"),
+        ),
+        (_, Err(e)) => log(slot, format_args!("{STATUS_CHANGED}: {e}")),
     }
 }
 
 /// A notice the plugin raises: told unless it comes too soon or was told already.
 fn notice_raised(host: &Inner, slot: &Slot, params: Value) {
-    let id = &slot.manifest.id;
     let notice = match plugin_notice::from_plugin(&slot.ws, &slot.manifest, params) {
         Ok(notice) => notice,
-        Err(e) => return eprintln!("papote-server: plugin {id}: {PLUGIN_NOTICE} dropped: {e}"),
+        Err(e) => return log(slot, format_args!("{PLUGIN_NOTICE} dropped: {e}")),
     };
     let allowed = lock(&slot.state)
         .notices
@@ -194,6 +194,67 @@ fn notice_raised(host: &Inner, slot: &Slot, params: Value) {
     if allowed {
         host.sink.notice(notice);
     } else {
-        eprintln!("papote-server: plugin {id}: {PLUGIN_NOTICE} dropped: too soon, or told already");
+        log(
+            slot,
+            format_args!("{PLUGIN_NOTICE} dropped: too soon, or told already"),
+        );
+    }
+}
+
+/// Logs `text` about `slot`'s plugin on the server's stderr, within its [`Push::Log`] rate and
+/// cut to one short line ([`crate::stderr::shown`]): a plugin's words, or a reason that quotes
+/// them, never flood the log (its stderr pipe is bounded the same way).
+fn log(slot: &Slot, text: std::fmt::Arguments<'_>) {
+    let verdict = lock(&slot.state).pushes.take(Push::Log, Instant::now());
+    if let Some(line) = log_line(&slot.manifest.id, verdict, text) {
+        eprintln!("{line}");
+    }
+}
+
+/// The line [`log`] writes for `verdict`, or none while its lines are dropped.
+fn log_line(
+    id: &impl std::fmt::Display,
+    verdict: Verdict,
+    text: std::fmt::Arguments<'_>,
+) -> Option<String> {
+    let shown = || crate::stderr::shown(text);
+    match verdict {
+        Verdict::Relay => Some(format!("papote-server: plugin {id}: {}", shown())),
+        Verdict::RelayAfter { dropped } => Some(format!(
+            "papote-server: plugin {id}: {} ({dropped} lines dropped before it)",
+            shown()
+        )),
+        Verdict::Drop { first: true } => Some(format!(
+            "papote-server: plugin {id}: over {PER_SECOND} log lines a second, the excess is \
+             dropped"
+        )),
+        Verdict::Drop { first: false } => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::push_rate::PushRates;
+
+    #[test]
+    fn a_plugins_log_lines_are_cut_and_limited() {
+        let huge = "x".repeat(4 << 20);
+        let mut rates = PushRates::default();
+        let now = Instant::now();
+        let lines: Vec<String> = (0..1000)
+            .filter_map(|_| {
+                let verdict = rates.take(Push::Log, now);
+                log_line(&"tidy", verdict, format_args!("logs: {huge}\u{1b}[2J"))
+            })
+            .collect();
+        // The burst, then one line saying the rest is dropped.
+        assert_eq!(lines.len(), crate::push_rate::BURST as usize + 1);
+        assert!(lines.iter().all(|l| l.len() < 600), "each line is cut");
+        assert!(lines[0].ends_with("[cut]"));
+        assert!(lines.last().unwrap().contains("dropped"));
+        // Control characters are escaped, never written.
+        let line = log_line(&"tidy", Verdict::Relay, format_args!("a\u{1b}[2Jb")).unwrap();
+        assert!(line.ends_with(r"a\u{1b}[2Jb"), "{line}");
     }
 }

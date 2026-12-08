@@ -14,7 +14,7 @@
 //! **Not claimable:** origin badge, source, signature, rating and install counts belong to the
 //! catalogue; there is no key for them, so a manifest that writes one is refused as unknown.
 
-use super::names::check_relative_path;
+use super::names::{check_relative_path, is_bidi_control};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -156,11 +156,6 @@ pub struct StorePage {
     pub license: Option<String>,
     /// `releaseNotes`, Markdown.
     pub release_notes: Option<String>,
-}
-
-/// Bidi overrides and isolates: they can make text read other than it is ("Trojan source").
-fn is_bidi_control(c: char) -> bool {
-    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 /// One line of display text: not blank, at most `max` characters, no control character.
@@ -365,19 +360,14 @@ impl Reader {
             self.warn("publisher", format!("unknown key {key:?}"));
             return None;
         }
-        let name = self.checked("publisher.name", map.remove("name"), |s| {
-            check_line(s, MAX_PUBLISHER_NAME)
-        });
-        let Some(name) = name else {
-            if !self
-                .warnings
-                .iter()
-                .any(|w| w.starts_with("publisher.name"))
-            {
-                self.warn("publisher", "has no name");
-            }
+        // An absent name is the publisher's fault; an invalid one is warned of by `checked`.
+        let Some(name) = map.remove("name").filter(|v| !v.is_null()) else {
+            self.warn("publisher", "has no name");
             return None;
         };
+        let name = self.checked("publisher.name", Some(name), |s| {
+            check_line(s, MAX_PUBLISHER_NAME)
+        })?;
         let url = self.checked("publisher.url", map.remove("url"), check_https_url);
         Some(Publisher { name, url })
     }

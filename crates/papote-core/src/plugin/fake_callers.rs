@@ -4,10 +4,12 @@
 
 use super::activity::Activity;
 use super::fake::FakePlugins;
+use super::grant_desk::{GrantAnswer, GrantAsk, GrantDesk};
 use super::names::PluginId;
-use crate::ids::ConversationId;
-use std::sync::Mutex;
+use crate::ids::{ConversationId, WorkspaceSlug};
+use crate::permission_items::Act;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// Where the fake's tool calls report their activities: the engine's refusal desk in a test.
 #[derive(Clone)]
@@ -43,11 +45,27 @@ impl std::fmt::Debug for DuringCall {
     }
 }
 
+/// A plugin's access that its permissions do not list, asked of the approval level during each
+/// tool call ([`FakePlugins::set_grant_asking`]): what a real host does when a runner reaches it.
+#[derive(Clone)]
+struct Asking {
+    desk: Arc<GrantDesk>,
+    act: Act,
+    answers: Arc<Mutex<Vec<GrantAnswer>>>,
+}
+
 /// The conversations the tool calls were made for, in order.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct FakeCallers {
     tools: Mutex<Vec<ConversationId>>,
     during: Mutex<Option<DuringCall>>,
+    asking: Mutex<Option<Asking>>,
+}
+
+impl std::fmt::Debug for FakeCallers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FakeCallers")
+    }
 }
 
 impl FakeCallers {
@@ -69,7 +87,57 @@ impl FakeCallers {
     }
 }
 
+impl FakeCallers {
+    /// The question the fake's plugin asks during the call it serves for `conversation`, when
+    /// one is set: it waits for the answer and keeps it.
+    pub(crate) async fn ask(
+        &self,
+        workspace: &WorkspaceSlug,
+        conversation: &ConversationId,
+        plugin: &PluginId,
+    ) {
+        let asking = self
+            .asking
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        let Some(asking) = asking else {
+            return;
+        };
+        let question = GrantAsk {
+            workspace: workspace.clone(),
+            plugin: plugin.clone(),
+            conversation: conversation.clone(),
+            act: asking.act.clone(),
+        };
+        let answer = match asking.desk.ask(question) {
+            Ok(asked) => asked.await,
+            Err(e) => GrantAnswer::Refused(e.to_string()),
+        };
+        asking
+            .answers
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(answer);
+    }
+}
+
 impl FakePlugins {
+    /// During each tool call made for a conversation from now on, asks `desk` whether the
+    /// plugin may reach `act`, waits for the answer and pushes it to `answers`.
+    pub fn set_grant_asking(
+        &self,
+        desk: Arc<GrantDesk>,
+        act: Act,
+        answers: Arc<Mutex<Vec<GrantAnswer>>>,
+    ) {
+        *self
+            .callers
+            .asking
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = Some(Asking { desk, act, answers });
+    }
+
     /// Runs `hook` during each tool call made for a conversation from now on.
     pub fn set_during_call(&self, hook: DuringCall) {
         *self

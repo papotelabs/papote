@@ -32,7 +32,36 @@ pub fn broker_in(
         proxy: None,
         homes: vec![],
     };
-    (Broker::new(&config, Core::new(lines)), captured)
+    let broker = Broker::new(&config, Core::new(lines));
+    // As the runner's start does: the folders there now are the ones opened.
+    let opened: Vec<_> = config
+        .preopens
+        .iter()
+        .filter_map(|p| crate::preopen::open(&p.host, &p.guest, p.access).ok())
+        .collect();
+    broker.pin(&opened);
+    (broker, captured)
+}
+
+/// Makes `link` a junction to `target`, as the person may (`mklink /J` needs no privilege).
+#[cfg(windows)]
+pub(crate) async fn link_to(link: &Path, target: &Path) {
+    let spec = papote_process::Spec::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link)
+        .arg(target);
+    let status = papote_process::spawn(&spec)
+        .unwrap_or_else(|e| panic!("mklink: {e}"))
+        .wait()
+        .await
+        .unwrap_or_else(|e| panic!("mklink: {e}"));
+    assert!(status.success(), "mklink /J failed");
+}
+
+/// Makes `link` a symbolic link to `target`, as a component may inside a read-write root.
+#[cfg(unix)]
+pub(crate) async fn link_to(link: &Path, target: &Path) {
+    std::os::unix::fs::symlink(target, link).unwrap_or_else(|e| panic!("symlink: {e}"));
 }
 
 fn preopen(host: &str, guest: &str, access: Access) -> Preopen {

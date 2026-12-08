@@ -14,8 +14,9 @@ use super::added::{PluginGrant, PluginRef};
 use super::contribute::{CardEntry, Side, StatusArea, StatusEntry, TabEntry, When};
 use super::host::HostCapability;
 use super::manifest::Manifest;
-use super::names::PluginId;
+use super::names::{PluginId, check_icon, is_bidi_control};
 use super::offer::SlotKind;
+use super::power_ui::{FrameEntry, UiSection, ViewRuntime, is_true, yes};
 use super::slots::{
     CommandEntry, FenceEntry, LinkEntry, MenuEntry, PaneEntry, SearchEntry, ViewerEntry,
     WorkingFolderEntry,
@@ -96,18 +97,60 @@ pub struct StatusValue {
     pub link: Option<String>,
 }
 
-/// Longest status text kept.
+/// Longest status text kept, in characters.
 pub const MAX_STATUS_TEXT: usize = 80;
 
+/// Longest status tooltip kept, in characters.
+pub const MAX_STATUS_TOOLTIP: usize = 500;
+
+/// Longest status link kept, in bytes: a longer one is dropped, as a URL of the store page
+/// is bounded ([`super::store_page::MAX_URL`]).
+pub const MAX_STATUS_LINK: usize = super::store_page::MAX_URL;
+
+/// Longest status icon, in bytes: a Lucide name or the path of the plugin's own `.svg`
+/// ([`super::store_page::MAX_IMAGE_PATH`]).
+const MAX_STATUS_ICON: usize = super::store_page::MAX_IMAGE_PATH;
+
 impl StatusValue {
-    /// Reads a value a plugin sent, cutting the text.
+    /// Reads a value a plugin sent. It is published on `workspace/<slug>/plugins` to every
+    /// window and sent again on every `status.changed`, so every field is bounded: the text
+    /// and the tooltip are cut, a link too long is dropped (drawn as plain text, as the shell
+    /// draws a link it refuses), and an icon that is not a Lucide name or the plugin's `.svg`
+    /// refuses the value. A control character (but a tooltip's line breaks and tabs) or a bidi
+    /// control in any field refuses it too.
     pub fn from_plugin(value: serde_json::Value) -> Result<Self, String> {
         let mut v: StatusValue = serde_json::from_value(value).map_err(|e| e.to_string())?;
-        if v.text.chars().count() > MAX_STATUS_TEXT {
-            v.text = v.text.chars().take(MAX_STATUS_TEXT).collect();
+        v.text = cut(&v.text, MAX_STATUS_TEXT);
+        v.tooltip = v.tooltip.map(|t| cut(&t, MAX_STATUS_TOOLTIP));
+        v.link = v.link.filter(|l| l.len() <= MAX_STATUS_LINK);
+        if let Some(icon) = &v.icon {
+            if icon.len() > MAX_STATUS_ICON {
+                return Err(format!("an icon over {MAX_STATUS_ICON} bytes"));
+            }
+            check_icon(icon)?;
+        }
+        let fields = [
+            ("text", Some(&v.text), false),
+            ("tooltip", v.tooltip.as_ref(), true),
+            ("link", v.link.as_ref(), false),
+        ];
+        for (name, text, multiline) in fields {
+            let allowed = |c: char| multiline && matches!(c, '\n' | '\r' | '\t');
+            let bad = text.and_then(|t| {
+                t.chars()
+                    .find(|&c| (c.is_control() && !allowed(c)) || is_bidi_control(c))
+            });
+            if let Some(c) = bad {
+                return Err(format!("a {name} holding U+{:04X}", c as u32));
+            }
         }
         Ok(v)
     }
+}
+
+/// `text` cut to `max` characters.
+fn cut(text: &str, max: usize) -> String {
+    text.chars().take(max).collect()
 }
 
 /// A `shell.status` item and its current value.
@@ -140,6 +183,14 @@ pub struct StatusView {
     pub when: Option<When>,
     /// For a handler item: the last value, `null` until the plugin gave one.
     pub value: Option<StatusValue>,
+    /// Where a view item's module runs: a worker (absent) or, for a power plugin, the page.
+    #[serde(default, skip_serializing_if = "ViewRuntime::is_worker")]
+    #[ts(as = "Option<ViewRuntime>", optional)]
+    pub runtime: ViewRuntime,
+    /// A page view is drawn in a shadow root of its own unless this is `false`; absent when true.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    #[ts(as = "Option<bool>", optional)]
+    pub shadow: bool,
 }
 
 /// A menu place a plugin offers, as `shell.menu` entries name it.
@@ -180,6 +231,8 @@ impl StatusView {
             view: entry.view.clone(),
             when: entry.when.clone(),
             value: None,
+            runtime: entry.runtime,
+            shadow: entry.shadow,
         }
     }
 }
@@ -242,15 +295,16 @@ pub struct PluginView {
     pub host: Vec<HostCapability>,
     /// The `files.*` roots it could not start with here, with why (`os`, `appData`, `noHome` when
     /// the machine has no home folder for a `${home}` root, `noFolder` when this workspace has
-    /// no folder for a `${workspace}` root): judged
-    /// on its grant when added (what it starts with), else on its manifest (what adding would
-    /// grant); empty for a refused manifest, a plugin whose folder is gone, one whose
+    /// no folder for a `${workspace}` root), so the settings page says why an added plugin
+    /// fails to start before it does.
+    ///
+    /// Judged on its grant when added (what it starts with), else on its manifest (what adding
+    /// would grant). Empty for a refused manifest, a plugin whose folder is gone, one whose
     /// manifest, as loaded, has no backend, and one judged native: by the kind its grant
     /// recorded when added (the only kind a start allows), else by its manifest's (only `wasm`
-    /// starts sandboxed). Lets
-    /// the settings page say why an added plugin fails to start before it does. Computed by
-    /// the core ([`super::unusable::HostPlace::unusable_for`]). Republished by
-    /// `set ["plugins", id]` when the workspace gains or loses its folder.
+    /// starts sandboxed). Computed by the core
+    /// ([`super::unusable::HostPlace::unusable_for`]); republished by `set ["plugins", id]`
+    /// when the workspace gains or loses its folder.
     pub unusable_here: Vec<UnusableRoot>,
     /// The plugins added to this workspace whose `requires` names this one, in the order
     /// added: while it is not empty, `plugin.remove` of this one is refused (`required-by`).
@@ -325,6 +379,15 @@ pub struct PluginView {
     /// file. Patched at `["plugins", id, "settings"]` whenever the file or an approval changes
     /// them. `null` when not added.
     pub settings: Option<super::settings::PluginSettings>,
+    /// Its manifest's `ui`, how it changes Papote's own interface: only when it is added and its
+    /// grant records `power` (never the manifest's word alone), else `null`. The shell applies
+    /// it only while the plugin is on, and never in safe mode.
+    #[serde(default)]
+    pub ui: Option<UiSection>,
+    /// Its manifest's `frames`: what a `ui-frame` its views embed may be allowed, by origin (the
+    /// origin itself must be in the grant's `permissions.embed`). Empty when not added.
+    #[serde(default)]
+    pub frames: BTreeMap<String, FrameEntry>,
 }
 
 /// Snapshot of `workspace/<slug>/plugins`.
@@ -383,3 +446,7 @@ pub mod paths {
         path!["plugins", id.as_str(), "status", index, "value"]
     }
 }
+
+#[cfg(test)]
+#[path = "view_tests.rs"]
+mod tests;

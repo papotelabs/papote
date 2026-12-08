@@ -111,9 +111,18 @@ pub fn exit_words(code: Option<i32>) -> String {
     }
 }
 
+/// Which lines a cut result's text holds, for its "read the rest" pointer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Numbering {
+    /// The saved output itself: its line numbers are those `papote.read_output` reads.
+    Saved,
+    /// `rtk`'s compacted text: its lines are not the saved output's, so no line is named.
+    Compacted,
+}
+
 /// Cuts `text` to its first and last lines when it is over the cap (lines or characters),
 /// saying how many lines were left out and how to read them. Unchanged when it fits.
-pub fn cut(text: &str, output: &str, limits: &CommandLimits) -> String {
+pub fn cut(text: &str, output: &str, limits: &CommandLimits, numbering: Numbering) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let fits = lines.len() <= limits.result_lines && text.chars().count() <= limits.result_chars;
     if fits {
@@ -127,11 +136,17 @@ pub fn cut(text: &str, output: &str, limits: &CommandLimits) -> String {
     let mut kept: Vec<String> = lines[..head].iter().map(|l| clip(l, limits)).collect();
     let left_out = lines.len() - head - tail;
     if left_out > 0 {
-        kept.push(format!(
-            "[… {} lines left out: papote.read_output {output} from line {} …]",
-            thousands(left_out),
-            head + 1
-        ));
+        kept.push(match numbering {
+            Numbering::Saved => format!(
+                "[… {} lines left out: papote.read_output {output} from line {} …]",
+                thousands(left_out),
+                head + 1
+            ),
+            Numbering::Compacted => format!(
+                "[… {} lines left out: papote.read_output {output} reads the full output …]",
+                thousands(left_out)
+            ),
+        });
     }
     kept.extend(lines[lines.len() - tail..].iter().map(|l| clip(l, limits)));
     kept.join("\n")
@@ -139,7 +154,15 @@ pub fn cut(text: &str, output: &str, limits: &CommandLimits) -> String {
 
 /// One line cut to the per-line share of the character cap.
 fn clip(line: &str, limits: &CommandLimits) -> String {
-    let most = (limits.result_chars / limits.result_lines.max(1)).max(200);
+    clip_chars(
+        line,
+        (limits.result_chars / limits.result_lines.max(1)).max(200),
+    )
+}
+
+/// `line` cut to its first `most` characters, with a marker when it was longer: one line of a
+/// result (a minified bundle, a progress bar without newlines) must not pass the result's cap.
+pub(crate) fn clip_chars(line: &str, most: usize) -> String {
     match line.char_indices().nth(most) {
         Some((at, _)) => format!("{}[… line cut]", &line[..at]),
         None => line.to_owned(),
@@ -241,7 +264,7 @@ mod tests {
             .map(|n| n.to_string())
             .collect::<Vec<_>>()
             .join("\n");
-        let out = cut(&text, "out_1", &limits);
+        let out = cut(&text, "out_1", &limits, Numbering::Saved);
         let lines: Vec<&str> = out.lines().collect();
         assert_eq!(lines.len(), 11);
         assert_eq!(&lines[..3], ["1", "2", "3"]);
@@ -250,6 +273,12 @@ mod tests {
             "[… 90 lines left out: papote.read_output out_1 from line 4 …]"
         );
         assert_eq!(lines[10], "100");
-        assert_eq!(cut("short", "out_1", &limits), "short");
+        assert_eq!(cut("short", "out_1", &limits, Numbering::Saved), "short");
+        // rtk's text is numbered otherwise than the saved output: no line is named.
+        let out = cut(&text, "out_1", &limits, Numbering::Compacted);
+        assert_eq!(
+            out.lines().nth(3),
+            Some("[… 90 lines left out: papote.read_output out_1 reads the full output …]")
+        );
     }
 }

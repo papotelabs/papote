@@ -18,11 +18,12 @@ use papote_core::not_found::NotFoundReason;
 use papote_core::plugin::PluginError;
 use papote_core::plugin::added::PluginGrant;
 use papote_core::plugin::manifest::{BackendKind, is_bare_program};
-use papote_core::plugin::mcp::{initialize_params, tool_page};
+use papote_core::plugin::mcp::initialize_params;
 use papote_core::plugin::permissions::HostOs;
 use papote_core::plugin::program_env::proxy_variables;
 use papote_core::plugin::sandbox::{ProxyAccess, network_entries};
 use papote_core::plugin::view::{PluginState, paths};
+use papote_core::process_owners::ProcessOwner;
 use papote_core::provider::ToolSpec;
 use papote_core::view::PatchOp;
 use papote_process::Spec;
@@ -76,10 +77,7 @@ impl Inner {
                 first: None,
                 component: None,
                 recorded_sha256: None,
-                requests: Some(crate::requests::native(
-                    self.settings_now(slot),
-                    self.slot_calls(slot),
-                )),
+                requests: Some(self.native_requests(slot)),
                 callers,
             });
         }
@@ -89,70 +87,64 @@ impl Inner {
             .ok_or("it is a wasm plugin and this Papote was started without the plugin runner")?;
         let folder = lock(&self.folders).get(&slot.ws).cloned();
         let line = sandbox.start_line(&slot.ws, folder, dir, &slot.manifest, &grant)?;
+        // The secrets the runner may resolve are those of the grant it starts on.
+        *lock(&slot.declared) = grant
+            .permissions
+            .secrets
+            .iter()
+            .map(|s| s.id.clone())
+            .collect();
         Ok(Process {
             spec: environment(Spec::new(&sandbox.runner).cwd(dir), slot),
             first: Some(line),
             component: component_of(dir, &slot.manifest),
-            requests: Some({
-                *lock(&slot.declared) = grant
-                    .permissions
-                    .secrets
-                    .iter()
-                    .map(|s| s.id.clone())
-                    .collect();
-                let (me, ws, plugin) = (&self.me, &slot.ws, &grant.plugin);
-                use crate::requests_browser as browser;
-                crate::requests::runner(crate::requests::RunnerSources {
-                    secrets: sandbox.secrets.clone(),
-                    claude: sandbox.claude.clone(),
-                    browser: browser::BrowserAccess {
-                        link: sandbox.browser.clone(),
-                        granted: browser::granted(me.clone(), ws.clone(), plugin.clone()),
-                        person_granted: browser::person_granted(
-                            me.clone(),
-                            ws.clone(),
-                            plugin.clone(),
-                        ),
-                        callers: callers.clone(),
-                        program: browser::program(me.clone(), ws.clone(), plugin.clone()),
-                        rules: browser::rules(
-                            me.clone(),
-                            ws.clone(),
-                            plugin.clone(),
-                            &sandbox.browser,
-                        ),
-                        served: Default::default(),
-                    },
-                    terminal: self.terminal_access(&slot.ws, &grant.plugin, &callers),
-                    run: self.run_access(&slot.ws, &grant.plugin, &callers),
-                    ws: slot.ws.clone(),
-                    plugin: grant.plugin.clone(),
-                    declared: slot.declared.clone(),
-                    locked: slot.locked_reads.clone(),
-                    settings: self.settings_now(slot),
-                    slots: self.slot_calls(slot),
-                })
-            }),
+            requests: Some(self.runner_requests(slot, sandbox, &grant, &callers)),
             recorded_sha256: grant.component_sha256,
             callers,
         })
     }
 
-    /// What `settings.get` answers `slot`'s process.
-    fn settings_now(&self, slot: &Slot) -> crate::requests::SettingsNow {
-        crate::requests::settings_now(
-            self.me.clone(),
-            slot.ws.clone(),
-            slot.manifest.id.to_string(),
-        )
-    }
-
-    /// What answers `slot.call` from `slot`'s process.
-    fn slot_calls(&self, slot: &Slot) -> crate::requests::SlotCalls {
-        crate::requests::slot_calls(
-            self.me.clone(),
-            slot.ws.clone(),
-            slot.manifest.id.to_string(),
+    /// What answers a runner's requests for `slot`, started on `grant`: its secrets,
+    /// `claude.status`, `browser.*`, `terminal.*`, `run.*`, settings and slots, then
+    /// `grant.ask`. `callers` tells each request who the message being served is for.
+    fn runner_requests(
+        &self,
+        slot: &Slot,
+        sandbox: &crate::sandbox::Sandbox,
+        grant: &PluginGrant,
+        callers: &Callers,
+    ) -> Requests {
+        use crate::requests_browser as browser;
+        let (me, ws, plugin) = (&self.me, &slot.ws, &grant.plugin);
+        let base = crate::requests::runner(crate::requests::RunnerSources {
+            secrets: sandbox.secrets.clone(),
+            claude: sandbox.claude.clone(),
+            browser: browser::BrowserAccess {
+                link: sandbox.browser.clone(),
+                granted: browser::granted(me.clone(), ws.clone(), plugin.clone()),
+                person_granted: browser::person_granted(me.clone(), ws.clone(), plugin.clone()),
+                callers: callers.clone(),
+                program: browser::program(me.clone(), ws.clone(), plugin.clone()),
+                rules: browser::rules(me.clone(), ws.clone(), plugin.clone(), &sandbox.browser),
+                served: Default::default(),
+            },
+            terminal: self.terminal_access(ws, plugin, callers),
+            run: self.run_access(ws, plugin, callers),
+            ws: ws.clone(),
+            plugin: plugin.clone(),
+            declared: slot.declared.clone(),
+            locked: slot.locked_reads.clone(),
+            settings: self.settings_now(slot),
+            slots: self.slot_calls(slot),
+        });
+        crate::requests_grant::with_grants(
+            base,
+            crate::requests_grant::GrantAccess {
+                inner: me.clone(),
+                callers: callers.clone(),
+                ws: ws.clone(),
+                plugin: plugin.clone(),
+            },
         )
     }
 
@@ -356,7 +348,14 @@ impl Inner {
         let dir = copy
             .as_ref()
             .map_or_else(|| slot.dir.clone(), |c| c.dir().to_owned());
-        let process = self.process(slot, &dir)?;
+        // Built off the async threads: it looks at the runner's file, and the settings that
+        // `initialize` gives are read now if not held yet.
+        self.fill_settings(&slot.ws, std::slice::from_ref(&slot.manifest))
+            .await;
+        let (me, of) = (self.clone(), slot.clone());
+        let process = tokio::task::spawn_blocking(move || me.process(&of, &dir))
+            .await
+            .map_err(|e| e.to_string())??;
         // A wasm component is compiled first; the start timeout counts from the spawn.
         self.ready(slot, &process, waited).await?;
         let (spec, first, requests, callers) = (
@@ -367,7 +366,17 @@ impl Inner {
         );
         let (tx, rx) = mpsc::unbounded_channel();
         let id = &slot.manifest.id;
-        let client = Client::start(spec, first, id.to_string(), tx, requests, callers)
+        let (plugin, workspace) = (id.clone(), Some(slot.ws.clone()));
+        let owned = |pid| {
+            self.register_process(
+                pid,
+                ProcessOwner::Plugin {
+                    id: plugin,
+                    workspace,
+                },
+            )
+        };
+        let client = Client::start(spec, first, id.to_string(), tx, requests, callers, owned)
             .map_err(|e| e.to_string())?;
         {
             let mut st = lock(&slot.state);
@@ -390,37 +399,12 @@ impl Inner {
                 .call("initialize", params, self.timeouts.start)
                 .await?;
             client.notify("notifications/initialized", json!({}));
-            let mut tools = Vec::new();
-            let mut cursor: Option<String> = None;
-            for _ in 0..20 {
-                let params = match &cursor {
-                    Some(c) => json!({ "cursor": c }),
-                    None => json!({}),
-                };
-                let result = client
-                    .call("tools/list", params, self.timeouts.start)
-                    .await?;
-                let page = tool_page(id, &result);
-                for fault in &page.faults {
-                    eprintln!("papote-server: plugin {id}: {fault}");
-                }
-                // A name repeated on a later page is left out, as within a page.
-                for tool in page.tools {
-                    if tools.iter().any(|t: &ToolSpec| t.name == tool.name) {
-                        eprintln!(
-                            "papote-server: plugin {id}: tool {} is listed twice",
-                            tool.name
-                        );
-                    } else {
-                        tools.push(tool);
-                    }
-                }
-                cursor = page.next_cursor;
-                if cursor.is_none() {
-                    break;
-                }
+            let ask = |params| client.call("tools/list", params, self.timeouts.start);
+            let listed = crate::tool_pages::list_tools(id, ask).await?;
+            for fault in &listed.faults {
+                eprintln!("papote-server: plugin {id}: {fault}");
             }
-            Ok::<_, PluginError>(tools)
+            Ok::<_, PluginError>(listed.tools)
         };
         match tokio::time::timeout(self.timeouts.start, started).await {
             Ok(Ok(tools)) => Ok((client, tools)),

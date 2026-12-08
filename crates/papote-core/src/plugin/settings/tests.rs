@@ -139,3 +139,26 @@ fn changed_lists_new_values_and_nulls_for_lost_ones() {
     );
     assert!(changed(&now, &now).is_empty());
 }
+
+#[test]
+fn a_secret_written_into_the_file_is_never_read_nor_echoed() {
+    let raw: BTreeMap<String, Value> =
+        serde_json::from_value(json!({ "token": { "type": "secret" } })).unwrap();
+    let permissions: Permissions = serde_json::from_value(
+        json!({ "secrets": [{ "id": "token", "label": "Token", "description": "API" }] }),
+    )
+    .unwrap();
+    let schemas = parse_all(&raw, &permissions).unwrap();
+    let text = r#"{ "token": "written-by-hand", "colour": "red" }"#;
+    let s = resolve("files", &schemas, Some(text), &none());
+    assert!(!s.values.contains_key("token"));
+    let secret = s.issues.iter().find(|i| i.key == "token").unwrap();
+    assert_eq!(secret.kind, SettingIssueKind::Unknown);
+    assert_eq!(secret.value, Value::Null);
+    assert!(secret.reason.contains("remove it"), "{}", secret.reason);
+    let served = serde_json::to_string(&s).unwrap();
+    assert!(!served.contains("written-by-hand"), "{served}");
+    // An unknown key is still shown as the file holds it.
+    let unknown = s.issues.iter().find(|i| i.key == "colour").unwrap();
+    assert_eq!(unknown.value, "red");
+}

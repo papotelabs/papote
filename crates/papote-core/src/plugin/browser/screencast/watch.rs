@@ -8,7 +8,8 @@
 //! - the view is one its manifest declares (else `-32602`, as `plugin.call`) and marks
 //!   `actsForPerson`: only such a view shows the person what a browser page holds;
 //! - the page is the **person's**, or the page of a **conversation of that same workspace**:
-//!   the watch view of an agent's page (decision 7), read-only, since a stream carries no input.
+//!   the watch view of an agent's page (decision 7), read-only until the person takes it over
+//!   ([`super::relay::may_relay`]).
 //!   A conversation of another workspace, or of none, is refused: a workspace's Browser tab
 //!   lists its own conversations' pages.
 //!

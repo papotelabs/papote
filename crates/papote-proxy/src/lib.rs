@@ -20,6 +20,7 @@
 pub mod dial;
 mod http;
 mod io;
+mod refusals;
 mod socks;
 mod tunnel;
 
@@ -47,9 +48,13 @@ struct Grant {
 
 /// The hosts the proxy refused one command's credential because its grant lacked them, each
 /// written once as the entry that would allow it (`https://host`, `http://host`,
-/// `https://host:8443`, `tcp://host:5432`). Shared with the caller that ran the command.
+/// `https://host:8443`, `tcp://host:5432`). Shared with the caller that ran the command. At
+/// most [`MAX_REFUSED`] are kept: a command trying host after host cannot grow it without end.
 #[derive(Debug, Clone, Default)]
 pub struct RefusedHosts(Arc<Mutex<Vec<String>>>);
+
+/// The most entries a [`RefusedHosts`] keeps; those after are not written.
+pub const MAX_REFUSED: usize = 100;
 
 impl RefusedHosts {
     /// The entries refused so far, in order.
@@ -59,7 +64,7 @@ impl RefusedHosts {
 
     fn add(&self, entry: String) {
         let mut list = lock(&self.0);
-        if !list.contains(&entry) {
+        if list.len() < MAX_REFUSED && !list.contains(&entry) {
             list.push(entry);
         }
     }
@@ -329,8 +334,22 @@ fn activity(
 
 #[cfg(test)]
 mod tests {
-    use super::AcceptPause;
+    use super::{AcceptPause, MAX_REFUSED, RefusedHosts};
     use std::time::Duration;
+
+    #[test]
+    fn refused_hosts_are_kept_once_each_up_to_the_cap() {
+        let refused = RefusedHosts::default();
+        refused.add("https://a".into());
+        refused.add("https://a".into());
+        for i in 0..2 * MAX_REFUSED {
+            refused.add(format!("https://h{i}"));
+        }
+        let kept = refused.take();
+        assert_eq!(kept.len(), MAX_REFUSED);
+        assert_eq!(kept[..2], ["https://a", "https://h0"]);
+        assert!(refused.take().is_empty(), "taken");
+    }
 
     #[test]
     fn failed_accepts_wait_longer_each_time_up_to_a_second() {

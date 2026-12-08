@@ -154,17 +154,26 @@ impl Engine {
         &self,
         slug: Option<&WorkspaceSlug>,
     ) -> Result<ChoiceOptions, EngineError> {
+        Ok(self.agent_choices(slug).await?.1)
+    }
+
+    /// The agents of `slug` (none outside a workspace) and what the chip offers from them,
+    /// read once for a request that needs both.
+    pub(super) async fn agent_choices(
+        &self,
+        slug: Option<&WorkspaceSlug>,
+    ) -> Result<(Vec<Agent>, ChoiceOptions), EngineError> {
         let mut options = self.choice_options();
-        if let Some(slug) = slug {
-            options.agents = self
-                .agents(slug)
-                .await?
-                .iter()
-                .filter(|a| a.entry.loaded())
-                .map(|a| option_of(&a.entry))
-                .collect();
-        }
-        Ok(options)
+        let Some(slug) = slug else {
+            return Ok((Vec::new(), options));
+        };
+        let agents = self.agents(slug).await?;
+        options.agents = agents
+            .iter()
+            .filter(|a| a.entry.loaded())
+            .map(|a| option_of(&a.entry))
+            .collect();
+        Ok((agents, options))
     }
 
     /// The agent file step of a new conversation of `agent` in `slug`: its model (exact or a
@@ -174,27 +183,34 @@ impl Engine {
         slug: &WorkspaceSlug,
         agent: &str,
     ) -> Result<FileChoice, EngineError> {
-        if agent == ASSISTANT {
-            // Its override's model and effort, when it has one that loads.
-            return Ok(self
-                .assistant(slug)
-                .await?
-                .filter(|a| a.entry.override_path.is_some() && a.entry.override_problem.is_none())
-                .map(|a| a.entry.file_choice())
-                .unwrap_or_default());
-        }
-        // Finding what went wrong is the hardest reading there is (decision 9).
         if agent == TEACHER {
-            return Ok(FileChoice {
-                tier: Some(Tier::Best),
-                ..FileChoice::default()
-            });
+            return Ok(file_choice_in(&[], agent));
         }
-        Ok(self
-            .loaded_agent(slug, agent)
-            .await?
-            .map(|a| a.entry.file_choice())
-            .unwrap_or_default())
+        match self.agents(slug).await {
+            Ok(agents) => Ok(file_choice_in(&agents, agent)),
+            // The Assistant of a workspace gone runs on the built-in text.
+            Err(EngineError::NotFound { .. }) if agent == ASSISTANT => Ok(FileChoice::default()),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// What `turn` runs with when its agent is `agent`: [`Engine::run_agent`], its tools
+    /// bounded by those of each agent the turn was handed over from
+    /// ([`crate::conversation::Turn::handed_from`]), so a handoff never widens the caller's
+    /// tools (wiki: Agent protocol › Calling another agent). The bound is read from the files
+    /// as they are now: an agent no longer loaded leaves only the always-present tools.
+    pub(super) async fn turn_agent(
+        &self,
+        slug: Option<&WorkspaceSlug>,
+        turn: &crate::conversation::Turn,
+        agent: &str,
+    ) -> Result<RunAgent, EngineError> {
+        let mut own = self.run_agent(slug, agent).await?;
+        for from in &turn.handed_from {
+            let caller = self.run_agent(slug, from).await?;
+            own.filter = own.filter.within(caller.filter);
+        }
+        Ok(own)
     }
 
     /// What a turn of `agent` in `slug` (`None`: outside any workspace) runs with. The teacher
@@ -292,6 +308,29 @@ impl Engine {
             .into_iter()
             .find(|a| a.entry.loaded() && a.entry.name == name))
     }
+}
+
+/// The agent file step of a new conversation of `agent`, from its workspace's `agents` as
+/// [`Engine::agents`] lists them: the Assistant's override (when one loads) or a loaded agent's
+/// file; the Teacher always takes the best tier.
+pub(super) fn file_choice_in(agents: &[Agent], agent: &str) -> FileChoice {
+    // Finding what went wrong is the hardest reading there is (decision 9).
+    if agent == TEACHER {
+        return FileChoice {
+            tier: Some(Tier::Best),
+            ..FileChoice::default()
+        };
+    }
+    agents
+        .iter()
+        .find(|a| a.entry.name == agent)
+        .filter(|a| match agent == ASSISTANT {
+            // Its override's model and effort, when it has one that loads.
+            true => a.entry.override_path.is_some() && a.entry.override_problem.is_none(),
+            false => a.entry.loaded(),
+        })
+        .map(|a| a.entry.file_choice())
+        .unwrap_or_default()
 }
 
 /// The chip's entry: the Assistant's display name, a file agent's name.

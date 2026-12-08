@@ -1,4 +1,4 @@
-//! Claude Code's three limits through `settings.set`: defaults, bounds, all-or-nothing, and the
+//! Claude Code's four limits through `settings.set`: defaults, bounds, all-or-nothing, and the
 //! value a segment is started with.
 
 use super::outside::cc;
@@ -18,6 +18,13 @@ fn patch(start: Option<u32>, idle: Option<u32>, max: Option<u32>) -> SettingsPat
         claude_start_seconds: start,
         claude_idle_minutes: idle,
         claude_max_processes: max,
+        ..Default::default()
+    }
+}
+
+fn memory(mb: u32) -> SettingsPatch {
+    SettingsPatch {
+        claude_max_memory_mb: Some(mb),
         ..Default::default()
     }
 }
@@ -43,10 +50,40 @@ fn the_defaults_are_todays_values_and_old_workspaces_load_them() {
     let out = serde_json::to_value(&ws.settings).unwrap();
     assert_eq!(out["claudeIdleMinutes"], 10);
     assert_eq!(out["claudeMaxProcesses"], 4);
+    assert_eq!(ws.settings.claude_max_memory_mb, 4096);
+    assert_eq!(out["claudeMaxMemoryMb"], 4096);
     let limits = SegmentLimits::default();
     assert_eq!(limits.start_timeout, Duration::from_secs(60));
     assert_eq!(limits.idle_timeout, Duration::from_secs(600));
     assert_eq!(limits.max_processes, 4);
+    assert_eq!(limits.max_memory, 4096 * 1024 * 1024);
+}
+
+#[test]
+fn the_memory_cap_takes_its_bounds_and_refuses_beyond_them() {
+    let w = world();
+    for mb in [512, 32_768, 2048] {
+        let s = block_on(w.engine.set_settings(&w.slug, &memory(mb))).unwrap();
+        assert_eq!(s.claude_max_memory_mb, mb);
+    }
+    for mb in [0, 511, 32_769] {
+        match block_on(w.engine.set_settings(&w.slug, &memory(mb))).unwrap_err() {
+            EngineError::Invalid(m) => {
+                assert_eq!(m, "claudeMaxMemoryMb must be from 512 to 32768");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    // A good field beside a bad memory cap is not applied either.
+    let both = SettingsPatch {
+        claude_max_processes: Some(8),
+        claude_max_memory_mb: Some(100),
+        ..Default::default()
+    };
+    assert!(block_on(w.engine.set_settings(&w.slug, &both)).is_err());
+    let ws = block_on(w.store.workspace(&w.slug)).unwrap().unwrap();
+    assert_eq!(ws.settings.claude_max_memory_mb, 2048);
+    assert_eq!(ws.settings.claude_max_processes, 4);
 }
 
 #[test]
@@ -105,6 +142,8 @@ fn the_patch_reads_the_keys() {
     )
     .unwrap();
     assert_eq!(p, patch(Some(30), Some(5), Some(3)));
+    let p: SettingsPatch = serde_json::from_value(json!({ "claudeMaxMemoryMb": 8192 })).unwrap();
+    assert_eq!(p, memory(8192));
     assert!(serde_json::from_value::<SettingsPatch>(json!({ "claudeMaxProcesses": -1 })).is_err());
 }
 
@@ -125,16 +164,17 @@ fn a_segment_starts_with_the_workspaces_limits() {
     assert_eq!(w.agent.requests()[0].limits, SegmentLimits::default());
 
     let slug = WorkspaceSlug::parse("dev").unwrap();
-    block_on(
-        w.engine
-            .set_settings(&slug, &patch(Some(15), Some(2), Some(1))),
-    )
-    .unwrap();
+    let p = SettingsPatch {
+        claude_max_memory_mb: Some(1024),
+        ..patch(Some(15), Some(2), Some(1))
+    };
+    block_on(w.engine.set_settings(&slug, &p)).unwrap();
     w.agent.script(script());
     w.send("two");
     let limits = w.agent.requests()[1].limits;
-    assert_eq!(limits, SegmentLimits::new(15, 2, 1));
+    assert_eq!(limits, SegmentLimits::new(15, 2, 1, 1024));
     assert_eq!(limits.start_timeout, Duration::from_secs(15));
     assert_eq!(limits.idle_timeout, Duration::from_secs(120));
     assert_eq!(limits.max_processes, 1);
+    assert_eq!(limits.max_memory, 1024 * 1024 * 1024);
 }

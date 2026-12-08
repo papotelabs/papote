@@ -4,7 +4,7 @@
 //! what the last check verified.
 //!
 //! A source is **healthy** when its row is `ok` and its index is for the channel it follows;
-//! any other lists only the plugins installed from it and offers nothing (row 203 D8).
+//! any other lists only the plugins installed from it and offers nothing.
 
 use crate::installed_methods::InstalledPlugins;
 use crate::rpc::{RpcError, codes};
@@ -51,16 +51,19 @@ pub(crate) async fn enabled(
         .await
         .map_err(|e| RpcError::new(codes::INTERNAL, e.to_string()))?;
     let known = read.file.order();
-    let views = read.file.views(&sources.catalogue);
     let mut out = Vec::new();
-    for (source, view) in read.file.sources.into_iter().zip(views) {
+    for source in &read.file.sources {
+        // Each row made from its own source: never another's health.
+        let Some(view) = read.file.view(source.id.as_str(), &sources.catalogue) else {
+            continue;
+        };
         let state = sources.checks.with_health(view).state;
         if matches!(state, SourceState::Off | SourceState::NotConfigured) {
             continue;
         }
         out.push(EnabledSource {
             healthy: state == SourceState::Ok,
-            source,
+            source: source.clone(),
         });
     }
     Ok((out, known))
@@ -129,7 +132,7 @@ pub(crate) async fn remote_plugins(
         sources: &read.sources,
         installed: &installed,
         local: &local,
-        papote_version: env!("CARGO_PKG_VERSION"),
+        papote_version: crate::PAPOTE_VERSION,
     });
     Ok((plugins, read.names))
 }

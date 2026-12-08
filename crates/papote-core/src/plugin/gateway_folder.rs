@@ -13,7 +13,8 @@ impl PluginGateway {
     /// **Reload** does: nothing new is granted. Answers the sync, and for each plugin that
     /// still reads what its manifest asks for beyond the grant of each workspace
     /// ([`PluginGateway::grant_new`] confirms it). The caller puts back the installed plugins
-    /// the sync's `unshadow` names.
+    /// the sync's `unshadow` names. A store error reading the grants is answered once every
+    /// changed plugin is put in force.
     pub async fn local_folder_changed(
         &self,
         folder: &Path,
@@ -22,16 +23,24 @@ impl PluginGateway {
         let sync = self.host.sync_local_folder(folder, present).await?;
         let found = self.host.found();
         let mut reloads = Vec::new();
+        let mut failed = None;
         for id in &sync.changed {
             if let Some(manifest) = found.get(id.as_str()).filter(|_| present) {
-                reloads.push(PluginReload {
-                    plugin: id.clone(),
-                    version: manifest.version.clone(),
-                    ungranted: self.ungranted_everywhere(id, manifest).await?,
-                });
+                match self.ungranted_everywhere(id, manifest).await {
+                    Ok(ungranted) => reloads.push(PluginReload {
+                        plugin: id.clone(),
+                        version: manifest.version.clone(),
+                        ungranted,
+                    }),
+                    Err(e) => failed = failed.or(Some(e)),
+                }
             }
+            // Synced already: every plugin is put in force, a store error answered after.
             self.host.reloaded(id);
         }
-        Ok((sync, reloads))
+        match failed {
+            Some(e) => Err(e),
+            None => Ok((sync, reloads)),
+        }
     }
 }

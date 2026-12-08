@@ -123,7 +123,7 @@ fn never_ask_applies_at_once_and_a_bad_value_shows_no_card() {
     assert_eq!(
         result_of(&w, "toolu_2").0,
         "Settings changed: maxStepsPerTurn 100 → 300. The per-turn caps apply from the next \
-         turn. (Not asked: this conversation is set to never ask.)"
+         turn. (Not asked: your approval level lets this through.)"
     );
     assert_eq!(settings(&w).max_steps_per_turn, 300);
     let (read, is_error) = result_of(&w, "toolu_3");

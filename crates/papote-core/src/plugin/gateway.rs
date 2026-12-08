@@ -14,14 +14,11 @@
 use super::added::{
     AddPlan, ChangeError, ChangeRefusal, PluginGrant, PluginRef, check_remove, plan_add,
 };
-use super::browser::PageOwner;
-use super::browser::screencast::{WatchFacts, WatchRefusal, may_watch};
 use super::details::PluginDetails;
 use super::granted_roots::GrantedRoot;
 use super::host::HostCapability;
 use super::manifest::{BackendKind, Manifest};
 use super::view::{PluginsSnapshot, StatusValue};
-use super::view_ref::ViewRef;
 use super::{Asset, PluginError, PluginHost};
 use crate::ids::WorkspaceSlug;
 use crate::not_found::NotFoundReason;
@@ -197,6 +194,23 @@ impl PluginGateway {
         let ids = plan.iter().map(|m| m.id.to_string()).collect();
         for m in &plan {
             let mut grant = PluginGrant::of(m, now);
+            // What the person left unticked is not granted; it must be something it requested.
+            let declined = shown
+                .plugins
+                .iter()
+                .find(|p| p.id == m.id.as_str())
+                .map_or(&[][..], |p| p.declined.as_slice());
+            for text in declined {
+                let item = crate::permission_items::Item::parse(text)
+                    .map_err(|e| PluginError::Invalid(format!("declined {text}: {e}")))?;
+                if !grant.remove_granted(&item) {
+                    return Err(PluginError::Invalid(format!(
+                        "{} does not request {text}: it cannot be left unticked",
+                        m.id
+                    ))
+                    .into());
+                }
+            }
             self.record_programs(&mut grant).await;
             self.record_component(m, &mut grant).await?;
             added.push(grant);
@@ -364,46 +378,6 @@ impl PluginGateway {
         Ok(details)
     }
 
-    /// Whether `view` of `plugin` in `workspace` may watch `page`'s frames (Browser plugin,
-    /// piece 9): [`may_watch`]'s rules on the grant as recorded, the manifest as found and the
-    /// conversation as stored now. `Ok(Err(_))` is the refusal; `Err` a missing workspace or a
-    /// store that failed.
-    pub async fn may_watch_page(
-        &self,
-        workspace: &WorkspaceSlug,
-        plugin: &str,
-        view: &ViewRef,
-        page: &PageOwner,
-    ) -> Result<Result<(), WatchRefusal>, GatewayError> {
-        self.check(workspace).await?;
-        let grant = self
-            .store
-            .added_plugins(workspace)
-            .await?
-            .into_iter()
-            .find(|g| g.plugin.as_str() == plugin);
-        let acts_for_person = match self.host.found().get(plugin) {
-            Some(manifest) => manifest.contribute.acts_for_person(view),
-            None => Err(format!("plugin {plugin} is not found")),
-        };
-        let conversation = match page {
-            PageOwner::Person => None,
-            PageOwner::Conversation(id) => self.store.conversation(id).await?.map(|c| c.workspace),
-        };
-        let facts = WatchFacts {
-            added: grant.is_some(),
-            // Only a view acting for the person is ever drawn a page, so both are needed.
-            granted: grant.is_some_and(|g| {
-                let host = &g.permissions.host;
-                host.contains(&HostCapability::Browser)
-                    && host.contains(&HostCapability::BrowserPerson)
-            }),
-            acts_for_person,
-            conversation,
-        };
-        Ok(may_watch(workspace, plugin, view, page, &facts))
-    }
-
     /// An image the plugin's manifest declares. Instance-wide.
     pub async fn asset(&self, plugin: &str, path: &str) -> Result<Asset, GatewayError> {
         Ok(self.host.asset(plugin, path).await?)
@@ -428,9 +402,13 @@ mod slot_calls;
 
 #[path = "gateway_programs.rs"]
 mod programs;
+pub use programs::RecheckReport;
 
 #[path = "gateway_views.rs"]
 mod views;
+
+#[path = "gateway_watch.rs"]
+mod watch;
 
 #[path = "gateway_reload.rs"]
 mod reload;

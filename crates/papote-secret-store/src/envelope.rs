@@ -40,6 +40,13 @@ pub const KEY_BYTES: usize = 32;
 /// Bytes of an Argon2id salt.
 const SALT_BYTES: usize = 16;
 
+/// The most a file may ask of Argon2id: 1 GiB, 10 passes, 16 lanes, far above what this build
+/// writes (64 MiB, 3 passes, 1 lane). A damaged or planted file asking more is malformed,
+/// rather than an allocation that aborts the server.
+const MAX_MEMORY_KIB: u32 = 1024 * 1024;
+const MAX_ITERATIONS: u32 = 10;
+const MAX_PARALLELISM: u32 = 16;
+
 const DATA_AAD: &[u8] = b"papote-secrets/1/data";
 const KEY_AAD: &[u8] = b"papote-secrets/1/key";
 
@@ -239,6 +246,15 @@ impl Kdf {
             return Err(CryptoError::Malformed(format!(
                 "unknown key derivation {} v{}",
                 self.algorithm, self.version
+            )));
+        }
+        if self.memory_kib > MAX_MEMORY_KIB
+            || self.iterations > MAX_ITERATIONS
+            || self.parallelism > MAX_PARALLELISM
+        {
+            return Err(CryptoError::Malformed(format!(
+                "the key derivation asks too much: {} KiB, {} passes, {} lanes",
+                self.memory_kib, self.iterations, self.parallelism
             )));
         }
         let salt = B64

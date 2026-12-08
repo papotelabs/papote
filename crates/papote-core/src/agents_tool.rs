@@ -24,11 +24,7 @@ pub fn list_agents_schema() -> Value {
 
 /// Checks a call: it takes no parameters.
 pub fn parse_list(input: &Value) -> Result<(), String> {
-    match input {
-        Value::Null => Ok(()),
-        Value::Object(o) if o.is_empty() => Ok(()),
-        _ => Err("invalid params: papote.list_agents takes no parameters".into()),
-    }
+    crate::housekeeping::no_params(input, "papote.list_agents")
 }
 
 /// The result: a JSON list, one object per agent, in Settings › Agents' order. `current` names

@@ -51,7 +51,7 @@ fn the_general_default_is_saved_published_and_fills_what_an_agent_default_leaves
         )),
     ))
     .unwrap();
-    assert_eq!(view.model.as_deref(), Some("fake-small"));
+    assert_eq!(view.default.model.as_deref(), Some("fake-small"));
     assert!(!view.unavailable);
     let published = w.sink.ops().into_iter().any(|(t, op)| {
         t == Topic::Workspace(w.slug.clone())

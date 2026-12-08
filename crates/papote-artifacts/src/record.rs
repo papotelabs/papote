@@ -23,8 +23,8 @@ use std::collections::HashMap;
 use std::fmt;
 use std::str::FromStr;
 
-/// A release channel. A `beta` follower is also offered `stable` releases newer than the
-/// latest beta; a `stable` follower sees `stable` only.
+/// A release channel. A `beta` follower is offered every `stable` release as well (the
+/// newest of both wins where one is picked); a `stable` follower sees `stable` only.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
@@ -232,7 +232,10 @@ impl Card {
             ("logo", text(&self.logo)),
             ("icon", text(&self.icon)),
             ("mark", text(&self.mark)),
-            ("experimental", self.experimental.then_some(Value::Bool(true))),
+            (
+                "experimental",
+                self.experimental.then_some(Value::Bool(true)),
+            ),
         ]
     }
 }

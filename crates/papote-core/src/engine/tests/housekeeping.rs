@@ -112,7 +112,7 @@ fn close_ends_the_conversation_when_the_turn_completes() {
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
     assert_eq!(w.conversation().state, ConversationState::Ended);
     let sent = block_on(w.engine.send(&w.conv, "Wait, one more thing."));
-    assert!(matches!(sent, Err(EngineError::Conflict(_))), "{sent:?}");
+    assert!(matches!(sent, Err(EngineError::Ended)), "{sent:?}");
 
     // A close call with parameters is refused and closes nothing.
     let w = world();

@@ -163,6 +163,7 @@ impl Engine {
             title,
             body: Some(body),
             action: None,
+            mcp_link: None,
         };
         let text = crate::notify::fallback(&data);
         let mut card: Card = self.new_card(&run.turn, None, CardBody::Notification(data), text);

@@ -36,6 +36,9 @@ hyper.workspace = true
 # wasmtime opened (src/preopen.rs); already in the lock through other crates.
 [target.'cfg(windows)'.dependencies]
 winapi-util.workspace = true
+# Whether a drive letter is mapped to a network share (`GetDriveTypeW`), which has no Recycle
+# Bin (src/trash/system.rs); the workspace's, already in the lock.
+windows = { workspace = true, features = ["Win32_Storage_FileSystem"] }
 
 # SIGTERM from the host: the runner kills its programs before it exits (src/main.rs).
 [target.'cfg(unix)'.dependencies]

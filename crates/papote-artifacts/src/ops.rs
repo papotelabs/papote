@@ -14,6 +14,7 @@ use crate::repo::{
     signing_key, target_from,
 };
 use crate::signature::check_tauri_signature;
+use crate::staged::stage;
 use aws_lc_rs::rand::SystemRandom;
 use std::collections::{BTreeMap, HashMap};
 use std::num::NonZeroU64;
@@ -320,7 +321,9 @@ async fn write_feed(path: &Path, latest: Option<&LatestJson>) -> Result<(), Erro
 
 /// Copies an offline export to `dest`: all the metadata, and the files of the targets
 /// `channel` offers (not yanked), plugins only if `plugins_only`. `dest` must be new or empty.
-/// Returns the target names copied.
+/// Each file is checked against the length and SHA-256 its signed metadata gives: a file
+/// changed or damaged on disk after signing fails the export rather than ship. Returns the
+/// target names copied.
 pub async fn export(
     repo: &Repo,
     dest: &Path,
@@ -329,23 +332,22 @@ pub async fn export(
 ) -> Result<Vec<String>, Error> {
     let dest = Repo::at(dest)?;
     check_export_folder(repo, &dest).await?;
-    let listed = listed(repo).await?;
-    let chosen: BTreeMap<String, Record> = listed
-        .into_iter()
-        .filter(|l| l.record.offered_on(channel))
-        .filter(|l| {
-            !plugins_only || matches!(parse_target(&l.name), Some(TargetPath::Plugin { .. }))
-        })
-        .map(|l| (l.name, l.record))
-        .collect();
+    let repository = repo.load().await?;
+    let mut chosen: BTreeMap<String, Target> = BTreeMap::new();
+    for (name, target) in Repo::targets_of(&repository) {
+        let Some(record) = Record::read(&target.custom)? else {
+            continue;
+        };
+        let plugin = matches!(parse_target(&name), Some(TargetPath::Plugin { .. }));
+        if record.offered_on(channel) && (!plugins_only || plugin) {
+            chosen.insert(name, target);
+        }
+    }
 
     copy_metadata(repo, &dest).await?;
-    for name in chosen.keys() {
+    for (name, target) in &chosen {
         let (from, to) = (repo.target_file(name), dest.target_file(name));
-        create_parent(&to).await?;
-        tokio::fs::copy(&from, &to)
-            .await
-            .map_err(Error::io(&from))?;
+        stage(&from, &to, name, target).await?.place().await?;
     }
     Ok(chosen.into_keys().collect())
 }

@@ -46,6 +46,7 @@ pub(crate) async fn slot_list(
         .and_then(Value::as_str)
         .unwrap_or_default();
     let added = added_manifests(&inner, &ws);
+    inner.fill_settings(&ws, &added).await;
     let settings = settings_of(&inner, &ws, &added);
     let failures: Vec<Option<String>> = added.iter().map(|m| failure_of(&inner, &ws, m)).collect();
     let folder = lock(&inner.folders).get(&ws).cloned();

@@ -130,6 +130,7 @@ fn snapshot(long_result: &str) -> ConversationSnapshot {
             .into_iter()
             .map(|t| (t.id.clone(), t))
             .collect(),
+        feedback: Default::default(),
     }
 }
 
@@ -256,9 +257,18 @@ fn secret_looking_values_are_not_exported() {
 #[test]
 fn token_shaped_text_is_scrubbed_and_ordinary_text_kept() {
     let cases = [
+        ("Bearer abcdefghijklmnopqrstuv", "Bearer [redacted]"),
         (
-            "Authorization: Bearer abcdefghijklmnopqrstuv",
-            "Authorization: Bearer [redacted]",
+            "curl -H 'Authorization: Basic dXNlcjpwYXNz'",
+            "curl -H 'Authorization: [redacted]",
+        ),
+        (
+            "DATABASE_URL=postgres://app/main?password=hunter2 token=abc",
+            "DATABASE_URL=postgres://app/main?password=[redacted] token=[redacted]",
+        ),
+        (
+            "commit 0123456789abcdef0123456789abcdef01234567",
+            "commit 0123456789abcdef0123456789abcdef01234567",
         ),
         ("AKIAABCDEFGHIJKLMNOP1 here", "[redacted] here"),
         (

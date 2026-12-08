@@ -19,7 +19,7 @@ mod parse;
 
 pub use filter::{ALWAYS_PRESENT, ToolFilter};
 pub use list::{assemble, assemble_with, assistant_entry};
-pub use parse::{ParsedAgent, parse};
+pub use parse::{ParsedAgent, parse, parse_override};
 
 use crate::choice::{ChoicePatch, Effort};
 use serde::{Deserialize, Serialize};
@@ -250,12 +250,15 @@ impl Agent {
 /// plugin's own tools (`<plugin>.*`), then each name it lists whose plugin part is written out.
 /// A name whose plugin part holds a `*` (`*`, `*.read`, `fi*.write`) is left out: it would
 /// reach plugins the file does not name, and a lent agent reaches only the tools it names.
-/// `git.*` names one plugin and is kept.
+/// `git.*` names one plugin and is kept. The core's tools are named one by one: `papote.*` or
+/// `papote.de*` would hand a plugin's agent every core tool (deleting a workspace, changing its
+/// settings), so a core name holding a `*` is left out too.
 pub fn lent_allowlist(plugin: &str, listed: Option<&[String]>) -> Vec<String> {
     let mut allow = vec![format!("{plugin}.*")];
     for name in listed.unwrap_or_default() {
-        let plugin_part = name.split_once('.').map_or(name.as_str(), |(p, _)| p);
-        if !plugin_part.contains('*') && !allow.contains(name) {
+        let (plugin_part, tool_part) = name.split_once('.').unwrap_or((name.as_str(), ""));
+        let core_glob = plugin_part == crate::plugin::names::CORE_ID && tool_part.contains('*');
+        if !plugin_part.contains('*') && !core_glob && !allow.contains(name) {
             allow.push(name.clone());
         }
     }

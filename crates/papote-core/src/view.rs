@@ -15,7 +15,8 @@ use std::fmt;
 use ts_rs::TS;
 
 /// A topic: an entity path, `workspaces`, `conversations`, `workspace/<slug>`,
-/// `workspace/<slug>/plugins`, `workspace/<slug>/activity`, `conversation/<id>` or `secrets`.
+/// `workspace/<slug>/plugins`, `workspace/<slug>/activity`, `workspace/<slug>/agents`,
+/// `conversation/<id>`, `secrets` or `mcpLinks`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Topic {
     /// Every workspace: the list Home and the workspace switcher show
@@ -40,19 +41,24 @@ pub enum Topic {
     /// The secret store: its state and which secrets hold a value, names only
     /// ([`crate::secret_store::service::SecretsSnapshot`]). Instance-wide.
     Secrets,
+    /// The MCP links: every outside server defined, where each is on and which of its secrets
+    /// hold a value ([`crate::link::view::McpLinksSnapshot`]), set again whole at `["links"]` on
+    /// each change. Instance-wide.
+    McpLinks,
 }
 
 /// The topic text is not a known entity path.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "unknown topic {0:?}: expected workspaces, conversations, workspace/<slug>, workspace/<slug>/plugins, \
-     workspace/<slug>/activity, workspace/<slug>/agents, conversation/<id> or secrets"
+     workspace/<slug>/activity, workspace/<slug>/agents, conversation/<id>, secrets or mcpLinks"
 )]
 pub struct InvalidTopic(pub String);
 
 impl Topic {
     /// Reads `workspaces`, `conversations`, `workspace/<slug>`, `workspace/<slug>/plugins`,
-    /// `workspace/<slug>/activity`, `workspace/<slug>/agents`, `conversation/<id>` or `secrets`.
+    /// `workspace/<slug>/activity`, `workspace/<slug>/agents`, `conversation/<id>`, `secrets` or
+    /// `mcpLinks`.
     pub fn parse(text: &str) -> Result<Self, InvalidTopic> {
         let bad = || InvalidTopic(text.to_owned());
         if text == "workspaces" {
@@ -63,6 +69,9 @@ impl Topic {
         }
         if text == "secrets" {
             return Ok(Topic::Secrets);
+        }
+        if text == "mcpLinks" {
+            return Ok(Topic::McpLinks);
         }
         match text.split_once('/') {
             Some(("workspace", rest)) => {
@@ -96,6 +105,7 @@ impl fmt::Display for Topic {
             Topic::Agents(slug) => write!(f, "workspace/{slug}/agents"),
             Topic::Conversation(id) => write!(f, "conversation/{id}"),
             Topic::Secrets => f.write_str("secrets"),
+            Topic::McpLinks => f.write_str("mcpLinks"),
         }
     }
 }
@@ -269,7 +279,10 @@ pub struct ConversationSnapshot {
     /// The header. Patched at `["conversation"]` or `["conversation", field]`.
     pub conversation: Conversation,
     /// Patched at `["messages", id]`, `["messages", id, "blocks", i]` and, while streaming,
-    /// `append` at `["messages", id, "blocks", i, "text"]`.
+    /// `append` at `["messages", id, "blocks", i, "text"]`. A `queued` message leaves with
+    /// `null` at `["messages", id]`: taken back (`conversation.unqueue`), or read, then set
+    /// again `complete` under a new id where the model read it. A snapshot read from the
+    /// store holds no `null`; a client treats it as absent.
     pub messages: BTreeMap<MessageId, Message>,
     /// Patched at `["cards", id]`.
     pub cards: BTreeMap<CardId, Card>,
@@ -277,6 +290,13 @@ pub struct ConversationSnapshot {
     /// Patched (`set`) at `["turns", id]` with the whole turn each time one is saved.
     #[serde(default)]
     pub turns: BTreeMap<RunId, Turn>,
+    /// The person's ratings, keyed by [`crate::feedback::Feedback::key`]: `"conversation"` for
+    /// the whole conversation, else the id of the assistant message rated. Patched (`set`) at
+    /// `["feedback", key]` with the whole rating each time it is set or edited, and `null`
+    /// when it is removed (a snapshot read from the store holds no `null`; a client treats it
+    /// as absent).
+    #[serde(default)]
+    pub feedback: BTreeMap<String, crate::feedback::Feedback>,
 }
 
 /// Snapshot of `workspace/<slug>`.
@@ -402,6 +422,8 @@ mod tests {
         assert!(Topic::parse("workspace/dev").is_ok());
         assert_eq!(Topic::parse("conversations").unwrap(), Topic::Conversations);
         assert_eq!(Topic::parse("workspaces").unwrap(), Topic::Workspaces);
+        assert_eq!(Topic::parse("mcpLinks").unwrap(), Topic::McpLinks);
+        assert_eq!(Topic::McpLinks.to_string(), "mcpLinks");
         assert_eq!(Topic::Workspaces.to_string(), "workspaces");
         assert_eq!(Topic::Conversations.to_string(), "conversations");
         assert!(Topic::parse("conversations/x").is_err());

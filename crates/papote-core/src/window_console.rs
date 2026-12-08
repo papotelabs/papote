@@ -12,25 +12,31 @@
 //! - text and stack are cut ([`MAX_TEXT_CHARS`], [`MAX_STACK_LINES`], [`MAX_STACK_CHARS`]) and
 //!   secrets are redacted again here ([`redact`]), whatever the shell did before sending.
 
+use crate::secret_text::HexRuns;
 use crate::time::{Clock, Timestamp};
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use ts_rs::TS;
 
 /// Entries one window keeps.
 pub const MAX_ENTRIES: usize = 200;
 /// Windows (page loads) kept at once.
 pub const MAX_WINDOWS: usize = 3;
+/// Characters of a window id kept; the server refuses a longer one (`windowConsole.report`).
+pub const MAX_WINDOW_ID: usize = 64;
 /// Characters of an entry's text kept.
 pub const MAX_TEXT_CHARS: usize = 4000;
 /// Lines of an entry's stack kept.
 pub const MAX_STACK_LINES: usize = 8;
 /// Characters of an entry's stack kept.
 pub const MAX_STACK_CHARS: usize = 2000;
+/// Characters of a text or a stack read before it is redacted and cut: generous, so a secret
+/// that straddles the cut is still whole when the rules run, and bounded, so a page logging
+/// megabytes costs no more than this.
+const READ_CHARS: usize = 2 * MAX_TEXT_CHARS;
 /// What a secret is replaced by.
-pub const REDACTED: &str = "[redacted]";
+pub use crate::secret_text::REDACTED;
 
 /// How serious an entry is: `error` is `console.error`, an uncaught error or an unhandled
 /// rejection; `warn` is `console.warn`.
@@ -134,9 +140,13 @@ impl WindowConsole {
 
     /// Keeps `entries` for window `window`, after cutting and redacting each. A window not seen
     /// before is added, the least recently reported one leaving when [`MAX_WINDOWS`] are kept.
+    /// Only the batch's last [`MAX_ENTRIES`] are read (the others count as dropped), and the
+    /// id is cut to [`MAX_WINDOW_ID`]: the work is bounded whatever the caller sends.
     pub fn report(&self, window: &str, entries: Vec<ConsoleEntry>) {
         let now = self.clock.now();
-        let entries: Vec<ConsoleEntry> = entries.into_iter().map(sanitized).collect();
+        let window = cut_chars(window, MAX_WINDOW_ID);
+        let skipped = entries.len().saturating_sub(MAX_ENTRIES);
+        let entries: Vec<ConsoleEntry> = entries.into_iter().skip(skipped).map(sanitized).collect();
         let mut windows = self.windows.lock().unwrap_or_else(PoisonError::into_inner);
         let at = match windows.iter().position(|w| w.id == window) {
             Some(at) => at,
@@ -151,7 +161,7 @@ impl WindowConsole {
                     windows.remove(oldest);
                 }
                 windows.push(Window {
-                    id: window.to_owned(),
+                    id: window,
                     first_seen: now,
                     last_report: now,
                     dropped: 0,
@@ -162,6 +172,7 @@ impl WindowConsole {
         };
         let w = &mut windows[at];
         w.last_report = now;
+        w.dropped += skipped as u64;
         for entry in entries {
             if w.entries.len() >= MAX_ENTRIES {
                 w.entries.pop_front();
@@ -191,11 +202,12 @@ impl WindowConsole {
     }
 }
 
-/// `entry` with its text and stack redacted, then cut.
+/// `entry` with its text and stack redacted, then cut. Only the first [`READ_CHARS`] of each
+/// are read.
 fn sanitized(entry: ConsoleEntry) -> ConsoleEntry {
-    let text = cut_chars(&redact(&entry.text), MAX_TEXT_CHARS);
+    let text = cut_chars(&redact(&cut_chars(&entry.text, READ_CHARS)), MAX_TEXT_CHARS);
     let stack = entry.stack.and_then(|s| {
-        let redacted = redact(&s);
+        let redacted = redact(&cut_chars(&s, READ_CHARS));
         let lines: Vec<&str> = redacted.lines().take(MAX_STACK_LINES).collect();
         let stack = cut_chars(&lines.join("\n"), MAX_STACK_CHARS);
         (!stack.trim().is_empty()).then_some(stack)
@@ -215,56 +227,11 @@ fn cut_chars(text: &str, max: usize) -> String {
     }
 }
 
-/// A secret pattern and what replaces a match (`$1` keeps the name before the value).
-struct Rule {
-    pattern: Regex,
-    with: &'static str,
-}
-
-#[allow(clippy::expect_used)] // the patterns are literals, checked by the tests below
-static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
-    let rule = |pattern: &str, with| Rule {
-        pattern: Regex::new(pattern).expect("a literal pattern of the secret rules"),
-        with,
-    };
-    vec![
-        // A JSON web token.
-        rule(
-            r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*",
-            REDACTED,
-        ),
-        // `Bearer <token>`.
-        rule(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+", REDACTED),
-        // The well-known token shapes: OpenAI/Anthropic, GitHub, Slack, AWS.
-        rule(
-            r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[po]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|xox[abpr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})",
-            REDACTED,
-        ),
-        // The whole header line after `authorization:`.
-        rule(r"(?i)(authorization:)[ \t]*[^\r\n]+", "${1} [redacted]"),
-        // The value after `token=` and its kin.
-        rule(
-            r#"(?i)(token=|password=|secret=|api_?key=)(["']?)[^\s&"',;]+"#,
-            "${1}${2}[redacted]",
-        ),
-        // A run of hex, a hash or a key.
-        rule(r"[0-9a-fA-F]{32,}", REDACTED),
-    ]
-});
-
-/// `text` with the secrets it holds written as `[redacted]`: runs of 32 or more hex
-/// characters, `Bearer <token>`, `sk-`, `ghp_`, `gho_`, `github_pat_`, `xox[abpr]-` and `AKIA`
-/// tokens, JSON web tokens, and the value after `token=`, `password=`, `secret=`, `api_key=`,
-/// `apikey=` and `authorization:`. The shell does the same before it sends; this is the second
-/// net.
+/// `text` with the secrets it holds written as `[redacted]`, by the redactor the export
+/// shares ([`crate::secret_text`]), runs of 32 or more hex characters included. The shell does
+/// the same before it sends; this is the second net.
 pub fn redact(text: &str) -> String {
-    let mut out = text.to_owned();
-    for rule in RULES.iter() {
-        if let std::borrow::Cow::Owned(changed) = rule.pattern.replace_all(&out, rule.with) {
-            out = changed;
-        }
-    }
-    out
+    crate::secret_text::redact(text, HexRuns::Redact)
 }
 
 #[cfg(test)]
@@ -297,6 +264,34 @@ mod tests {
         assert_eq!(w.dropped, 30);
         assert_eq!(w.entries[0].text, "e30");
         assert_eq!(w.entries[199].text, "e229");
+    }
+
+    #[test]
+    fn a_batch_past_the_limit_is_read_from_its_end_and_a_long_id_is_cut() {
+        let (s, _) = store();
+        let id = "w".repeat(MAX_WINDOW_ID * 100);
+        s.report(&id, (0..MAX_ENTRIES + 7).map(entry).collect());
+        let w = &s.windows()[0];
+        assert_eq!(w.id.len(), MAX_WINDOW_ID);
+        assert_eq!(w.dropped, 7);
+        assert_eq!(w.entries.len(), MAX_ENTRIES);
+        assert_eq!(w.entries[0].text, "e7");
+        s.report(&id, vec![entry(1000)]);
+        assert_eq!(s.windows().len(), 1, "the same window, by its cut id");
+    }
+
+    #[test]
+    fn a_secret_straddling_the_cut_is_still_redacted() {
+        let (s, _) = store();
+        let mut e = entry(1);
+        e.text = format!(
+            "{}token=abcdefgh{}",
+            "x".repeat(MAX_TEXT_CHARS - 8),
+            "y".repeat(1 << 20)
+        );
+        s.report("w", vec![e]);
+        let text = &s.windows()[0].entries[0].text;
+        assert!(text.ends_with("token=[r"), "{}", &text[text.len() - 20..]);
     }
 
     #[test]
@@ -343,68 +338,18 @@ mod tests {
     fn secrets_are_redacted_before_they_are_stored() {
         let (s, _) = store();
         let mut e = entry(1);
-        e.text = "failed with token=abc123 here".into();
-        e.stack = Some("at fetch (Bearer abc.def-ghi)".into());
+        e.text = "failed with token=abc123 here, launch 0123456789abcdef0123456789abcdef".into();
+        e.stack = Some("at fetch (Bearer abc.def-ghi.jkl-mno)".into());
         s.report("w", vec![e]);
         let w = &s.windows()[0];
-        assert_eq!(w.entries[0].text, "failed with token=[redacted] here");
-        assert_eq!(w.entries[0].stack.as_deref(), Some("at fetch ([redacted])"));
-    }
-
-    #[test]
-    fn each_secret_pattern_is_redacted() {
-        let hex = "0123456789abcdef0123456789ABCDEF";
-        let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl";
-        for secret in [
-            hex.to_owned(),
-            format!("{hex}{hex}"),
-            jwt.to_owned(),
-            "sk-ant-api03-abcdefghijklmnop1234".to_owned(),
-            "ghp_abcdefghijklmnopqrstuvwxyz0123456789".to_owned(),
-            "gho_abcdefghijklmnopqrstuvwxyz0123456789".to_owned(),
-            "github_pat_11ABCDEFG0abcdefghij_klmnopqrstuvwxyz".to_owned(),
-            "xoxb-123456789012-abcdefghijkl".to_owned(),
-            "xoxp-123456789012-abcdefghijkl".to_owned(),
-            "AKIAIOSFODNN7EXAMPLE".to_owned(),
-        ] {
-            let text = format!("before {secret} after");
-            assert_eq!(redact(&text), "before [redacted] after", "{secret}");
-        }
         assert_eq!(
-            redact("Authorization: Bearer abc123"),
-            "Authorization: [redacted]"
+            w.entries[0].text,
+            "failed with token=[redacted] here, launch [redacted]"
         );
         assert_eq!(
-            redact("authorization: Basic dXNlcjpwdw=="),
-            "authorization: [redacted]"
+            w.entries[0].stack.as_deref(),
+            Some("at fetch (Bearer [redacted])")
         );
-        assert_eq!(redact("bearer abc.def"), "[redacted]");
-        for (text, want) in [
-            ("token=abc123&x=1", "token=[redacted]&x=1"),
-            ("PASSWORD=hunter2 ok", "PASSWORD=[redacted] ok"),
-            ("secret=\"s3cr3t\"", "secret=\"[redacted]\""),
-            (
-                "api_key=k1 apikey=k2",
-                "api_key=[redacted] apikey=[redacted]",
-            ),
-            ("access_token=zzz", "access_token=[redacted]"),
-        ] {
-            assert_eq!(redact(text), want);
-        }
-    }
-
-    #[test]
-    fn ordinary_text_is_untouched() {
-        for text in [
-            "TypeError: Cannot read properties of undefined (reading 'x')",
-            "GET http://127.0.0.1:1420/api failed with 500",
-            "a hex value 0123456789abcdef is short",
-            "the task-force risk-free sk-short token is not set",
-            "at http://localhost:5173/src/main.ts:12:3",
-            "commit 4e1c2a9 fixed it",
-        ] {
-            assert_eq!(redact(text), text);
-        }
     }
 
     #[test]

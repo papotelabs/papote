@@ -14,7 +14,7 @@
 //! description, keywords and category; a plugin matching more of its words comes first. No
 //! query lists everything, by id.
 
-use crate::instructions::DESCRIPTION_MAX;
+use crate::instructions::{DESCRIPTION_MAX, one_line_within};
 use crate::plugin::added::Found;
 use crate::plugin::manifest::Manifest;
 use crate::plugin::offers::OfferedPlugin;
@@ -187,7 +187,7 @@ fn installed_entry(m: &Manifest, offer: Option<&OfferedPlugin>, added: &BTreeSet
         haystack: text.join("\n").to_lowercase(),
         hit: PluginHit {
             id: m.id.to_string(),
-            name: bounded(&m.name, NAME_MAX),
+            name: one_line_within(&m.name, NAME_MAX),
             description: mark_note_within(m.id.as_str(), &m.description, DESCRIPTION_MAX),
             version: m.version.clone(),
             source: offer.map(|o| o.source_name.clone()),
@@ -209,7 +209,7 @@ fn offered_entry(o: &OfferedPlugin, added: &BTreeSet<String>) -> Entry {
         haystack: text.join("\n").to_lowercase(),
         hit: PluginHit {
             id: id.to_owned(),
-            name: bounded(name.unwrap_or(id), NAME_MAX),
+            name: one_line_within(name.unwrap_or(id), NAME_MAX),
             description: mark_note_within(id, description, DESCRIPTION_MAX),
             version: o.plugin.version.clone(),
             source: Some(o.source_name.clone()),
@@ -219,16 +219,14 @@ fn offered_entry(o: &OfferedPlugin, added: &BTreeSet<String>) -> Entry {
     }
 }
 
-/// `text` on one line, cut to `max` characters.
-fn bounded(text: &str, max: usize) -> String {
-    let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    one_line.chars().take(max).collect()
-}
-
 /// The result text: the hits, at most [`RESULTS_MAX`] of them and the rest counted, and why
-/// the sources could not be read
-/// (`unread`) when they could not: the installed plugins are listed all the same.
-pub fn render(hits: &[PluginHit], unread: Option<&str>) -> String {
+/// the sources could not be read (`unread`) when they could not: the installed plugins are
+/// listed all the same.
+///
+/// # Errors
+/// A sentence for the model when the hits cannot be written as JSON, rather than an empty
+/// answer.
+pub fn render(hits: &[PluginHit], unread: Option<&str>) -> Result<String, String> {
     let shown = &hits[..hits.len().min(RESULTS_MAX)];
     let mut out = json!({ "plugins": shown });
     if hits.len() > RESULTS_MAX {
@@ -240,7 +238,8 @@ pub fn render(hits: &[PluginHit], unread: Option<&str>) -> String {
             "the marketplace sources could not be read ({why}): only installed plugins are listed"
         ));
     }
-    serde_json::to_string_pretty(&out).unwrap_or_default()
+    serde_json::to_string_pretty(&out)
+        .map_err(|e| format!("the plugins found could not be written: {e}"))
 }
 
 #[cfg(test)]

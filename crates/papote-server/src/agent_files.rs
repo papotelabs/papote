@@ -13,7 +13,7 @@ use papote_core::engine::Engine;
 use papote_core::learn::lesson::INSTRUCTIONS_FILE;
 use papote_core::path;
 use papote_core::view::{EventSink, PatchOp, Topic};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -27,44 +27,55 @@ pub struct DiskAgentFiles;
 #[async_trait::async_trait]
 impl AgentFiles for DiskAgentFiles {
     async fn workspace_files(&self, folder: &str) -> Vec<AgentText> {
-        let dir = Path::new(folder).join(AGENTS_DIR);
-        tokio::task::spawn_blocking(move || read_dir(&dir))
+        let folder = PathBuf::from(folder);
+        tokio::task::spawn_blocking(move || read_dir_in(&folder, AGENTS_DIR))
             .await
             .unwrap_or_default()
     }
 
     async fn override_files(&self, folder: &str) -> Vec<AgentText> {
-        let dir = Path::new(folder).join(OVERRIDES_DIR);
-        tokio::task::spawn_blocking(move || read_dir_as(&dir, OVERRIDES_DIR))
+        let folder = PathBuf::from(folder);
+        tokio::task::spawn_blocking(move || read_dir_in(&folder, OVERRIDES_DIR))
             .await
             .unwrap_or_default()
     }
 
     async fn read_text(&self, folder: &str, path: &str) -> Result<Option<String>, String> {
-        let file = lesson_path(folder, path)?;
-        tokio::task::spawn_blocking(move || match std::fs::symlink_metadata(&file) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e.to_string()),
-            Ok(_) => read_one(&file).map(Some),
+        let place = lesson_path(folder, path)?;
+        tokio::task::spawn_blocking(move || {
+            no_linked_folder(&place.folder, &place.dir)?;
+            match std::fs::symlink_metadata(&place.file) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(e.to_string()),
+                Ok(_) => read_one(&place.file).map(Some),
+            }
         })
         .await
         .map_err(|e| e.to_string())?
     }
 
     async fn write_text(&self, folder: &str, path: &str, text: &str) -> Result<(), String> {
-        let file = lesson_path(folder, path)?;
+        let place = lesson_path(folder, path)?;
         let text = text.to_owned();
-        tokio::task::spawn_blocking(move || write_whole(&file, &text))
+        tokio::task::spawn_blocking(move || write_whole(&place, &text))
             .await
             .map_err(|e| e.to_string())?
     }
+}
+
+/// Where a lesson or an override goes: the workspace folder, the folder under it that holds
+/// the file (`.papote`, [`AGENTS_DIR`] or [`OVERRIDES_DIR`], `/`-separated) and the file.
+struct LessonPlace {
+    folder: PathBuf,
+    dir: String,
+    file: PathBuf,
 }
 
 /// `path` under `folder`, when it is one the core may touch: the instructions file, a file
 /// directly in [`AGENTS_DIR`] (a lesson) or directly in [`OVERRIDES_DIR`] (an override seeded).
 /// The core checks the target first; this keeps the server from writing anywhere else whatever
 /// the core asks.
-fn lesson_path(folder: &str, path: &str) -> Result<std::path::PathBuf, String> {
+fn lesson_path(folder: &str, path: &str) -> Result<LessonPlace, String> {
     let directly_in = |dir: &str| {
         path.strip_prefix(dir)
             .and_then(|rest| rest.strip_prefix('/'))
@@ -78,29 +89,65 @@ fn lesson_path(folder: &str, path: &str) -> Result<std::path::PathBuf, String> {
     if path != INSTRUCTIONS_FILE && !directly_in(AGENTS_DIR) && !directly_in(OVERRIDES_DIR) {
         return Err(format!("{path} is not a file a lesson may write"));
     }
-    Ok(Path::new(folder).join(path))
-}
-
-/// Writes through a file beside it, then renames it over, so a reader never sees half a file.
-fn write_whole(file: &Path, text: &str) -> Result<(), String> {
-    let dir = file.parent().ok_or("the file has no folder")?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let tmp = file.with_extension("md.papote-tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, file).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        e.to_string()
+    let (dir, _) = path.rsplit_once('/').ok_or("the file has no folder")?;
+    Ok(LessonPlace {
+        folder: PathBuf::from(folder),
+        dir: dir.to_owned(),
+        file: Path::new(folder).join(path),
     })
 }
 
-/// The `.md` files directly in `dir` (the workspace's [`AGENTS_DIR`]), sorted by path. Blocking.
-fn read_dir(dir: &Path) -> Vec<AgentText> {
-    read_dir_as(dir, AGENTS_DIR)
+/// Refuses `rel` (`/`-separated, under the workspace `folder`) when one of its folders is a
+/// symbolic link or a junction, or not a folder: a cloned repository whose `.papote` or
+/// `.papote/agents` leads elsewhere (`~/notes`, `~/.ssh`) would otherwise have files read into
+/// prompts from there and lessons written there (wiki: Threat model, Path traversal). A folder
+/// that does not exist yet is fine: [`write_whole`] makes it, as a real one. Blocking.
+fn no_linked_folder(folder: &Path, rel: &str) -> Result<(), String> {
+    let mut at = folder.to_path_buf();
+    let mut shown = String::new();
+    for part in rel.split('/') {
+        at.push(part);
+        shown = if shown.is_empty() {
+            part.to_owned()
+        } else {
+            format!("{shown}/{part}")
+        };
+        match std::fs::symlink_metadata(&at) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e.to_string()),
+            Ok(m) if m.file_type().is_symlink() => {
+                return Err(format!("{shown} is a symbolic link"));
+            }
+            Ok(m) if !m.is_dir() => return Err(format!("{shown} is not a folder")),
+            Ok(_) => {}
+        }
+    }
+    Ok(())
 }
 
-/// The `.md` files directly in `dir`, their paths under `rel`, sorted by path. Blocking.
-fn read_dir_as(dir: &Path, rel: &str) -> Vec<AgentText> {
-    let Ok(list) = std::fs::read_dir(dir) else {
+/// Writes the file whole ([`crate::atomic_file::write`]), never through a link: not through a
+/// linked folder on the way, checked before its missing folders are made and again after (a
+/// link could have come meanwhile), nor over a file that is itself a link.
+fn write_whole(place: &LessonPlace, text: &str) -> Result<(), String> {
+    no_linked_folder(&place.folder, &place.dir)?;
+    let dir = place.file.parent().ok_or("the file has no folder")?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    no_linked_folder(&place.folder, &place.dir)?;
+    match std::fs::symlink_metadata(&place.file) {
+        Ok(m) if m.file_type().is_symlink() => return Err("it is a symbolic link".to_owned()),
+        Ok(m) if !m.is_file() => return Err("it is not a regular file".to_owned()),
+        _ => {}
+    }
+    crate::atomic_file::write(&place.file, text.as_bytes()).map_err(|e| e.to_string())
+}
+
+/// The `.md` files directly in `rel` under the workspace `folder`, their paths under `rel`,
+/// sorted by path; none when a folder on the way is a link ([`no_linked_folder`]). Blocking.
+fn read_dir_in(folder: &Path, rel: &str) -> Vec<AgentText> {
+    if no_linked_folder(folder, rel).is_err() {
+        return Vec::new();
+    }
+    let Ok(list) = std::fs::read_dir(folder.join(rel)) else {
         return Vec::new();
     };
     let mut out: Vec<AgentText> = list
@@ -204,12 +251,12 @@ mod tests {
         std::fs::write(agents.join("b.md"), "---\nname: b\n---\n").unwrap();
         std::fs::write(agents.join("a.md"), [0xff, 0xfe]).unwrap();
         std::fs::write(agents.join("notes.txt"), "x").unwrap();
-        let read = read_dir(&agents);
+        let read = read_dir_in(dir.path(), AGENTS_DIR);
         let paths: Vec<&str> = read.iter().map(|t| t.path.as_str()).collect();
         assert_eq!(paths, vec![".papote/agents/a.md", ".papote/agents/b.md"]);
         assert_eq!(read[0].text, Err("it is not UTF-8 text".into()));
         assert!(read[1].text.is_ok());
-        assert!(read_dir(&dir.path().join("missing")).is_empty());
+        assert!(read_dir_in(&dir.path().join("missing"), AGENTS_DIR).is_empty());
     }
 
     #[test]
@@ -244,7 +291,7 @@ mod tests {
         let agent = dir.path().join(AGENTS_DIR).join("linked.md");
         std::os::unix::fs::symlink(&secret, &agent).unwrap();
         // A link is not listed as an agent at all.
-        assert!(read_dir(&dir.path().join(AGENTS_DIR)).is_empty());
+        assert!(read_dir_in(dir.path(), AGENTS_DIR).is_empty());
         assert!(read_one(&agent).is_err());
     }
 
@@ -289,5 +336,95 @@ mod tests {
             assert!(files.write_text(folder, bad, "x").await.is_err(), "{bad}");
             assert!(files.read_text(folder, bad).await.is_err(), "{bad}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_lesson_write_never_writes_through_a_file_planted_beside_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path().join("ws");
+        std::fs::create_dir_all(ws.join(AGENTS_DIR)).unwrap();
+        let folder = ws.to_str().unwrap();
+        let outside = dir.path().join("authorized_keys");
+        std::fs::write(&outside, "keep").unwrap();
+        // The names a write once went through, planted by a cloned repository: a hard link,
+        // which needs no privilege on any system, stands for a symbolic link too.
+        for (path, planted) in [
+            (INSTRUCTIONS_FILE, ".papote/instructions.md.papote-tmp"),
+            (".papote/agents/x.md", ".papote/agents/x.md.papote-tmp"),
+        ] {
+            std::fs::hard_link(&outside, ws.join(planted)).unwrap();
+            DiskAgentFiles
+                .write_text(folder, path, "lesson")
+                .await
+                .unwrap();
+            assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep", "{path}");
+            assert_eq!(std::fs::read_to_string(ws.join(path)).unwrap(), "lesson");
+        }
+        #[cfg(unix)]
+        {
+            let link = ws.join(AGENTS_DIR).join("y.md.papote-tmp");
+            std::os::unix::fs::symlink(&outside, &link).unwrap();
+            let lesson = ".papote/agents/y.md";
+            DiskAgentFiles
+                .write_text(folder, lesson, "x")
+                .await
+                .unwrap();
+            assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep");
+            // A target that is itself a link is refused, not replaced.
+            let target = ws.join(AGENTS_DIR).join("z.md");
+            std::os::unix::fs::symlink(&outside, &target).unwrap();
+            let refused = DiskAgentFiles.write_text(folder, ".papote/agents/z.md", "x");
+            assert_eq!(refused.await, Err("it is a symbolic link".to_owned()));
+        }
+    }
+
+    #[tokio::test]
+    async fn agent_files_are_refused_through_a_linked_papote_or_agents_folder() {
+        use crate::fs_read::tests::link_to;
+        let dir = tempfile::tempdir().unwrap();
+        let notes = dir.path().join("notes");
+        std::fs::create_dir_all(notes.join("agents")).unwrap();
+        std::fs::write(notes.join("agents").join("a.md"), "---\nname: a\n---\n").unwrap();
+        std::fs::write(notes.join("instructions.md"), "theirs").unwrap();
+        let files = DiskAgentFiles;
+
+        // `.papote` itself leads elsewhere.
+        let ws = dir.path().join("ws");
+        std::fs::create_dir_all(&ws).unwrap();
+        link_to(&ws.join(".papote"), &notes).await;
+        let folder = ws.to_str().unwrap();
+        assert!(files.workspace_files(folder).await.is_empty());
+        let read = files.read_text(folder, INSTRUCTIONS_FILE).await;
+        assert_eq!(read, Err(".papote is a symbolic link".to_owned()));
+        for path in [INSTRUCTIONS_FILE, ".papote/agents/new.md"] {
+            assert!(files.write_text(folder, path, "x").await.is_err(), "{path}");
+        }
+        assert_eq!(
+            std::fs::read_to_string(notes.join("instructions.md")).unwrap(),
+            "theirs"
+        );
+        assert!(!notes.join("agents").join("new.md").exists());
+
+        // `.papote` is a folder, `.papote/agents` leads elsewhere.
+        let ws = dir.path().join("ws2");
+        std::fs::create_dir_all(ws.join(".papote")).unwrap();
+        // Built part by part: `mklink` reads a `/` as one of its switches.
+        link_to(&ws.join(".papote").join("agents"), &notes.join("agents")).await;
+        let folder = ws.to_str().unwrap();
+        assert!(files.workspace_files(folder).await.is_empty());
+        let wrote = files.write_text(folder, ".papote/agents/new.md", "x").await;
+        assert_eq!(wrote, Err(".papote/agents is a symbolic link".to_owned()));
+        assert!(!notes.join("agents").join("new.md").exists());
+
+        // The overrides folder leads elsewhere.
+        let ws = dir.path().join("ws3");
+        std::fs::create_dir_all(ws.join(AGENTS_DIR)).unwrap();
+        let overrides = ws.join(".papote").join("agents").join("overrides");
+        link_to(&overrides, &notes.join("agents")).await;
+        let folder = ws.to_str().unwrap();
+        assert!(files.override_files(folder).await.is_empty());
+        let seeded = ".papote/agents/overrides/assistant.md";
+        assert!(files.write_text(folder, seeded, "x").await.is_err());
+        assert!(!notes.join("agents").join("assistant.md").exists());
     }
 }

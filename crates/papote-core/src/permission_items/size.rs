@@ -1,0 +1,207 @@
+//! Risk sizes (wiki: Permissions and approval levels › 2): every item has a size, small, medium
+//! or large, from one table of rows that Papote ships and the person may edit. A size is a
+//! property of the item, never a target.
+
+use super::item::{Item, Kind};
+use crate::plugin::permissions::HostOs;
+use serde::{Deserialize, Serialize};
+
+/// How much an item gives away.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS,
+)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Size {
+    /// Little to lose.
+    Small,
+    /// Changes things, or reaches secrets, that can be put back.
+    Medium,
+    /// Hard to undo, or reaches far beyond what its name says.
+    Large,
+}
+
+/// The word, as the wire writes it (`small`): the cards and tool results say it.
+impl std::fmt::Display for Size {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Small => "small",
+            Self::Medium => "medium",
+            Self::Large => "large",
+        })
+    }
+}
+
+impl Size {
+    /// The size of an item of `kind` that no row names: the "Otherwise" column of the wiki's
+    /// table. A `plugin.grant` takes the size of what it wraps, so its own is the largest.
+    pub fn of_kind(kind: Kind) -> Size {
+        match kind {
+            Kind::Program
+            | Kind::Secret
+            | Kind::AgentCall
+            | Kind::SettingsChange
+            | Kind::PluginAdd => Size::Medium,
+            Kind::FilesRead
+            | Kind::FilesCache
+            | Kind::Network
+            | Kind::Page
+            | Kind::Embed
+            | Kind::Tool => Size::Small,
+            Kind::FilesWrite | Kind::Capability | Kind::PluginGrant | Kind::WorkspaceDelete => {
+                Size::Large
+            }
+        }
+    }
+}
+
+/// One row of the table: an item (value or glob) and its size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct SizeRow {
+    /// What the row sizes.
+    #[ts(as = "String")]
+    pub item: Item,
+    /// Its size.
+    pub size: Size,
+}
+
+/// The Risk sizes table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RiskSizes {
+    rows: Vec<SizeRow>,
+}
+
+/// Programs Papote rates large: shells, interpreters, container and cluster clients, remote
+/// access and elevation.
+const LARGE_PROGRAMS: [&str; 24] = [
+    "bash",
+    "sh",
+    "zsh",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "node",
+    "deno",
+    "bun",
+    "python",
+    "python3",
+    "ruby",
+    "perl",
+    "docker",
+    "kubectl",
+    "ssh",
+    "sudo",
+    // The older class list also flagged these: kept large so nothing flagged before gets weaker.
+    "podman",
+    "nerdctl",
+    "helm",
+    "php",
+    "scp",
+    "doas",
+    "runas",
+];
+
+impl RiskSizes {
+    /// The table Papote ships, read for this build's OS.
+    pub fn shipped() -> Self {
+        Self::shipped_for(HostOs::current())
+    }
+
+    /// The table Papote ships (wiki §2), normalised for `os`.
+    pub fn shipped_for(os: HostOs) -> Self {
+        let rows = LARGE_PROGRAMS
+            .iter()
+            .map(|p| (format!("program:{p}"), Size::Large))
+            .chain(
+                ["${workspace}/**", "${data}/**", "${cache}/**"]
+                    .map(|p| (format!("files.write:{p}"), Size::Medium)),
+            )
+            .chain(["network:*", "page:*", "embed:*"].map(|i| (i.to_owned(), Size::Large)))
+            .chain(
+                ["clipboard.write", "capture.window"]
+                    .map(|c| (format!("capability:{c}"), Size::Small)),
+            )
+            .filter_map(|(text, size)| {
+                Item::parse_for(&text, os)
+                    .ok()
+                    .map(|item| SizeRow { item, size })
+            })
+            .collect();
+        Self { rows }
+    }
+
+    /// A table with no rows: every item has its kind's size.
+    pub fn empty() -> Self {
+        Self { rows: Vec::new() }
+    }
+
+    /// The rows, in the order they were added.
+    pub fn rows(&self) -> &[SizeRow] {
+        &self.rows
+    }
+
+    /// Sets the row for `item`: replaces the row of the same item, or adds one.
+    pub fn set(&mut self, item: Item, size: Size) {
+        match self.rows.iter_mut().find(|r| r.item == item) {
+            Some(row) => row.size = size,
+            None => self.rows.push(SizeRow { item, size }),
+        }
+    }
+
+    /// Removes the row of `item`; whether there was one.
+    pub fn remove(&mut self, item: &Item) -> bool {
+        let before = self.rows.len();
+        self.rows.retain(|r| r.item != *item);
+        self.rows.len() != before
+    }
+
+    /// The size of `item`, a value or a glob.
+    ///
+    /// The most specific row that covers it gives the size (a value beats a glob, as in a
+    /// plain list), except that a row that is a kind's bare `*` sizes only globs: it is how
+    /// the table says "anywhere is large" while one named host stays small. With no such row, a
+    /// glob takes the largest size of the rows it covers and at least its kind's size, so
+    /// `program:*` is large; a value takes its kind's size. A `plugin.grant` takes the size of
+    /// the item it wraps, and the largest when it wraps "any item".
+    pub fn size_of(&self, item: &Item) -> Size {
+        if item.kind() == Kind::PluginGrant {
+            return match item.grant_parts() {
+                Some((_, Some(inner))) => self.size_of(inner),
+                _ => Size::Large,
+            };
+        }
+        let kind_size = Size::of_kind(item.kind());
+        if let Some(size) = self.row_size(item) {
+            return size;
+        }
+        if !item.is_glob() {
+            return kind_size;
+        }
+        self.rows
+            .iter()
+            .filter(|r| item.covers(&r.item))
+            .map(|r| r.size)
+            .fold(kind_size, Size::max)
+    }
+
+    /// The size of `item`, a value whose own source declares `declared`: a plugin tool, sized
+    /// by its manifest. A plugin can understate it, so a row of this table that covers it
+    /// (the most specific, as in [`RiskSizes::size_of`]) gives the size; `declared` only
+    /// stands when no row does (wiki: Permissions and approval levels › 3, Manifest).
+    pub fn size_of_declared(&self, item: &Item, declared: Size) -> Size {
+        self.row_size(item).unwrap_or(declared)
+    }
+
+    /// The size of the most specific row that covers `item`, if any. A kind's bare `*` row
+    /// sizes only globs.
+    fn row_size(&self, item: &Item) -> Option<Size> {
+        self.rows
+            .iter()
+            .filter(|r| r.item.kind() == item.kind() && r.item.covers(item))
+            .filter(|r| item.is_glob() || r.item.target() != "*")
+            .max_by_key(|r| (r.item.precision(), r.size))
+            .map(|r| r.size)
+    }
+}

@@ -41,11 +41,21 @@ impl Holds {
         sessions: &Sessions,
         session: &Session,
     ) {
-        let mut all = self.lock();
-        let held = all.entry((ws.clone(), plugin.clone())).or_default();
-        held.retain(|id, _| sessions.get(id).is_ok());
-        held.entry(session.id().clone())
-            .or_insert_with(|| session.take_over());
+        let pruned: Vec<TakeOver> = {
+            let mut all = self.lock();
+            let held = all.entry((ws.clone(), plugin.clone())).or_default();
+            let gone: Vec<TerminalSessionId> = held
+                .keys()
+                .filter(|id| sessions.get(id).is_err())
+                .cloned()
+                .collect();
+            let pruned = gone.iter().filter_map(|id| held.remove(id)).collect();
+            held.entry(session.id().clone())
+                .or_insert_with(|| session.take_over());
+            pruned
+        };
+        // Dropped out of the lock, as in `release`: a take-over's drop takes its session's lock.
+        drop(pruned);
     }
 
     /// Gives `id` back; whether it was held from here.

@@ -150,9 +150,9 @@ fn a_withdrawn_active_version_with_nothing_newer_is_listed_not_offered() {
     let mut acme = source("acme", true, vec![version("1.0.0", None, false)]);
     acme.yanked.insert("notes".into(), vec!["1.0.0".into()]);
     let index = installed("1.0.0", from_source("acme"));
-    assert!(offers(&[acme.clone()], &index).is_empty());
+    assert!(offers(std::slice::from_ref(&acme), &index).is_empty());
     assert_eq!(
-        withdrawn(&[acme.clone()], &index),
+        withdrawn(std::slice::from_ref(&acme), &index),
         vec![WithdrawnVersion {
             plugin: PluginId::parse("notes").unwrap(),
             version: "1.0.0".into(),
@@ -164,7 +164,7 @@ fn a_withdrawn_active_version_with_nothing_newer_is_listed_not_offered() {
         "notes".into(),
         vec![version("2.0.0", Some(">=9.0.0"), false)],
     );
-    assert_eq!(withdrawn(&[acme.clone()], &index).len(), 1);
+    assert_eq!(withdrawn(std::slice::from_ref(&acme), &index).len(), 1);
     // A source with a problem says nothing.
     acme.usable = false;
     assert!(withdrawn(&[acme], &index).is_empty());
@@ -175,7 +175,7 @@ fn a_withdrawn_active_version_with_a_newer_one_is_only_an_offer() {
     let mut acme = source("acme", true, vec![version("1.1.0", None, false)]);
     acme.yanked.insert("notes".into(), vec!["1.0.0".into()]);
     let index = installed("1.0.0", from_source("acme"));
-    assert!(offers(&[acme.clone()], &index)[0].active_yanked);
+    assert!(offers(std::slice::from_ref(&acme), &index)[0].active_yanked);
     assert!(withdrawn(&[acme], &index).is_empty());
 }
 
@@ -184,7 +184,7 @@ fn a_withdrawn_file_install_or_other_version_is_not_listed() {
     let mut acme = source("acme", true, vec![version("1.0.0", None, false)]);
     acme.yanked.insert("notes".into(), vec!["1.0.0".into()]);
     let file = InstallOrigin::File { path: "x".into() };
-    assert!(withdrawn(&[acme.clone()], &installed("1.0.0", file)).is_empty());
+    assert!(withdrawn(std::slice::from_ref(&acme), &installed("1.0.0", file)).is_empty());
     assert!(withdrawn(&[acme], &installed("1.1.0", from_source("acme"))).is_empty());
 }
 
@@ -193,7 +193,10 @@ fn a_withdrawn_active_version_is_flagged() {
     let mut acme = source("acme", true, vec![version("2.0.0", None, false)]);
     acme.yanked
         .insert("notes".into(), vec!["1.0.0".into(), "0.1.0".into()]);
-    let got = offers(&[acme.clone()], &installed("1.0.0", from_source("acme")));
+    let got = offers(
+        std::slice::from_ref(&acme),
+        &installed("1.0.0", from_source("acme")),
+    );
     assert!(got[0].active_yanked);
     assert_eq!(got[0].change, UpdateChange::Major);
     let got = offers(&[acme], &installed("1.5.0", from_source("acme")));

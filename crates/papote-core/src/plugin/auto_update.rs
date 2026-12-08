@@ -7,8 +7,8 @@
 //! - the policy takes it ([`policy_applies`]): **Patch and security only** a patch or a
 //!   security fix, **All compatible** every offer, **Ask** and **Never** none;
 //! - its plan is a plain update with no `problems`, no `conflicts`, no added permission and no
-//!   power gained beyond its permissions (a new agent, a changed `note`, a dropped `confirm`
-//!   mark, a new contribution to another plugin's slot) ([`left_for_the_person`]): "added
+//!   power gained beyond its permissions (a new agent, a changed `note`, a dropped or lowered
+//!   `confirm` mark, a new contribution to another plugin's slot, …) ([`left_for_the_person`]): "added
 //!   permissions always ask", even under All compatible. This also bounds the `security` flag,
 //!   which the source sets on its own word: a version taken because it is flagged can gain
 //!   nothing the person did not grant (wiki: Plugin abuse review, finding 5);
@@ -19,7 +19,6 @@
 
 use super::install_plan::{InstallKind, InstallPlan};
 use super::names::PluginId;
-use super::reload::is_empty;
 use super::sources::{PluginUpdatePolicy, SourceId};
 use super::updates::{UpdateChange, UpdateOffer};
 use serde::{Deserialize, Serialize};
@@ -81,10 +80,14 @@ pub fn mark_automatic(
 pub enum LeftForThePerson {
     /// It cannot be installed as it is (a range, a requirement, a dependent).
     Problems,
-    /// It asks for a permission the installed version did not.
+    /// It asks for a permission the installed version did not: in the block the cards draw, or
+    /// a requested item the block cannot say (a glob).
     AddsPermissions,
     /// It can do more beyond its permissions: it lends a new agent, changes its `note`, drops
-    /// a `confirm` mark, or contributes to another plugin's slot ([`super::install_plan::PowerChanges`]).
+    /// or lowers a `confirm` mark, contributes to another plugin's slot, drops a setting's
+    /// `sensitive`, marks a view `actsForPerson`, claims a link scheme or fence language, binds
+    /// a global key, or claims more of Papote's interface (a page view, a `ui` entry, a hook or
+    /// its write access, a frame origin) ([`super::install_plan::PowerChanges`]).
     GainsPowers,
     /// It conflicts with a plugin found.
     Conflicts,
@@ -96,7 +99,7 @@ pub enum LeftForThePerson {
 pub fn left_for_the_person(plan: &InstallPlan) -> Option<LeftForThePerson> {
     if !plan.problems.is_empty() {
         Some(LeftForThePerson::Problems)
-    } else if !is_empty(&plan.permissions.added) {
+    } else if plan.permissions.adds_any() {
         Some(LeftForThePerson::AddsPermissions)
     } else if !plan.powers.is_empty() {
         Some(LeftForThePerson::GainsPowers)

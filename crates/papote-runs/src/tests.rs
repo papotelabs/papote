@@ -282,10 +282,7 @@ async fn a_cmd_launcher_starts_with_plain_arguments_only() {
         err,
         RunError::Process(papote_process::ProcessError::BatchArgument { .. })
     ));
-    assert!(
-        err.to_string().contains("say.cmd is a .cmd launcher"),
-        "{err}"
-    );
+    assert!(err.to_string().contains("say.cmd is a batch file"), "{err}");
 }
 
 /// `npm` is `npm.cmd` beside an extensionless `sh` script: found by the run's `PATHEXT` and

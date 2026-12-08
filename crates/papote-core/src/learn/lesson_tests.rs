@@ -64,6 +64,13 @@ fn edits_replace_once_or_append() {
             .unwrap_err()
             .contains("2 times")
     );
+    // Overlapping occurrences make the target ambiguous too.
+    assert!(
+        apply_edit("- a\n- a\n- a", "- a\n- a", "- b")
+            .unwrap_err()
+            .contains("2 times")
+    );
+    assert!(apply_edit("é é", "é", "e").unwrap_err().contains("2 times"));
 }
 
 #[test]

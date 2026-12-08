@@ -14,7 +14,7 @@
 
 use super::style::{Pen, is_blank, write_cell_text};
 use alacritty_terminal::event::EventListener;
-use alacritty_terminal::grid::{Dimensions, Grid};
+use alacritty_terminal::grid::{Dimensions, Grid, Row};
 use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Term, TermMode};
@@ -53,7 +53,6 @@ pub(super) fn write_snapshot<T: EventListener>(term: &mut Term<T>) -> (String, u
 }
 
 /// Writes every row of `grid`, its history first, with `\r\n` between lines and nothing
-/// between the rows of a wrapped line. Leaves the pen at its default.
 fn write_rows(grid: &Grid<Cell>, out: &mut String) {
     let columns = grid.columns();
     let top = -i32::try_from(grid.history_size()).unwrap_or(i32::MAX);
@@ -62,29 +61,9 @@ fn write_rows(grid: &Grid<Cell>, out: &mut String) {
     let mut continues = false;
     for line in top..bottom {
         let row = &grid[Line(line)];
-        let len = row.len().min(columns);
-        let wrapped =
-            len == columns && len > 0 && row[Column(len - 1)].flags.contains(Flags::WRAPLINE);
-        let end = if wrapped {
-            len
-        } else {
-            (0..len)
-                .rev()
-                .find(|&c| !is_blank(&row[Column(c)]))
-                .map_or(0, |c| c + 1)
-        };
-        // The row after a wrapped one needs a character, even blank: the line break written
-        // after it would otherwise cancel the pending wrap, and the row would not exist.
-        let end = if continues { end.max(len.min(1)) } else { end };
+        let (end, wrapped) = row_extent(row, columns, continues);
         continues = wrapped;
-        for column in 0..end {
-            let cell = &row[Column(column)];
-            if cell.flags.intersects(SPACERS) {
-                continue;
-            }
-            pen = switch_pen(pen, Pen::of(cell), out);
-            write_cell_text(cell, out);
-        }
+        pen = write_row_cells(row, end, pen, out);
         if line + 1 < bottom && !wrapped {
             // A line feed that scrolls fills the new row with the pen's background.
             pen = switch_pen(pen, Pen::default(), out);
@@ -92,6 +71,44 @@ fn write_rows(grid: &Grid<Cell>, out: &mut String) {
         }
     }
     switch_pen(pen, Pen::default(), out);
+}
+
+/// How far to write `row` and whether it wraps into the next one. `after_wrapped` is whether
+/// the row before wrapped into this one.
+fn row_extent(row: &Row<Cell>, columns: usize, after_wrapped: bool) -> (usize, bool) {
+    let len = row.len().min(columns);
+    let wrapped = len == columns && len > 0 && row[Column(len - 1)].flags.contains(Flags::WRAPLINE);
+    let end = if wrapped { len } else { content_end(row, len) };
+    // The row after a wrapped one needs a character, even blank: the line break written
+    // after it would otherwise cancel the pending wrap, and the row would not exist.
+    let end = if after_wrapped {
+        end.max(len.min(1))
+    } else {
+        end
+    };
+    (end, wrapped)
+}
+
+/// Writes the first `end` cells of `row` that are not spacers, switching the pen as they ask;
+/// the pen now in force.
+fn write_row_cells(row: &Row<Cell>, end: usize, mut pen: Pen, out: &mut String) -> Pen {
+    for column in 0..end {
+        let cell = &row[Column(column)];
+        if cell.flags.intersects(SPACERS) {
+            continue;
+        }
+        pen = switch_pen(pen, Pen::of(cell), out);
+        write_cell_text(cell, out);
+    }
+    pen
+}
+
+/// The column after the last non-blank cell among the first `len` of `row`; 0 for a blank row.
+fn content_end(row: &Row<Cell>, len: usize) -> usize {
+    (0..len)
+        .rev()
+        .find(|&c| !is_blank(&row[Column(c)]))
+        .map_or(0, |c| c + 1)
 }
 
 /// Writes the switch from `from` to `to` and returns the pen now in force.

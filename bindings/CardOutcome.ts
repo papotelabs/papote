@@ -4,12 +4,14 @@ import type { AgentCallOutcome } from "./AgentCallOutcome";
 import type { ChoiceOutcome } from "./ChoiceOutcome";
 import type { ConfirmationOutcome } from "./ConfirmationOutcome";
 import type { LessonsOutcome } from "./LessonsOutcome";
+import type { LinkMcpOutcome } from "./LinkMcpOutcome";
 import type { NotificationOutcome } from "./NotificationOutcome";
 import type { PermissionRefusedOutcome } from "./PermissionRefusedOutcome";
 import type { QuestionOutcome } from "./QuestionOutcome";
 import type { SecretOutcome } from "./SecretOutcome";
 
 /**
- * What the person chose, saved when the card leaves `pending`.
+ * What the person chose, saved when the card leaves `pending`. Written by shape (untagged);
+ * read back by the card's kind, so the variants' order does not decide.
  */
-export type CardOutcome = LessonsOutcome | AgentCallOutcome | QuestionOutcome | ChoiceOutcome | AddPluginOutcome | PermissionRefusedOutcome | ConfirmationOutcome | NotificationOutcome | SecretOutcome;
+export type CardOutcome = LessonsOutcome | AgentCallOutcome | QuestionOutcome | ChoiceOutcome | AddPluginOutcome | LinkMcpOutcome | PermissionRefusedOutcome | ConfirmationOutcome | NotificationOutcome | SecretOutcome;

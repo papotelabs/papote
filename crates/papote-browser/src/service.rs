@@ -4,15 +4,22 @@
 use crate::BrowserError;
 use crate::launch::{Engine, EngineInfo, launch};
 use crate::lookup::find;
+use papote_core::process_owners::{ProcessOwner, ProcessOwners};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 use tokio::time::Instant;
 
-/// The idle time after which the engine is stopped: 10 minutes, the Browser plugin's
-/// `idleMinutes` default.
+/// The idle time after which the engine is stopped: 10 minutes, server-wide. Not a setting
+/// (wiki: Browser plugin › Settings).
 pub const DEFAULT_IDLE: Duration = Duration::from_secs(10 * 60);
+/// The idle time after which a conversation's page is closed: 10 minutes without a browser
+/// call from that conversation, and without the person watching the page. Not a setting, as
+/// [`DEFAULT_IDLE`] is not: a live headless tab is the largest cost an idle conversation keeps,
+/// and the engine's own idle stop never comes while other conversations use the browser. The
+/// person's page is not closed this way; it follows the engine's idle stop.
+pub const PAGE_IDLE: Duration = Duration::from_secs(10 * 60);
 /// The time a browser is given to open its debugging channel. A first start on a new profile
 /// writes the profile, so it is generous.
 pub const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(30);
@@ -71,6 +78,9 @@ pub struct EngineConfig {
     pub choice: ProgramChoice,
     /// Stop the engine after this long without use.
     pub idle: Duration,
+    /// Close a conversation's page after this long without its use, normally [`PAGE_IDLE`]
+    /// (shorter in tests).
+    pub page_idle: Duration,
     /// How long a start may take.
     pub start_timeout: Duration,
     /// Where screenshots are saved, normally [`screenshots_dir`].
@@ -79,13 +89,14 @@ pub struct EngineConfig {
 
 impl EngineConfig {
     /// The defaults for the data folder `data_dir`: its profile and screenshots folder, no
-    /// setting, 10 idle minutes.
+    /// setting, 10 idle minutes for the engine and for a conversation's page.
     pub fn new(data_dir: &Path) -> Self {
         Self {
             profile: profile_dir(data_dir),
             browser: None,
             choice: ProgramChoice::default(),
             idle: DEFAULT_IDLE,
+            page_idle: PAGE_IDLE,
             start_timeout: DEFAULT_START_TIMEOUT,
             screenshots: screenshots_dir(data_dir),
         }
@@ -107,6 +118,8 @@ pub struct BrowserService {
 #[derive(Debug)]
 struct Inner {
     config: EngineConfig,
+    /// Where the browser's process is registered while it runs.
+    owners: Arc<ProcessOwners>,
     state: tokio::sync::Mutex<State>,
     last_used: Mutex<Instant>,
     /// How many holds ([`BrowserService::hold`]) keep the engine from its idle stop.
@@ -121,11 +134,18 @@ struct State {
 }
 
 impl BrowserService {
-    /// A service with no engine running yet.
+    /// A service with no engine running yet, its browser registered nowhere anyone reads.
     pub fn new(config: EngineConfig) -> Self {
+        Self::with_owners(config, ProcessOwners::detached())
+    }
+
+    /// A service with no engine running yet, whose browser is registered in `owners` (the
+    /// server's) as [`ProcessOwner::Browser`] while it runs.
+    pub fn with_owners(config: EngineConfig, owners: Arc<ProcessOwners>) -> Self {
         Self {
             inner: Arc::new(Inner {
                 config,
+                owners,
                 state: tokio::sync::Mutex::new(State::default()),
                 last_used: Mutex::new(Instant::now()),
                 holds: AtomicUsize::new(0),
@@ -152,7 +172,9 @@ impl BrowserService {
         }
         let config = &self.inner.config;
         let choice = find(config.choice.current().or_else(|| config.browser.clone())).await?;
-        let engine = launch(choice, &config.profile, config.start_timeout).await?;
+        let mut engine = launch(choice, &config.profile, config.start_timeout).await?;
+        let owners = &self.inner.owners;
+        engine.owned_by(owners.register(engine.pid(), ProcessOwner::Browser));
         let info = engine.info().clone();
         state.generation += 1;
         let generation = state.generation;
@@ -254,8 +276,8 @@ mod choice_tests {
 
     #[tokio::test]
     async fn the_offered_program_is_what_a_start_looks_for() {
-        let data = std::env::temp_dir().join("papote-choice-test");
-        let config = EngineConfig::new(&data);
+        let data = tempfile::tempdir().expect("a folder");
+        let config = EngineConfig::new(data.path());
         let service = BrowserService::new(config.clone());
         config
             .choice

@@ -201,7 +201,7 @@ async fn stopping_the_runner_kills_its_programs_and_refuses_new_ones() {
         request(&shell().0.name, script(&["echo"], "true")),
     )
     .await;
-    assert!(matches!(refused, Err(RunError::Busy)));
+    assert!(matches!(&refused, Err(RunError::Failed(why)) if why.contains("stopping")));
     child.wait().await;
 }
 

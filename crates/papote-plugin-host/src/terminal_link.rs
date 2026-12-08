@@ -15,14 +15,19 @@
 use papote_core::ids::{IdGen, WorkspaceSlug};
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::terminal::CreateDesk;
+use papote_core::process_owners::ProcessOwners;
 use papote_terminal::profiles::{Detected, Platform, RealSystem, System, detect, find_program};
 use papote_terminal::session::{Close, Sessions};
-use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+use crate::per_plugin::{PerPlugin, end_each};
 use crate::terminal_holds::Holds;
 use crate::terminal_titles::{ConversationTitles, NoTitles};
+
+/// The shortest time between two detections: a refresh sooner gets the last one.
+pub(crate) const REDETECT_AFTER: Duration = Duration::from_secs(10);
 
 /// Where the profiles come from.
 enum Source {
@@ -36,11 +41,14 @@ enum Source {
 pub struct Terminals {
     ids: Arc<dyn IdGen>,
     source: Source,
-    /// The last detection; detection runs once at a time, so two first uses detect once.
-    detected: tokio::sync::Mutex<Option<Arc<Detected>>>,
-    registries: Mutex<HashMap<(WorkspaceSlug, PluginId), Arc<Sessions>>>,
+    /// The last detection and when it ended; detection runs once at a time, so two first uses
+    /// detect once.
+    detected: tokio::sync::Mutex<Option<(Arc<Detected>, Instant)>>,
+    registries: PerPlugin<Sessions>,
     /// The person's take-overs (`terminal.hold`).
     holds: Holds,
+    /// Where each session's program is registered while it runs.
+    owners: Arc<ProcessOwners>,
 }
 
 impl Terminals {
@@ -64,17 +72,23 @@ impl Terminals {
             ids,
             source,
             detected: tokio::sync::Mutex::default(),
-            registries: Mutex::default(),
+            registries: PerPlugin::default(),
             holds: Holds::default(),
+            owners: ProcessOwners::detached(),
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<(WorkspaceSlug, PluginId), Arc<Sessions>>> {
-        self.registries.lock().unwrap_or_else(|p| p.into_inner())
+    /// The same, each session's program registered in `owners` (the server's) as its
+    /// workspace's terminal while it runs.
+    pub fn with_owners(mut self, owners: Arc<ProcessOwners>) -> Self {
+        self.owners = owners;
+        self
     }
 
     /// The profiles: the last detection, or a new one when there is none yet or `refresh`
-    /// asks (**Detect again**). A detection takes at most about 5 s and never fails.
+    /// asks (**Detect again**). A detection takes at most about 5 s and never fails. A refresh
+    /// within [`REDETECT_AFTER`] of the last detection answers that one: any granted caller,
+    /// an agent's tool call included, may ask for one, and every `create` waits behind it.
     pub async fn profiles(&self, refresh: bool) -> Arc<Detected> {
         let (system, platform) = match &self.source {
             Source::Fixed(detected) => return detected.clone(),
@@ -82,10 +96,10 @@ impl Terminals {
         };
         let mut cached = self.detected.lock().await;
         match &*cached {
-            Some(detected) if !refresh => detected.clone(),
+            Some((detected, at)) if !refresh || at.elapsed() < REDETECT_AFTER => detected.clone(),
             _ => {
                 let detected = Arc::new(detect(system.as_ref(), platform).await);
-                *cached = Some(detected.clone());
+                *cached = Some((detected.clone(), Instant::now()));
                 detected
             }
         }
@@ -107,16 +121,15 @@ impl Terminals {
     /// The sessions of `plugin` in `ws`, made empty on first use. The limit `maxSessions`
     /// applies to each registry.
     pub fn sessions(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> Arc<Sessions> {
-        self.lock()
-            .entry((ws.clone(), plugin.clone()))
-            .or_insert_with(|| Arc::new(Sessions::new(self.ids.clone())))
-            .clone()
+        self.registries.get_or(ws, plugin, || {
+            Sessions::new(self.ids.clone()).with_owners(self.owners.clone(), ws.clone())
+        })
     }
 
     /// The sessions of `plugin` in `ws`, when it has had any since it was added: what the
     /// `pty.*` wire attaches a widget to. Never makes a registry.
     pub fn existing(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> Option<Arc<Sessions>> {
-        self.lock().get(&(ws.clone(), plugin.clone())).cloned()
+        self.registries.existing(ws, plugin)
     }
 
     /// Whether `sessions` is still the registry of `plugin` in `ws`: false once the plugin was
@@ -127,17 +140,14 @@ impl Terminals {
         plugin: &PluginId,
         sessions: &Arc<Sessions>,
     ) -> bool {
-        self.lock()
-            .get(&(ws.clone(), plugin.clone()))
-            .is_some_and(|held| Arc::ptr_eq(held, sessions))
+        self.registries.is_current(ws, plugin, sessions)
     }
 
     /// Ends every session of `plugin` in `ws` (it was removed from the workspace): each
     /// terminal is hung up and its tree killed after the grace, all at once.
     pub async fn end(&self, ws: &WorkspaceSlug, plugin: &PluginId) {
         self.holds.release_all(ws, plugin);
-        let removed = self.lock().remove(&(ws.clone(), plugin.clone()));
-        if let Some(sessions) = removed {
+        if let Some(sessions) = self.registries.take(ws, plugin) {
             sessions.close_all(Close::HangUp).await;
         }
     }
@@ -149,22 +159,19 @@ impl Terminals {
         if self.existing(ws, plugin).is_none() {
             return;
         }
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            let (me, ws, plugin) = (self.clone(), ws.clone(), plugin.clone());
-            runtime.spawn(async move { me.end(&ws, &plugin).await });
-        }
+        let (me, ws, plugin) = (self.clone(), ws.clone(), plugin.clone());
+        crate::per_plugin::end_soon(async move { me.end(&ws, &plugin).await });
     }
 
     /// Ends every session of every workspace at once, killing each tree (the server stops;
     /// its children would die with it anyway).
     pub async fn end_all(&self) {
         self.holds.clear();
-        let all: Vec<Arc<Sessions>> = self.lock().drain().map(|(_, s)| s).collect();
-        let mut ends = tokio::task::JoinSet::new();
-        for sessions in all {
-            ends.spawn(async move { sessions.close_all(Close::Kill).await });
-        }
-        while ends.join_next().await.is_some() {}
+        let all = self.registries.take_all();
+        end_each(all, |sessions| async move {
+            sessions.close_all(Close::Kill).await
+        })
+        .await;
     }
 }
 

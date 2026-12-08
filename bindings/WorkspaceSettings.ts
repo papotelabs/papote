@@ -110,4 +110,10 @@ claudeIdleMinutes: number,
 /**
  * Claude Code processes at once, 1 to 16; default 4. One more waits for a slot.
  */
-claudeMaxProcesses: number, };
+claudeMaxProcesses: number, 
+/**
+ * MB (MiB) the process tree of one Claude Code segment (`claude` and what it starts) may
+ * hold, 512 to 32768 ([`crate::claude_limits::CLAUDE_MAX_MEMORY_MB_RANGE`]); default 4096.
+ * Past it the tree is killed and the turn fails.
+ */
+claudeMaxMemoryMb: number, };

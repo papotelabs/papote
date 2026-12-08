@@ -466,3 +466,29 @@ fn a_result_too_large_is_an_error_of_its_contributor() {
         assert!(a.errors[0].message.contains("bytes"));
     });
 }
+
+/// Results past the answer's total are refused, but only those: a refused result does not
+/// count toward the total, so a small one after it is still kept.
+#[test]
+fn a_result_past_the_answers_total_fails_alone() {
+    block_on(async {
+        let slot = "files.editor.diagnostics";
+        let near_max = json!("x".repeat(MAX_RESULT_BYTES - 100));
+        let ids = ["a", "b", "c", "d", "e"];
+        let added: Vec<Manifest> = ids
+            .iter()
+            .map(|id| contributing(id, slot, json!([{ "handler": "h" }])))
+            .collect();
+        let answers = ids.iter().map(|id| match *id {
+            "e" => (*id, Ok(json!([]))),
+            _ => (*id, Ok(near_max.clone())),
+        });
+        let calls = Calls::answering(answers.collect());
+        let params = json!({ "slot": slot, "args": { "path": "a" } });
+        let a = call(&files(), params, &added, &calls)
+            .await
+            .unwrap_or_default();
+        assert_eq!(plugins(&a), ["a", "b", "c", "e"]);
+        assert_eq!(a.errors.len(), 1, "{:?}", a.errors);
+    });
+}

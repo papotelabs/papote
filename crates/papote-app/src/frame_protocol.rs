@@ -36,22 +36,23 @@ pub(crate) const SCHEME: &str = "papote-frame";
 const ORIGINS: &str = "http://papote-frame.localhost papote-frame://localhost";
 
 /// The shell's origins, the only pages allowed to frame the loader: the built shell on Windows
-/// and elsewhere, and, in a debug build, the Vite dev server of `tauri.conf.json`'s `devUrl`.
-fn ancestors() -> &'static str {
-    if cfg!(debug_assertions) {
-        "http://tauri.localhost https://tauri.localhost tauri://localhost http://127.0.0.1:1420 http://localhost:1420"
-    } else {
-        "http://tauri.localhost https://tauri.localhost tauri://localhost"
+/// and elsewhere, and `dev_origin`, the Vite dev server a debug build loads
+/// ([`crate::main_window::dev_origin`], from `tauri.conf.json`'s `devUrl`).
+fn ancestors(dev_origin: Option<&str>) -> String {
+    let built = "http://tauri.localhost https://tauri.localhost tauri://localhost";
+    match dev_origin {
+        Some(dev) => format!("{built} {dev}"),
+        None => built.to_owned(),
     }
 }
 
-/// The loader page's policy.
-pub(crate) fn policy() -> String {
+/// The loader page's policy; `dev_origin` as for [`ancestors`].
+pub(crate) fn policy(dev_origin: Option<&str>) -> String {
     format!(
         "sandbox allow-scripts; default-src 'none'; script-src {ORIGINS} blob:; \
          style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; \
          form-action 'none'; frame-ancestors {}",
-        ancestors()
+        ancestors(dev_origin)
     )
 }
 
@@ -120,12 +121,16 @@ pub(crate) fn answer(method: &str, path: &str) -> (StatusCode, &'static str, &'s
 }
 
 /// The scheme's handler: [`answer`] with the page's policy and no caching or sniffing.
-pub(crate) fn respond(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+/// `dev_origin` as for [`ancestors`].
+pub(crate) fn respond(
+    request: &Request<Vec<u8>>,
+    dev_origin: Option<&str>,
+) -> Response<Cow<'static, [u8]>> {
     let (status, content_type, body) = answer(request.method().as_str(), request.uri().path());
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, content_type)
-        .header(header::CONTENT_SECURITY_POLICY, policy())
+        .header(header::CONTENT_SECURITY_POLICY, policy(dev_origin))
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
         .header(header::CACHE_CONTROL, "no-store")
         .header("Cross-Origin-Resource-Policy", "cross-origin")

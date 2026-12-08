@@ -2,6 +2,7 @@
 import type { Side } from "./Side";
 import type { StatusArea } from "./StatusArea";
 import type { StatusValue } from "./StatusValue";
+import type { ViewRuntime } from "./ViewRuntime";
 import type { When } from "./When";
 
 /**
@@ -40,4 +41,12 @@ when?: When,
 /**
  * For a handler item: the last value, `null` until the plugin gave one.
  */
-value: StatusValue | null, };
+value: StatusValue | null, 
+/**
+ * Where a view item's module runs: a worker (absent) or, for a power plugin, the page.
+ */
+runtime?: ViewRuntime, 
+/**
+ * A page view is drawn in a shadow root of its own unless this is `false`; absent when true.
+ */
+shadow?: boolean, };

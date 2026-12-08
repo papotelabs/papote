@@ -2,6 +2,7 @@
 import type { Card } from "./Card";
 import type { CardId } from "./CardId";
 import type { Conversation } from "./Conversation";
+import type { Feedback } from "./Feedback";
 import type { Message } from "./Message";
 import type { MessageId } from "./MessageId";
 import type { RunId } from "./RunId";
@@ -17,7 +18,10 @@ export type ConversationSnapshot = {
 conversation: Conversation, 
 /**
  * Patched at `["messages", id]`, `["messages", id, "blocks", i]` and, while streaming,
- * `append` at `["messages", id, "blocks", i, "text"]`.
+ * `append` at `["messages", id, "blocks", i, "text"]`. A `queued` message leaves with
+ * `null` at `["messages", id]`: taken back (`conversation.unqueue`), or read, then set
+ * again `complete` under a new id where the model read it. A snapshot read from the
+ * store holds no `null`; a client treats it as absent.
  */
 messages: { [key in MessageId]: Message }, 
 /**
@@ -28,4 +32,12 @@ cards: { [key in CardId]: Card },
  * Its turns, keyed by run id (a message's `turnId`): when each started and ended.
  * Patched (`set`) at `["turns", id]` with the whole turn each time one is saved.
  */
-turns: { [key in RunId]: Turn }, };
+turns: { [key in RunId]: Turn }, 
+/**
+ * The person's ratings, keyed by [`crate::feedback::Feedback::key`]: `"conversation"` for
+ * the whole conversation, else the id of the assistant message rated. Patched (`set`) at
+ * `["feedback", key]` with the whole rating each time it is set or edited, and `null`
+ * when it is removed (a snapshot read from the store holds no `null`; a client treats it
+ * as absent).
+ */
+feedback: { [key in string]: Feedback }, };

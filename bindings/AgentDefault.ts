@@ -4,11 +4,13 @@ import type { Effort } from "./Effort";
 
 /**
  * One agent's default in one workspace. Each field absent: that value comes from the next
- * step (the launch default). Never empty when stored: setting an empty one clears it.
+ * step (the agent's file, the workspace's general default, then the launch default). Never
+ * empty when stored: setting an empty one clears it.
  */
 export type AgentDefault = { 
 /**
- * A configured provider. Alone, the agent runs on that provider's default model.
+ * A configured provider. Alone, the agent keeps the model the steps below chose when this
+ * provider offers it, else runs on the provider's default model.
  */
 provider?: string, 
 /**

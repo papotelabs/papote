@@ -120,8 +120,7 @@ impl FlagSource for ExperimentalFlags {
 /// Reads the flags from the file's text; a sentence when it is not valid JSON or a value is not
 /// a boolean.
 pub fn parse(text: &str) -> Result<ExperimentalFlags, String> {
-    // A file saved by a Windows editor may start with a byte order mark.
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let text = crate::text_file::without_bom(text);
     serde_json::from_str(text).map_err(|e| format!("{FILE_NAME} could not be read: {e}"))
 }
 

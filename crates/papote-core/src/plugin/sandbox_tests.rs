@@ -43,6 +43,7 @@ pub(super) fn grant(permissions: Permissions) -> PluginGrant {
         component_sha256: None,
         added_at: Timestamp(1),
         allowed_tools: Default::default(),
+        items: Default::default(),
         power: false,
     }
 }

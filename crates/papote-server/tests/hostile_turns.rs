@@ -65,14 +65,30 @@ async fn a_turn_goes_on_when_its_client_vanishes_and_another_stops_it() {
         snap["snapshot"]["conversation"]["state"], "working",
         "{snap}"
     );
-    let busy = b
+    // A send while the turn runs waits in it, queued; B takes it back.
+    let queued = b
         .call(
             "conversation.send",
             json!({ "conversation": conv, "text": "Me too" }),
         )
         .await;
-    let code = busy["error"]["code"].as_i64();
-    assert!(matches!(code, Some(-32002 | -32003)), "{busy}");
+    let message = queued["result"]["queued"].clone();
+    assert!(message.is_string(), "{queued}");
+    assert!(queued["result"].get("turn").is_none(), "{queued}");
+    let taken = b
+        .call(
+            "conversation.unqueue",
+            json!({ "conversation": conv, "message": message }),
+        )
+        .await;
+    assert_eq!(taken["result"], Value::Null, "{taken}");
+    let again = b
+        .call(
+            "conversation.unqueue",
+            json!({ "conversation": conv, "message": message }),
+        )
+        .await;
+    assert_eq!(again["error"]["code"], -32002, "{again}");
 
     let stopped = b
         .call("conversation.stop", json!({ "conversation": conv }))
@@ -84,6 +100,10 @@ async fn a_turn_goes_on_when_its_client_vanishes_and_another_stops_it() {
     assert!(
         !format!("{list:?}").contains("Half an ans"),
         "partial text dropped: {list:?}"
+    );
+    assert!(
+        !format!("{list:?}").contains("Me too"),
+        "taken back: {list:?}"
     );
     assert!(list.iter().all(|m| m["status"] != "streaming"), "{list:?}");
 }
@@ -112,17 +132,22 @@ async fn two_clients_on_one_conversation_see_the_same_patches() {
         .await;
     b.patches_until(&topic, &mut seq_b, streams("Thinking"))
         .await;
-    // B cannot start a second turn over A's.
-    let refused = b
+    // B cannot start a second turn over A's: its message waits in A's turn, until taken back.
+    let queued = b
         .call(
             "conversation.send",
             json!({ "conversation": conv, "text": "Hijack" }),
         )
         .await;
-    assert!(
-        matches!(refused["error"]["code"].as_i64(), Some(-32002 | -32003)),
-        "{refused}"
-    );
+    assert!(queued["result"]["queued"].is_string(), "{queued}");
+    assert!(queued["result"].get("turn").is_none(), "{queued}");
+    let taken = b
+        .call(
+            "conversation.unqueue",
+            json!({ "conversation": conv, "message": queued["result"]["queued"] }),
+        )
+        .await;
+    assert_eq!(taken["result"], Value::Null, "{taken}");
     // Both ask to stop at once: one stops the turn, the other finds nothing (or is told busy).
     let ia = a
         .send("conversation.stop", json!({ "conversation": conv }))

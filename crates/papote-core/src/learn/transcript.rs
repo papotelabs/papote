@@ -8,6 +8,7 @@
 
 use crate::card::Card;
 use crate::conversation::{Conversation, Turn, micros_to_usd};
+use crate::feedback::Feedback;
 use crate::message::{Block, Message, Role};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -49,14 +50,22 @@ pub fn page(
     turns: &[Turn],
     messages: &[Message],
     cards: &[Card],
+    feedback: &[Feedback],
     from: usize,
     budget: Option<usize>,
 ) -> Page {
     let mut out = String::new();
     if from == 0 {
         head(&mut out, conv, turns, messages.len());
+        if let Some(f) = feedback.iter().find(|f| f.message.is_none()) {
+            let _ = writeln!(
+                out,
+                "Person's rating of the whole conversation: {}",
+                rating_text(f)
+            );
+        }
     }
-    let record = Record::new(turns, messages, cards);
+    let record = Record::new(turns, messages, cards, feedback);
     // Room kept for the closing line: the longest it can be.
     let reserve = match budget {
         Some(_) => closing(Some(messages.len()), messages.len())
@@ -91,10 +100,21 @@ struct Record<'a> {
     /// The index of the last message of each turn, by turn id.
     last_of_turn: BTreeMap<&'a str, usize>,
     cards: &'a [Card],
+    /// The person's rating of each message rated, by message id.
+    rated: BTreeMap<&'a str, &'a Feedback>,
 }
 
 impl<'a> Record<'a> {
-    fn new(turns: &'a [Turn], messages: &'a [Message], cards: &'a [Card]) -> Self {
+    fn new(
+        turns: &'a [Turn],
+        messages: &'a [Message],
+        cards: &'a [Card],
+        feedback: &'a [Feedback],
+    ) -> Self {
+        let rated = feedback
+            .iter()
+            .filter_map(|f| Some((f.message.as_ref()?.as_str(), f)))
+            .collect();
         let last_of_turn = messages
             .iter()
             .enumerate()
@@ -108,6 +128,7 @@ impl<'a> Record<'a> {
             nested,
             last_of_turn,
             cards,
+            rated,
         }
     }
 
@@ -122,6 +143,9 @@ impl<'a> Record<'a> {
         );
         for card in self.cards.iter().filter(|c| self.goes_after(c, i, m)) {
             card_line(&mut text, card);
+        }
+        if let Some(f) = self.rated.get(m.id.as_str()) {
+            let _ = writeln!(text, "[the person rated this reply: {}]", rating_text(f));
         }
         text
     }
@@ -252,6 +276,9 @@ fn message(out: &mut String, i: usize, m: &Message, nested_agent: Option<&str>) 
     }
 }
 
+/// A card: its kind, owner and status on Papote's own line, then its text and its outcome
+/// inside the data wrap. Both may come from a plugin (a plugin card's outcome is what its view
+/// sent), so neither may read as Papote's record.
 fn card_line(out: &mut String, card: &Card) {
     let status = card
         .status
@@ -261,20 +288,33 @@ fn card_line(out: &mut String, card: &Card) {
         .outcome
         .as_ref()
         .and_then(|o| serde_json::to_string(o).ok())
-        .map(|o| format!(" · outcome {}", cut(&o, INPUT_CHARS)))
+        .map(|o| format!("\noutcome: {}", cut(&as_data(&o), INPUT_CHARS)))
         .unwrap_or_default();
     let _ = writeln!(
         out,
-        "[card {} by {}, {status}{outcome}]\n{DATA_OPEN}\n{}\n{DATA_CLOSE}",
+        "[card {} by {}, {status}]\n{DATA_OPEN}\n{}{outcome}\n{DATA_CLOSE}",
         card.kind(),
         card.owner,
         cut(&as_data(&card.fallback), CARD_CHARS)
     );
 }
 
+/// A rating as a line reads it: `thumbs down — "comment"`. The comment is the person's own
+/// words, so it is outside any data wrap, but on one line (it cannot start a heading of its
+/// own) and with the wrap's markers defused (it can neither open nor close one).
+fn rating_text(f: &Feedback) -> String {
+    match &f.comment {
+        Some(c) => {
+            let one_line = c.split_whitespace().collect::<Vec<_>>().join(" ");
+            format!("{} — \"{}\"", f.rating.thumbs(), as_data(&one_line))
+        }
+        None => f.rating.thumbs().to_owned(),
+    }
+}
+
 /// Text a tool or a plugin brought in, with any marker of the data wrap in it defused.
 fn as_data(text: &str) -> String {
-    crate::plugin::browser::defuse_stems(text, &DATA_STEMS)
+    crate::defuse::defuse_stems(text, &DATA_STEMS)
 }
 
 /// `text` cut at `max` characters, saying how much was left out.
@@ -287,7 +327,8 @@ fn cut(text: &str, max: usize) -> String {
     format!("{kept}… [{} more characters cut]", count - max)
 }
 
-/// About how many tokens `text` is: four characters a token.
+/// About how many tokens `text` is: four bytes a token, so text outside ASCII is overstated,
+/// and the estimate errs high.
 pub fn tokens_of(text: &str) -> u64 {
     (text.len() as u64).div_ceil(4)
 }
@@ -295,3 +336,7 @@ pub fn tokens_of(text: &str) -> u64 {
 #[cfg(test)]
 #[path = "transcript_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "transcript_ratings_tests.rs"]
+mod ratings_tests;

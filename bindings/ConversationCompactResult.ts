@@ -2,9 +2,10 @@
 import type { Conversation } from "./Conversation";
 
 /**
- * `conversation.compact` result, after its patch of the conversation. `-32009` (conflict)
+ * `conversation.compact` result, after its patch of the conversation. `-32002` (conflict)
  * when it is not the person's turn, nothing was said since the last compaction, or the
- * summariser failed (its words in the message); busy while another action holds it.
+ * summariser failed (its words in the message); `-32003` (busy) while another action holds
+ * it.
  */
 export type ConversationCompactResult = { 
 /**

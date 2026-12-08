@@ -52,7 +52,12 @@ fn refused(edit: impl FnOnce(&mut Value)) -> String {
 #[test]
 fn the_wikis_sketch_loads_with_no_backend() {
     let m = with(|_| {}).unwrap();
-    assert!(m.warnings.is_empty(), "{:?}", m.warnings);
+    // Only the note that the sketch writes `permissions` as the older object.
+    assert!(
+        m.warnings.iter().all(|w| w.starts_with("permissions:")),
+        "{:?}",
+        m.warnings
+    );
     assert!(m.backend.is_none());
     assert_eq!(m.category.as_deref(), Some("Tools"));
     assert_eq!(m.permissions.host, SCREENSHOT_HOST);
@@ -142,6 +147,18 @@ fn a_command_has_exactly_one_of_handler_link_and_event() {
 }
 
 #[test]
+fn a_copy_menu_item_needs_the_clipboard_grant() {
+    let item = json!([{ "id": "copy-name", "place": "screenshot.shot", "title": "Copy name", "copy": { "fact": "name" } }]);
+    let m = with(|v| v["contribute"]["shell.menu"] = item.clone()).unwrap();
+    assert_eq!(m.contribute.menus[0].copy.as_ref().unwrap().fact, "name");
+    let fault = refused(|v| {
+        v["contribute"]["shell.menu"] = item.clone();
+        v["permissions"]["host"] = json!(["capture.window", "globalKey"]);
+    });
+    assert!(fault.contains("clipboard.write"), "{fault}");
+}
+
+#[test]
 fn global_needs_keys_and_the_global_key_grant() {
     let no_grant = refused(|v| v["permissions"]["host"] = json!(["capture.window"]));
     assert!(no_grant.contains("globalKey"), "{no_grant}");
@@ -192,7 +209,13 @@ fn the_grant_records_the_host_list_and_old_grants_read_as_none() {
 #[test]
 fn the_add_card_flags_screen_and_global_key_as_large() {
     let m = with(|_| {}).unwrap();
-    let card = AddPluginData::of(&[&m], "To take screenshots.", &HostPlace::os_only()).unwrap();
+    let card = AddPluginData::of(
+        &[&m],
+        "To take screenshots.",
+        &HostPlace::os_only(),
+        &crate::permission_items::RiskSizes::shipped(),
+    )
+    .unwrap();
     let large: Vec<(HostCapability, bool)> = card
         .host_flags
         .iter()
@@ -253,7 +276,13 @@ fn the_add_card_flags_the_browser_grant_as_large() {
     })
     .unwrap();
     assert_eq!(m.permissions.host, [HostCapability::Browser]);
-    let card = AddPluginData::of(&[&m], "To test pages.", &HostPlace::os_only()).unwrap();
+    let card = AddPluginData::of(
+        &[&m],
+        "To test pages.",
+        &HostPlace::os_only(),
+        &crate::permission_items::RiskSizes::shipped(),
+    )
+    .unwrap();
     assert_eq!(
         serde_json::to_value(&card).unwrap()["hostFlags"],
         json!([{ "capability": "browser", "large": true }])

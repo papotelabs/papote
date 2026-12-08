@@ -202,3 +202,28 @@ fn a_detect_program_installed_after_the_add_is_granted_by_detect_again() {
     );
     assert_eq!(names(&grant), ["git", "node", "cargo"]);
 }
+
+#[test]
+fn the_recheck_at_start_records_programs_installed_since_and_writes_only_a_change() {
+    let s = setup_with(vec![tools_plugin()]);
+    let plan = block_on(s.gateway.add_plan(&dev(), "tools")).unwrap();
+    block_on(s.gateway.add(&dev(), "tools", &plan)).unwrap();
+    assert!(grant_of(&s.gateway, "tools").program_paths.is_empty());
+
+    s.plugins
+        .set_programs([("git".to_owned(), PathBuf::from("/opt/git"))].into());
+    let report = block_on(s.gateway.recheck_programs_at_start());
+    assert_eq!(report.changed, 1);
+    assert!(report.failures.is_empty());
+    let grant = grant_of(&s.gateway, "tools");
+    assert_eq!(
+        grant.program_paths,
+        [("git".to_owned(), PathBuf::from("/opt/git"))].into()
+    );
+    assert_eq!(s.plugins.added(&dev())[0], grant);
+
+    // Nothing changed since (the recorded file is not on this disk, so git is located again
+    // and found at the same place): nothing is written.
+    let again = block_on(s.gateway.recheck_programs_at_start());
+    assert_eq!(again.changed, 0);
+}

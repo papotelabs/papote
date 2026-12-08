@@ -1,10 +1,17 @@
 //! Semver of plugins: the `version` check and the ranges `requires` names
 //! (`">=1.2.0 <2.0.0"`), so the store page can say whether a required plugin's version fits.
 //!
-//! A small subset of npm's ranges, enough for what a manifest writes: comparators `>=`, `>`,
-//! `<=`, `<`, `=`, a bare version, `^`, `~`, `*`, joined by spaces (all must hold) and `||`
-//! (any side). A range outside it is "not understood" ([`satisfies`] gives `None`), never an
-//! error: `requires` is kept as written.
+//! A subset of npm's ranges, enough for what a manifest writes: comparators `>=`, `>`, `<=`,
+//! `<`, `=`, a bare version, `^`, `~`, joined by spaces (all must hold) and `||` (any side). An
+//! operator may stand apart from its version (`>= 1.2.0`). A version may be partial, its open
+//! parts left out or written `x`, `X` or `*` (`1.2`, `1.x`, `*`), and reads as npm reads it:
+//! `>1.2` is `>=1.3.0`, `<=1.2` is `<1.3.0`, `1.2` and `=1.2` are `>=1.2.0 <1.3.0`. A range
+//! outside it (a hyphen range `1.0.0 - 2.0.0`, `~>`) is "not understood" ([`satisfies`] gives
+//! `None`), never an error: `requires` is kept as written.
+//!
+//! One departure from npm: a pre-release is held against a range by precedence alone
+//! (`1.3.0-beta.1` satisfies `>=1.2.0`), where npm leaves it out unless a comparator of the
+//! same `major.minor.patch` names a pre-release.
 
 use std::cmp::Ordering;
 
@@ -157,44 +164,100 @@ pub fn check_version(version: &str) -> Result<(), String> {
 /// A comparator as a test on a version.
 type Test = Box<dyn Fn(&Version) -> bool>;
 
-/// One comparator, as a test on a version.
-fn comparator(text: &str) -> Option<Test> {
-    if text == "*" || text == "x" {
-        return Some(Box::new(|_| true));
+/// The operators a comparator may start with, longest first so `>=` is not read as `>`.
+const OPERATORS: [&str; 7] = [">=", "<=", ">", "<", "=", "^", "~"];
+
+/// The version a range names, possibly partial: `1`, `1.2`, `1.2.3[-pre]`, where `x`, `X` or
+/// `*` stands for a part left open (`1.x`, `1.2.*`, `*`); with how many parts are fixed
+/// (0 to 3), the open ones read as 0.
+fn bound(text: &str) -> Option<(Version, usize)> {
+    if text.contains(['-', '+']) {
+        return Version::partial(text);
     }
-    for op in [">=", "<=", ">", "<", "="] {
-        if let Some(rest) = text.strip_prefix(op) {
-            let (bound, _) = Version::partial(rest)?;
-            return Some(match op {
-                ">=" => Box::new(move |v| *v >= bound),
-                "<=" => Box::new(move |v| *v <= bound),
-                ">" => Box::new(move |v| *v > bound),
-                "<" => Box::new(move |v| *v < bound),
-                _ => Box::new(move |v| *v == bound),
-            });
+    let parts: Vec<&str> = text.split('.').collect();
+    let open = |p: &&str| matches!(*p, "x" | "X" | "*");
+    let fixed = parts.iter().position(open).unwrap_or(parts.len());
+    if parts.len() > 3 || !parts[fixed..].iter().all(open) {
+        return None;
+    }
+    if fixed == 0 {
+        let any = Version {
+            major: 0,
+            minor: 0,
+            patch: 0,
+            pre: None,
+        };
+        return Some((any, 0));
+    }
+    Version::partial(&parts[..fixed].join("."))
+}
+
+/// The lowest version above every one a partial `bound` of `fixed` parts (1 or 2) names:
+/// `2.0.0` for `1`, `1.3.0` for `1.2`.
+fn above(bound: &Version, fixed: usize) -> (u64, u64, u64) {
+    match fixed {
+        1 => (bound.major + 1, 0, 0),
+        _ => (bound.major, bound.minor + 1, 0),
+    }
+}
+
+/// One comparator, as a test on a version. A partial bound reads as npm reads it: `>1.2` is
+/// `>=1.3.0`, `<=1.2` is `<1.3.0`, `=1.2` and `1.2` are `>=1.2.0 <1.3.0`.
+fn comparator(text: &str) -> Option<Test> {
+    let (op, rest) = OPERATORS
+        .iter()
+        .find_map(|op| text.strip_prefix(op).map(|rest| (*op, rest)))
+        .unwrap_or(("", text));
+    let (low, fixed) = bound(rest)?;
+    if fixed == 0 {
+        // `*`, `>=*`, `^x`: any version; `>*` and `<*`: none, as npm reads them.
+        let any = !matches!(op, ">" | "<");
+        return Some(Box::new(move |_| any));
+    }
+    if fixed == 3 && !matches!(op, "^" | "~") {
+        return Some(match op {
+            ">=" => Box::new(move |v| *v >= low),
+            "<=" => Box::new(move |v| *v <= low),
+            ">" => Box::new(move |v| *v > low),
+            "<" => Box::new(move |v| *v < low),
+            _ => Box::new(move |v| *v == low),
+        });
+    }
+    let high = match op {
+        ">=" => return Some(Box::new(move |v| *v >= low)),
+        "<" => return Some(Box::new(move |v| v.core() < low.core())),
+        ">" => {
+            let floor = above(&low, fixed);
+            return Some(Box::new(move |v| v.core() >= floor));
+        }
+        "<=" => {
+            let ceiling = above(&low, fixed);
+            return Some(Box::new(move |v| v.core() < ceiling));
+        }
+        // `^0.2.3` stays below 0.3.0, `^1.2` below 2.0.0, as npm does.
+        "^" if low.major > 0 || fixed == 1 => (low.major + 1, 0, 0),
+        "^" if low.minor > 0 || fixed == 2 => (0, low.minor + 1, 0),
+        "^" => (0, 0, low.patch + 1),
+        "~" if fixed == 3 => (low.major, low.minor + 1, 0),
+        // `=1.2`, `1.2`, `~1.2`: the versions the bound names.
+        _ => above(&low, fixed),
+    };
+    Some(Box::new(move |v| *v >= low && v.core() < high))
+}
+
+/// The comparators of one `||` alternative, an operator written apart from its version
+/// (`>= 1.2.0`) read as one; `None` for an operator with nothing after it.
+fn comparators(alternative: &str) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    let mut words = alternative.split_whitespace();
+    while let Some(word) = words.next() {
+        if OPERATORS.contains(&word) {
+            out.push(format!("{word}{}", words.next()?));
+        } else {
+            out.push(word.to_owned());
         }
     }
-    let (op, rest) = match text.chars().next() {
-        Some(c @ ('^' | '~')) => (Some(c), &text[1..]),
-        _ => (None, text),
-    };
-    let (low, parts) = Version::partial(rest)?;
-    let high = match (op, parts) {
-        (None, 3) => return Some(Box::new(move |v| *v == low)),
-        // `^0.2.3` stays below 0.3.0, `^1.2` below 2.0.0, as npm does.
-        (Some('^'), _) if low.major > 0 || parts == 1 => (low.major + 1, 0, 0),
-        (Some('^'), _) if low.minor > 0 || parts == 2 => (0, low.minor + 1, 0),
-        (Some('^'), _) => (0, 0, low.patch + 1),
-        (_, 1) => (low.major + 1, 0, 0),
-        _ => (low.major, low.minor + 1, 0),
-    };
-    let high = Version {
-        major: high.0,
-        minor: high.1,
-        patch: high.2,
-        pre: None,
-    };
-    Some(Box::new(move |v| *v >= low && v.core() < high.core()))
+    Some(out)
 }
 
 /// Whether `version` falls in `range`; `None` when either cannot be read.
@@ -202,9 +265,9 @@ pub fn satisfies(range: &str, version: &str) -> Option<bool> {
     let version = Version::parse(version)?;
     let mut any = false;
     for alternative in range.split("||") {
-        let tests: Vec<_> = alternative
-            .split_whitespace()
-            .map(comparator)
+        let tests: Vec<_> = comparators(alternative)?
+            .iter()
+            .map(|c| comparator(c))
             .collect::<Option<_>>()?;
         if tests.is_empty() {
             return None;
@@ -306,10 +369,46 @@ mod tests {
         no("1.2.3", "1.2.4");
         yes("<1.0.0 || >=2.0.0", "2.1.0");
         yes("*", "9.9.9");
-        for bad in ["", "latest", ">=", "^x", "1.2 <", "||"] {
+        for bad in ["", "latest", ">=", "^y", "1.2 <", "||", "1.x.3", "1.2.3.x"] {
             assert_eq!(satisfies(bad, "1.0.0"), None, "{bad:?}");
             assert!(!is_range(bad), "{bad:?}");
         }
         assert_eq!(satisfies("^1.0.0", "1.0"), None);
+    }
+
+    /// An operator written apart from its version, as npm allows: not "not understood".
+    #[test]
+    fn an_operator_may_stand_apart_from_its_version() {
+        assert_eq!(satisfies(">= 1.2.0", "1.4.0"), Some(true));
+        assert_eq!(satisfies(">= 1.2.0 < 2.0.0", "2.0.0"), Some(false));
+        assert_eq!(satisfies("^ 1.2.0 || = 3.0.0", "3.0.0"), Some(true));
+        assert!(is_range("~ 1.2"));
+    }
+
+    /// Partial bounds and `x` wildcards read as npm reads them.
+    #[test]
+    fn partial_bounds_name_every_version_they_cover() {
+        let yes = |r, v| assert_eq!(satisfies(r, v), Some(true), "{r} {v}");
+        let no = |r, v| assert_eq!(satisfies(r, v), Some(false), "{r} {v}");
+        no(">1.2", "1.2.5");
+        yes(">1.2", "1.3.0");
+        no(">1", "1.9.9");
+        yes(">1", "2.0.0");
+        yes("<=1.2", "1.2.9");
+        no("<=1.2", "1.3.0");
+        yes("<=1", "1.9.9");
+        no("<=1", "2.0.0");
+        yes("=1.2", "1.2.7");
+        no("=1.2", "1.3.0");
+        yes(">=1.2", "1.2.0");
+        no("<1.2", "1.2.0");
+        yes("<1.2", "1.1.9");
+        yes("1.x", "1.9.0");
+        no("1.x", "2.0.0");
+        yes("1.2.*", "1.2.4");
+        no("1.2.X", "1.3.0");
+        yes(">=1.x", "1.0.0");
+        yes("^x", "0.0.1");
+        no(">*", "1.0.0");
     }
 }

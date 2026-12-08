@@ -57,34 +57,33 @@ impl Screen {
 /// space.
 pub fn strip(raw: &str) -> String {
     let mut out = String::new();
-    let mut chars = raw.chars().peekable();
+    let mut chars = raw.chars();
     while let Some(c) = chars.next() {
         if c != '\x1b' {
             out.push(c);
             continue;
         }
         match chars.next() {
-            Some('[') => {
-                for c in chars.by_ref() {
-                    if c.is_ascii_alphabetic() {
-                        if c == 'C' {
-                            out.push(' ');
-                        }
-                        break;
-                    }
-                }
-            }
-            Some(']') => {
-                for c in chars.by_ref() {
-                    if c == '\x07' {
-                        break;
-                    }
-                }
-            }
+            Some('[') => skip_csi(&mut chars, &mut out),
+            Some(']') => skip_osc(&mut chars),
             _ => {}
         }
     }
     out
+}
+
+/// Consumes a CSI sequence up to its final letter, leaving a space for a cursor-forward.
+fn skip_csi(chars: &mut impl Iterator<Item = char>, out: &mut String) {
+    if let Some(last) = chars.find(char::is_ascii_alphabetic)
+        && last == 'C'
+    {
+        out.push(' ');
+    }
+}
+
+/// Consumes an OSC sequence up to its BEL.
+fn skip_osc(chars: &mut impl Iterator<Item = char>) {
+    chars.any(|c| c == '');
 }
 
 /// Types `line` and Enter (`\r`, as a terminal sends it).

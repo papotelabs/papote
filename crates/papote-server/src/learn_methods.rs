@@ -18,7 +18,7 @@ use ts_rs::TS;
 pub struct ConversationLearnParams {
     /// The workspace the conversations are in.
     pub workspace: WorkspaceSlug,
-    /// The conversations to learn from, 1 to 10, each once, none running or waiting on a card.
+    /// The conversations to learn from, at least one, each once, none running or waiting on a card.
     pub conversations: Vec<ConversationId>,
     /// The teacher's provider, model and effort, where they differ from its default (the
     /// `best` tier); its `agent` is ignored.

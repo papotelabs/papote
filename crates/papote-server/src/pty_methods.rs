@@ -14,19 +14,27 @@
 //! or closing drops it, which frees the hold and the reader (flow control). A session closed
 //! under its streams ends them with `pty.detached`.
 //!
+//! **Checked again.** What let a stream attach is checked again before each act on the session
+//! (`pty.input`, `pty.resize`, `pty.hold`), and when a view of its plugin closes on its
+//! connection: a stream whose plugin lost `terminal`, left the workspace or has no view open
+//! there any more ends with `pty.detached`. A connection holds at most
+//! [`MAX_STREAMS_PER_CONNECTION`] streams; past that an attach is refused `-32602`.
+//!
 //! [`PluginGateway::may_attach_terminal`]: papote_core::plugin::gateway::PluginGateway::may_attach_terminal
 
 use crate::error_data::{NotFoundData, data};
 use crate::hub::{ConnId, Outbox};
 use crate::methods::App;
 use crate::pty_rpc::{
-    PtyAckParams, PtyAttachParams, PtyAttachResult, PtyDetachParams, PtyMode, PtyStreamId,
+    PTY_DETACHED, PtyAckParams, PtyAttachParams, PtyAttachResult, PtyDetachParams,
+    PtyDetachedParams, PtyMode, PtyStreamId,
 };
 use crate::pty_sender::{Sender, hold_of, run_state};
-use crate::rpc::{Request, RpcError, codes, parse_params, response, to_json};
-use papote_core::ids::TerminalSessionId;
+use crate::rpc::{Request, RpcError, codes, notification, parse_params, response, to_json};
+use papote_core::ids::{TerminalSessionId, WorkspaceSlug};
 use papote_core::plugin::gateway::terminal::AttachRefusal;
 use papote_core::plugin::names::PluginId;
+use papote_core::plugin::view_ref::ViewRef;
 use papote_terminal::session::{Seat, Session};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -46,11 +54,26 @@ pub(crate) fn lock(map: &StreamMap) -> MutexGuard<'_, HashMap<PtyStreamId, Held>
     map.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// A stream: the connection that holds it, its seat, and the task that sends its output.
+/// Most streams one connection may hold at once: a window shows a few terminals; past this a
+/// reattach loop, not a widget.
+pub const MAX_STREAMS_PER_CONNECTION: usize = 64;
+
+/// A stream: the connection that holds it, its seat, the task that sends its output, and what
+/// it was attached for.
 pub(crate) struct Held {
     conn: ConnId,
     seat: Arc<Seat>,
     task: AbortHandle,
+    outbox: Outbox,
+    whose: Whose,
+}
+
+/// The view a stream was attached for: checked again before each act ([`App::acting_seat`]).
+#[derive(Clone)]
+pub(crate) struct Whose {
+    workspace: WorkspaceSlug,
+    plugin: String,
+    view: ViewRef,
 }
 
 /// The server's terminal streams, by id.
@@ -71,6 +94,49 @@ impl PtyStreams {
             .get(stream)
             .filter(|h| h.conn == conn)
             .map(|h| h.seat.clone())
+    }
+
+    /// The seat of `stream` and what it was attached for, if `conn` holds it.
+    fn held(&self, conn: ConnId, stream: &PtyStreamId) -> Option<(Arc<Seat>, Whose)> {
+        self.lock()
+            .get(stream)
+            .filter(|h| h.conn == conn)
+            .map(|h| (h.seat.clone(), h.whose.clone()))
+    }
+
+    /// The streams of `conn` attached for `plugin` in `workspace`.
+    fn of_plugin(
+        &self,
+        conn: ConnId,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+    ) -> Vec<(PtyStreamId, Whose)> {
+        self.lock()
+            .iter()
+            .filter(|(_, h)| {
+                h.conn == conn && h.whose.workspace == *workspace && h.whose.plugin == plugin
+            })
+            .map(|(id, h)| (id.clone(), h.whose.clone()))
+            .collect()
+    }
+
+    /// Ends `stream` of `conn` from the server's side: its seat given up and the widget told
+    /// `pty.detached`.
+    fn end(&self, conn: ConnId, stream: &PtyStreamId) {
+        let gone = {
+            let mut held = self.lock();
+            match held.get(stream) {
+                Some(h) if h.conn == conn => held.remove(stream),
+                _ => None,
+            }
+        };
+        if let Some(gone) = gone {
+            gone.task.abort();
+            let detached = PtyDetachedParams {
+                stream: stream.clone(),
+            };
+            let _ = gone.outbox.send(notification(PTY_DETACHED, &detached));
+        }
     }
 
     /// Ends every stream of `conn`, giving their seats up: its connection closed.
@@ -133,7 +199,7 @@ impl App {
             "pty.detach" => self.pty_detach(conn, params),
             "pty.input" => self.pty_input(conn, params).await,
             "pty.resize" => self.pty_resize(conn, params).await,
-            "pty.hold" => self.pty_hold(conn, params),
+            "pty.hold" => self.pty_hold(conn, params).await,
             other => Err(RpcError::new(
                 codes::METHOD_NOT_FOUND,
                 format!("unknown method {other}"),
@@ -180,6 +246,13 @@ impl App {
         // Under the lock, so a `pty.detach` sent as soon as the answer arrives finds the stream;
         // the answer before the task, so it precedes the stream's first `pty.data`.
         let mut held = streams.lock();
+        // Counted under the same lock as the insert, so attaches at once cannot pass it.
+        if held.values().filter(|h| h.conn == conn).count() >= MAX_STREAMS_PER_CONNECTION {
+            return Err(RpcError::new(
+                codes::INVALID_PARAMS,
+                format!("at most {MAX_STREAMS_PER_CONNECTION} terminal streams per connection"),
+            ));
+        }
         let _ = outbox.send(response(&req.id, answer));
         let sender = Sender {
             stream: stream.clone(),
@@ -189,8 +262,65 @@ impl App {
             streams: streams.held.clone(),
         };
         let task = tokio::spawn(sender.run(attach)).abort_handle();
-        held.insert(stream, Held { conn, seat, task });
+        let whose = Whose {
+            workspace: p.workspace,
+            plugin: p.plugin,
+            view: p.view,
+        };
+        let outbox = outbox.clone();
+        held.insert(
+            stream,
+            Held {
+                conn,
+                seat,
+                task,
+                outbox,
+                whose,
+            },
+        );
         Ok(())
+    }
+
+    /// The seat of `stream` for an act on its session (input, size, hold), once what let it
+    /// attach is checked again: a stream that may no longer attach is ended and not found.
+    pub(crate) async fn acting_seat(
+        &self,
+        conn: ConnId,
+        stream: &PtyStreamId,
+    ) -> Result<Arc<Seat>, RpcError> {
+        let (seat, whose) = self
+            .pty
+            .held(conn, stream)
+            .ok_or_else(|| no_stream(stream))?;
+        if !self.may_still_attach(conn, &whose).await {
+            self.pty.end(conn, stream);
+            return Err(no_stream(stream));
+        }
+        Ok(seat)
+    }
+
+    /// A view of `plugin` in `workspace` closed on `conn`: its streams there that may no
+    /// longer attach (no view of the plugin left open) end.
+    pub(crate) async fn pty_view_closed(
+        &self,
+        conn: ConnId,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+    ) {
+        for (stream, whose) in self.pty.of_plugin(conn, workspace, plugin) {
+            if !self.may_still_attach(conn, &whose).await {
+                self.pty.end(conn, &stream);
+            }
+        }
+    }
+
+    /// Whether `conn` may still attach as it did for `whose` ([`PluginGateway::may_attach_terminal`]).
+    async fn may_still_attach(&self, conn: ConnId, whose: &Whose) -> bool {
+        let checked = self
+            .plugins
+            .may_attach_terminal(conn, &whose.workspace, &whose.plugin, &whose.view)
+            .await;
+        matches!(checked, Ok(Ok(())))
     }
 
     /// The session `p` names, in the registry of `plugin` in its workspace only.

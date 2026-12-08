@@ -13,11 +13,12 @@ use super::{
 };
 use crate::emulator::Emulator;
 use crate::profiles::session_env;
-use papote_process::pty::{Pty, PtyReader, PtySize, PtyWriter};
-use papote_process::{ProcessError, Spec};
+use papote_core::process_owners::Registration;
+use papote_process::Spec;
+use papote_process::pty::{Pty, PtySize, PtyWriter};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncRead, AsyncWriteExt};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 /// How long a hung-up program has to leave before its tree is killed (wiki: Terminal plugin,
@@ -72,9 +73,14 @@ pub(crate) struct State {
     pub(crate) flow: Flow,
 }
 
+/// A rule checked again by the task that owns the PTY, right before it acts: what was
+/// allowed when asked may not be when the request's turn comes (a take-over, a hold taken by
+/// another window meanwhile).
+pub(crate) type Allowed = Box<dyn FnOnce() -> Result<(), SessionError> + Send>;
+
 /// What the handles ask of the task that owns the PTY.
 pub(crate) enum Control {
-    Resize(PtySize, oneshot::Sender<Result<(), ProcessError>>),
+    Resize(PtySize, Allowed, oneshot::Sender<Result<(), SessionError>>),
     HangUp,
     Kill(oneshot::Sender<()>),
 }
@@ -147,11 +153,13 @@ impl State {
     }
 }
 
-/// Starts `new`'s program on a PTY and the session's tasks.
+/// Starts `new`'s program on a PTY and the session's tasks. `owned` registers the program's
+/// pid in the process owners; the row is kept until the program has exited.
 pub(crate) async fn start(
     id: TerminalSessionId,
     new: NewSession,
     limits: Limits,
+    owned: impl FnOnce(Option<u32>) -> Registration,
 ) -> Result<Session, SessionError> {
     let spec = spec_for(&id, &new)?;
     let size = PtySize {
@@ -162,6 +170,7 @@ pub(crate) async fn start(
     let mut pty = tokio::task::spawn_blocking(move || papote_process::pty::spawn(&spec, size))
         .await
         .map_err(std::io::Error::other)??;
+    let registration = owned(pty.id());
     let probe = pty.probe();
     let taken = (pty.take_reader(), pty.take_writer());
     let (Some(reader), Some(writer)) = taken else {
@@ -172,14 +181,20 @@ pub(crate) async fn start(
     let (control, commands) = mpsc::channel(8);
     let (output_done, output_ended) = oneshot::channel();
     let (answers, to_write) = mpsc::channel(16);
-    tokio::spawn(read_output(
-        reader,
-        Arc::clone(&shared),
-        answers,
-        output_done,
-    ));
+    // Dropped when the PTY's owner ends, once every handle is gone: the reader stops then.
+    let (closing, closed) = oneshot::channel();
+    let reading = read_output(reader, Arc::clone(&shared), answers, output_done, closed);
+    tokio::spawn(reading);
     tokio::spawn(write_answers(to_write, Arc::clone(&shared)));
-    tokio::spawn(own_pty(pty, commands, Arc::clone(&shared), output_ended));
+    let owning = own_pty(
+        pty,
+        registration,
+        commands,
+        Arc::clone(&shared),
+        output_ended,
+        closing,
+    );
+    tokio::spawn(owning);
     Ok(Session::new(
         id,
         new.profile.id.clone(),
@@ -206,20 +221,33 @@ fn spec_for(id: &TerminalSessionId, new: &NewSession) -> Result<Spec, SessionErr
 /// Reads the output until its end and applies each chunk; queues the answers owed. Reads
 /// nothing while the gate of flow control is shut (`flow.rs`): the program then blocks on its
 /// own write.
-async fn read_output(
-    reader: PtyReader,
+///
+/// Also stops once `closed` resolves (its sender, held by the PTY's owner, is dropped when the
+/// session is closed and forgotten). On Unix a background job outside the killed group can
+/// keep the terminal open, so its end of output may never come; without this the task would
+/// keep the session's state (the emulator, the ring, the log: up to ~190 MiB) and parse that
+/// job's output for as long as it runs.
+async fn read_output<R: AsyncRead + Unpin>(
+    reader: R,
     shared: Arc<Shared>,
     answers: mpsc::Sender<Vec<u8>>,
     done: oneshot::Sender<()>,
+    closed: oneshot::Receiver<()>,
 ) {
     let mut chunks = Chunks::new(reader, CHUNK_BYTES);
     let mut open = shared.pause.subscribe();
+    tokio::pin!(closed);
     loop {
-        // The sender lives in `shared`, which this task holds: it cannot be gone.
-        if open.wait_for(|paused| !*paused).await.is_err() {
-            break;
-        }
-        let Some(chunk) = chunks.next().await else {
+        let next = async {
+            // The sender lives in `shared`, which this task holds: it cannot be gone.
+            open.wait_for(|paused| !*paused).await.ok()?;
+            chunks.next().await
+        };
+        let chunk = tokio::select! {
+            _ = &mut closed => break,
+            chunk = next => chunk,
+        };
+        let Some(chunk) = chunk else {
             break;
         };
         let owed = shared.output(chunk);
@@ -247,12 +275,16 @@ async fn write_answers(mut owed: mpsc::Receiver<Vec<u8>>, shared: Arc<Shared>) {
 /// Owns the PTY: waits for the program, obeys the handles, and marks the session ended once
 /// the program has exited and its output has been read (or [`EXIT_DRAIN`] has passed). Keeps
 /// the PTY after that, so a later kill still reaches what is left of the tree, until every
-/// handle is gone; dropping the PTY then kills the tree.
+/// handle is gone; dropping the PTY then kills the tree, and dropping `closing` stops the
+/// reader. Owns the program's row in the process owners too, `registration`, dropped once
+/// the program has exited.
 async fn own_pty(
     mut pty: Pty,
+    registration: Registration,
     mut commands: mpsc::Receiver<Control>,
     shared: Arc<Shared>,
     output_ended: oneshot::Receiver<()>,
+    closing: oneshot::Sender<()>,
 ) {
     let exit_code = loop {
         tokio::select! {
@@ -266,6 +298,8 @@ async fn own_pty(
             },
         }
     };
+    // The program has exited or was killed: its pid is no longer the session's.
+    drop(registration);
     drain(
         &mut pty,
         &mut commands,
@@ -277,6 +311,10 @@ async fn own_pty(
     while let Some(command) = commands.recv().await {
         obey(&mut pty, command).await;
     }
+    // Every handle is gone: the session is closed. The tree is killed with the PTY; the
+    // reader stops now, whoever still holds the terminal.
+    drop(pty);
+    drop(closing);
 }
 
 /// Waits for the last output once the program has exited: until it is read, or until
@@ -330,8 +368,9 @@ async fn drain(
 
 async fn obey(pty: &mut Pty, command: Control) {
     match command {
-        Control::Resize(size, tell) => {
-            let _ = tell.send(pty.resize(size));
+        Control::Resize(size, allowed, tell) => {
+            let resized = allowed().and_then(|()| Ok(pty.resize(size)?));
+            let _ = tell.send(resized);
         }
         Control::HangUp => {
             // A failed hang-up is followed by the kill after the grace period.
@@ -344,3 +383,7 @@ async fn obey(pty: &mut Pty, command: Control) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "run_tests.rs"]
+mod tests;

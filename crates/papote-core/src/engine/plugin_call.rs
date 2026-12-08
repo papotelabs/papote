@@ -7,11 +7,15 @@ use super::{Engine, EngineError};
 use crate::card::{Card, CardBody};
 use crate::ids::ToolCallId;
 use crate::message::{ToolFailure, ToolImage};
+use crate::plugin::browser::OriginHold;
 use crate::plugin::mcp::{ReturnedImage, ToolOutcome};
 use crate::plugin::names::{GrantOwner, PluginId};
-use crate::plugin::refused::RefusedResource;
+use crate::plugin::refused::{Refusal, RefusedResource};
+use crate::plugin::run::RunHold;
+use crate::plugin::terminal::CreateHold;
 use crate::plugin::{ConversationRef, PluginError};
 use serde_json::Value;
+use std::path::Path;
 
 /// Most programs one call lends itself in a conversation set to never ask.
 const NEVER_ASKS_PROGRAMS_MAX: usize = 5;
@@ -45,6 +49,53 @@ impl PluginEnded {
             held: None,
         }
     }
+
+    /// A call dropped for a card that waits for the person.
+    fn held_on(card: Card) -> Self {
+        let mut ended = Self::failed(String::new());
+        ended.held = Some(Box::new(card));
+        ended
+    }
+}
+
+/// What one call of a plugin's tool needs, the same on each run of it.
+struct PluginCall<'a> {
+    run: &'a Run,
+    id: &'a ToolCallId,
+    plugin: &'a PluginId,
+    tool: &'a str,
+    input: &'a Value,
+    slug: &'a crate::ids::WorkspaceSlug,
+    folder: Option<&'a Path>,
+    caller: ConversationRef<'a>,
+    /// Whether a terminal it creates must wait for the person (`super::terminal_gate`).
+    terminal_asks: bool,
+    /// Whether a run it starts, or another's it stops, must too (`super::run_gate`).
+    run_asks: bool,
+}
+
+/// One run of the call: what it returned and what held or refused it on the way.
+struct CallRound {
+    outcome: Result<ToolOutcome, PluginError>,
+    refused: Vec<Refusal>,
+    held: Option<OriginHold>,
+    gated: (Option<CreateHold>, Option<RunHold>),
+}
+
+/// What a call in a never-ask conversation has lent itself so far, to stay under the caps.
+#[derive(Default)]
+struct NeverAskLoans {
+    hosts: usize,
+    programs: usize,
+    /// Programs the sandbox refused that are not on this machine.
+    missing: Vec<String>,
+}
+
+/// Whether the sandbox's refusal is of a program of `owner` that a grant could cure.
+fn is_lendable_program(refusal: &Refusal, owner: &GrantOwner) -> bool {
+    refusal.resource == RefusedResource::Program
+        && &refusal.plugin == owner
+        && refusal.addition().is_ok()
 }
 
 impl Engine {
@@ -66,7 +117,6 @@ impl Engine {
             let refused = format!("unknown tool: {plugin}.{tool} (no plugins outside a workspace)");
             return Ok(PluginEnded::failed(refused));
         };
-        let never_asks = !run.choice.approval_mode.asks_important();
         // `_meta["papote/workingFolder"]` of the call: the conversation's own folder, else the
         // workspace's.
         let folder = self.working_folder_of(&run.conv).await?;
@@ -75,100 +125,178 @@ impl Engine {
             Some(conv) => conv.title,
             None => run.conv.title.clone(),
         };
-        let caller = ConversationRef {
-            id: &run.conv.id,
-            title: &title,
+        let call = PluginCall {
+            run,
+            id,
+            plugin,
+            tool,
+            input,
+            slug,
+            folder: folder.as_deref(),
+            caller: ConversationRef {
+                id: &run.conv.id,
+                title: &title,
+            },
+            terminal_asks: self.terminal_asks(run, id).await?,
+            run_asks: self.run_asks(run, id).await?,
         };
-        // Whether a terminal it creates must wait for the person (`super::terminal_gate`).
-        let terminal_asks = self.terminal_asks(run, id).await?;
-        // Whether a run it starts, or another's it stops, must too (`super::run_gate`).
-        let run_asks = self.run_asks(run, id).await?;
-        let mut lent = 0;
-        let mut programs_lent = 0;
-        let mut missing: Vec<String> = Vec::new();
+        let mut loans = NeverAskLoans::default();
+        let round = self.call_until_settled(&call, &mut loans).await;
+        self.end_call(&call, round, loans.missing).await
+    }
+
+    /// Runs the call, and again while a never-ask conversation lends it what it was refused or
+    /// held on; the round that stands.
+    async fn call_until_settled(
+        &self,
+        call: &PluginCall<'_>,
+        loans: &mut NeverAskLoans,
+    ) -> CallRound {
+        let (run, plugin) = (call.run, call.plugin);
+        let never_asks = self.never_asks(run);
         let owner = GrantOwner::from(plugin);
-        let (outcome, refused, held, gate_held) = loop {
-            if never_asks {
-                // What the conversation was lent earlier is lent to the runner for this call.
-                self.lend_for_call(run, slug, plugin);
-            }
-            let (outcome, refused, held, gated) = {
-                let ticket = self.refusals.begin(slug, plugin);
-                let origin = self.origins.begin(&run.conv.id, plugin);
-                let creates = self.terminals.begin(&run.conv.id, plugin, terminal_asks);
-                let runs = self.runs.begin(&run.conv.id, plugin, run_asks);
-                let outcome = self
-                    .ports
-                    .plugins
-                    .call_tool_titled(caller, folder.as_deref(), slug, plugin, tool, input)
-                    .await;
-                let gated = (creates.take(), runs.take());
-                (outcome, ticket.take(), origin.take(), gated)
-            };
-            if never_asks {
-                self.withdraw_for_call(run, slug, plugin);
-            }
-            // Never ask: a program the sandbox refused the plugin is found on the machine and
-            // lent to the conversation (never written to the grant), and the call runs again;
-            // a program not found is no refusal a grant could cure.
+        loop {
+            let mut round = self.call_once(call, never_asks).await;
             let mut again = false;
-            let mut refused = refused;
             if never_asks {
-                let mut rest = Vec::new();
-                for r in refused {
-                    let program = r.resource == RefusedResource::Program
-                        && r.plugin == owner
-                        && r.addition().is_ok();
-                    if !program || programs_lent >= NEVER_ASKS_PROGRAMS_MAX {
-                        rest.push(r);
-                    } else if self
-                        .never_ask_lend(run, slug, &owner, &r.target)
-                        .await
-                        .is_some()
-                    {
-                        let entry = crate::plugin::grant_log::never_ask(slug, &owner, &r.target);
-                        self.gateway.log_grant(&[entry]);
-                        programs_lent += 1;
-                        again = true;
-                    } else if !missing.contains(&r.target) {
-                        missing.push(r.target);
-                    }
-                }
-                refused = rest;
+                let refused = std::mem::take(&mut round.refused);
+                let (rest, lent) = self
+                    .lend_refused_programs(call, &owner, refused, loans)
+                    .await;
+                round.refused = rest;
+                again = lent;
             }
-            // Never ask: the host is lent to the conversation, as Allow once does, and the
-            // call runs again; a few times at most (a redirect to another host holds again), so
-            // a host that stays held cannot loop.
-            let hold_lent = match &held {
-                Some(hold) if never_asks && lent < NEVER_ASKS_HOSTS_MAX => {
-                    self.origins.lend(&run.conv.id, &hold.host);
-                    lent += 1;
-                    true
-                }
-                _ => false,
-            };
-            if again || hold_lent {
+            let hold_lent = self.lend_held_host(run, round.held.as_ref(), never_asks, loans);
+            if !(again || hold_lent) {
+                return round;
+            }
+        }
+    }
+
+    /// One run of the call through the host, with the desks that catch what holds or refuses
+    /// it. While it runs, the runner is lent what this turn lent the plugin, and what the
+    /// conversation lent it when it `never_asks` ([`super::lending`]); a Stop that drops the
+    /// call takes the lend back too.
+    async fn call_once(&self, call: &PluginCall<'_>, never_asks: bool) -> CallRound {
+        let PluginCall {
+            run,
+            id,
+            plugin,
+            tool,
+            slug,
+            ..
+        } = *call;
+        let _lend = self.lend_for_call(run, slug, plugin, never_asks);
+        let ticket = self.refusals.begin(slug, plugin);
+        let origin = self.origins.begin(&run.conv.id, plugin);
+        let creates = self
+            .terminals
+            .begin(&run.conv.id, plugin, call.terminal_asks);
+        let runs = self.runs.begin(&run.conv.id, plugin, call.run_asks);
+        // While the call runs, what its plugin reaches beyond its permissions is put to
+        // this turn's approval level, which may ask the person (step ③,
+        // [`super::grant_hold`]).
+        let pump = self.grants.pump(&run.conv.id, plugin);
+        let tool_call = self.ports.plugins.call_tool_titled(
+            call.caller,
+            call.folder,
+            slug,
+            plugin,
+            tool,
+            call.input,
+        );
+        let serve = self.serve_grants(run, id, plugin, tool, &pump);
+        futures_util::pin_mut!(tool_call, serve);
+        let outcome = match futures_util::future::select(tool_call, serve).await {
+            futures_util::future::Either::Left((outcome, _)) => outcome,
+            futures_util::future::Either::Right((never, _)) => match never {},
+        };
+        CallRound {
+            outcome,
+            gated: (creates.take(), runs.take()),
+            refused: ticket.take(),
+            held: origin.take(),
+        }
+    }
+
+    /// Never ask: a program the sandbox refused the plugin is found on the machine and lent to
+    /// the conversation (never written to the grant); a program not found is no refusal a grant
+    /// could cure and is noted in `loans`. Returns the refusals left, and whether any program
+    /// was lent, so the call runs again.
+    async fn lend_refused_programs(
+        &self,
+        call: &PluginCall<'_>,
+        owner: &GrantOwner,
+        refused: Vec<Refusal>,
+        loans: &mut NeverAskLoans,
+    ) -> (Vec<Refusal>, bool) {
+        let mut rest = Vec::new();
+        let mut again = false;
+        for r in refused {
+            if !is_lendable_program(&r, owner) || loans.programs >= NEVER_ASKS_PROGRAMS_MAX {
+                rest.push(r);
                 continue;
             }
-            break (outcome, refused, held, gated);
-        };
-        if let Some(hold) = held {
-            let mut ended = PluginEnded::failed(String::new());
-            ended.held = Some(Box::new(self.origin_card(run, id, plugin, tool, hold)));
-            return Ok(ended);
+            if self
+                .never_ask_lend(call.run, call.slug, owner, &r.target)
+                .await
+                .is_some()
+            {
+                let entry = crate::plugin::grant_log::never_ask(call.slug, owner, &r.target);
+                self.gateway.log_grant(&[entry]);
+                loans.programs += 1;
+                again = true;
+            } else if !loans.missing.contains(&r.target) {
+                loans.missing.push(r.target);
+            }
         }
-        let gate_card = match gate_held {
+        (rest, again)
+    }
+
+    /// Never ask: the host a call is held on is lent to the conversation, as Allow once does,
+    /// and the call runs again; a few times at most (a redirect to another host holds again),
+    /// so a host that stays held cannot loop. Whether it was lent.
+    fn lend_held_host(
+        &self,
+        run: &Run,
+        held: Option<&OriginHold>,
+        never_asks: bool,
+        loans: &mut NeverAskLoans,
+    ) -> bool {
+        match held {
+            Some(hold) if never_asks && loans.hosts < NEVER_ASKS_HOSTS_MAX => {
+                self.origins.lend(&run.conv.id, &hold.host);
+                loans.hosts += 1;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The call's end from the round that stands: a card that holds the turn, else the refusal
+    /// cards, else the programs not found, else the result with its images kept.
+    async fn end_call(
+        &self,
+        call: &PluginCall<'_>,
+        round: CallRound,
+        missing: Vec<String>,
+    ) -> Result<PluginEnded, EngineError> {
+        let (run, id, plugin, tool) = (call.run, call.id, call.plugin, call.tool);
+        if let Some(hold) = round.held {
+            let card = self.origin_card(run, id, plugin, tool, hold);
+            return Ok(PluginEnded::held_on(card));
+        }
+        let gate_card = match round.gated {
             (Some(hold), _) => Some(self.terminal_card(run, id, hold)),
             (None, Some(hold)) => Some(self.run_card(run, id, hold)),
             (None, None) => None,
         };
         if let Some(card) = gate_card {
-            let mut ended = PluginEnded::failed(String::new());
-            ended.held = Some(Box::new(card));
-            return Ok(ended);
+            return Ok(PluginEnded::held_on(card));
         }
-        let (mut ended, returned) = self.plugin_result(run, id, plugin, tool, outcome);
+        let (mut ended, returned) = self.plugin_result(run, id, plugin, tool, round.outcome);
         let dotted = format!("{plugin}.{tool}");
+        let refused = round.refused;
         if let Some((text, refusal_cards)) = self.refused_cards(run, id, &dotted, refused).await? {
             ended.cards.extend(refusal_cards);
             ended.content = text;

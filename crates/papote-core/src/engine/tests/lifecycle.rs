@@ -126,7 +126,9 @@ fn a_message_to_a_done_conversation_resumes_it() {
 fn a_message_to_an_ended_conversation_is_refused_until_reopened() {
     let w = world();
     set(&w, Ended).unwrap();
-    conflict(block_on(w.engine.send(&w.conv, "Hello?")));
+    let sent = block_on(w.engine.send(&w.conv, "Hello?"));
+    // Its own error, which the shell tells apart by `data.reason`, not by its words.
+    assert!(matches!(sent, Err(EngineError::Ended)), "{sent:?}");
     set(&w, YourTurn).unwrap();
     w.provider.push_text("Hi.");
     w.send("Hello?");
@@ -201,6 +203,8 @@ fn after_the_window_it_is_purged_for_good() {
     )
     .unwrap()
     .id;
+    w.engine.origin_desk().lend(&w.conv, "docs.stripe.com");
+    w.engine.origin_desk().lend(&other, "a.org");
     block_on(w.engine.delete(&w.conv)).unwrap();
     w.clock.advance(DEFAULT_UNDO_WINDOW_MS);
 
@@ -212,9 +216,47 @@ fn after_the_window_it_is_purged_for_good() {
     assert!(deleted_ids(&w).is_empty());
     assert!(w.messages().is_empty());
     assert_eq!(block_on(w.store.turn(&run)).unwrap(), None);
+    // The hosts lent to its page go with it; another conversation's stay.
+    assert!(w.engine.origin_desk().lent(&w.conv).is_empty());
+    assert_eq!(w.engine.origin_desk().lent(&other), ["a.org"]);
     let r = block_on(w.engine.restore(&w.conv));
     assert!(matches!(r, Err(EngineError::NotFound { .. })), "{r:?}");
     assert!(block_on(w.store.conversation(&other)).unwrap().is_some());
+}
+
+#[test]
+fn a_purge_forgets_what_the_engine_kept_in_memory_for_the_conversation() {
+    let w = world();
+    let other = block_on(
+        w.engine
+            .create_conversation(Some(&w.slug), &Default::default()),
+    )
+    .unwrap()
+    .id;
+    for id in [&w.conv, &other] {
+        w.engine
+            .permits()
+            .notes
+            .insert(id.clone(), vec!["a note".into()]);
+        w.engine.folders_known.lock().unwrap().insert(id.clone());
+    }
+    block_on(w.engine.delete(&w.conv)).unwrap();
+    w.clock.advance(DEFAULT_UNDO_WINDOW_MS);
+    assert_eq!(
+        block_on(w.engine.purge_due()).unwrap(),
+        vec![w.conv.clone()]
+    );
+
+    let permits = w.engine.permits();
+    assert!(!permits.notes.contains_key(&w.conv));
+    assert!(
+        permits.notes.contains_key(&other),
+        "another conversation's stay"
+    );
+    drop(permits);
+    let known = w.engine.folders_known.lock().unwrap();
+    assert!(!known.contains(&w.conv));
+    assert!(known.contains(&other));
 }
 
 #[test]

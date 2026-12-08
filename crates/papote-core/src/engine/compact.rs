@@ -17,6 +17,7 @@ use super::outside_prompt::transcript_within;
 use super::{Engine, EngineError};
 use crate::conversation::{CompactedBy, Compaction, Conversation, ConversationState};
 use crate::ids::{ConversationId, MessageId, RunId};
+use crate::link::LinkId;
 use crate::message::{Block, Message, MessageStatus, Role};
 use crate::outside::{CompactRequest, SegmentEvent, SegmentRequest, SessionStart, ToolAnswer};
 use crate::provider::{ModelRequest, Provider, ProviderEvent, Usage};
@@ -26,10 +27,10 @@ use crate::store::ChangeSet;
 const SUMMARY_INPUT_MAX: usize = 400_000;
 
 /// What an outside agent summarising may spend, in millionths of a US dollar: its backstop.
-const SUMMARY_BUDGET_MICROS: u64 = 2_000_000;
+pub(super) const SUMMARY_BUDGET_MICROS: u64 = 2_000_000;
 
 /// The summariser's instructions.
-const SUMMARY_SYSTEM: &str = "You compact a conversation between a person and an AI \
+pub(super) const SUMMARY_SYSTEM: &str = "You compact a conversation between a person and an AI \
 assistant so the assistant can continue it with less context. Write a summary that lets the \
 assistant carry on as if it had read everything: the person's goals and preferences, \
 decisions made and why, what was done (files, commands, results), what is still open or \
@@ -37,7 +38,7 @@ pending, and any exact names, paths, identifiers or numbers that will be needed.
 tool outputs were left out. Use short Markdown sections. Write only the summary.";
 
 /// Starts the summary in the model's view.
-const SUMMARY_HEAD: &str = "[Papote] This conversation was compacted. Summary of everything \
+pub(super) const SUMMARY_HEAD: &str = "[Papote] This conversation was compacted. Summary of everything \
 before this point:";
 
 /// The model the person picked to summarise with, instead of the conversation's.
@@ -77,8 +78,9 @@ impl Engine {
                 ));
             }
         }
-        // The conversation's own thread: nested runs' messages are not the agent's history.
-        let messages = self.ports.store.messages(id).await?;
+        // The conversation's own thread: nested runs' messages are not the agent's history,
+        // nor are the person's messages still queued.
+        let messages = self.record_messages(id).await?;
         let history = self.without_nested(id, messages).await?;
         let Some(up_to) = last_complete(&history) else {
             return Err(EngineError::Conflict(
@@ -190,6 +192,26 @@ impl Engine {
             .and_then(|w| w.folder))
     }
 
+    /// The ids of the MCP links on in the conversation's workspace, so the transcript marks
+    /// their results as an outside server's words, not a plugin's. Compaction runs outside a
+    /// turn, so there is no snapshot to ask: the link store is read. Empty without a
+    /// workspace or link ports; a store that fails is logged and reads as none.
+    async fn links_on_in(&self, conv: &Conversation) -> Vec<LinkId> {
+        let (Some(ports), Some(ws)) = (self.link_ports(), &conv.workspace) else {
+            return Vec::new();
+        };
+        match ports.store.enabled(ws).await {
+            Ok(rows) => rows.into_iter().map(|r| r.link).collect(),
+            Err(e) => {
+                eprintln!(
+                    "papote-core: compacting {}: the MCP links were not read: {e}",
+                    conv.id
+                );
+                Vec::new()
+            }
+        }
+    }
+
     /// A summary of `view` by `model` at `provider`, and its cost.
     async fn summarise(
         &self,
@@ -198,7 +220,8 @@ impl Engine {
         model: &str,
         view: &[Message],
     ) -> Result<(String, u64), EngineError> {
-        let Some(text) = transcript_within(view, SUMMARY_INPUT_MAX) else {
+        let links = self.links_on_in(conv).await;
+        let Some(text) = transcript_within(view, SUMMARY_INPUT_MAX, &links) else {
             return Err(EngineError::Conflict(
                 "there is nothing to compact yet".into(),
             ));

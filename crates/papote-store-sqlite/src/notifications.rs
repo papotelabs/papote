@@ -19,8 +19,8 @@ const MARK_READ: &str = "UPDATE notifications SET read = 1, body = json_set(body
      json('true')) WHERE id = ?1 AND read = 0";
 
 /// A `needs-you` row whose card has not settled, in SQL over the JSON `body`.
-const WAITING: &str =
-    "json_extract(body, '$.kind') = 'needs-you'      AND json_extract(body, '$.settled') IS NULL";
+const WAITING: &str = "json_extract(body, '$.kind') = 'needs-you' \
+     AND json_extract(body, '$.settled') IS NULL";
 
 #[async_trait]
 impl NotificationStore for SqliteStore {
@@ -86,7 +86,8 @@ impl NotificationStore for SqliteStore {
         self.run(|conn| {
             conn.query_row(
                 &format!(
-                    "SELECT COUNT(*), COALESCE(SUM({WAITING}), 0) FROM notifications                      WHERE read = 0"
+                    "SELECT COUNT(*), COALESCE(SUM({WAITING}), 0) FROM notifications \
+                     WHERE read = 0"
                 ),
                 [],
                 |row| {
@@ -112,7 +113,8 @@ impl NotificationStore for SqliteStore {
             let ids: Vec<String> = {
                 let mut stmt = tx
                     .prepare_cached(&format!(
-                        "SELECT id FROM notifications WHERE json_extract(body, '$.card') = ?1                          AND {WAITING} ORDER BY id"
+                        "SELECT id FROM notifications WHERE json_extract(body, '$.card') = ?1 \
+                         AND {WAITING} ORDER BY id"
                     ))
                     .map_err(backend)?;
                 let rows = stmt.query_map([&card], |row| row.get(0)).map_err(backend)?;
@@ -121,7 +123,8 @@ impl NotificationStore for SqliteStore {
             {
                 let mut stmt = tx
                     .prepare_cached(
-                        "UPDATE notifications SET body = json_set(body, '$.settled', json(?2))                          WHERE id = ?1",
+                        "UPDATE notifications SET body = json_set(body, '$.settled', json(?2)) \
+                         WHERE id = ?1",
                     )
                     .map_err(backend)?;
                 for id in &ids {
@@ -162,7 +165,8 @@ impl NotificationStore for SqliteStore {
                 let mut stmt = tx
                     .prepare_cached(
                         "SELECT id FROM notifications WHERE read = 0 \
-                         AND (?1 IS NULL OR workspace = ?1)                          AND (?2 IS NULL OR conversation = ?2) ORDER BY id",
+                         AND (?1 IS NULL OR workspace = ?1) \
+                         AND (?2 IS NULL OR conversation = ?2) ORDER BY id",
                     )
                     .map_err(backend)?;
                 let rows = stmt
@@ -383,5 +387,35 @@ mod tests {
             .unwrap();
         let left = s.list_notifications(None, 10).await.unwrap();
         assert_eq!(left, vec![note(2, None, 2)]);
+    }
+
+    #[tokio::test]
+    async fn a_deleted_workspaces_entries_follow_its_conversations_out_or_go() {
+        let s = SqliteStore::open_in_memory().unwrap();
+        s.commit(crate::tests::records()).await.unwrap();
+        let mut notice = note(2, Some("dev"), 2);
+        notice.conversation = None;
+        for n in [note(1, Some("dev"), 1), notice, note(3, Some("kept"), 3)] {
+            s.insert_notification(&n, KEEP_ALL).await.unwrap();
+        }
+        let dev = WorkspaceSlug::parse("dev").unwrap();
+        s.delete_workspace(&dev, Timestamp(9))
+            .await
+            .unwrap()
+            .unwrap();
+
+        let left = s.list_notifications(None, 10).await.unwrap();
+        assert_eq!(left, vec![note(3, Some("kept"), 3), note(1, None, 1)]);
+        let scope = ReadScope {
+            workspace: Some(dev),
+            conversation: None,
+        };
+        assert!(
+            s.mark_all_notifications_read(&scope)
+                .await
+                .unwrap()
+                .is_empty(),
+            "a new workspace of the same slug inherits none"
+        );
     }
 }

@@ -177,7 +177,14 @@ fn is_yanked(source: &ListingSource, id: &PluginId, active: &str) -> bool {
     })
 }
 
-fn offer(source: &ListingSource, id: &PluginId, active: &str, papote: &str) -> Option<UpdateOffer> {
+/// The update `source` offers of `id` above its `active` version (see the module); also the
+/// listing's update badge ([`super::remote`]), so both say the same.
+pub(super) fn offer(
+    source: &ListingSource,
+    id: &PluginId,
+    active: &str,
+    papote: &str,
+) -> Option<UpdateOffer> {
     let current = Version::parse(active)?;
     let above: Vec<(Version, &ListingVersion)> = source
         .plugins

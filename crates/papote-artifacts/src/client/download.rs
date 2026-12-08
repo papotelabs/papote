@@ -82,30 +82,36 @@ impl SourceClient {
 
 impl Opened {
     /// Writes the target `file` to `to` (a new file), checked as it arrives; refused unread
-    /// when its signed length is over `max`. On an error, `to` may hold part of it: the caller
-    /// removes it.
+    /// when its signed length is over `max`. The length is the one this repository signs, not
+    /// `file`'s, which may come from an older index. On an error, `to` may hold part of it:
+    /// the caller removes it.
     pub async fn download(
         &self,
         file: &IndexedFile,
         to: &Path,
         max: u64,
     ) -> Result<(), DownloadError> {
-        if file.length > max {
-            return Err(DownloadError::TooLarge {
-                length: file.length,
-                limit: max,
-            });
-        }
         let name = TargetName::new(file.target.as_str())
             .map_err(|e| SourceError::Untrusted(format!("{:?}: {e}", file.target)))?;
+        let not_signed =
+            || SourceError::Untrusted(format!("{} is not in its signed targets", file.target));
+        let length = self
+            .repository
+            .targets()
+            .signed
+            .targets
+            .get(&name)
+            .ok_or_else(not_signed)?
+            .length;
+        if length > max {
+            return Err(DownloadError::TooLarge { length, limit: max });
+        }
         let stream = self
             .repository
             .read_target(&name)
             .await
             .map_err(|e| SourceError::from_tuf(&e))?
-            .ok_or_else(|| {
-                SourceError::Untrusted(format!("{} is not in its signed targets", file.target))
-            })?;
+            .ok_or_else(not_signed)?;
         let local = |e: std::io::Error| DownloadError::Local {
             path: to.display().to_string(),
             message: e.to_string(),

@@ -3,6 +3,7 @@
 //! runs only when the person presses it; the shell then records the press with `card.answer`
 //! (`{ kind: "notification" }`, outcome `{ pressed: true }`).
 
+use crate::card_text::is_one_line;
 use crate::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -95,6 +96,12 @@ pub struct NotificationData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub action: Option<NotifyAction>,
+    /// The MCP link a turn's notice is about (one that did not answer, or needs signing in
+    /// again), so the shell can offer what its status needs. Set by the core alone, never by
+    /// `papote.notify`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(as = "Option<String>", optional)]
+    pub mcp_link: Option<crate::link::LinkId>,
 }
 
 /// `notification` outcome: set once the person pressed the button. Unknown fields are refused,
@@ -165,7 +172,7 @@ pub fn parse_notify(input: &Value) -> Result<NotificationData, String> {
         action,
     } = serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
     let title = title.trim().to_owned();
-    if title.is_empty() || title.chars().count() > TITLE_MAX || title.contains('\n') {
+    if title.is_empty() || title.chars().count() > TITLE_MAX || !is_one_line(&title) {
         return Err(format!(
             "invalid params: title must be one line of 1 to {TITLE_MAX} characters"
         ));
@@ -181,14 +188,15 @@ pub fn parse_notify(input: &Value) -> Result<NotificationData, String> {
         title,
         body,
         action,
+        mcp_link: None,
     })
 }
 
 fn check_action(a: ActionInput) -> Result<NotifyAction, String> {
     let label = a.label.trim().to_owned();
-    if label.is_empty() || label.chars().count() > LABEL_MAX {
+    if label.is_empty() || label.chars().count() > LABEL_MAX || !is_one_line(&label) {
         return Err(format!(
-            "invalid params: action.label must be 1 to {LABEL_MAX} characters"
+            "invalid params: action.label must be one line of 1 to {LABEL_MAX} characters"
         ));
     }
     if a.app.is_some() {
@@ -310,6 +318,10 @@ mod tests {
             json!({ "title": "t", "action": { "label": "a", "link": "/w", "command": "a.b" } }),
             json!({ "title": "t", "action": { "label": "a" } }),
             json!({ "title": "t", "extra": 1 }),
+            json!({ "title": "a\rb" }),
+            json!({ "title": "t", "action": { "label": "Open\nDelete all", "link": "/w" } }),
+            json!({ "title": "t", "action": { "label": "Open\u{202E}", "link": "/w" } }),
+            json!({ "title": "t", "action": { "label": "a\tb", "link": "/w" } }),
         ] {
             assert!(parse_notify(&bad).is_err(), "{bad}");
         }

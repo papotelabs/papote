@@ -47,13 +47,35 @@ pub struct ParsedAgent {
 
 /// Parses and checks an agent file's text.
 pub fn parse(text: &str) -> Result<ParsedAgent, AgentProblem> {
+    let (fields, body) = header_and_body(text)?;
+    let name = required(&fields, "name")?;
+    check_name(&name)?;
+    parsed(name, &fields, body)
+}
+
+/// Parses and checks an override's text (`.papote/agents/overrides/`): as [`parse`], but its
+/// `name` is not read, the agent it replaces keeping its own, so it may be left out. The
+/// [`ParsedAgent::name`] is then empty.
+pub fn parse_override(text: &str) -> Result<ParsedAgent, AgentProblem> {
+    let (fields, body) = header_and_body(text)?;
+    parsed(String::new(), &fields, body)
+}
+
+/// The header's fields and the body of an agent file's text.
+fn header_and_body(text: &str) -> Result<(Map<String, Value>, &str), AgentProblem> {
     let (header, body) = split(text).ok_or_else(|| {
         AgentProblem::file("The file does not start with a header between two --- lines.")
     })?;
-    let fields = header_fields(header)?;
-    let name = required(&fields, "name")?;
-    check_name(&name)?;
-    let description = required(&fields, "description")?;
+    Ok((header_fields(header)?, body))
+}
+
+/// Every field but the name checked, into a [`ParsedAgent`] named `name`.
+fn parsed(
+    name: String,
+    fields: &Map<String, Value>,
+    body: &str,
+) -> Result<ParsedAgent, AgentProblem> {
+    let description = required(fields, "description")?;
     let mut unmapped = Vec::new();
     let tools = match fields.get("tools") {
         None | Some(Value::Null) => None,
@@ -86,7 +108,7 @@ pub fn parse(text: &str) -> Result<ParsedAgent, AgentProblem> {
 
 /// The header and the body, when the text opens with a `---` line closed by another.
 fn split(text: &str) -> Option<(&str, &str)> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let text = crate::text_file::without_bom(text);
     let mut lines = text.split_inclusive('\n');
     if lines.next()?.trim_end() != "---" {
         return None;

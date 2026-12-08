@@ -159,6 +159,9 @@ pub fn plugins_of(
         let Ok(Some(record)) = Record::read(&target.custom) else {
             continue;
         };
+        if !papote_range_reads(target) {
+            continue;
+        }
         found
             .entry(id)
             .or_default()
@@ -193,6 +196,20 @@ pub fn plugins_of(
     plugins
 }
 
+/// Whether the target's `papote` range, when it has one, is a line of text an index may carry.
+/// Fails closed, as `yanked` does: dropped, a range that does not read would list the version
+/// as fitting every Papote, so the version is left out instead.
+fn papote_range_reads(target: &Target) -> bool {
+    match target.custom.get("papote") {
+        None | Some(serde_json::Value::Null) => true,
+        Some(serde_json::Value::String(range)) => check_line(range, MAX_RANGE_CHARS).is_ok(),
+        Some(_) => false,
+    }
+}
+
+/// The longest `papote` range an index carries.
+const MAX_RANGE_CHARS: usize = 200;
+
 fn indexed(
     name: &str,
     target: &Target,
@@ -214,7 +231,7 @@ fn indexed(
         version: version.to_string(),
         channel: record.channel,
         package: file(name, target),
-        papote: record.papote.clone().filter(|r| check_line(r, 200).is_ok()),
+        papote: record.papote.clone(),
         published: record
             .published
             .clone()

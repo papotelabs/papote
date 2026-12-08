@@ -157,6 +157,20 @@ async fn refused_images_and_unknown_records_have_their_codes() {
     .await;
     let ended = add(&mut c, &id, &png(1, 1)).await;
     assert_eq!(ended["error"]["code"], -32002, "{ended}");
+    assert_eq!(ended["error"]["data"]["reason"], "ended", "{ended}");
+    // Nor a message: the same reason, which the shell reads rather than the words.
+    let sent = c
+        .call(
+            "conversation.send",
+            json!({ "conversation": id, "text": "Still there?" }),
+        )
+        .await;
+    assert_eq!(sent["error"]["code"], -32002, "{sent}");
+    assert_eq!(
+        sent["error"]["data"],
+        json!({ "reason": "ended" }),
+        "{sent}"
+    );
 
     let extra = c
         .call(

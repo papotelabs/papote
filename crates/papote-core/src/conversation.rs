@@ -12,7 +12,7 @@ use ts_rs::TS;
 mod settings;
 pub use settings::*;
 
-/// A workspace. Slice 1 has one.
+/// A workspace: a name, its settings and, once set, its folder on this machine.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -92,7 +92,8 @@ pub struct Conversation {
     /// takes none, but then not sent.
     #[serde(default)]
     pub effort: Option<Effort>,
-    /// When `papote.run_trimmed` asks the person first (the PAME panel's Approval entry).
+    /// The id of its approval level (the PAME panel's Approval entry), which judges its tool
+    /// calls and commands; an id no level has any more reads as `important-only`.
     /// Changed with `conversation.choose` like the four above, from the next turn. Rows
     /// written before it existed load the default, `important-only`.
     #[serde(default)]
@@ -160,7 +161,6 @@ pub struct Conversation {
     /// Its working folder once made (or found again): saved with the conversation, so it stays
     /// its root if the filler is later removed. Absent: it works in the workspace folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
     #[ts(as = "Option<WorkingFolder>", optional)]
     pub working_folder: Option<Box<WorkingFolder>>,
     /// When it was created.
@@ -238,7 +238,7 @@ impl Conversation {
             provider: self.provider.clone(),
             model: self.model.clone(),
             effort: self.effort,
-            approval_mode: self.approval_mode,
+            approval_mode: self.approval_mode.clone(),
             model_chosen: self.model_chosen,
             effort_chosen: self.effort_chosen,
         }
@@ -310,6 +310,13 @@ pub struct Turn {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<TurnParent>,
+    /// The agents this turn was handed over from (`papote.call_agent` with `mode: "handoff"`),
+    /// first first. The agent running the turn is offered only the tools each of them has too,
+    /// until the turn ends, so a handoff never widens the caller's tools. Saved with the turn,
+    /// so the bound holds across a wait on a card and a restart. Absent: never handed over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub handed_from: Vec<String>,
 }
 
 /// The call a nested run answers, and the agent that runs it.

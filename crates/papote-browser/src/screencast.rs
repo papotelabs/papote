@@ -9,6 +9,7 @@
 
 use crate::client::{CALL_TIMEOUT, CdpClient, Event};
 use crate::page::lock;
+use crate::page_idle::Watched;
 use crate::relay::Relay;
 use crate::service::{BrowserService, InUse};
 use papote_core::plugin::browser::screencast::{
@@ -21,6 +22,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 
 /// What a cast's task sends the browser, in order.
 #[derive(Debug)]
@@ -40,6 +42,8 @@ struct State {
     session: Option<String>,
     /// Keeps the engine from its idle stop while someone watches.
     in_use: Option<InUse>,
+    /// When the last viewer left: a conversation's page counts its idle time from then too.
+    ended: Option<Instant>,
 }
 
 /// One owner's cast: its pacing, its viewers' sinks and its command task, and the
@@ -131,6 +135,7 @@ impl Cast {
             let actions = state.pacer.leave(stream);
             if !state.pacer.watched() {
                 state.in_use = None;
+                state.ended = Some(Instant::now());
             }
             actions
         };
@@ -147,6 +152,16 @@ impl Cast {
                 true
             }
             None => false,
+        }
+    }
+
+    /// Whether a viewer watches, and since when none does.
+    fn watched(&self) -> Watched {
+        let state = lock(&self.state);
+        match (state.pacer.watched(), state.ended) {
+            (true, _) => Watched::Now,
+            (false, Some(ended)) => Watched::Ended(ended),
+            (false, None) => Watched::Never,
         }
     }
 
@@ -272,6 +287,12 @@ impl Casts {
             .entry(owner.clone())
             .or_insert_with(|| Cast::new(self.service.clone()))
             .clone()
+    }
+
+    /// Whether a stream watches `owner`'s page, and since when none does.
+    pub(crate) fn watched(&self, owner: &PageOwner) -> Watched {
+        let cast = lock(&self.casts).get(owner).cloned();
+        cast.map_or(Watched::Never, |c| c.watched())
     }
 
     /// Forgets `owner`'s cast when it has no page and nobody watches.
