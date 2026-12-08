@@ -83,8 +83,17 @@ pub struct Listing {
     pub accepted: Vec<Entry>,
 }
 
+/// The largest allowlist read: the file is the repository's, and read on every scan.
+pub const MAX_ALLOWLIST_BYTES: u64 = 1024 * 1024;
+
 fn read_file(root: &Path, name: &str) -> Result<Option<Allowlist>, String> {
-    match std::fs::read_to_string(root.join(name)) {
+    let path = root.join(name);
+    if let Ok(meta) = std::fs::metadata(&path)
+        && meta.len() > MAX_ALLOWLIST_BYTES
+    {
+        return Err(format!("{name} is larger than 1 MiB, so it was not read: no finding is marked safe by it until it is smaller"));
+    }
+    match std::fs::read_to_string(path) {
         Ok(text) => serde_json::from_str(&text).map(Some).map_err(|error| format!("{name} is not a valid allowlist, so it was left as it is: {error}")),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("{name} could not be read: {error}")),
@@ -192,16 +201,9 @@ fn same_target(entry: &Entry, id: &Option<String>, path: &Option<String>) -> boo
 fn change(root: &Path, edit: impl FnOnce(&mut Allowlist) -> Result<(), String>) -> Result<(), String> {
     let mut list = read(root)?;
     edit(&mut list)?;
-    let target = root.join(ALLOWLIST);
-    let io = |error: std::io::Error| format!("{ALLOWLIST} could not be written: {error}");
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).map_err(io)?;
-    }
     let mut text = serde_json::to_string_pretty(&list).map_err(|error| error.to_string())?;
     text.push('\n');
-    let staging = target.with_extension("json.writing");
-    std::fs::write(&staging, text).map_err(io)?;
-    std::fs::rename(&staging, &target).map_err(io)
+    crate::store::write_atomic(&root.join(ALLOWLIST), text.as_bytes()).map_err(|error| format!("{ALLOWLIST} could not be written: {error}"))
 }
 
 /// Today's date in UTC, `YYYY-MM-DD`.

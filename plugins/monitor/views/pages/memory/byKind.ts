@@ -7,6 +7,8 @@
 // under the legend says when Fit leaves it above. The switch is off while the alert is off or its
 // bar is not known yet. The chart (`ui-chart`) draws no y axis: the scale is said in words above
 // it. The legend lists the kinds top to bottom; the chart's tooltip names each kind in its colour.
+// A kind unticked in Settings (`kinds`) is left out of the stack, as out of the totals, and its
+// chip is greyed and cannot be pressed.
 
 import { el, type MutationRecord } from "@papote/plugin/view";
 import type { Kind } from "../../shared/answers.ts";
@@ -15,7 +17,7 @@ import { LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import type { PageEnv } from "../../shared/page.ts";
 import { KIND_COLOR } from "../../shared/palette.ts";
 import { span } from "../../shared/series.ts";
-import { STACK_ORDER, byteMax, chartScale, stackKinds, stackPeak, ticks } from "./model.ts";
+import { STACK_ORDER, chartScale, stackKinds, stackPeak, ticks, uncountedKinds } from "./model.ts";
 import type { MemoryWords } from "./strings.ts";
 
 const CHART_HEIGHT = 300;
@@ -56,7 +58,7 @@ export function byKindCard(w: MemoryWords, actions: ByKindActions): Drawn<PageEn
       },
     });
     const tip = el("ui-tooltip", { for: node.id, text: "" });
-    return { kind, node, tip, total, selected: new LiveProp(node, "selected"), tipText: new LiveProp(tip, "text") };
+    return { kind, node, tip, total, selected: new LiveProp(node, "selected"), disabled: new LiveProp(node, "disabled"), tipText: new LiveProp(tip, "text") };
   });
   const node = el("ui-card", { title: w.t("byKind"), subtitle: "" }, [
     el("ui-card-actions", {}, [switcher]),
@@ -75,8 +77,12 @@ export function byKindCard(w: MemoryWords, actions: ByKindActions): Drawn<PageEn
   const update = (e: PageEnv): MutationRecord[] => {
     const f = e.formats;
     const range = e.words.t(`range.${e.state.range}`);
-    const stack = stackKinds(e.state.history, actions.hidden);
-    const peak = stackPeak(stack);
+    const uncounted = uncountedKinds(e.state.processes);
+    const left = new Set<Kind>([...actions.hidden, ...uncounted]);
+    const stack = stackKinds(e.state.history, left);
+    // Every counted kind shown: the total's own peak, as the Overview's tile gives it.
+    const allCounted = [...actions.hidden].every((k) => uncounted.has(k));
+    const peak = stackPeak(stack, allCounted ? (e.state.history?.total ?? null) : null);
     const { from, to } = span(e.state, e.now);
     const memory = e.state.alerts?.settings.memory;
     const bar = memory?.on && memory.bytes !== null ? memory.bytes : null;
@@ -85,7 +91,7 @@ export function byKindCard(w: MemoryWords, actions: ByKindActions): Drawn<PageEn
     const total = e.state.processes?.machine.memoryBytes ?? 0;
     const byKind = e.state.processes?.totals.byKind ?? {};
     const now = stack.totals.at(-1);
-    const allHidden = actions.hidden.size === LEGEND_ORDER.length;
+    const allHidden = LEGEND_ORDER.every((k) => left.has(k));
     return [
       ...sub.set(w.t("byKindSub", { range })),
       ...peakText.set(peak ? w.t("peak", { value: f.bytes(peak.value), time: f.time(peak.time) }) : ""),
@@ -99,20 +105,36 @@ export function byKindCard(w: MemoryWords, actions: ByKindActions): Drawn<PageEn
       }),
       ...switchValue.set(toAlert ? "alert" : "fit"),
       ...switchOff.set(bar === null),
-      ...alertNote.set(bar === null || memory === undefined ? (memory && !memory.on ? w.t("alertOff") : "")
-        : w.t(bar > max ? "alertAbove" : "alertAt", { bar: f.bytes(bar), percent: f.percent(memory.percent), total: total > 0 ? f.bytes(total) : "…" })),
+      ...alertNote.set(alertNoteText(w, e, { memory, bar, max, total })),
       ...ticks(from, to, TICKS).flatMap((t, i) => axis[i]?.set(f.time(t)) ?? []),
       ...chips.flatMap((c) => {
         const usage = byKind[c.kind];
         const size = usage && usage.processes > 0 ? f.bytes(usage.rssBytes) : w.t("none");
+        const off = uncounted.has(c.kind);
         return [
           ...c.total.set(size),
-          ...c.selected.set(!actions.hidden.has(c.kind)),
-          ...c.tipText.set(w.t("legendTip", { kind: w.t(`kind.${c.kind}`), size })),
+          ...c.selected.set(!left.has(c.kind)),
+          ...c.disabled.set(off),
+          ...c.tipText.set(w.t(off ? "legendNotCounted" : "legendTip", { kind: w.t(`kind.${c.kind}`), size })),
         ];
       }),
-      ...note.set(allHidden ? w.t("allHidden") : stack.times.length === 0 ? w.t("noHistory") : ""),
+      ...note.set(noteText(w, allHidden, stack.times.length === 0)),
     ];
   };
   return { node, update };
+}
+
+type MemorySettings = NonNullable<PageEnv["state"]["alerts"]>["settings"]["memory"];
+
+/** The line under the legend about the memory alert's bar against the chart's top. */
+function alertNoteText(w: MemoryWords, e: PageEnv, a: { memory: MemorySettings | undefined; bar: number | null; max: number; total: number }): string {
+  const { memory, bar, max, total } = a;
+  if (bar === null || memory === undefined) return memory && !memory.on ? w.t("alertOff") : "";
+  const f = e.formats;
+  return w.t(bar > max ? "alertAbove" : "alertAt", { bar: f.bytes(bar), percent: f.percent(memory.percent), total: total > 0 ? f.bytes(total) : "…" });
+}
+
+function noteText(w: MemoryWords, allHidden: boolean, noHistory: boolean): string {
+  if (allHidden) return w.t("allHidden");
+  return noHistory ? w.t("noHistory") : "";
 }

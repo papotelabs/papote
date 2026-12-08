@@ -3,6 +3,8 @@
 // expects" instead of throwing while it draws. Times are Unix seconds, sizes bytes, CPU a percent
 // of the whole computer. Only the fields the views use are checked and typed.
 
+import { asConversations, asOwner, type ConversationUse, type Owner } from "./owner.ts";
+
 export type Range = "10m" | "1h" | "24h";
 export const RANGES: readonly Range[] = ["10m", "1h", "24h"];
 /** Each range's length in seconds. */
@@ -15,6 +17,8 @@ export interface Usage {
   processes: number;
   cpuPercent: number;
   rssBytes: number;
+  /** In `totals.byKind`: false when the kind is unticked in `kinds` (left out of totals and charts). */
+  counted?: boolean;
 }
 
 export interface Proc {
@@ -36,15 +40,21 @@ export interface Proc {
   context?: boolean;
   command?: string[];
   exe?: string | null;
+  /** Who owns it, as the core says (shared/owner.ts); null when unknown. */
+  owner: Owner | null;
+  /** A terminal session's shell: its working folder. */
+  folder?: string;
 }
 
-/** One of the computer's other processes (`others`, with `all: true`): not Papote's, so no kind. */
+/**
+ * One of the computer's other processes (`others`, with `all: true`): not Papote's, so no kind,
+ * and no command line (the backend never reads one: it may hold another program's token).
+ */
 export interface OtherProc {
   pid: number;
   parentPid: number | null;
   name: string;
   exe: string | null;
-  command: string[];
   startedAt: number;
   cpuPercent: number;
   rssBytes: number;
@@ -60,6 +70,10 @@ export interface Processes {
   machine: { cpus: number; memoryBytes: number };
   totals: Usage & { byKind: Partial<Record<Kind, Usage>> };
   processes: Proc[];
+  /** Each conversation's processes now, most memory first (empty when the backend gave none). */
+  byConversation: ConversationUse[];
+  /** The slug of the workspace the backend serves; null when not known. */
+  workspace: string | null;
   /** The computer's other processes, largest memory first; only when asked with `all: true`. */
   others?: OtherProc[];
   othersTotal?: { cpuPercent: number; rssBytes: number };
@@ -159,7 +173,9 @@ export function isKind(v: unknown): v is Kind {
 
 function usage(v: unknown): Usage | null {
   if (!isObj(v) || !isNum(v.processes) || !isNum(v.cpuPercent) || !isNum(v.rssBytes)) return null;
-  return { processes: v.processes, cpuPercent: v.cpuPercent, rssBytes: v.rssBytes };
+  const u: Usage = { processes: v.processes, cpuPercent: v.cpuPercent, rssBytes: v.rssBytes };
+  if (v.counted === false) u.counted = false;
+  return u;
 }
 
 function proc(v: unknown): Proc | null {
@@ -176,7 +192,9 @@ function proc(v: unknown): Proc | null {
     peakCpuPercent: numOr(v.peakCpuPercent, v.cpuPercent),
     peakRssBytes: numOr(v.peakRssBytes, v.rssBytes),
     startedAt: numOr(v.startedAt, 0),
+    owner: asOwner(v.owner),
   };
+  if (isStr(v.folder)) p.folder = v.folder;
   if (isStr(v.script)) p.script = v.script;
   if (v.context === true) p.context = true;
   if (Array.isArray(v.command)) p.command = v.command.filter(isStr);
@@ -191,7 +209,6 @@ function other(v: unknown): OtherProc | null {
     parentPid: isNum(v.parentPid) ? v.parentPid : null,
     name: v.name,
     exe: isStr(v.exe) ? v.exe : null,
-    command: Array.isArray(v.command) ? v.command.filter(isStr) : [],
     startedAt: numOr(v.startedAt, 0),
     cpuPercent: v.cpuPercent,
     rssBytes: v.rssBytes,
@@ -203,33 +220,43 @@ export function asProcesses(v: unknown): Processes | null {
   if (!isObj(v) || !isObj(v.machine) || !isObj(v.totals) || !Array.isArray(v.processes)) return null;
   const total = usage(v.totals);
   if (!total) return null;
-  const byKind: Partial<Record<Kind, Usage>> = {};
-  if (isObj(v.totals.byKind)) {
-    for (const k of KINDS) {
-      const u = usage(v.totals.byKind[k]);
-      if (u) byKind[k] = u;
-    }
-  }
-  const s = v.server;
-  const server = isObj(s) && isNum(s.pid) ? { pid: s.pid, startedAt: numOr(s.startedAt, 0), version: isStr(s.version) ? s.version : null } : null;
   const answer: Processes = {
     sampledAt: isNum(v.sampledAt) ? v.sampledAt : null,
     intervalSeconds: numOr(v.intervalSeconds, 10),
     range: isRange(v.range) ? v.range : "1h",
-    server,
+    server: serverOf(v.server),
     machine: { cpus: numOr(v.machine.cpus, 0), memoryBytes: numOr(v.machine.memoryBytes, 0) },
-    totals: { ...total, byKind },
+    totals: { ...total, byKind: byKindOf(v.totals.byKind) },
     processes: v.processes.map(proc).filter((p): p is Proc => p !== null),
+    byConversation: asConversations(v.byConversation),
+    workspace: isStr(v.workspace) ? v.workspace : null,
   };
   if (Array.isArray(v.others)) {
     const others = v.others.map(other).filter((p): p is OtherProc => p !== null);
     answer.others = others;
-    const t = v.othersTotal;
-    answer.othersTotal = isObj(t) && isNum(t.cpuPercent) && isNum(t.rssBytes)
-      ? { cpuPercent: t.cpuPercent, rssBytes: t.rssBytes }
-      : { cpuPercent: others.reduce((n, p) => n + p.cpuPercent, 0), rssBytes: others.reduce((n, p) => n + p.rssBytes, 0) };
+    answer.othersTotal = othersTotalOf(v.othersTotal, others);
   }
   return answer;
+}
+
+function byKindOf(v: unknown): Partial<Record<Kind, Usage>> {
+  const byKind: Partial<Record<Kind, Usage>> = {};
+  if (!isObj(v)) return byKind;
+  for (const k of KINDS) {
+    const u = usage(v[k]);
+    if (u) byKind[k] = u;
+  }
+  return byKind;
+}
+
+function serverOf(s: unknown): Processes["server"] {
+  if (!isObj(s) || !isNum(s.pid)) return null;
+  return { pid: s.pid, startedAt: numOr(s.startedAt, 0), version: isStr(s.version) ? s.version : null };
+}
+
+function othersTotalOf(t: unknown, others: readonly OtherProc[]): { cpuPercent: number; rssBytes: number } {
+  if (isObj(t) && isNum(t.cpuPercent) && isNum(t.rssBytes)) return { cpuPercent: t.cpuPercent, rssBytes: t.rssBytes };
+  return { cpuPercent: others.reduce((n, p) => n + p.cpuPercent, 0), rssBytes: others.reduce((n, p) => n + p.rssBytes, 0) };
 }
 
 function points(v: unknown): Point[] {

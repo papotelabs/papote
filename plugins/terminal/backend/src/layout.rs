@@ -10,8 +10,9 @@
 //! entry of the wrong shape is skipped: the folder is the plugin's, but a broken file must not stop
 //! the tab.
 
+use crate::versioned;
 use serde_json::{Value, json};
-use std::fs;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 /// The file's name in the data folder.
@@ -70,14 +71,17 @@ impl Tab {
 pub struct Layout {
     folder: PathBuf,
     tabs: Vec<Tab>,
+    /// The sessions the core listed last ([`Layout::sync`]) and those added since: a tab of one
+    /// of them is never dropped to make room.
+    live: HashSet<String>,
 }
 
 impl Layout {
     /// The layout kept in `folder`, read now.
     pub fn open(folder: impl Into<PathBuf>) -> Layout {
         let folder = folder.into();
-        let tabs = read(&folder.join(FILE));
-        Layout { folder, tabs }
+        let tabs = read(&folder);
+        Layout { folder, tabs, live: HashSet::new() }
     }
 
     /// The tabs, in their order.
@@ -85,30 +89,54 @@ impl Layout {
         &self.tabs
     }
 
+    /// Whether a new tab must make room first.
+    pub fn is_full(&self) -> bool {
+        self.tabs.len() >= MAX_TABS
+    }
+
     /// The layout as a view reads it: `{ tabs: [ { session, profile, name, cwd } ] }`.
     pub fn to_json(&self) -> Value {
         json!({ "tabs": self.tabs.iter().map(Tab::to_json).collect::<Vec<_>>() })
     }
 
-    /// Adds a tab at the end, or updates the one of the same session in place; past
-    /// [`MAX_TABS`] the oldest goes. Saved.
-    pub fn add(&mut self, tab: Tab) {
-        match self.tabs.iter_mut().find(|t| t.session == tab.session) {
-            Some(known) => *known = tab,
-            None => {
-                self.tabs.push(tab);
-                if self.tabs.len() > MAX_TABS {
-                    self.tabs.remove(0);
-                }
+    /// Adds a tab at the end, or updates the one of the same session in place. At [`MAX_TABS`]
+    /// the oldest tab whose session is not running makes room; when every one runs, the new tab
+    /// is not kept (answers `false`). Saved.
+    pub fn add(&mut self, tab: Tab) -> bool {
+        if let Some(known) = self.tabs.iter_mut().find(|t| t.session == tab.session) {
+            *known = tab;
+        } else {
+            if !self.make_room() {
+                eprintln!("terminal: {MAX_TABS} tabs of running sessions are kept; the tab of {} is not", tab.session);
+                return false;
             }
+            self.live.insert(tab.session.clone());
+            self.tabs.push(tab);
         }
         self.save();
+        true
+    }
+
+    /// Drops the oldest tab whose session is not running when the layout is full; `false` when
+    /// none can go.
+    fn make_room(&mut self) -> bool {
+        if !self.is_full() {
+            return true;
+        }
+        match self.tabs.iter().position(|t| !self.live.contains(&t.session)) {
+            Some(at) => {
+                self.tabs.remove(at);
+                true
+            }
+            None => false,
+        }
     }
 
     /// Forgets the tab of `session`, if any. Saved when it changed.
     pub fn remove(&mut self, session: &str) {
         let before = self.tabs.len();
         self.tabs.retain(|t| t.session != session);
+        self.live.remove(session);
         if self.tabs.len() != before {
             self.save();
         }
@@ -120,19 +148,19 @@ impl Layout {
     }
 
     /// Puts `tab` (a Restart's new session) in the place of the tab of `old`, which goes; at the
-    /// end when `old` has no tab. Saved.
+    /// end when `old` has no tab, room made as [`Layout::add`] does. Saved.
     pub fn replace(&mut self, old: &str, tab: Tab) {
         self.tabs.retain(|t| t.session != tab.session);
         match self.tabs.iter().position(|t| t.session == old) {
-            Some(at) => self.tabs[at] = tab,
+            Some(at) => {
+                self.live.insert(tab.session.clone());
+                self.tabs[at] = tab;
+                self.save();
+            }
             None => {
-                self.tabs.push(tab);
-                if self.tabs.len() > MAX_TABS {
-                    self.tabs.remove(0);
-                }
+                self.add(tab);
             }
         }
-        self.save();
     }
 
     /// Forgets the tabs of `sessions` (ended tabs closed by the person: no core session to close).
@@ -169,9 +197,11 @@ impl Layout {
 
     /// Takes the core's present view of the sessions (`terminal.list_sessions`'s rows): a tab
     /// whose session is listed gets its name, profile and folder. Tabs of sessions not listed are
-    /// kept (they ended with a restart: the tab shows them as ended, with Restart), and sessions without a tab are not
-    /// added (an agent's, until the person moves it: decision 23). Saved when it changed.
+    /// kept (they ended with a restart: the tab shows them as ended, with Restart), and sessions
+    /// without a tab are not added (an agent's, until the person moves it: decision 23). The
+    /// running ones are remembered, so that making room never drops their tabs. Saved when it changed.
     pub fn sync(&mut self, rows: &[Value]) {
+        self.live = rows.iter().filter(|r| r["state"] != "ended").filter_map(|r| r["session"].as_str()).map(str::to_owned).collect();
         let mut changed = false;
         for row in rows.iter().filter_map(Tab::from_core) {
             if let Some(tab) = self.tabs.iter_mut().find(|t| t.session == row.session)
@@ -188,37 +218,14 @@ impl Layout {
 
     /// Writes the file; a failure is logged, and the layout in memory stays.
     fn save(&self) {
-        let text = json!({ "version": VERSION, "tabs": self.tabs.iter().map(Tab::to_json).collect::<Vec<_>>() }).to_string();
-        let path = self.folder.join(FILE);
-        let temporary = self.folder.join(format!(".{FILE}.tmp"));
-        if let Err(e) = fs::write(&temporary, text).and_then(|()| fs::rename(&temporary, &path)) {
-            eprintln!("terminal: could not save the tab layout in {}: {e}", path.display());
-        }
+        let value = json!({ "version": VERSION, "tabs": self.tabs.iter().map(Tab::to_json).collect::<Vec<_>>() });
+        let _ = versioned::write(&self.folder, FILE, &value, "the tab layout");
     }
 }
 
-/// The tabs in the file at `path`; none when it is missing, too large or not a layout.
-fn read(path: &Path) -> Vec<Tab> {
-    match fs::metadata(path) {
-        Ok(meta) if meta.len() > MAX_FILE => {
-            eprintln!("terminal: {} is over {MAX_FILE} bytes; the tab layout starts empty", path.display());
-            return Vec::new();
-        }
-        Ok(_) => {}
-        Err(_) => return Vec::new(),
-    }
-    let parsed = fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
-    let value = match parsed {
-        Ok(value) => value,
-        Err(why) => {
-            eprintln!("terminal: could not read the tab layout in {}: {why}; it starts empty", path.display());
-            return Vec::new();
-        }
-    };
-    if value["version"].as_u64() != Some(VERSION) {
-        eprintln!("terminal: the tab layout in {} is of another version; it starts empty", path.display());
-        return Vec::new();
-    }
+/// The tabs in the file of `folder`; none when it is missing, too large or not a layout.
+fn read(folder: &Path) -> Vec<Tab> {
+    let Some(value) = versioned::read(folder, FILE, VERSION, MAX_FILE, "the tab layout") else { return Vec::new() };
     let mut tabs: Vec<Tab> = Vec::new();
     for tab in value["tabs"].as_array().into_iter().flatten().filter_map(Tab::from_core) {
         if !tabs.iter().any(|t| t.session == tab.session) {

@@ -27,8 +27,13 @@ export type ChartColor = number | Tone;
 export interface ChartSeries {
   /** Its name in the legend and the tooltip. */
   name?: string;
-  /** One value per point (`x`), per category, or one for a donut slice. A missing or non-finite value counts 0. */
-  values: number[];
+  /**
+   * One value per point (`x`), per category, or one for a donut slice. `null` is a missing sample,
+   * not a zero: a line or an area breaks there (a lone sample between two gaps is a dot), a bar is
+   * not drawn, a donut slice counts it as 0, and the tooltip says "no sample". A non-finite number
+   * counts 0.
+   */
+  values: (number | null)[];
   color?: ChartColor;
 }
 
@@ -133,10 +138,29 @@ export function chartColor(mode: "light" | "dark", index: number): string {
 
 /** A round top for a scale: the first of 1, 2, 2.5, 5, 10 × 10ⁿ at or above `value` (1 for 0 or less, or not a number). */
 export function niceMax(value: number): number {
-  if (!(value > 0) || !Number.isFinite(value)) return 1;
+  // `value <= 0` is false for NaN, which `isFinite` then catches: the same branch as `!(value > 0)`.
+  if (value <= 0 || !Number.isFinite(value)) return 1;
   const step = 10 ** Math.floor(Math.log10(value));
   for (const m of [1, 2, 2.5, 5, 10]) if (m * step >= value) return m * step;
   return 10 * step;
+}
+
+/** `min` and `max` as an ascending pair that is never empty (a range of nothing spans 0 to the value). */
+function orderedRange(min: number, max: number): [number, number] {
+  const first = Number.isFinite(min) ? min : 0;
+  const second = Number.isFinite(max) ? max : first + 1;
+  const lo = Math.min(first, second);
+  const hi = Math.max(first, second);
+  if (hi !== lo) return [lo, hi];
+  if (lo === 0) return [0, 1];
+  return lo > 0 ? [0, hi] : [lo, 0];
+}
+
+/** The 1, 2, 5 or 10 a step is a multiple of, for a raw step of `fraction` × 10ⁿ. */
+function niceFraction(fraction: number): number {
+  if (fraction <= 1.5) return 1;
+  if (fraction <= 3) return 2;
+  return fraction <= 7 ? 5 : 10;
 }
 
 /** A scale: its ends, the distance between ticks and the ticks, ascending. */
@@ -153,19 +177,11 @@ export interface NiceScale {
  * the value. Never throws.
  */
 export function niceScale(min: number, max: number, count = 4): NiceScale {
-  let lo = Number.isFinite(min) ? min : 0;
-  let hi = Number.isFinite(max) ? max : lo + 1;
-  if (hi < lo) [lo, hi] = [hi, lo];
-  if (hi === lo) {
-    if (lo === 0) hi = 1;
-    else if (lo > 0) lo = 0;
-    else hi = 0;
-  }
+  const [lo, hi] = orderedRange(min, max);
   const wanted = Math.min(Math.max(Math.trunc(count), 1), 20);
   const raw = (hi - lo) / wanted;
   const power = 10 ** Math.floor(Math.log10(raw));
-  const fraction = raw / power;
-  const step = (fraction <= 1.5 ? 1 : fraction <= 3 ? 2 : fraction <= 7 ? 5 : 10) * power;
+  const step = niceFraction(raw / power) * power;
   const start = Math.floor(lo / step + 1e-9) * step;
   const end = Math.ceil(hi / step - 1e-9) * step;
   const ticks: number[] = [];

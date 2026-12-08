@@ -130,3 +130,40 @@ fn settings_change_the_limits_and_bad_values_keep_them() {
     assert_eq!(limits.max_diff_bytes, Limits::default().max_diff_bytes);
     assert_eq!(limits.commits_listed, 500);
 }
+
+#[test]
+fn remote_urls_are_split_at_the_tab_and_keep_their_spaces() {
+    let raw = "origin\tC:/My Repos/x.git (fetch)\norigin\tC:/My Repos/x.git (push)\nup\thttps://ada:s3cret@github.com/a/b.git (fetch)\n";
+    assert_eq!(
+        crate::branches::parse_fetch_urls(raw),
+        [("origin".to_owned(), "C:/My Repos/x.git".to_owned()), ("up".to_owned(), "https://github.com/a/b.git".to_owned())]
+    );
+}
+
+#[test]
+fn blame_porcelain_of_a_sha256_repository_has_rows() {
+    let hash = "a".repeat(64);
+    let zero = "0".repeat(64);
+    let raw = format!(
+        "{hash} 1 1 1\nauthor Ada\nauthor-time 1700000000\nauthor-tz +0000\nsummary First\nfilename a.txt\n\tone\n{zero} 2 2 1\nauthor Not Committed Yet\nsummary Version of a.txt from a.txt\nfilename a.txt\n\ttwo\n"
+    );
+    let b = blame::parse(raw.as_bytes());
+    assert_eq!(b.rows.len(), 2);
+    assert_eq!((b.rows[0].hash.as_str(), b.rows[1].hash.as_str()), (hash.as_str(), zero.as_str()));
+}
+
+#[test]
+fn the_size_settings_stop_at_the_manifests_maximums() {
+    let manifest: serde_json::Value = serde_json::from_str(include_str!("../../../plugin.json")).unwrap();
+    let maximum = |key: &str| manifest["settings"][key]["maximum"].as_u64();
+    assert_eq!(maximum("maxDiffKB"), Some(crate::limits::MAX_DIFF_KB));
+    assert_eq!(maximum("maxAgentDiffKB"), Some(crate::limits::MAX_AGENT_DIFF_KB));
+    assert_eq!(maximum("maxStatusFiles"), Some(crate::limits::MAX_STATUS_FILES));
+    assert_eq!(maximum("maxBlameKB"), Some(crate::limits::MAX_BLAME_KB));
+    let mut limits = Limits::default();
+    limits.apply(&serde_json::json!({ "maxDiffKB": 1_000_000, "maxAgentDiffKB": 1_000_000, "maxStatusFiles": 1_000_000, "maxBlameKB": 1_000_000 }));
+    assert_eq!(
+        (limits.max_diff_bytes, limits.max_agent_diff_bytes, limits.max_status_files, limits.max_blame_bytes),
+        (2048 * 1024, 1024 * 1024, 10_000, 2048 * 1024)
+    );
+}

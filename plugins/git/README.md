@@ -1,9 +1,9 @@
 # Git
 
-The workspace's Git repository, slices G1, G1b and (backend) G2 of the wiki's [[Git plugin]] page: the
+The workspace's Git repository, slices G1, G1b and G2 of the wiki's [[Git plugin]] page: the
 agent's read-only tools `git.status`, `git.diff`, `git.log`, `git.show` and `git.blame`, its
-writing tools `git.stage`, `git.unstage`, `git.commit` and `git.push` (each confirmed on a card
-first; see [Staging, commit and push](#staging-commit-and-push-g2))
+writing tools `git.stage`, `git.unstage`, `git.commit` and `git.push` (the approval level decides
+whether each asks on a card first; see [Staging, commit and push](#staging-commit-and-push-g2))
 (`git__status`… on the wire), and the **Git tab** with its **Changes** pane (a tree with Stage, Unstage, a commit box and Push) and diff
 view, the **blame gutter** in Files' editor, and the **branch switcher** in the top bar. All answered by running **git** through the runner's `papote:plugin/process`
 (`crates/papote-plugin-runner/wit/plugin.wit`). The backend is a WebAssembly component in Rust
@@ -86,6 +86,31 @@ view, the **blame gutter** in Files' editor, and the **branch switcher** in the 
   a repository whose top or `.git` is outside the workspace's folder, a bare one, git missing or
   not granted, a read that ran out of time or failed; the pane and the tab say what it is and what
   to do. No commits yet and detached HEAD are shown on the branch line.
+
+## Colours and change bars in Files
+
+Two more contributions to Files' slots (`plugin.json`, `contribute`); both are asked through the
+core's `slot.call` and share `GUTTER_MS` (8 s) like `gutter`.
+
+- **`files.tree.decorations`** → the handler `decorations` (`backend/src/decorations.rs`), args
+  `{}`, answers `{ items: [{ path, letter, tone, title }] }` from one `git status` (every untracked
+  file listed, at most `maxStatusFiles`, conflicts first): conflict `!` danger; untracked `U`
+  success; staged new file (or a copy) `A` success; deleted `D` danger; renamed `R` primary,
+  "Renamed from <old>"; modified `M` warning, "Modified (staged / not staged / staged and not
+  staged)". Ignored files get none (Files dims them). Not a repository: no item; no commits yet:
+  untracked and added files. On and off: the setting `treeColours` (**Colours in the Files
+  tree**, on by default), the entry's `when`.
+- **`files.editor.changes`** → the handler `line.changes` (`backend/src/linechanges.rs`; `changes`
+  is the Changes pane's), `live: true`, args `{ path, rev, version | base, text? }`: the saved file
+  from the working folder, or the editor's whole `text` while typing. It compares by lines
+  (Myers, line endings normalised) with the file at HEAD and answers `{ items, rev }` (`rev`
+  echoed): `added` (pure insertion), `modified` (a replacement, over the new lines whatever the old
+  length), `removed` (pure deletion: `from == to` is the line it followed, 0 for before line 1, and
+  `count`); a file not in HEAD and not ignored is `added` whole. No item: no commits yet, not a
+  repository, an ignored, binary or `maxBlameKB`-larger file. Past 1,000 changed lines the whole
+  file is one `modified` item; at most 5,000 items. HEAD's text is kept for 8 files, per path and
+  commit id (`Repo.head`, read by `open_repo` already), so typing runs no `cat-file`. On and off:
+  `changeBars` (**Changed lines in the editor**, on by default).
 
 ## Blame in Files' editor
 
@@ -215,14 +240,20 @@ reads branches with `git.status`.
 
 The Changes pane calls the first four handlers below (`views/data.ts`, answers checked by
 `shared/types.ts`). The same four are the agent's tools `git.stage`,
-`git.unstage`, `git.commit` and `git.push` (`tools.rs`), which `plugin.json` › `confirm` gates
-on a card each: `stage`, `unstage` and `commit` `changes-workspace`, `push` `outside-workspace`.
-A tool's refusal is its error, `<reason>: <message>`.
+`git.unstage`, `git.commit` and `git.push` (`tools.rs`). `plugin.json` › `tools` sizes them
+(`stage`, `unstage` and `commit` `medium`, `push` `large`), and the conversation's approval level
+decides whether a call asks on a card first (wiki: [[Plugin manifest]] › tools): at Allow they run
+unasked, apart from a tool's first call in the workspace. Both read their arguments with the same
+parsers (`edit::targets_of`, `commit_of`, `push_of`, on the SDK's `Args`). A tool's refusal is its
+error, `<reason>: <message>`.
 
 - **Handlers** (`edit.rs`) answer `{ ok: true, … }` or `{ ok: false, reason, message, … }`; a bad
   argument (neither `paths` nor `all`, both, a path outside the repository) is the handler's error.
   - `stage { paths: string[] } | { all: true }` → `{ ok, all, count? }`: `git add`, the paths
     taken literally (never patterns) and passed on standard input, so any number of them fits.
+    Refused `markers` (with `files`) when a conflicted file it covers (by path, a folder above it,
+    or all) still has a `<<<<<<<` line: staging marks a conflict resolved. The pane offers Stage
+    on a conflicted file only, never on a folder or the group in Conflicts.
   - `unstage { paths } | { all: true }` → `{ ok, all, count? }`: `git restore --staged`; before the
     first commit `git rm --cached` (and `git read-tree --empty` for all). Files are never changed.
     Neither is refused during a merge or rebase: it is how a conflict is resolved.
@@ -230,16 +261,24 @@ A tool's refusal is its error, `<reason>: <message>`.
     Refused: `operation` (a merge, rebase, cherry-pick, revert or bisect is in progress),
     `conflicts` (with `files`), `empty-message`, `invalid-message`, `nothing-staged` (not for an
     amend), `no-commits` (amend), `no-identity` (with `missing`: `userName`, `userEmail`).
-    Hooks stay off (`core.hooksPath`) and `commit.gpgsign` is turned off.
+    Hooks stay off (`core.hooksPath`) and `commit.gpgsign` is turned off. The agent's tool adds
+    `--trailer Papote-Conversation=<id>` from the call's `_meta["papote/conversation"].id` (an id
+    of letters, digits, `-` and `_` only); the pane's commit is the person's and has none.
   - `push { remote?, branch?, setUpstream? }` → `{ ok, remote, branch, ref, upToDate, newBranch,
     upstream, upstreamSet, list }`: the branch (default the current) to its upstream, or with
     `setUpstream` (or a named `remote`) to the same name on the remote (default the upstream's
     remote, else `origin`, else the only remote), `-u` with `setUpstream`. **Never forced**: the
     refspec has no `+` whatever `remote.<n>.push` says, and `push.followTags` is off; a rejected
-    push answers `rejected`. Refused: `no-upstream` (with `branch`, `remote`), `detached`,
-    `no-commits`, `no-remote`, `not-found`, `invalid-name`, `rejected`, and fetch's network reasons
-    (`credentials`, `ssh`, `host-not-granted`, `unreachable`, `failed`, `timeout`). It shares the
-    handler's 12 s; the agent's tool gives the push 100 s.
+    push answers `rejected`. **Only to https:** every push URL (`git remote get-url --all
+    --push`) must be https, else `not-https` before git runs: a push to a local folder runs that
+    folder's `pre-receive`, `update` and `post-receive` hooks as the person, outside the sandbox
+    (git clears the `-c` options for the receiving side). The push itself also carries
+    `protocol.file.allow=never` and `--recurse-submodules=no`. Refused: `no-upstream` (with
+    `branch`, `remote`), `detached`, `no-commits`, `no-remote`, `not-found`, `invalid-name`,
+    `not-https`, `rejected`, and fetch's network reasons (`credentials`, `ssh`,
+    `host-not-granted`, `unreachable`, `failed`); `timeout` says the push may have reached the
+    remote (Fetch to check). It shares the handler's 12 s; the agent's tool gives the push 100 s,
+    and the read after it 10 s.
   - After any success the plugin sends the `view.event` `changes` `{ fingerprint }` (the same
     notice `changes` sends, but always, even when the fingerprint is unchanged), and after a
     `commit` or `push` also `branch` `{ method, branch, head }`. The agent's tools send the same.
@@ -253,10 +292,18 @@ A tool's refusal is its error, `<reason>: <message>`.
   Git reads it through a credential helper the plugin gives on the command line
   (`credential.https://github.com.helper`, so only github.com is offered it; `credential.helper=`
   and `core.askPass=` stay empty for everything else, a repository's config never names a helper).
-  Only a remote whose URL is https gets it. When the runner refuses the reference (no token set, the
-  secret store locked) the run is made again without it, so public and local remotes work; a
-  private one answers `credentials`, whose message says to set the Git token.
-- **Tests:** `src/tests/edit_tests.rs`, against a bare folder beside the workspace as the remote.
+  Only a run whose every URL (all push URLs for a push) is `https://github.com/…` gets it, and that
+  run carries `protocol.file.allow=never`, so a URL changed in between cannot lead it to a local
+  folder, whose programs would see the variable. A repository whose own config sets a connection
+  key (any `http.*` but the tuning ones, `remote.<n>.proxy*`: a proxy, TLS checks, CA files,
+  client certificates, extra headers, `curloptResolve`, redirects) is refused for fetch and push
+  before git runs (`hardening.rs`); reads still work. When the runner refuses the reference (no
+  token set, the secret store locked) the run is made again without it, so public remotes and
+  local fetches work; a private one answers `credentials`, whose message says to set the Git token.
+- **Tests:** `src/tests/edit_tests.rs` (stage, unstage, commit and its trailer) and
+  `push_tests.rs`, where a test host stands a bare folder beside the workspace in for
+  `https://github.com/ada/x.git` (the plugin checks the https URL; the host redirects git's own
+  push run), plus a bare folder with a `pre-receive` hook that must never run.
 
 ## The branch switcher (G1b)
 
@@ -331,7 +378,11 @@ with `area: "workspace"`** (`views/branch.ts`, drawn by `branchView.ts`, its log
 
 `blame` (judged by the core, not read by the backend), `commitsListed`, `branchesListed`, `whitespace`, `maxDiffKB`, `maxAgentDiffKB`, `maxStatusFiles`, `maxBlameKB`,
 `diffContext`, `timeoutReadS`, from `_meta["papote/settings"]`, `papote/settings.changed` or
-`papote:plugin/settings` (`limits.rs`); a test keeps the defaults equal to the manifest's.
+`papote:plugin/settings` (`limits.rs`); a test keeps the defaults equal to the manifest's, and
+the size settings' maximums (`maxDiffKB` 2048, `maxAgentDiffKB` 1024, `maxStatusFiles` 10000,
+`maxBlameKB` 2048) too, so an answer stays under the 4 MiB line. A blame answer above 2 MiB of
+rows (a file that changes commit every few lines) is refused, `too-large`, with the advice to
+blame a range.
 
 ## Files
 
@@ -340,8 +391,12 @@ with `area: "workspace"`** (`views/branch.ts`, drawn by `branchView.ts`, its log
 `handlers.rs` (the tab's handlers, their time), `gutter.rs` (the blame markers of Files' editor), `branches.rs`, `switch.rs` and `fetch.rs` (the branch switcher), `changes.rs` (the Changes pane), `sides.rs` (the diff
 view and its sides),
 `git.rs` (running git, finding the repository), `status.rs`, `diff.rs`, `history.rs` (log and
-show), `blame.rs`, `paths.rs` (host paths, the agent's paths and revisions, redaction),
+show), `blame.rs`, `paths.rs` (host paths, the agent's paths and revisions, redaction, the
+binary probe), `edit.rs` (stage, unstage, commit, push), `network.rs` (the remotes a fetch or a
+push may reach, the Git token), `hardening.rs` (the options and config keys that keep git from
+running a program or changing the connection),
 `limits.rs`, `host.rs` (what the component needs from the runner); `tests/`. `views/`: `tab.ts` and
 `gitTab.ts` (the tab), `pane.ts` (Changes), `explore.ts` (History, Blame, Conflict), `branch.ts`, `branchView.ts` and `branchModel.ts` (the
 branch switcher), `parts.ts`, `model.ts`, `data.ts`, `strings.ts`; `shared/types.ts` and
-`shared/branches.ts` (the handlers' answers and their checks); `test/`.
+`shared/branches.ts` (the handlers' answers and their checks), `shared/guards.ts` (the checks
+and the refusal both share); `test/`.

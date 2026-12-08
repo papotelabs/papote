@@ -1,11 +1,12 @@
 //! The last error lines of a run that failed, for the Run tab's failure banner (the mockup's
-//! `failed` page): read from the end of the run's log in the core's ring, the lines whose start
-//! or words say error, as the log widget's `detectLevel` reads a leading `ERROR` or `error:`,
-//! plus the usual compilers' and runtimes' (`file(3,23): error TS2307`, `TypeError: …`, `npm
-//! ERR!`); with none, the last lines the program wrote to stderr. The text is plain: no ANSI
-//! escape, what follows the last carriage return, at most [`LINE_CHARS`] characters. It is the
-//! program's text, untrusted: the view shows it as text.
+//! `failed` page): read from the end of the run's stored log ([`last_chunks`]), the lines whose
+//! start or words say error, as the log widget's `detectLevel` reads a leading `ERROR` or
+//! `error:`, plus the usual compilers' and runtimes' (`file(3,23): error TS2307`, `TypeError:
+//! …`, `npm ERR!`); with none, the last lines the program wrote to stderr. The text is plain: no
+//! ANSI escape, what follows the last carriage return, at most [`LINE_CHARS`] characters. It is
+//! the program's text, untrusted: the view shows it as text.
 
+use crate::logtext::{as_last_written, plain};
 use serde_json::{Value, json};
 
 /// The bytes read from the end of the log.
@@ -15,36 +16,39 @@ pub const MAX_LINES: usize = 3;
 /// A line's characters at most.
 const LINE_CHARS: usize = 300;
 
-/// `text` without ANSI escape sequences (CSI and OSC) and other control characters but tabs.
-fn plain(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\u{1b}' => match chars.next() {
-                Some('[') => while chars.next().is_some_and(|c| !('@'..='~').contains(&c)) {},
-                Some(']') => {
-                    while let Some(c) = chars.next() {
-                        if c == '\u{7}' || (c == '\u{1b}' && chars.next_if_eq(&'\\').is_some()) {
-                            break;
-                        }
-                    }
-                }
-                _ => {}
-            },
-            '\t' => out.push(c),
-            c if c.is_control() => {}
-            c => out.push(c),
+/// The output of the stored `records` (oldest first) within their last [`TAIL_BYTES`] of text, as
+/// `[{ stream, text }]` oldest first, and whether it starts inside the log (`more`: the records
+/// do not start at its beginning). A record that would pass the budget gives its end, cut on a
+/// character boundary: the pump joins what came within 100 ms into one record of up to 48 KiB,
+/// so a compiler's errors printed in one burst are one record larger than the budget.
+pub fn last_chunks(records: &[Value], more: bool) -> (Vec<Value>, bool) {
+    let mut chunks: Vec<Value> = Vec::new();
+    let mut size = 0;
+    let mut cut = more;
+    for r in records.iter().rev().filter(|r| r["text"].is_string()) {
+        let text = r["text"].as_str().unwrap_or_default();
+        let left = (TAIL_BYTES - size) as usize;
+        if text.len() > left {
+            let mut from = text.len() - left;
+            while !text.is_char_boundary(from) {
+                from += 1;
+            }
+            if from < text.len() {
+                chunks.push(json!({ "stream": r["stream"], "text": &text[from..] }));
+            }
+            cut = true;
+            break;
         }
+        size += text.len() as u64;
+        chunks.push(json!({ "stream": r["stream"], "text": text }));
     }
-    out
+    chunks.reverse();
+    (chunks, cut)
 }
 
 /// The line as shown: after its last carriage return, plain, trimmed, cut.
 fn shown(line: &str) -> String {
-    let line = line.strip_suffix('\r').unwrap_or(line);
-    let after = line.rsplit('\r').next().unwrap_or(line);
-    let text = plain(after);
+    let text = plain(as_last_written(line));
     let text = text.trim();
     match text.char_indices().nth(LINE_CHARS) {
         Some((at, _)) => format!("{}…", &text[..at]),
@@ -70,6 +74,8 @@ pub fn is_error(line: &str) -> bool {
 /// The complete lines of `chunks` (`[{ stream, text }]` in the order read), each stream's lines
 /// joined across chunks, in the order they were completed; an unfinished line ends the list.
 /// The first line is dropped when `cut` (the read started inside the log, maybe mid-line).
+/// Not [`crate::logtext::lines_of`], which reads one text: here each stream's lines stay apart,
+/// so an error line is given with the stream it came on.
 pub fn lines(chunks: &[Value], cut: bool) -> Vec<(String, String)> {
     let mut open: Vec<(String, String)> = Vec::new();
     let mut done = Vec::new();
@@ -161,6 +167,22 @@ mod tests {
         assert_eq!(shown("10%\r50%\rERROR done\r"), "ERROR done");
         assert_eq!(shown(&"x".repeat(400)).chars().count(), LINE_CHARS + 1);
         assert_eq!(plain("\u{1b}]8;;https://a\u{7}link\u{1b}]8;;\u{1b}\\ ok"), "link ok");
+    }
+
+    #[test]
+    fn a_record_past_the_budget_gives_its_end_on_a_character_boundary() {
+        // 'é' is two bytes: the cut falls inside one and moves past it.
+        let big = format!("x{}", "é".repeat(TAIL_BYTES as usize));
+        let records = [json!({ "c": 1, "stream": "stdout", "ts": 1, "text": big }), json!({ "c": 2, "stream": "system", "ts": 2, "text": "end\n" })];
+        let (chunks, cut) = last_chunks(&records, false);
+        assert!(cut);
+        assert_eq!(chunks.len(), 2);
+        let kept = chunks[0]["text"].as_str().unwrap();
+        assert!(kept.len() as u64 <= TAIL_BYTES - 4 && kept.chars().all(|c| c == 'é'), "{}", kept.len());
+        assert_eq!(chunks[1]["text"], "end\n");
+        // Records within the budget are given whole, and `more` says the log starts before them.
+        let small = [json!({ "c": 1, "stream": "stderr", "ts": 1, "text": "boom\n" })];
+        assert_eq!(last_chunks(&small, true), (vec![json!({ "stream": "stderr", "text": "boom\n" })], true));
     }
 
     #[test]

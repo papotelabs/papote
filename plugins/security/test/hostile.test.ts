@@ -51,7 +51,7 @@ describe("the Security tab given hostile answers", () => {
   });
 
   it("draws ten thousand findings of one section", async () => {
-    answer = { findings: Array.from({ length: 10_000 }, (_, n) => finding({ id: n.toString(16).padStart(16, "0"), path: `f${n}.rs` })), scans: [], notes: [], truncated: true };
+    answer = { findings: Array.from({ length: 10_000 }, (_, n) => finding({ id: n.toString(16).padStart(16, "0"), path: `f${n}.rs` })), scans: [], notes: [], checksTruncated: true };
     await start();
     expect(shell.refused).toEqual([]);
     expect(shell.text()).toContain("Some findings past a check's limit were left out.");

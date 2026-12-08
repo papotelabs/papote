@@ -15,6 +15,12 @@ pub const MAX_FILE: u64 = 1024 * 1024;
 /// The version of a missing file.
 pub const NO_FILE: &str = "";
 
+/// Whether a file of `len` bytes is past what [`Store::load`] reads: the reader and the writer
+/// share this, so a save can never write a file the next read refuses.
+pub fn too_large(len: usize) -> bool {
+    len as u64 > MAX_FILE
+}
+
 /// What reading the file found.
 #[derive(Debug, PartialEq)]
 pub enum Loaded {
@@ -66,7 +72,7 @@ impl Store {
             .read_to_end(&mut bytes)
             .map_err(|e| format!("could not read .papote/dashboard/{FILE}: {e}"))?;
         let version = version_of(&bytes);
-        if bytes.len() as u64 > MAX_FILE {
+        if too_large(bytes.len()) {
             return Ok(Loaded::Unreadable {
                 reason: "it is larger than 1 MiB".into(),
                 version,
@@ -102,9 +108,9 @@ impl Store {
         }
     }
 
-    /// Writes `book`, by a temporary file renamed over the file; answers the new version.
-    pub fn save(&self, book: &Book) -> Result<String, String> {
-        let text = model::to_text(book);
+    /// Writes `text` (a book's [`model::to_text`], already checked by the caller), by a temporary
+    /// file renamed over the file; answers the new version.
+    pub fn save(&self, text: &str) -> Result<String, String> {
         self.prune_temp();
         let path = self.path();
         let temp = self.dir.join(format!(".{FILE}.{}.tmp", new_id("w")));

@@ -19,13 +19,21 @@
     "component": "dist/backend/runner.wasm",
     "keepAlive": true
   },
-  "permissions": {
-    "host": ["run", "run.person"],
-    "files": {
-      "write": ["${workspace}/.papote/runner"]
-    }
+  "permissions": [
+    "capability:run",
+    "capability:run.person",
+    "files.write:${workspace}/.papote/runner"
+  ],
+  "tools": {
+    "list_scripts": {},
+    "save_script": {},
+    "delete_script": { "size": "large" },
+    "start": {},
+    "stop": {},
+    "restart": {},
+    "list_runs": {},
+    "read_run": {}
   },
-  "tools": ["list_scripts", "save_script", "start", "stop", "restart", "list_runs", "read_run"],
   "agents": ["agents/engineer.md"],
   "guide": "GUIDE.md",
   "note": "The workspace's scripts and their runs: runner.list_scripts, runner.list_runs, runner.read_run, runner.start, runner.stop, runner.restart, runner.save_script; agent runner.engineer. Use them to start something that keeps running or to see why a run failed; for a command that ends, papote.run_trimmed. A saved script cannot start until the person clicks Allow in the Runner tab. Call guide for runner before using them.",

@@ -32,11 +32,9 @@
     "kind": "wasm",
     "component": "dist/backend/claude.wasm"
   },
-  "permissions": {
-    "network": [
-      "https://status.claude.com"
-    ]
-  },
+  "permissions": [
+    "network:https://status.claude.com"
+  ],
   "settings": {
     "statusRefreshMinutes": {
       "type": "integer",

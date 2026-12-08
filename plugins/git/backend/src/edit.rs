@@ -13,13 +13,19 @@
 //!   off (`core.hooksPath` of `hardening.rs`) and signing is turned off.
 //! - **push** sends one branch to its upstream, or with `setUpstream` to `origin` and sets the
 //!   upstream. It never forces: the refspec has no `+`, whatever the repository's config says,
-//!   and a rejected push answers `rejected`. It goes through `network.rs`, as `fetch` does.
+//!   and a rejected push answers `rejected`. It goes only to a remote whose every push URL is
+//!   https (`not-https` otherwise: a local folder would run its own hooks as the person), never
+//!   to submodules, through `network.rs`, as `fetch` does. A push stopped for time says it may
+//!   have reached the remote.
+//! - **stage** is refused (`markers`) for a conflicted file that still has conflict markers.
+//! - An agent's **commit** names its conversation in a `Papote-Conversation` trailer.
 
+use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
 
 use crate::branches;
 use crate::fetch::pick_for;
-use crate::git::{Git, Repo, failure};
+use crate::git::{Git, Kind, Repo, failure};
 use crate::host::RunOutput;
 use crate::limits::Limits;
 use crate::network;
@@ -41,6 +47,31 @@ pub struct Targets {
     pub paths: Vec<String>,
     /// Everything.
     pub all: bool,
+}
+
+/// The arguments `stage` and `unstage` take, as a handler and as a tool.
+pub const TARGET_KEYS: [&str; 2] = ["paths", "all"];
+/// The arguments `commit` takes.
+pub const COMMIT_KEYS: [&str; 2] = ["message", "amend"];
+/// The arguments `push` takes.
+pub const PUSH_KEYS: [&str; 3] = ["remote", "branch", "setUpstream"];
+
+/// Reads a `stage` or `unstage` call's arguments ([`TARGET_KEYS`] only).
+pub fn targets_of(args: &Args) -> Result<Targets, String> {
+    args.only(&TARGET_KEYS)?;
+    targets(args.get("paths"), args.opt_bool("all")?)
+}
+
+/// Reads a `commit` call's arguments ([`COMMIT_KEYS`] only); the conversation is not one of them.
+pub fn commit_of<'a>(args: &Args<'a>) -> Result<CommitArgs<'a>, String> {
+    args.only(&COMMIT_KEYS)?;
+    Ok(CommitArgs { message: args.string("message")?, amend: args.flag("amend")?, conversation: None })
+}
+
+/// Reads a `push` call's arguments ([`PUSH_KEYS`] only).
+pub fn push_of<'a>(args: &Args<'a>) -> Result<PushArgs<'a>, String> {
+    args.only(&PUSH_KEYS)?;
+    Ok(PushArgs { remote: args.opt_string("remote")?, branch: args.opt_string("branch")?, set_upstream: args.flag("setUpstream")? })
 }
 
 /// Reads the `paths` and `all` arguments: exactly one of the two is given. Err is a bad call.
@@ -96,8 +127,47 @@ fn run(git: &mut Git, args: &[&str], stdin: Option<&[u8]>) -> Result<RunOutput, 
     Err(failed(command, &output))
 }
 
-/// `stage { paths } | { all: true }`: `git add`. A deleted file is staged as a deletion.
+/// The largest conflicted file read for markers before it is staged.
+const MARKER_READ_MAX: u64 = 16 * 1024 * 1024;
+
+/// The conflicted files `targets` cover (a path, a folder above it, or all) whose text still has
+/// conflict markers: staging one would mark it resolved with its `<<<<<<<` lines in it.
+fn unresolved(git: &mut Git, targets: &Targets) -> Result<Vec<String>, Value> {
+    let raw = git.ok(&["status", "--porcelain=v2", "-z", "--untracked-files=no"]).map_err(|m| not_run(git, m))?;
+    let state = status::parse(&raw);
+    let covers =
+        |path: &str| targets.all || targets.paths.iter().any(|t| path == t || path.strip_prefix(t.trim_end_matches('/')).is_some_and(|r| r.starts_with('/')));
+    let mut left = Vec::new();
+    for conflict in state.conflicts.iter().filter(|c| covers(&c.path)) {
+        let name = format!("{}/{}", git.cwd.trim_end_matches('/'), conflict.path);
+        // A side deleted has no file, and so no marker.
+        if git.host().file_size(&name).is_none_or(|size| size > MARKER_READ_MAX) {
+            continue;
+        }
+        if git.host().read(&name).is_some_and(|bytes| crate::explore::markers_left(&String::from_utf8_lossy(&bytes)) > 0) {
+            left.push(conflict.path.clone());
+        }
+    }
+    Ok(left)
+}
+
+/// `stage { paths } | { all: true }`: `git add`. A deleted file is staged as a deletion. Refused
+/// (`markers`) when a conflicted file it covers still has conflict markers.
 pub fn stage(git: &mut Git, targets: &Targets) -> Result<Value, Value> {
+    let left = unresolved(git, targets)?;
+    if !left.is_empty() {
+        let mut answer = refusal(
+            "markers",
+            format!(
+                "{} still {} conflict markers (<<<<<<<): staging marks a conflict resolved, so resolve {} first (or stage it in a terminal if the markers are meant to stay)",
+                left.join(", "),
+                if left.len() == 1 { "has" } else { "have" },
+                if left.len() == 1 { "it" } else { "them" },
+            ),
+        );
+        answer["files"] = json!(left);
+        return Err(answer);
+    }
     if targets.all {
         run(git, &["add", "--all"], None)?;
         return Ok(json!({ "ok": true, "all": true }));
@@ -156,9 +226,35 @@ fn identity(git: &mut Git, limits: &Limits) -> Result<Vec<String>, Value> {
     Err(answer)
 }
 
+/// The answer to a `git commit` that exited non-zero: a refusal when git names a known cause.
+fn commit_failure(output: &RunOutput) -> Value {
+    let text = failure("commit", output);
+    if text.contains("Please tell me who you are") || text.contains("empty ident name") || text.contains("unable to auto-detect email") {
+        return refusal("no-identity", format!("Git does not know who is committing: set the Git plugin's settings Commit author name and email. {text}"));
+    }
+    if text.contains("nothing to commit") || text.contains("no changes added to commit") {
+        return refusal("nothing-staged", "nothing is staged: stage the files to commit first");
+    }
+    failed("commit", output)
+}
+
+/// What `commit` is asked.
+pub struct CommitArgs<'a> {
+    pub message: &'a str,
+    pub amend: bool,
+    /// The id of the conversation whose agent commits (`_meta["papote/conversation"].id` of a
+    /// tool call): the commit then carries `Papote-Conversation: <id>`, which blame and the
+    /// gutter read. None for the person's own commit, from the pane.
+    pub conversation: Option<&'a str>,
+}
+
+/// The trailer naming the conversation that made a commit (wiki: Git plugin › The agent's tools).
+pub const TRAILER: &str = "Papote-Conversation";
+
 /// `commit { message, amend? }`: what is staged, as one commit; with `amend` it replaces the
-/// last one (what is staged, if anything, goes into it).
-pub fn commit(git: &mut Git, repo: &Repo, limits: &Limits, message: &str, amend: bool) -> Result<Value, Value> {
+/// last one (what is staged, if anything, goes into it). An agent's commit carries [`TRAILER`].
+pub fn commit(git: &mut Git, repo: &Repo, limits: &Limits, commit: &CommitArgs) -> Result<Value, Value> {
+    let (message, amend) = (commit.message, commit.amend);
     if let Some(answer) = blocked(git, repo) {
         return Ok(answer);
     }
@@ -188,19 +284,14 @@ pub fn commit(git: &mut Git, repo: &Repo, limits: &Limits, message: &str, amend:
     if amend {
         args.push("--amend");
     }
+    // An id that is not one an address can carry is not written: the gutter would not link it.
+    let trailer = commit.conversation.and_then(crate::gutter::conversation_id).map(|id| format!("{TRAILER}={id}"));
+    if let Some(trailer) = &trailer {
+        args.extend(["--trailer", trailer]);
+    }
     let output = git.run(&args, Some(message.as_bytes())).map_err(|m| not_run(git, m))?;
     if output.exit_code != Some(0) {
-        let text = failure("commit", &output);
-        if text.contains("Please tell me who you are") || text.contains("empty ident name") || text.contains("unable to auto-detect email") {
-            return Ok(refusal(
-                "no-identity",
-                format!("Git does not know who is committing: set the Git plugin's settings Commit author name and email. {text}"),
-            ));
-        }
-        if text.contains("nothing to commit") || text.contains("no changes added to commit") {
-            return Ok(refusal("nothing-staged", "nothing is staged: stage the files to commit first"));
-        }
-        return Ok(failed("commit", &output));
+        return Ok(commit_failure(&output));
     }
     let hash = git.ok(&["rev-parse", "--short=7", "HEAD"]).map_err(|m| not_run(git, m))?;
     let branch = git.run(&["symbolic-ref", "-q", "--short", "HEAD"], None).map_err(|m| not_run(git, m))?;
@@ -240,6 +331,19 @@ fn upstream_of(git: &mut Git, branch: &str) -> Result<Option<(String, String)>, 
     })
 }
 
+/// The answer to a push stopped for time: git may have sent the update before it was stopped.
+pub fn push_timed_out(message: &str, remote: &str, branch: &str) -> Value {
+    let mut answer = refusal(
+        "timeout",
+        format!(
+            "the push was stopped before git said how it ended, so {branch} may have reached {remote} or not: Fetch to check, then push again if it did not. {message}"
+        ),
+    );
+    answer["remote"] = json!(remote);
+    answer["branch"] = json!(branch);
+    answer
+}
+
 /// `push { remote?, branch?, setUpstream? }`: the branch (by default the current one) to the
 /// branch it tracks, or to the same name on the remote (by default `origin`) when it tracks none
 /// and `setUpstream` or a `remote` is given. Never forced.
@@ -273,17 +377,23 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
         answer["remote"] = json!(remote);
         return Ok(answer);
     }
+    let urls = network::urls(git, &remote, true).map_err(|m| not_run(git, m))?;
+    if let Some(answer) = network::push_refusal(&urls, &remote) {
+        return Ok(answer);
+    }
     let was_tracked = tracked.is_some();
     let destination = tracked.map_or_else(|| format!("refs/heads/{branch}"), |(_, merge)| merge);
     let refspec = format!("refs/heads/{branch}:{destination}");
-    // `followTags` is cleared and the refspec has no `+`: a config that forces or adds refs does not.
-    let mut command = vec!["-c", "push.followTags=false", "push", "--porcelain", "--no-verify"];
+    // `followTags` is cleared and the refspec has no `+`: a config that forces or adds refs does
+    // not. Submodules are never pushed: their remotes are not checked.
+    let mut command = vec!["-c", "push.followTags=false", "push", "--porcelain", "--no-verify", "--recurse-submodules=no"];
     if args.set_upstream {
         command.push("-u");
     }
     command.extend(["--end-of-options", &remote, &refspec]);
-    let output = match network::run(git, &remote, true, &command) {
+    let output = match network::run(git, &urls, true, &command) {
         Ok(output) => output,
+        Err(message) if git.refused == Some(Kind::Timeout) => return Ok(push_timed_out(&message, &remote, &branch)),
         Err(message) => return Ok(not_run(git, message)),
     };
     if output.exit_code != Some(0) {

@@ -59,7 +59,7 @@ export class Renaming {
     const profiles = this.host.profiles(), words = this.host.words(), strip = this.host.strip();
     const session = this.find(id);
     if (!session || session.restored) return;
-    const name = typed === null ? (session.name === null ? undefined : null) : renameTo(session, typed, profiles);
+    const name = typed === null ? clearedName(session) : renameTo(session, typed, profiles);
     if (name === undefined) return void send(...strip.end(id));
     let answer: unknown;
     try {
@@ -77,4 +77,9 @@ export class Renaming {
     announce(words.t("announce.renamed", { name: nameOf(renamed, profiles) }));
     await this.host.refresh();
   }
+}
+
+/** The name to send when no text was typed: the automatic one (`null`), or no change when it already is. */
+function clearedName(session: Session): null | undefined {
+  return session.name === null ? undefined : null;
 }

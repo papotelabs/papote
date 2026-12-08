@@ -3,7 +3,7 @@
 // (the engine, compose up, the scan, the table). No shell, no engine: a stand-in backend.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { asConnections, asContainers, asFiles, asLogLines, asMessage, asSettings, asUps, plain } from "../views/answers.ts";
+import { asConnections, asContainers, asFiles, asAction, asActions, asLogLines, asSettings, asUps, plain } from "../views/answers.ts";
 import { mermaid, type Link } from "../views/model.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
 
@@ -24,6 +24,7 @@ function backend(overrides: Record<string, Handler> = {}): Record<string, Handle
     files: () => ({ dockerfiles: [], composeFiles: [], problems: [] }),
     containers: () => ({ state: "available", containers: [container()] }),
     upRuns: () => [],
+    actions: () => [],
     logs: () => ({ lines: [] }),
     connections: () => ({ state: "available", projects: ["shop"], project: "shop", services: [], links: [], notes: [], scan: null }),
     ...overrides,
@@ -94,7 +95,9 @@ describe("the answers' checks", () => {
     expect(asFiles(null)).toBeNull();
     expect(asUps({})).toBeNull();
     expect(asLogLines({ lines: "x" })).toBeNull();
-    expect(asMessage(7)).toBe("");
+    expect(asAction(7)).toBeNull();
+    expect(asAction({ kind: "rm", state: "running" })).toBeNull();
+    expect(asActions({})).toBeNull();
   });
 
   it("keeps what is well formed of a half-wrong answer", () => {
@@ -155,7 +158,7 @@ describe("a container named by its author", () => {
     const dashed = container({ id: "--all", name: "--all", state: "exited" });
     await start(backend({
       containers: () => ({ state: "available", containers: [dashed] }),
-      start: () => ({ state: "available", containers: [dashed] }),
+      start: () => ({ kind: "start", ids: ["--all"], state: "running", startedAt: 1, endedAt: null, message: "Starting 1 container…" }),
       logs: () => ({ lines: [{ stream: "stdout", text: `${ESC}[31mred${RLO}` }] }),
     }));
     await press(shell.byText("ui-button", "Start"));
@@ -167,7 +170,7 @@ describe("a container named by its author", () => {
 
   it("shows 2000 containers without losing the way to act on them", async () => {
     const many = Array.from({ length: 2000 }, (_, n) => container({ id: `c${n}`, name: `c${n}`, state: n % 2 ? "exited" : "running" }));
-    await start(backend({ containers: () => ({ state: "available", containers: many }), stop: () => ({ state: "available", containers: [] }) }));
+    await start(backend({ containers: () => ({ state: "available", containers: many }), stop: () => ({ kind: "stop", ids: [], state: "running", startedAt: 1, endedAt: null, message: null }) }));
     expect(shell.all("ui-table-row")).toHaveLength(2000);
     await press(shell.byText("ui-button", "Stop the 1000 running"));
     expect(shell.calls.find((c) => c.handler === "stop")?.args.ids).toHaveLength(1000);
@@ -221,7 +224,7 @@ describe("the engine and compose up", () => {
     let state = "unavailable";
     await start(backend({
       containers: () => (state === "unavailable" ? { state, message: `stopped${ESC}` } : { state: "available", containers: [] }),
-      engineStart: () => { state = "available"; return { message: "starting" }; },
+      engineStart: () => { state = "available"; return { kind: "engineStart", ids: [], state: "running", startedAt: 1, endedAt: null, message: "starting" }; },
     }));
     expect(shell.one("ui-empty").props.title).toBe("Docker is not running");
     await press(shell.byText("ui-button", "Start engine"));
@@ -230,7 +233,7 @@ describe("the engine and compose up", () => {
   });
 
   it("asks before it stops the engine, and a cancel stops nothing", async () => {
-    await start(backend({ engineStop: () => ({ message: "stopped" }) }));
+    await start(backend({ engineStop: () => ({ kind: "engineStop", ids: [], state: "running", startedAt: 1, endedAt: null, message: "stopping" }) }));
     await press(shell.byText("ui-button", "Stop engine"));
     expect(shell.all("ui-confirm")).toHaveLength(1);
     await press(shell.one("ui-confirm"), "close", { reason: "button" });
@@ -258,6 +261,7 @@ describe("the engine and compose up", () => {
     await goTab("files");
     expect(shell.text()).toContain("built from ./b (D)");
     await press(shell.byText("ui-button", "Up"));
+    await press(shell.one("ui-confirm", { open: true }), "confirm");
     expect(shell.calls.find((c) => c.handler === "up")?.args).toEqual({ file: "-f" });
     expect(shell.text()).toContain("compose up -f");
     expect(shell.all("ui-status").some((b) => b.props.state === "failed")).toBe(true);

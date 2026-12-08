@@ -2,19 +2,23 @@
 // workspace folder, each folder listed by the backend when first opened, excluded and
 // .gitignored entries dimmed (decision 12), unsaved files marked. Its row menu is the
 // owner-named `shell.menu` place `files.tree-row` (decision 9): the shell draws it, with Files'
-// own items (Open, New file, New folder, Rename or move, Delete, declared in plugin.json) and any
-// other plugin's; Files' items come back to this view as an `action` notice. F2 renames the
-// focused row; Delete sends it to the system trash (decisions 8 and 28), which the tab carries
-// out (`hooks.delete`: its open files close first, then a toast offers Undo).
+// own items (Open, New file, New folder, Copy, Paste, Copy name, Copy path, Rename or move,
+// Delete, declared in plugin.json) and any other plugin's; Files' items come back to this view as
+// an `action` notice, except Copy name and Copy path, which the shell copies from the row's facts.
+// F2 renames the focused row; Delete sends it to the system trash (decisions 8 and 28), which the
+// tab carries out (`hooks.delete`: its open files close first, then a toast offers Undo). Ctrl C
+// takes the row for Paste (Files' own clipboard) and Ctrl V puts a copy of it in the row's folder.
 
-import { announce, call, el, insert, remove, send, setProp, setText, text, virtualRows, type ElementNode, type VirtualRows, type MutationRecord, type WireText } from "@papote/plugin/view";
+import { announce, call, el, insert, remove, send, setProp, setText, text, virtualRows, watchPaths, type ElementNode, type VirtualRows, type MutationRecord, type WireText } from "@papote/plugin/view";
 import { isListing } from "../shared/types.ts";
 import { dirOf, iconOf, nameOf, within } from "./address.ts";
+import { Decorations, rowLook } from "./decorations.ts";
 import type { PathDialog } from "./dialogs.ts";
 import { SIDE_TOP } from "./inset.ts";
 import type { Strings } from "./strings.ts";
 import { FileTree, ancestors, type Row } from "./tree.ts";
-import { isObject, reason } from "./util.ts";
+import { TreeWatch } from "./treeWatch.ts";
+import { fileUri, isObject, reason } from "./util.ts";
 
 /** The `shell.menu` place of a row. */
 export const ROW_MENU = "files.tree-row";
@@ -46,6 +50,7 @@ interface ExplorerUi {
   note: WireText;
   newFile: ElementNode<"ui-icon-button">;
   newFolder: ElementNode<"ui-icon-button">;
+  refresh: ElementNode<"ui-icon-button">;
 }
 
 export class Explorer {
@@ -57,12 +62,41 @@ export class Explorer {
   private scrolls = 0;
   /** The row last selected: where New file and New folder put a new entry. */
   private selected: string | null = null;
+  /** The file or folder Copy took, for Paste (Files' own clipboard, never the system's). */
+  private clip: string | null = null;
 
   private readonly hooks: ExplorerHooks;
 
   constructor(hooks: ExplorerHooks) {
     this.hooks = hooks;
     this.tree = new FileTree(hooks.strings().compare);
+    this.decorations = new Decorations({ changed: () => { this.draw(); } });
+    this.watch = new TreeWatch({
+      watch: (paths, onChange) => watchPaths("tree", paths, onChange),
+      changed: (dirs) => void this.refresh(dirs),
+      schedule: (fn, ms) => setTimeout(fn, ms),
+      cancel: (handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>); },
+    });
+  }
+
+  /** Papote's watch on the open folders (treeWatch.ts): a change lists the folder again. */
+  private readonly watch: TreeWatch;
+
+  /** The folders whose rows show: the workspace folder, and each listed folder open under open folders. */
+  private openFolders(): string[] {
+    const t = this.tree;
+    return t.listedFolders().filter((d) => d === "" || (t.isOpen(d) && ancestors(d).every((a) => t.isOpen(a))));
+  }
+
+  /** The workspace folder was listed once: the view is initialised, and the decorations may be asked. */
+  private loaded = false;
+
+  /** What other plugins say of the rows (git's letters and colours); asked while the Explorer is shown. */
+  private readonly decorations: Decorations;
+
+  /** Something changed on disk or was saved: the decorations are asked again now. */
+  refreshDecorations(): void {
+    this.decorations.refresh();
   }
 
   /**
@@ -82,7 +116,7 @@ export class Explorer {
         density: "compact",
         typeahead: true,
         menu: ROW_MENU,
-        keys: ["F2", "Delete"],
+        keys: ["F2", "Delete", "Mod+C", "Mod+V"],
         ...(this.selected !== null && index >= 0
           ? { selected: [this.selected], focusKey: this.selected, scrollTo: { index, align: "nearest" as const, seq: ++this.scrolls } }
           : {}),
@@ -106,17 +140,22 @@ export class Explorer {
           if (key === undefined || !this.isEntry(key)) return;
           if (name === "F2") this.rename(key);
           else if (name === "Delete") this.hooks.delete(key);
+          else if (name === "Mod+C") this.copy(key);
+          else if (name === "Mod+V") void this.paste(key);
         },
       },
     );
     rows.attach(list);
     const newFile = el("ui-icon-button", { icon: "plus", label: s.t("newFile"), size: "small" }, [], { press: () => this.create(false, this.selected) });
     const newFolder = el("ui-icon-button", { icon: "folder", label: s.t("newFolder"), size: "small" }, [], { press: () => this.create(true, this.selected) });
+    const refresh = el("ui-icon-button", { icon: "refresh-cw", label: s.t("refreshTree"), size: "small" }, [], { press: () => void this.refreshAll() });
     const note = text(this.noteText);
-    this.ui = { list, rows, note, newFile, newFolder };
+    this.ui = { list, rows, note, newFile, newFolder, refresh };
+    this.decorations.start();
+    if (this.loaded) this.decorations.refresh();
     // The toolbar and the note pad off the edges; the list runs to them (its rows have their own inset).
     return el("ui-stack", { gap: 1 }, [
-      el("ui-stack", { gap: 1, ...SIDE_TOP }, [el("ui-row", { gap: 1 }, [newFile, newFolder]), el("ui-text", { emphasis: "low" }, [note])]),
+      el("ui-stack", { gap: 1, ...SIDE_TOP }, [el("ui-row", { gap: 1 }, [newFile, newFolder, refresh]), el("ui-text", { emphasis: "low" }, [note])]),
       list,
     ]);
   }
@@ -124,6 +163,7 @@ export class Explorer {
   /** The tab removed the node `mount` gave: nothing is sent until it is mounted again. */
   unmount(): void {
     this.ui = null;
+    this.decorations.stop();
   }
 
   private get s(): Strings {
@@ -151,6 +191,7 @@ export class Explorer {
     const s = this.s;
     if (r.more !== undefined) return el("ui-list-item", { index, key: r.key, depth: r.depth, label: s.plural("more", r.more), dim: true });
     const unsaved = !r.dir && this.hooks.dirty().has(r.key);
+    const look = rowLook(this.decorations.map, this.decorations.rolled, r.key, r.dir, s.t("containsChanges"));
     return el(
       "ui-list-item",
       {
@@ -159,9 +200,10 @@ export class Explorer {
         depth: r.depth,
         label: r.name,
         icon: iconOf(r.key, r.dir),
-        menuContext: { path: r.key, dir: r.dir, link: `file:${r.key}` },
+        menuContext: { path: r.key, name: r.name, dir: r.dir, link: fileUri(r.key), paste: this.clip !== null },
         ...(r.dir ? { expandable: true, expanded: r.expanded } : {}),
         ...(r.dim ? { dim: true } : {}),
+        ...look,
       },
       unsaved ? [el("ui-badge", { tone: "warning" }, [s.t("unsaved")])] : [],
     );
@@ -173,6 +215,8 @@ export class Explorer {
    */
   draw(note?: string, more: (ui: ExplorerUi) => MutationRecord[] = () => []): void {
     if (note !== undefined) this.noteText = note;
+    // Every change of the open folders ends in a draw: the watch follows them (nothing is asked when they are the same).
+    if (this.loaded) this.watch.update(this.openFolders());
     const ui = this.ui;
     if (!ui) return;
     send(setProp(ui.list, "count", this.tree.rows().length), ...ui.rows.refresh(), ...(note !== undefined ? [setText(ui.note, note)] : []), ...more(ui));
@@ -185,6 +229,7 @@ export class Explorer {
       setProp(ui.list, "label", s.t("treeLabel")),
       setProp(ui.newFile, "label", s.t("newFile")),
       setProp(ui.newFolder, "label", s.t("newFolder")),
+      setProp(ui.refresh, "label", s.t("refreshTree")),
     ]);
   }
 
@@ -212,6 +257,8 @@ export class Explorer {
 
   /** Lists the workspace folder and shows it; a failure is said above the tree. */
   async load(): Promise<void> {
+    this.loaded = true;
+    this.decorations.refresh();
     try {
       await this.listFolder("");
       this.draw(this.tree.rows().length === 0 ? this.s.t("empty") : "");
@@ -220,12 +267,61 @@ export class Explorer {
     }
   }
 
-  /** Lists again the folders already listed among `dirs`, and redraws. */
+  /** Lists again the folders already listed among `dirs`, outermost first, and redraws. */
   private async refresh(dirs: readonly string[]): Promise<void> {
-    for (const dir of new Set(dirs)) {
-      if (this.tree.listed(dir)) await this.listFolder(dir).catch(() => undefined);
+    const depth = (dir: string) => (dir === "" ? 0 : dir.split("/").length);
+    for (const dir of [...new Set(dirs)].sort((a, b) => depth(a) - depth(b))) {
+      if (!this.tree.listed(dir)) continue;
+      // Gone from its parent's new listing (deleted or moved on disk): forgotten and closed.
+      if (!this.tree.inParent(dir)) {
+        this.tree.forget(dir);
+        this.tree.setOpen(dir, false);
+        continue;
+      }
+      // A folder that cannot be listed again keeps its rows; the reason goes to the log.
+      await this.listFolder(dir).catch((error: unknown) => { console.warn(`files: could not list ${dir || "."} again: ${reason(error)}`); });
     }
     this.draw(this.tree.rows().length === 0 ? this.s.t("empty") : "");
+    this.decorations.refresh();
+  }
+
+  /** A refresh is running: a second press waits for nothing and starts nothing. */
+  private refreshing = false;
+
+  /**
+   * The Refresh button: every folder listed so far is listed again, outermost first, so a folder
+   * gone from its parent is forgotten (and closed) rather than asked; then the decorations.
+   */
+  async refreshAll(): Promise<void> {
+    if (this.refreshing || !this.loaded) return;
+    this.refreshing = true;
+    const s = this.s;
+    try {
+      for (const dir of this.tree.listedFolders()) {
+        if (!this.tree.inParent(dir)) {
+          this.tree.forget(dir);
+          this.tree.setOpen(dir, false);
+          continue;
+        }
+        try {
+          await this.listFolder(dir);
+        } catch (error) {
+          if (dir === "") {
+            this.refused(s.t("listFailed", { path: s.t("workspace"), reason: reason(error) }));
+            return;
+          }
+          // Gone between its parent's listing and its own, or unreadable now: closed, asked again when opened.
+          this.tree.forget(dir);
+          this.tree.setOpen(dir, false);
+        }
+      }
+      if (this.selected !== null && this.tree.indexOf(this.selected) < 0) this.selected = null;
+      this.draw(this.tree.rows().length === 0 ? s.t("empty") : "");
+      announce(s.t("treeRefreshed"));
+    } finally {
+      this.refreshing = false;
+    }
+    this.decorations.refresh();
   }
 
   /** Opens the folders above `path` (and `path` itself when `open`), selects its row and scrolls to it. */
@@ -269,8 +365,36 @@ export class Explorer {
     });
   }
 
+  /** Copy: `path` is taken for a later Paste; the rows' menus now offer Paste. */
+  copy(path: string): void {
+    this.clip = path;
+    const message = this.s.t("copied", { name: nameOf(path) });
+    this.draw(message);
+    announce(message);
+    clearTimeout(this.noteTimer);
+    this.noteTimer = setTimeout(() => {
+      if (this.noteText === message) this.draw("");
+    }, NOTE_MS);
+  }
+
+  /** Paste: a copy of what Copy took goes in the folder of row `at` (`""`: the workspace folder), and is shown. */
+  async paste(at: string): Promise<void> {
+    const from = this.clip;
+    if (from === null) return;
+    const into = at === "" ? "" : this.folderAt(at);
+    try {
+      const made = await call<unknown>("file.copy", { from, into });
+      if (!isMade(made)) throw new Error("the backend answered something else");
+      await this.refresh(["", ...ancestors(made.path)]);
+      await this.reveal(made.path);
+    } catch (error) {
+      this.refused(this.s.t("pasteFailed", { name: nameOf(from), reason: reason(error) }));
+    }
+  }
+
   /** `path` went to the trash: its folder is listed again, and it is no longer selected. */
   async removed(path: string): Promise<void> {
+    if (this.clip !== null && within(this.clip, path)) this.clip = null;
     if (this.selected !== null && within(this.selected, path)) this.selected = null;
     this.tree.setOpen(path, false);
     await this.refresh([dirOf(path)]);
@@ -308,6 +432,7 @@ export class Explorer {
       run: async (value) => {
         const done = await call<unknown>("file.rename", { from: path, to: value });
         if (!isRenamed(done)) throw new Error("the backend answered something else");
+        if (this.clip !== null && within(this.clip, done.from)) this.clip = done.to + this.clip.slice(done.from.length);
         if (this.tree.isOpen(done.from)) {
           this.tree.setOpen(done.from, false);
           this.tree.setOpen(done.to, true);

@@ -3,7 +3,7 @@
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { COMPONENTS, type ComponentEvents, type ComponentProps } from "../src/components";
-import { CHART_PALETTE, CHART_PALETTE_SIZE, chartColor, niceMax, niceScale } from "../src/chart";
+import { CHART_PALETTE, CHART_PALETTE_SIZE, chartColor, niceMax, niceScale, type ChartSeries } from "../src/chart";
 import { createView, type Port } from "../src/view/view";
 
 const port: Port = { postMessage: () => undefined, addEventListener: () => undefined };
@@ -31,6 +31,12 @@ describe("the chart components", () => {
     expect([chart, legend].map((n) => n.tag)).toEqual(["ui-chart", "ui-legend"]);
     expectTypeOf<ComponentProps["ui-chart"]["kind"]>().toEqualTypeOf<"line" | "area" | "bar" | "sparkline" | "donut" | "heatmap">();
     expectTypeOf<keyof ComponentEvents["ui-chart"]>().toEqualTypeOf<never>();
+  });
+
+  it("takes null in a series' values as a missing sample", () => {
+    expectTypeOf<ChartSeries["values"]>().toEqualTypeOf<(number | null)[]>();
+    const chart = createView(port).el("ui-chart", { kind: "line", label: "CPU", series: [{ values: [1, null, 3] }], x: [0, 10, 20] });
+    expect(chart.props.series).toEqual([{ values: [1, null, 3] }]);
   });
 });
 

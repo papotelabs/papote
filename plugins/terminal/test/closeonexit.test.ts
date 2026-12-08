@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { Session } from "../views/model.ts";
 import { closeOnExitOf, closingOnExit } from "../views/closeonexit.ts";
-import { backend, handlerCalls, shell, start, tabs, type Row } from "./rig.ts";
+import { backend, handlerCalls, shell, start, tabs, terminal, type Row } from "./rig.ts";
 
 const keys = () => tabs().map((t) => t.props.key);
 const ended = (id: string, exitCode: number | null, extra: Partial<Session> = {}) =>
@@ -115,6 +115,29 @@ describe("closing by itself", () => {
     await shell.settle();
     expect(handlerCalls("close").map((c) => c.args)).toEqual([{ session: "t_2" }]);
     expect(keys()).toEqual(["t_1", "t_3"]);
+  });
+
+  it("closes an exiting session once when the widget's exit, its ended state and the core's push all list at once", async () => {
+    await startWith("clean", [], { session: "t_1" });
+    // The core refuses a second close of a session it no longer has.
+    const handlers = shell.handlers;
+    const close = handlers.close!;
+    handlers.close = (args) => {
+      if (!backend.sessions.some((s) => s.session === args.session)) throw new Error(`terminal.close: no session ${String(args.session)}`);
+      return close(args);
+    };
+    (backend.sessions[0] as Row).state = "ended";
+    (backend.sessions[0] as Row).exitCode = 0;
+    const term = terminal();
+    shell.event(term, "exit", { code: 0 });
+    shell.event(term, "state", { phase: "ended" });
+    shell.viewEvent("sessions");
+    await shell.settle();
+    expect(handlerCalls("close").map((c) => c.args)).toEqual([{ session: "t_1" }]);
+    const announced = (shell.sent("announce") as unknown as { text: string }[]).map((m) => m.text);
+    expect(announced.filter((t) => t === "Ended terminals closed")).toHaveLength(1);
+    expect(shell.text()).not.toContain("could not be closed");
+    expect(keys()).toEqual([]);
   });
 
   it("follows the setting when it changes", async () => {

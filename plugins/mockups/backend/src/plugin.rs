@@ -7,7 +7,7 @@
 use papote_plugin_sdk::{Outbox, RpcError, ToolCall, ToolResult};
 use serde_json::{Value, json};
 
-use crate::names::{Kind, encoded, percent_decoded};
+use crate::names::{Kind, encoded, link_of, percent_decoded};
 use crate::store::{Mockup, Store, StoreError, starter};
 use crate::tools::{self, summary};
 
@@ -102,7 +102,10 @@ impl papote_plugin_sdk::Plugin for Mockups {
                 value
             }
             "create" => {
-                let kind = params["kind"].as_str().and_then(Kind::parse).ok_or_else(|| RpcError::failed("kind is ui, wireframe or html"))?;
+                let kind = params["kind"]
+                    .as_str()
+                    .and_then(Kind::parse)
+                    .ok_or_else(|| RpcError::failed("kind is ui, wireframe or html").with_data(json!({ "reason": "invalid" })))?;
                 let name = param(params, "name")?;
                 let dir = params["dir"].as_str().unwrap_or_default();
                 let written = store.write(name, dir, kind, &starter(kind, name.trim()), false).map_err(failure)?;
@@ -135,27 +138,28 @@ fn route_of(workspace: &str, mockup: &Mockup) -> String {
     format!("/w/{workspace}/{TAB}/{}", segments.join("/"))
 }
 
-/// `resolveLink { workspace, links }`: `mockup:<id>` opens the mockup in the tab.
+/// `resolveLink { workspace, links }`: `mockup:<id>` opens the mockup in the tab. Each link reads
+/// only the folders on its id's path, not the whole tree.
 pub fn resolve(store: &Store, params: &Value) -> Result<Value, StoreError> {
     let workspace = params["workspace"].as_str().unwrap_or_default();
-    let all = store.list()?;
-    let results: Vec<Value> = links_of(params)
-        .iter()
-        .map(|link| {
-            let Some(rest) = link.as_str().and_then(|l| l.strip_prefix("mockup:")) else {
-                return json!({ "error": "invalid", "message": "Not a mockup: link." });
-            };
-            let id = percent_decoded(rest.trim());
-            if id.trim().is_empty() {
-                return json!({ "error": "invalid", "message": "A mockup: link names a mockup." });
-            }
-            let wanted = id.trim().trim_matches('/').to_lowercase();
-            match all.iter().find(|m| m.id().to_lowercase() == wanted) {
-                Some(m) => json!({ "title": m.name, "icon": ICON, "route": route_of(workspace, m) }),
-                None => json!({ "error": "not-found", "message": format!("No mockup called {id}.") }),
-            }
-        })
-        .collect();
+    let mut results = Vec::new();
+    for link in links_of(params) {
+        let Some(rest) = link.as_str().and_then(|l| l.strip_prefix("mockup:")) else {
+            results.push(json!({ "error": "invalid", "message": "Not a mockup: link." }));
+            continue;
+        };
+        let id = percent_decoded(rest.trim());
+        let wanted = id.trim().trim_matches('/');
+        if wanted.is_empty() {
+            results.push(json!({ "error": "invalid", "message": "A mockup: link names a mockup." }));
+            continue;
+        }
+        results.push(match store.find(wanted) {
+            Ok(m) => json!({ "title": m.name, "icon": ICON, "route": route_of(workspace, &m) }),
+            Err(StoreError::Storage(message)) => return Err(StoreError::Storage(message)),
+            Err(_) => json!({ "error": "not-found", "message": format!("No mockup called {id}.") }),
+        });
+    }
     Ok(json!({ "results": results }))
 }
 
@@ -174,7 +178,7 @@ pub fn palette(store: &Store, params: &Value) -> Result<Value, StoreError> {
         .take(limit)
         .map(|m| {
             let score = if m.name.to_lowercase().starts_with(words[0]) { 0.9 } else { 0.7 };
-            let mut result = json!({ "id": m.id(), "group": "Mockups", "title": m.name, "icon": ICON, "target": format!("mockup:{}", m.id()), "score": score });
+            let mut result = json!({ "id": m.id(), "group": "Mockups", "title": m.name, "icon": ICON, "target": link_of(&m.id()), "score": score });
             if !m.dir.is_empty() {
                 result["detail"] = json!(m.dir);
             }

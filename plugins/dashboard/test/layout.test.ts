@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import cases from "../shared/layout-cases.json" with { type: "json" };
-import { emptySlots, firstSlotFor, movePanel, placePanel, placed, removePanel, resizePanel, type Box, type EmptySlot, type Height, type Placed } from "../shared/layout.ts";
+import { emptySlots, firstSlotFor, movePanel, NoRoom, placePanel, placed, removePanel, resizePanel, type Box, type EmptySlot, type Height, type Placed } from "../shared/layout.ts";
 
 interface Case {
   name: string;
@@ -14,6 +14,7 @@ interface Case {
   narrow?: boolean;
   widths?: Record<string, number>;
   first?: EmptySlot;
+  refused?: boolean;
 }
 
 const places = (ps: readonly Placed<Box>[]) => ps.map((p) => `${p.id}@${p.row},${p.column}`);
@@ -46,6 +47,10 @@ describe("the shared layout cases", () => {
 
   for (const c of cases.cases as unknown as Case[]) {
     it(c.name, () => {
+      if (c.refused === true) {
+        expect(() => run(c)).toThrow(NoRoom);
+        return;
+      }
       const after = run(c);
       expect(places(after)).toEqual(c.places);
       if (c.slots) expect(emptySlots(after, c.narrow === true)).toEqual(c.slots);

@@ -32,6 +32,23 @@ describe("FileTree", () => {
     expect(t.listed("src")).toBe(true);
   });
 
+  it("lists the known folders outermost first, and forgets one gone from its parent (the Refresh button)", () => {
+    const t = new FileTree(byName);
+    t.setFolder("", [{ name: "src", dir: true }, { name: "docs", dir: true }]);
+    t.setFolder("src/a", [{ name: "x.rs", dir: false }]);
+    t.setFolder("src", [{ name: "a", dir: true }]);
+    t.setFolder("docs", []);
+    expect(t.listedFolders()).toEqual(["", "src", "docs", "src/a"]);
+    expect([t.inParent(""), t.inParent("src"), t.inParent("src/a"), t.inParent("nope")]).toEqual([true, true, true, false]);
+    // docs deleted on disk: the root's new listing leaves it out.
+    t.setFolder("", [{ name: "src", dir: true }]);
+    expect(t.inParent("docs")).toBe(false);
+    t.setOpen("src", true);
+    t.forget("src");
+    expect([t.listed("src"), t.listedFolders()]).toEqual([false, ["", "docs", "src/a"]]);
+    expect(t.rows().map((r) => r.key)).toEqual(["src"]);
+  });
+
   it("dims excluded entries and everything inside an excluded folder", () => {
     const t = new FileTree(byName);
     t.setFolder("", [{ name: "node_modules", dir: true, excluded: "exclude" }, { name: "a.log", dir: false, excluded: "gitignore" }, { name: "ok", dir: false }]);

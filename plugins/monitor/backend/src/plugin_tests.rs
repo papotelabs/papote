@@ -21,6 +21,8 @@ fn served() -> (Server<Monitor>, Arc<Shared>) {
                 kind: Kind::Server,
                 cpu: 2.0,
                 rss: 1000,
+                owner: None,
+                folder: None,
             }],
         };
         let snap = st.snapshot.clone();
@@ -128,7 +130,6 @@ fn an_other() -> Other {
         parent: None,
         name: "chrome.exe".into(),
         exe: None,
-        cmd: vec![],
         start: 5,
         cpu: 1.0,
         rss: 42,
@@ -159,6 +160,27 @@ fn all_true_adds_others_and_opens_a_thirty_second_window_even_with_watch_false()
     assert!(st.all_mode(now));
     assert!(!st.all_mode(now + WATCHED_FOR + Duration::from_secs(1)));
     assert!(st.watched_until.is_none(), "watch: false still holds");
+}
+
+#[test]
+fn all_mode_reads_the_others_every_nine_seconds_not_at_every_sample() {
+    let mut st = State::default();
+    let t = Instant::now();
+    assert!(!st.others_due(t), "not in all mode");
+    st.all_until = Some(t + WATCHED_FOR);
+    assert!(st.others_due(t));
+    st.keep_others(vec![an_other()], true, t);
+    assert!(
+        !st.others_due(t + Duration::from_secs(2)),
+        "the next sample"
+    );
+    st.keep_others(Vec::new(), false, t + Duration::from_secs(2));
+    assert_eq!(st.others.len(), 1, "kept between reads");
+    assert!(st.others_due(t + OTHERS_EVERY));
+    // Out of all mode, they are forgotten.
+    st.keep_others(Vec::new(), false, t + WATCHED_FOR);
+    assert!(st.others.is_empty());
+    assert!(st.others_at.is_none());
 }
 
 #[test]
@@ -253,18 +275,36 @@ fn disk_refuses_bad_arguments() {
 }
 
 #[test]
-fn a_tool_call_s_working_folder_is_kept_for_the_disk_thread() {
+fn a_tool_call_s_workspace_is_kept_for_the_disk_thread() {
     let (mut s, shared) = served();
+    let root = tempfile::tempdir().unwrap();
+    let worktree = root.path().join(".papote").join("work").join("a");
+    std::fs::create_dir_all(worktree.join("src")).unwrap();
+    let in_folder = |folder: &std::path::Path| {
+        json!({ "name": "processes", "arguments": {},
+            "_meta": { "papote/workingFolder": folder.to_string_lossy() } })
+    };
+    call(&mut s, "tools/call", in_folder(&worktree));
+    assert!(shared.lock().disk.remeasure);
+    shared.lock().disk.remeasure = false;
+    // Another folder of the same workspace: no new walk.
+    call(&mut s, "tools/call", in_folder(&worktree.join("src")));
+    call(&mut s, "tools/call", in_folder(root.path()));
+    let st = shared.lock();
+    assert_eq!(st.disk.seen, [root.path().to_path_buf()]);
+    assert!(!st.disk.remeasure, "the same workspace, seen again");
+}
+
+#[test]
+fn a_working_folder_in_no_workspace_measures_nothing() {
+    let (mut s, shared) = served();
+    let bare = tempfile::tempdir().unwrap();
     let params = json!({ "name": "processes", "arguments": {},
-        "_meta": { "papote/workingFolder": "C:/work/papote/.papote/work/a" } });
-    call(&mut s, "tools/call", params.clone());
+        "_meta": { "papote/workingFolder": bare.path().to_string_lossy() } });
     call(&mut s, "tools/call", params);
     let st = shared.lock();
-    assert_eq!(
-        st.disk.seen,
-        [std::path::PathBuf::from("C:/work/papote/.papote/work/a")]
-    );
-    assert!(st.disk.remeasure);
+    assert!(st.disk.seen.is_empty());
+    assert!(!st.disk.remeasure);
 }
 
 #[test]
@@ -347,4 +387,42 @@ fn switching_an_alert_off_in_the_settings_clears_it() {
     let msg = json!({ "jsonrpc": "2.0", "method": "papote/settings.changed", "params": { "settings": { "memoryAlert": false } } });
     s.handle(&msg.to_string());
     assert!(shared.lock().alerts.active().is_empty());
+}
+
+#[test]
+fn an_error_answer_keeps_the_last_owners() {
+    let shared = Shared::default();
+    let now = Instant::now();
+    let mut st = shared.lock();
+    assert!(st.owners_due(now));
+    let rows = json!({ "processes": [{ "pid": 7, "since": 0, "owner": { "kind": "browser" } }] });
+    assert_eq!(st.keep_owners(Ok(rows), now), None);
+    let kept = st.owners.clone();
+    assert!(!st.owners_due(now + Duration::from_secs(1)));
+    let error = st.keep_owners(Err("-32001: the core is stopping".into()), now);
+    assert_eq!(error.as_deref(), Some("-32001: the core is stopping"));
+    assert_eq!(st.owners, kept);
+    let error = st.keep_owners(Ok(json!({ "nope": 1 })), now);
+    assert!(error.is_some());
+    assert_eq!(st.owners, kept, "an answer of another shape keeps them too");
+    assert!(st.owners_due(now + owners::EVERY));
+}
+
+#[test]
+fn the_views_answer_names_this_workspace() {
+    let (mut s, shared) = served();
+    shared.lock().workspace = Some("dev".into());
+    let v = call(&mut s, "processes", json!({}));
+    assert_eq!(v["result"]["workspace"], "dev");
+    let tool = call(
+        &mut s,
+        "tools/call",
+        json!({ "name": "processes", "arguments": {} }),
+    );
+    assert!(
+        !tool["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("\"workspace\":\"dev\"")
+    );
 }

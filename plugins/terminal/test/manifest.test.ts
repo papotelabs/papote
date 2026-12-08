@@ -10,8 +10,7 @@ const settings = manifest.settings as Record<string, Setting>;
 
 describe("plugin.json", () => {
   it("asks for the terminal grant and nothing else", () => {
-    expect(Object.keys(manifest.permissions)).toEqual(["host"]);
-    expect(manifest.permissions.host).toEqual(["terminal", "terminal.person"]);
+    expect(manifest.permissions).toEqual(["capability:terminal", "capability:terminal.person"]);
     expect(manifest.backend).toEqual({ kind: "wasm", component: "dist/backend/terminal.wasm" });
   });
 

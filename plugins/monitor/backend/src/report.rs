@@ -2,12 +2,14 @@
 //! and the history. Pure: the caller holds the state.
 
 use crate::config::Config;
+use crate::conversations::by_conversation;
 use crate::history::{History, Key, Other, Proc, Snapshot};
 use crate::kind::{Kind, program, script};
+use crate::owners::Owned;
 use crate::series::{Point, Range};
 use crate::tree::{Member, draw_order, with_ancestors};
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The columns of a history point, in order.
 pub const COLUMNS: [&str; 5] = [
@@ -57,7 +59,7 @@ pub fn processes(
         .map(|(p, context)| process_json(p, history, config, snap.at, q, context))
         .collect();
     let server = snap.procs.first();
-    json!({
+    let mut answer = json!({
         "sampledAt": (snap.at != 0).then_some(snap.at),
         "intervalSeconds": ctx.interval,
         "range": q.range.as_str(),
@@ -65,7 +67,12 @@ pub fn processes(
         "machine": { "cpus": ctx.cpus, "memoryBytes": ctx.memory },
         "totals": totals(snap, config),
         "processes": rows,
-    })
+    });
+    // What each conversation holds, asked for with the agents or with every kind.
+    if q.kind.is_none_or(|k| k == Kind::Agent) {
+        answer["byConversation"] = by_conversation(snap, history, q.range);
+    }
+    answer
 }
 
 /// The processes `q` keeps, in draw order, each with whether it is there only as context.
@@ -79,7 +86,8 @@ fn chosen_in_order<'a>(snap: &'a Snapshot, q: &Query) -> Vec<(&'a Proc, bool)> {
             depth: p.depth,
         })
         .collect();
-    let by_pid = |pid: u32| snap.procs.iter().find(|p| p.pid == pid);
+    let procs: HashMap<u32, &Proc> = snap.procs.iter().map(|p| (p.pid, p)).collect();
+    let by_pid = |pid: u32| procs.get(&pid).copied();
     let mut chosen: Vec<&Proc> = snap
         .procs
         .iter()
@@ -129,6 +137,7 @@ fn process_json(
         "peakCpuPercent": percent(peak_cpu),
         "peakRssBytes": peak_rss,
         "startedAt": p.start,
+        "owner": p.owner.as_ref().map(Owned::json),
     });
     if let Some(s) = detail(p) {
         row["script"] = s.into();
@@ -139,6 +148,9 @@ fn process_json(
     if q.commands {
         row["command"] = json!(p.cmd);
         row["exe"] = json!(p.exe);
+        if let Some(folder) = &p.folder {
+            row["folder"] = folder.as_str().into();
+        }
     }
     row
 }
@@ -155,8 +167,8 @@ fn detail(p: &Proc) -> Option<String> {
 
 /// The `others` and `othersTotal` fields of a `processes` answer made with `all: true`: the
 /// computer's other processes, biggest memory first (then lowest PID), with the same field
-/// names as `processes` (`parentPid`, `command`, `exe`, `startedAt`, `cpuPercent`, `rssBytes`),
-/// and their sums.
+/// names as `processes` (`parentPid`, `exe`, `startedAt`, `cpuPercent`, `rssBytes`; never a
+/// command line), and their sums.
 pub fn others(list: &[Other]) -> (Value, Value) {
     let mut sorted: Vec<&Other> = list.iter().collect();
     sorted.sort_by(|a, b| b.rss.cmp(&a.rss).then(a.pid.cmp(&b.pid)));
@@ -168,7 +180,6 @@ pub fn others(list: &[Other]) -> (Value, Value) {
                 "parentPid": o.parent,
                 "name": program(&o.name),
                 "exe": o.exe,
-                "command": o.cmd,
                 "startedAt": o.start,
                 "cpuPercent": percent(o.cpu),
                 "rssBytes": o.rss,
@@ -198,9 +209,15 @@ fn totals(snap: &Snapshot, config: &Config) -> Value {
         }
     }
     let sum = |(n, cpu, rss): (usize, f32, u64)| json!({ "processes": n, "cpuPercent": percent(cpu), "rssBytes": rss });
-    let kinds: Map<String, Value> = by_kind
-        .into_iter()
-        .map(|(k, v)| (k.to_string(), sum(v)))
+    // Each kind says whether it counts (the `kinds` setting), so the Memory page leaves an
+    // unticked kind out of its stack as the totals do.
+    let kinds: Map<String, Value> = Kind::ALL
+        .iter()
+        .map(|k| {
+            let mut v = sum(by_kind[k.as_str()]);
+            v["counted"] = config.counts(*k).into();
+            (k.as_str().to_string(), v)
+        })
         .collect();
     let mut out = sum(all);
     out["byKind"] = Value::Object(kinds);

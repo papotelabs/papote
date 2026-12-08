@@ -24,7 +24,7 @@ import { ScriptForm, type Draft } from "./form.ts";
 import { layoutOf, type Layout } from "./layout.ts";
 import { message, reasonOf, why } from "./errors.ts";
 import { HistoryPane } from "./historyPane.ts";
-import { FEED, HISTORY_CHANGED, RUN_ENDED, asTail, type TailLine } from "./logModel.ts";
+import { FEED, HISTORY_CHANGED, RETRY_MS, RUN_ENDED, asTail, type TailLine } from "./logModel.ts";
 import { asListing, find, keyOf, pickOf, pollDelay, type Entry, type Listing, type Run } from "./model.ts";
 import { Place } from "./place.ts";
 import { rowKey, scriptRow } from "./rows.ts";
@@ -62,8 +62,11 @@ let runLog: RunLog | null = null;
 let historyPane: HistoryPane | null = null;
 let historyChosen: string | null = null;
 let logProblem: string | null = null;
-/** The last error lines of each failed run shown, by run id; asked once. */
-const tails = new Map<string, TailLine[] | "asked">();
+/**
+ * The last error lines of each failed run shown, by run id: asked once, or why they could not
+ * be read (asked again [`RETRY_MS`] later, as the log is).
+ */
+const tails = new Map<string, TailLine[] | "asked" | { problem: string }>();
 
 function current(): Entry | undefined {
   return listing && selected !== null ? find(listing, selected) : undefined;
@@ -197,7 +200,14 @@ function askTail(run: Run): void {
   tails.set(run.id, "asked");
   void call<unknown>("tail", { run: run.id })
     .then((v) => tails.set(run.id, asTail(v) ?? []))
-    .catch(() => tails.set(run.id, []))
+    .catch((e: unknown) => {
+      tails.set(run.id, { problem: message(e) });
+      // Forgotten after a while, so the next drawing of the run asks again.
+      setTimeout(() => {
+        if (!Array.isArray(tails.get(run.id))) tails.delete(run.id);
+        render();
+      }, RETRY_MS);
+    })
     .then(() => render());
 }
 
@@ -251,7 +261,8 @@ async function save(args: Record<string, unknown>): Promise<void> {
 
 function render(): void {
   const layout = layoutOf({ listing, loadError, compact, formOpen: form !== null, selected: selected !== null });
-  const key = `${layout.kind}|${layout.kind === "split" ? layout.panes : ""}|${w.locale}`;
+  // A whole-tab state is built again when what it says changes (another reason, another error).
+  const key = JSON.stringify([layout.kind, layout.kind === "split" ? layout.panes : layout.text, w.locale]);
   if (key !== layoutKey) build(layout, key);
   updateList();
   updateRight();
@@ -363,7 +374,10 @@ function updateRight(): void {
   if (run) askTail(run);
   const tail = run ? tails.get(run.id) : undefined;
   const s: DetailState | null = e
-    ? { entry: e, path: l.path, view: scriptView, busy: isBusy, note: shownNote, runsProblem: l.runsProblem, tail: Array.isArray(tail) ? tail : null, logProblem }
+    ? {
+        entry: e, path: l.path, view: scriptView, busy: isBusy, note: shownNote, runsProblem: l.runsProblem,
+        tail: Array.isArray(tail) ? tail : null, tailProblem: typeof tail === "object" && !Array.isArray(tail) ? tail.problem : null, logProblem,
+      }
     : null;
   const sig = JSON.stringify([new Date(now).toDateString(), s, banner, addressNote, loadError]);
   right.set(sig, () => {

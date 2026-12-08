@@ -66,25 +66,28 @@ export function sessionsOf(answer: unknown): Session[] | null {
   const out: Session[] = [];
   for (const s of answer.sessions) {
     if (!isObject(s) || !nonEmpty(s.session) || out.some((o) => o.id === s.session)) continue;
-    const owner = isObject(s.owner) ? s.owner.kind : undefined;
-    const conversation = owner === "agent" && isObject(s.owner) && nonEmpty(s.owner.conversation) ? s.owner.conversation : null;
-    const title = owner === "agent" && isObject(s.owner) && nonEmpty(s.owner.title) ? s.owner.title.trim() : null;
-    out.push({
-      id: s.session,
-      name: nonEmpty(s.name) ? s.name : null,
-      profile: typeof s.profile === "string" ? s.profile : "",
-      cwd: nonEmpty(s.cwd) ? s.cwd : null,
-      state: s.state === "ended" ? "ended" : "running",
-      exitCode: typeof s.exitCode === "number" && Number.isFinite(s.exitCode) ? s.exitCode : null,
-      busy: s.busy === true,
-      programs: Array.isArray(s.programs) ? s.programs.filter(nonEmpty) : [],
-      agent: owner === "agent",
-      conversation,
-      title,
-      restored: false,
-    });
+    out.push(sessionOf(s, s.session));
   }
   return out;
+}
+
+/** One session of a `list_sessions` answer, `id` being its checked id. */
+function sessionOf(s: Record<string, unknown>, id: string): Session {
+  const owner = isObject(s.owner) && s.owner.kind === "agent" ? s.owner : null;
+  return {
+    id,
+    name: nonEmpty(s.name) ? s.name : null,
+    profile: typeof s.profile === "string" ? s.profile : "",
+    cwd: nonEmpty(s.cwd) ? s.cwd : null,
+    state: s.state === "ended" ? "ended" : "running",
+    exitCode: typeof s.exitCode === "number" && Number.isFinite(s.exitCode) ? s.exitCode : null,
+    busy: s.busy === true,
+    programs: Array.isArray(s.programs) ? s.programs.filter(nonEmpty) : [],
+    agent: owner !== null,
+    conversation: owner && nonEmpty(owner.conversation) ? owner.conversation : null,
+    title: owner && nonEmpty(owner.title) ? owner.title.trim() : null,
+    restored: false,
+  };
 }
 
 /** The session id of a `create` answer; `null` when there is none. */
@@ -192,9 +195,11 @@ const LOOK: Record<string, "number" | "string" | "boolean"> = {
   warnMultilinePaste: "boolean",
 };
 
+type LookValue = number | string | boolean;
+
 /** The widget props of a `look` answer or event: only known keys of the right type. */
-export function lookOf(value: unknown): Record<string, number | string | boolean> {
-  const out: Record<string, number | string | boolean> = {};
+export function lookOf(value: unknown): Record<string, LookValue> {
+  const out: Record<string, LookValue> = {};
   if (!isObject(value)) return out;
   for (const [key, type] of Object.entries(LOOK)) {
     const v = value[key];

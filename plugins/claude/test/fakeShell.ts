@@ -15,6 +15,11 @@ export class FakeShell extends CommonFakeShell {
     this.sendContext(context);
   }
 
+  /** `settle` stops waiting for the calls a test holds, so it can answer them in its own order. */
+  holdCalls(): void {
+    this.settleWaitsForCalls = false;
+  }
+
   /** The shell resends `init` with another size class (the panel was resized). */
   resize(slot: string, context: Record<string, unknown>, size: string): void {
     this.init(slot, context, size);

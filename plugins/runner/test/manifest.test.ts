@@ -13,7 +13,7 @@ const settings = manifest.settings as Record<string, Setting>;
 describe("plugin.json", () => {
   it("asks for the run grant and the scripts' folder, nothing else", () => {
     expect(manifest.id).toBe("runner");
-    expect(manifest.permissions).toEqual({ host: ["run", "run.person"], files: { write: ["${workspace}/.papote/runner"] } });
+    expect(manifest.permissions).toEqual(["capability:run", "capability:run.person", "files.write:${workspace}/.papote/runner"]);
     expect(manifest.backend).toEqual({ kind: "wasm", component: "dist/backend/runner.wasm", keepAlive: true });
   });
 
@@ -22,7 +22,7 @@ describe("plugin.json", () => {
   });
 
   it("lists the agents' seven tools, none of which allows", () => {
-    expect(manifest.tools).toEqual(["list_scripts", "save_script", "start", "stop", "restart", "list_runs", "read_run"]);
+    expect(Object.keys(manifest.tools)).toEqual(["list_scripts", "save_script", "delete_script", "start", "stop", "restart", "list_runs", "read_run"]);
   });
 
   it("marks the tab as acting for the person, and lends the Dashboard a read-only panel", () => {

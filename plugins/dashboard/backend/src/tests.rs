@@ -221,6 +221,57 @@ fn a_change_the_reader_would_refuse_is_never_written() {
 }
 
 #[test]
+fn a_file_over_1_mib_is_read_as_unreadable() {
+    let dir = folder();
+    std::fs::write(dir.join(FILE), " ".repeat(crate::store::MAX_FILE as usize + 1)).unwrap();
+    let mut p = plugin(&dir);
+    let read = call(&mut p, "dashboards.read", json!({}))["result"].clone();
+    assert_eq!(read["state"], "unreadable");
+    assert!(read["reason"].as_str().unwrap().contains("larger than 1 MiB"), "{read}");
+}
+
+#[test]
+fn a_save_that_would_pass_1_mib_is_refused_and_the_file_stays_readable() {
+    let dir = folder();
+    let mut p = plugin(&dir);
+    let raise = json!({ "jsonrpc": "2.0", "method": "papote/settings.changed", "params": { "settings": { "maxConfigKB": 1024 } } });
+    p.handle(&raise.to_string());
+    let (note, err) = tool(&mut p, "add_panel", json!({ "dashboard": "d_first", "plugin": "dashboard", "panel": "note" }));
+    assert!(!err, "{note}");
+    let before = std::fs::read_to_string(dir.join(FILE)).unwrap();
+    let text = "x".repeat(1024 * 1024 - 100);
+    let (refused, err) = tool(&mut p, "write_note", json!({ "panel": note["id"], "text": text }));
+    assert!(err && refused.as_str().unwrap().contains("1 MiB"), "{refused}");
+    assert_eq!(std::fs::read_to_string(dir.join(FILE)).unwrap(), before);
+    let read = call(&mut p, "dashboards.read", json!({}))["result"].clone();
+    assert_eq!(read["state"], "ok");
+}
+
+#[test]
+fn a_todo_list_over_a_lowered_limit_can_still_be_shrunk() {
+    let dir = folder();
+    let mut p = plugin(&dir);
+    let (added, _) = tool(&mut p, "add_panel", json!({ "dashboard": "d_first", "plugin": "dashboard", "panel": "todos" }));
+    let instance = added["id"].as_str().unwrap().to_owned();
+    let long = "x".repeat(900);
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        let r = call(&mut p, "todo.add", json!({ "instance": instance, "text": long }))["result"].clone();
+        ids.push(r["item"]["id"].as_str().unwrap().to_owned());
+    }
+    let lower = json!({ "jsonrpc": "2.0", "method": "papote/settings.changed", "params": { "settings": { "maxConfigKB": 1 } } });
+    p.handle(&lower.to_string());
+    let set = call(&mut p, "todo.set", json!({ "instance": instance, "todo": ids[0], "done": true }));
+    assert_eq!(set["result"]["done"], true, "{set}");
+    let cleared = call(&mut p, "todo.clear-done", json!({ "instance": instance }));
+    assert_eq!(cleared["result"]["cleared"], 1, "{cleared}");
+    let removed = call(&mut p, "todo.remove", json!({ "instance": instance, "todo": ids[1] }));
+    assert!(removed["result"]["version"].is_string(), "{removed}");
+    let grown = call(&mut p, "todo.add", json!({ "instance": instance, "text": long }));
+    assert!(grown["error"]["message"].as_str().unwrap().starts_with("Not added: Too large"), "{grown}");
+}
+
+#[test]
 fn a_change_with_an_old_version_is_refused_and_writes_nothing() {
     let dir = folder();
     let mut p = plugin(&dir);
@@ -238,6 +289,14 @@ fn a_change_with_an_old_version_is_refused_and_writes_nothing() {
         assert!(r["conflict"]["version"].is_string(), "{method}: {r}");
     }
     assert_eq!(std::fs::read_to_string(dir.join(FILE)).unwrap(), after);
+}
+
+#[test]
+fn an_order_with_an_id_that_is_not_text_is_refused_by_its_type() {
+    let dir = folder();
+    let mut p = plugin(&dir);
+    let r = call(&mut p, "dashboards.order", json!({ "version": "", "ids": ["d_first", 3] }));
+    assert_eq!(r["error"]["message"], "ids is a list of dashboard ids", "{r}");
 }
 
 #[test]

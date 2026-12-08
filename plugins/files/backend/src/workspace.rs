@@ -53,6 +53,38 @@ impl Workspace {
         Ok(Target { rel, abs })
     }
 
+    /// The first segment of `rel` that is a symbolic link, looked at on disk from the workspace
+    /// folder down: the folders on the way, and the last segment too when `last`. A segment that
+    /// is not there ends the walk (what follows it does not exist yet).
+    pub fn first_link<'a>(&self, rel: &'a str, last: bool) -> std::io::Result<Option<&'a str>> {
+        let parts: Vec<&str> = rel.split('/').filter(|s| !s.is_empty()).collect();
+        let checked = if last { parts.len() } else { parts.len().saturating_sub(1) };
+        let mut at = self.root.clone();
+        for seg in &parts[..checked] {
+            at.push(seg);
+            match std::fs::symlink_metadata(&at) {
+                Ok(m) if m.file_type().is_symlink() => return Ok(Some(seg)),
+                Ok(_) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(None)
+    }
+
+    /// Refuses a change through a symbolic link, anywhere in `rel` (the last segment too when
+    /// `last`): [`refuse_git`] reads names only, and a link `g -> .git` would carry a write into
+    /// Git's own folder. `what` ends the refusal: "nothing was changed".
+    pub fn refuse_links(&self, rel: &str, last: bool, what: &str) -> Result<(), String> {
+        match self.first_link(rel, last) {
+            Ok(None) => Ok(()),
+            Ok(Some(seg)) => Err(format!(
+                "{rel} goes through a link ({seg}): Files does not change anything through a link; {what}"
+            )),
+            Err(e) => Err(io_error(rel, &e)),
+        }
+    }
+
     /// The path relative to the workspace of a file found by a walk.
     pub fn rel_of(&self, abs: &Path) -> String {
         abs.strip_prefix(&self.root)
@@ -63,7 +95,8 @@ impl Workspace {
 
 /// Refuses a path with a `.git` segment, a folder or the file a worktree has: Git's own state,
 /// which Files never changes (a hook or `.git/config` runs a program outside the sandbox). Every
-/// change Files makes (create, rename, delete, `edit`, `write`) checks its path here. A disk that
+/// change Files makes (create, rename, delete, `edit`, `write`) checks its path here, and with
+/// [`Workspace::refuse_links`], since a name says nothing of where a link leads. A disk that
 /// ignores case or trailing dots and spaces (Windows, macOS) names `.git` as `.GIT` or `.git.`,
 /// and Windows has `GIT~1` for it: those count.
 pub fn refuse_git(rel: &str) -> Result<(), String> {
@@ -152,9 +185,63 @@ pub fn line_text(raw: &[u8]) -> (String, bool) {
     }
 }
 
+/// The most of one line Files holds when it reads a file a line at a time: past it a line is
+/// cut (a dump's or a minified bundle's one line of hundreds of MB would pass the component's
+/// 256 MiB, a trap rather than an error). Above any answer's size (`maxReadKB` is at most 3 MiB).
+pub const LINE_MAX: usize = 8 * 1024 * 1024;
+
+/// Reads one line, to its `\n` included: `seen` gets every byte of it, `buf` keeps the first
+/// `cap` (cut back to a whole UTF-8 character when the line was cut). Answers the line's whole
+/// length, 0 at the end of the file, and whether `buf` holds all of it.
+pub fn read_line(reader: &mut impl BufRead, buf: &mut Vec<u8>, cap: usize, mut seen: impl FnMut(&[u8])) -> std::io::Result<(usize, bool)> {
+    buf.clear();
+    let mut total = 0;
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            break;
+        }
+        let (chunk, done) = match available.iter().position(|&b| b == b'\n') {
+            Some(i) => (&available[..=i], true),
+            None => (available, false),
+        };
+        seen(chunk);
+        let room = cap.saturating_sub(buf.len());
+        buf.extend_from_slice(&chunk[..chunk.len().min(room)]);
+        let n = chunk.len();
+        reader.consume(n);
+        total += n;
+        if done {
+            break;
+        }
+    }
+    let whole = buf.len() == total;
+    if !whole {
+        cut_at_char(buf);
+    }
+    Ok((total, whole))
+}
+
+/// Drops a UTF-8 character left incomplete at the end of `buf` by a cut, so the rest still reads
+/// as UTF-8.
+fn cut_at_char(buf: &mut Vec<u8>) {
+    let tail = buf.len().saturating_sub(4);
+    if let Some(start) = (tail..buf.len()).rev().find(|&i| buf[i] & 0xC0 != 0x80) {
+        let need = match buf[start] {
+            b if b >= 0xF0 => 4,
+            b if b >= 0xE0 => 3,
+            b if b >= 0xC0 => 2,
+            _ => 1,
+        };
+        if buf.len() - start < need {
+            buf.truncate(start);
+        }
+    }
+}
+
 /// Reads a file line by line, hashing all of it: `each` gets the line number and the raw
-/// line (with its ending) and answers whether it still wants lines; the file is read to its
-/// end anyway, for the version. Answers the version and the line count.
+/// line (with its ending; cut at [`LINE_MAX`]) and answers whether it still wants lines; the
+/// file is read to its end anyway, for the version. Answers the version and the line count.
 pub fn scan(path: &Path, mut each: impl FnMut(usize, &[u8]) -> bool) -> std::io::Result<(String, usize)> {
     let mut reader = BufReader::with_capacity(64 * 1024, File::open(path)?);
     let mut hasher = Hasher::default();
@@ -162,11 +249,11 @@ pub fn scan(path: &Path, mut each: impl FnMut(usize, &[u8]) -> bool) -> std::io:
     let mut n = 0;
     let mut wanted = true;
     loop {
-        buf.clear();
-        if reader.read_until(b'\n', &mut buf)? == 0 {
+        // A line no one wants is only hashed.
+        let cap = if wanted { LINE_MAX } else { 0 };
+        if read_line(&mut reader, &mut buf, cap, |b| hasher.update(b))?.0 == 0 {
             break;
         }
-        hasher.update(&buf);
         n += 1;
         if wanted {
             wanted = each(n, &buf);
@@ -236,10 +323,20 @@ fn temp_beside(path: &Path) -> std::io::Result<PathBuf> {
 /// write cut off part-way (a crash, a full disk, the runner's kill at a timeout) leaves the old
 /// content or the new, never a truncated file. The temporary file is removed on a failure.
 ///
-/// A symbolic link is written through, in place (a rename would replace the link itself).
+/// A symbolic link is written through, in place (a rename would replace the link itself): only
+/// the Files tab's save gets here with one, since every other change refuses links
+/// ([`Workspace::refuse_links`]).
+///
+/// A script (a file that starts with `#!`) is written in place too, keeping its file and so its
+/// executable bit: the component is built for WASI, which can neither read nor set a mode, and a
+/// fresh temporary file renamed over it would leave `build.sh` not executable. That write is not
+/// atomic: a cut-off leaves the script part written.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
         return std::fs::write(path, bytes);
+    }
+    if is_script(path) {
+        return write_in_place(path, bytes);
     }
     let temp = temp_beside(path)?;
     let written = (|| {
@@ -256,9 +353,28 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     written
 }
 
-/// An executable script stays executable: the temporary file takes the executable bits of the
-/// file it replaces; best effort. Never the read-only bit: it would make the temporary file
-/// impossible to remove when the rename over a read-only file fails.
+/// A regular file (not a link) whose first bytes are `#!`.
+fn is_script(path: &Path) -> bool {
+    if !std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
+        return false;
+    }
+    let mut start = [0u8; 2];
+    File::open(path).and_then(|mut f| f.read_exact(&mut start)).is_ok() && &start == b"#!"
+}
+
+/// Writes over the file itself: its bytes first, then its length, so it keeps its inode, mode
+/// and owner.
+fn write_in_place(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut f = std::fs::OpenOptions::new().write(true).open(path)?;
+    std::io::Write::write_all(&mut f, bytes)?;
+    f.set_len(bytes.len() as u64)?;
+    f.sync_all()
+}
+
+/// An executable file stays executable where the mode can be read (native Unix, the tests): the
+/// temporary file takes the executable bits of the file it replaces; best effort. Never the
+/// read-only bit: it would make the temporary file impossible to remove when the rename over a
+/// read-only file fails. The component has no mode: there [`write_atomic`] keeps scripts.
 #[cfg(unix)]
 fn keep_executable(path: &Path, temp: &Path) {
     use std::os::unix::fs::PermissionsExt;

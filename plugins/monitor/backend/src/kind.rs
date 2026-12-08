@@ -1,6 +1,6 @@
 //! The kind of a process under `papote-server`, worked out from its name, its command line and
-//! its parent's kind: Papote records no owner a native backend can read (wiki: Monitor plugin ›
-//! What it reads, To decide).
+//! its parent's kind. These rules are the fallback: a process the core names an owner for gets
+//! the kind its owner gives ([`crate::owners`]).
 //!
 //! The rules, first match wins:
 //! 1. the tree's root is `server`;

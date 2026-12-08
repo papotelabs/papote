@@ -32,7 +32,8 @@ const cargo = spawnSync("cargo", ["build", "--release", "--message-format=json-r
 });
 if (cargo.error) fail(`could not run cargo (${cargo.error.message}); install Rust from https://rustup.rs`);
 if (cargo.status !== 0) {
-  console.error(`monitor: cargo build failed (${cargo.status === null ? `signal ${cargo.signal}` : `exit ${cargo.status}`})`);
+  const how = cargo.status === null ? `signal ${cargo.signal}` : `exit ${cargo.status}`;
+  console.error(`monitor: cargo build failed (${how})`);
   process.exit(cargo.status ?? 1);
 }
 

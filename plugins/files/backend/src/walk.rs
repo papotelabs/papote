@@ -3,8 +3,9 @@
 
 use crate::ignore::{Gitignores, Rule, path_glob_match};
 use crate::limits::Limits;
-use crate::workspace::Workspace;
+use crate::workspace::{Workspace, refuse_git};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 /// What a walk found and what it skipped.
 #[derive(Default)]
@@ -15,6 +16,8 @@ pub struct Walked {
     pub excluded: Vec<String>,
     /// Entries skipped by a `.gitignore`.
     pub gitignored: usize,
+    /// The walk stopped at its deadline: `files` holds what was found until then.
+    pub partial: bool,
 }
 
 struct Walker<'a> {
@@ -24,12 +27,14 @@ struct Walker<'a> {
     glob: Option<&'a str>,
     ignores: Gitignores,
     out: Walked,
+    until: Option<Instant>,
 }
 
 /// Walks `dir` (relative to the workspace, empty for all of it), keeping the files that
 /// `glob` matches when one is given: a file's name at any depth for a glob without a `/`, its
-/// path relative to the workspace otherwise ([`path_glob_match`]).
-pub fn walk(ws: &Workspace, limits: &Limits, dir: &str, glob: Option<&str>) -> Walked {
+/// path relative to the workspace otherwise ([`path_glob_match`]). At `until` the walk stops,
+/// `partial` set: a handler has 15 s in all (wiki: Plugin runtime).
+pub fn walk(ws: &Workspace, limits: &Limits, dir: &str, glob: Option<&str>, until: Option<Instant>) -> Walked {
     let mut w = Walker {
         ws,
         exclude: limits.exclude.iter().filter_map(|e| Rule::parse(e)).collect(),
@@ -37,6 +42,7 @@ pub fn walk(ws: &Workspace, limits: &Limits, dir: &str, glob: Option<&str>) -> W
         glob,
         ignores: Gitignores::default(),
         out: Walked::default(),
+        until,
     };
     if w.gitignore {
         // The scope's own `.gitignore` and that of every folder above it, as `tree.list` and rg
@@ -91,21 +97,39 @@ impl Walker<'_> {
         false
     }
 
+    /// Whether the walk must stop: it was cut before, or `until` has passed (then it is marked cut).
+    fn out_of_time(&mut self) -> bool {
+        if self.out.partial || self.until.is_some_and(|t| Instant::now() >= t) {
+            self.out.partial = true;
+            return true;
+        }
+        false
+    }
+
+    /// The path relative to the workspace and whether it is a folder, for an entry the walk looks
+    /// at: not `.git` under any spelling (as `refuse_git` counts them), not a symlink.
+    fn candidate(entry: &std::fs::DirEntry, rel_dir: &str) -> Option<(String, bool)> {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        refuse_git(&name).ok()?;
+        let kind = entry.file_type().ok()?;
+        if kind.is_symlink() {
+            return None;
+        }
+        let rel = if rel_dir.is_empty() { name } else { format!("{rel_dir}/{name}") };
+        Some((rel, kind.is_dir()))
+    }
+
     fn visit(&mut self, dir: &Path, rel_dir: &str) {
         let Some(entries) = Self::sorted_entries(dir, rel_dir) else {
             return;
         };
         for entry in entries {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name == ".git" {
-                continue;
+            if self.out_of_time() {
+                return;
             }
-            let Ok(kind) = entry.file_type() else { continue };
-            if kind.is_symlink() {
+            let Some((rel, is_dir)) = Self::candidate(&entry, rel_dir) else {
                 continue;
-            }
-            let is_dir = kind.is_dir();
-            let rel = if rel_dir.is_empty() { name } else { format!("{rel_dir}/{name}") };
+            };
             if self.skipped(&rel, is_dir) {
                 continue;
             }

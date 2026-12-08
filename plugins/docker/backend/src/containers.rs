@@ -1,7 +1,8 @@
 //! The workspace's containers, as `docker ps` lists them, and starting and stopping them.
 //!
-//! A container compose created belongs to the workspace when its compose file (compose's labels)
-//! is inside the workspace. One started otherwise (`docker run`) belongs to it when it runs an
+//! A container compose created belongs to the workspace when its compose files and the folder
+//! compose ran from (compose's labels, which any `docker run --label` can set) are all inside the
+//! workspace, `..` resolved. One started otherwise (`docker run`) belongs to it when it runs an
 //! image a workspace compose file names. A compose container is never matched by image.
 //!
 //! The workspace's host path is learnt from `docker ps` itself: each line's template holds
@@ -12,10 +13,8 @@ use serde::{Deserialize, Serialize};
 use crate::engine::{self, DockerError};
 use crate::host::Host;
 
-const PS_TIMEOUT_MS: u32 = 15_000;
-const START_TIMEOUT_MS: u32 = 14_000;
-/// `docker stop` waits 10 s per container before it kills it.
-const STOP_TIMEOUT_MS: u32 = 30_000;
+/// Cut further to the call's time left (`engine::run`).
+const PS_TIMEOUT_MS: u32 = 10_000;
 
 /// One JSON object per container, compose's labels by name (`.Labels` joins them with commas,
 /// which values hold), and the workspace's host path.
@@ -85,23 +84,23 @@ struct Listed {
 }
 
 /// The containers, and the workspace's host path when a line gave it.
-pub struct Listed2 {
+pub struct ContainerList {
     pub containers: Containers,
     pub workspace: Option<String>,
 }
 
 /// Lists the containers. Never fails: what went wrong is the answer.
-pub fn list(host: &mut dyn Host, program: &str, images: &[String], listing: Listing) -> Listed2 {
+pub fn list(host: &mut dyn Host, program: &str, images: &[String], listing: Listing) -> ContainerList {
     let stdout = match engine::run(host, program, &["ps", "--all", "--no-trunc", "--format", PS_FORMAT], None, PS_TIMEOUT_MS) {
         Ok(stdout) => stdout,
         Err(DockerError::Missing(message)) => {
-            return Listed2 { containers: Containers::Missing { command: program.to_owned(), message }, workspace: None };
+            return ContainerList { containers: Containers::Missing { command: program.to_owned(), message }, workspace: None };
         }
-        Err(DockerError::Failed(message)) => return Listed2 { containers: Containers::Unavailable { message }, workspace: None },
+        Err(DockerError::Failed(message)) => return ContainerList { containers: Containers::Unavailable { message }, workspace: None },
     };
     match parse(&stdout, images, listing) {
-        Ok((containers, workspace)) => Listed2 { containers: Containers::Available { containers }, workspace },
-        Err(message) => Listed2 { containers: Containers::Unavailable { message }, workspace: None },
+        Ok((containers, workspace)) => ContainerList { containers: Containers::Available { containers }, workspace },
+        Err(message) => ContainerList { containers: Containers::Unavailable { message }, workspace: None },
     }
 }
 
@@ -114,30 +113,17 @@ pub fn project_containers(host: &mut dyn Host, program: &str, images: &[String])
     }
 }
 
-/// Starts the workspace's containers `ids`, then lists them again. Only the workspace's may be
-/// started: the tab can never start anything else on the machine.
-pub fn start(host: &mut dyn Host, program: &str, images: &[String], ids: &[String]) -> Result<Containers, String> {
-    act(host, program, images, ids, "start", START_TIMEOUT_MS)
-}
-
-/// Stops the workspace's containers `ids` (`docker stop`: SIGTERM, then SIGKILL after its grace
-/// period), then lists them again. Only the workspace's, as [`start`].
-pub fn stop(host: &mut dyn Host, program: &str, images: &[String], ids: &[String]) -> Result<Containers, String> {
-    act(host, program, images, ids, "stop", STOP_TIMEOUT_MS)
-}
-
-fn act(host: &mut dyn Host, program: &str, images: &[String], ids: &[String], verb: &str, timeout_ms: u32) -> Result<Containers, String> {
+/// Checks that `ids` are all containers of the workspace, before they are started or stopped
+/// (`actions.rs`): the tab can never start or stop anything else on the machine.
+pub fn check_ids(host: &mut dyn Host, program: &str, images: &[String], ids: &[String], verb: &str) -> Result<(), String> {
     if ids.is_empty() {
         return Err(format!("name at least one container to {verb}"));
     }
     let (containers, _) = project_containers(host, program, images)?;
-    if let Some(id) = ids.iter().find(|id| !containers.iter().any(|container| &container.id == *id)) {
-        return Err(format!("{id} is not one of this workspace's containers"));
+    match ids.iter().find(|id| !containers.iter().any(|container| &container.id == *id)) {
+        Some(id) => Err(format!("{id} is not one of this workspace's containers")),
+        None => Ok(()),
     }
-    let mut args = vec![verb];
-    args.extend(ids.iter().map(String::as_str));
-    engine::run(host, program, &args, None, timeout_ms).map_err(|error| error.message().to_owned())?;
-    Ok(list(host, program, images, Listing::Project).containers)
 }
 
 /// The containers of `docker ps`'s output, and the workspace's host path.
@@ -151,7 +137,8 @@ pub fn parse(stdout: &str, images: &[String], listing: Listing) -> Result<(Vec<C
         let belongs = if listed.working_dir.is_empty() {
             image_key(&listed.image).is_some_and(|image| images.contains(&image))
         } else {
-            std::iter::once(listed.working_dir.as_str()).chain(listed.config_files.split(',')).any(|path| is_within(&project, path))
+            // Every label: one path outside would have `compose config` read a host file.
+            std::iter::once(listed.working_dir.as_str()).chain(listed.config_files.split(',').filter(|f| !f.is_empty())).all(|path| is_within(&project, path))
         };
         if workspace.is_none() && !listed.workspace.is_empty() {
             workspace = Some(listed.workspace.clone());
@@ -206,13 +193,38 @@ pub fn is_within(project: &str, path: &str) -> bool {
     !project.is_empty() && !path.is_empty() && (path == project || path.strip_prefix(project).is_some_and(|rest| rest.starts_with('/')))
 }
 
-/// A path compared as text: `/` separators, no trailing one; a Windows path (`C:\…`, whose file
-/// system ignores case) in lower case. Decided by the path, since the component is not Windows.
+/// A path compared as text: `/` separators, `.` and `..` resolved, no trailing one; a Windows
+/// path (`C:\…`, whose file system ignores case) in lower case. Decided by the path, since the
+/// component is not Windows.
 pub fn normalise(path: &str) -> String {
+    let path = resolved(path);
+    if is_drive(path.split('/').next().unwrap_or_default()) { path.to_lowercase() } else { path }
+}
+
+/// `path` with `/` separators and its `.`, `..` and repeated separators resolved, its case kept;
+/// `..` never goes above the root or the drive.
+fn resolved(path: &str) -> String {
     let path = path.trim().replace('\\', "/");
-    let path = path.trim_end_matches('/');
-    let bytes = path.as_bytes();
-    if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() { path.to_lowercase() } else { path.to_owned() }
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                if parts.last().is_some_and(|last| !is_drive(last)) {
+                    parts.pop();
+                }
+            }
+            part => parts.push(part),
+        }
+    }
+    let joined = parts.join("/");
+    if path.starts_with('/') { format!("/{joined}") } else { joined }
+}
+
+/// `C:`: a Windows drive.
+fn is_drive(part: &str) -> bool {
+    let bytes = part.as_bytes();
+    bytes.len() == 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic()
 }
 
 /// `path` (a host path inside the workspace) by its name in the component: `/workspace/…`.
@@ -222,8 +234,8 @@ pub fn in_component(workspace: &str, path: &str) -> Option<String> {
     if !is_within(&project, &normal) {
         return None;
     }
-    // Same length after normalising: slice the original (with `/` separators) to keep its case.
-    let original = path.trim().replace('\\', "/");
-    let rest = original.trim_end_matches('/').get(project.len()..).unwrap_or("");
+    // Same length after normalising: slice the resolved path to keep its case.
+    let resolved = resolved(path);
+    let rest = resolved.get(project.len()..).unwrap_or("");
     Some(format!("{}{rest}", crate::host::WORKSPACE))
 }

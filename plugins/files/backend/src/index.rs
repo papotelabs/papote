@@ -14,11 +14,11 @@
 //! with coarse times, is never trusted), and a caller re-checks the `stat` after reading.
 //! Files' own writes (edit, write, save) do not use the cache: they hash what they read.
 
-use crate::workspace::Hasher;
+use crate::workspace::{Hasher, read_line};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::io::{BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
@@ -96,8 +96,10 @@ thread_local! {
 
 /// Reads the whole file line by line, hashing it and noting where lines start: `each` gets the
 /// line number and the raw line (with its ending), as [`crate::workspace::scan`]'s does, and
-/// answers whether it still wants lines. The index is kept when the file is settled.
-pub fn scan(path: &Path, mut each: impl FnMut(usize, &[u8]) -> bool) -> std::io::Result<Rc<Index>> {
+/// answers whether it still wants lines. `each` gets at most `cap` bytes of a line: the editor,
+/// which holds a file under `maxOpenMB` whole, asks all of it; any other reader
+/// [`crate::workspace::LINE_MAX`]. The index is kept when the file is settled.
+pub fn scan(path: &Path, cap: usize, mut each: impl FnMut(usize, &[u8]) -> bool) -> std::io::Result<Rc<Index>> {
     let stamp = Stamp::of(path)?;
     let mut reader = BufReader::with_capacity(64 * 1024, File::open(path)?);
     let mut hasher = Hasher::default();
@@ -105,18 +107,21 @@ pub fn scan(path: &Path, mut each: impl FnMut(usize, &[u8]) -> bool) -> std::io:
     let (mut n, mut at, mut ended, mut wanted) = (0usize, 0u64, true, true);
     let mut offsets = vec![0];
     loop {
-        buf.clear();
-        let read = reader.read_until(b'\n', &mut buf)?;
+        let mut last = 0u8;
+        let seen = |b: &[u8]| {
+            hasher.update(b);
+            last = b.last().copied().unwrap_or(last);
+        };
+        let (read, _) = read_line(&mut reader, &mut buf, if wanted { cap } else { 0 }, seen)?;
         if read == 0 {
             break;
         }
-        hasher.update(&buf);
         n += 1;
         if n > 1 && (n - 1) % STEP == 0 {
             offsets.push(at);
         }
         at += read as u64;
-        ended = buf.ends_with(b"\n");
+        ended = last == b'\n';
         if wanted {
             wanted = each(n, &buf);
         }
@@ -155,7 +160,7 @@ pub fn index(path: &Path) -> std::io::Result<Rc<Index>> {
     let kept = KEPT_SCANS.with_borrow(|k| k.scans.get(path).map(|(_, i)| Rc::clone(i)));
     match kept {
         Some(i) if i.stamp == stamp && stamp.modified.is_some() => Ok(i),
-        _ => scan(path, |_, _| false),
+        _ => scan(path, 0, |_, _| false),
     }
 }
 
@@ -174,8 +179,7 @@ pub fn reader_at(path: &Path, index: &Index, line: usize) -> std::io::Result<(us
     let mut reader = BufReader::with_capacity(64 * 1024, file);
     let mut buf = Vec::new();
     while n < line {
-        buf.clear();
-        if reader.read_until(b'\n', &mut buf)? == 0 {
+        if read_line(&mut reader, &mut buf, 0, |_| {})?.0 == 0 {
             break;
         }
         n += 1;

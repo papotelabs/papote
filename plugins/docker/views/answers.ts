@@ -2,9 +2,9 @@
 // of another version, a garbage line) becomes an error the tab shows, never a throw while drawing.
 // Text shown to the person goes through `plain`: a container's name is whatever its author chose.
 
-import { isObject as isObj, plain } from "@papote/plugin/view";
+import { isObject as isObj } from "@papote/plugin/view";
 import type {
-  Connections, Container, Containers, DockerFiles, Link, LogLine, Scan, Service, Settings, Svc, UpRun,
+  Action, Connections, Container, Containers, DockerFiles, Link, LogLine, Scan, Service, Settings, Svc, UpRun,
 } from "./model.ts";
 
 type Obj = Record<string, unknown>;
@@ -17,7 +17,7 @@ const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 
 // Text for the screen goes through `plain` (control and bidirectional characters become a space),
 // the SDK's, re-exported for the tab.
-export { plain };
+export { plain } from "@papote/plugin/view";
 
 function asContainer(o: Obj): Container | null {
   if (typeof o.id !== "string") return null;
@@ -128,7 +128,18 @@ export function asSettings(v: unknown, defaults: Settings): Settings {
   };
 }
 
-/** The answer of `engineStart` and `engineStop`: its message. */
-export function asMessage(v: unknown): string {
-  return isObj(v) ? str(v.message) : "";
+const KINDS: readonly Action["kind"][] = ["engineStart", "engineStop", "start", "stop"];
+
+/** One action: the answer of `start`, `stop`, `engineStart` and `engineStop`. */
+export function asAction(v: unknown): Action | null {
+  if (!isObj(v)) return null;
+  const kind = KINDS.find((k) => k === v.kind);
+  if (kind === undefined || typeof v.state !== "string") return null;
+  return { kind, ids: strs(v.ids), state: v.state, startedAt: num(v.startedAt), endedAt: typeof v.endedAt === "number" ? v.endedAt : null, message: strOrNull(v.message) };
+}
+
+/** `actions`' answer. */
+export function asActions(v: unknown): Action[] | null {
+  if (!Array.isArray(v)) return null;
+  return v.map(asAction).filter((a): a is Action => a !== null);
 }

@@ -1,8 +1,8 @@
 {
   "name": "papote-plugin-git",
   "private": true,
-  "version": "0.1.2",
-  "description": "Papote's Git plugin, slices G1 and G1b: the agent's read-only tools (status, diff, log, show, blame), the Git tab with its Changes pane and diff view, and the branch switcher in the top bar (switch, create, track, fetch), answered by running git through the runner; its backend a WebAssembly component in Rust.",
+  "version": "0.2.0",
+  "description": "Papote's Git plugin, slices G1, G1b and G2: the agent's tools (status, diff, log, show, blame; stage, unstage, commit, push), the Git tab with its Changes pane, diff, history, blame and conflict views, and the branch switcher in the top bar (switch, create, track, fetch), answered by running git through the runner; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {

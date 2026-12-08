@@ -15,7 +15,8 @@ pub fn face(value: i64, sides: i64) -> Option<&'static str> {
     if sides != 6 {
         return None;
     }
-    usize::try_from(value - 1).ok().and_then(|i| D6.get(i)).copied()
+    // `value` is the caller's: `i64::MIN - 1` would overflow.
+    value.checked_sub(1).and_then(|i| usize::try_from(i).ok()).and_then(|i| D6.get(i)).copied()
 }
 
 /// Reads `{ values, sides }` and answers `{ faces }`.
@@ -56,6 +57,14 @@ mod tests {
         assert_eq!(faces(&json!({ "sides": 6, "values": [1, 6] })).unwrap(), json!({ "faces": ["⚀", "⚅"] }));
         assert_eq!(faces(&json!({ "sides": 20, "values": [3] })).unwrap(), json!({ "faces": [null] }));
         assert_eq!(faces(&json!({ "sides": 6, "values": [7, 0] })).unwrap(), json!({ "faces": [null, null] }));
+    }
+
+    #[test]
+    fn extreme_values_have_no_face_and_do_not_overflow() {
+        assert_eq!(
+            faces(&json!({ "sides": 6, "values": [i64::MIN, i64::MAX, -1] })).unwrap(),
+            json!({ "faces": [null, null, null] })
+        );
     }
 
     #[test]

@@ -26,6 +26,8 @@ export type EnvVar = [name: string, value: string];
 /** A script as the person last wrote or allowed it, for the old line of a changed one. */
 export interface Approved {
   line: string;
+  /** The program then each argument, as the core gets them; null when the backend gave none. */
+  words: string[] | null;
   cwd: string | null;
   env: EnvVar[];
 }
@@ -35,6 +37,8 @@ export interface ValidScript {
   valid: true;
   name: string;
   line: string;
+  /** The program then each argument, exactly as they run: what **Allow** shows, one by one. */
+  words: string[];
   cwd: string | null;
   env: EnvVar[];
   digest: string;
@@ -78,7 +82,7 @@ export interface Listing {
 /** What a script's row and head say it is. */
 export type Shown = RunState | "never" | "needs-ok" | "invalid";
 
-const RUN_STATES: readonly string[] = ["running", "stopping", "succeeded", "failed", "stopped"];
+const RUN_STATES: ReadonlySet<string> = new Set(["running", "stopping", "succeeded", "failed", "stopped"]);
 
 type Obj = Record<string, unknown>;
 
@@ -94,19 +98,59 @@ function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-/** A word of a command line, quoted when it holds a space or is empty, as the backend splits. */
+/**
+ * A word of a command line, quoted when it holds a space or is empty, as the backend splits. A
+ * word holding a `"` cannot be written in a line: it is shown as a JSON string, `"a\" \"b"`, so
+ * it never reads as several words.
+ */
 function word(w: string): string {
+  if (w.includes('"')) return JSON.stringify(w);
   return w === "" || /\s/.test(w) ? `"${w}"` : w;
+}
+
+/** The program and arguments of a `{ program, args }` command, or null. */
+function partsOf(v: unknown): string[] | null {
+  const o = obj(v);
+  const program = str(o?.program);
+  if (program === null) return null;
+  const args = Array.isArray(o?.args) ? o.args.filter((a): a is string => typeof a === "string") : [];
+  return [program, ...args];
 }
 
 /** The text of a `command` as the file holds it: a line, or `{ program, args }` joined. */
 export function commandText(v: unknown): string {
   if (typeof v === "string") return v.trim();
-  const o = obj(v);
-  const program = str(o?.program);
-  if (program === null) return "";
-  const args = Array.isArray(o?.args) ? o.args.filter((a): a is string => typeof a === "string") : [];
-  return [program, ...args].map(word).join(" ");
+  return (partsOf(v) ?? []).map(word).join(" ");
+}
+
+/** The program then the arguments the backend listed (`program`, `args`), or null. */
+function wordsOf(o: Obj): string[] | null {
+  return partsOf({ program: o.program, args: o.args });
+}
+
+/**
+ * Control characters (a line break, a tab), characters that reorder the text around them (bidi
+ * embeddings, overrides and isolates), characters that draw as nothing (zero-width spaces and
+ * joiners, a soft hyphen, the byte-order mark, tag characters), and spaces other than U+0020.
+ * The backend refuses them in what runs; drawn, each is written out instead.
+ */
+const HIDDEN = /[\p{Cc}\p{Cf}\u{2028}\u{2029}\u{a0}\u{1680}\u{2000}-\u{200a}\u{202f}\u{205f}\u{3000}]/gu;
+
+/**
+ * `text` as it must be read before it is allowed: each character [`HIDDEN`] names written out as
+ * `⟨U+202E⟩`, and a space at either end as `⟨U+0020⟩`, so nothing in it hides, moves or breaks.
+ */
+export function visible(text: string): string {
+  const code = (c: string) => `⟨U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`;
+  const shown = text.replace(HIDDEN, code);
+  const lead = /^ +/.exec(shown)?.[0].length ?? 0;
+  const trail = lead === shown.length ? 0 : (/ +$/.exec(shown)?.[0].length ?? 0);
+  return code(" ").repeat(lead) + shown.slice(lead, shown.length - trail) + code(" ").repeat(trail);
+}
+
+function compareKeys(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
 }
 
 function envOf(v: unknown): EnvVar[] {
@@ -114,7 +158,7 @@ function envOf(v: unknown): EnvVar[] {
   if (!o) return [];
   return Object.entries(o)
     .filter((e): e is [string, string] => typeof e[1] === "string")
-    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    .sort((a, b) => compareKeys(a[0], b[0]));
 }
 
 /** A run record of the core, or null when it is not one. */
@@ -124,7 +168,7 @@ export function asRun(v: unknown): Run | null {
   const script = str(o?.script);
   const state = str(o?.state);
   const startedAt = num(o?.startedAt);
-  if (!o || id === null || script === null || state === null || !RUN_STATES.includes(state) || startedAt === null) return null;
+  if (!o || id === null || script === null || state === null || !RUN_STATES.has(state) || startedAt === null) return null;
   return {
     id,
     script,
@@ -141,7 +185,7 @@ export function asRun(v: unknown): Run | null {
 function asApproved(v: unknown): Approved | null {
   const o = obj(v);
   if (!o) return null;
-  return { line: commandText(o.command), cwd: str(o.cwd), env: envOf(o.env) };
+  return { line: commandText(o.command), words: wordsOf(o) ?? partsOf(o.command), cwd: str(o.cwd), env: envOf(o.env) };
 }
 
 function asEntry(v: unknown): Entry | null {
@@ -149,16 +193,18 @@ function asEntry(v: unknown): Entry | null {
   if (!o) return null;
   const run = asRun(o.run);
   if (o.approval === "invalid") {
-    const draft = asApproved(o.raw) ?? { line: "", cwd: null, env: [] };
+    const draft = asApproved(o.raw) ?? { line: "", words: null, cwd: null, env: [] };
     return { valid: false, name: str(o.name), problem: str(o.problem) ?? "", draft, run };
   }
   const name = str(o.name);
   const digest = str(o.digest);
-  if (name === null || digest === null || (o.approval !== "allowed" && o.approval !== "needs-ok")) return null;
+  const words = wordsOf(o);
+  if (name === null || digest === null || words === null || (o.approval !== "allowed" && o.approval !== "needs-ok")) return null;
   return {
     valid: true,
     name,
     line: str(o.line) ?? commandText(o.command),
+    words,
     cwd: str(o.cwd),
     env: envOf(o.env),
     digest,
@@ -171,7 +217,7 @@ function asEntry(v: unknown): Entry | null {
 
 function asSavedBy(v: unknown): SavedBy | null {
   const o = obj(v);
-  if (!o || o.by !== "agent") return null;
+  if (o?.by !== "agent") return null;
   return { title: str(o.title), at: typeof o.at === "number" && Number.isFinite(o.at) ? o.at : null };
 }
 
@@ -221,10 +267,12 @@ export interface Change {
   kind: "removed" | "added" | "same";
   field: "command" | "folder" | "env";
   value: string;
+  /** A command's program and arguments, each shown apart, when known. */
+  words?: string[];
 }
 
 /** The lines of `before` and `after` side by side: each field the same, or its old line then its new one. */
-export function changes(before: Approved, after: { line: string; cwd: string | null; env: EnvVar[] }): Change[] {
+export function changes(before: Approved, after: Pick<Approved, "line" | "cwd" | "env"> & { words: string[] | null }): Change[] {
   const out: Change[] = [];
   const field = (f: Change["field"], old: string, now: string) => {
     if (old === now) {
@@ -234,9 +282,16 @@ export function changes(before: Approved, after: { line: string; cwd: string | n
     if (old !== "") out.push({ kind: "removed", field: f, value: old });
     if (now !== "") out.push({ kind: "added", field: f, value: now });
   };
-  field("command", before.line, after.line);
+  // Two commands are the same when their words are: a line and its `{ program, args }` alike.
+  const key = (c: { line: string; words: string[] | null }) => (c.words ? JSON.stringify(c.words) : c.line);
+  field("command", key(before), key(after));
+  for (const c of out) {
+    const of = c.kind === "removed" ? before : after;
+    c.value = of.line;
+    if (of.words) c.words = of.words;
+  }
   field("folder", before.cwd ?? "", after.cwd ?? "");
-  const names = [...new Set([...before.env, ...after.env].map(([n]) => n))].sort();
+  const names = [...new Set([...before.env, ...after.env].map(([n]) => n))].sort((a, b) => a.localeCompare(b));
   for (const n of names) {
     const old = before.env.find(([k]) => k === n);
     const now = after.env.find(([k]) => k === n);

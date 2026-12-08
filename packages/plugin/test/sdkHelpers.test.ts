@@ -105,7 +105,7 @@ describe("util", () => {
   });
 
   it("cleans control and bidi characters", () => {
-    expect(plain("a‮b\u0007c\td\ne")).toBe("a b c\td e");
+    expect(plain("a\u202Eb\u0007c\td\ne")).toBe("a b c\td e");
     expect(plain("fine")).toBe("fine");
   });
 
@@ -268,6 +268,18 @@ describe("poller", () => {
     p.stop();
     expect(t.count()).toBe(0);
     expect(p.running).toBe(false);
+  });
+
+  it("reports a read that throws instead of returning a promise", async () => {
+    const t = manualTimers();
+    const errors: unknown[] = [];
+    const read = vi.fn((): Promise<number> => { throw new Error("sync"); });
+    const p = createPoller({ read, onAnswer: () => undefined, onError: (e) => errors.push(e), everyMs: 1000, timers: t.timers });
+    p.start();
+    await settle();
+    expect(errors).toEqual([new Error("sync")]);
+    expect(t.count()).toBe(1);
+    p.stop();
   });
 });
 

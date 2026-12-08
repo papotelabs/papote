@@ -104,6 +104,16 @@ describe("the Pages pane", () => {
     expect(await labels()).toContain("Design principles");
   });
 
+  it("asks one search at a time: keys typed meanwhile are asked once, as the latest query", async () => {
+    const b = sample();
+    await start(b);
+    const field = shell.one("ui-text-field", { label: "Search the wiki" });
+    for (const value of ["s", "se", "ser", "serv", "server"]) shell.event(field, "input", { value });
+    await shell.settle();
+    expect(b.searched).toEqual(["s", "server"]);
+    expect(shell.one("ui-list-item", { label: "Restarts" }).props.key).toBe("d3");
+  });
+
   it("draws once when the wiki is read again with a search shown", async () => {
     await start(sample());
     await act(shell.one("ui-text-field", { label: "Search the wiki" }), "input", { value: "server" });

@@ -93,3 +93,24 @@ fn an_unreadable_or_forged_data_file_approves_nothing() {
     approvals.record(&other, By::Allowed, 1).unwrap();
     assert!(matches!(approvals.state(&dev()), State::NeedsOk { allowed: None }));
 }
+
+/// The approvals are the workspace's data, not its folder's: pointed at another folder (another
+/// clone, another repository), a script with the same name and line needs the person's OK again,
+/// shown as never approved, and allowing it there counts there only.
+#[test]
+fn an_approval_counts_only_in_the_folder_it_was_given_in() {
+    let dir = temp_dir("approvals-folder");
+    let here = Approvals::new(&dir).in_folder(Some("aaaa".into()));
+    here.record(&dev(), By::Allowed, 1).unwrap();
+    assert_eq!(here.state(&dev()), State::Allowed);
+    let there = Approvals::new(&dir).in_folder(Some("bbbb".into()));
+    assert_eq!(there.state(&dev()), State::NeedsOk { allowed: None });
+    there.record(&dev(), By::Allowed, 2).unwrap();
+    assert_eq!(there.state(&dev()), State::Allowed);
+    assert_eq!(here.state(&dev()), State::NeedsOk { allowed: None });
+    // A record from before folders were recorded counts only where no folder is known.
+    let dir = temp_dir("approvals-old");
+    std::fs::write(dir.join(FILE), json!({ "version": 1, "scripts": { "dev": { "digest": digest(&dev()), "by": "allowed", "at": 1 } } }).to_string()).unwrap();
+    assert_eq!(Approvals::new(&dir).state(&dev()), State::Allowed);
+    assert_eq!(Approvals::new(&dir).in_folder(Some("aaaa".into())).state(&dev()), State::NeedsOk { allowed: None });
+}

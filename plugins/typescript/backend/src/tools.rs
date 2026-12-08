@@ -4,7 +4,6 @@
 //! answer says `busy: true`, and the agent calls again. The tools themselves are
 //! `papote-plugin-common`'s; the descriptions, which are TypeScript's, are here.
 
-pub use papote_plugin_common::tools::{MAX_PLACES, NAMES, call, status};
 use papote_plugin_common::tools::{object, place_schema};
 use serde_json::{Value, json};
 
@@ -52,7 +51,7 @@ pub fn tools() -> Value {
         {
             "name": "diagnostics",
             "description": "The type checker's errors and warnings for one file (path), or for every file the server has opened. \
-                            It does not check files nobody opened: run `tsc --noEmit` for the whole project.",
+                            It does not check files nobody opened: run `tsc --noEmit` for the whole project. Lists 200 at most, errors first.",
             "inputSchema": object(json!({
                 "path": { "type": "string", "description": "A file, relative to the workspace folder; none: every file opened." },
             }), &[]),

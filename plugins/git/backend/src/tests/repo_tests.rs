@@ -52,9 +52,9 @@ fn git_missing_says_to_install_it() {
 fn unknown_arguments_and_tools_are_refused_before_git_runs() {
     let lab = TempDir::new();
     let mut p = plugin(&lab);
-    assert!(call(&mut p, "status", json!({ "path": "x" })).unwrap_err().contains("unknown argument path"));
+    assert_eq!(call(&mut p, "status", json!({ "path": "x" })).unwrap_err(), "unknown argument \"path\": git.status takes none");
     assert!(call(&mut p, "pull", json!({})).unwrap_err().contains("no tool pull"));
-    assert!(call(&mut p, "push", json!({ "force": true })).unwrap_err().contains("unknown argument force"));
+    assert_eq!(call(&mut p, "push", json!({ "force": true })).unwrap_err(), "unknown argument \"force\": git.push takes remote, branch, setUpstream");
     assert!(call(&mut p, "log", json!({ "rev": "--output=/tmp/x" })).is_err());
 }
 

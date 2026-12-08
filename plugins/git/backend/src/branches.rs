@@ -197,17 +197,27 @@ pub fn iso_utc(ms: u64) -> String {
     let secs = ms / 1000;
     let days = i64::try_from(secs / 86_400).unwrap_or(0);
     let rem = secs % 86_400;
-    // Howard Hinnant's days-to-civil.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+    let (year, month, day) = crate::blame::civil(days);
     format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+/// Each remote's name and fetch URL, credentials taken out, from `git remote -v`
+/// (`<name>\t<url> (fetch)`): split at the tab, so a URL with spaces (`C:/My Repos/x.git`) is
+/// kept whole.
+pub fn fetch_urls(git: &mut Git) -> Result<Vec<(String, String)>, String> {
+    let raw = git.ok(&["remote", "-v"])?;
+    Ok(parse_fetch_urls(&String::from_utf8_lossy(&raw)))
+}
+
+/// [`fetch_urls`]'s parser.
+pub fn parse_fetch_urls(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|line| {
+            let (name, rest) = line.split_once('\t')?;
+            let url = rest.strip_suffix(" (fetch)")?;
+            Some((name.to_owned(), redact(url)))
+        })
+        .collect()
 }
 
 /// Each remote with its URL (credentials taken out) and when it was last fetched: the time of
@@ -215,15 +225,7 @@ pub fn iso_utc(ms: u64) -> String {
 /// fetched earlier has no time). A repository with one remote and an empty `FETCH_HEAD` (its
 /// last fetch brought no branch) gets that time too.
 pub fn remotes(git: &mut Git, repo: &Repo) -> Result<Vec<Value>, String> {
-    let raw = git.ok(&["remote", "-v"])?;
-    let text = String::from_utf8_lossy(&raw);
-    let mut list: Vec<(String, String)> = Vec::new();
-    for line in text.lines().filter(|l| l.ends_with("(fetch)")) {
-        let mut parts = line.split_whitespace();
-        if let (Some(name), Some(url)) = (parts.next(), parts.next()) {
-            list.push((name.to_owned(), redact(url)));
-        }
-    }
+    let list = fetch_urls(git)?;
     let fetch_head = format!("{}/FETCH_HEAD", repo.git_dir);
     let time = git.host().modified(&fetch_head);
     let named: Vec<String> = git

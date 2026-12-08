@@ -1,7 +1,11 @@
 //! A read of the core's ring cut into records of the stored log ([`crate::stored`]): chunks of
-//! one stream that follow each other closely joined, none over what a view event carries.
+//! one stream that follow each other closely joined, none over what a view event carries; and
+//! the feed events that carry them to the views ([`send_feed`]).
 
-use serde_json::Value;
+use crate::pump::FEED;
+use crate::stored::shown;
+use papote_plugin_sdk::Outbox;
+use serde_json::{Value, json};
 
 /// The JSON size of one piece's text at most: an event's data is at most 64 KiB, and escaping
 /// (an ANSI escape is six bytes as JSON) is counted before cutting.
@@ -57,6 +61,33 @@ pub fn pieces(chunks: &[Value], start: u64) -> Vec<Piece> {
         }
     }
     out
+}
+
+/// Sends `records`, written at `at` in the file, as feed events of at most [`PIECE_JSON`] of
+/// records each (a piece is never more): the number sent.
+pub fn send_feed(out: &mut Outbox, run: &str, mut at: u64, records: &[Value]) -> usize {
+    let mut sent = 0;
+    let mut batch: Vec<Value> = Vec::new();
+    let (mut start, mut size) = (at, 0);
+    for r in records {
+        let len = r.to_string().len() + 1;
+        let view = shown(r);
+        let view_len = view.to_string().len();
+        if !batch.is_empty() && size + view_len > PIECE_JSON {
+            out.event(FEED, json!({ "run": run, "at": start, "next": at, "records": std::mem::take(&mut batch) }));
+            sent += 1;
+            start = at;
+            size = 0;
+        }
+        batch.push(view);
+        size += view_len;
+        at += len as u64;
+    }
+    if !batch.is_empty() {
+        out.event(FEED, json!({ "run": run, "at": start, "next": at, "records": batch }));
+        sent += 1;
+    }
+    sent
 }
 
 #[cfg(test)]

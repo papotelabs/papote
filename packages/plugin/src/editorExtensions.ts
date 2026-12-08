@@ -34,11 +34,11 @@ export interface SlotContribution {
 }
 
 /** The editor's slots, by the name after the owner's prefix (`files.editor.` + name). */
-export const EDITOR_SLOT_NAMES = ["gutter", "diagnostics", "lens", "hover", "definition", "typeDefinition", "implementation", "references"] as const;
+export const EDITOR_SLOT_NAMES = ["gutter", "diagnostics", "lens", "hover", "definition", "typeDefinition", "implementation", "references", "changes"] as const;
 export type EditorSlotName = (typeof EDITOR_SLOT_NAMES)[number];
 
 /** Slots asked on open, after a save, on `extend.refresh`, and live while typing. */
-export const EDITOR_PUSHED_SLOTS = ["gutter", "diagnostics", "lens"] as const satisfies readonly EditorSlotName[];
+export const EDITOR_PUSHED_SLOTS = ["gutter", "diagnostics", "lens", "changes"] as const satisfies readonly EditorSlotName[];
 /**
  * Slots asked at a place: on hover (300 ms), on Ctrl+click or F12 (definition), Ctrl+F12
  * (implementation), Shift+F12 (references), or the right-click menu (all of them, type definition too).
@@ -104,6 +104,21 @@ export interface LensItem {
   items: { title: string; icon?: string; action?: EditorAction }[];
 }
 
+/**
+ * `files.editor.changes`: a change bar in the gutter, against the file's saved version (git's HEAD).
+ * `from` and `to` are 1-based inclusive line numbers of the current buffer. For `removed`,
+ * `from === to` is the line after which lines were removed (0: before the first line), and
+ * `count` how many lines were removed.
+ */
+export interface ChangeItem {
+  kind: "added" | "modified" | "removed";
+  from: number;
+  to: number;
+  count?: number;
+  /** Its tooltip. */
+  title?: string;
+}
+
 /** `files.editor.hover`: Markdown drawn without HTML; `range` the words it is about. */
 export interface HoverItem {
   markdown: string;
@@ -140,6 +155,7 @@ export interface EditorSlotItems {
   typeDefinition: TypeDefinitionItem;
   implementation: ImplementationItem;
   references: ReferenceItem;
+  changes: ChangeItem;
 }
 
 /**

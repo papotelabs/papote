@@ -1,43 +1,33 @@
 // The Docker tab (wiki: Docker plugin › The tab), run by the shell in a Web Worker. Three views:
 // Files (Dockerfiles and compose files, read from disk), Containers (the workspace's, or
-// every one on the machine; Start, Up for a compose file with its run, logs) and Connections (which
-// compose services call which, as a table; a scan adds the links seen in the sockets).
+// every one on the machine; Start and Stop, Up for a compose file with its run, logs) and
+// Connections (which compose services call which, as a graph or a table; a scan adds the links
+// seen in the sockets). Engine and container actions run in the backend's background and the tab
+// follows them (`actions`); Up asks first, once per file. Prompts are in `prompts.ts`.
 
 import { ROOT_ID, ask as askBackend, call, el, errorMessage, insert, onDispose, onInit, poller, remove, send, visible, type Child, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
-import { asConnections, asContainers, asFiles, asLogLines, asMessage, asUps, plain } from "./answers.ts";
-import { containersTable, linksTable, scanBadge, servicesTable, upRunRow } from "./rows.ts";
+import { asAction, asActions, asConnections, asContainers, asFiles, asLogLines, asSettings, asUps, plain } from "./answers.ts";
+import { confirmStopDialog, confirmUpDialog, missingLinks } from "./prompts.ts";
+import { actionRow, containersTable, linksTable, scanBadge, servicesTable, upRunRow } from "./rows.ts";
 import {
   LOG_MENU, graphOf, logFacts, mermaid, sharedServices,
-  type Connections, type Container, type Containers, type DockerFiles, type Link, type LogLine, type Scan, type Service, type Settings, type Svc, type UpRun,
+  type Action, type Connections, type Container, type Containers, type DockerFiles, type Link, type LogLine, type Scan, type Service, type Settings, type Svc, type UpRun,
 } from "./model.ts";
 
 const TABS = ["files", "containers", "connections"] as const;
 type Tab = (typeof TABS)[number];
 
-/** Settings › Docker, at the Docker command setting (the shell rings the row a fragment names). */
-const SETTINGS = "papote:settings/plugins/docker#setting-command";
-/** Docker's store page, at Detect again, which grants a program installed since the plugin was added. */
-const DETECT = "papote:settings/marketplace/docker#detect-programs";
-
-/**
- * What a "missing" answer offers, the one step that cures it: a Docker command setting naming
- * another program is changed in Settings; a program not granted or not found is granted by
- * Detect again on Docker's Marketplace page, once it is installed.
- */
-function missingLinks(message: string): Child[] {
-  if (message.includes("Docker command setting")) {
-    return [el("ui-link", { href: SETTINGS }, ["Open the Docker command setting and choose docker or podman"])];
-  }
-  return [
-    el("ui-text", { size: "small" }, ["Once Docker (or Podman) is installed, open Docker's Marketplace page and press Detect again: Papote finds the program and lets this plugin run it."]),
-    el("ui-link", { href: DETECT }, ["Open Detect again"]),
-  ];
-}
-
 let tab: Tab = "containers";
 let files: DockerFiles | null = null;
 let containers: Containers | null = null;
 let ups: UpRun[] = [];
+/** The engine's and the containers' last action, run in the background. */
+let actions: Action[] = [];
+/** The compose file whose Up waits for the person's yes, and those already confirmed (this tab's life). */
+let confirmUp: string | null = null;
+const upConfirmed = new Set<string>();
+/** How long an ended action stays on screen. */
+const ACTION_SHOWN_S = 60;
 let connections: Connections | null = null;
 let project: string | null = null;
 let settings: Settings = { refreshSeconds: 10, scanSeconds: 20, sharedCallers: 6, logLines: 200 };
@@ -55,8 +45,6 @@ let mermaidOpen = false;
 /** The graph node whose right-click menu is open, and where. */
 let nodeMenu: { service: string; at: { x: number; y: number } } | null = null;
 let confirmStop = false;
-/** What the last engine start or stop answered, until the engine is in the state it asked for. */
-let engineNote: string | null = null;
 /** Until when the tab follows the engine every two seconds, and which state it waits for. */
 let engineUntil = 0;
 let engineOn = true;
@@ -91,7 +79,9 @@ async function readFiles(): Promise<void> {
 }
 
 async function readContainers(): Promise<void> {
-  [containers, ups] = await Promise.all([ask("containers", { all }, asContainers), ask("upRuns", {}, asUps)]);
+  [containers, ups, actions] = await Promise.all([ask("containers", { all }, asContainers), ask("upRuns", {}, asUps), ask("actions", {}, asActions)]);
+  // An engine start or stop that failed: no use waiting for the engine any more.
+  if (actions.some((a) => a.kind.startsWith("engine") && a.state === "failed")) engineUntil = 0;
 }
 
 async function readConnections(): Promise<void> {
@@ -102,7 +92,7 @@ async function readConnections(): Promise<void> {
 
 /** Whether the tab follows closely: the engine is powering, compose runs or a scan samples. */
 function following(): boolean {
-  return engineUntil > Date.now() || ups.some((u) => u.state === "running") || (connections?.state === "available" && connections.scan?.state === "running");
+  return engineUntil > Date.now() || ups.some((u) => u.state === "running") || actions.some((a) => a.state === "running") || (connections?.state === "available" && connections.scan?.state === "running");
 }
 
 /** Reads Containers and Connections every `refreshSeconds` (every two seconds while `following`), while
@@ -115,7 +105,6 @@ const poll = poller<void>({
   onAnswer: () => {
     if (engineUntil > 0 && containers && (containers.state === "available") === engineOn) {
       engineUntil = 0;
-      engineNote = null;
       render();
     }
   },
@@ -143,7 +132,7 @@ function composeRows(compose: DockerFiles["composeFiles"][number]): Child[] {
   const running = run?.state === "running";
   const out: Child[] = [el("ui-row", { gap: 2, align: "center", wrap: true }, [
     el("ui-link", { href: `file:${compose.path}` }, [plain(compose.path)]),
-    el("ui-button", { size: "small", disabled: busy || running }, [running ? "Bringing up…" : "Up"], { press: () => void up(compose.path) }),
+    el("ui-button", { size: "small", disabled: busy || running }, [running ? "Bringing up…" : "Up"], { press: () => askUp(compose.path) }),
   ])];
   for (const s of compose.services) {
     out.push(el("ui-row", { gap: 2, align: "center" }, [el("ui-text", {}, [plain(s.name)]), el("ui-text", { size: "small" }, [serviceWhat(s)])]));
@@ -153,7 +142,7 @@ function composeRows(compose: DockerFiles["composeFiles"][number]): Child[] {
 
 function dockerfileRow(file: DockerFiles["dockerfiles"][number]): ElementNode {
   const stages = file.stages.map((s) => plain(s.name ? `${s.name}: ${s.image}` : s.image)).join(" → ");
-  const ports = file.exposes.length > 0 ? ` · exposes ${file.exposes.map(plain).join(", ")}` : "";
+  const ports = file.exposes.length > 0 ? ` · exposes ${file.exposes.map((x) => plain(x)).join(", ")}` : "";
   return el("ui-stack", { gap: 1 }, [el("ui-link", { href: `file:${file.path}` }, [plain(file.path)]), el("ui-text", { size: "small" }, [`${stages}${ports}`])]);
 }
 
@@ -172,6 +161,16 @@ function filesView(): Child[] {
   return out;
 }
 
+/** Up: the first time for a file, asks first; a cloned repository's compose file runs as the person. */
+function askUp(file: string): void {
+  if (upConfirmed.has(file)) {
+    void up(file);
+    return;
+  }
+  confirmUp = file;
+  render();
+}
+
 async function up(file: string): Promise<void> {
   tab = "containers";
   await guard(async () => {
@@ -180,24 +179,25 @@ async function up(file: string): Promise<void> {
   await refresh();
 }
 
-async function start(ids: string[]): Promise<void> {
+/** Starts or stops containers: the backend answers at once with the action, run in the background, which the tab follows. */
+async function act(handler: "start" | "stop", ids: string[], title: string): Promise<void> {
   await guard(async () => {
-    containers = await ask("start", { ids }, asContainers);
-  }, ids.length === 1 ? "Starting the container failed" : "Starting the containers failed");
+    const action = await ask(handler, { ids }, asAction);
+    actions = [...actions.filter((a) => a.kind === "engineStart" || a.kind === "engineStop"), action];
+  }, title);
+  if (!error) await refresh();
 }
 
-async function stop(ids: string[]): Promise<void> {
-  await guard(async () => {
-    containers = await ask("stop", { ids }, asContainers);
-  }, ids.length === 1 ? "Stopping the container failed" : "Stopping the containers failed");
-}
+const start = (ids: string[]) => act("start", ids, ids.length === 1 ? "Starting the container failed" : "Starting the containers failed");
+const stop = (ids: string[]) => act("stop", ids, ids.length === 1 ? "Stopping the container failed" : "Stopping the containers failed");
 
-/** Starts or stops the engine (Docker Desktop or the Podman machine), then follows it every two
- * seconds for a minute and a half, until the containers answer (or stop answering). */
+/** Starts or stops the engine (Docker Desktop or the Podman machine) in the background, then follows
+ * it every two seconds for a minute and a half, until the containers answer (or stop answering). */
 async function power(on: boolean): Promise<void> {
   confirmStop = false;
   await guard(async () => {
-    engineNote = asMessage(await call<unknown>(on ? "engineStart" : "engineStop", {}));
+    const action = await ask(on ? "engineStart" : "engineStop", {}, asAction);
+    actions = [action, ...actions.filter((a) => a.kind === "start" || a.kind === "stop")];
   }, on ? "Starting the engine failed" : "Stopping the engine failed");
   if (error) return;
   engineUntil = Date.now() + 90_000;
@@ -222,16 +222,6 @@ function errorView(e: { title: string; detail: string }): ElementNode {
       dismiss: () => { error = null; render(); },
     }),
   ]);
-}
-
-function confirmStopDialog(): ElementNode {
-  const close = () => { confirmStop = false; render(); };
-  return el(
-    "ui-confirm",
-    { open: true, title: "Stop the engine?", text: "Every container on this machine stops with it, not only this workspace's.", confirmLabel: "Stop engine", tone: "danger" },
-    [],
-    { confirm: () => void power(false), close },
-  );
 }
 
 async function openLogs(container: Container): Promise<void> {
@@ -402,8 +392,10 @@ function tableView(c: Extract<Connections, { state: "available" }>, shared: Set<
   const callers = new Map<string, Set<string>>();
   for (const l of c.links) callers.set(l.to, (callers.get(l.to) ?? new Set()).add(l.from));
   const out: Child[] = [el("ui-heading", { level: 3 }, ["Services"])];
-  out.push(servicesTable(c.services, (name) => (shared.has(name) ? (callers.get(name)?.size ?? 0) : null)));
-  out.push(el("ui-heading", { level: 3 }, ["Who calls whom"]));
+  out.push(
+    servicesTable(c.services, (name) => (shared.has(name) ? (callers.get(name)?.size ?? 0) : null)),
+    el("ui-heading", { level: 3 }, ["Who calls whom"]),
+  );
   if (c.links.length === 0) out.push(el("ui-empty", { title: "No link known", text: "Nothing in the compose configuration names another service. Run a scan while the app is in use to see the links it makes." }));
   else out.push(linksTable(c.links));
   out.push(el("ui-text", { size: "small" }, ["Only service names, ports and variable names are kept, never a value. A link nobody used during a scan is not seen."]));
@@ -460,9 +452,14 @@ function render(): void {
   ]);
   const body = VIEWS[tab]();
   const main: Child[] = [];
-  if (confirmStop) main.push(confirmStopDialog());
+  if (confirmStop) main.push(confirmStopDialog(() => void power(false), () => { confirmStop = false; render(); }));
+  if (confirmUp !== null) {
+    const file = confirmUp;
+    main.push(confirmUpDialog(file, () => { confirmUp = null; upConfirmed.add(file); void up(file); }, () => { confirmUp = null; render(); }));
+  }
   if (error) main.push(errorView(error));
-  if (engineNote) main.push(el("ui-text", { size: "small" }, [engineNote]));
+  const now = Date.now() / 1000;
+  main.push(...actions.filter((a) => a.state === "running" || now - (a.endedAt ?? now) < ACTION_SHOWN_S).map(actionRow));
   main.push(...body);
   const content: Child = tab === "containers" && logsOf
     ? el("ui-splitter", { label: "Containers and log", value: 55, min: 30, max: 75 }, [
@@ -479,7 +476,7 @@ function render(): void {
 onInit(async () => {
   render();
   try {
-    settings = await call<Settings>("settings", {});
+    settings = asSettings(await call<unknown>("settings", {}), settings);
   } catch {
     // The defaults stand.
   }

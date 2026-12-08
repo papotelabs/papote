@@ -8,6 +8,7 @@
    without props or events takes none, which is what `{}` means here. */
 
 import type { BrowserProps } from "./browser.js";
+import type { FrameProps } from "./frame.js";
 import type { CaptureProps } from "./capture.js";
 import type { CodeBlockProps, CopyButtonProps } from "./copy.js";
 import type { ChartProps, LegendProps } from "./chart.js";
@@ -293,6 +294,8 @@ export interface ComponentProps {
    * marked `actsForPerson`. See {@link BrowserProps} and {@link BrowserEvents}.
    */
   "ui-browser": BrowserProps;
+  /** A page of a granted origin (`permissions.embed`), embedded; see {@link FrameProps}. */
+  "ui-frame": FrameProps;
   /** A grid of equal columns; see {@link GridProps}. */
   "ui-grid": GridProps;
   /** One placed cell of a `ui-grid`, only there; see {@link GridCellProps}. */

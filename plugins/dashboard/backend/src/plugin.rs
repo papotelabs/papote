@@ -9,7 +9,7 @@
 use crate::model::{self, Book};
 use crate::ops::{self, Limits};
 use crate::slot_list::SlotList;
-use crate::store::{Loaded, Store};
+use crate::store::{self, Loaded, Store};
 use crate::tools;
 use papote_plugin_sdk::{Args, Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::{Value, json};
@@ -79,27 +79,40 @@ impl Dashboard {
             }
         };
         let result = f(&mut book, &self.limits).map_err(Refused::Failed)?;
-        // Never write what the reader would refuse: that would make every dashboard read-only.
-        if let Err(why) = model::parse(&model::to_text(&book)) {
+        // Never write what the reader would refuse (its size cap, then its parser): that would
+        // make every dashboard read-only.
+        let text = model::to_text(&book);
+        if store::too_large(text.len()) {
+            return Err(Refused::Failed(
+                "This change would make the dashboards file larger than 1 MiB, the most it can read back: nothing is saved. Remove panels, notes or todos first.".into(),
+            ));
+        }
+        if let Err(why) = model::parse(&text) {
             return Err(Refused::Failed(format!(
                 "This change would make the dashboards file unreadable ({why:?}): nothing is saved."
             )));
         }
-        let version = self.store.save(&book).map_err(Refused::Failed)?;
+        let version = self.store.save(&text).map_err(Refused::Failed)?;
         out.event("changed", json!({ "version": version }));
         Ok((result, version))
+    }
+
+    /// A write's result with the file's new version: `{ …result, version }` for an object,
+    /// `{ result, version }` for anything else. Handlers and tools both answer this way.
+    fn with_version(result: Value, version: String) -> Value {
+        match result {
+            Value::Object(mut o) => {
+                o.insert("version".into(), json!(version));
+                Value::Object(o)
+            }
+            other => json!({ "result": other, "version": version }),
+        }
     }
 
     /// The answer of a handler that changed the file: `{ version, …out }`, or `{ conflict }`.
     fn answer(r: Result<(Value, String), Refused>) -> Result<Value, String> {
         match r {
-            Ok((mut result, version)) => {
-                if !result.is_object() {
-                    result = json!({});
-                }
-                result["version"] = json!(version);
-                Ok(result)
-            }
+            Ok((result, version)) => Ok(Self::with_version(result, version)),
             Err(Refused::Conflict(version)) => Ok(json!({ "conflict": { "version": version } })),
             Err(Refused::Failed(why)) => Err(why),
         }
@@ -140,8 +153,8 @@ impl Dashboard {
                     .and_then(Value::as_array)
                     .ok_or("ids is a list")?
                     .iter()
-                    .filter_map(|v| v.as_str().map(str::to_owned))
-                    .collect();
+                    .map(|v| v.as_str().map(str::to_owned).ok_or("ids is a list of dashboard ids"))
+                    .collect::<Result<_, _>>()?;
                 Self::answer(self.change(out, Some(expect), |b, _| ops::order_dashboards(b, &ids).map(|()| json!({}))))
             })(),
             "todo.add" | "todo.set" | "todo.remove" | "todo.clear-done" => self.todo(method, args, out),
@@ -177,16 +190,16 @@ impl Dashboard {
             "todo.set" => {
                 args.only(&["instance", "todo", "done"])?;
                 let (todo, done) = (args.string("todo")?, args.opt_bool("done")?.ok_or("done is required")?);
-                self.change(out, None, |b, l| ops::todo_check(b, instance, todo, done, l))
+                self.change(out, None, |b, _| ops::todo_check(b, instance, todo, done))
             }
             "todo.remove" => {
                 args.only(&["instance", "todo"])?;
                 let todo = args.string("todo")?;
-                self.change(out, None, |b, l| ops::todo_remove(b, instance, todo, l).map(|()| json!({})))
+                self.change(out, None, |b, _| ops::todo_remove(b, instance, todo).map(|()| json!({})))
             }
             _ => {
                 args.only(&["instance"])?;
-                self.change(out, None, |b, l| ops::todo_clear_done(b, instance, l).map(|n| json!({ "cleared": n })))
+                self.change(out, None, |b, _| ops::todo_clear_done(b, instance).map(|n| json!({ "cleared": n })))
             }
         };
         Self::answer(r)
@@ -251,14 +264,7 @@ impl Dashboard {
                 .and_then(|l| l.offer(plugin, panel))
         };
         match self.change(out, expect, |b, l| tools::write(name, b, args, l, &lookup)) {
-            Ok((mut result, version)) => {
-                if let Some(o) = result.as_object_mut() {
-                    o.insert("version".into(), json!(version));
-                } else {
-                    result = json!({ "result": result, "version": version });
-                }
-                Ok(result)
-            }
+            Ok((result, version)) => Ok(Self::with_version(result, version)),
             Err(Refused::Conflict(now)) => Err(format!(
                 "The dashboards changed since you read them (version now {now}): read again with get_dashboard and retry."
             )),

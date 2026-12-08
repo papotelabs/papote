@@ -90,6 +90,18 @@ pub fn check_name(text: &str, what: &str) -> Result<String, String> {
     Ok(name.to_owned())
 }
 
+/// `text` as a mockup's name: [`check_name`], and not ending with a kind's extension. `Home.html`
+/// written as a `ui` mockup would be the file `Home.html.ui.json`, whose id `find` would read as
+/// the HTML mockup `Home`.
+pub fn check_mockup_name(text: &str, what: &str) -> Result<String, String> {
+    let name = check_name(text, what)?;
+    let lower = name.to_lowercase();
+    if let Some(kind) = Kind::ALL.into_iter().find(|kind| lower.ends_with(kind.extension())) {
+        return Err(format!("{what} {name:?} ends with {}, the extension of a {} mockup's file: leave it out", kind.extension(), kind));
+    }
+    Ok(name)
+}
+
 /// A character that sets the direction of the text round it: it can make `evil\u{202e}lmth` read
 /// as `evilhtml`. Text in a right-to-left script needs none of them.
 fn is_bidi_control(c: char) -> bool {
@@ -140,6 +152,13 @@ pub fn encoded(text: &str) -> String {
         }
     }
     out
+}
+
+/// The `mockup:` link of a mockup's id, each segment percent-encoded (`mockup:auth/Sign%20in`), so
+/// it stands as a Markdown link's destination whatever the name holds.
+pub fn link_of(id: &str) -> String {
+    let segments: Vec<String> = id.split('/').map(encoded).collect();
+    format!("mockup:{}", segments.join("/"))
 }
 
 /// `text` with each `%XX` turned back into its byte; what is not UTF-8 after is left as it was.

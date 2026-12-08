@@ -45,20 +45,32 @@ export function customProfilesOf(answer: unknown): CustomProfile[] | null {
   if (!isObject(answer) || !Array.isArray(answer.profiles)) return null;
   const out: CustomProfile[] = [];
   for (const p of answer.profiles) {
-    if (!isObject(p) || typeof p.id !== "string" || !p.id.startsWith("custom:") || typeof p.name !== "string" || typeof p.program !== "string") continue;
-    const env: Record<string, string> = {};
-    if (isObject(p.env)) for (const [k, v] of Object.entries(p.env)) if (typeof v === "string") env[k] = v;
-    out.push({
-      id: p.id,
-      name: p.name,
-      program: p.program,
-      args: Array.isArray(p.args) ? p.args.filter((a): a is string => typeof a === "string") : [],
-      cwd: typeof p.cwd === "string" && p.cwd !== "" ? p.cwd : null,
-      env,
-      icon: typeof p.icon === "string" && p.icon !== "" ? p.icon : "terminal",
-    });
+    const profile = customProfileOf(p);
+    if (profile) out.push(profile);
   }
   return out;
+}
+
+/** One row of `custom_profiles`; `null` when it is not a custom profile. */
+function customProfileOf(p: unknown): CustomProfile | null {
+  if (!isObject(p) || typeof p.id !== "string" || !p.id.startsWith("custom:") || typeof p.name !== "string" || typeof p.program !== "string") return null;
+  return {
+    id: p.id,
+    name: p.name,
+    program: p.program,
+    args: Array.isArray(p.args) ? p.args.filter((a): a is string => typeof a === "string") : [],
+    cwd: typeof p.cwd === "string" && p.cwd !== "" ? p.cwd : null,
+    env: stringEntries(p.env),
+    icon: typeof p.icon === "string" && p.icon !== "" ? p.icon : "terminal",
+  };
+}
+
+/** The string values of an object, as a record; empty for anything else. */
+function stringEntries(value: unknown): Record<string, string> {
+  const env: Record<string, string> = {};
+  if (!isObject(value)) return env;
+  for (const [k, v] of Object.entries(value)) if (typeof v === "string") env[k] = v;
+  return env;
 }
 
 /** The arguments of one line: split at spaces and tabs; double quotes keep spaces in, and are dropped. */
@@ -110,8 +122,8 @@ export interface Problem {
 /** What `save_profile` takes from `draft`, or the first thing wrong, in the editor's order. */
 export function profileOf(draft: Draft, id: string): { profile: Omit<CustomProfile, "id"> & { id?: string } } | { problem: Problem } {
   const fail = (field: Field, key: Problem["key"], vars?: Problem["vars"]) => ({ problem: vars ? { field, key, vars } : { field, key } });
-  for (const field of ["name", "program", "args", "cwd"] as const) if (draft[field].includes("\0")) return fail(field, "bad.nul");
-  if (draft.env.some((e) => e.name.includes("\0") || e.value.includes("\0"))) return fail("env", "bad.nul");
+  const nul = nulProblem(draft);
+  if (nul) return { problem: nul };
   const name = draft.name.trim();
   if (name === "" || Array.from(name).length > LIMITS.name) return fail("name", "bad.name", { max: LIMITS.name });
   const program = draft.program.trim();
@@ -122,24 +134,46 @@ export function profileOf(draft: Draft, id: string): { profile: Omit<CustomProfi
   if (long >= 0) return fail("args", "bad.arg", { n: long + 1, max: LIMITS.argBytes / 1024 });
   const cwd = draft.cwd.trim();
   if (bytes(cwd) > LIMITS.path) return fail("cwd", "bad.cwd");
-  const env: Record<string, string> = {};
-  for (const [i, row] of draft.env.entries()) {
-    const key = row.name.trim();
-    const value = row.value;
-    // A row with neither a name nor a value is the editor's blank one: skipped.
-    if (key === "" && value === "") continue;
-    const n = i + 1;
-    if (key === "") return fail("env", "bad.envLine", { n });
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return fail("env", "bad.envName", { n, name: key });
-    if (key.toUpperCase().startsWith("PAPOTE_")) return fail("env", "bad.envPapote", { n, name: key });
-    if (Object.hasOwn(env, key)) return fail("env", "bad.envTwice", { n, name: key });
-    if (bytes(value) > LIMITS.valueBytes) return fail("env", "bad.envValue", { n, max: LIMITS.valueBytes / 1024 });
-    env[key] = value;
-  }
+  const read = readEnv(draft.env);
+  if ("problem" in read) return read;
+  const env = read.env;
   if (Object.keys(env).length > LIMITS.env) return fail("env", "bad.envCount", { max: LIMITS.env });
   if (draft.icon.length > LIMITS.icon || !/^[a-z0-9-]+$/.test(draft.icon)) return fail("icon", "bad.icon");
   const profile = { name, program, args, cwd: cwd === "" ? null : cwd, env, icon: draft.icon };
   return { profile: id === "" ? profile : { id, ...profile } };
+}
+
+/** The first field holding a NUL character, in the editor's order. */
+function nulProblem(draft: Draft): Problem | null {
+  const field = (["name", "program", "args", "cwd"] as const).find((f) => draft[f].includes("\0"));
+  if (field) return { field, key: "bad.nul" };
+  const envHasNul = draft.env.some((e) => e.name.includes("\0") || e.value.includes("\0"));
+  return envHasNul ? { field: "env", key: "bad.nul" } : null;
+}
+
+/** The environment rows as a record, or the first row that is wrong. */
+function readEnv(rows: Draft["env"]): { env: Record<string, string> } | { problem: Problem } {
+  const env: Record<string, string> = {};
+  for (const [i, row] of rows.entries()) {
+    const key = row.name.trim();
+    // A row with neither a name nor a value is the editor's blank one: skipped.
+    if (key === "" && row.value === "") continue;
+    const bad = envRowProblem(key, row.value, i + 1, env);
+    if (bad) return { problem: bad };
+    env[key] = row.value;
+  }
+  return { env };
+}
+
+/** What is wrong with the environment row `n` (`key`, `value`), given the rows kept before it. */
+function envRowProblem(key: string, value: string, n: number, kept: Record<string, string>): Problem | null {
+  const fail = (k: Problem["key"], vars: Problem["vars"]): Problem => ({ field: "env", key: k, vars });
+  if (key === "") return fail("bad.envLine", { n });
+  if (!/^[A-Za-z_]\w*$/.test(key)) return fail("bad.envName", { n, name: key });
+  if (key.toUpperCase().startsWith("PAPOTE_")) return fail("bad.envPapote", { n, name: key });
+  if (Object.hasOwn(kept, key)) return fail("bad.envTwice", { n, name: key });
+  if (bytes(value) > LIMITS.valueBytes) return fail("bad.envValue", { n, max: LIMITS.valueBytes / 1024 });
+  return null;
 }
 
 /** A profile's line in the list: its program and arguments. */

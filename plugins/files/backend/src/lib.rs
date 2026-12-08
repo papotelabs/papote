@@ -1,4 +1,4 @@
-//! The Files plugin's backend: the agent tools `read`, `search`, `edit` and `write`
+//! The Files plugin's backend: the agent tools `read`, `search`, `edit`, `write` and `delete`
 //! (`files__read`… on the wire); the Files tab's handlers (the tree, the editor's open, read, find
 //! and save, new file, new folder, rename, quick open, search); and the handlers of the slots Files
 //! fills: `file:` links (`shell.link`), the Ctrl K provider (`shell.search`), its row menu
@@ -16,12 +16,13 @@
 //!
 //! Stopgaps of F1 still here, each to remove when Papote gives the piece (also listed in
 //! README.md): (b) no step or conversation in a refusal ([`edit`]); (c) images answered as
-//! binary ([`read`]); (d) answers kept small by Files ([`search`]); `rg` in `programs.always`
-//! ([`rg`]).
+//! binary ([`read`]); (d) answers kept small by Files ([`search`]). `rg` is an optional
+//! `program:rg` permission ([`rg`]).
 
 pub mod actions;
 pub mod bases;
 pub mod browse;
+pub mod decorations;
 pub mod doc;
 pub mod edit;
 pub mod editor;

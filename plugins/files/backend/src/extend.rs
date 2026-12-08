@@ -5,7 +5,7 @@
 //! never reaches another plugin, and neither does Files: only the core does, for a slot's owner.
 //!
 //! **Timing.** Files' handler call has 15 s; each `slot.call` ends within 10 s; Files' backend is
-//! serial. `.extend` makes one `slot.call`. `.live` asks up to three slots, one after another, so
+//! serial. `.extend` makes one `slot.call`. `.live` asks up to four slots, one after another, so
 //! it starts another `slot.call` only while [`START_WITHIN`] has not passed since the request:
 //! the last one started then ends by 4 + 10 = 14 s, inside the 15. A slot left out is asked
 //! first by the next `.live` of that file; its marks stay meanwhile, mapped through the edits.
@@ -18,10 +18,11 @@ use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 
 /// The editor's slots Files offers, by full id.
-pub const EDITOR_SLOTS: [&str; 8] = [
+pub const EDITOR_SLOTS: [&str; 9] = [
     "files.editor.gutter",
     "files.editor.diagnostics",
     "files.editor.lens",
+    "files.editor.changes",
     "files.editor.hover",
     "files.editor.definition",
     "files.editor.type-definition",
@@ -29,7 +30,7 @@ pub const EDITOR_SLOTS: [&str; 8] = [
     "files.editor.references",
 ];
 /// Asked on open and after a save, and live while typing; the others are asked at a place.
-pub const PUSHED_SLOTS: [&str; 3] = ["files.editor.gutter", "files.editor.diagnostics", "files.editor.lens"];
+pub const PUSHED_SLOTS: [&str; 4] = ["files.editor.gutter", "files.editor.diagnostics", "files.editor.lens", "files.editor.changes"];
 /// The save chain (decision 26): each contributor gets the previous one's `{ path, text }`.
 pub const SAVE_CHAIN: &str = "files.save.transform";
 

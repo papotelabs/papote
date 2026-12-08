@@ -5,8 +5,9 @@
 //!
 //! Git runs with a clean home, so no `~/.gitconfig` and no credential helper of the person's;
 //! the system's gitconfig still applies, and Git for Windows names its Credential Manager there,
-//! which could open a window. So every fetch clears the helpers (`credential.helper=`) and the
-//! askpass program, sets `GCM_INTERACTIVE=never` and runs ssh in batch mode; with
+//! which could open a window. So every run clears the helpers (`credential.helper=`) and the
+//! askpass program (`hardening.rs`), and a fetch also sets `GCM_INTERACTIVE=never` and runs ssh in
+//! batch mode; with
 //! `GIT_TERMINAL_PROMPT=0` (every run's) git never waits for an answer (`network.rs`, which
 //! also gives an https remote the Git token when one is set). A remote that needs a
 //! credential answers `credentials` at once. HTTPS goes through the core's proxy, which lets only
@@ -23,9 +24,9 @@ use crate::git::Git;
 use crate::network;
 use crate::switch::{not_run, refusal};
 
-/// The options of a fetch that can never stop to ask.
-pub const NO_PROMPT: [&str; 8] =
-    ["-c", "credential.helper=", "-c", "core.askPass=", "-c", "credential.interactive=false", "-c", "core.sshCommand=ssh -o BatchMode=yes"];
+/// The options of a fetch or a push that can never stop to ask, beside every run's
+/// `credential.helper=` and `core.askPass=` (`hardening::OPTIONS`).
+pub const NO_PROMPT: [&str; 4] = ["-c", "credential.interactive=false", "-c", "core.sshCommand=ssh -o BatchMode=yes"];
 
 /// Why a fetch failed, from git's standard error: a reason and a sentence.
 pub fn classify(stderr: &str) -> (&'static str, &'static str) {
@@ -101,7 +102,8 @@ pub fn fetch(git: &mut Git, asked: Option<&str>) -> Result<Value, Value> {
     let names = branches::remote_names(git).map_err(|m| not_run(git, m))?;
     let remote = pick(&names, asked)?;
     let before = snapshot(git, &remote).map_err(|m| not_run(git, m))?;
-    let output = match network::run(git, &remote, false, &["fetch", "--recurse-submodules=no", "--end-of-options", &remote]) {
+    let urls = network::urls(git, &remote, false).map_err(|m| not_run(git, m))?;
+    let output = match network::run(git, &urls, false, &["fetch", "--recurse-submodules=no", "--end-of-options", &remote]) {
         Ok(output) => output,
         Err(message) => return Ok(not_run(git, message)),
     };

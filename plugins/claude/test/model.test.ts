@@ -88,6 +88,35 @@ describe("the quota's meters", () => {
     expect(meterName(list[2]!, s)).toBe("Seven days, Fable");
   });
 
+  it("adds the seven days with extra usage after seven days, before the models", () => {
+    const list = meters(plan({
+      sevenDayOverage: { utilization: 0.12, resetsAt: inSec(66 * HOUR) },
+      models: { fable: { utilization: 0.3, resetsAt: null } },
+    }), NOW);
+    expect(list.map((m) => m.key)).toEqual(["fiveHour", "sevenDay", "sevenDayOverage", "model:Fable"]);
+    expect(list[2]).toMatchObject({ share: 0.12 });
+    expect(meterName(list[2]!, s)).toBe("Seven days, with extra usage");
+  });
+
+  it("draws an older report's overage_included model as the extra-usage window, not a model", () => {
+    const list = meters(plan({ models: {
+      overage_included: { utilization: 0.55, resetsAt: null },
+      fable: { utilization: 0.3, resetsAt: null },
+    } }), NOW);
+    expect(list.map((m) => m.key)).toEqual(["fiveHour", "sevenDay", "sevenDayOverage", "model:Fable"]);
+    expect(list.map((m) => m.key)).not.toContain("model:Overage included");
+    expect(list[2]).toMatchObject({ share: 0.55 });
+  });
+
+  it("prefers sevenDayOverage to an older report's overage_included", () => {
+    const list = meters(plan({
+      sevenDayOverage: { utilization: 0.12, resetsAt: null },
+      models: { overage_included: { utilization: 0.55, resetsAt: null } },
+    }), NOW);
+    expect(list.map((m) => m.key)).toEqual(["fiveHour", "sevenDay", "sevenDayOverage"]);
+    expect(list[2]).toMatchObject({ share: 0.12 });
+  });
+
   it("leaves out a model's entry that is not a window", () => {
     const odd = { ...plan(), models: { fable: { utilization: "high" }, "": { utilization: 0.1 } } } as unknown as PlanUsage;
     expect(meters(odd, NOW).map((m) => m.key)).toEqual(["fiveHour", "sevenDay"]);

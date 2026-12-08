@@ -149,9 +149,9 @@ fn the_todo_operations_change_one_list() {
     let item = todo_add(&mut b, "p_todo", "  c  ", &l).unwrap();
     assert_eq!(item["text"], "c");
     let id = item["id"].as_str().unwrap().to_owned();
-    todo_check(&mut b, "p_todo", &id, true, &l).unwrap();
-    assert_eq!(todo_clear_done(&mut b, "p_todo", &l).unwrap(), 2);
-    todo_remove(&mut b, "p_todo", "t_b", &l).unwrap();
+    todo_check(&mut b, "p_todo", &id, true).unwrap();
+    assert_eq!(todo_clear_done(&mut b, "p_todo").unwrap(), 2);
+    todo_remove(&mut b, "p_todo", "t_b").unwrap();
     assert_eq!(b.dashboards[0].panels[1].config["items"], json!([]));
     assert!(todo_add(&mut b, "p_runs", "x", &l).unwrap_err().contains("not a Todos panel"));
     assert!(todo_add(&mut b, "p_todo", "   ", &l).is_err());
@@ -168,6 +168,45 @@ fn a_list_over_the_config_limit_refuses_the_add_with_the_limit_named() {
     todo_add(&mut b, "p_todo", &long, &tiny).unwrap();
     let e = todo_add(&mut b, "p_todo", &long, &tiny).unwrap_err();
     assert!(e.starts_with("Not added: Too large") && e.contains("1 KB at most"), "{e}");
+}
+
+#[test]
+fn a_list_over_a_lowered_limit_still_ticks_removes_and_clears() {
+    let mut b = book();
+    let long = "x".repeat(900);
+    for _ in 0..2 {
+        todo_add(&mut b, "p_todo", &long, &Limits::default()).unwrap();
+    }
+    // The list is now over 1 KB: shrinking it takes no limit at all.
+    assert!(model::config_bytes(&b.dashboards[0].panels[1].config) > 1024);
+    todo_check(&mut b, "p_todo", "t_b", true).unwrap();
+    todo_check(&mut b, "p_todo", "t_b", false).unwrap();
+    todo_remove(&mut b, "p_todo", "t_b").unwrap();
+    assert_eq!(todo_clear_done(&mut b, "p_todo").unwrap(), 1);
+}
+
+#[test]
+fn a_note_over_a_lowered_limit_may_shrink_but_not_grow() {
+    let mut b = book();
+    b.dashboards[1].panels.push(panel("p_note", "dashboard.note", 2, Height::Fit, 1, 1, json!({})));
+    write_note(&mut b, "p_note", &"x".repeat(3000), &Limits::default()).unwrap();
+    let tiny = Limits {
+        max_config_kb: 1,
+        ..Limits::default()
+    };
+    write_note(&mut b, "p_note", &"x".repeat(2000), &tiny).unwrap();
+    let e = write_note(&mut b, "p_note", &"x".repeat(2500), &tiny).unwrap_err();
+    assert!(e.starts_with("Too large"), "{e}");
+}
+
+#[test]
+fn huge_settings_are_held_to_their_maximum_and_never_overflow() {
+    let mut l = Limits::default();
+    l.apply(&json!({ "maxConfigKB": u64::MAX, "maxPanels": 5_000_000_000u64, "maxDashboards": 0 }));
+    assert_eq!(l.max_config_kb, MAX_CONFIG_KB);
+    assert_eq!(l.max_panels, MAX_PANELS);
+    assert_eq!(l.max_dashboards, 9);
+    assert_eq!(l.max_config_bytes(), MAX_CONFIG_KB * 1024);
 }
 
 #[test]

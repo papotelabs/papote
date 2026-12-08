@@ -3,7 +3,7 @@ use crate::ignore::{Rule, glob_match};
 use crate::plugin::Files;
 use crate::workspace::{Workspace, human_size, is_binary};
 use papote_plugin_sdk::Server;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 #[test]
 fn globs() {
@@ -66,7 +66,12 @@ fn protocol() {
     }
     // The manifest lists the same tools.
     let manifest: Value = serde_json::from_str(include_str!("../../../plugin.json")).unwrap();
-    assert_eq!(manifest["tools"], json!(names));
+    let declared: Vec<&str> = manifest["tools"].as_object().unwrap().keys().map(String::as_str).collect();
+    let mut sorted = names.clone();
+    sorted.sort_unstable();
+    assert_eq!(declared, sorted);
+    assert_eq!(manifest["tools"]["write"]["size"], "large");
+    assert_eq!(manifest["tools"]["delete"]["size"], "large");
     // ... and the menu items `menu.run` takes (a prepared conversation is the shell's, never the backend's).
     let mut items: Vec<&str> = manifest["contribute"]["shell.menu"]
         .as_array()

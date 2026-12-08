@@ -154,7 +154,9 @@ impl Logs {
             let f = OpenOptions::new().write(true).open(self.path(run)).map_err(|e| e.to_string())?;
             f.set_len(from + whole as u64).map_err(|e| format!("could not repair the log of {run}: {e}"))?;
         }
-        let records = parse(&bytes[..whole]);
+        // A window that starts inside the file starts inside a record: its first line is cut.
+        let skip = if from == 0 { 0 } else { bytes.iter().position(|&b| b == b'\n').map_or(whole, |i| i + 1).min(whole) };
+        let records = parse(&bytes[skip..whole]);
         let cursor = records.iter().rev().find_map(|r| r["c"].as_u64()).unwrap_or(0);
         let ended = records.last().is_some_and(|r| r.get("end").is_some());
         Ok(Resume { cursor, size: from + whole as u64, ended })

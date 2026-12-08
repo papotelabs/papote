@@ -3,16 +3,17 @@
 // bar) and the footer. Built once per shape (locale, width, rows), then updated in place with
 // `LiveText`/`LiveProp`, so a poll never takes the focus off a link.
 
-import { el, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import { CPU, PEAK_CPU, PEAK_RSS, RANGE_SECONDS, RSS, T, type Point } from "../../shared/answers.ts";
+import { el, type ChartColor, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { CPU, PEAK_CPU, PEAK_RSS, RSS, type Alerts, type Processes } from "../../shared/answers.ts";
 import { LiveChart, niceMax } from "../../shared/chart.ts";
 import type { Formats } from "../../shared/format.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
+import { failures, notice } from "../../shared/notice.ts";
 import { CPU_COLOR, MEMORY_COLOR } from "../../shared/palette.ts";
-import { column, stats, times } from "../../shared/series.ts";
+import { gapped, span, stats } from "../../shared/series.ts";
 import type { SharedWords } from "../../shared/strings.ts";
 import { alertLine, footer, isWide, monitorHref, rowAlert, rowHref, topConsumer, type RowId } from "./model.ts";
-import type { PanelSource, PanelState } from "./poll.ts";
+import { PANEL_SOURCES, type PanelState } from "./poll.ts";
 import type { HealthWords } from "./strings.ts";
 
 /** The sparklines' height in pixels; they take the panel's width. */
@@ -69,13 +70,30 @@ function spark(format: "percent" | "bytes"): LiveChart {
   return new LiveChart({ kind: "sparkline", label: "", time: true, format, height: SPARK_HEIGHT, series: [], x: [] });
 }
 
-/** The x span: the range back from the last sample (else the last point, else now). */
-function spanOf(env: PanelEnv, points: readonly Point[]): { from: number; to: number } {
-  const to = env.state.processes?.sampledAt ?? points.at(-1)?.[T] ?? env.now;
-  return { from: to - RANGE_SECONDS[env.state.range], to };
+const rangeWord = (env: PanelEnv) => env.shared.t(`range.${env.state.range}`);
+
+type UsageSettings = Alerts["settings"] | undefined;
+type Totals = Processes;
+
+/** The alert's bar drawn on a row's sparkline, when it has one there. */
+function thresholdOf(id: "cpu" | "memory", alertId: string, settings: UsageSettings): number | undefined {
+  if (id === "cpu") return settings?.cpu.percent;
+  return alertId === "process" ? undefined : settings?.memory.bytes ?? undefined;
 }
 
-const rangeWord = (env: PanelEnv) => env.shared.t(`range.${env.state.range}`);
+function usageFigure(p: Totals, id: "cpu" | "memory", f: Formats): string {
+  return id === "cpu" ? f.percent(p.totals.cpuPercent) : f.bytes(p.totals.rssBytes);
+}
+
+function usageSub(p: Totals, id: "cpu" | "memory", f: Formats, w: HealthWords): string {
+  if (id === "cpu") return p.machine.cpus > 0 ? w.plural("cores", p.machine.cpus) : "";
+  const total = p.machine.memoryBytes;
+  return total > 0 ? w.t("memorySub", { share: f.percent((p.totals.rssBytes / total) * 100), total: f.bytes(total) }) : "";
+}
+
+function usageColor(id: "cpu" | "memory"): ChartColor {
+  return id === "cpu" ? CPU_COLOR : MEMORY_COLOR;
+}
 
 /** The CPU or memory row: the total now and its sparkline, amber with its bar while its alert holds. */
 function usageRow(env0: PanelEnv, id: "cpu" | "memory"): Row {
@@ -89,16 +107,14 @@ function usageRow(env0: PanelEnv, id: "cpu" | "memory"): Row {
     const points = state.history?.total ?? [];
     const col = id === "cpu" ? CPU : RSS;
     const s = stats(points, col, id === "cpu" ? PEAK_CPU : PEAK_RSS);
-    const settings = state.alerts?.settings;
-    const threshold = alert ? (id === "cpu" ? settings?.cpu.percent : alert.id === "process" ? undefined : settings?.memory.bytes ?? undefined) : undefined;
+    const threshold = alert ? thresholdOf(id, alert.id, state.alerts?.settings) : undefined;
     const now = id === "cpu" ? p?.totals.cpuPercent : p?.totals.rssBytes;
     const top = Math.max(s.peak?.value ?? 0, now ?? 0, threshold ?? 0);
-    const { from, to } = spanOf(env, points);
-    const total = p?.machine.memoryBytes ?? 0;
+    const { from, to } = span(env.state, env.now);
+    const line = gapped(points, col);
     const consumer = topConsumer(p, id);
-    const figure = p ? (id === "cpu" ? f.percent(p.totals.cpuPercent) : f.bytes(p.totals.rssBytes)) : w.t("waiting");
-    const sub = !p ? "" : id === "cpu" ? (p.machine.cpus > 0 ? w.plural("cores", p.machine.cpus) : "")
-      : total > 0 ? w.t("memorySub", { share: f.percent((p.totals.rssBytes / total) * 100), total: f.bytes(total) }) : "";
+    const figure = p ? usageFigure(p, id, f) : w.t("waiting");
+    const sub = p ? usageSub(p, id, f, w) : "";
     const tone = alert ? "warning" : null;
     return [
       ...f0.figure.set(figure),
@@ -108,8 +124,8 @@ function usageRow(env0: PanelEnv, id: "cpu" | "memory"): Row {
       ...f0.linkTone.set(tone),
       ...f0.figureTone.set(tone),
       ...chart.set({
-        series: [{ color: alert ? WARN_COLOR : id === "cpu" ? CPU_COLOR : MEMORY_COLOR, values: column(points, col) }],
-        x: times(points), from, to,
+        series: [{ color: alert ? WARN_COLOR : usageColor(id), values: line.values }],
+        x: line.x, from, to,
         max: niceMax(Math.max(id === "cpu" ? 10 : 1, top * 1.1)),
         threshold: threshold ?? null,
         label: w.t(id === "cpu" ? "cpuChart" : "memoryChart", { range: rangeWord(env) }),
@@ -174,20 +190,11 @@ function alertBox(env0: PanelEnv): Drawn<PanelEnv> {
 }
 
 /** The line above the rows: reading the first answer, or why a read failed. */
-function noticeOf(env: PanelEnv): Drawn<PanelEnv> {
-  const msgs = noticeMessages(env);
-  if (msgs === "loading") return { node: el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: env.words.t("loading") }), el("ui-text", { size: "small" }, [env.words.t("loading")])]), update: () => [] };
-  return { node: el("ui-stack", { gap: 1 }, msgs.map((t) => el("ui-text", { size: "small", tone: "danger" }, [t]))), update: () => [] };
-}
-
-const SOURCES: readonly PanelSource[] = ["processes", "history", "disk", "alerts"];
+const noticeOf = (env: PanelEnv): Drawn<PanelEnv> => notice(noticeMessages(env), env.words);
 
 function noticeMessages(env: PanelEnv): string[] | "loading" {
-  const failed = SOURCES.flatMap((s) => {
-    const e = env.state.errors[s];
-    return e ? [e.message === null ? env.words.t("badShape") : env.words.t("readFailed", { message: e.message })] : [];
-  });
-  if (failed.length > 0) return [...new Set(failed)];
+  const failed = failures(env.state.errors, PANEL_SOURCES, env.words);
+  if (failed.length > 0) return failed;
   return env.state.alerts === null && env.state.processes === null && env.state.disk === null ? "loading" : [];
 }
 

@@ -167,6 +167,10 @@ fn a_removed_profile_is_refused_with_a_clear_message_and_the_core_is_not_asked()
     let message = refused["message"].as_str().unwrap();
     assert!(message.contains("custom:gone") && message.contains("was removed"), "{message}");
     assert_eq!(rig.asked().len(), asked);
+    // The prefix in another case is a custom id too, as the agents' tools read it: never sent as a detected one.
+    let refused = rig.call("create", json!({ "profile": "CUSTOM:gone" })).unwrap_err();
+    assert!(refused["message"].as_str().unwrap().contains("was removed"), "{refused}");
+    assert_eq!(rig.asked().len(), asked);
 }
 
 #[test]

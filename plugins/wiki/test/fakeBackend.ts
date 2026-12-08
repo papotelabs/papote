@@ -25,6 +25,8 @@ export class FakeBackend {
   rewriteLinks: boolean | undefined = undefined;
   /** When set, a `list` reads its answer at once but gives it only once this settles. */
   holdList: Promise<void> | null = null;
+  /** The queries `search` was asked, in order. */
+  searched: string[] = [];
   private next = 1;
 
   add(name: string, fields: Partial<DocRecord> = {}): DocRecord {
@@ -109,6 +111,7 @@ export class FakeBackend {
         return { deleted: args.page };
       },
       search: (args) => {
+        this.searched.push(String(args.q ?? ""));
         const q = String(args.q ?? "").trim().toLowerCase();
         const hits = this.docs.filter((d) => d.name.toLowerCase().includes(q) || d.documentation.toLowerCase().includes(q));
         return { query: q, total: hits.length, hits: hits.map((d) => ({ id: d.id, name: d.name, dir: d.dir, field: d.name.toLowerCase().includes(q) ? "name" : "text", excerpt: d.description })) };

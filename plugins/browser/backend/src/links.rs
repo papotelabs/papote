@@ -73,7 +73,7 @@ pub fn host_of(url: &str) -> Option<String> {
 
 /// A host name or a bracketed IPv6 address, with an optional numeric port: what `javascript:x`
 /// becomes once `address_of` puts a scheme before it (`https://javascript:x`) is not one.
-fn is_host(host: &str) -> bool {
+pub fn is_host(host: &str) -> bool {
     let (name, port) = match host.strip_prefix('[') {
         Some(inner) => match inner.split_once(']') {
             Some((address, rest)) if !address.is_empty() && address.chars().all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.') => {

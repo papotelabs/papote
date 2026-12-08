@@ -4,8 +4,8 @@
 // alert and the alert's note).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { History, Point, Proc } from "../views/shared/answers.ts";
-import { byteMax, changeOf, chartScale, consumers, shareOf, stackKinds, stackPeak, ticks } from "../views/pages/memory/model.ts";
+import { asProcesses, type History, type Point, type Proc, type Processes } from "../views/shared/answers.ts";
+import { byteMax, changeOf, chartScale, consumers, shareOf, stackKinds, stackPeak, ticks, uncountedKinds } from "../views/pages/memory/model.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
 import { ALERTS, AT, backend, processesAnswer } from "./fixtures.ts";
 
@@ -15,7 +15,7 @@ const GB = 1024 ** 3;
 const pt = (t: number, rss: number): Point => [t, 0, rss, 0, rss];
 
 function proc(pid: number, name: string, rssMb: number, more: Partial<Proc> = {}): Proc {
-  return { pid, parentPid: 1, depth: 1, name, kind: "other", counted: true, cpuPercent: 0, rssBytes: rssMb * MB, peakCpuPercent: 0, peakRssBytes: rssMb * MB, startedAt: AT - 10_000, ...more };
+  return { pid, parentPid: 1, depth: 1, name, kind: "other", counted: true, cpuPercent: 0, rssBytes: rssMb * MB, peakCpuPercent: 0, peakRssBytes: rssMb * MB, startedAt: AT - 10_000, owner: null, ...more };
 }
 
 const HISTORY: History = {
@@ -43,14 +43,35 @@ describe("stacking the kinds", () => {
     const s = stackKinds(HISTORY, new Set(["lsp"]));
     expect(s.series.map((x) => x.kind)).toEqual(["server", "agent"]);
     expect(s.totals).toEqual([100, 600, 920]);
-    expect(stackKinds(null, new Set())).toEqual({ times: [], series: [], totals: [] });
+    expect(stackKinds(null, new Set())).toEqual({ times: [], series: [], totals: [], peaks: [] });
   });
 
   it("finds the top of the stack and its time, the first when tied, none when empty", () => {
     expect(stackPeak(stackKinds(HISTORY, new Set()))).toEqual({ time: AT - 200, value: 2100 });
     expect(stackPeak(stackKinds(HISTORY, new Set(["lsp"])))).toEqual({ time: AT - 100, value: 920 });
-    expect(stackPeak({ times: [1, 2], series: [], totals: [5, 5] })).toEqual({ time: 1, value: 5 });
+    expect(stackPeak({ times: [1, 2], series: [], totals: [5, 5], peaks: [5, 5] })).toEqual({ time: 1, value: 5 });
     expect(stackPeak(stackKinds(null, new Set()))).toBeNull();
+  });
+
+  it("takes the peak from the peak column, not the highest average (24 h buckets)", () => {
+    const day: History = { range: "24h", total: [], kinds: { server: [[AT - 120, 0, 100, 0, 150], [AT - 60, 0, 100, 0, 110]], lsp: [[AT - 120, 0, 1000, 0, 3000], [AT - 60, 0, 1200, 0, 1300]] } };
+    const s = stackKinds(day, new Set());
+    expect(s.totals).toEqual([1100, 1300]);
+    expect(stackPeak(s)).toEqual({ time: AT - 120, value: 3150 });
+  });
+
+  it("gives the total's own peak when it is passed, as the Overview's tile does", () => {
+    const total: Point[] = [[AT - 120, 0, 1100, 0, 2900], [AT - 60, 0, 1300, 0, 1400]];
+    expect(stackPeak(stackKinds(HISTORY, new Set()), total)).toEqual({ time: AT - 120, value: 2900 });
+    expect(stackPeak(stackKinds(HISTORY, new Set()), [])).toEqual({ time: AT - 200, value: 2100 });
+  });
+
+  it("finds the kinds unticked in the settings from the totals", () => {
+    const p = asProcesses(processesAnswer()) as Processes;
+    expect(uncountedKinds(p)).toEqual(new Set());
+    p.totals.byKind.lsp = { processes: 1, cpuPercent: 0, rssBytes: 1, counted: false };
+    expect(uncountedKinds(p)).toEqual(new Set(["lsp"]));
+    expect(uncountedKinds(null)).toEqual(new Set());
   });
 
   it("spaces the time axis's labels from the start to the end of the range", () => {
@@ -180,6 +201,17 @@ describe("the page", () => {
     await shell.settle();
     expect(chip("Language servers").props.selected).toBe(true);
     expect(shell.text()).toMatch(/Peak 2\.18 GB · /);
+  });
+
+  it("leaves a kind unticked in the settings out of the stack, its chip greyed", async () => {
+    const answer = processesAnswer();
+    const totals = answer.totals as { byKind: Record<string, unknown> };
+    const byKind = { ...totals.byKind, lsp: { processes: 1, cpuPercent: 10, rssBytes: 1.24 * GB, counted: false } };
+    await start({ ...memoryBackend(), processes: () => ({ ...answer, totals: { ...totals, byKind } }) });
+    expect((chart().props.series as { name: string }[]).map((s) => s.name)).toEqual(["Server"]);
+    expect(shell.text()).toMatch(/Peak 182 MB · /);
+    expect(chip("Language servers").props).toMatchObject({ selected: false, disabled: true });
+    expect(chip("Server").props).toMatchObject({ selected: true, disabled: false });
   });
 
   it("sums the small processes in one row and leaves the computer out when its memory is not known", async () => {

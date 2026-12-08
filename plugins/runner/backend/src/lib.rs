@@ -6,8 +6,9 @@
 //! ([`plugin`]), and pumps each run's log from the core's ring into a stored log ([`pump`],
 //! [`stored`]) and the history ([`history`]), which the tab reads, with a failed run's last
 //! error lines from [`tail`]), and lends agents seven tools ([`tools`]; `plugin_tools.rs`,
-//! `plugin_read.rs`), none of which approves a script, their log text fenced by [`logtext`]. Its grant: `permissions.host: ["run", "run.person"]` and
-//! `files.write: ["${workspace}/.papote/runner"]`; no program, network or secret of its own.
+//! `plugin_read.rs`), none of which approves a script, their log text fenced by [`logtext`]. Its
+//! grant, as `plugin.json`'s `permissions` items: `capability:run`, `capability:run.person` and
+//! `files.write:${workspace}/.papote/runner`; no program, network or secret of its own.
 //!
 //! The logic is in plain modules, tested natively (`cargo test`); only the entry below is
 //! compiled for the component. Never print to stdout: `eprintln!` is the log.
@@ -67,4 +68,4 @@ impl Plugin for Runner {
 }
 
 #[cfg(target_arch = "wasm32")]
-papote_plugin_sdk::export_plugin!(Runner => Runner::new(Box::new(core::Runner), SCRIPTS_DIR, DATA));
+papote_plugin_sdk::export_plugin!(Runner => Runner::new(Box::new(core::Runner), SCRIPTS_DIR, DATA).in_folder(approval::folder_identity(SCRIPTS_DIR)));

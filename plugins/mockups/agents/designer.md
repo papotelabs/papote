@@ -27,4 +27,4 @@ End with, for each mockup: its name and kind, what it proposes in two or three l
 
 ## Wiki pages
 
-When asked to document a design, write the page with `wiki.create` or `wiki.update`: what problem it solves, who uses it and how, then each mockup embedded as a fenced block of its `fence` language holding its text exactly (as `mockups.read` gives it), with a `mockup:folder/Name` link under it (spaces as `%20`) so the reader can open the current version.
+When asked to document a design, write the page with `wiki.create` or `wiki.update`: what problem it solves, who uses it and how, then each mockup embedded as a fenced block of its `fence` language holding its text exactly (as `mockups.read` gives it), with a link under it whose target is the `link` `mockups.read` gives, as it is (`mockup:folder/Name`, percent-encoded), so the reader can open the current version.

@@ -170,6 +170,38 @@ describe("Needs your OK", () => {
     expect(button("Start").props.disabled).toBe(false);
   });
 
+  /** The command row's words, each its own box, as Allow draws them. */
+  function words(): string[] {
+    const row = shell.find("ui-kv-item", (n) => n.props.label === "Command");
+    return [...shell.walk(row.id)].filter((n) => n.tag === "ui-code" || n.tag === "ui-text").map((n) => shell.textOf(n)).filter((t) => !t.startsWith("The program"));
+  }
+
+  it("shows each argument of the object form on its own, a quote inside one never reading as two", async () => {
+    const say: FakeScript = { name: "say", command: { program: "node", args: ['a" "b', "c", ""] } };
+    await start(new FakeBackend([say], []), { script: "say" });
+    expect(words()).toEqual(["node", 'a" "b', "c", "(an empty argument)"]);
+    expect(shell.text()).not.toContain('node "a" "b"');
+  });
+
+  it("writes out a line break, a bidi override and an invisible character instead of drawing them", async () => {
+    const sly: FakeScript = { name: "sly", command: { program: "node", args: ["gpj.\u{202E}exe", "a\nb", "\u{200B}x", " lead"] }, env: { A: "x\nPATH=/tmp" } };
+    await start(new FakeBackend([sly], []), { script: "sly" });
+    expect(words()).toEqual(["node", "gpj.⟨U+202E⟩exe", "a⟨U+000A⟩b", "⟨U+200B⟩x", "⟨U+0020⟩lead"]);
+    const env = shell.find("ui-kv-item", (n) => n.props.label === "Environment");
+    const vars = [...shell.walk(env.id)].filter((n) => n.tag === "ui-code").map((n) => shell.textOf(n));
+    expect(vars).toEqual(["A=x⟨U+000A⟩PATH=/tmp"]);
+    expect(shell.text()).not.toMatch(/[\u{202E}\u{200B}]/u);
+  });
+
+  it("shows the old and new words of a changed object-form command", async () => {
+    const b = new FakeBackend([{ name: "say", command: { program: "node", args: ["a b"] } }]);
+    b.scripts[0] = { name: "say", command: { program: "node", args: ['a" "b'] } };
+    await start(b, { script: "say" });
+    const table = shell.one("ui-table");
+    const codes = [...shell.walk(table.id)].filter((n) => n.tag === "ui-code").map((n) => shell.textOf(n));
+    expect(codes).toEqual(["node", "a b", "node", 'a" "b']);
+  });
+
   it("says an agent saved it, in which conversation, and when", async () => {
     const sb: FakeScript = { name: "storybook", command: "pnpm storybook --port 6006 --ci", cwd: "web" };
     const b = new FakeBackend([sb], []);
@@ -303,6 +335,19 @@ describe("the empty states and the address", () => {
     await send(button("New script"));
     expect(field("Name")).toBeTruthy();
     expect(shell.all("ui-list")).toHaveLength(0);
+  });
+
+  it("says the new reason when the file stays unreadable for another one", async () => {
+    let problem = "line 3: expected a comma";
+    const path = ".papote/runner/runner.json";
+    const scripts = () => ({ file: { state: "unreadable", version: "1", path, problem }, scripts: [], runs: [] });
+    await start(Object.assign(new FakeBackend(), { handlers: () => ({ scripts }) }));
+    const said = () => String(shell.one("ui-empty").props.text);
+    expect(said()).toContain("line 3: expected a comma");
+    problem = "it is larger than 1 MiB";
+    shell.viewEvent("scripts.changed", {});
+    await shell.settle();
+    expect(said()).toContain("it is larger than 1 MiB");
   });
 
   it("says the workspace has no folder when the plugin cannot read one", async () => {

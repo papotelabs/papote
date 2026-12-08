@@ -32,7 +32,8 @@ export interface Host {
   /**
    * Tells `onChange` the paths that changed, now and then, within a second or two of the change,
    * for the paths of the plugin's granted folders (absolute, or relative to its first granted
-   * folder, `${workspace}` for most plugins). A path that does not exist yet may be watched. The
+   * folder, `${workspace}` for most plugins; `"."` names that folder itself, its entries one level
+   * deep, as for any folder). A path that does not exist yet may be watched. The
    * first look is silent: ask for the current state yourself. `id` names the watch in this view
    * (1 to 48 letters, digits, `_`, `.`, `-`); watching again with the same `id` replaces its paths.
    * Rejects when a path is outside the granted folders, or when the view has too many watches.

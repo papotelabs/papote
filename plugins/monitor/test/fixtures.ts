@@ -8,9 +8,9 @@ const MB = 1024 ** 2;
 
 /** The computer's other processes, as the backend answers them with `all: true`: rssBytes desc. */
 export const OTHERS = [
-  { pid: 4100, parentPid: 4, name: "chrome", exe: "C:\\chrome.exe", command: ["chrome.exe", "--type=gpu"], startedAt: AT - 5000, cpuPercent: 3.5, rssBytes: 900 * MB },
-  { pid: 5200, parentPid: null, name: "Code", exe: null, command: [], startedAt: AT - 4000, cpuPercent: 1, rssBytes: 400 * MB },
-  { pid: 6300, parentPid: 4, name: "svchost", exe: "C:\\Windows\\svchost.exe", command: ["svchost.exe", "-k", "net"], startedAt: AT - 9000, cpuPercent: 0, rssBytes: 30 * MB },
+  { pid: 4100, parentPid: 4, name: "chrome", exe: "C:\\chrome.exe", startedAt: AT - 5000, cpuPercent: 3.5, rssBytes: 900 * MB },
+  { pid: 5200, parentPid: null, name: "Code", exe: null, startedAt: AT - 4000, cpuPercent: 1, rssBytes: 400 * MB },
+  { pid: 6300, parentPid: 4, name: "svchost", exe: "C:\\Windows\\svchost.exe", startedAt: AT - 9000, cpuPercent: 0, rssBytes: 30 * MB },
 ];
 
 export function processesAnswer(range = "10m", all = false): Record<string, unknown> {

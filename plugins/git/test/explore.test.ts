@@ -122,6 +122,28 @@ describe("a file's blame", () => {
     expect(shell.text()).toContain("Not committed yet.");
   });
 
+  it("keeps the file asked last when an earlier file's answer comes after it", async () => {
+    const b = backend();
+    let answerA: (value: unknown) => void = () => undefined;
+    const heldA = new Promise((resolve) => (answerA = resolve));
+    shell = new FakeShell({ ...b.handlers(), blame: (args) => (args.path === "a.txt" ? heldA : blame) });
+    shell.holdCalls();
+    shell.install();
+    vi.resetModules();
+    await import("../views/tab.ts");
+    shell.init(["a.txt"], "wide", { view: "blame" });
+    await shell.settle();
+    shell.context(["b.txt"], { view: "blame" });
+    await shell.settle();
+    expect(shell.one("ui-blame").props.text).toBe("one\ntwo\nthree\n");
+    answerA({ state: "ok", path: "a.txt", text: "A's text\n", rows: [] });
+    await shell.settle();
+    // A redraw with no read (another locale) still draws b.txt's blame, not a.txt's.
+    shell.relocale("en-GB", ["b.txt"], "wide", { view: "blame" });
+    await shell.settle();
+    expect(shell.one("ui-blame").props).toMatchObject({ text: "one\ntwo\nthree\n", label: expect.stringContaining("b.txt") });
+  });
+
   it("is a button of the diff, and says a file git does not know", async () => {
     const b = backend();
     await startTab(b, ["b.txt"], { side: "unstaged" });
@@ -195,6 +217,32 @@ describe("a conflict", () => {
     await act(shell.one("ui-conflict"), "change", { text: "done", resolved: 2, total: 2 });
     expect(shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n))).toEqual(["Not written: a.txt has no conflict: it was not written"]);
     expect(shell.byText("ui-button", "Mark as resolved").props.disabled).toBe(true);
+  });
+
+  it("never pairs one file's conflict with another's path when the answers cross", async () => {
+    const b = backend();
+    b.files.set("conflict:c.txt", fileDiff("c.txt", { side: "conflict", a: { ref: "head", path: "c.txt", size: 5 }, b: { ref: "worktree", path: "c.txt", size: 40 } }));
+    b.changes = ok({ conflicts: [{ path: "a.txt", letter: "UU" }, { path: "c.txt", letter: "UU" }] });
+    let answerA: (value: unknown) => void = () => undefined;
+    const heldA = new Promise((resolve) => (answerA = resolve));
+    const C = "c one\n<<<<<<< ours\nx\n=======\ny\n>>>>>>> side\n";
+    shell = new FakeShell({ ...b.handlers(), conflict: (args) => (args.path === "a.txt" ? heldA : { state: "ok", path: "c.txt", text: C }) });
+    shell.holdCalls();
+    shell.install();
+    vi.resetModules();
+    await import("../views/tab.ts");
+    shell.init(["a.txt"], "wide", { side: "conflict" });
+    await shell.settle();
+    shell.context(["c.txt"], { side: "conflict" });
+    await shell.settle();
+    answerA({ state: "ok", path: "a.txt", text: MARKED });
+    await shell.settle();
+    shell.relocale("en-GB", ["c.txt"], "wide", { side: "conflict" });
+    await shell.settle();
+    expect(shell.one("ui-conflict").props).toMatchObject({ path: "c.txt", text: C });
+    // The choices go to c.txt with c.txt's text.
+    await act(shell.one("ui-conflict"), "change", { text: "c one\nx\n", resolved: 1, total: 1 });
+    expect(b.writes("resolve")).toEqual([{ path: "c.txt", text: "c one\nx\n" }]);
   });
 
   it("says a file that is not in conflict any more, and a binary one", async () => {

@@ -21,7 +21,7 @@ import {
   LOG_LINES, ROOT_ID, call, command, el, insert, logAppender, navigate, onDispose, onEnvironmentChange, onInit, onViewEvent, remove,
   send, setProp, setText, text, type LogAppender, type LogToolbarControl, type MutationRecord,
 } from "@papote/plugin/view";
-import { FEED, TICKER, type Flood, type TickerState } from "../shared/types.ts";
+import { FEED, TICKER, type TickerState } from "../shared/types.ts";
 import { isFlood, isLogLink, isTickerState } from "./checks.ts";
 import { buildSteps } from "./logBuild.ts";
 import { linkOutcome, type LinkOutcome } from "./logLinks.ts";
@@ -46,6 +46,8 @@ let page: ReturnType<typeof build> | null = null;
 let ticker: TickerState | null = null;
 let tickerBusy = false;
 let builds = 0;
+/** A build plays: a page built meanwhile draws its Generate button disabled. */
+let generating = false;
 let dropped = 0;
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -60,7 +62,7 @@ function build() {
   const problem = text("");
   const linkText = text("");
   const tickLabel = text("");
-  const generateButton = el("ui-button", { tone: "primary", icon: "wrench" }, [s.t("generate")], { press: () => generate() });
+  const generateButton = el("ui-button", { tone: "primary", icon: "wrench", ...(generating ? { disabled: true } : {}) }, [s.t("generate")], { press: () => generate() });
   const tickButton = el("ui-button", { icon: "play" }, [tickLabel], { press: () => toggleTicker() });
   const floodButton = el("ui-button", { icon: "arrow-down-to-line" }, [s.t("flood", { count: FLOOD_COUNT })], { press: () => flood() });
   const clearButton = el("ui-button", { icon: "trash-2", emphasis: "low" }, [s.t("clear")], { press: () => clear() });
@@ -131,9 +133,14 @@ function showLink(outcome: LinkOutcome): void {
   send(setText(p.linkText, said));
 }
 
-/** Plays a fake build into the log, from this view: a divider first when the log is not new. */
+/**
+ * Plays a fake build into the log, from this view: a divider first when the log is not new. The
+ * page may be built again while it plays (a new language): each step reads the page shown then,
+ * never one it kept, and `generating` keeps a new page's button disabled until the build ends.
+ */
 async function generate(): Promise<void> {
-  if (!page) return;
+  if (!page || generating) return;
+  generating = true;
   builds += 1;
   const run = builds;
   send(setProp(page.generateButton, "disabled", true));
@@ -142,15 +149,17 @@ async function generate(): Promise<void> {
     const time = new Intl.DateTimeFormat(s.locale, { timeStyle: "medium" }).format(Date.now());
     command(page.log, "divider", { label: s.t("buildDivider", { run, time }) });
   }
-  for (const step of buildSteps(run)) {
-    // The page may have been built again meanwhile (a new language): write to the one shown.
-    const out = page.appender;
-    if (step.kind === "wait") await sleep(step.ms);
-    else if (step.kind === "lines") out.lines(step.lines.map((line) => ({ ...line, ts: Date.now() })));
-    else out.write(step.text, step.stream ? { stream: step.stream, ts: Date.now() } : { ts: Date.now() });
+  try {
+    for (const step of buildSteps(run)) {
+      if (step.kind === "wait") await sleep(step.ms);
+      else if (step.kind === "lines") page?.appender.lines(step.lines.map((line) => ({ ...line, ts: Date.now() })));
+      else page?.appender.write(step.text, step.stream ? { stream: step.stream, ts: Date.now() } : { ts: Date.now() });
+    }
+  } finally {
+    generating = false;
+    page?.appender.flush();
+    if (page) send(setProp(page.generateButton, "disabled", null));
   }
-  page.appender.flush();
-  send(setProp(page.generateButton, "disabled", null));
 }
 
 /** The ticker button as {@link ticker} has it: Stop while the backend says it runs. */
@@ -178,7 +187,7 @@ async function toggleTicker(): Promise<void> {
   send(...tickerRecords());
   if (page) send(setText(page.tickNote, ""), setText(page.problem, ""));
   try {
-    const answer = await call<TickerState>(start ? "log.ticker.start" : "log.ticker.stop", start ? { log: LOG_ID } : {});
+    const answer = await call<unknown>(start ? "log.ticker.start" : "log.ticker.stop", start ? { log: LOG_ID } : {});
     if (!isTickerState(answer)) throw new Error(s.t("backendOther"));
     tickerBusy = false;
     setTicker(answer);
@@ -192,7 +201,7 @@ async function toggleTicker(): Promise<void> {
 /** Asks the backend whether its ticker runs: it may have kept on while the tab was away. */
 async function readTicker(): Promise<void> {
   try {
-    const answer = await call<TickerState>("log.ticker.state");
+    const answer = await call<unknown>("log.ticker.state");
     if (!isTickerState(answer)) throw new Error(s.t("backendOther"));
     setTicker(answer);
     if (answer.on && page) send(setText(page.tickNote, s.t("tickerRunning", { line: answer.line })));
@@ -207,13 +216,14 @@ async function flood(): Promise<void> {
   if (!p) return;
   send(setProp(p.floodButton, "disabled", true), setText(p.problem, ""));
   try {
-    const answer = await call<Flood>("log.flood", { log: LOG_ID, count: FLOOD_COUNT });
+    const answer = await call<unknown>("log.flood", { log: LOG_ID, count: FLOOD_COUNT });
     if (!isFlood(answer)) throw new Error(s.t("backendOther"));
-    send(setText(p.floodNote, s.t("floodSent", { lines: answer.lines, notices: answer.notices })));
+    // The page may have been built again during the call: its nodes are gone, so write only to the page shown.
+    if (page === p) send(setText(p.floodNote, s.t("floodSent", { lines: answer.lines, notices: answer.notices })));
   } catch (error) {
     failed(error);
   } finally {
-    send(setProp(p.floodButton, "disabled", null));
+    if (page === p) send(setProp(p.floodButton, "disabled", null));
   }
 }
 

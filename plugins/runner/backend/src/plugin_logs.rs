@@ -5,7 +5,7 @@
 use super::{Runner, is_live, is_of};
 use crate::history::{as_run, log_kept};
 use crate::script::key_of;
-use crate::tail::{TAIL_BYTES, error_lines};
+use crate::tail::{error_lines, last_chunks};
 use papote_plugin_sdk::{Outbox, RpcError};
 use serde_json::{Value, json};
 
@@ -26,10 +26,15 @@ impl Runner {
     }
 
     /// The runs of the script named `name` (ignoring case), newest first: the history's, with the
-    /// core's record for each run it still holds, and a live run not yet in the history.
+    /// core's record for each run it still holds, and a live run not yet in the history:
+    /// `{ runs, runsProblem? }`, `runsProblem` why the core's runs could not be read (the
+    /// history's are given as they were last stored), as `scripts` says it.
     pub(super) fn history(&mut self, name: &str) -> Result<Value, RpcError> {
         let key = key_of(name);
-        let held = self.runs().unwrap_or_default();
+        let (held, problem) = match self.runs() {
+            Ok(runs) => (runs, None),
+            Err(why) => (Vec::new(), Some(why)),
+        };
         let mut runs: Vec<Value> = self
             .pump
             .history
@@ -52,10 +57,14 @@ impl Runner {
             runs.push(r);
         }
         runs.sort_by_key(|r| std::cmp::Reverse(r["startedAt"].as_u64().unwrap_or(0)));
-        Ok(json!({ "runs": runs }))
+        let mut answer = json!({ "runs": runs });
+        if let Some(why) = problem {
+            answer["runsProblem"] = json!(why);
+        }
+        Ok(answer)
     }
 
-    /// The last error lines of `run`, from the last [`TAIL_BYTES`] of its stored log, stored to
+    /// The last error lines of `run`, from the last [`crate::tail::TAIL_BYTES`] of its stored log, stored to
     /// its end first.
     pub(super) fn tail(&mut self, run: &str, out: &mut Outbox) -> Result<Value, RpcError> {
         if self.pump.is_tracked(run)
@@ -64,19 +73,7 @@ impl Runner {
             eprintln!("runner: the log of {run} was not stored to its end before its last lines were read: {why}");
         }
         let (records, more) = self.pump.logs.last_records(run).map_err(RpcError::failed)?;
-        let mut chunks: Vec<Value> = Vec::new();
-        let mut size = 0;
-        let mut cut = more;
-        for r in records.iter().rev().filter(|r| r["text"].is_string()) {
-            let text = r["text"].as_str().unwrap_or_default();
-            if size + text.len() as u64 > TAIL_BYTES {
-                cut = true;
-                break;
-            }
-            size += text.len() as u64;
-            chunks.push(json!({ "stream": r["stream"], "text": text }));
-        }
-        chunks.reverse();
+        let (chunks, cut) = last_chunks(&records, more);
         let record = self.pump.history.read().into_iter().find(|r| r["id"] == run).map(|r| as_run(&r));
         Ok(json!({ "run": record, "lines": error_lines(&chunks, cut) }))
     }

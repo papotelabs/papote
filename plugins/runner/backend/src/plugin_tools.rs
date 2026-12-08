@@ -8,18 +8,18 @@
 //! ([`crate::approval::Approvals::saved_by_agent`]), which allows nothing and takes back what the
 //! person had allowed under that name. A tool's failure is its result with `isError`.
 
-use super::{Runner, SCRIPTS_CHANGED, is_live, now_ms};
+use super::{Runner, SCRIPTS_CHANGED, is_live, is_of, now_ms, script_from};
 use crate::approval::State;
 use crate::core::{RUN_API, ask};
 use crate::file::{Entry, SHOWN};
-use crate::logtext::{Pattern, Tail, fence, last_within};
-use crate::script::{Script, key_of};
-use crate::tools::{self, POLL, WAIT_DEFAULT_S, WAIT_LINES, WAIT_MAX_S};
+use crate::logtext::{Pattern, fence, last_within};
+use crate::script::key_of;
+use crate::tools::{self, WAIT_DEFAULT_S, WAIT_LINES, WAIT_MAX_S};
 use papote_plugin_sdk::{Args, Outbox, ToolCall, ToolResult};
 use serde_json::{Map, Value, json};
 
-/// The `_meta` key a tool call may name its conversation by, `{ id, title }`: read when Papote
-/// sends it, which it does not yet (the call carries only `papote/workingFolder`).
+/// The `_meta` key a tool call names its conversation by, `{ id, title }`, beside
+/// `papote/workingFolder`; for display only. A call without it is noted with no conversation.
 pub const CONVERSATION_META: &str = "papote/conversation";
 
 impl Runner {
@@ -40,6 +40,7 @@ impl Runner {
             "save_script" => self.save_script(call.arguments, call.meta, out),
             "start" | "restart" => self.start_tool(&args, call.name == "restart", out),
             "stop" => self.stop_tool(&args),
+            "delete_script" => self.delete_script(&args, out),
             "list_runs" => self.list_runs(&args),
             _ => self.read_run(&args, out),
         };
@@ -57,13 +58,7 @@ impl Runner {
     }
 
     fn save_script(&mut self, arguments: &Value, meta: &Value, out: &mut Outbox) -> Result<ToolResult, String> {
-        let mut fields = Map::new();
-        for key in ["name", "command", "cwd", "env"] {
-            if let Some(v) = arguments.get(key).filter(|v| !v.is_null()) {
-                fields.insert(key.into(), v.clone());
-            }
-        }
-        let script = Script::from_value(&Value::Object(fields))?;
+        let script = script_from(arguments)?;
         let (mut scripts, _) = self.writable().map_err(|e| e.message)?;
         let entry = Entry { raw: script.to_value(), script: Ok(script.clone()) };
         let replaced = match scripts.index_of(&script.name) {
@@ -78,16 +73,28 @@ impl Runner {
         };
         let conversation = &meta[CONVERSATION_META];
         let (id, title) = (conversation["id"].as_str(), conversation["title"].as_str());
-        // The note first: a file written with no note would read as a pull's change, never as
-        // an approval, but the tab could not say who wrote it.
-        self.approvals.saved_by_agent(&script, id, title, now_ms())?;
-        let version = self.file.save(&scripts)?;
+        // The note first: it takes back the person's approval, so no failure after it leaves the
+        // agent's line allowed (the very line they allowed, written again, would be). When the
+        // file is not written, the approval is put back as it was.
+        let before = self.approvals.saved_by_agent(&script, id, title, now_ms())?;
+        let version = match self.file.save(&scripts) {
+            Ok(version) => version,
+            Err(why) => {
+                let name = &script.name;
+                return Err(match self.approvals.put_back(name, before) {
+                    Ok(()) => format!("{name} was not saved: {why}"),
+                    Err(also) => format!(
+                        "{name} was not saved: {why}. Its approval, taken back first, could not be put back ({also}), so it needs the person's OK again."
+                    ),
+                });
+            }
+        };
         out.event(SCRIPTS_CHANGED, json!({ "version": version }));
         let line = script.line().unwrap_or_else(|| script.argv.join(" "));
         let body = format!("An agent saved {}: {line}. It runs only once you choose Allow in the Runner tab.", script.name);
         out.notice(&format!("{} needs your OK", script.name), Some(&body));
         let (runs, _) = self.all_runs();
-        let running = runs.iter().any(|r| is_live(r) && r["script"].as_str().is_some_and(|s| key_of(s) == script.key()));
+        let running = runs.iter().any(|r| is_live(r) && is_of(r, &script.key()));
         let mut said = format!(
             "{} {}: `{line}` in {}. It needs the person's OK before it can run: tell them to open {} in the Runner tab and choose Allow. No tool can allow it.",
             if replaced { "Replaced" } else { "Saved" },
@@ -99,6 +106,23 @@ impl Runner {
             said.push_str(" Its live run keeps the line it started with until it is restarted.");
         }
         Ok(ToolResult::text(said))
+    }
+
+    /// Removes a script and its approval record. Refused when it does not exist or has a live
+    /// run: it never stops one.
+    fn delete_script(&mut self, args: &Args<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
+        let name = args.string("name")?;
+        let (scripts, _) = self.writable().map_err(|e| e.message)?;
+        let i = scripts.index_of(name).ok_or_else(|| format!("There is no script {name} in {SHOWN}: list_scripts gives the names."))?;
+        let key = key_of(name);
+        let runs = self.runs()?;
+        let mine: Vec<&Value> = runs.iter().filter(|r| is_of(r, &key)).collect();
+        if let Some(live) = mine.iter().find(|r| is_live(r)) {
+            let id = live["id"].as_str().unwrap_or_default();
+            return Err(format!("{name} was not deleted: it has a live run {id}. Stop the run first (stop with run {id}), then delete the script."));
+        }
+        self.remove_script(scripts, i, name, &mine, out)?;
+        Ok(ToolResult::text(format!("Deleted {name} from {SHOWN}, with its approval record.")))
     }
 
     /// `start` or `restart`, then the wait when asked.
@@ -120,47 +144,26 @@ impl Runner {
         if wait {
             let id = run["id"].as_str().unwrap_or_default().to_owned();
             let seconds = timeout.unwrap_or(WAIT_DEFAULT_S);
-            self.wait(&id, seconds, until.as_ref(), &mut answer)?;
+            self.wait(&id, seconds, until.as_ref(), &mut answer, out)?;
         }
         Ok(ToolResult::json(&answer))
     }
 
-    /// Reads the run from the core until it ends, a line matches `until`, or `seconds` pass;
-    /// fills `answer` with the run as it is then, how the wait ended and the last lines.
-    fn wait(&mut self, id: &str, seconds: u64, until: Option<&Pattern>, answer: &mut Value) -> Result<(), String> {
-        let deadline = self.clock.now() + std::time::Duration::from_secs(seconds);
-        let (mut cursor, mut dropped, mut tail) = (0u64, 0u64, Tail::new(WAIT_LINES));
-        let reason = loop {
-            let read = ask(self.core.as_mut(), "run.read", &json!({ "v": RUN_API, "run": id, "cursor": cursor }))?;
-            cursor = read["cursor"].as_u64().unwrap_or(cursor);
-            dropped += read["dropped"].as_u64().unwrap_or(0);
-            let chunks = read["chunks"].as_array().map(Vec::as_slice).unwrap_or_default();
-            let mut done = Vec::new();
-            for c in chunks {
-                done.extend(tail.push(c["text"].as_str().unwrap_or_default()));
-            }
-            answer["run"] = brief(&read["run"]);
-            // Whole lines only: an open line is looked at once it ends.
-            if let Some(line) = until.and_then(|p| done.iter().find(|l| p.matches(l))) {
-                answer["matched"] = json!(line);
-                break "matched";
-            }
-            // The record is taken before the log: an ended run's log is whole once a read of it
-            // comes back empty.
-            if crate::pump::is_final(&read["run"]) && chunks.is_empty() {
-                break "ended";
-            }
-            if self.clock.now() >= deadline {
-                break "timeout";
-            }
-            if chunks.is_empty() {
-                self.clock.sleep(POLL);
-            }
-        };
-        let (shown, _) = last_within(&tail.last(), tools::MAX_CHARS_DEFAULT as usize);
-        answer["waited"] = json!({ "until": reason, "lines": shown.len() });
-        if dropped > 0 {
-            answer["dropped"] = json!(dropped);
+    /// Waits on the run as `read_run` does ([`Runner::follow_log`]: the pump stores what it
+    /// printed, the wait reads the stored log) until it ends, a line matches `until`, or `seconds`
+    /// pass; fills `answer` with the run as it is then, how the wait ended and the last lines.
+    fn wait(&mut self, id: &str, seconds: u64, until: Option<&Pattern>, answer: &mut Value, out: &mut Outbox) -> Result<(), String> {
+        let stops = |l: &str| until.is_some_and(|p| p.matches(l));
+        let f = self.follow_log(id, None, Some((&stops, std::time::Duration::from_secs(seconds))), out)?;
+        answer["run"] = brief(&f.run);
+        if let Some(line) = f.matched {
+            answer["matched"] = json!(line);
+        }
+        let from = f.lines.len().saturating_sub(WAIT_LINES);
+        let (shown, _) = last_within(&f.lines[from..], tools::MAX_CHARS_DEFAULT as usize);
+        answer["waited"] = json!({ "until": f.reason.unwrap_or("timeout"), "lines": shown.len() });
+        if let Some(d) = f.run["dropped"].as_u64().filter(|d| *d > 0) {
+            answer["dropped"] = json!(d);
         }
         answer["text"] = json!(fence(&shown.join("\n")));
         Ok(())
@@ -172,6 +175,7 @@ impl Runner {
             return Err(format!("{run} is not a run id: list_runs gives them (x_7)"));
         }
         let ended = ask(self.core.as_mut(), "run.stop", &json!({ "v": RUN_API, "run": run }))?;
+        self.pump.note(&ended);
         Ok(ToolResult::json(&brief(&ended)))
     }
 

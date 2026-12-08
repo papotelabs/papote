@@ -21,6 +21,8 @@ export interface LayoutInput {
 /** A whole-tab state: its node, given the words and what its button does. */
 export interface WholeTab {
   kind: "loading" | "no-folder" | "failed" | "unreadable" | "empty";
+  /** What it says beyond its kind (an error, a path): the tab builds it again when this changes. */
+  text: string;
   node: (w: Strings, newScript: () => void, retry: () => void) => ElementNode;
 }
 
@@ -37,23 +39,26 @@ export function isNoFolder(error: string): boolean {
 export function layoutOf(s: LayoutInput): Layout {
   const l = s.listing;
   if (!l) {
-    if (s.loadError === null) return { kind: "loading", node: (w) => el("ui-empty", { title: w.t("reading") }, [el("ui-spinner", { label: w.t("reading") })]) };
+    if (s.loadError === null) return { kind: "loading", text: "", node: (w) => el("ui-empty", { title: w.t("reading") }, [el("ui-spinner", { label: w.t("reading") })]) };
     const error = s.loadError;
     if (isNoFolder(error)) {
-      return { kind: "no-folder", node: (w) => el("ui-empty", { title: w.t("noFolder.title"), text: w.t("noFolder.text"), icon: "folder" }, [el("ui-link", { href: FOLDER_SETTING }, [w.t("noFolder.choose")])]) };
+      return { kind: "no-folder", text: "", node: (w) => el("ui-empty", { title: w.t("noFolder.title"), text: w.t("noFolder.text"), icon: "folder" }, [el("ui-link", { href: FOLDER_SETTING }, [w.t("noFolder.choose")])]) };
     }
     return {
       kind: "failed",
+      text: error,
       node: (w, _n, retry) => el("ui-error-state", { title: w.t("failed.title"), text: w.t("failed.text", { reason: error }), retryLabel: w.t("tryAgain") }, [], { retry }),
     };
   }
   if (l.file === "unreadable") {
     const text = (w: Strings) => w.t("unreadable.text", { path: l.path, problem: l.problem ?? "" });
-    return { kind: "unreadable", node: (w) => el("ui-empty", { title: w.t("unreadable.title"), text: text(w), icon: "triangle-alert" }, [el("ui-link", { href: `file:${l.path}` }, [w.t("unreadable.open")])]) };
+    const node = (w: Strings) => el("ui-empty", { title: w.t("unreadable.title"), text: text(w), icon: "triangle-alert" }, [el("ui-link", { href: `file:${l.path}` }, [w.t("unreadable.open")])]);
+    return { kind: "unreadable", text: `${l.path}\n${l.problem ?? ""}`, node };
   }
   if (l.scripts.length === 0 && !s.formOpen) {
     return {
       kind: "empty",
+      text: l.path,
       node: (w, newScript) => el("ui-empty", { title: w.t("empty.title"), text: w.t("empty.text", { path: l.path }), icon: "play" }, [el("ui-button", { tone: "primary", icon: "plus" }, [w.t("newScript")], { press: newScript })]),
     };
   }

@@ -7,8 +7,12 @@
 //   shows a live run in Run and an ended one in History. **Open Runner** opens the tab. Links:
 //   they work in a viewer too. A hosted view's `navigate { route }` is also followed now (as a
 //   pane's: a route only, never a `path` or `query`; RemoteHostedSlot).
-// - **Cheap.** One `scripts` call gives every run, the core's and the stored history's
-//   (runsModel.ts); no log is read. It is read again on `scripts.changed`, `history.changed`
+// - **Never asks the core.** A lent view's calls may not ask the core for its runs (the host
+//   answers `run.list` only for an agent's call or a view acting for the person), so the panel
+//   calls `runs`, which answers from what the plugin's timer last read of the core's runs (a
+//   stopping run as stopping, with its pid) and from the stored history.
+// - **Cheap.** One `runs` call gives every run (runsModel.ts); no log is read. It is read again
+//   on `scripts.changed`, `history.changed`
 //   (a run started or its record changed) and `run.ended`, once a minute while shown, and when
 //   shown again; a live run's length is a `ui-time` the shell keeps counting, so nothing redraws for it.
 // - Of the context (`instance`, `dashboard`, `columns`, `rows`, `config`) only `columns` is read:
@@ -23,7 +27,6 @@ import {
 import { message } from "../errors.ts";
 import { HISTORY_CHANGED, RUN_ENDED } from "../logModel.ts";
 import { asHistory, type PastRun } from "../historyModel.ts";
-import { asListing, type Listing } from "../model.ts";
 import { strings, type Strings } from "../strings.ts";
 import { columnsOf, narrow, panelRows, type PanelRow } from "./runsModel.ts";
 
@@ -33,7 +36,8 @@ const READ_MS = 60_000;
 let w: Strings = strings("en");
 let size = "regular";
 let columns = 2;
-let listing: Listing | null = null;
+/** Whether the runs were read once. */
+let read = false;
 let runs: PastRun[] = [];
 let problem: string | null = null;
 let drawn: string | null = null;
@@ -62,19 +66,15 @@ function body(rows: PanelRow[]): ElementNode {
   if (problem !== null) {
     return el("ui-error-state", { title: w.t("panel.problem", { reason: problem }), retryLabel: w.t("tryAgain") }, [], { retry: () => { load(); } });
   }
-  if (!listing) return el("ui-empty", { title: w.t("panel.reading") }, [el("ui-spinner", { label: w.t("panel.reading") })]);
-  if (rows.length === 0) {
-    const runsProblem = listing.runsProblem;
-    if (runsProblem !== null) return el("ui-text", { size: "small", tone: "danger" }, [w.t("panel.problem", { reason: runsProblem })]);
-    return el("ui-empty", { title: w.t("panel.emptyTitle"), text: w.t("panel.emptyText"), icon: "play" });
-  }
+  if (!read) return el("ui-empty", { title: w.t("panel.reading") }, [el("ui-spinner", { label: w.t("panel.reading") })]);
+  if (rows.length === 0) return el("ui-empty", { title: w.t("panel.emptyTitle"), text: w.t("panel.emptyText"), icon: "play" });
   return list(rows);
 }
 
 /** Draws the panel again when what it shows changed. */
 function draw(): void {
   const rows = panelRows(runs, w, Date.now(), narrow(columns, size));
-  const sig = JSON.stringify([w.locale, narrow(columns, size), problem, listing === null, listing?.runsProblem ?? null, rows]);
+  const sig = JSON.stringify([w.locale, narrow(columns, size), problem, read, rows]);
   if (sig === drawn) return;
   const records = drawn === null ? [] : [remove(ROOT_ID, 0)];
   drawn = sig;
@@ -91,13 +91,13 @@ function draw(): void {
  * once it ends, and the poller reads again when the panel is shown again.
  */
 const poll = poller<unknown>({
-  read: () => call("scripts"),
+  read: () => call("runs"),
   onAnswer: (answer) => {
-    const read = asListing(answer);
-    if (read) {
-      listing = read;
-      // The same runs again, read as History reads them: a run keeps `endedOnRestart`.
-      runs = asHistory(answer) ?? [];
+    // Read as History reads runs: a run keeps `endedOnRestart`.
+    const got = asHistory(answer);
+    if (got) {
+      read = true;
+      runs = got;
       problem = null;
     } else problem = w.t("panel.badAnswer");
     draw();

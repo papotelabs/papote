@@ -211,3 +211,37 @@ fn rotation_drops_old_runs_and_removes_logs_past_the_bounds() {
     assert_eq!(h[0]["id"], "x_3");
     assert!(!lab.data.join("logs/x_1.log").exists() && lab.data.join("logs/x_3.log").exists());
 }
+
+/// A `run.list` that fails for another reason than the refusal (the core busy, a run being
+/// started) keeps the timer: the tick still stores the tracked runs, and the next tick lists again.
+#[test]
+fn a_list_that_fails_once_keeps_the_timer_and_lists_again() {
+    let mut lab = Lab::new();
+    lab.pump.arm(&mut lab.out);
+    lab.desk.borrow_mut().answers.push_back(Err("run.list: the core is busy".into()));
+    lab.tick();
+    assert!(!lab.out.timer_changes().iter().any(|c| matches!(c, TimerChange::Stop { .. })), "the timer was stopped");
+    lab.asked();
+    lab.list(json!([record("x_1", "running", 0)]));
+    lab.read(json!([chunk("stdout", 2, "one\n")]), 4, 0, "running");
+    lab.read(json!([]), 4, 0, "running");
+    lab.tick();
+    let asked: Vec<String> = lab.asked().into_iter().map(|(m, _)| m).collect();
+    assert_eq!(asked[0], "run.list");
+    assert_eq!(lab.stored("x_1").len(), 1, "what the run printed is stored");
+}
+
+/// An id read back from `history.json` names a file only when it is a run id, as everywhere else.
+#[test]
+fn a_lost_run_whose_id_is_not_a_run_id_touches_no_file() {
+    let mut lab = Lab::new();
+    let mut bad = history::record_of(&record("x_1", "running", 0));
+    bad["id"] = json!("../approved");
+    lab.pump.history.write(&[bad]).unwrap();
+    std::fs::write(lab.data.join("approved.log"), "keep\n").unwrap();
+    lab.list(json!([]));
+    lab.tick();
+    assert_eq!(std::fs::read_to_string(lab.data.join("approved.log")).unwrap(), "keep\n");
+    let h = lab.pump.history.read();
+    assert_eq!((h[0]["state"].clone(), h[0]["logSize"].clone()), (json!("stopped"), json!(0)), "the file beside the logs was not read as its log");
+}

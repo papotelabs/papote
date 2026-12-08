@@ -4,9 +4,10 @@
 use std::collections::VecDeque;
 use std::path::Path;
 
-use super::{
-    CARGO_CACHE, InDocker, Kind, Network, Spawn, Step, TRIVY_CACHE, TRIVY_SKIP_DIRS, file_url, gitleaks_step, is_compose_file, scanner_step, strings,
-    trivy_timeout,
+use super::Spawn;
+use super::steps::{
+    CARGO_CACHE, InDocker, Kind, Network, Step, TRIVY_CACHE, TRIVY_CONFIG_ARG, TRIVY_SKIP_DIRS, file_url, gitleaks_step, is_compose_file, scanner_step,
+    strings, trivy_timeout,
 };
 use crate::container::Container;
 use crate::git::{Git, Repo};
@@ -66,7 +67,7 @@ fn audit_container(manager: Manager, folder: &str, timeout_ms: u32) -> Container
     let dir = if folder.is_empty() { "/src".to_owned() } else { format!("/src/{folder}") };
     let argv = match manager {
         Manager::Cargo => strings(&["cargo-audit", "audit", "--json", "--file", &format!("{dir}/Cargo.lock")]),
-        Manager::Pnpm => strings(&["pnpm", "--dir", &dir, "audit", "--json"]),
+        Manager::Pnpm => strings(&["pnpm", "--dir", &dir, "audit", "--json", parsers::PNPM_NO_SWITCH]),
         Manager::Npm => strings(&["npm", "--prefix", &dir, "audit", "--json"]),
     };
     Container { argv, network: true, workdir: false, cache: (manager == Manager::Cargo).then_some(CARGO_CACHE), timeout_ms }
@@ -134,8 +135,16 @@ fn trivy_config(plan: &Plan) -> Steps {
     // Trivy's own `--timeout` is 5 minutes: Security's limit rules, and the folders that are never
     // the project's infrastructure (build output, dependencies, git's objects) are not walked.
     let timeout = trivy_timeout(plan.timeout_ms);
+    // Here, Trivy would read the repository's `trivy.yaml` from its working folder (an `output`
+    // that writes anywhere, cache and check locations): `--config` names Security's empty one. In
+    // the container it starts outside `/src` and reads none.
     let tool = |repository: &str| {
-        strings(&["config", "--format", "sarif", "--quiet", "--skip-version-check", "--timeout", &timeout, "--skip-dirs", TRIVY_SKIP_DIRS, repository])
+        let mut args = strings(&["config"]);
+        if repository == "." {
+            args.extend(strings(&["--config", TRIVY_CONFIG_ARG]));
+        }
+        args.extend(strings(&["--format", "sarif", "--quiet", "--skip-version-check", "--timeout", &timeout, "--skip-dirs", TRIVY_SKIP_DIRS, repository]));
+        args
     };
     // It downloads its checks, kept in a volume.
     let how = InDocker { network: Network::Needed, cache: Some(TRIVY_CACHE), workdir: false };

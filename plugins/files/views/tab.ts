@@ -49,6 +49,7 @@ const pane = new FilePane({
   views,
   marksChanged: () => {
     explorer.draw();
+    explorer.refreshDecorations();
     open.marks();
   },
   folder: (path) => {
@@ -277,6 +278,12 @@ function act(a: Action): void {
     case "new-folder":
       showSide("explorer");
       explorer.create(a.action === "new-folder", a.path ?? pane.current());
+      return;
+    case "copy":
+      if (a.path) explorer.copy(a.path);
+      return;
+    case "paste":
+      if (a.path !== undefined) void explorer.paste(a.path);
       return;
     case "rename":
       if (a.path) explorer.rename(a.path);

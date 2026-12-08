@@ -1,5 +1,5 @@
 //! The protocol part that is Files' own, on `papote-plugin-sdk` (which answers MCP's handshake,
-//! `tools/list`, errors and settings): the four agent tools; the Files tab's handlers (among them `file.trash` and `file.restore`: the delete to the system trash, and its Undo); the
+//! `tools/list`, errors and settings): the five agent tools; the Files tab's handlers (among them `file.trash` and `file.restore`: the delete to the system trash, and its Undo); the
 //! `shell.link`, `shell.search`, `shell.menu` and `shell.command` handlers. A tool's own failure
 //! is a result with `isError`, as text; a handler's is a JSON-RPC error whose message the tab or
 //! the shell shows.
@@ -10,6 +10,7 @@
 use crate::actions;
 use crate::bases::Bases;
 use crate::browse;
+use crate::decorations;
 use crate::edit::{self, Planned};
 use crate::editor;
 use crate::extend::{self, Extensions, NoContributors, Slots};
@@ -127,6 +128,7 @@ impl Files {
                 let r = self.extensions.extend(self.slots.as_mut(), params);
                 self.contributors(r, out)
             }
+            "tree.decorations" => Ok(decorations::decorations(self.slots.as_mut())),
             "editor.live" => {
                 let r = self.extensions.live(self.slots.as_mut(), params, &|| started.elapsed());
                 self.contributors(r, out)
@@ -141,10 +143,21 @@ impl Files {
             }
             "file.rename" => {
                 let r = actions::rename(ws, params);
+                if let Ok(v) = &r {
+                    self.proposals
+                        .moved(v["from"].as_str().unwrap_or_default(), v["to"].as_str().unwrap_or_default());
+                }
+                self.changed(r)
+            }
+            "file.copy" => {
+                let r = actions::copy(ws, params);
                 self.changed(r)
             }
             "file.trash" => {
                 let r = actions::trash(ws, self.trash.as_mut(), &mut self.undos, params);
+                if let Ok(v) = &r {
+                    self.proposals.gone(v["path"].as_str().unwrap_or_default());
+                }
                 self.changed(r)
             }
             "file.restore" => {
@@ -223,6 +236,7 @@ impl Files {
             "delete" => {
                 let proposals = &self.proposals;
                 let (answer, token) = edit::delete(&self.ws, &args, |rel| proposals.is_dirty(rel), self.trash.as_mut(), &mut self.undos)?;
+                self.proposals.gone(answer["path"].as_str().unwrap_or_default());
                 self.files.drop_list();
                 self.links_dirty = true;
                 // The Files tab closes the file's tab, lists its folder again and offers Undo.
@@ -348,6 +362,5 @@ fn search_handler(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, 
     if one {
         args["path"] = json!(given.string("path")?);
     }
-    let text = search::search(ws, limits, programs, &Args::new(&args))?;
-    serde_json::from_str(&text).map_err(|e| format!("search answered no JSON: {e}"))
+    search::search_value(ws, limits, programs, &Args::new(&args))
 }

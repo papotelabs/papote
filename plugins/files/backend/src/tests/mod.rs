@@ -3,11 +3,14 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod bound_tests;
+mod decoration_tests;
 mod edit_tests;
 mod extend_tests;
 mod find_tests;
 mod fix_tests;
 mod hostile_tests;
+mod link_tests;
 mod read_tests;
 mod rebase_tests;
 mod review_tests;
@@ -17,6 +20,7 @@ mod tab_tests;
 mod trash_tests;
 mod unit_tests;
 mod view_tests;
+mod write_tests;
 
 use crate::plugin::Files;
 use crate::rg::{Programs, RunOutput};

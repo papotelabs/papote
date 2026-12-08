@@ -67,9 +67,13 @@ export function storagePanel(d: DiskMeasured, env: PageEnv, w: DiskWords): Eleme
   const { rows, total } = dataRows(d);
   const outside = workspaceRows(d);
   const span = changeSpan(d);
-  const headChange = d.dataFolder.change === null ? "" : span.kind === "since"
-    ? w.t("dataChangeSince", { change: f.bytesChange(d.dataFolder.change), when: f.when(span.since, env.now) })
-    : w.t("dataChange", { change: f.bytesChange(d.dataFolder.change) });
+  let headChange = "";
+  if (d.dataFolder.change !== null) {
+    const change = f.bytesChange(d.dataFolder.change);
+    headChange = span.kind === "since"
+      ? w.t("dataChangeSince", { change, when: f.when(span.since, env.now) })
+      : w.t("dataChange", { change });
+  }
   const bar = el("ui-chart", meterProps(
     w.t("bar", { parts: rows.map((r) => w.t("barPart", { name: categoryName(r.key, w), size: f.bytes(r.size) })).join(", ") }),
     total.size,

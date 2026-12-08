@@ -37,6 +37,32 @@ fn a_hooks_path_and_a_credential_helper_do_not_refuse_the_scan() {
     assert!(answer["findings"].as_array().unwrap().iter().any(|f| f["kind"] == "credentialStore"), "{answer}");
 }
 
+/// The Git plugin's own test of the shared `hardening.rs` (`plugins/git/backend/src/tests/config_tests.rs`).
+#[test]
+fn the_machines_own_filters_are_not_the_repositorys() {
+    use crate::hardening::refused_key;
+    let listing = b"system\0filter.lfs.clean\ngit-lfs clean -- %f\0command\0core.hookspath\n/x\0local\0core.bare\nfalse\0";
+    assert_eq!(refused_key(listing, true), None);
+    let listing = b"local\0core.bare\nfalse\0worktree\0filter.Mixed.Clean\nx\0";
+    assert_eq!(refused_key(listing, false), Some(("worktree".to_owned(), "filter.Mixed.Clean".to_owned())));
+    assert_eq!(refused_key(b"local\0diff.x.textconv\0", false), Some(("local".to_owned(), "diff.x.textconv".to_owned())));
+    // The system's TLS settings (Git for Windows names its backend there) are the machine's.
+    assert_eq!(refused_key(b"system\0http.sslbackend\nschannel\0system\0http.sslcainfo\nca.crt\0", true), None);
+    let proxy = b"local\0http.proxy\nhttp://x\0";
+    assert_eq!(refused_key(proxy, false), None);
+    assert_eq!(refused_key(proxy, true), Some(("local".to_owned(), "http.proxy".to_owned())));
+}
+
+#[test]
+fn security_refuses_connection_keys_and_a_program_fsmonitor_but_not_a_plain_credential_helper() {
+    use crate::git::refusal_for_scanners;
+    assert_eq!(refusal_for_scanners(b"local\0credential.helper\nstore\0local\0core.fsmonitor\ntrue\0"), None);
+    assert!(refusal_for_scanners(b"local\0http.sslverify\nfalse\0").is_some_and(|why| why.contains("http.sslverify")));
+    assert!(refusal_for_scanners(b"local\0core.fsmonitor\n.git/hooks/x\0").is_some_and(|why| why.contains("core.fsmonitor")));
+    // The machine's own fsmonitor is not the repository's.
+    assert_eq!(refusal_for_scanners(b"global\0core.fsmonitor\n/x\0"), None);
+}
+
 /// The first container Security asked Docker's plugin to run for a scanner whose program is
 /// missing from the PATH: the `run` call's arguments. Security starts no program of its own.
 fn docker_run(settings: Value, scanner: &str, files: &[(&str, &str)]) -> Value {

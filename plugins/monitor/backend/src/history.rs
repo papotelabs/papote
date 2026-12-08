@@ -3,6 +3,7 @@
 //! how history is stored). A restart of the backend starts it empty.
 
 use crate::kind::Kind;
+use crate::owners::Owned;
 use crate::series::Series;
 use std::collections::{BTreeMap, HashMap};
 
@@ -29,6 +30,10 @@ pub struct Proc {
     pub cpu: f32,
     /// Resident memory (the working set on Windows), bytes.
     pub rss: u64,
+    /// Who owns it, as the core says ([`crate::owners`]); `None` when unknown.
+    pub owner: Option<Owned>,
+    /// The working folder of a terminal session's shell (the process its owner's row names).
+    pub folder: Option<String>,
 }
 
 impl Proc {
@@ -39,14 +44,14 @@ impl Proc {
 }
 
 /// A process of the computer that is not Papote's: read only in "all" mode, never stored in
-/// the history, counted in no total, kind or alert.
+/// the history, counted in no total, kind or alert. Its command line is never read: it may hold
+/// another program's token.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Other {
     pub pid: u32,
     pub parent: Option<u32>,
     pub name: String,
     pub exe: Option<String>,
-    pub cmd: Vec<String>,
     /// Start time, seconds since the Unix epoch.
     pub start: u64,
     /// CPU, percent of the whole computer.
@@ -81,6 +86,8 @@ pub struct History {
     total: Series,
     kinds: BTreeMap<Kind, Series>,
     procs: HashMap<Key, Tracked>,
+    /// Each conversation's processes summed, by conversation id, while it has some.
+    conversations: HashMap<String, Series>,
 }
 
 impl Default for History {
@@ -92,6 +99,7 @@ impl Default for History {
                 .map(|k| (k, Series::default()))
                 .collect(),
             procs: HashMap::new(),
+            conversations: HashMap::new(),
         }
     }
 }
@@ -103,10 +111,16 @@ impl History {
     pub fn record(&mut self, snap: &Snapshot, counted: impl Fn(Kind) -> bool, retention: u64) {
         let mut sums: BTreeMap<Kind, (f32, u64)> =
             Kind::ALL.into_iter().map(|k| (k, (0.0, 0))).collect();
+        let mut conversations: HashMap<&str, (f32, u64)> = HashMap::new();
         for p in &snap.procs {
             let sum = sums.entry(p.kind).or_default();
             sum.0 += p.cpu;
             sum.1 = sum.1.saturating_add(p.rss);
+            if let Some(id) = p.owner.as_ref().and_then(Owned::conversation) {
+                let sum = conversations.entry(id).or_default();
+                sum.0 += p.cpu;
+                sum.1 = sum.1.saturating_add(p.rss);
+            }
             let tracked = self.procs.entry(p.key()).or_insert_with(|| Tracked {
                 name: p.name.clone(),
                 kind: p.kind,
@@ -129,6 +143,12 @@ impl History {
                 .push(snap.at, *cpu, *rss);
         }
         self.total.push(snap.at, total.0, total.1);
+        for (id, (cpu, rss)) in conversations {
+            self.conversations
+                .entry(id.to_string())
+                .or_default()
+                .push(snap.at, cpu, rss);
+        }
         self.prune(snap.at, retention);
     }
 
@@ -137,6 +157,10 @@ impl History {
         for series in self.kinds.values_mut() {
             series.prune(now, retention);
         }
+        self.conversations.retain(|_, s| {
+            s.prune(now, retention);
+            !s.is_empty()
+        });
         self.procs.retain(|_, t| {
             t.series.prune(now, retention);
             !t.series.is_empty()
@@ -169,6 +193,12 @@ impl History {
     /// One kind's sum.
     pub fn kind(&self, kind: Kind) -> Option<&Series> {
         self.kinds.get(&kind)
+    }
+
+    /// The sum of one conversation's processes (by its id), while any was sampled in the
+    /// retention.
+    pub fn conversation(&self, id: &str) -> Option<&Series> {
+        self.conversations.get(id)
     }
 
     /// One process, running or ended.

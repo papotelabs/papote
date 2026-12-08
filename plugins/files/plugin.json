@@ -13,13 +13,13 @@
       { "tone": "ink", "points": [[16, 3], [16, 16], [0, 16]] }
     ]
   },
-  "version": "0.12.2",
+  "version": "0.13.0",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
-  "about": "Files shows the workspace’s folder in a **Files tab** and gives the agent five tools on it.\n\n**The Files tab:** a tree of the workspace folder on the left, excluded and `.gitignore`d entries dimmed; each file you open in a tab of its own on the right, in the code editor, to edit and save (Ctrl S); closing a tab with unsaved edits asks first. A file over the editor’s limit opens read-only, a part at a time, and Ctrl F searches all of it on disk. A save is refused when the file changed on disk since you opened it, and the tab says so: nothing is overwritten. Right-click a row for **New file**, **New folder**, **Rename or move** and **Delete**; **Delete** (or the Delete key) sends a file or folder to the system trash, with **Undo** in the toast. **Ctrl P** opens a file by name, **Ctrl Shift F** searches all files; in **Ctrl K**, Files lists files and offers to search the text. `file:` links in a conversation open the file at its lines. Right-click the open file’s header, or press its wand, for **Explain this file**; select lines and right-click, or press the wand under them, for **Explain these lines** or **Write tests for this**: a new conversation opens with the prompt ready, for you to edit and send.\n\n**The agent’s tools:**\n\n- **read**: a file numbered, a line range, or an outline; never the bytes of a binary file.\n- **search**: counts per file first, then lines; in one file, its matching lines, even in a file too large to read. Uses `rg` when it is installed.\n- **edit**: replaces exact text, or a line range.\n- **write**: creates a file, or replaces one.\n- **delete**: moves one file, never a folder, to the system trash, with **Undo** in the Files tab’s toast; Papote asks you first, and it is refused when the file changed since the agent’s read, has unsaved edits in the Files tab, or is reached through a link.\n\nEvery read answers the file’s version; an edit by lines or a write over a file is refused when the file changed since that read, so two agents sharing a folder never overwrite each other.\n\n**Changes on disk:** the Files tab looks at the open file every two seconds. A change that doesn’t touch your unsaved lines is merged into them, with **Undo the merge** and **Compare**; one that does asks: **Compare**, **Keep mine** or **Take theirs** (the setting *Always ask* asks every time). **Auto save**, off by default, saves after a delay or when the editor loses focus. When the agent edits a file you have unsaved edits in, nothing is written: its edit shows in the editor for you to accept or reject.\n\n**Other plugins in the editor:** Files offers the editor’s extension points to other plugins: marks in the gutter, underlined problems, a line of actions above a line, a card on hover and go to definition (F12 or Ctrl click), about the saved file and, for a plugin that asks, about the text as you type. A plugin can also change the text on save (the save chain, on by default with **Format on save**): when one fails, nothing is written and the tab says why.\n\nNot yet: watching the whole folder (only the open file is looked at).",
+  "about": "Files shows the workspace’s folder in a **Files tab** and gives the agent five tools on it.\n\n**The Files tab:** a tree of the workspace folder on the left, excluded and `.gitignore`d entries dimmed; each file you open in a tab of its own on the right, in the code editor, to edit and save (Ctrl S); closing a tab with unsaved edits asks first. A file over the editor’s limit opens read-only, a part at a time, and Ctrl F searches all of it on disk. A save is refused when the file changed on disk since you opened it, and the tab says so: nothing is overwritten. Right-click a row for **New file**, **New folder**, **Copy** and **Paste** (Ctrl C, Ctrl V: a copy in the row’s folder), **Copy name**, **Copy path**, **Rename or move** and **Delete**; **Delete** (or the Delete key) sends a file or folder to the system trash, with **Undo** in the toast. **Ctrl P** opens a file by name, **Ctrl Shift F** searches all files; in **Ctrl K**, Files lists files and offers to search the text. `file:` links in a conversation open the file at its lines. Right-click the open file’s header, or press its wand, for **Explain this file**; select lines and right-click, or press the wand under them, for **Explain these lines** or **Write tests for this**: a new conversation opens with the prompt ready, for you to edit and send.\n\n**The agent’s tools:**\n\n- **read**: a file numbered, a line range, or an outline; never the bytes of a binary file.\n- **search**: counts per file first, then lines; in one file, its matching lines, even in a file too large to read. Uses `rg` when it is installed.\n- **edit**: replaces exact text, or a line range.\n- **write**: creates a file, or replaces one; no tool changes Git's own `.git` folder, or anything reached through a link.\n- **delete**: moves one file, never a folder, to the system trash, with **Undo** in the Files tab’s toast; Papote asks you first, and it is refused when the file changed since the agent’s read, has unsaved edits in the Files tab, or is reached through a link.\n\nEvery read answers the file’s version; an edit by lines or a write over a file is refused when the file changed since that read, so two agents sharing a folder never overwrite each other.\n\n**Changes on disk:** Papote tells the Files tab when the open file changes (it also looks every minute, and every two seconds where Papote cannot tell it). A change that doesn’t touch your unsaved lines is merged into them, with **Undo the merge** and **Compare**; one that does asks: **Compare**, **Keep mine** or **Take theirs** (the setting *Always ask* asks every time). **Auto save**, off by default, saves after a delay or when the editor loses focus. When the agent edits a file you have unsaved edits in, nothing is written: its edit shows in the editor for you to accept or reject.\n\n**Other plugins in the editor:** Files offers the editor’s extension points to other plugins: marks in the gutter, underlined problems, a line of actions above a line, a card on hover and go to definition (F12 or Ctrl click), about the saved file and, for a plugin that asks, about the text as you type. A plugin can also change the text on save (the save chain, on by default with **Format on save**): when one fails, nothing is written and the tab says why.\n\nNot yet: watching the whole folder (only the open file is looked at).",
   "keywords": [
     "files",
     "search",
@@ -27,24 +27,16 @@
     "ripgrep"
   ],
   "license": "BUSL-1.1",
-  "releaseNotes": "Delete to the system trash, with Undo, in the Files tab and for the agent; no new permission.\n\n- **Right-click a row and choose Delete**, or select it and press **Delete**: the file or folder (a folder goes whole) moves to the system trash. Its open tabs close first; one with unsaved edits asks, as closing a tab does, and Cancel deletes nothing.\n- **Undo** in the toast puts it back, for 10 minutes, on every OS: Papote keeps its own copy of items up to 256 MB. A larger item still goes to the trash, without Undo here. Nothing is put back over a file made at the same place since.\n- **Never deleted for good:** on a drive with no trash (a network share), nothing is deleted and the toast says so.\n- **The agent’s delete goes to the trash too**, after you confirm as before: the Files tab closes the file’s tab and offers **Undo** in the same toast.",
+  "releaseNotes": "Two new places other plugins can fill, no new permission.\n\n- **Colours and a status letter on the Explorer’s rows:** a plugin can mark files in the tree (the Git plugin shows modified, added, deleted, untracked and conflicted files).\n- **Change bars in the editor’s gutter:** a plugin can mark added, modified and removed lines, live as you type (the Git plugin draws them against HEAD).\n- **Copy, Paste, Copy name and Copy path** in the Explorer’s row menu: Copy (Ctrl C) and Paste (Ctrl V) put a copy of a file or folder in another folder, or beside it as “name copy”; Copy name and Copy path put the name or the full path on the clipboard.\n- **For other plugins:** the slots `files.tree.decorations` and `files.editor.changes`; their answers are data, checked before they are drawn.\n- **Fixes:** the agent’s edit and write never go through a symbolic link (a link to `.git` could have carried a write into Git’s folder); a script stays executable after a save; a search without `rg` stops in time on a large folder instead of restarting the plugin; a file of one very long line no longer breaks a read; Ctrl K opens files whose name holds `#` or `%`.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/files.wasm"
   },
-  "permissions": {
-    "host": ["clipboard.write"],
-    "files": {
-      "write": [
-        "${workspace}"
-      ]
-    },
-    "programs": {
-      "detect": [
-        "rg"
-      ]
-    }
-  },
+  "permissions": [
+    "capability:clipboard.write",
+    "files.write:${workspace}",
+    { "item": "program:rg", "optional": true }
+  ],
   "settings": {
     "exclude": {
       "type": "array",
@@ -94,6 +86,7 @@
       "type": "integer",
       "title": "Context lines of a one-file search",
       "minimum": 0,
+      "maximum": 50,
       "default": 0
     },
     "onDiskChange": {
@@ -171,8 +164,10 @@
       "kind": "menu",
       "context": {
         "path": "string",
+        "name": "string",
         "dir": "bool",
-        "link": "string"
+        "link": "string",
+        "paste": "bool"
       }
     },
     "editor-tab": {
@@ -202,6 +197,11 @@
         "selection": "string"
       }
     },
+    "tree.decorations": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {}
+    },
     "editor.gutter": {
       "kind": "many",
       "accepts": "data",
@@ -217,6 +217,13 @@
       }
     },
     "editor.lens": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {
+        "path": "string"
+      }
+    },
+    "editor.changes": {
       "kind": "many",
       "accepts": "data",
       "context": {
@@ -339,6 +346,45 @@
         "group": "create"
       },
       {
+        "id": "copy",
+        "place": "files.tree-row",
+        "title": "Copy",
+        "icon": "copy",
+        "handler": "menu.run",
+        "group": "clipboard",
+        "keys": "Mod+C"
+      },
+      {
+        "id": "paste",
+        "place": "files.tree-row",
+        "title": "Paste",
+        "icon": "clipboard-paste",
+        "handler": "menu.run",
+        "group": "clipboard",
+        "keys": "Mod+V",
+        "when": {
+          "context": {
+            "paste": true
+          }
+        }
+      },
+      {
+        "id": "copy-name",
+        "place": "files.tree-row",
+        "title": "Copy name",
+        "icon": "type",
+        "copy": { "fact": "name" },
+        "group": "clipboard"
+      },
+      {
+        "id": "copy-path",
+        "place": "files.tree-row",
+        "title": "Copy path",
+        "icon": "link",
+        "copy": { "fact": "path", "absolute": true },
+        "group": "clipboard"
+      },
+      {
         "id": "rename",
         "place": "files.tree-row",
         "title": "Rename or move…",
@@ -457,15 +503,11 @@
       }
     ]
   },
-  "tools": [
-    "read",
-    "search",
-    "edit",
-    "write",
-    "delete"
-  ],
-  "confirm": {
-    "write": "hard-to-undo",
-    "delete": "hard-to-undo"
+  "tools": {
+    "read": {},
+    "search": {},
+    "edit": {},
+    "write": { "size": "large" },
+    "delete": { "size": "large" }
   }
 }

@@ -27,14 +27,10 @@
     "kind": "wasm",
     "component": "dist/backend/mockups.wasm"
   },
-  "permissions": {
-    "files": {
-      "write": [
-        "${workspace}/.papote/mockups"
-      ]
-    },
-    "host": ["clipboard.write"]
-  },
+  "permissions": [
+    "files.write:${workspace}/.papote/mockups",
+    "capability:clipboard.write"
+  ],
   "offer": {
     "mockup": {
       "kind": "menu",
@@ -43,7 +39,8 @@
         "name": "string",
         "dir": "string",
         "path": "string",
-        "kind": "string"
+        "kind": "string",
+        "link": "string"
       }
     }
   },
@@ -136,7 +133,7 @@
         "group": "ask",
         "priority": 10,
         "prepared": {
-          "prompt": "Write a Wiki page that presents the mockup “{name}” ({path}, id {id}): what problem the screen solves, what it shows, how the person uses it, and what is left open. Embed the mockup as a fenced block of its kind, holding its text as mockups.read gives it, and link to it as mockup:{id}.",
+          "prompt": "Write a Wiki page that presents the mockup “{name}” ({path}, id {id}): what problem the screen solves, what it shows, how the person uses it, and what is left open. Embed the mockup as a fenced block of its kind, holding its text as mockups.read gives it, and link to it with {link} as the link's target, exactly as written here.",
           "choice": {
             "agent": "mockups.designer"
           }
@@ -147,16 +144,13 @@
   "agents": [
     "agents/designer.md"
   ],
-  "tools": [
-    "list",
-    "read",
-    "write",
-    "show",
-    "move",
-    "delete"
-  ],
-  "confirm": {
-    "delete": "hard-to-undo"
+  "tools": {
+    "list": {},
+    "read": {},
+    "write": { "size": "medium" },
+    "show": {},
+    "move": { "size": "medium" },
+    "delete": { "size": "large" }
   },
   "guide": "GUIDE.md",
   "note": "\"Mockup\" means a proposed screen kept by the Mockups plugin in .papote/mockups (kinds: ui, wireframe, html), written with mockups.write and shown in Markdown as a ```mockup-<kind> fenced block. Call guide for mockups before writing one."

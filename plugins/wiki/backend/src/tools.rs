@@ -84,15 +84,11 @@ pub fn call(store: &mut Store, name: &str, arguments: &Value) -> Result<Value, S
     let refused = |error: DocError| error.to_string();
     match name {
         "list" => {
-            let (listed, problems) = store.list_checked().map_err(refused)?;
-            let orphans = store.orphans(&listed).map_err(refused)?;
-            let layout = &store.layout;
-            let mut answer = json!({
-                "docs": listed.iter().map(|stored| doc_value(layout, stored)).collect::<Vec<_>>(),
-                "orphans": orphans_value(layout, &orphans),
-            });
-            if !problems.is_empty() {
-                answer["problems"] = json!(problems);
+            let mut answer = list_value(store, false).map_err(refused)?;
+            if answer["problems"].as_array().is_some_and(Vec::is_empty)
+                && let Some(fields) = answer.as_object_mut()
+            {
+                fields.remove("problems");
             }
             Ok(answer)
         }
@@ -149,10 +145,30 @@ pub(crate) fn doc_value(layout: &Layout, stored: &StoredDoc) -> Value {
     })
 }
 
+/// A doc as the tab's listing gives it: whether its page says anything rather than the page itself.
+pub(crate) fn summary(layout: &Layout, stored: &StoredDoc) -> Value {
+    let mut value = doc_value(layout, stored);
+    value["written"] = json!(stored.written);
+    value
+}
+
 /// The unlisted pages as `list` gives them.
-pub(crate) fn orphans_value(layout: &Layout, orphans: &[Orphan]) -> Vec<Value> {
+fn orphans_value(layout: &Layout, orphans: &[Orphan]) -> Vec<Value> {
     orphans
         .iter()
         .map(|orphan| json!({ "page": layout.in_workspace(&orphan.page), "path": orphan.page, "title": orphan.title }))
         .collect()
+}
+
+/// What `list` answers, the tool and the tab's handler alike, from one read of the index: `docs`
+/// (each with `written` for the tab), `orphans` and `problems`.
+pub(crate) fn list_value(store: &mut Store, for_tab: bool) -> Result<Value, DocError> {
+    let overview = store.overview()?;
+    let layout = &store.layout;
+    let docs: Vec<Value> = overview
+        .docs
+        .iter()
+        .map(|stored| if for_tab { summary(layout, stored) } else { doc_value(layout, stored) })
+        .collect();
+    Ok(json!({ "docs": docs, "orphans": orphans_value(layout, &overview.orphans), "problems": overview.problems }))
 }

@@ -23,6 +23,7 @@
 //! Before the first measurement: `{ "measuredAt": null, "measuring": true }`.
 
 use crate::disk::{Category, Item, Measurement, Part};
+use crate::places::same_path;
 use crate::walk::largest;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, VecDeque};
@@ -35,7 +36,7 @@ pub const CHANGE_SPAN: u64 = 24 * 3600;
 /// The largest items' threshold: 250 MiB, lowered to 1% of all of Papote's storage when that
 /// is less (so a small install still names its largest), never under the kept floor.
 pub const LARGEST_OVER: u64 = 250 * 1024 * 1024;
-/// Tool calls' working folders kept to find workspaces.
+/// Workspace folders kept, from tool calls' working folders.
 pub const MAX_SEEN: usize = 32;
 
 /// Sizes by category at one moment.
@@ -51,7 +52,7 @@ pub struct DiskState {
     pub last: Option<Measurement>,
     /// Earlier sizes, oldest first, back to the newest one at least [`CHANGE_SPAN`] old.
     pub earlier: VecDeque<Sizes>,
-    /// Working folders tool calls named, newest last: they show the workspace's folder.
+    /// Workspace folders tool calls showed (the root of each call's working folder), newest last.
     pub seen: Vec<PathBuf>,
     /// Set when a new folder was seen: measure without waiting the 10 minutes out.
     pub remeasure: bool,
@@ -83,9 +84,10 @@ impl DiskState {
             .or_else(|| self.earlier.front().filter(|s| s.at < now))
     }
 
-    /// A tool call's working folder: true when it is new (then measure soon).
+    /// A workspace's folder (the root a tool call's working folder is in, not the working folder
+    /// itself, so a workspace's every folder counts once): true when it is new (then measure soon).
     pub fn saw(&mut self, folder: PathBuf) -> bool {
-        if self.seen.contains(&folder) {
+        if self.seen.iter().any(|f| same_path(f, &folder)) {
             return false;
         }
         if self.seen.len() == MAX_SEEN {

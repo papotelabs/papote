@@ -44,6 +44,54 @@ export const readQuota = (): Promise<Source<PlanUsage | null>> =>
 export const readStatus = (fresh = false): Promise<Source<StatusRead>> =>
   read("status.read", fresh ? { fresh: true } : {}, (v) => (isStatusRead(v) ? v : undefined));
 
+/**
+ * Hands on each read's answer in the order the reads started: an answer that comes after the
+ * answer of a read started later is dropped, so an older read never replaces a fresher one.
+ */
+export function inOrder<T>(take: (value: T) => void): (read: Promise<T>) => Promise<void> {
+  let started = 0;
+  let shown = 0;
+  return async (read) => {
+    const mine = ++started;
+    const value = await read;
+    if (mine < shown) return;
+    shown = mine;
+    take(value);
+  };
+}
+
+/** What a view does with each source's answer. */
+export interface Sinks {
+  cli(value: Source<ClaudeCli>): void;
+  quota(value: Source<PlanUsage | null>): void;
+  status(value: Source<StatusRead>): void;
+}
+
+/** The reads of the three sources, each in its order (`inOrder`), for the tab and the panel alike. */
+export interface Reader {
+  /**
+   * Reads the sources, each handed on as it comes; `fresh` skips the status page's shared answer.
+   * `withCli` false leaves Claude Code out: a Detect running answers it.
+   */
+  all(fresh: boolean, withCli?: boolean): Promise<void>;
+  /** Reads Claude Code's state; `refresh` runs the provider's Detect first. */
+  cli(refresh: boolean): Promise<void>;
+  quota(): Promise<void>;
+}
+
+export function reader(sinks: Sinks): Reader {
+  const cli = inOrder(sinks.cli);
+  const quota = inOrder(sinks.quota);
+  const status = inOrder(sinks.status);
+  return {
+    all: async (fresh, withCli = true) => {
+      await Promise.all([...(withCli ? [cli(readCli())] : []), quota(readQuota()), status(readStatus(fresh))]);
+    },
+    cli: (refresh) => cli(readCli(refresh)),
+    quota: () => quota(readQuota()),
+  };
+}
+
 /** `statusRefreshMinutes`, or null when it could not be read. */
 export async function readRefreshMinutes(): Promise<unknown> {
   try {

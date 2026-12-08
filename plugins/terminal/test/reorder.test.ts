@@ -73,7 +73,7 @@ describe("the order of the strip", () => {
     await menu("move-left", "t_2");
     await menu("move-right", "t_1");
     expect(keys()).toEqual(["t_2", "t_3", "t_1"]);
-    expect(handlerCalls("order").length).toBe(sent);
+    expect(handlerCalls("order")).toHaveLength(sent);
   });
 
   it("keeps the order across the re-list, with a new session at the end", async () => {

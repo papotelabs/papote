@@ -3,7 +3,7 @@
 //! `<plugin>.<id>` stands in it. The answer is read leniently: an entry of another shape is left
 //! out, and `plugins`, `withheld`, `notAdded` and `errors` read as empty when absent.
 
-use crate::model::Height;
+use crate::model::{self, Height};
 use crate::tools::Offered;
 use serde_json::Value;
 
@@ -117,7 +117,7 @@ impl SlotList {
             let entry = &c["entry"];
             let width = entry["width"].as_u64().filter(|w| (1..=4).contains(w)).unwrap_or(2) as u32;
             let height = Height::parse(&entry["height"]).unwrap_or(Height::Fit);
-            let title = c["title"].as_str().filter(|t| !t.trim().is_empty()).unwrap_or(panel).to_owned();
+            let title = model::fit_title(c["title"].as_str().unwrap_or(""), panel);
             return Standing::Offered(Offered { title, width, height });
         }
         if self.withheld.iter().any(|(p, id, _)| p == plugin && id == panel) {
@@ -186,6 +186,23 @@ mod tests {
         assert!(l.offer("github", "prs").unwrap_err().contains("the github plugin is not added"));
         assert!(l.offer("demo", "rolls").unwrap_err().contains("the Demo plugin is not added"));
         assert_eq!(l.standing("demo", "rolls"), Standing::NotAdded);
+    }
+
+    #[test]
+    fn a_contributor_s_long_or_odd_title_is_cut_and_cleaned_not_refused() {
+        let title = |t: Value| {
+            let l = SlotList::parse(&json!({
+                "contributions": [{ "plugin": "runner", "id": "runs", "title": t, "view": "p.js", "priority": 0, "entry": {} }],
+                "plugins": [{ "id": "runner", "name": "Runner" }]
+            }));
+            l.offer("runner", "runs").unwrap().title
+        };
+        let long = title(json!("R".repeat(300)));
+        assert_eq!(long.chars().count(), 200);
+        assert!(crate::model::clean_title(&long).is_ok());
+        assert_eq!(title(json!("Runs\u{7}\nnow")), "Runs  now");
+        assert_eq!(title(json!(" \u{1b} ")), "runs");
+        assert_eq!(title(json!(4)), "runs");
     }
 
     #[test]

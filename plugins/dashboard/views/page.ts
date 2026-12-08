@@ -4,7 +4,7 @@
 // draws again after each answer and each `changed` event from the backend.
 
 import { ROOT_ID, announce, el, insert, navigate, remove, send, toast, workspaceLink, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import { emptySlots, movePanel, placeOf, placePanel, placed, removePanel, resizePanel, type EmptySlot, type Height, type Placed } from "../shared/layout.ts";
+import { NoRoom, emptySlots, movePanel, placeOf, placePanel, placed, removePanel, resizePanel, type EmptySlot, type Height, type Placed } from "../shared/layout.ts";
 import { NOTE, OWN, TODOS, configBytes, type DashboardData, type PanelData } from "../shared/types.ts";
 import { Bar } from "./bar.ts";
 import { chooser } from "./chooser.ts";
@@ -280,9 +280,24 @@ export class Page {
       this.closeOverlay();
       return;
     }
+    const panels = this.fits(() => next(this.placedPanels(d)));
+    if (!panels) return;
     if (keep) this.keep = panelId;
-    const panels = next(this.placedPanels(d));
     void this.commit(d, panels, said && (() => said(panels)));
+  }
+
+  /** The layout `next` answers, or `null` and the page's error when it has no room (`NoRoom`): nothing is sent. */
+  private fits<T>(next: () => T): T | null {
+    try {
+      return next();
+    } catch (e) {
+      if (!(e instanceof NoRoom)) throw e;
+      this.closeOverlay();
+      this.message = { text: this.w.t("saveFailed", { reason: this.w.t("noRoom") }), tone: "danger" };
+      this.render();
+      announce(this.message.text, { assertive: true });
+      return null;
+    }
   }
 
   private askRemove(at: string, p: PanelData): void {
@@ -408,20 +423,21 @@ export class Page {
     if (d?.id !== at) return;
     const config = startingConfig(c);
     const panel: PanelData = { id: newId("p"), plugin: c.plugin, panel: c.panel, title: c.title, width: c.width, height: c.height, column: slot.column, row: slot.row, config };
-    const panels = placePanel(this.placedPanels(d), panel, { row: slot.row, column: slot.column, columns: this.narrow ? null : slot.columns });
+    const panels = this.fits(() => placePanel(this.placedPanels(d), panel, { row: slot.row, column: slot.column, columns: this.narrow ? null : slot.columns }));
+    if (!panels) return;
     if (c.plugin === OWN && c.panel === NOTE) this.open = panel.id;
     await this.commit(d, panels);
   }
 
   /**
    * The shell's grid dropped a panel: placed with the ported functions and saved, unless the drop
-   * is not one, names no panel here or changes nothing. The shell has already said the result.
+   * is not one, names no panel here or changes nothing; one with no room says the page's error.
    */
   private dropped<T extends { key: string }>(payload: unknown, read: (p: unknown) => T | null, place: (panels: Placed<PanelData>[], drop: T) => Placed<PanelData>[] | null): void {
     const d = this.current();
     const drop = read(payload);
     if (!d || !drop || !this.data.writable || this.narrow) return;
-    const next = place(this.placedPanels(d), drop);
+    const next = this.fits(() => place(this.placedPanels(d), drop));
     if (!next) return;
     this.keep = drop.key;
     void this.commit(d, next);

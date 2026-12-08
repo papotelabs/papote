@@ -1,5 +1,6 @@
-//! The four agent tools as `tools/list` gives them (wiki: Files plugin › The agent's tools).
+//! The five agent tools as `tools/list` gives them (wiki: Files plugin › The agent's tools).
 
+use crate::limits::{MAX_CONTEXT, MAX_MATCHES};
 use serde_json::{Value, json};
 
 /// The tools' names, descriptions and argument schemas.
@@ -39,8 +40,8 @@ pub fn tools() -> Value {
                     "regex": { "type": "boolean" },
                     "caseSensitive": { "type": "boolean", "description": "Default false." },
                     "lines": { "type": "boolean", "description": "Matching lines too, for a folder or glob." },
-                    "context": { "type": "integer", "minimum": 0, "description": "Lines around each match, for one file." },
-                    "maxMatches": { "type": "integer", "minimum": 1, "description": "Matching lines returned per file (default: the searchMaxMatches setting)." },
+                    "context": { "type": "integer", "minimum": 0, "maximum": MAX_CONTEXT, "description": "Lines around each match, for one file." },
+                    "maxMatches": { "type": "integer", "minimum": 1, "maximum": MAX_MATCHES, "description": "Matching lines returned per file (default: the searchMaxMatches setting)." },
                 },
                 "required": ["query"],
                 "additionalProperties": false,

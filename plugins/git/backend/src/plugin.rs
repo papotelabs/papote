@@ -5,7 +5,7 @@
 use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::Value;
 
-use crate::git::{Git, Refusal, open_repo, working_folder, workspace_host_path};
+use crate::git::{Git, Refusal, deadline_in, open_repo, working_folder, workspace_host_path};
 use crate::handlers::{self, State};
 use crate::host::Host;
 use crate::limits::Limits;
@@ -14,6 +14,12 @@ use crate::tools;
 /// The key the core sets on a tool call to the conversation's working folder (wiki: Core slot
 /// handlers › How the path reaches tools; proposed, not set by the core yet).
 pub const WORKING_FOLDER: &str = "papote/workingFolder";
+/// The key the core sets on every tool call to `{ id, title }` of the conversation calling it
+/// (wiki: Plugin runtime): `git.commit` names it in its trailer.
+pub const CONVERSATION: &str = "papote/conversation";
+/// How long the read after a tool's write may take in all: the views' notice falls back to a
+/// fingerprint of its own past it.
+const AFTER_WRITE_MS: u64 = 10_000;
 
 pub struct GitPlugin {
     host: Box<dyn Host>,
@@ -28,8 +34,9 @@ impl GitPlugin {
         Self { host, limits: Limits::default(), workspace: None, handlers: State::default() }
     }
 
-    fn run_tool(&mut self, name: &str, arguments: &Value, meta: Option<&str>, out: &mut Outbox) -> Result<Value, String> {
+    fn run_tool(&mut self, name: &str, arguments: &Value, meta: &Value, out: &mut Outbox) -> Result<Value, String> {
         tools::check(name, arguments)?;
+        let (meta, conversation) = (meta[WORKING_FOLDER].as_str(), meta[CONVERSATION]["id"].as_str());
         let timeout = self.limits.timeout_read_ms;
         let workspace = self.workspace_path(None)?;
         let (cwd, top) = working_folder(&workspace, meta);
@@ -39,11 +46,13 @@ impl GitPlugin {
         }
         let mut git = Git::new(self.host.as_mut(), &cwd, safe, timeout);
         let repo = open_repo(&mut git, &workspace, &top)?;
-        let answer = tools::call(&mut git, &repo, &self.limits, name, arguments)?;
+        let answer = tools::call(&mut git, &repo, &self.limits, name, arguments, conversation)?;
         // A write that worked: the Changes pane (and, after a commit or a push, the branch
-        // switcher) read the repository again.
+        // switcher) read the repository again, within [`AFTER_WRITE_MS`] so that a slow read
+        // never takes the call past its 120 s after a write that worked.
         if tools::WRITES.contains(&name) {
             git.set_timeout(timeout);
+            git.set_deadline(Some(deadline_in(AFTER_WRITE_MS)));
             out.event("changes", handlers::changed(&mut git, &workspace, &top, &self.limits, &mut self.handlers));
             // The rail's badge counts the changes: the shell asks its handler again now.
             out.event("badge.changed", serde_json::json!({}));
@@ -108,8 +117,7 @@ impl Plugin for GitPlugin {
 
     /// A tool's failure is a result with `isError`.
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
-        let working = call.meta[WORKING_FOLDER].as_str();
-        self.run_tool(call.name, call.arguments, working, out).map(|value| ToolResult::json(&value))
+        self.run_tool(call.name, call.arguments, call.meta, out).map(|value| ToolResult::json(&value))
     }
 
     fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {

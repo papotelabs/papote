@@ -15,20 +15,38 @@ export interface Stats {
   last: number | null;
 }
 
-/** The span of the x axis: the range back from the last sample (else the last point, else `now`). */
-export function span(s: Snapshot, now: number): { from: number; to: number } {
+/** The span of the x axis: the range back from the last sample (else the last point, else `now`); the tab's and the panel's. */
+export function span(s: Pick<Snapshot, "range" | "processes" | "history">, now: number): { from: number; to: number } {
   const to = s.processes?.sampledAt ?? s.history?.total.at(-1)?.[T] ?? now;
   return { from: to - RANGE_SECONDS[s.range], to };
 }
 
-/** Column `column` of `points` (`CPU`, `RSS`, …). */
-export function column(points: readonly Point[], col: number): number[] {
-  return points.map((p) => p[col] ?? 0);
-}
+/** A pause is at least this many seconds and this many times the range's usual spacing of the points. */
+const PAUSE_MIN_SECONDS = 30;
+const PAUSE_SPACINGS = 3;
 
-/** The times of `points`. */
-export function times(points: readonly Point[]): number[] {
-  return points.map((p) => p[T]);
+/**
+ * Column `col` of `points` (`CPU`, `RSS`, …) with its times, ready for a chart's `values` and `x`.
+ * A pause between two points (the computer slept, the server was down: more than three times the
+ * usual spacing, at least 30 s) gets a `null` just after the point before it, so the chart breaks the
+ * line there instead of drawing a slope across what was not measured.
+ */
+export function gapped(points: readonly Point[], col: number): { x: number[]; values: (number | null)[] } {
+  const spacings = points.slice(1).map((p, i) => p[T] - (points[i]?.[T] ?? p[T])).sort((a, b) => a - b);
+  const usual = Math.max(spacings[(spacings.length - 1) >> 1] ?? 1, 1);
+  const pause = Math.max(PAUSE_SPACINGS * usual, PAUSE_MIN_SECONDS);
+  const x: number[] = [];
+  const values: (number | null)[] = [];
+  points.forEach((p, i) => {
+    const before = points[i - 1];
+    if (before && p[T] - before[T] > pause) {
+      x.push(before[T] + usual);
+      values.push(null);
+    }
+    x.push(p[T]);
+    values.push(p[col] ?? 0);
+  });
+  return { x, values };
 }
 
 /** Average, peak (of `peakCol`, the averaged points' own peaks), change and last of `col`. */

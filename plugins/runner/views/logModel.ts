@@ -71,11 +71,11 @@ function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-const STREAMS: readonly string[] = ["stdout", "stderr", "system"];
-const END_STATES: readonly string[] = ["succeeded", "failed", "stopped"];
+const STREAMS: ReadonlySet<string> = new Set(["stdout", "stderr", "system"]);
+const END_STATES: ReadonlySet<string> = new Set(["succeeded", "failed", "stopped"]);
 
 function stream(v: unknown): LogStream | undefined {
-  return typeof v === "string" && STREAMS.includes(v) ? (v as LogStream) : undefined;
+  return typeof v === "string" && STREAMS.has(v) ? (v as LogStream) : undefined;
 }
 
 function asLine(v: unknown): LogLine | null {
@@ -98,7 +98,7 @@ export function asRecord(v: unknown): LogRecord | null {
   if (Array.isArray(o.lines)) return { kind: "lines", lines: o.lines.map(asLine).filter((l): l is LogLine => l !== null) };
   const end = obj(o.end);
   if (end) {
-    const state = typeof end.state === "string" && END_STATES.includes(end.state) ? (end.state as RunState) : "stopped";
+    const state = typeof end.state === "string" && END_STATES.has(end.state) ? (end.state as RunState) : "stopped";
     return { kind: "end", end: { state, exitCode: num(end.exitCode), endedAt: num(end.endedAt), onRestart: end.endedOnRestart === true } };
   }
   return null;

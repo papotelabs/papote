@@ -1,6 +1,8 @@
 //! The seven opt-in scanners, by the ids the agent's `scan.start`, the settings and the store use
 //! (wiki: Security plugin › What it does).
 
+use serde_json::Value;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scanner {
     Gitleaks,
@@ -50,4 +52,14 @@ impl Scanner {
     pub fn timeout_key(self) -> String {
         format!("{}Timeout", self.id())
     }
+
+    /// Whether it is on: its boolean setting, off when not set.
+    pub fn is_on(self, settings: &Value) -> bool {
+        settings[self.id()].as_bool().unwrap_or(false)
+    }
+}
+
+/// Whether the setting `docker` lets a scanner missing here run in the scanners image.
+pub fn docker_allowed(settings: &Value) -> bool {
+    settings["docker"].as_str().unwrap_or("auto") != "never"
 }

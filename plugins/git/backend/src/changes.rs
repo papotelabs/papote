@@ -2,7 +2,9 @@
 //! groups `git status` into Conflicts, Staged, Changes and Untracked, each row with its status
 //! letter and, for tracked files, its added and removed lines; `badge` counts the changed files
 //! for the pane's rail button. At most `maxStatusFiles` files are listed, after the filter; above
-//! it the answer says how many there are. Read-only: nothing is staged here (slice G2).
+//! it the answer says how many there are. It only reads: the pane's writes are `edit.rs`'s.
+
+use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
@@ -60,12 +62,15 @@ pub struct Groups {
     pub listed: usize,
 }
 
-fn find<'a>(stats: &'a [FileStat], path: &str) -> Option<&'a FileStat> {
-    stats.iter().find(|s| s.path == path)
+/// A numstat by path, so each row finds its counts at once on a large change.
+type ByPath<'a> = HashMap<&'a str, &'a FileStat>;
+
+fn by_path(stats: Option<&[FileStat]>) -> Option<ByPath<'_>> {
+    stats.map(|stats| stats.iter().map(|s| (s.path.as_str(), s)).collect())
 }
 
-fn row(change: &Change, letter: char, stats: Option<&[FileStat]>) -> Row {
-    let stat = stats.and_then(|s| find(s, &change.path));
+fn row(change: &Change, letter: char, stats: Option<&ByPath>) -> Row {
+    let stat = stats.and_then(|s| s.get(change.path.as_str()).copied());
     Row {
         path: change.path.clone(),
         from: if letter == 'R' || letter == 'C' { change.from.clone() } else { None },
@@ -106,6 +111,7 @@ fn add_conflicts(groups: &mut Groups, conflicts: &[Conflict], filter: &str, max:
 /// and of the working folder against the index (None when they could not be read: no counts).
 pub fn group(status: &Status, staged: Option<&[FileStat]>, unstaged: Option<&[FileStat]>, filter: &str, max: usize) -> Groups {
     let mut groups = Groups { files: status.conflicts.len() + status.changes.len(), ..Groups::default() };
+    let (staged, unstaged) = (by_path(staged), by_path(unstaged));
     add_conflicts(&mut groups, &status.conflicts, filter, max);
     for change in &status.changes {
         if !matches(&change.path, filter) {
@@ -121,10 +127,10 @@ pub fn group(status: &Status, staged: Option<&[FileStat]>, unstaged: Option<&[Fi
             continue;
         }
         if change.staged != '.' {
-            groups.staged.push(row(change, change.staged, staged));
+            groups.staged.push(row(change, change.staged, staged.as_ref()));
         }
         if change.unstaged != '.' {
-            groups.unstaged.push(row(change, change.unstaged, unstaged));
+            groups.unstaged.push(row(change, change.unstaged, unstaged.as_ref()));
         }
     }
     groups
@@ -144,7 +150,7 @@ pub fn fingerprint(parts: &[&[u8]]) -> String {
 
 /// The `git status` the pane reads: every untracked file (not one row per folder), so each row
 /// opens a diff.
-fn read_status(git: &mut Git) -> Result<(Vec<u8>, bool), String> {
+pub(crate) fn read_status(git: &mut Git) -> Result<(Vec<u8>, bool), String> {
     let output = git.run(&["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"], None)?;
     if output.exit_code != Some(0) {
         return Err(crate::git::failure("status", &output));

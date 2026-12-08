@@ -229,9 +229,13 @@ fn the_sdk_serves_the_handshake_and_the_tools() {
 fn the_manifest_matches_the_backend() {
     let manifest: Value = serde_json::from_str(include_str!("../../plugin.json")).unwrap();
     let names: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
-    assert_eq!(manifest["tools"], json!(names));
+    let mut listed: Vec<&str> = manifest["tools"].as_object().unwrap().keys().map(String::as_str).collect();
+    let mut expected = names.clone();
+    listed.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(listed, expected);
     // `browser.person`: the tab is `actsForPerson`, which the core's manifest reader requires it for.
-    assert_eq!(manifest["permissions"], json!({ "host": ["browser", "browser.person"] }));
+    assert_eq!(manifest["permissions"], json!(["capability:browser", "capability:browser.person"]));
     assert_eq!(manifest["backend"]["component"], "dist/backend/browser.wasm");
     assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
     // The core holds an `open` outside the rules itself (piece 4): no gate on any tool.
@@ -299,4 +303,21 @@ fn hostile_addresses_never_reach_the_core() {
     assert_eq!(asked[1].1["url"], "https://data:text/html,x");
     assert!(b.view_call("page.open", &json!({ "url": 5 })).is_err());
     assert!(b.view_call("page.navigate", &json!({ "action": ["back"] })).is_err());
+}
+
+#[test]
+fn a_scheme_is_read_only_at_the_start_of_what_was_typed() {
+    assert_eq!(address_of("localhost:3000/login?next=http://x"), "http://localhost:3000/login?next=http://x");
+    assert_eq!(address_of("docs.rs/?u=https://a.b"), "https://docs.rs/?u=https://a.b");
+    assert_eq!(address_of("HTTPS://Example.com"), "HTTPS://Example.com");
+    assert_eq!(address_of("ftp://h/"), "ftp://h/");
+    let (mut b, _) = browser();
+    assert!(b.view_call("page.open", &json!({ "url": "localhost:3000/login?next=http://x" })).is_ok());
+}
+
+#[test]
+fn status_lists_only_the_hosts_the_core_opens_without_asking() {
+    let settings = json!({ "allowedHosts": ["docs.rs", "https://x.com/a", "*.x.com", "user@y.dev", "a.dev/path", "b.dev:8080", "file:", "c.dev:port", "[::1]:9000", "fe80::1", "q.dev?x"] });
+    assert_eq!(allowed_hosts(&settings), ["docs.rs", "b.dev:8080", "file:", "[::1]:9000", "fe80::1"]);
+    assert_eq!(allowed_hosts(&json!({ "allowedHosts": "a.dev, https://b.dev, *" })), ["a.dev"]);
 }

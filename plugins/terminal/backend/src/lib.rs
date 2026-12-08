@@ -3,7 +3,7 @@
 //! are the core's (`papote-terminal`, the `terminal.*` family, Decision 1); the plugin forwards the
 //! Terminal tab's calls to it, gives agents their tools ([`tools`]), keeps the tab layout and the person's custom profiles in its data
 //! folder and feeds the status item.
-//! Its grant is `permissions.host: ["terminal", "terminal.person"]`; no file root, program or
+//! Its grant is `permissions: ["capability:terminal", "capability:terminal.person"]`; no file root, program or
 //! network of its own (the data folder is every plugin's).
 //!
 //! The logic is in plain modules, tested natively (`cargo test`); only the entry below is
@@ -17,6 +17,7 @@ pub mod menu;
 pub mod plugin;
 pub mod status;
 pub mod tools;
+pub mod versioned;
 
 #[cfg(test)]
 mod tests;

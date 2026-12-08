@@ -181,7 +181,7 @@ fn handlers_serve_the_tab_links_and_ctrl_k() {
 
     let found = plugin.handle("search.palette", &json!({ "query": "sign", "seq": 3 }), &mut out).unwrap();
     assert_eq!(found["seq"], 3);
-    assert_eq!(found["results"][0]["target"], "mockup:auth/Sign in");
+    assert_eq!(found["results"][0]["target"], "mockup:auth/Sign%20in");
 
     let route = plugin.handle("newMockup", &json!({ "workspace": "dev" }), &mut out).unwrap();
     assert_eq!(route["route"], "/w/dev/mockups?new=1");
@@ -208,4 +208,75 @@ fn the_folder_is_the_granted_mockups_folder_or_an_older_grants_papote() {
     std::fs::remove_dir(dir.join(".papote")).unwrap();
     assert!(!Store::new(&dir).has_folder());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn every_mockup_listed_down_to_the_deepest_folder_can_be_opened() {
+    let ws = Workspace::new();
+    let store = ws.store();
+    let deepest = (1..=crate::names::MAX_DEPTH).map(|n| format!("d{n}")).collect::<Vec<_>>().join("/");
+    store.write("Deep", &deepest, Kind::Ui, UI, false).unwrap();
+    // One folder deeper than an id may name, made outside Papote.
+    let too_deep = ws.file(&format!(".papote/mockups/{deepest}/d9"));
+    std::fs::create_dir_all(&too_deep).unwrap();
+    std::fs::write(too_deep.join("Lost.ui.json"), UI).unwrap();
+    let listed = store.list().unwrap();
+    assert_eq!(listed.iter().map(|m| m.id()).collect::<Vec<_>>(), [format!("{deepest}/Deep")]);
+    for mockup in listed {
+        assert_eq!(store.find(&mockup.id()).unwrap(), mockup);
+    }
+}
+
+#[test]
+fn a_name_ending_like_a_mockup_file_is_refused_and_an_older_one_is_found_by_its_id() {
+    let ws = Workspace::new();
+    let store = ws.store();
+    for name in ["Home.html", "Home.HTML", "Plan.salt", "Tree.ui.json"] {
+        let why = store.write(name, "", Kind::Ui, UI, false).err().unwrap().to_string();
+        assert!(why.contains("extension"), "{name}: {why}");
+    }
+    assert!(store.write("Home", "", Kind::Ui, UI, false).is_ok());
+    assert!(store.rename("Home", Some("Home.salt"), None).is_err());
+    // Written before such names were refused: the ui mockup `Home.html`, beside the html one `Page`.
+    std::fs::write(ws.file(".papote/mockups/Home.html.ui.json"), UI).unwrap();
+    std::fs::write(ws.file(".papote/mockups/Page.html"), "<p>x</p>").unwrap();
+    let found = store.find("Home.html").unwrap();
+    assert_eq!((found.name.as_str(), found.kind), ("Home.html", Kind::Ui));
+    assert_eq!(store.find("Page.html").unwrap().kind, Kind::Html);
+    assert_eq!(store.find(".papote/mockups/Home.html.ui.json").unwrap().name, "Home.html");
+}
+
+#[test]
+fn links_to_a_mockup_are_encoded_wherever_they_are_given() {
+    let ws = Workspace::new();
+    let mut plugin = Mockups { store: ws.store() };
+    let mut out = Outbox::default();
+    plugin.handle("create", &json!({ "name": "Plugin details (B)", "dir": "my settings", "kind": "ui" }), &mut out).unwrap();
+    let read: Value = serde_json::from_str(&tool(&mut plugin, "read", json!({ "id": "my settings/Plugin details (B)" })).unwrap().text).unwrap();
+    assert_eq!(read["link"], "mockup:my%20settings/Plugin%20details%20%28B%29");
+    let found = plugin.handle("search.palette", &json!({ "query": "details", "seq": 1 }), &mut out).unwrap();
+    assert_eq!(found["results"][0]["target"], read["link"]);
+    let link = read["link"].as_str().unwrap();
+    let resolved = plugin.handle("resolveLink", &json!({ "workspace": "dev", "links": [link] }), &mut out).unwrap();
+    assert_eq!(resolved["results"][0]["title"], "Plugin details (B)");
+}
+
+#[test]
+fn a_refused_kind_says_its_reason_as_every_refusal_does() {
+    let ws = Workspace::new();
+    let mut plugin = Mockups { store: ws.store() };
+    let refused = plugin.handle("create", &json!({ "name": "X", "kind": "svg" }), &mut Outbox::default()).unwrap_err();
+    assert_eq!(refused.data, Some(json!({ "reason": "invalid" })));
+}
+
+/// The `ui` shapes the frame's `parseUi` and this check must read alike (test/ui-cases.json, read by
+/// test/uiCases.test.ts too): `check` is the column `check`.
+#[test]
+fn the_check_reads_the_shared_ui_cases_as_the_table_says() {
+    let cases: Value = serde_json::from_str(include_str!("../../test/ui-cases.json")).unwrap();
+    for case in cases.as_array().unwrap() {
+        let source = case["source"].as_str().unwrap();
+        let passed = check(Kind::Ui, source).is_ok();
+        assert_eq!(passed, case["check"].as_bool().unwrap(), "{}: {source}", case["name"]);
+    }
 }

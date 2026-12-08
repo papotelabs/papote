@@ -51,6 +51,12 @@ describe("the header", () => {
     expect(text).toMatch(/sampled every 2 s · \d\d:\d\d:\d\d/);
   });
 
+  it("gives each address a copy button", async () => {
+    await start();
+    expect(shell.one("ui-copy-button", { label: "Copy the LAN address" }).props.text).toBe("192.168.1.23");
+    expect(shell.one("ui-copy-button", { label: "Copy the public IP" }).props.text).toBe("203.0.113.42");
+  });
+
   it("says the public IP is off, with a link to its setting, or unavailable with the last good one", async () => {
     await start([], {}, backend({ addresses: () => ({ lan: null, publicIp: { state: "off" } }) }));
     expect(shell.text()).toContain("public IP ·");

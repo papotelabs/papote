@@ -1,7 +1,8 @@
 // Pieces the Changes pane and the Git tab both draw: the branch line, a status letter, and the
-// notice of a repository Git cannot read (wiki: Git plugin › Edge states).
+// notice of a repository Git cannot read (wiki: Git plugin › Edge states); and how both read again
+// on Git's notices.
 
-import { el, type ElementNode, type Tone } from "@papote/plugin/view";
+import { el, onViewEvent, type ElementNode, type Tone } from "@papote/plugin/view";
 import type { Changes, ChangesOk } from "../shared/types.ts";
 import type { Words } from "./strings.ts";
 
@@ -35,4 +36,28 @@ export function stateNotice(w: Words, changes: Exclude<Changes, ChangesOk>): Ele
   if (hint !== "") nodes.push(el("ui-text", { size: "small" }, [hint]));
   nodes.push(el("ui-text", { size: "small", emphasis: "low" }, [changes.message]));
   return nodes;
+}
+
+/** A view that reads the repository's changes: the reads still out, and what it last read. */
+export interface ChangesReader {
+  readonly reading: number;
+  readonly fingerprint: string | null;
+  load(): Promise<void>;
+}
+
+/**
+ * Reads again on Git's notices, unless a read is out: `changes` with a fingerprint the view has not
+ * seen (another of Git's views read something new), and `branch` (a branch switched, created or
+ * fetched: the files may differ now).
+ */
+export function readOnNotices(reader: () => ChangesReader | null): void {
+  onViewEvent("changes", (data) => {
+    const view = reader();
+    const fingerprint = typeof data === "object" && data !== null ? (data as Record<string, unknown>).fingerprint : null;
+    if (view?.reading === 0 && fingerprint !== view.fingerprint) void view.load();
+  });
+  onViewEvent("branch", () => {
+    const view = reader();
+    if (view?.reading === 0) void view.load();
+  });
 }

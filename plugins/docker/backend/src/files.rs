@@ -2,14 +2,16 @@
 //! Docker tab shows: a Dockerfile's stages and exposed ports, a compose file's services. Read off
 //! the disk, so it works without the engine.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use serde::Serialize;
 
-/// Folders never searched besides hidden ones: dependencies and build output.
-/// The deepest folder the walk enters, and the largest file it reads: a hostile tree or file cannot exhaust the component.
+/// The deepest folder the walk enters: a hostile tree cannot exhaust the component.
 const MAX_DEPTH: usize = 24;
+/// The largest file it reads.
 const MAX_FILE_BYTES: u64 = 4 << 20;
+/// Folders never searched besides hidden ones: dependencies and build output.
 const SKIPPED_DIRS: [&str; 2] = ["node_modules", "target"];
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -90,20 +92,47 @@ pub fn kind(name: &str) -> Option<Kind> {
     (yaml && (name.starts_with("compose.") || name.starts_with("docker-compose."))).then_some(Kind::Compose)
 }
 
-/// Finds and reads the Docker files under `root`, sorted by path.
-pub fn read(root: &Path) -> DockerFiles {
-    let mut found = DockerFiles::default();
-    visit(root, root, 0, &mut found);
-    found.dockerfiles.sort_by(|a, b| a.path.cmp(&b.path));
-    found.compose_files.sort_by(|a, b| a.path.cmp(&b.path));
-    found
+/// The modification time of every folder the walk listed and every Docker file it read: a file
+/// added, removed or renamed changes its folder's, an edit the file's.
+#[derive(Debug, Default)]
+pub struct Stamps(Vec<(PathBuf, Option<SystemTime>)>);
+
+impl Stamps {
+    fn add(&mut self, path: &Path) {
+        self.0.push((path.to_owned(), modified(path)));
+    }
+
+    /// Whether any folder or file is not as the walk found it (one stat each, no listing).
+    pub fn changed(&self) -> bool {
+        self.0.iter().any(|(path, at)| modified(path) != *at)
+    }
 }
 
-fn visit(root: &Path, dir: &Path, depth: usize, found: &mut DockerFiles) {
+fn modified(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|meta| meta.modified()).ok()
+}
+
+/// Finds and reads the Docker files under `root`, sorted by path.
+pub fn read(root: &Path) -> DockerFiles {
+    read_stamped(root).0
+}
+
+/// As [`read`], with the stamps that tell later whether a walk would find anything new.
+pub fn read_stamped(root: &Path) -> (DockerFiles, Stamps) {
+    let mut found = DockerFiles::default();
+    let mut stamps = Stamps::default();
+    visit(root, root, 0, &mut found, &mut stamps);
+    found.dockerfiles.sort_by(|a, b| a.path.cmp(&b.path));
+    found.compose_files.sort_by(|a, b| a.path.cmp(&b.path));
+    (found, stamps)
+}
+
+fn visit(root: &Path, dir: &Path, depth: usize, found: &mut DockerFiles, stamps: &mut Stamps) {
     if depth > MAX_DEPTH {
         found.problems.push(format!("{} is nested too deep to search", relative(root, dir)));
         return;
     }
+    stamps.add(dir);
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) => {
@@ -118,12 +147,13 @@ fn visit(root: &Path, dir: &Path, depth: usize, found: &mut DockerFiles) {
         let path = entry.path();
         if file_type.is_dir() {
             if !name.starts_with('.') && !SKIPPED_DIRS.contains(&name.as_str()) {
-                visit(root, &path, depth + 1, found);
+                visit(root, &path, depth + 1, found, stamps);
             }
             continue;
         }
         let Some(kind) = file_type.is_file().then(|| kind(&name)).flatten() else { continue };
         let shown = relative(root, &path);
+        stamps.add(&path);
         if entry.metadata().is_ok_and(|meta| meta.len() > MAX_FILE_BYTES) {
             found.problems.push(format!("{shown} is too large to read"));
             continue;

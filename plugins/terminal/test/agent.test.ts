@@ -83,7 +83,7 @@ describe("the place of an agent's session", () => {
   it("is the end, in opening order, after the placed tabs and a new session of the person's", async () => {
     await start({}, mixed);
     expect(keys()).toEqual(["t_3", "t_1", "t_2", "t_4"]);
-    shell.go({ new: "1" });
+    shell.go({ new: "n1" });
     await shell.settle();
     expect(keys()).toEqual(["t_3", "t_1", "t_5", "t_2", "t_4"]);
     expect(backend.layout).toEqual(["t_3", "t_1", "t_5"]);

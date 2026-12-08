@@ -2,7 +2,7 @@
 // of the file shown asks one rebase; the editor's own versions and a failed look do not.
 
 import { describe, expect, it } from "vitest";
-import { DiskWatch, POLL_MS, SAFETY_MS } from "../views/diskWatch.ts";
+import { DiskWatch, KNOWN_MAX, POLL_MS, SAFETY_MS } from "../views/diskWatch.ts";
 
 /** A watcher on fake timers and a fake disk. */
 function rig() {
@@ -56,6 +56,23 @@ function pushRig(options: { refuse?: boolean } = {}) {
   const live = () => timers.filter((t) => t.live).map((t) => t.ms);
   return { disk, changed, watch, watches, settle, live };
 }
+
+describe("check (the Refresh button)", () => {
+  it("looks at once and says whether the file shown changed, rebasing only when it did", async () => {
+    const r = pushRig();
+    r.disk.set("a.txt", "v1");
+    r.watch.watch("a.txt");
+    await r.settle();
+    r.watch.seen("a.txt", "v1");
+    expect(await r.watch.check("a.txt")).toBe(false);
+    expect(r.changed).toEqual([]);
+    r.disk.set("a.txt", "v2");
+    expect(await r.watch.check("a.txt")).toBe(true);
+    expect(r.changed).toEqual(["a.txt"]);
+    expect(await r.watch.check("a.txt")).toBe(false);
+    expect(await r.watch.check("other.txt")).toBe(false);
+  });
+});
 
 describe("the disk watch under Papote's watch", () => {
   it("looks quickly until the watch is up, then only as a net, and a change looks at once", async () => {
@@ -162,5 +179,19 @@ describe("the disk watch", () => {
     expect(r.changed).toEqual([]);
     r.watch.watch(null);
     expect(r.timers.every((t) => !t.live)).toBe(true);
+  });
+});
+
+describe("the versions kept", () => {
+  it("keeps the most recently seen files only, never more than KNOWN_MAX", async () => {
+    const r = rig();
+    for (let i = 0; i < KNOWN_MAX * 3; i++) r.watch.seen(`f${String(i)}.txt`, "v1");
+    expect(r.watch.knownCount).toBe(KNOWN_MAX);
+    // The newest is still known: a change of it asks a rebase.
+    const last = `f${String(KNOWN_MAX * 3 - 1)}.txt`;
+    r.disk.set(last, "v2");
+    r.watch.watch(last);
+    await r.tick();
+    expect(r.changed).toEqual([last]);
   });
 });

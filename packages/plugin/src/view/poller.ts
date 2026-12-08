@@ -104,12 +104,8 @@ export function createPoller<T>(options: PollerOptions<T>): Poller {
     }
     busy = true;
     const mine = generation;
-    let reading: Promise<T>;
-    try {
-      reading = options.read();
-    } catch (e) {
-      reading = Promise.reject(e instanceof Error ? e : new Error(String(e)));
-    }
+    // An async arrow runs at once, so `read` is still called synchronously; a throw becomes a rejection.
+    const reading = (async () => options.read())();
     void reading.then(
       (value) => { finish(mine, () => { options.onAnswer(value); }); },
       (e: unknown) => { finish(mine, () => { options.onError?.(e); }); },

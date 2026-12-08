@@ -80,6 +80,19 @@ describe("a workspace without the file", () => {
   });
 });
 
+describe("a Todos panel", () => {
+  it("puts a checkbox back when its tick is not saved", async () => {
+    const todos = panel("p_t", "dashboard", "todos", [1, 1, 1, 3], { items: [{ id: "t_1", text: "a", done: false }] });
+    await start(new FakeBackend([dash("d_1", "Today", [todos])]));
+    const box = shell.one("ui-checkbox");
+    box.props.checked = true; // what the shell's own checkbox did when clicked
+    backend.failNext = "disk full";
+    await press(box, "change", { checked: true });
+    expect(shell.text()).toContain("Could not save the todos: disk full");
+    expect(shell.one("ui-checkbox").props.checked).toBe(false);
+  });
+});
+
 describe("the frame's menu", () => {
   it("resizes and moves a panel with the placing functions, and asks before removing a list", async () => {
     const todos = panel("p_t", "dashboard", "todos", [1, 1, 1, 3], { items: [{ id: "t_1", text: "a", done: false }] });
@@ -142,6 +155,8 @@ describe("lent panels", () => {
     expect(shell.one("ui-slot").id).toBe(slot.id);
     await press(slot, "config", { request: "r2", config: { big: "y".repeat(20_000) } });
     expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r2", error: expect.stringMatching(/the settings are .* 16 kB at most/) } });
+    await press(slot, "config", { request: "r3", config: ["not", "an", "object"] });
+    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r3", error: "Not saved: a panel's settings are an object of named values." } });
   });
 
   it("refuses a lent panel's setting that would make its context heavier than the shell allows, whatever the config limit", async () => {
@@ -399,6 +414,18 @@ describe("dragging on the grid (a stub of the shell's editable grid)", () => {
     await shell.settle();
     expect(shell.refused).toEqual([]);
     expect(shell.all("ui-panel").map((n) => n.props.label)).toEqual(["Todos!", "runs!, lent by Runner"]);
+  });
+
+  it("refuses a drop or a menu change that would push a panel below row 1000, saving nothing", async () => {
+    const low = panel("p_n", "dashboard", "note", [1, 1000, 1, 1], { text: "x" });
+    await start(new FakeBackend([dash("d_1", "Today", [low, panel("p_t", "dashboard", "todos", [2, 1000, 1, 1], { items: [] })])]));
+    await press(shell.one("ui-icon-button", { label: "Edit note: size, place, removal" }));
+    await press(shell.one("ui-menu-item", { label: "Width: Half" }), "select");
+    expect(shell.sent("announce").at(-1)).toMatchObject({ text: expect.stringContaining("There is no room"), assertive: true });
+    expect(shell.all("ui-text").some((t) => shell.textOf(t).includes("There is no room"))).toBe(true);
+    await press(shell.one("ui-grid"), "move", { key: "p_t", column: 1, row: 1000 });
+    expect(saves()).toHaveLength(0);
+    expect(where()).toEqual(["p_n@1000,1:1x1", "p_t@1000,2:1x1"]);
   });
 
   it("keeps the panel moved by the menu in the tree", async () => {

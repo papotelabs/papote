@@ -82,7 +82,7 @@ export class RunLog {
   /** A `run.log` event: new records of some run. */
   feed(data: unknown): void {
     const f = asFeed(data);
-    if (!f || f.run !== this.run || !this.ready || this.disposed) return;
+    if (f?.run !== this.run || !this.ready || this.disposed) return;
     if (this.reading) {
       this.pending = Math.max(this.pending, f.next);
       return;
@@ -100,7 +100,7 @@ export class RunLog {
   /** A `run.ended` event: what of the end this view has not read, it reads. */
   ended(data: unknown): void {
     const e = asEnded(data);
-    if (!e || e.run.id !== this.run || !this.ready || this.disposed) return;
+    if (e?.run.id !== this.run || !this.ready || this.disposed) return;
     if (this.reading) this.pending = Math.max(this.pending, e.size);
     else if (e.size > (places.get(this.run) ?? 0)) void this.read(false);
   }
@@ -133,18 +133,10 @@ export class RunLog {
     let from: number | undefined = fresh ? undefined : places.get(this.run) ?? 0;
     try {
       for (let i = 0; i < PAGES_PER_READ; i++) {
-        const page = asPage(await call<unknown>("log", from === undefined ? { run: this.run } : { run: this.run, from }));
-        if (this.disposed) return;
-        if (!page) throw new Error(this.w.t("log.badAnswer"));
-        if (from === undefined && page.skipped > 0) this.note(this.w.t("log.skipped", { size: this.w.bytes(page.skipped) }));
-        if (from === undefined && page.state === "removed") this.note(this.w.t("log.removed"));
-        if (splitter) splitter.add(page.records);
-        else this.apply(asIs(page.records));
-        places.set(this.run, page.next);
-        from = page.next;
-        const done = page.next >= Math.max(page.size, this.pending);
-        if (splitter) this.apply(splitter.take(done));
-        if (done) break;
+        const step = await this.readPage(from, splitter);
+        if (step === "disposed") return;
+        from = step.next;
+        if (step.done) break;
       }
       this.host.problem(null);
     } catch (e) {
@@ -155,6 +147,26 @@ export class RunLog {
       this.reading = false;
     }
     if (!this.disposed && this.pending > (places.get(this.run) ?? 0)) void this.read(false);
+  }
+
+  /** One page of the stored log, applied; "disposed" when the view went away meanwhile. */
+  private async readPage(from: number | undefined, splitter: Splitter | null): Promise<{ next: number; done: boolean } | "disposed"> {
+    const page = asPage(await call<unknown>("log", from === undefined ? { run: this.run } : { run: this.run, from }));
+    if (this.disposed) return "disposed";
+    if (!page) throw new Error(this.w.t("log.badAnswer"));
+    if (from === undefined) this.noteStart(page);
+    if (splitter) splitter.add(page.records);
+    else this.apply(asIs(page.records));
+    places.set(this.run, page.next);
+    const done = page.next >= Math.max(page.size, this.pending);
+    if (splitter) this.apply(splitter.take(done));
+    return { next: page.next, done };
+  }
+
+  /** What the first page of a log says about the part that is gone. */
+  private noteStart(page: { skipped: number; state: string }): void {
+    if (page.skipped > 0) this.note(this.w.t("log.skipped", { size: this.w.bytes(page.skipped) }));
+    if (page.state === "removed") this.note(this.w.t("log.removed"));
   }
 
   private note(text: string): void {

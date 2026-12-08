@@ -1,8 +1,9 @@
 //! The wiki's part of the protocol (wiki: Plugin runtime › Protocol), on `papote-plugin-sdk`: the
-//! four tools; the tab's handlers (wiki: Wiki plugin › Backend); the
-//! `shell.link` handler `resolveLink`, the Ctrl K provider `search.palette` and the command
-//! `newPage`; the `shell.menu` handler `menu.run`; and the settings. A tool's refusal is a result with `isError`; a handler's is a
-//! JSON-RPC error whose message the tab shows, with `data.reason` one of four statuses.
+//! four tools; the tab's handlers (wiki: Wiki plugin › Backend); the `shell.link` handler
+//! `resolveLink`, the Ctrl K provider `search.palette` and the command `newPage`; the
+//! `shell.menu` handler `menu.run`; and the settings. A tool's refusal is a result with
+//! `isError`; a handler's is a JSON-RPC error whose message the tab shows, with `data.reason`
+//! `invalid`, `not-found`, `busy`, `storage` or `unavailable`.
 //!
 //! After a write, the plugin's views are told `changed` and the shell `linksChanged` for `wiki:`,
 //! through the SDK's `Outbox`.
@@ -22,16 +23,29 @@ use crate::store::{DocError, Mint, Store, StoredDoc};
 use crate::tools;
 
 /// What every call says when the workspace has no folder (wiki: Wiki plugin › Permissions).
-pub const NO_FOLDER: &str = "the workspace has no folder, so it has no wiki";
+pub(crate) const NO_FOLDER: &str = "the workspace has no folder, so it has no wiki";
 
 pub struct Wiki {
-    pub store: Store,
+    pub(crate) store: Store,
     /// The workspace folder as this code reaches it: `/workspace` in the component.
     root: PathBuf,
     /// The granted root, `<root>/.papote`: absent when the workspace has no folder.
     grant: PathBuf,
     /// `searchMaxResults`.
-    pub search_max: usize,
+    pub(crate) search_max: usize,
+    /// Why the Folder setting cannot be used: it is outside the granted root. Every call says so.
+    folder_refused: Option<String>,
+}
+
+/// Why a Folder outside `.papote` is refused rather than tried: the plugin's one grant is
+/// `${workspace}/.papote`, the component sees only that folder, and a path outside every folder it
+/// sees is refused inside the component (wiki: Plugin sandbox › The wrapped host), so it never
+/// reaches Papote and no permission card can offer the grant.
+fn outside_grant(folder: &str) -> String {
+    format!(
+        "the Folder setting {folder:?} is outside .papote, the only folder the Wiki plugin may read and write; \
+         set Folder to a folder inside .papote, such as .papote/wiki"
+    )
 }
 
 /// The ids of the `shell.menu` items the manifest declares on the place `wiki.page`.
@@ -65,9 +79,9 @@ impl From<Failure> for RpcError {
 impl From<DocError> for Failure {
     fn from(error: DocError) -> Self {
         let reason = match &error {
-            DocError::Invalid(_) | DocError::Taken(_) | DocError::NotAnOrphan(_) => "invalid",
+            DocError::Invalid(_) | DocError::Taken(_) | DocError::NotAnOrphan(_) | DocError::Unreadable(_) => "invalid",
             DocError::NotFound(_) => "not-found",
-            DocError::Busy => "busy",
+            DocError::Busy | DocError::Changed(_) => "busy",
             DocError::Storage(_) => "storage",
         };
         Self(error.to_string(), reason)
@@ -95,6 +109,7 @@ impl Wiki {
             grant: root.join(".papote"),
             root,
             search_max: MAX_HITS,
+            folder_refused: None,
         }
     }
 
@@ -111,12 +126,17 @@ impl Wiki {
     /// Runs a handler; `None` for a name that is none.
     fn call_handler(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Option<Result<Value, Failure>> {
         let &(_, writes) = HANDLERS.iter().find(|(name, _)| *name == method)?;
-        if !self.has_folder() {
+        let unavailable = if self.has_folder() {
+            self.folder_refused.clone()
+        } else {
+            Some(NO_FOLDER.to_owned())
+        };
+        if let Some(why) = unavailable {
             return Some(match method {
-                "list" => Ok(json!({ "state": "no-folder" })),
+                "list" if !self.has_folder() => Ok(json!({ "state": "no-folder" })),
                 "resolveLink" => Ok(links::unavailable(params)),
                 "search.palette" => Ok(json!({ "seq": params["seq"], "results": [] })),
-                _ => Err(Failure(NO_FOLDER.to_owned(), "unavailable")),
+                _ => Err(Failure(why, "unavailable")),
             });
         }
         if method == "menu.run" {
@@ -143,6 +163,9 @@ impl papote_plugin_sdk::Plugin for Wiki {
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
         if !self.has_folder() {
             return Err(NO_FOLDER.to_owned());
+        }
+        if let Some(why) = &self.folder_refused {
+            return Err(why.clone());
         }
         let value = tools::call(&mut self.store, call.name, call.arguments)?;
         if tools::writes(call.name) {
@@ -180,6 +203,10 @@ impl papote_plugin_sdk::Plugin for Wiki {
             page_chars: count("maxPageChars", Limits::default().page_chars),
             sources: count("maxSources", Limits::default().sources),
         };
+        self.folder_refused = (!layout.state().starts_with(&self.grant)).then(|| outside_grant(folder));
+        if let Some(why) = &self.folder_refused {
+            eprintln!("wiki: {why}");
+        }
         let moved = layout != self.store.layout;
         self.store.layout = layout;
         self.store.limits = limits;
@@ -192,30 +219,37 @@ impl papote_plugin_sdk::Plugin for Wiki {
 }
 
 impl Wiki {
-    /// The `shell.menu` handler `menu.run`. `open-folder` and `new-page-here` come from a folder row of the Pages tree (context `{ folder }`, no id): they answer the route of the Wiki tab's listing of that folder (`/w/<workspace>/wiki/~folder/<segments>`), `new-page-here` with `?new=1` so the tab opens its New page form there; they read nothing from the store and refuse a missing or empty folder. `edit-page` answers the route of the page's Markdown file in the Files plugin; `page-settings` and `delete-page` tell the views to open the page's settings or its deletion. Refuses an unknown item, and a page that is gone.
+    /// The `shell.menu` handler `menu.run`.
+    ///
+    /// - `open-folder` and `new-page-here` come from a folder row of the Pages tree (context
+    ///   `{ folder }`, no id): they answer the route of the Wiki tab's listing of that folder
+    ///   (`/w/<workspace>/wiki/~folder/<segments>`), `new-page-here` with `?new=1` so the tab opens
+    ///   its New page form there. They read nothing from the store and refuse a missing or empty
+    ///   folder.
+    /// - `edit-page` answers the route of the page's Markdown file in the Files plugin.
+    /// - `page-settings` and `delete-page` tell the views to open the page's settings or its deletion.
+    ///
+    /// Refuses an unknown item, and a page that is gone.
     fn menu_item(&mut self, params: &Value, out: &mut Outbox) -> Result<Value, Failure> {
         let item = params["item"].as_str().unwrap_or_default();
         if !MENU_ITEMS.contains(&item) {
             return Err(Failure(format!("no menu item {item}"), "invalid"));
         }
+        let workspace = params["workspace"].as_str().unwrap_or_default();
         if matches!(item, "open-folder" | "new-page-here") {
             let folder = params["context"]["folder"]
                 .as_str()
                 .filter(|folder| !folder.is_empty())
                 .ok_or_else(|| Failure("the menu came without the folder".to_owned(), "invalid"))?;
-            let workspace = params["workspace"].as_str().unwrap_or_default();
-            let path: Vec<String> = folder.split('/').filter(|segment| !segment.is_empty()).map(links::encoded).collect();
             let hint = if item == "new-page-here" { "?new=1" } else { "" };
-            return Ok(json!({ "route": format!("/w/{workspace}/wiki/~folder/{}{hint}", path.join("/")) }));
+            return Ok(json!({ "route": format!("/w/{workspace}/wiki/~folder/{}{hint}", route_path(folder)) }));
         }
         let id = doc_id(&params["context"])?;
         let stored = self.store.get(&id)?;
         match item {
             "edit-page" => {
-                let workspace = params["workspace"].as_str().unwrap_or_default();
                 let page = self.store.layout.in_workspace(&stored.page);
-                let path: Vec<String> = page.split('/').filter(|segment| !segment.is_empty()).map(links::encoded).collect();
-                Ok(json!({ "route": format!("/w/{workspace}/files/{}", path.join("/")) }))
+                Ok(json!({ "route": format!("/w/{workspace}/files/{}", route_path(&page)) }))
             }
             _ => {
                 let action = if item == "delete-page" { "delete" } else { "settings" };
@@ -229,18 +263,13 @@ impl Wiki {
         let store = &mut self.store;
         match method {
             "list" => {
-                let (listed, problems) = store.list_checked()?;
-                let orphans = store.orphans(&listed)?;
+                let mut listing = tools::list_value(store, true)?;
                 let layout = &store.layout;
-                Ok(json!({
-                    "state": "ok",
-                    "folder": layout.folder_in_workspace(),
-                    "file": layout.index_in_workspace(),
-                    "docs": listed.iter().map(|stored| summary(store, stored)).collect::<Vec<_>>(),
-                    "orphans": tools::orphans_value(layout, &orphans),
-                    "problems": problems,
-                    "rewriteLinks": store.rewrite_links,
-                }))
+                listing["state"] = json!("ok");
+                listing["folder"] = json!(layout.folder_in_workspace());
+                listing["file"] = json!(layout.index_in_workspace());
+                listing["rewriteLinks"] = json!(store.rewrite_links);
+                Ok(listing)
             }
             "get" => {
                 let stored = store.get(&doc_id(params)?)?;
@@ -272,7 +301,8 @@ impl Wiki {
                     return Err(Failure("the search needs a non-empty q".to_owned(), "invalid"));
                 }
                 let docs = store.list_texts()?;
-                Ok(serde_json::to_value(search(&docs, query, self.search_max)).unwrap_or_default())
+                serde_json::to_value(search(&docs, query, self.search_max))
+                    .map_err(|error| Failure(format!("failed to encode the search's results: {error}"), "storage"))
             }
             "adopt" => {
                 let adopted = store.adopt(&page_param(params)?)?;
@@ -297,6 +327,12 @@ impl Wiki {
     }
 }
 
+/// `path`, `/`-separated, as the segments of a route: each percent-encoded, empty ones dropped.
+fn route_path(path: &str) -> String {
+    let segments: Vec<String> = path.split('/').filter(|segment| !segment.is_empty()).map(links::encoded).collect();
+    segments.join("/")
+}
+
 fn doc_id(params: &Value) -> Result<DocId, Failure> {
     Ok(DocId::new(tools::required_id(params)?))
 }
@@ -309,16 +345,9 @@ fn page_param(params: &Value) -> Result<String, Failure> {
         .ok_or_else(|| Failure("page is required: an unlisted page's path, as list gives it".to_owned(), "invalid"))
 }
 
-/// A doc as a listing sends it: whether its page says anything rather than the page itself.
-fn summary(store: &Store, stored: &StoredDoc) -> Value {
-    let mut value = tools::doc_value(&store.layout, stored);
-    value["written"] = json!(stored.written);
-    value
-}
-
 /// A doc as sent on its own: with its page's Markdown.
 fn record(store: &Store, stored: &StoredDoc) -> Value {
-    let mut value = summary(store, stored);
+    let mut value = tools::summary(&store.layout, stored);
     value["documentation"] = json!(stored.doc.documentation());
     value
 }

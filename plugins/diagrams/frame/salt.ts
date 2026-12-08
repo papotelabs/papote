@@ -156,7 +156,8 @@ function readChar(p: Parser, i: number): number {
     b.cell += c;
   } else if (c === "{") {
     const mark = p.text[i + 1] ?? "";
-    const known = /[+!-*/T^S]/.test(mark);
+    // `-` escaped: unescaped, `!-*` is the range U+0021–U+002A, which takes `"`, `(` and `#` for marks.
+    const known = /[+!\-*/T^S#]/.test(mark);
     openGroup(p, b, mark);
     return known ? i + 2 : i + 1;
   } else if (c === "}") {

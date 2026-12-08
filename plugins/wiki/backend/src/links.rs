@@ -6,7 +6,7 @@
 
 use serde_json::{Value, json};
 
-use crate::doc::same_name;
+use crate::doc::{DocId, same_name};
 use crate::search::{Field, search};
 use crate::store::{DocError, Store, StoredDoc};
 
@@ -14,11 +14,28 @@ use crate::store::{DocError, Store, StoredDoc};
 const TAB: &str = "wiki";
 const ICON: &str = "file-text";
 
-/// `resolveLink { workspace, links }`: one result per link, in the order asked.
-pub fn resolve(store: &mut Store, params: &Value) -> Result<Value, DocError> {
+/// `resolveLink { workspace, links }`: one result per link, in the order asked. Read without the
+/// write lock, as Ctrl K is: links on screen must not fail as busy while an agent writes. Only
+/// when an entry waits for its id is the listing written back first, under the lock; if another
+/// writer holds it, the links resolve from the read, a page whose id is not kept yet routed by its
+/// name.
+pub(crate) fn resolve(store: &mut Store, params: &Value) -> Result<Value, DocError> {
     let workspace = params["workspace"].as_str().unwrap_or_default();
-    let docs = store.list()?;
-    let results: Vec<Value> = links_of(params).iter().map(|link| resolve_one(&docs, workspace, link)).collect();
+    let mut listing = store.peek()?;
+    if listing.rewrite {
+        match store.list() {
+            Ok(docs) => {
+                listing.docs = docs;
+                listing.minted.clear();
+            }
+            Err(DocError::Busy | DocError::Changed(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let results: Vec<Value> = links_of(params)
+        .iter()
+        .map(|link| resolve_one(&listing.docs, &listing.minted, workspace, link))
+        .collect();
     Ok(json!({ "results": results }))
 }
 
@@ -39,7 +56,7 @@ pub fn find<'a>(docs: &'a [StoredDoc], reference: &str) -> Option<&'a StoredDoc>
         .or_else(|| docs.iter().find(|stored| same_name(stored.doc.name(), reference)))
 }
 
-fn resolve_one(docs: &[StoredDoc], workspace: &str, link: &Value) -> Value {
+fn resolve_one(docs: &[StoredDoc], minted: &[DocId], workspace: &str, link: &Value) -> Value {
     let Some(rest) = link.as_str().and_then(|link| link.strip_prefix("wiki:")) else {
         return json!({ "error": "invalid", "message": "Not a wiki: link." });
     };
@@ -59,7 +76,9 @@ fn resolve_one(docs: &[StoredDoc], workspace: &str, link: &Value) -> Value {
         return json!({ "error": "not-found", "message": format!("No page called {reference}.") });
     };
     let doc = &stored.doc;
-    let mut route = format!("/w/{workspace}/{TAB}/{}", encoded(doc.id().as_str()));
+    // An id not kept yet would lead nowhere once the listing is written back: the name does.
+    let reference = if minted.contains(doc.id()) { doc.name() } else { doc.id().as_str() };
+    let mut route = format!("/w/{workspace}/{TAB}/{}", encoded(reference));
     let mut answer = json!({ "title": doc.name(), "icon": ICON });
     if let Some(heading) = heading {
         // The anchor the page's heading gets in the shell, which is what the tab looks for.
@@ -75,12 +94,13 @@ fn resolve_one(docs: &[StoredDoc], workspace: &str, link: &Value) -> Value {
 
 /// A heading's anchor, as the shell makes it (`headingSlug` in `markdownLinks.ts`, first of its
 /// text): trimmed and lowercased, everything but letters, marks, numbers, connector punctuation,
-/// spaces and `-` dropped, each space a `-`, cut at 200 UTF-16 units.
+/// spaces and `-` dropped, each space a `-`, cut at 200 UTF-16 units. The same rule is in
+/// `views/slug.ts` and the shell's `headingSlug`: keep the three in step.
 pub fn heading_slug(text: &str) -> String {
     let mut slug = String::new();
     let mut units = 0;
     for c in text.trim().chars().flat_map(char::to_lowercase) {
-        let kept = c.is_alphanumeric() || c.is_numeric() || is_mark(c) || is_connector(c) || c == '-' || c == ' ';
+        let kept = c.is_alphanumeric() || is_mark(c) || is_connector(c) || c == '-' || c == ' ';
         if !kept {
             continue;
         }

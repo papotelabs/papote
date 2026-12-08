@@ -53,6 +53,12 @@ impl Whitespace {
     }
 }
 
+/// The settings' maximums, as `plugin.json` declares them.
+pub const MAX_DIFF_KB: u64 = 2048;
+pub const MAX_AGENT_DIFF_KB: u64 = 1024;
+pub const MAX_STATUS_FILES: u64 = 10_000;
+pub const MAX_BLAME_KB: u64 = 2048;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Limits {
     pub commits_listed: usize,
@@ -101,17 +107,18 @@ impl Limits {
         if let Some(ws) = settings["whitespace"].as_str().and_then(Whitespace::parse) {
             self.whitespace = ws;
         }
+        // The maximums are the manifest's: an answer line holds at most 4 MiB.
         if let Some(n) = count("maxDiffKB", 1) {
-            self.max_diff_bytes = size(n.saturating_mul(1024));
+            self.max_diff_bytes = size(n.min(MAX_DIFF_KB) * 1024);
         }
         if let Some(n) = count("maxAgentDiffKB", 1) {
-            self.max_agent_diff_bytes = size(n.saturating_mul(1024));
+            self.max_agent_diff_bytes = size(n.min(MAX_AGENT_DIFF_KB) * 1024);
         }
         if let Some(n) = count("maxStatusFiles", 1) {
-            self.max_status_files = size(n);
+            self.max_status_files = size(n.min(MAX_STATUS_FILES));
         }
         if let Some(n) = count("maxBlameKB", 1) {
-            self.max_blame_bytes = n.saturating_mul(1024);
+            self.max_blame_bytes = n.min(MAX_BLAME_KB) * 1024;
         }
         if let Some(n) = count("diffContext", 0) {
             self.diff_context = u32::try_from(n.min(100)).unwrap_or(100);

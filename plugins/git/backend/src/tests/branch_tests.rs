@@ -188,6 +188,23 @@ fn branches_in_a_folder_that_is_not_a_repository_says_so() {
 }
 
 #[test]
+fn a_remote_folder_with_spaces_keeps_its_whole_url_and_its_last_fetch() {
+    let lab = repo();
+    sh(lab.path(), &["clone", "-q", "--bare", "ws", "up dir.git"]);
+    let ws = lab.ws();
+    sh(&ws, &["remote", "add", "origin", "../up dir.git"]);
+    sh(&ws, &["remote", "add", "other", "../elsewhere.git"]);
+    let mut p = plugin(&lab);
+    let answer = handler(&mut p, "fetch", json!({ "remote": "origin" })).unwrap();
+    assert_eq!(answer["ok"], true, "{answer}");
+    let remotes = &answer["list"]["remotes"];
+    assert_eq!(remotes[0]["url"], "../up dir.git", "{remotes}");
+    assert!(remotes[0]["lastFetch"].is_string(), "{remotes}");
+    let status = super::call(&mut p, "status", json!({})).unwrap();
+    assert_eq!(status["remotes"][0]["url"], "../up dir.git");
+}
+
+#[test]
 fn fetch_says_new_moved_branches_and_behind_counts() {
     let lab = with_remote();
     let up = lab.path().join("up");

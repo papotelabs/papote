@@ -22,11 +22,8 @@ pub fn is_reference(reference: &str) -> bool {
         Some((rest, digest)) => (rest, Some(digest)),
         None => (reference, None),
     };
-    if let Some(digest) = digest {
-        let Some(hex) = digest.strip_prefix("sha256:") else { return false };
-        if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
-            return false;
-        }
+    if digest.is_some_and(|digest| !is_digest(digest)) {
+        return false;
     }
     let mut parts: Vec<&str> = rest.split('/').collect();
     let first = parts[0];
@@ -46,6 +43,11 @@ pub fn is_reference(reference: &str) -> bool {
         return false;
     }
     parts.iter().all(|part| is_name(part)) && is_name(name)
+}
+
+/// `sha256:` and 64 lowercase hex digits.
+fn is_digest(digest: &str) -> bool {
+    digest.strip_prefix("sha256:").is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
 }
 
 /// `[a-z0-9]+([._-][a-z0-9]+)*`.

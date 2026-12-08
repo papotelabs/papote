@@ -8,7 +8,8 @@ use crate::engine;
 use crate::host::{Host, Run, WORKSPACE};
 
 pub const DEFAULT_LINES: u32 = 200;
-const LOGS_TIMEOUT_MS: u32 = 14_000;
+/// Cut further to the call's time left.
+const LOGS_TIMEOUT_MS: u32 = 10_000;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Line {
@@ -37,7 +38,7 @@ pub fn read(host: &mut dyn Host, program: &str, ids: &[String], id: &str, lines:
         program: program.to_owned(),
         args: ["logs", "--timestamps", "--tail", &lines.to_string(), id].map(str::to_owned).to_vec(),
         cwd: WORKSPACE.to_owned(),
-        timeout_ms: LOGS_TIMEOUT_MS,
+        timeout_ms: engine::time_left(host, LOGS_TIMEOUT_MS).ok_or("the call ran out of time before the log was read; press Read again")?,
     };
     let output = host.run(&run).map_err(|error| error.sentence(program, "Docker", WORKSPACE))?;
     if output.exit_code != Some(0) {

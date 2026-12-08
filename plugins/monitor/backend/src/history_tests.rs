@@ -16,6 +16,8 @@ fn proc(pid: u32, start: u64, kind: Kind, cpu: f32, rss: u64) -> Proc {
         kind,
         cpu,
         rss,
+        owner: None,
+        folder: None,
     }
 }
 

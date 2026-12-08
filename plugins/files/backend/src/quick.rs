@@ -14,7 +14,7 @@
 //! changes (a new file, a rename) drop it.
 
 use crate::limits::Limits;
-use crate::links::{encode, icon_of, path_of_route, route};
+use crate::links::{encode, file_link, icon_of, path_of_route, route};
 use crate::rg::{self, Programs, Scope};
 use crate::walk::walk;
 use crate::words::{fill, words};
@@ -48,14 +48,21 @@ impl FileList {
             self.files = match rg::files(programs, limits, &Scope { dir: ".", glob: None }) {
                 Ok(f) => f,
                 // Files' own walk would take longer still: the last list stays, listed again next time.
-                Err(why) if why == rg::TIMED_OUT => {
+                Err(why) if rg::is_final(&why) => {
                     eprintln!("files: listing the files took too long ({why})");
                     self.at = None;
                     return &self.files;
                 }
                 Err(why) => {
                     eprintln!("files: listing without rg ({why})");
-                    walk(ws, limits, "", None).files.into_iter().map(|(r, _)| r).collect()
+                    let walked = walk(ws, limits, "", None, programs.deadline());
+                    if walked.partial {
+                        // What was found until the handler's time; listed again next time.
+                        self.files = walked.files.into_iter().map(|(r, _)| r).collect();
+                        self.at = None;
+                        return &self.files;
+                    }
+                    walked.files.into_iter().map(|(r, _)| r).collect()
                 }
             };
             self.at = Some(Instant::now());
@@ -170,8 +177,8 @@ pub fn palette(ws: &Workspace, limits: &Limits, list: &mut FileList, programs: &
         .map(|(path, s)| {
             let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
             let (title, target) = match line {
-                Some(n) => (format!("{name}:{n}"), format!("file:{path}#{n}")),
-                None => (name.to_owned(), format!("file:{path}")),
+                Some(n) => (format!("{name}:{n}"), file_link(path, Some(n))),
+                None => (name.to_owned(), file_link(path, None)),
             };
             let mut r =
                 json!({ "id": format!("file:{path}"), "group": w.files_group, "title": title, "icon": icon_of(path, false), "target": target, "score": s });

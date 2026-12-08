@@ -142,7 +142,11 @@ fn conflict_reads_the_marked_text_and_resolve_writes_the_choice_without_staging(
     assert!(sh(&lab.ws(), &["ls-files", "-u"]).contains("a.txt"));
     let again = handler(&mut p, "resolve", json!({ "path": "a.txt", "text": "<<<<<<< ours\nx\n=======\ny\n>>>>>>> theirs\n" })).unwrap();
     assert_eq!((again["ok"].clone(), again["markers"].clone()), (json!(true), json!(1)));
-    handler(&mut p, "stage", json!({ "paths": ["a.txt"] })).unwrap();
+    // Markers left: staging, which marks it resolved, is refused.
+    assert_eq!(handler(&mut p, "stage", json!({ "paths": ["a.txt"] })).unwrap()["reason"], "markers");
+    assert!(sh(&lab.ws(), &["ls-files", "-u"]).contains("a.txt"));
+    handler(&mut p, "resolve", json!({ "path": "a.txt", "text": "one\nboth\nthree\n" })).unwrap();
+    assert_eq!(handler(&mut p, "stage", json!({ "paths": ["a.txt"] })).unwrap()["ok"], true);
     assert_eq!(sh(&lab.ws(), &["ls-files", "-u"]), "");
 }
 
@@ -167,4 +171,26 @@ fn markers_left_counts_the_conflicts_a_text_still_has() {
     use crate::explore::markers_left;
     assert_eq!(markers_left("a\n<<<<<<< x\nb\n=======\nc\n>>>>>>> y\n<<<<<<<\n"), 2);
     assert_eq!(markers_left("a <<<<<<< not a marker\n"), 0);
+}
+
+#[test]
+fn a_blame_whose_rows_would_pass_an_answer_line_says_so_instead() {
+    let lab = repo();
+    let ws = lab.ws();
+    let lines = 40_000;
+    write(&ws, "many.txt", &(0..lines).map(|n| format!("l{n}\n")).collect::<String>());
+    sh(&ws, &["add", "many.txt"]);
+    sh(&ws, &["commit", "-q", "-m", "Many"]);
+    // Every other line from another commit: a row per line.
+    write(&ws, "many.txt", &(0..lines).map(|n| if n % 2 == 0 { format!("L{n}\n") } else { format!("l{n}\n") }).collect::<String>());
+    sh(&ws, &["commit", "-q", "-am", "Every other line"]);
+    let mut p = plugin(&lab);
+    let answer = handler(&mut p, "blame", json!({ "path": "many.txt" })).unwrap();
+    assert_eq!(answer["state"], "too-large", "{}", answer.to_string().chars().take(300).collect::<String>());
+    assert!(answer["message"].as_str().unwrap().contains("range"));
+    let error = super::call(&mut p, "blame", json!({ "path": "many.txt" })).unwrap_err();
+    assert!(error.contains("range of lines"), "{error}");
+    // A range keeps it small.
+    let some = super::call(&mut p, "blame", json!({ "path": "many.txt", "start": 1, "end": 100 })).unwrap();
+    assert_eq!(some["rows"].as_array().unwrap().len(), 100);
 }

@@ -34,6 +34,24 @@ pub fn encode(segment: &str) -> String {
     out
 }
 
+/// The `file:` link of a workspace path, at line `line` when given: only what [`parse`] would
+/// read otherwise is escaped (`%`, `#`, `\` and control characters), so the link stays readable
+/// where a person or an agent sees it. The view's `fileUri` (views/util.ts) writes the same.
+pub fn file_link(path: &str, line: Option<usize>) -> String {
+    let mut out = String::from("file:");
+    for c in path.chars() {
+        if matches!(c, '%' | '#' | '\\') || c.is_ascii_control() {
+            out.push_str(&format!("%{:02X}", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    if let Some(n) = line {
+        out.push_str(&format!("#{n}"));
+    }
+    out
+}
+
 /// `%XX` decoded; `None` for a malformed escape or bytes that are not UTF-8.
 pub fn decode(s: &str) -> Option<String> {
     let bytes = s.as_bytes();

@@ -27,7 +27,7 @@ const APPEND_CHARS = 96 * 1024;
 
 /** Splits records into whole lines; see the file's head. */
 export class Splitter {
-  private open = new Map<LogStream, { text: string; ts: number | undefined }>();
+  private readonly open = new Map<LogStream, { text: string; ts: number | undefined }>();
   private lines: LogLine[] = [];
   private chars = 0;
   private ops: LogOp[] = [];
@@ -73,7 +73,7 @@ export class Splitter {
   }
 
   private close(stream: LogStream | undefined): void {
-    for (const [s, o] of [...this.open]) {
+    for (const [s, o] of this.open) {
       if (stream !== undefined && s !== stream) continue;
       this.open.delete(s);
       this.push({ text: o.text, stream: s, ...time(o.ts) });
@@ -101,7 +101,7 @@ function time(ts: number | undefined): { ts?: number } {
 export function asIs(records: readonly LogRecord[]): LogOp[] {
   const out: LogOp[] = [];
   for (const r of records) {
-    const last = out[out.length - 1];
+    const last = out.at(-1);
     if (r.kind === "chunk" && last?.kind === "chunk" && last.stream === r.stream && last.text.length + r.text.length <= APPEND_CHARS) {
       last.text += r.text;
     } else if (r.kind === "chunk") {

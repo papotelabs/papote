@@ -16,9 +16,9 @@ import {
 } from "@papote/plugin/view";
 import type { ClaudeCli, PlanUsage, StatusRead } from "../shared/types.ts";
 import {
-  Region, STATUS_PAGE, failure, loading, meter, overall, readCli, readQuota, readStatus, service, signInHelp, small, providersLink, type Source,
+  Region, STATUS_PAGE, failure, loading, meter, overall, reader, service, signInHelp, small, providersLink, type Source,
 } from "./draw.ts";
-import { cliState, columnsOf, httpsOnly, meters, planName, troubled } from "./model.ts";
+import { cliState, columnsOf, httpsOnly, meters, planMeters, planName, troubled } from "./model.ts";
 import { startRefresher } from "./refresher.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -77,7 +77,8 @@ function plan(): ElementNode {
   const p = quota.value;
   if (p === null) return el("ui-stack", { gap: 2 }, [...head, el("ui-text", { size: "small" }, [s.t("noTurn")])]);
   const t = now();
-  const list = meters(p, t);
+  // One column shows the plan's two windows only; each model's week waits for a wider panel.
+  const list = narrow() ? planMeters(meters(p, t)) : meters(p, t);
   const meterNodes = list.map((m) => meter(m, s, t, { short: narrow(), withTime: !narrow() }));
   const parts: ElementNode[] = [...head];
   if (columns >= 3 && meterNodes.length > 0) parts.push(el("ui-grid", { columns: 2, gap: 3, fold: false }, meterNodes));
@@ -109,13 +110,13 @@ function redraw(): void {
   send(...out);
 }
 
-async function readAll(): Promise<void> {
-  await Promise.all([
-    readCli().then((v) => { cli = v; send(...drawPlan()); }),
-    readQuota().then((v) => { quota = v; send(...drawPlan()); }),
-    readStatus().then((v) => { status = v; send(...drawServices()); }),
-  ]);
-}
+/** The three sources, each drawn as its answer comes, an overtaken answer dropped. */
+const reads = reader({
+  cli: (v) => { cli = v; send(...drawPlan()); },
+  quota: (v) => { quota = v; send(...drawPlan()); },
+  status: (v) => { status = v; send(...drawServices()); },
+});
+const readAll = (): Promise<void> => reads.all(false);
 
 onContext((context) => {
   const next = columnsOf(context);

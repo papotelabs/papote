@@ -123,8 +123,8 @@ fn the_shared_cases_hold() {
         let start = placed(&case["panels"].as_array().unwrap().iter().map(loose).collect::<Vec<_>>());
         let op = &case["op"];
         let id = op["id"].as_str().unwrap_or_default();
-        let after = match op["kind"].as_str().unwrap() {
-            "placed" | "first" => start.clone(),
+        let result = match op["kind"].as_str().unwrap() {
+            "placed" | "first" => Ok(start.clone()),
             "place" => {
                 let l = loose(&op["panel"]);
                 let cell = Cell {
@@ -142,13 +142,17 @@ fn the_shared_cases_hold() {
                     op["column"].as_u64().unwrap() as u32,
                     columns,
                 )
-                .unwrap()
             }
-            "resize" => resize(&start, id, op["width"].as_u64().map(|n| n as u32), Some(height(&op["height"]))).unwrap(),
+            "resize" => resize(&start, id, op["width"].as_u64().map(|n| n as u32), Some(height(&op["height"]))),
             // Ops of the view's own placing (test/layout.test.ts); the backend has no such function.
             "step" | "remove" => continue,
             other => panic!("{name}: unknown op {other}"),
         };
+        if case["refused"] == true {
+            assert!(result.unwrap_err().contains("no room"), "{name}");
+            continue;
+        }
+        let after = result.unwrap();
         let want: Vec<String> = case["places"].as_array().unwrap().iter().map(|p| p.as_str().unwrap().to_owned()).collect();
         assert_eq!(places(&after), want, "{name}");
         if let Some(slots) = case["slots"].as_array() {

@@ -22,20 +22,17 @@
   },
   "license": "BUSL-1.1",
   "keywords": ["docker", "compose", "containers", "podman"],
-  "about": "A **Docker** tab with the workspace's Dockerfiles and compose files (read from disk, no engine needed), its containers (start them, bring a compose file's services up, read their logs), and **Connections**: which compose services call which, from what the compose files configure and from a scan of the containers' sockets. Only service names, ports and the names of environment variables are kept, never a value.\n\nIt also lends the **docker engineer** agent, for writing and fixing Dockerfiles and compose files.\n\nIt also runs **Security's scanners**: when the Security plugin needs a scanner container (gitleaks, trivy, semgrep and the like), it asks Docker to build and run it, read-only on the workspace, with no network unless the scan needs one, and Docker refuses anything but Security's own images and scanner programs.\n\nNeeds a Docker engine and its CLI, or Podman. A Connections scan starts a small helper container (busybox by default) that sees the host's process list and has no network; where the engine refuses that, one short container per service shares that service's network. Bringing services up builds, pulls and starts containers.",
+  "about": "A **Docker** tab with the workspace's Dockerfiles and compose files (read from disk, no engine needed), its containers (start them, bring a compose file's services up, read their logs), and **Connections**: which compose services call which, from what the compose files configure and from a scan of the containers' sockets. Only service names, ports and the names of environment variables are kept, never a value.\n\nIt also lends the **docker engineer** agent, for writing and fixing Dockerfiles and compose files.\n\nIt also runs **Security's scanners**: when the Security plugin needs a scanner container (gitleaks, trivy, semgrep and the like), it asks Docker to build and run it under Security's own image names, read-only on the workspace, with no capabilities, no new privileges, a process limit and no network unless the scan needs one. Those run flags are the guarantee: what the image itself runs is Security's to write.\n\nNeeds a Docker engine and its CLI, or Podman. A Connections scan starts a small helper container (busybox by default) that sees the host's process list and has no network; where the engine refuses that, one short container per service shares that service's network. Bringing services up builds, pulls and starts containers.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/docker.wasm"
   },
-  "permissions": {
-    "files": {
-      "read": ["${workspace}"]
-    },
-    "programs": {
-      "detect": ["docker", "podman"]
-    },
-    "host": ["clipboard.write"]
-  },
+  "permissions": [
+    "files.read:${workspace}",
+    { "item": "program:docker", "optional": true },
+    { "item": "program:podman", "optional": true },
+    "capability:clipboard.write"
+  ],
   "settings": {
     "command": {
       "type": "string",

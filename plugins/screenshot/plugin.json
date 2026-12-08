@@ -25,14 +25,12 @@
     "capture",
     "annotate"
   ],
-  "permissions": {
-    "host": [
-      "capture.window",
-      "capture.screen",
-      "clipboard.write",
-      "globalKey"
-    ]
-  },
+  "permissions": [
+    "capability:capture.window",
+    "capability:capture.screen",
+    "capability:clipboard.write",
+    "capability:globalKey"
+  ],
   "contribute": {
     "shell.status": [
       {

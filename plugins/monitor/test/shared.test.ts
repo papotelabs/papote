@@ -2,12 +2,12 @@
 // answers' checks.
 
 import { describe, expect, it } from "vitest";
-import { alertOf, asAddresses, asAlerts, asDisk, asHistory, asProcesses, culpritTarget, CPU, PEAK_CPU } from "../views/shared/answers.ts";
+import { alertOf, asAddresses, asAlerts, asDisk, asHistory, asProcesses, culpritTarget, CPU, PEAK_CPU, type Point } from "../views/shared/answers.ts";
 import { meterProps, niceMax } from "../views/shared/chart.ts";
 import { DISK_COLOR, KIND_COLOR } from "../views/shared/palette.ts";
 import { byteUnit, formats } from "../views/shared/format.ts";
 import { catalogue } from "../views/shared/i18n.ts";
-import { stats } from "../views/shared/series.ts";
+import { gapped, stats } from "../views/shared/series.ts";
 import { ADDRESSES, ALERTS, DISK, historyAnswer, processesAnswer } from "./fixtures.ts";
 
 const GB = 1024 ** 3;
@@ -88,6 +88,32 @@ describe("history statistics", () => {
     expect(s.peak).toEqual({ value: 27, time: 1_800_000_000 });
     expect(s.change).toBe(15);
     expect(stats([], CPU, PEAK_CPU)).toEqual({ avg: null, peak: null, change: null, last: null });
+  });
+});
+
+describe("a column as a chart series", () => {
+  const point = (t: number, cpu: number): Point => [t, cpu, 0, cpu, 0];
+
+  it("sends the values and the times as they are when the samples keep their pace", () => {
+    const points = [0, 10, 20, 30].map((t, i) => point(t, i));
+    expect(gapped(points, CPU)).toEqual({ x: [0, 10, 20, 30], values: [0, 1, 2, 3] });
+    expect(gapped([], CPU)).toEqual({ x: [], values: [] });
+    expect(gapped([point(5, 7)], CPU)).toEqual({ x: [5], values: [7] });
+  });
+
+  it("puts a null, not a 0, after the last sample before a pause (the computer slept)", () => {
+    const points = [point(0, 1), point(10, 2), point(20, 3), point(2000, 4), point(2010, 5)];
+    expect(gapped(points, CPU)).toEqual({ x: [0, 10, 20, 30, 2000, 2010], values: [1, 2, 3, null, 4, 5] });
+  });
+
+  it("leaves a late sample or two of a busy moment alone", () => {
+    const points = [point(0, 1), point(10, 2), point(20, 3), point(45, 4), point(55, 5)];
+    expect(gapped(points, CPU).values).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("judges a pause by the pace of the range: a minute of buckets tolerates a few minutes", () => {
+    const points = [point(0, 1), point(60, 2), point(120, 3), point(300, 4), point(1200, 5)];
+    expect(gapped(points, CPU).values).toEqual([1, 2, 3, 4, null, 5]);
   });
 });
 

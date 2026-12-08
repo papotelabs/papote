@@ -72,8 +72,8 @@ export class Region {
   private drawn: Drawn<never> | null = null;
 
   /** `props`: the stack's (no gap unless given); `events`: its handlers (`blur`...). */
-  constructor(props: ComponentProps["ui-stack"] = { gap: 0 }, events: Parameters<typeof el<"ui-stack">>[3] = {}) {
-    this.node = el("ui-stack", props, [], events);
+  constructor(props?: ComponentProps["ui-stack"], events: Parameters<typeof el<"ui-stack">>[3] = {}) {
+    this.node = el("ui-stack", props ?? { gap: 0 }, [], events);
   }
 
   /** A region in a node the view already built (any container, empty of children): its child is the node's first. */

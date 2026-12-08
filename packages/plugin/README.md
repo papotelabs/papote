@@ -5,7 +5,7 @@ Write Papote plugins in TypeScript. Dependency-free. Plugin backends are Rust We
 | Import | For | Offers |
 |---|---|---|
 | `@papote/plugin/view` | a view (a tab, a card, a status item), run by the shell in a Web Worker | nodes and mutation records of the `ui-*` components, `call` to the backend, `init`, events, the backend's view events (`onViewEvent`), ping/pong, `dispose` |
-| `@papote/plugin` | views, and Papote's shell | the contract's types and constants: the worker↔shell messages, the component list, the backend types generated from Papote's Rust (`StatusValue`, `PluginCard`, `Tone`, the manifest's entries) |
+| `@papote/plugin` | views, a power plugin's page code (types), and Papote's shell | the contract's types and constants: the worker↔shell messages, the component list, the backend types generated from Papote's Rust (`StatusValue`, `PluginCard`, `Tone`, the manifest's entries) |
 
 It is a workspace package of the Papote repository, not published yet: a plugin in `plugins/` depends on it with `"@papote/plugin": "workspace:*"`. The plugin `plugins/demo` uses its views (`@papote/plugin/view`); its backend is a Rust WebAssembly component.
 
@@ -129,10 +129,95 @@ const doc = el("ui-markdown", { text: readme, path: "README.md", ...(saved ? { s
 });
 ```
 
+### An embedded page: `ui-frame`
+
+`ui-frame` shows a page of another site in a view (`FrameProps`, `packages/plugin/src/frame.ts`). Any plugin may use it; no children, no events.
+
+| Prop | Type | Meaning |
+|---|---|---|
+| `src` | string | An `http:` or `https:` address whose origin the plugin's grant has as an `embed:` item (exact, or `:*` for any port). Never Papote's own pages. |
+| `title` | string | Required: the frame's name for a screen reader. |
+| `height` | number | In rem, kept within `FRAME_HEIGHT` (4 to 80); absent, it fills its box. |
+| `allow` | string[] | Permission policy features (`fullscreen`, `clipboard-write`); only those the manifest's `frames` gives the origin are set. |
+| `sandbox` | boolean | A power plugin's frame is sandboxed only when this is `true`; any other plugin's always is. |
+
+```ts
+// plugin.json: "permissions": ["embed:https://grafana.example.com"],
+//              "frames": { "https://grafana.example.com": { "allow": ["fullscreen"] } }
+el("ui-frame", { src: "https://grafana.example.com/d/build", title: "Build times", height: 24, allow: ["fullscreen"] });
+```
+
+A `src` that is not granted is drawn as "This frame was not shown. …", and the view is sent an `error` of code `bad-frame`.
+
+## A page view (power plugins only)
+
+A power plugin's view entry with `"runtime": "page"` runs in Papote's own window instead of a worker, with every web API, and draws with the DOM itself. The manifest reader refuses it without `"power": true`; the shell runs it only when the plugin's grant records `power`, and never in safe mode. The types are in `@papote/plugin` (`packages/plugin/src/page.ts`, type-only exports): the module is a `PageModule`.
+
+```json
+{ "id": "board", "title": "Board", "view": "views/board.js", "runtime": "page" }
+```
+
+```ts
+// views/board.ts, bundled to views/board.js
+import type { PageContext } from "@papote/plugin";
+
+export function mount(root: ShadowRoot | HTMLElement, ctx: PageContext) {
+  const out = document.createElement("output");
+  root.append(out);
+  const show = (context: Record<string, unknown>) => { out.textContent = `${ctx.plugin} in ${ctx.workspace}: ${JSON.stringify(context)}`; };
+  show(ctx.context);
+  const stop = ctx.on("context", show);
+  ctx.signal.addEventListener("abort", () => { console.log("the view went"); });
+  return stop;
+}
+```
+
+- **`mount(root, ctx)`** draws into `root`: an open shadow root of the view's host element `<papote-view>`, or the host itself for an entry with `"shadow": false`. It answers nothing, a cleanup (`PageCleanup`, run when the view goes), or a promise of either. A throw or a rejection fails the view: its place shows the failure line with **Reload**, as a worker view's.
+- **`PageContext`**: `api` (`VIEW_API`), `slot`, `context`, `theme`, `locale`, `size` (the last four read as they are now), `workspace`, `plugin`.
+  - `call(handler, args?)`: a handler of the plugin's backend; rejects with its error.
+  - `toast(toast)`: a `PageToast`, a worker toast's fields with `onAction` run when its action is pressed.
+  - `navigate(to)`: a route string, or a worker `navigate`'s fields; checked as a worker's, a refused one moves nothing.
+  - `on(name, fn)`: `context`, `environment` (`{ size, theme, locale }`), `visible`, `hidden`, `event` (`{ name, data }` from the backend's `view.event`); answers what stops listening. A callback that throws or rejects fails the view.
+  - `signal`: an `AbortSignal` aborted when the view goes.
+  - `frame(options)`: a checked `ui-frame` element (`PageFrameOptions`, the props above), or the refusal line.
+  - `papote?`: the `PapoteHost` below, when the plugin's `ui.hooks` declares any.
+  - `original?`: in a `ui.replace` view with `"mode": "wrap"`, the element holding the shell's own view, in the host's light DOM; place it with a `<slot>`.
+  - `emit?(name, payload?)`: in a view that replaces a component (`ui.replace` of a `ui-<tag>`, whose `context` is `{ tag, props }`), sends the node's event to the worker view that drew it.
+- An error the window reports from the module's own file (`error`, `unhandledrejection`) fails the view too.
+
+## Papote's interface: `PapoteHost` (power plugins only)
+
+A power plugin's `ui.hooks` in plugin.json declares which parts of Papote its page code may follow (`"read"`) or follow and drive (`"write"`). Its page views get them as `ctx.papote`, and its `ui.module` as the argument of `start` (`UiModule`). A namespace is there only when declared; its writers (marked *write*) only with `"write"`.
+
+| Namespace | Members |
+|---|---|
+| `navigation` | `current()`, `onChange(fn)`; *write* `go(to, { replace? })`, `to` an address of Papote's starting with `/` |
+| `workspaces` | `list()` (`{ slug, name }`), `current()`, `onChange(fn)`; *write* `open(slug)` |
+| `tabs` | `list()` (`{ id, title, plugin? }`), `current()`, `onChange(fn)`; *write* `open(id)` |
+| `conversations` | `list()` (`{ id, title, updated }`, most recent first), `current()`, `onChange(fn)`; *write* `open(id)`, `start({ prompt? })` (opens the New conversation form, never sends) |
+| `theme` | `mode()`, `tokens()`, `onChange(fn)`; *write* `setTokens(record \| null)`, CSS custom properties on the page's root |
+| `commands` | `list()`; *write* `add({ id, title, keys?, run })`, `remove(id)` |
+
+Every `onChange` answers an unsubscribe and is called on a change, not at once. A writer throws a `TypeError` for what it refuses (an unknown slug, tab or conversation, a key Papote keeps). Everything ends when the plugin's interface changes end (switched off, removed, another workspace shown, safe mode): subscriptions stop, tokens and commands go. A callback that throws is caught and logged with the plugin's name.
+
+```ts
+// ui/start.ts, the module of "ui": { "module": "ui/start.js", "hooks": { "theme": "write", "navigation": "read" } }
+import type { PapoteHost } from "@papote/plugin";
+
+export function start(papote: PapoteHost) {
+  papote.theme?.setTokens?.({ "--accent": "#c33" });
+  const stop = papote.navigation?.onChange((address) => { console.log("now at", address); });
+  return () => stop?.();
+}
+```
+
+The manifest side (`runtime`, `shadow`, `ui`, `frames`) and what Papote guards from page code: wiki *Plugin manifest* and *Plugin sandbox*, "Power plugins".
+
 ## The contract (`@papote/plugin`)
 
 - `WorkerMessage`, `ShellMessage` (`init`, `event`, `result`, `notice`, `ping`, `error`, `dispose`), `InitMessage`, `NoticeMessage`, `MutationRecord`, `WireNode`, `VIEW_API`, `ROOT_ID`, `TabContext`, `CardContext`, `StatusContext`: the worker↔shell messages, Papote's one definition (the shell imports it from here).
 - `COMPONENTS`, `componentSpec(tag)`, `ComponentProps`, `ComponentEvents`, `Tag`, `TONES`: the `ui-*` components with their props and events, as data (what the shell checks) and as types (a test holds the two equal).
+- `FrameProps`, `FRAME_HEIGHT`: `ui-frame`. `PageModule`, `PageContext`, `PageCleanup`, `PageEvent`, `PageEventPayloads`, `PageEnvironment`, `PageToast`, `PageNavigate`, `PageFrameOptions`, `PapoteHost` and its namespaces, `UiModule`: a power plugin's page code (types only).
 - `StatusValue`, `PluginCard`, `Tone`, `TabEntry`, `StatusEntry`, `CardEntry`, `PluginPermissions`, `Side`, `When`: generated from Papote's Rust by ts-rs (the repository's `bindings/`), re-exported, never copied by hand.
 
 ## Build and test

@@ -3,7 +3,7 @@
 // portals above the bar. The filter and the new branch's name are fields the shell owns, so they
 // are made once and kept; the parts around them are drawn again when what they show changes.
 
-import { ROOT_ID, call, el, insert, refill, remove, send, setProp, setText, text, type ElementNode, type MutationRecord, type ViewSize, type WireText } from "@papote/plugin/view";
+import { ROOT_ID, call, el, insert, refill, send, setProp, setText, text, type ElementNode, type ViewSize, type WireText } from "@papote/plugin/view";
 import { asBranches, asFetched, asSwitched, type Branches, type BranchesOk, type Fetched, type Refusal } from "../shared/branches.ts";
 import { BRANCH_ICON, CHIP_REM, CHIP_REM_COMPACT, LOCAL_GROUP, REMOTE_GROUP, chipFace, fetchNote, fetchRemote, fetchedWords, localOption, localValue, matches, operationTitle, parseValue, refusalBox, remoteOption, type Action } from "./branchModel.ts";
 import { words, type Words } from "./strings.ts";

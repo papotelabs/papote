@@ -5,8 +5,9 @@
 //! - **memory:** the counted processes' resident memory above `memoryAlertPercent` of the
 //!   computer's for `memoryAlertMinutes`; culprit, the biggest of them now.
 //! - **cpu:** their CPU above `cpuAlertPercent` of the computer for `cpuAlertMinutes`; culprit,
-//!   the one that used the most CPU since the crossing (summed over the samples, so a moment's
-//!   spike of another does not take the blame).
+//!   the one that used the most CPU since the crossing (its CPU-seconds: each sample weighted by
+//!   the seconds since the one before, so a moment's spike of another does not take the blame,
+//!   nor does the pace, which changes when a view opens).
 //! - **disk:** the data folder's drive with less than `diskAlertFreeGb` free, after each
 //!   measurement; no culprit.
 //! - **process:** one counted process above `processAlertGb` (off by default); culprit, the
@@ -219,6 +220,8 @@ impl Watch {
 pub struct Alerts {
     watches: HashMap<AlertId, Watch>,
     events: VecDeque<Event>,
+    /// When the last sample was taken: a sample's CPU is the average since then.
+    last_sample: Option<u64>,
 }
 
 impl Alerts {
@@ -233,6 +236,12 @@ impl Alerts {
         s: &AlertSettings,
     ) -> Vec<Active> {
         let now = snap.at;
+        // The seconds this sample's CPU stands for: the pace moves between `sampleSeconds` and
+        // 10 s, so a sample is weighted by them, not counted once (one second for the first).
+        let seconds = self
+            .last_sample
+            .map_or(1, |last| now.saturating_sub(last).max(1));
+        self.last_sample = Some(now);
         let procs: Vec<&Proc> = snap
             .procs
             .iter()
@@ -272,7 +281,7 @@ impl Alerts {
             s.cpu,
             now,
             &cpu_reading,
-            |w| busiest(w, &procs),
+            |w| busiest(w, &procs, seconds),
             &mut started,
         );
 
@@ -404,20 +413,24 @@ impl Alerts {
             .collect()
     }
 
-    /// Starts and clears of the last day, oldest first.
-    pub fn events(&self) -> impl Iterator<Item = &Event> {
-        self.events.iter()
+    /// Starts and clears of the day before `now`, oldest first: events are dropped only when a
+    /// new one is pushed, so after a quiet day the older ones are filtered out here.
+    pub fn events(&self, now: u64) -> impl Iterator<Item = &Event> {
+        self.events
+            .iter()
+            .filter(move |e| now.saturating_sub(e.at) <= EVENTS_SPAN)
     }
 }
 
-/// The cpu alert's culprit: adds this sample's CPU to each process's sum while the bar is
-/// crossed or the alert holds, then names the running process with the largest sum.
-fn busiest(w: &mut Watch, procs: &[&Proc]) -> Option<Culprit> {
+/// The cpu alert's culprit: adds this sample's CPU times the `seconds` it stands for to each
+/// process's sum (its CPU-seconds) while the bar is crossed or the alert holds, then names the
+/// running process with the largest sum.
+fn busiest(w: &mut Watch, procs: &[&Proc], seconds: u64) -> Option<Culprit> {
     if w.over_since.is_none() && w.active.is_none() {
         return None;
     }
     for p in procs {
-        *w.cpu_sums.entry(p.key()).or_default() += f64::from(p.cpu);
+        *w.cpu_sums.entry(p.key()).or_default() += f64::from(p.cpu) * seconds as f64;
     }
     let running: HashMap<Key, &Proc> = procs.iter().map(|p| (p.key(), *p)).collect();
     w.cpu_sums.retain(|k, _| running.contains_key(k));

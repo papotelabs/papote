@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use super::{TempDir, store_in};
-use crate::store::{DocChange, Texts};
+use super::{Overviews as _, TempDir, store_in};
+use crate::listing::Texts;
+use crate::store::DocChange;
 
 const FOLDER: &str = ".papote/wiki";
 
@@ -88,7 +89,7 @@ fn this_repositorys_wiki_loads_lists_and_survives_a_no_op_update_byte_for_byte()
     let started = Instant::now();
     let with_texts = store.list_texts().expect("lists with texts");
     let reading_texts = started.elapsed();
-    let orphans = store.orphans(&listed).expect("unlisted pages");
+    let orphans = store.orphans().expect("unlisted pages");
     eprintln!(
         "wiki compat: {} pages, {} unlisted; a listing took {without_texts:?} without the texts, {reading_texts:?} with them",
         listed.len(),

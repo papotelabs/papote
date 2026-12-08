@@ -1,5 +1,6 @@
 // What the Dashboard panel Runs (`runner.runs`; wiki: Runner plugin › The Dashboard panel) shows
-// of the backend's `scripts` answer: its `runs`, the core's and the stored history's together, so
+// of the backend's `runs` answer: the core's runs as the plugin last read them and the stored
+// history's together, so
 // no log is read. The live runs first, newest first, then the last runs that ended, newest first;
 // each row's words and the address it opens in the Runner tab. Pure, so it is tested without a shell.
 
@@ -42,7 +43,7 @@ export interface PanelRow {
   href: string;
 }
 
-/** A run as the `scripts` answer gives it: a history's run says it ended when Papote restarted. */
+/** A run as the `runs` answer gives it: a history's run says it ended when Papote restarted. */
 export type PanelRun = Run & { endedOnRestart?: boolean };
 
 /** The runs the panel lists, live first then ended, each newest first; one row per id. */
@@ -88,7 +89,7 @@ export function runHref(r: Run): string {
   return workspaceLink(["runner"], { script: r.script, run: r.id });
 }
 
-/** The rows of the runs of the `scripts` answer, read by `asHistory` so a run keeps `endedOnRestart`. */
+/** The rows of the runs of the `runs` answer, read by `asHistory` so a run keeps `endedOnRestart`. */
 export function panelRows(runs: readonly PanelRun[], w: Strings, now: number, brief = false): PanelRow[] {
   return panelRuns(runs).map((r) => ({
     id: r.id,

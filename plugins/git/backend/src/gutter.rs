@@ -30,7 +30,7 @@ pub const MAX_MARKERS: usize = 5_000;
 const MAX_SUMMARY: usize = 120;
 
 /// A conversation id an address can carry as it is (`?c=<id>`, `/c/<id>`).
-fn conversation_id(id: &str) -> Option<&str> {
+pub fn conversation_id(id: &str) -> Option<&str> {
     let ok = !id.is_empty() && id.len() <= 128 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
     ok.then_some(id)
 }

@@ -20,8 +20,6 @@ pub const OPEN_TEXT_MAX: usize = 512 * 1024;
 pub const READ_TEXT_MAX: usize = 1024 * 1024;
 /// A side larger than this is not read: `ui-diff` draws no pair over 2 MB, and says so.
 pub const SIDE_MAX: u64 = 2 * 1024 * 1024;
-/// The bytes looked at for a NUL, as git does to call a file binary.
-const BINARY_PROBE: usize = 8000;
 
 /// Where one side's text is read from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -269,7 +267,7 @@ pub fn read_side(git: &mut Git, side: Ref, path: &str) -> Result<SideText, Strin
 pub fn side_text(bytes: &[u8]) -> SideText {
     let version = fingerprint(&[bytes]);
     let size = bytes.len() as u64;
-    if bytes[..bytes.len().min(BINARY_PROBE)].contains(&0) {
+    if crate::paths::is_binary(bytes) {
         return SideText { version, size, text: None, binary: true, too_large: false };
     }
     let text = String::from_utf8_lossy(bytes).into_owned();

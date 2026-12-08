@@ -1,12 +1,14 @@
 //! Searching with `rg` (ripgrep), run through the runner's `papote:process` (wiki: Plugin
-//! sandbox › Programs). `rg` is declared in `permissions.programs.detect`: the core finds it on
+//! sandbox › Programs). `rg` is declared as the optional permission `program:rg`: the core finds it on
 //! the `PATH` when the plugin is added (and by **Detect again**) and records its path. When it is
 //! not installed it has no recorded path, so the run is refused (`not-granted` or
 //! `program-missing`) and Files uses its own search ([`crate::search`]).
-//! A run that passes its time ([`Budget`]) is not followed by Files' own search.
+//! A run that passes its time ([`Budget`]), or whose output passes the runner's cap, is not
+//! followed by Files' own search ([`is_final`]).
 
 use crate::limits::Limits;
 use serde_json::Value;
+use std::time::Instant;
 
 pub use papote_plugin_sdk::programs::RunOutput;
 
@@ -15,11 +17,25 @@ pub trait Programs {
     /// `Err` says why it did not start (`program-missing: rg`, `not-granted: rg`…). The run is
     /// killed after `timeout_ms`; `None` is the runner's own timeout (120 s).
     fn run(&mut self, program: &str, args: &[String], timeout_ms: Option<u32>) -> Result<RunOutput, String>;
+
+    /// When the call's work must stop, Files' own walk too: none without a [`Budget`].
+    fn deadline(&self) -> Option<Instant> {
+        None
+    }
 }
 
 /// What an rg run that passed its time answers: Files does not then search by itself, which
 /// would be slower still and pass the call's own time.
 pub const TIMED_OUT: &str = "rg timed out";
+
+/// What an rg run whose output passed the runner's cap answers: the largest searches, which
+/// Files' own walk would only make slower.
+pub const TOO_MUCH: &str = "rg found more than the runner passes back";
+
+/// Whether rg's failure ends the search rather than hand it to Files' own walk.
+pub fn is_final(why: &str) -> bool {
+    why == TIMED_OUT || why == TOO_MUCH
+}
 
 /// Below this, a run is not started: it could find nothing in time.
 const LEAST_MS: u128 = 200;
@@ -49,6 +65,10 @@ impl Programs for Budget<'_> {
         }
         let left = u32::try_from(left).unwrap_or(u32::MAX);
         self.inner.run(program, args, Some(timeout_ms.map_or(left, |t| t.min(left))))
+    }
+
+    fn deadline(&self) -> Option<Instant> {
+        Some(self.until)
     }
 }
 
@@ -102,7 +122,7 @@ fn run(programs: &mut dyn Programs, args: Vec<String>) -> Result<Vec<u8>, String
         return Err(TIMED_OUT.into());
     }
     if out.dropped > 0 {
-        return Err("rg's output passed the runner's cap".into());
+        return Err(TOO_MUCH.into());
     }
     match out.exit_code {
         Some(0) | Some(1) => Ok(out.stdout),

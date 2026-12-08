@@ -217,7 +217,7 @@ describe("the Disk page in the tab", () => {
     const table = shell.one("ui-table", { label: "Papote's storage by category" });
     expect((table.props.columns as { label: string }[]).map((c) => c.label)).toEqual(["Category", "Where", "Items", "Size", "Share", expect.stringMatching(/^Since /)]);
     // 7 categories, the total, the group row and the workspaces' 2.
-    expect(table.children.length).toBe(11);
+    expect(table.children).toHaveLength(11);
   });
 
   it("sends nothing when a read answers the same measurement, and draws a new one", async () => {

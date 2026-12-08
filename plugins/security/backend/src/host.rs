@@ -30,6 +30,12 @@ pub struct Spawn {
     pub timeout_ms: u32,
 }
 
+/// A scanner's standard output kept at most: a report past it is not read (`overflowed`). Parsing
+/// a report costs a few times its size, and the component has 256 MiB in all.
+pub const MAX_STDOUT: usize = 16 * 1024 * 1024;
+/// A scanner's standard error kept at most: only its first line and a few signs are read.
+pub const MAX_STDERR: usize = 256 * 1024;
+
 /// How a background program ended, with all it printed (kept in memory only: a scanner's output
 /// may hold a secret).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -39,6 +45,15 @@ pub struct Ended {
     pub killed: bool,
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
+    /// Its standard output passed [`MAX_STDOUT`]: what was kept is cut, so it is not read.
+    pub overflowed: bool,
+}
+
+/// Appends `bytes` to `kept`, at most `max` in all; true when some were dropped.
+pub fn keep(kept: &mut Vec<u8>, bytes: &[u8], max: usize) -> bool {
+    let room = max.saturating_sub(kept.len());
+    kept.extend_from_slice(&bytes[..bytes.len().min(room)]);
+    bytes.len() > room
 }
 
 pub trait Host {
@@ -47,6 +62,10 @@ pub trait Host {
     fn git(&mut self, run: &Run) -> Result<RunOutput, RunError>;
     /// The folder `/workspace` is, for `std::fs`: `/workspace` itself in the component.
     fn root(&self) -> PathBuf;
+    /// The plugin's own folder `/data`, for `std::fs`; a program's argument names it `${data}`.
+    fn data(&self) -> PathBuf {
+        PathBuf::from("/data")
+    }
     /// Runs a program to its end (a quick probe: `gitleaks version`).
     fn run(&mut self, spawn: &Spawn) -> Result<Ended, RunError>;
     /// Starts a program in the background; answers a handle for [`Host::poll`] and [`Host::kill`].

@@ -110,6 +110,9 @@ fn bad_arguments_are_a_tool_error_or_invalid_params() {
     assert_eq!(unknown["result"]["isError"], true);
     assert_eq!(ask(&mut p, "roll", json!({ "sides": 1 }))["error"]["code"], -32602);
     assert_eq!(ask(&mut p, "probe", json!({ "what": "x" }))["error"]["code"], -32602);
+    assert_eq!(ask(&mut p, "roll", json!({ "count": 2, "extra": 1 }))["error"]["code"], -32602);
+    let extra = ask(&mut p, "tools/call", json!({ "name": "roll_dice", "arguments": { "count": 2, "extra": 1 } }));
+    assert_eq!(extra["result"]["isError"], true);
     assert!(sent(&mut p).is_empty(), "nothing rolled, nothing pushed");
     std::fs::remove_dir_all(&root).unwrap();
 }

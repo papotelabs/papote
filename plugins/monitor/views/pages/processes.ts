@@ -8,16 +8,18 @@
 // `/monitor/processes[/<pid>]?filter=pid:17702&kind=lsp&sort=cpu&dir=asc&view=flat` (model.ts).
 // Only the collapsed parents are kept in the page, as they mean nothing in another window.
 //
-// Read-only: there is no Stop anywhere. The row menu offers what a view can do: the details and
-// the Memory page. Copy PID and Copy command line are in the drawer; Open the conversation is left
-// out (who owns a process is not known).
+// Read-only: there is no Stop anywhere. The row menu offers what a view can do: the details, the
+// conversation that owns the process (processes/owner.ts) and the Memory page. Copy PID and Copy
+// command line are in the drawer.
 
 import { el, send, setProp, type MutationRecord } from "@papote/plugin/view";
 import { KINDS, type Kind } from "../shared/answers.ts";
+import { conversationOf } from "../shared/owner.ts";
+import { ownerCell } from "./processes/owner.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../shared/live.ts";
 import type { Page, PageEnv } from "../shared/page.ts";
 import { hrefTo, isOtherPid, ownQuery, processDrawer } from "./processes/drawer.ts";
-import { defaultDirection, kindCounts, othersOf, readQuery, visibleRows, writeQuery, type Query, type Shown, type TableRow } from "./processes/model.ts";
+import { defaultDirection, allOthers, kindCounts, othersOf, readQuery, visibleRows, writeQuery, type Query, type Shown, type TableRow } from "./processes/model.ts";
 import { processesWords, type ProcessesWords } from "./processes/strings.ts";
 import { alertOfFilter } from "./alerts/model.ts";
 import { alertWords, type AlertWords } from "./alerts/strings.ts";
@@ -106,7 +108,7 @@ function narrowed(w: ProcessesWords, aw: AlertWords, clear: () => void): (state:
           ...fromBox.show(text === "" ? "off" : "on", (t) => ({ node: t === "" ? el("ui-stack", { gap: 0 }) : fromBadge, update: () => [] }), text),
           ...from.set(text),
           ...count.set(readQuery(s.e.query).all
-            ? w.t("matchedAll", { matched: s.shown.matched, total: s.shown.total, othersMatched: s.shown.group?.count ?? 0, othersTotal: s.shown.group?.total ?? othersOf(s.e.state.processes, true).length })
+            ? w.t("matchedAll", { matched: s.shown.matched, total: s.shown.total, othersMatched: s.shown.group?.count ?? 0, othersTotal: s.shown.group?.total ?? allOthers(s.e.state.processes).length })
             : w.t("matched", { matched: s.shown.matched, total: s.shown.total })),
           ...buttonText.set(w.t("showAll", { count: s.shown.total })),
         ];
@@ -129,8 +131,17 @@ function build(env: PageEnv): Drawn<PageEnv> {
   const redraw = () => { send(...update(lastEnv)); };
 
   // The row menu, one for the page, opened on the row's ⋯ or by a right-click on its name.
+  // Open the conversation: offered for a process a conversation of this workspace owns, opened
+  // beside the page (`?c=`); a conversation of another workspace opens from the row's link.
+  const openConversation = el("ui-menu-item", { label: w.t("openConversation"), disabled: true }, [], {
+    select: () => {
+      const c = menuConversation(lastEnv, menuPid);
+      if (c !== null) lastEnv.go("processes", lastEnv.path, { ...ownQuery(lastEnv), c });
+    },
+  });
   const menu = el("ui-menu", { open: false, label: w.t("menu") }, [
     el("ui-menu-item", { label: w.t("showDetails") }, [], { select: () => { if (menuPid !== null) lastEnv.go("processes", [String(menuPid)], ownQuery(lastEnv)); } }),
+    openConversation,
     el("ui-menu-item", { label: w.t("seeOnMemory") }, [], { select: () => { lastEnv.go("memory"); } }),
   ], { close: () => { send(setProp(menu, "open", false)); } });
 
@@ -150,7 +161,7 @@ function build(env: PageEnv): Drawn<PageEnv> {
       const records = "anchor" in at
         ? [setProp(menu, "at", null), setProp(menu, "anchor", at.anchor)]
         : [setProp(menu, "anchor", null), setProp(menu, "at", { x: at.x, y: at.y })];
-      send(...records, setProp(menu, "open", true));
+      send(...records, setProp(openConversation, "disabled", menuConversation(lastEnv, pid) === null), setProp(menu, "open", true));
     },
   });
 
@@ -178,21 +189,28 @@ function build(env: PageEnv): Drawn<PageEnv> {
 
   const node = el("ui-stack", { gap: 3 }, [tools.node, narrow.node, layout, footer]);
 
+  /** The drawer of process `pid`, keyed by whether it is another computer process; closed when none is selected. */
+  function drawerFor(pid: number | null, e: PageEnv): MutationRecord[] {
+    if (pid === null) return drawer.show("closed", blank, e);
+    const key = isOtherPid(e, pid) ? `${String(pid)}:other` : String(pid);
+    const close = () => { lastEnv.go("processes", [], ownQuery(lastEnv)); };
+    return drawer.show(key, (s) => processDrawer(pid, s, w, aw, { close, redraw }, isOtherPid(s, pid)), e);
+  }
+
   function update(e: PageEnv): MutationRecord[] {
     lastEnv = e;
     const q = readQuery(e.query);
     const procs = e.state.processes?.processes ?? [];
-    const shown = visibleRows(procs, q, collapsed, othersOf(e.state.processes, q.all), e.state.processes?.othersTotal);
+    const shown = visibleRows(procs, q, collapsed, othersOf(e.state.processes, q), e.state.processes?.othersTotal);
     const rows: TableRow[] = [...shown.rows, ...(shown.group ? [shown.group, ...shown.others] : [])];
     const pid = selectedPid(e.path);
     const narrowing = q.filter.trim() !== "" || q.kind !== null;
+    const drawerRecords = drawerFor(pid, e);
     const out: MutationRecord[] = [
       ...tools.update(e),
-      ...narrow.show(narrowing ? "on" : "off", narrowing ? narrowed(w, aw, () => { set({ filter: "", kind: null }); }) : () => ({ node: el("ui-stack", { gap: 0 }), update: () => [] }), { e, shown }),
-      ...tableSpan.set(pid !== null ? 5 : 7),
-      ...(pid !== null
-        ? drawer.show(`${String(pid)}${isOtherPid(e, pid) ? ":other" : ""}`, (s) => processDrawer(pid, s, w, aw, { close: () => { lastEnv.go("processes", [], ownQuery(lastEnv)); }, redraw }, isOtherPid(s, pid)), e)
-        : drawer.show("closed", () => ({ node: el("ui-stack", { gap: 0 }), update: () => [] }), e)),
+      ...narrow.show(narrowing ? "on" : "off", narrowing ? narrowed(w, aw, () => { set({ filter: "", kind: null }); }) : blank, { e, shown }),
+      ...tableSpan.set(pid === null ? 7 : 5),
+      ...drawerRecords,
     ];
     out.push(
       ...table.update(e, {
@@ -202,7 +220,8 @@ function build(env: PageEnv): Drawn<PageEnv> {
         ascending: q.dir === "asc",
         cpuScale: cpuScale(rows),
         href: (p) => hrefTo(e, p),
-        label: w.t(q.all ? (narrowing ? "tableAllFiltered" : "tableAll") : narrowing ? "tableFiltered" : "table"),
+        owner: (p) => ownerCell(e, p),
+        label: w.t(tableLabelKey(q.all, narrowing)),
       }),
       ...empty.show(emptyKey(e, shown), () => emptyPart(e, shown, w), e),
       ...footLeft.set(footerText(e, q, shown, w)),
@@ -210,6 +229,23 @@ function build(env: PageEnv): Drawn<PageEnv> {
     return out;
   }
   return { node, update };
+}
+
+/** The conversation of this workspace that owns process `pid`, for the row menu; null for none. */
+export function menuConversation(e: PageEnv, pid: number | null): string | null {
+  const p = (e.state.processes?.processes ?? []).find((q) => q.pid === pid);
+  const c = conversationOf(p?.owner);
+  const mine = e.state.processes?.workspace ?? null;
+  return c !== null && mine !== null && c.workspace === mine ? c.id : null;
+}
+
+function blank<S>(): Drawn<S> {
+  return { node: el("ui-stack", { gap: 0 }), update: () => [] };
+}
+
+function tableLabelKey(all: boolean, narrowing: boolean): "tableAllFiltered" | "tableAll" | "tableFiltered" | "table" {
+  if (all) return narrowing ? "tableAllFiltered" : "tableAll";
+  return narrowing ? "tableFiltered" : "table";
 }
 
 function emptyKey(e: PageEnv, shown: Shown): string {

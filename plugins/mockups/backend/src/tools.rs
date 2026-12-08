@@ -8,7 +8,7 @@ use papote_plugin_sdk::ToolResult;
 use serde_json::{Value, json};
 
 use crate::check::check;
-use crate::names::Kind;
+use crate::names::{Kind, link_of};
 use crate::store::{Mockup, Store, StoreError};
 
 /// The most a card may hold, as JSON (the core keeps at most 256 KiB).
@@ -33,14 +33,15 @@ pub fn tools() -> Value {
         },
         {
             "name": "read",
-            "description": "A mockup's text, with its kind, its file and the fence language that draws it in Markdown.",
+            "description": "A mockup's text, with its kind, its file, the fence language that draws it in Markdown and its link \
+                            (`link`, percent-encoded: write it as it is as a Markdown link's target).",
             "inputSchema": { "type": "object", "properties": { "id": id }, "required": ["id"] },
         },
         {
             "name": "write",
             "description": "Writes a mockup, a proposed screen, in .papote/mockups: a new one, or with replace one of the same name in the same folder. \
                             The person sees its picture in the conversation, and in the Mockups tab. Answers its id, its file, the fence language \
-                            that shows it in a Wiki page, and notes on what the picture leaves out.",
+                            that shows it in a Wiki page, its mockup: link, and notes on what the picture leaves out.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -109,6 +110,7 @@ pub fn call(store: &Store, name: &str, arguments: &Value) -> Result<ToolResult, 
             let source = store.read(&mockup).map_err(refused)?;
             let mut value = summary(&mockup);
             value["fence"] = json!(mockup.kind.fence());
+            value["link"] = json!(link_of(&mockup.id()));
             value["source"] = json!(source);
             Ok(ToolResult::json(&value))
         }
@@ -124,6 +126,7 @@ pub fn call(store: &Store, name: &str, arguments: &Value) -> Result<ToolResult, 
             let mut value = summary(&written.mockup);
             value["created"] = json!(written.created);
             value["fence"] = json!(kind.fence());
+            value["link"] = json!(link_of(&written.mockup.id()));
             if !notes.is_empty() {
                 value["notes"] = json!(notes);
             }

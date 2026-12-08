@@ -109,7 +109,7 @@ fn refuse_look_around(chars: &[char], i: usize) -> Result<(), String> {
     Ok(())
 }
 
-// The Rust form of the escape `\e` (the cursor `i` past it, moved past what it takes), `None`
+/// The Rust form of the escape `\e` (the cursor `i` past it, moved past what it takes), `None`
 /// to keep it as written.
 fn escape(e: char, chars: &[char], i: &mut usize, in_class: bool) -> Result<Option<String>, String> {
     let class = |body: &str, negated: bool| match (in_class, negated) {

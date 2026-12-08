@@ -16,6 +16,8 @@ import { createPoller, type Poller } from "@papote/plugin/view";
 export const POLL_MS = 2000;
 /** How often it is looked at under a watch, in milliseconds. */
 export const SAFETY_MS = 60000;
+/** Files whose last version is kept: the most recently seen; a file shown again is seen again when its editor is ready. */
+export const KNOWN_MAX = 64;
 
 /** What the watcher needs: the backend's call, a timer, and who to tell. */
 export interface WatchHooks {
@@ -38,7 +40,7 @@ function versionOf(answer: unknown): string | null {
 
 export class DiskWatch {
   private path: string | null = null;
-  /** The last version known per file: the editor's, or the disk's last seen. */
+  /** The last version known per file, the most recently seen last: the editor's, or the disk's last seen. */
   private readonly known = new Map<string, string>();
   private poll: Poller;
   private readonly hooks: WatchHooks;
@@ -115,13 +117,43 @@ export class DiskWatch {
 
   /** The editor holds `version` of `path` (its base): no rebase for that one. */
   seen(path: string, version: string): void {
+    this.remember(path, version);
+  }
+
+  /** Keeps `version` of `path` as the newest entry, dropping the oldest past KNOWN_MAX. */
+  private remember(path: string, version: string): void {
+    this.known.delete(path);
     this.known.set(path, version);
+    for (const old of this.known.keys()) {
+      if (this.known.size <= KNOWN_MAX) break;
+      this.known.delete(old);
+    }
+  }
+
+  /** How many files have a version kept. */
+  get knownCount(): number {
+    return this.known.size;
   }
 
   /** Looks at once (the backend wrote `path`, or an editor just became ready). */
   poke(path: string): void {
     if (path === this.path) this.poll.refresh();
   }
+
+  /**
+   * Looks now (the Refresh button) and resolves with whether `path` changed on disk since its last
+   * version known (the editor was then sent `rebase`). False for a file not shown, a failed look,
+   * a hidden view, or no version known yet.
+   */
+  async check(path: string): Promise<boolean> {
+    if (path !== this.path) return false;
+    const before = this.changes;
+    await this.poll.now();
+    return this.changes !== before;
+  }
+
+  /** How many changes `looked` told, so `check` sees whether its look found one. */
+  private changes = 0;
 
   /** The view is shown or hidden: no look while hidden, one at once when shown. */
   setVisible(visible: boolean): void {
@@ -136,7 +168,8 @@ export class DiskWatch {
     const now = versionOf(answer);
     const known = this.known.get(path);
     if (now !== null && known !== undefined && now !== known) {
-      this.known.set(path, now);
+      this.remember(path, now);
+      this.changes += 1;
       this.hooks.changed(path);
     }
   }

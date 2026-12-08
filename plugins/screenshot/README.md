@@ -40,7 +40,7 @@ Nothing to install: no program, no CLI, no service, no backend. The plugin is on
 shell draws the veil and the modal (its `ui-capture` widget) and writes the clipboard. The
 picture never reaches the plugin.
 
-Adding it grants, in that workspace (`permissions.host`):
+Adding it grants, in that workspace (`permissions`, each a `capability:` item):
 
 | Permission | For | Large |
 |---|---|---|
@@ -97,7 +97,8 @@ as `open`.
   it sends the plugin's views the notice `capture`, with no backend).
 - `views/camera.ts`, bundled into `dist/views/camera.js`: draws a `ui-icon-button` and a
   `ui-capture` (how it opens, closes and passes the handle is explained in the file's header).
-- `views/strings.ts`: the camera's words (English only; another locale falls back to it).
+- `views/strings.ts`: the camera's words, through the SDK's `catalogue` (English only; another
+  locale falls back to it).
 - `test/camera.test.ts`, against the stand-in shell `test/fakeShell.ts`.
 
 ```sh

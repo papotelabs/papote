@@ -6,43 +6,23 @@
 // (`page.open`, `page.navigate`, `page.history`, `page.agents`), which asks the core: the
 // manifest marks this view `actsForPerson`. While the tab is shown, the bar reads the history
 // every second (so it follows links clicked in the page) and the agents' pages every three.
-// Bundled into dist/views/tab.js.
+// Words come from strings.ts, in the view's locale. Bundled into dist/views/tab.js.
 
-import { ROOT_ID, call, el, insert, navigate, onContext, onDispose, onInit, onVisibilityChange, poller, send, setProp, setText, text, visible, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import {
-  MINE, finished, initial, linkAsk, messageOf, moved, pickerOptions, sameAgents, started, stillWatched, typed, type AgentPage, type History, type TabState,
+  ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onVisibilityChange, poller, send, setProp, setText, text,
+  type ElementNode, type MutationRecord, type ToolbarItem, type WireText,
+} from "@papote/plugin/view";
+import {
+  MINE, failed, finished, initial, linkAsk, messageOf, moved, offered, pickerOptions, sameAgents, started, stillWatched, typed, type AgentPage, type History, type TabState,
 } from "./model.ts";
-
-const S = {
-  address: "Address",
-  placeholder: "Type an address: localhost:5173, docs.rs…",
-  back: "Back",
-  forward: "Forward",
-  reload: "Reload",
-  stop: "Stop",
-  picker: "Page",
-  bar: "Page actions",
-  more: "More actions",
-  mine: "Your page",
-  agent: "Agent",
-  busy: "busy",
-  page: "Your page in the browser",
-  agentPage: "An agent's page in the browser, watched",
-  empty: "No page is open. Type an address and press Enter.",
-  watching: "An agent's page: you watch it, read-only. The agent drives it.",
-  agentsFailed: "The agents' pages could not be listed:",
-  takeOver: "Take over",
-  release: "Release",
-  noAgentPage: "That agent has no open page now.",
-  holding: "You hold this page: it takes your clicks and keys, and the agent waits until you release it.",
-} as const;
-const LABELS = { mine: S.mine, agent: S.agent, busy: S.busy };
+import { words, type Words } from "./strings.ts";
 
 /** How often the bar reads where the page is, while the tab is shown. */
 const FOLLOW_MS = 1000;
 /** The agents' pages are read every this many ticks. */
 const AGENTS_EVERY = 3;
 
+let w: Words = words("en");
 let s: TabState = initial();
 let agents: AgentPage[] = [];
 /** `MINE`, or the conversation whose page is watched. */
@@ -50,72 +30,96 @@ let watching = MINE;
 /** Whether the person asked to hold the watched agent's page, and whether they hold it now. */
 let wantHold = false;
 let held = false;
+/** Whether the note shows the agents' list's failure, which the next good read clears. */
+let agentsFailing = false;
 
-const field = el("ui-text-field", { label: S.address, labelHidden: true, placeholder: S.placeholder, value: "" }, [], {
-  input: (e) => { s = typed(s, e.value); },
-  submit: (e) => { void open(e.value); },
-});
-const picker = el("ui-select", { label: S.picker, value: MINE, options: pickerOptions([], LABELS) }, [], {
-  change: (e) => { choose(e.value); },
-});
-/** Back, Forward, Reload (Stop) and Take over (Release): the last goes into the overflow menu when the bar is narrow. */
-const bar = el("ui-toolbar", { label: S.bar, overflowLabel: S.more, items: barItems(false, false, false, false) }, [], {
-  press: ({ key }) => {
-    if (key === "back" || key === "forward") void go(key);
-    else if (key === "reload") void go(s.busy ? "stop" : "reload");
-    else if (key === "hold") {
-      wantHold = !held;
-      send(setProp(page, "takeOver", wantHold));
-    }
-  },
-});
+const labels = () => ({ mine: w.t("mine"), agent: w.t("agent"), busy: w.t("busy") });
 
-/** The toolbar's entries, from what the bar can do now. */
+// The tab's elements, made in `build` once the locale is known.
+let field!: ElementNode<"ui-text-field">;
+let picker!: ElementNode<"ui-select">;
+let bar!: ElementNode<"ui-toolbar">;
+let noteText!: WireText;
+let note!: ElementNode<"ui-text">;
+let page!: ElementNode<"ui-browser">;
+let root!: ElementNode<"ui-stack">;
+
+/** The toolbar's entries, from what the bar can do now: Take over (Release) goes into the overflow menu when the bar is narrow. */
 function barItems(canBack: boolean, canForward: boolean, canReload: boolean, canHold: boolean): ToolbarItem[] {
   return [
-    { key: "back", label: S.back, icon: "arrow-left", iconOnly: true, disabled: !canBack },
-    { key: "forward", label: S.forward, icon: "arrow-right", iconOnly: true, disabled: !canForward },
-    { key: "reload", label: s.busy ? S.stop : S.reload, icon: s.busy ? "x" : "rotate-cw", iconOnly: true, disabled: !canReload },
-    { key: "hold", label: held ? S.release : S.takeOver, icon: held ? "eye" : "lock", show: "auto", disabled: !canHold, pressed: held },
+    { key: "back", label: w.t("back"), icon: "arrow-left", iconOnly: true, disabled: !canBack },
+    { key: "forward", label: w.t("forward"), icon: "arrow-right", iconOnly: true, disabled: !canForward },
+    { key: "reload", label: s.busy ? w.t("stop") : w.t("reload"), icon: s.busy ? "x" : "rotate-cw", iconOnly: true, disabled: !canReload },
+    { key: "hold", label: held ? w.t("release") : w.t("takeOver"), icon: held ? "eye" : "lock", show: "auto", disabled: !canHold, pressed: held },
   ];
 }
-const noteText = text(S.empty);
-const note = el("ui-text", { tone: "neutral", emphasis: "low" }, [noteText]);
-const page = el("ui-browser", { page: "person", label: S.page }, [], {
-  live: (e) => {
-    s = { ...s, live: e.live };
-    draw();
-    if (e.live) void follow();
-  },
-  held: (e) => {
-    held = e.held;
-    if (!held) wantHold = false;
-    draw();
-  },
-  error: (e) => {
-    if (e.code === "take-over") {
-      wantHold = held;
-      send(setProp(page, "takeOver", wantHold));
-    }
-    s = finished(s, e.message);
-    draw();
-  },
-});
 
-const root = el("ui-stack", { gap: 2, pad: 2 }, [
-  el("ui-row", { gap: 1, align: "center" }, [picker, bar]),
-  field,
-  note,
-  page,
-]);
+function build(): void {
+  field = el("ui-text-field", { label: w.t("address"), labelHidden: true, placeholder: w.t("placeholder"), value: "" }, [], {
+    input: (e) => { s = typed(s, e.value); },
+    submit: (e) => { void open(e.value); },
+  });
+  picker = el("ui-select", { label: w.t("picker"), value: MINE, options: pickerOptions([], labels()) }, [], {
+    change: (e) => { choose(e.value); },
+  });
+  bar = el("ui-toolbar", { label: w.t("bar"), overflowLabel: w.t("more"), items: barItems(false, false, false, false) }, [], {
+    press: ({ key }) => {
+      if (key === "back" || key === "forward") void go(key);
+      else if (key === "reload") void go(s.busy ? "stop" : "reload");
+      else if (key === "hold") {
+        wantHold = !held;
+        send(setProp(page, "takeOver", wantHold));
+      }
+    },
+  });
+  noteText = text(w.t("empty"));
+  note = el("ui-text", { tone: "neutral", emphasis: "low" }, [noteText]);
+  page = el("ui-browser", { page: "person", label: w.t("page") }, [], {
+    live: (e) => {
+      s = { ...s, live: e.live };
+      draw();
+      if (e.live) void follow();
+    },
+    held: (e) => {
+      held = e.held;
+      if (!held) wantHold = false;
+      draw();
+    },
+    error: (e) => {
+      if (e.code === "take-over") {
+        wantHold = held;
+        send(setProp(page, "takeOver", wantHold));
+      }
+      // The stream's failure, not a call's: a call running still ends by itself.
+      s = failed(s, e.message);
+      draw();
+    },
+  });
+  root = el("ui-stack", { gap: 2, pad: 2 }, [el("ui-row", { gap: 1, align: "center" }, [picker, bar]), field, note, page]);
+}
+
+/** The words that do not depend on the state, again in a new locale. */
+function relabel(): void {
+  send(
+    setProp(field, "label", w.t("address")),
+    setProp(field, "placeholder", w.t("placeholder")),
+    setProp(picker, "label", w.t("picker")),
+    setProp(picker, "options", pickerOptions(agents, labels())),
+    setProp(bar, "label", w.t("bar")),
+    setProp(bar, "overflowLabel", w.t("more")),
+    setProp(page, "label", mine() ? w.t("page") : w.t("agentPage")),
+  );
+  draw();
+}
 
 const mine = () => watching === MINE;
 
-/** What the note under the bar says: the error, else what the person sees of the page. */
+/** What the note under the bar says: the error, a link's ask, else what the person sees of the page. */
 function noteOf(own: boolean): string {
   if (s.error) return s.error;
-  if (!own) return held ? S.holding : S.watching;
-  return s.live ? "" : S.empty;
+  if (!own) return held ? w.t("holding") : w.t("watching");
+  if (s.asked !== null) return w.t("linkAsks");
+  return s.live ? "" : w.t("empty");
 }
 
 /** The bar, the buttons and the note, from the state. */
@@ -127,11 +131,11 @@ function draw(): void {
     // Release goes back to watching; Take over locks the page for the person.
     setProp(bar, "items", barItems(own && s.live && h?.canGoBack === true, own && s.live && h?.canGoForward === true, own && (s.live || s.busy), !own && s.live)),
     setProp(field, "disabled", !own),
-    setProp(note, "tone", s.error ? "danger" : "neutral"),
+    setProp(note, "tone", s.error ? "danger" : s.asked !== null && own ? "warning" : "neutral"),
     setText(noteText, noteOf(own)),
   ];
   if (!own) out.push(setProp(field, "value", agent?.url ?? ""));
-  else if (!s.editing) out.push(setProp(field, "value", s.address));
+  else if (!s.editing || s.asked !== null) out.push(setProp(field, "value", s.address));
   send(...out);
 }
 
@@ -148,7 +152,7 @@ function choose(value: string): void {
     setProp(page, "takeOver", false),
     setProp(picker, "value", watching),
     setProp(page, "page", mine() ? "person" : { conversation: watching }),
-    setProp(page, "label", mine() ? S.page : S.agentPage),
+    setProp(page, "label", mine() ? w.t("page") : w.t("agentPage")),
   );
   draw();
 }
@@ -199,27 +203,33 @@ async function readAgents(): Promise<void> {
     next = (await call<{ pages: AgentPage[] }>("page.agents")).pages;
   } catch (error) {
     // Shown, not swallowed: an empty picker would hide a core that answers no `browser.pages`.
-    const message = `${S.agentsFailed} ${messageOf(error)}`;
+    const message = w.t("agentsFailed", { reason: messageOf(error) });
     if (s.error !== message) {
-      s = finished(s, message);
+      agentsFailing = true;
+      s = failed(s, message);
       draw();
     }
     return;
   }
-  if (s.error?.startsWith(S.agentsFailed) === true) {
+  if (agentsFailing) {
     // Drawn at once: with the same agents as before nothing below would draw the cleared note.
-    s = finished(s);
+    agentsFailing = false;
+    s = failed(s, null);
     draw();
   }
   if (sameAgents(next, agents)) return;
   agents = next;
-  send(setProp(picker, "options", pickerOptions(agents, LABELS)));
+  send(setProp(picker, "options", pickerOptions(agents, labels())));
   choose(stillWatched(watching, agents));
   draw();
 }
 
 let ticks = 0;
-/** Follows the page every FOLLOW_MS and the agents' pages every AGENTS_EVERY ticks, while shown (and at once when shown again). */
+/**
+ * Follows the page every FOLLOW_MS and the agents' pages every AGENTS_EVERY ticks. Started once,
+ * whether the tab is shown or not: the poller itself waits while it is hidden and reads at once
+ * when it is shown again.
+ */
 const watcher = poller<void>({
   read: async () => {
     await follow();
@@ -230,20 +240,16 @@ const watcher = poller<void>({
   everyMs: FOLLOW_MS,
   readOnStart: false,
 });
-function watch(on: boolean): void {
-  if (on) watcher.start();
-  else watcher.stop();
-}
 
 onVisibilityChange((shown) => {
   if (shown) void readAgents();
 });
-onDispose(() => { watch(false); });
+onDispose(() => { watcher.stop(); });
 
 /**
- * A `browser:` link's arrival (piece 14): the route's query asks for an address (the person's
- * page goes there) or an agent's page (the watch view). The query is cleared at once, so a
- * reload does not ask again.
+ * A `browser:` link's arrival (piece 14): the route's query asks for an address (it goes in the
+ * bar of the person's page and opens on their Enter) or an agent's page (the watch view). The
+ * query is cleared at once, so a reload does not ask again.
  */
 async function arrive(context: Record<string, unknown>): Promise<void> {
   const raw = typeof context.query === "object" && context.query !== null ? (context.query as Record<string, unknown>) : {};
@@ -253,24 +259,33 @@ async function arrive(context: Record<string, unknown>): Promise<void> {
   navigate({ query: {}, replace: true });
   if (ask.kind === "open") {
     choose(MINE);
-    await open(ask.url);
+    s = offered(s, ask.url);
+    draw();
     return;
   }
   await readAgents();
   if (agents.some((a) => a.conversation === ask.conversation)) {
     choose(ask.conversation);
   } else {
-    s = finished(s, S.noAgentPage);
+    s = failed(s, w.t("noAgentPage"));
     draw();
   }
 }
 
 onContext((context) => arrive(context));
 
-onInit(async (context) => {
+onEnvironmentChange(({ locale }, changed) => {
+  if (!changed.includes("locale") || !root) return;
+  w = words(locale);
+  relabel();
+});
+
+onInit(async (context, init) => {
+  w = words(init.locale);
+  build();
   send(insert(ROOT_ID, 0, root));
   draw();
-  watch(visible());
+  watcher.start();
   await readAgents();
   await arrive(context);
 });

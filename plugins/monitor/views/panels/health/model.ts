@@ -54,7 +54,12 @@ export function rowAlert(alerts: Alerts | null, row: RowId): ActiveAlert | null 
 export function alertHref(alert: ActiveAlert): string {
   const target = culpritTarget(alert);
   if (target) return pageLink(target.page, target.path, target.query);
-  return pageLink(alert.id === "disk" ? "disk" : alert.id === "cpu" ? "overview" : "memory", [], {});
+  return pageLink(pageOfAlert(alert.id), [], {});
+}
+
+function pageOfAlert(id: ActiveAlert["id"]): PageId {
+  if (id === "disk") return "disk";
+  return id === "cpu" ? "overview" : "memory";
 }
 
 /** Where a row leads: its Monitor page, or the culprit of the alert that holds on it. */
@@ -107,11 +112,14 @@ export function topConsumer(p: Processes | null, by: "memory" | "cpu"): Proc | n
   let best: Proc | null = null;
   for (const proc of p?.processes ?? []) {
     if (!proc.counted || proc.context === true) continue;
-    const v = by === "memory" ? proc.rssBytes : proc.cpuPercent;
-    const b = best === null ? -1 : by === "memory" ? best.rssBytes : best.cpuPercent;
-    if (v > b) best = proc;
+    const b = best === null ? -1 : usageOf(best, by);
+    if (usageOf(proc, by) > b) best = proc;
   }
   return best;
+}
+
+function usageOf(proc: Proc, by: "memory" | "cpu"): number {
+  return by === "memory" ? proc.rssBytes : proc.cpuPercent;
 }
 
 /** The footer's words while no alert holds: "All normal · N processes" once the backend has sampled. */

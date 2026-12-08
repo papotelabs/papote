@@ -1,7 +1,7 @@
 // The Memory page's numbers, pure so they are tested in Node: the kinds stacked on one time axis,
 // the peak of the stack, the time axis's ticks, the top consumers and their change over the range.
 
-import { RSS, T, type History, type Kind, type Point, type Proc } from "../../shared/answers.ts";
+import { PEAK_RSS, RSS, T, type History, type Kind, type Point, type Proc, type Processes } from "../../shared/answers.ts";
 import { niceMax } from "../../shared/chart.ts";
 
 /** The stacking order, bottom to top: the steady kinds low, the ones that move on top (mockup). */
@@ -14,6 +14,14 @@ export interface Stack {
   series: { kind: Kind; values: number[] }[];
   /** The stack's height at each time. */
   totals: number[];
+  /** The shown kinds' peaks summed at each time: above `totals` on 24 h, whose points are averages. */
+  peaks: number[];
+}
+
+/** The kinds unticked in `kinds` (Settings): left out of the totals, so out of the chart too. */
+export function uncountedKinds(processes: Processes | null): Set<Kind> {
+  const byKind = processes?.totals.byKind ?? {};
+  return new Set(STACK_ORDER.filter((k) => byKind[k]?.counted === false));
 }
 
 /** The kinds of `history` not in `hidden`, stacked on the union of their times. */
@@ -24,26 +32,39 @@ export function stackKinds(history: History | null, hidden: ReadonlySet<Kind>): 
   const times = [...all].sort((a, b) => a - b);
   const index = new Map(times.map((t, i) => [t, i]));
   const totals = times.map(() => 0);
+  const peaks = times.map(() => 0);
   const series = shown.map((kind) => {
     const values = times.map(() => 0);
     for (const p of history?.kinds[kind] ?? []) {
       const i = index.get(p[T]);
-      if (i !== undefined) values[i] = Math.max(0, p[RSS]);
+      if (i === undefined) continue;
+      values[i] = Math.max(0, p[RSS]);
+      peaks[i] = (peaks[i] ?? 0) + Math.max(0, p[PEAK_RSS], p[RSS]);
     }
     values.forEach((v, i) => { totals[i] = (totals[i] ?? 0) + v; });
     return { kind, values };
   });
-  return { times, series, totals };
+  return { times, series, totals, peaks };
 }
 
-/** The highest point of the stack and its time (the first when tied); null when it is empty. */
-export function stackPeak(stack: Stack): { time: number; value: number } | null {
+/** The highest of `values` and its time in `times` (the first when tied); null when empty. */
+function highest(times: readonly number[], values: readonly number[]): { time: number; value: number } | null {
   let peak: { time: number; value: number } | null = null;
-  stack.totals.forEach((v, i) => {
-    const time = stack.times[i];
+  values.forEach((v, i) => {
+    const time = times[i];
     if (time !== undefined && (peak === null || v > peak.value)) peak = { time, value: v };
   });
   return peak;
+}
+
+/**
+ * The stack's peak and its time; null when it is empty. With every counted kind shown it is the
+ * total's peak column, as the Overview's tile reads it, so both pages give one figure; with a
+ * kind hidden, the shown kinds' peaks summed (each bucket's peak, not its average).
+ */
+export function stackPeak(stack: Stack, total: readonly Point[] | null = null): { time: number; value: number } | null {
+  if (total && total.length > 0) return highest(total.map((p) => p[T]), total.map((p) => Math.max(p[PEAK_RSS], p[RSS])));
+  return highest(stack.times, stack.peaks);
 }
 
 /** `count` evenly spaced times from `from` to `to`, both included: the time axis's labels. */
@@ -88,7 +109,7 @@ export function shareOf(rss: number, total: number): number | null {
 
 /** A round top for a chart of bytes: `niceMax` in the value's binary unit (2.5 GB, not 2.33 GB). */
 export function byteMax(value: number): number {
-  if (!(value > 0) || !Number.isFinite(value)) return 1;
+  if (!Number.isFinite(value) || value <= 0) return 1;
   let unit = 1;
   while (value >= unit * 1024 && unit < 1024 ** 4) unit *= 1024;
   return niceMax(value / unit) * unit;

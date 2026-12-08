@@ -13,6 +13,12 @@ use serde_json::{Value, json};
 /// The slot the demo offers: `offer.face` in plugin.json, `demo.face` to the core.
 pub const SLOT: &str = "demo.face";
 
+/// The longest face kept, in characters. Another plugin's answer is untrusted input: bound it
+/// before it goes into the card (256 KiB at most), the `rolled` event (64 KiB) and the journal.
+pub const MAX_FACE: usize = 8;
+/// The longest reason kept, in characters, for the same reason.
+pub const MAX_WHY: usize = 200;
+
 /// The core's `slot.call` as the logic uses it: the params as JSON, the answer as JSON, an error
 /// as its message. The component's import in the entry, a fake in tests.
 pub type SlotCall = Box<dyn FnMut(&Value) -> Result<Value, String>>;
@@ -31,18 +37,28 @@ pub fn lookup(call: &mut SlotCall, roll: &Roll) -> Result<Vec<Option<String>>, S
     read(&first["result"], roll.rolls.len()).ok_or_else(|| "dice-faces answered something unexpected".to_owned())
 }
 
-/// `{ faces: [string | null] }` with one entry per die.
+/// `{ faces: [string | null] }` with one entry per die, each at most [`MAX_FACE`] characters.
 fn read(result: &Value, count: usize) -> Option<Vec<Option<String>>> {
     let faces: Option<Vec<Option<String>>> = result["faces"]
         .as_array()?
         .iter()
         .map(|f| match f {
             Value::Null => Some(None),
-            Value::String(s) => Some(Some(s.clone())),
+            Value::String(s) if s.chars().count() <= MAX_FACE => Some(Some(s.clone())),
             _ => None,
         })
         .collect();
     faces.filter(|f| f.len() == count)
+}
+
+/// `why` cut to [`MAX_WHY`] characters, with `…` when cut.
+fn bounded(why: String) -> String {
+    if why.chars().count() <= MAX_WHY {
+        return why;
+    }
+    let mut cut: String = why.chars().take(MAX_WHY - 1).collect();
+    cut.push('…');
+    cut
 }
 
 /// Gives `roll` its faces, or the reason it has none (never both).
@@ -50,6 +66,7 @@ pub fn attach(call: &mut SlotCall, roll: &mut Roll) {
     match lookup(call, roll) {
         Ok(faces) => (roll.faces, roll.faces_why) = (Some(faces), None),
         Err(why) => {
+            let why = bounded(why);
             eprintln!("demo: no dice faces: {why}");
             (roll.faces, roll.faces_why) = (None, Some(why));
         }
@@ -108,5 +125,28 @@ mod tests {
             attach(&mut answering(answer), &mut r);
             assert_eq!((r.faces, r.faces_why.as_deref()), (None, Some(why)));
         }
+    }
+
+    #[test]
+    fn an_oversized_face_or_reason_from_another_plugin_is_bounded() {
+        let mut r = roll(1, 6, || 0);
+        let long = "⚀".repeat(MAX_FACE + 1);
+        attach(&mut answering(Ok(json!({ "results": [{ "result": { "faces": [long] } }] }))), &mut r);
+        assert_eq!((r.faces, r.faces_why.as_deref()), (None, Some("dice-faces answered something unexpected")));
+
+        let mut r = roll(1, 6, || 0);
+        let fits = "⚀".repeat(MAX_FACE);
+        attach(&mut answering(Ok(json!({ "results": [{ "result": { "faces": [fits] } }] }))), &mut r);
+        assert_eq!(r.faces, Some(vec![Some(fits)]));
+
+        let mut r = roll(1, 6, || 0);
+        let message = "x".repeat(100_000);
+        attach(
+            &mut answering(Ok(json!({ "results": [], "errors": [{ "plugin": "dice-faces", "message": message }] }))),
+            &mut r,
+        );
+        let why = r.faces_why.unwrap();
+        assert_eq!(why.chars().count(), MAX_WHY);
+        assert!(why.starts_with("dice-faces: xxx") && why.ends_with('…'), "{why}");
     }
 }

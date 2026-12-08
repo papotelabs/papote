@@ -92,7 +92,7 @@ export function steady(values: readonly number[]): Set<number> {
 
 export class Strip {
   readonly node: ElementNode<"ui-tabs">;
-  private drawn: Drawn[] = [];
+  private readonly drawn: Drawn[] = [];
   /** The tab whose label is a field; its label is left alone until the rename ends. */
   private editing: string | null = null;
 

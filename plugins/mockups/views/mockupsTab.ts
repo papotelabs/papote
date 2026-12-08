@@ -5,12 +5,12 @@
 // `~folder/<a>/<b>` for a folder, the mockup's id for a mockup; `?new=1` opens New mockup.
 
 import { ROOT_ID, allFolders, announce, countFolderItems, crumbs, el, findFolder, folderPath, insert, navigate, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import { FENCE_LANGS, fenceOf, parseUi, type Kind } from "../shared/format.ts";
+import { FENCE_LANGS, fence, fenceOf, markdownLink, parseUi, type Kind } from "../shared/format.ts";
 import type { Listing, MockupRecord, MockupSummary } from "../shared/types.ts";
 import { Backend } from "./data.ts";
 import { moveDialog, newDialog, type MoveForm, type NewForm } from "./forms.ts";
 import { liveElement } from "./live.ts";
-import { KIND_ICONS, findMockup, folderHref, mockupHref, mockupPath, mockupTree, routeOf, type Folder, type MockupsRoute } from "./model.ts";
+import { KIND_ICONS, findMockup, folderHref, menuContextOf, mockupHref, mockupPath, mockupTree, routeOf, type Folder, type MockupsRoute } from "./model.ts";
 import { words, type Words } from "./strings.ts";
 
 type Mode = "live" | "picture" | "source";
@@ -22,13 +22,6 @@ const MOCKUP_MENU = "mockups.mockup";
 
 /** The language a source is shown in as code: never a fence another plugin draws. */
 const CODE_LANG: Readonly<Record<Kind, string>> = { ui: "json", wireframe: "text", html: "html" };
-
-function codeBlock(lang: string, text: string): string {
-  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
-  const fence = "`".repeat(longest + 1);
-  const body = text.endsWith("\n") ? text : `${text}\n`;
-  return `${fence}${lang}\n${body}${fence}`;
-}
 
 export class MockupsTab {
   private w: Words;
@@ -44,6 +37,8 @@ export class MockupsTab {
   private notice: Notice | null = null;
   private root: ElementNode<"ui-stack"> | null = null;
   private shown = false;
+  /** The number of the last load started: an answer of an earlier one is dropped. */
+  private loads = 0;
 
   constructor(locale: string) {
     this.w = words(locale);
@@ -78,22 +73,28 @@ export class MockupsTab {
     return this.listing?.state === "ok" ? this.listing.mockups : [];
   }
 
+  /**
+   * Reads the listing, then the mockup the route names, and draws. Loads overlap (a navigation
+   * during a write's reload): each is numbered, and one overtaken by a later load draws nothing,
+   * so an older answer never replaces a newer one.
+   */
   async load(): Promise<void> {
+    const mine = ++this.loads;
     const listed = await this.backend.list();
+    if (mine !== this.loads) return;
     this.listing = listed.ok ? listed.value : this.listing;
     this.loadError = listed.ok ? null : listed.reason;
-    await this.openMockup();
+    const opened = await this.openMockup();
+    if (mine !== this.loads) return;
+    this.opened = opened;
     this.render();
   }
 
-  private async openMockup(): Promise<void> {
+  private async openMockup(): Promise<Opened | null> {
     const found = this.route.kind === "mockup" ? findMockup(this.mockups(), this.route.id) : undefined;
-    if (!found) {
-      this.opened = null;
-      return;
-    }
+    if (!found) return null;
     const got = await this.backend.get(found.id);
-    this.opened = { id: found.id, record: got.ok ? got.value : null, error: got.ok ? null : got.reason };
+    return { id: found.id, record: got.ok ? got.value : null, error: got.ok ? null : got.reason };
   }
 
   mount(): void {
@@ -166,7 +167,7 @@ export class MockupsTab {
   }
 
   private menuOf(m: MockupSummary): { menu: string; menuContext: Record<string, unknown> } {
-    return { menu: MOCKUP_MENU, menuContext: { id: m.id, name: m.name, dir: m.dir, path: m.path, kind: m.kind } };
+    return { menu: MOCKUP_MENU, menuContext: menuContextOf(m) };
   }
 
   private tools(m: MockupSummary): ElementNode {
@@ -268,11 +269,11 @@ export class MockupsTab {
     const w = this.w;
     const embed = fenceOf(m.kind, m.source);
     return [
-      el("ui-markdown", { text: codeBlock(CODE_LANG[m.kind], m.source) }),
+      el("ui-markdown", { text: fence(CODE_LANG[m.kind], m.source) }),
       el("ui-heading", { level: 2 }, [w.t("embedHeading")]),
       el("ui-text", {}, [w.t("embedText")]),
       el("ui-code-block", { text: embed, language: "markdown", label: w.t("embedHeading"), copyLabel: w.t("copyEmbed"), copiedLabel: w.t("copied") }),
-      el("ui-text", { emphasis: "low", size: "small" }, [w.t("linkText", { link: `[${m.name}](mockup:${m.id})` })]),
+      el("ui-text", { emphasis: "low", size: "small" }, [w.t("linkText", { link: markdownLink(m.name, m.id) })]),
       el("ui-text", { emphasis: "low", size: "small" }, [`${FENCE_LANGS[m.kind]} · ${m.path}`]),
     ];
   }

@@ -112,6 +112,8 @@ export class HistorySection {
 export class BlameSection {
   private readonly host: SectionHost;
   private data: Outcome<BlameOk | NoText> | null = null;
+  /** Counts the loads: only the last one's answer is kept, whatever order the answers come in. */
+  private loads = 0;
   /** The hash of the run selected, "" for lines not committed yet, null for none. */
   private selected: string | null = null;
   private node: ElementNode<"ui-blame"> | null = null;
@@ -122,9 +124,11 @@ export class BlameSection {
   }
 
   async load(path: string): Promise<void> {
+    const load = ++this.loads;
     this.data = null;
     this.selected = null;
-    this.data = await this.host.backend().blame(path);
+    const data = await this.host.backend().blame(path);
+    if (load === this.loads) this.data = data;
   }
 
   private select(hash: string): void {
@@ -161,6 +165,8 @@ export class BlameSection {
 export class ConflictSection {
   private readonly host: SectionHost;
   private data: Outcome<ConflictOk | NoText> | null = null;
+  /** Counts the loads: only the last one's answer is kept, so one file's text never sits under another's path. */
+  private loads = 0;
   private saves = 0;
   private progress: Text = text("");
   private status: ElementNode<"ui-text"> | null = null;
@@ -172,9 +178,11 @@ export class ConflictSection {
   }
 
   async load(path: string): Promise<void> {
+    const load = ++this.loads;
     this.data = null;
     this.saves += 1;
-    this.data = await this.host.backend().conflict(path);
+    const data = await this.host.backend().conflict(path);
+    if (load === this.loads) this.data = data;
   }
 
   /** Says something under the choices, in `tone`, and turns Mark as resolved on or off. */
@@ -189,11 +197,8 @@ export class ConflictSection {
     const w = this.host.words();
     const save = ++this.saves;
     send(setText(this.progress, w.t("conflictProgress", { resolved, total })));
-    if (resolved < total) {
-      this.say("", null, false);
-      return;
-    }
     this.say("", null, false);
+    if (resolved < total) return;
     const written = await this.host.backend().resolve(path, chosen);
     if (save !== this.saves) return;
     if (!written.ok) this.say(w.t("conflictSaveFailed", { reason: written.reason }), "danger", false);

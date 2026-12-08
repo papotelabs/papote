@@ -36,11 +36,18 @@ struct Fake {
     hold: Arc<Mutex<bool>>,
     /// The output a background program ends with, when set (else the engine's answers).
     ending: Arc<Mutex<Option<Ended>>>,
+    /// The host's clock, in ms; with `slow`, each run takes its whole timeout (the worst case).
+    clock: Arc<Mutex<u64>>,
+    slow: Arc<Mutex<bool>>,
+    deadline: Option<u64>,
 }
 
 impl Fake {
     fn answer(&mut self, run: &Run) -> Result<RunOutput, RunError> {
         self.runs.lock().unwrap().push(run.clone());
+        if *self.slow.lock().unwrap() {
+            *self.clock.lock().unwrap() += u64::from(run.timeout_ms);
+        }
         let key = format!("{} {}", run.program, run.args.first().cloned().unwrap_or_default());
         let mut answers = self.answers.lock().unwrap();
         let queue = answers.get_mut(&key).unwrap_or_else(|| panic!("no answer for {key}"));
@@ -76,8 +83,17 @@ impl Host for Fake {
         self.spawned.insert(self.next, run.clone());
         Ok(self.next)
     }
-    fn output(&mut self, _: u64) -> (Vec<u8>, Vec<u8>) {
+    fn output(&mut self, _: u64, _: usize) -> (Vec<u8>, Vec<u8>) {
         (Vec::new(), Vec::new())
+    }
+    fn now_ms(&self) -> u64 {
+        *self.clock.lock().unwrap()
+    }
+    fn deadline(&self) -> Option<u64> {
+        self.deadline
+    }
+    fn set_deadline(&mut self, at: Option<u64>) {
+        self.deadline = at;
     }
     fn poll(&mut self, handle: u64) -> Option<Ended> {
         if let Some(at) = self.dead.iter().position(|dead| *dead == handle) {
@@ -110,7 +126,9 @@ struct Setup {
     started: Started,
     hold: Arc<Mutex<bool>>,
     ending: Arc<Mutex<Option<Ended>>>,
-    _dir: TempDir,
+    clock: Arc<Mutex<u64>>,
+    slow: Arc<Mutex<bool>>,
+    dir: TempDir,
 }
 
 impl Setup {
@@ -125,6 +143,8 @@ impl Setup {
         let started: Started = Arc::default();
         let hold: Arc<Mutex<bool>> = Arc::default();
         let ending: Arc<Mutex<Option<Ended>>> = Arc::default();
+        let clock: Arc<Mutex<u64>> = Arc::default();
+        let slow: Arc<Mutex<bool>> = Arc::default();
         let fake = Fake {
             root: dir.0.clone(),
             answers: answers.clone(),
@@ -136,8 +156,11 @@ impl Setup {
             started: started.clone(),
             hold: hold.clone(),
             ending: ending.clone(),
+            clock: clock.clone(),
+            slow: slow.clone(),
+            deadline: None,
         };
-        Setup { plugin: DockerPlugin::new(Box::new(fake)), answers, runs, docker_host, started, hold, ending, _dir: dir }
+        Setup { plugin: DockerPlugin::new(Box::new(fake)), answers, runs, docker_host, started, hold, ending, clock, slow, dir }
     }
 
     fn on(&self, key: &str, answer: Result<(i32, &str, &str), RunError>) {
@@ -300,37 +323,19 @@ fn only_the_workspaces_containers_are_started_or_read() {
     setup.on("docker start", Ok((0, "", "")));
     assert!(setup.call("start", json!({ "ids": ["elsewhere"] })).unwrap_err().contains("not one of this workspace's"));
     assert!(setup.call("logs", json!({ "id": "elsewhere" })).unwrap_err().contains("not one of this workspace's"));
-    assert_eq!(setup.call("start", json!({ "ids": ["id-shop-web-1"] })).unwrap()["state"], "available");
+    let started = setup.call("start", json!({ "ids": ["id-shop-web-1"] })).unwrap();
+    assert_eq!((started["kind"].clone(), started["state"].clone()), (json!("start"), json!("running")));
+    setup.plugin.tick();
     assert!(setup.runs.lock().unwrap().iter().any(|run| run.args == ["start", "id-shop-web-1"]));
+    assert_eq!(setup.call("actions", json!({})).unwrap()[0]["state"], "done");
     assert!(setup.call("start", json!({ "ids": [], "x": 1 })).is_err());
 
     setup.on("docker stop", Ok((0, "", "")));
     assert!(setup.call("stop", json!({ "ids": ["elsewhere"] })).unwrap_err().contains("not one of this workspace's"));
-    assert_eq!(setup.call("stop", json!({ "ids": ["id-shop-web-1"] })).unwrap()["state"], "available");
+    assert_eq!(setup.call("stop", json!({ "ids": ["id-shop-web-1"] })).unwrap()["state"], "running");
+    setup.plugin.tick();
     assert!(setup.runs.lock().unwrap().iter().any(|run| run.args == ["stop", "id-shop-web-1"]));
     assert!(setup.call("stop", json!({ "ids": [] })).unwrap_err().contains("to stop"));
-}
-
-#[test]
-fn the_engine_starts_and_stops_through_docker_desktop_or_podman_machine() {
-    let mut setup = Setup::new(&[]);
-    setup.on("docker desktop", Ok((0, "", "")));
-    assert!(setup.call("engineStart", json!({})).unwrap()["message"].as_str().unwrap().contains("starting"));
-    assert!(setup.call("engineStop", json!({})).unwrap()["message"].as_str().unwrap().contains("stopping"));
-    assert!(setup.call("engineStart", json!({ "x": 1 })).is_err());
-    let runs = setup.runs.lock().unwrap().clone();
-    assert_eq!(runs[0].args, ["desktop", "start", "--detach"]);
-    assert_eq!(runs[1].args, ["desktop", "stop", "--detach"]);
-
-    let mut setup = Setup::new(&[]);
-    setup.on("docker desktop", Ok((1, "", "docker: 'desktop' is not a docker command.\nSee 'docker --help'")));
-    assert!(setup.call("engineStart", json!({})).unwrap_err().contains("Docker Desktop 4.37"));
-
-    let mut setup = Setup::new(&[]);
-    setup.plugin.settings = json!({ "command": "podman" });
-    setup.on("podman machine", Ok((125, "", "Error: unable to start \"podman-machine-default\": already running")));
-    assert!(setup.call("engineStart", json!({})).unwrap()["message"].as_str().unwrap().contains("running"));
-    assert_eq!(setup.runs.lock().unwrap()[0].args, ["machine", "start"]);
 }
 
 #[test]
@@ -430,7 +435,7 @@ fn connections_read_the_configuration_where_compose_ran() {
     let runs = setup.runs.lock().unwrap();
     let config = runs.iter().find(|run| run.args.first().is_some_and(|a| a == "compose")).unwrap();
     assert_eq!(config.cwd, "/workspace");
-    assert_eq!(config.args, ["compose", "-p", "shop", "-f", "C:\\Projects\\Shop\\compose.yml", "config", "--format", "json"]);
+    assert_eq!(config.args, ["compose", "-p", "shop", "-f", "${workspace}/compose.yml", "config", "--format", "json"]);
 }
 
 #[test]
@@ -480,5 +485,6 @@ fn an_unknown_call_is_no_method() {
     assert_eq!(setup.call("images", json!({})).unwrap_err(), "no-method:images");
 }
 
+mod budget;
 mod hostile;
 mod security;

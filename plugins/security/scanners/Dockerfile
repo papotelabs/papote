@@ -30,6 +30,8 @@ ARG CARGO_AUDIT_VERSION=0.23.0
 ARG CARGO_AUDIT_SHA256=4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
 ARG SEMGREP_VERSION=1.182.1
 ARG PNPM_VERSION=10.34.9
+# The registry's `dist.integrity` of pnpm-10.34.9.tgz (sha512), in hex; pnpm has no dependency.
+ARG PNPM_SHA512=f49b5a8ea0fdedb44bb3c0c1d6575092a53c2950d95b7ad15df11f17974877a2de3a01c07e934e9b28ce716e51c09a94962c7306d09be2e1e4b18a8c8762fd32
 
 # git for the history scans; python for semgrep; curl and ca-certificates for the downloads below.
 RUN apt-get update \
@@ -55,21 +57,22 @@ RUN set -eu; \
     mkdir audit && tar -xzf cargo-audit.tgz -C audit; \
     find audit -type f -name cargo-audit -exec mv {} . \; ; \
     install -m 0755 gitleaks trufflehog osv-scanner trivy cargo-audit /usr/local/bin/; \
-    cd / && rm -rf /tmp/dl
-
-# Semgrep in its own venv; pnpm from npm, both pinned.
-RUN python3 -m venv /opt/semgrep \
- && /opt/semgrep/bin/pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" \
- && ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep \
- && npm install -g --no-fund --no-audit "pnpm@${PNPM_VERSION}" \
- && npm cache clean --force \
- && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
-
+# pnpm from its tarball, checked like the others, then installed from the file.
+    curl -fsSLo pnpm.tgz "https://registry.npmjs.org/pnpm/-/pnpm-${PNPM_VERSION}.tgz"; \
+    echo "${PNPM_SHA512}  pnpm.tgz" | sha512sum -c -; \
+    npm install -g --no-fund --no-audit ./pnpm.tgz; \
+    npm cache clean --force; \
+    cd / && rm -rf /tmp/dl; \
+# Semgrep in its own venv, pinned by version (its dependencies are not hashed yet).
+    python3 -m venv /opt/semgrep; \
+    /opt/semgrep/bin/pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}"; \
+    ln -s /opt/semgrep/bin/semgrep /usr/local/bin/semgrep; \
+    apt-get purge -y curl; apt-get autoremove -y; rm -rf /var/lib/apt/lists/*; \
 # A user of its own with a writable home: trivy keeps its cache in ~/.cache/trivy and cargo-audit
 # its advisory database in ~/.cargo, where a named volume can keep them between runs.
-RUN useradd --create-home --home-dir /home/scanner --shell /usr/sbin/nologin scanner \
- && mkdir -p /home/scanner/.cache/trivy /home/scanner/.cargo /src \
- && chown -R scanner:scanner /home/scanner
+    useradd --create-home --home-dir /home/scanner --shell /usr/sbin/nologin scanner; \
+    mkdir -p /home/scanner/.cache/trivy /home/scanner/.cargo /src; \
+    chown -R scanner:scanner /home/scanner
 
 ENV HOME=/home/scanner \
     SEMGREP_SEND_METRICS=off \

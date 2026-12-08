@@ -99,6 +99,18 @@ describe("tabs whose session ended with a server restart", () => {
     expect(errorLine()).toBe("");
   });
 
+  it("says so when Restart cannot close the exited session it replaces, which still counts in the core", async () => {
+    await start({}, (b) => {
+      b.add("cmd", { state: "ended", exitCode: 1 });
+      b.layout.push("t_1");
+    });
+    const handlers = shell.handlers;
+    handlers.close = () => { throw new Error("terminal.close: the core is busy"); };
+    await menu("restart", "t_1");
+    expect(handlerCalls("close").map((c) => c.args)).toEqual([{ session: "t_1" }]);
+    expect(errorLine()).toBe("Command Prompt could not be closed: terminal.close: the core is busy");
+  });
+
   it("closes by dropping the layout's entry, without the core, and the next listing does not bring it back", async () => {
     await restarted({ session: "t_60" });
     await pressText("ui-button", "Close");

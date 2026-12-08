@@ -3,7 +3,7 @@
 // dashboard learns the list. The backend's own model is backend/src/model.rs.
 
 import { isObject } from "@papote/plugin/view";
-import type { Height } from "./layout.ts";
+import { MAX_ROW, type Height } from "./layout.ts";
 
 export type { Height };
 
@@ -99,7 +99,7 @@ function asPanel(v: unknown): PanelData | null {
   if (!isObject(v)) return null;
   const { id, plugin, panel, title, width, height, column, row, config } = v;
   if (typeof id !== "string" || typeof plugin !== "string" || typeof panel !== "string" || typeof title !== "string") return null;
-  if (!isInt(width, 1, 4) || !isHeight(height) || !isInt(column, 1, 4) || !isInt(row, 1, 1000)) return null;
+  if (!isInt(width, 1, 4) || !isHeight(height) || !isInt(column, 1, 4) || !isInt(row, 1, MAX_ROW)) return null;
   return { id, plugin, panel, title, width, height, column, row, config: isObject(config) ? config : {} };
 }
 
@@ -133,16 +133,29 @@ function asText(x: unknown, fallback: string): string {
   return typeof x === "number" || typeof x === "boolean" ? String(x) : fallback;
 }
 
-/** `slot.list`'s answer, checked; entries of another shape are left out. */
+/** The longest title the backend stores, in characters (`MAX_TITLE` in backend/src/model.rs). */
+export const MAX_TITLE = 200;
+
+/**
+ * Another plugin's title made one the backend stores (`fit_title` in backend/src/model.rs):
+ * control characters become spaces, then trimmed and cut to `MAX_TITLE` characters; `""` when
+ * nothing is left.
+ */
+export function fitTitle(title: string): string {
+  return Array.from(title.replace(/\p{Cc}/gu, " ").trim()).slice(0, MAX_TITLE).join("").trimEnd();
+}
+
+/** `slot.list`'s answer, checked; entries of another shape are left out, titles fitted. */
 export function asSlotList(v: unknown): SlotList | null {
   if (!isObject(v) || !Array.isArray(v.contributions)) return null;
   const contributions: Contribution[] = [];
   for (const c of v.contributions) {
     if (!isObject(c) || typeof c.plugin !== "string" || typeof c.id !== "string") continue;
+    const title = typeof c.title === "string" ? fitTitle(c.title) : "";
     contributions.push({
       plugin: c.plugin,
       id: c.id,
-      ...(typeof c.title === "string" && c.title.trim() !== "" ? { title: c.title } : {}),
+      ...(title !== "" ? { title } : {}),
       ...(typeof c.icon === "string" ? { icon: c.icon } : {}),
       priority: typeof c.priority === "number" ? c.priority : 0,
       entry: isObject(c.entry) ? c.entry : {},

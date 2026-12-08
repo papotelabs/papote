@@ -4,7 +4,6 @@
 //! indexing is not an error: the answer says `busy: true`, and the agent calls again. The tools
 //! themselves are `papote-plugin-common`'s; the descriptions, which are Rust's, are here.
 
-pub use papote_plugin_common::tools::{MAX_PLACES, NAMES, call, status};
 use papote_plugin_common::tools::{object, place_schema};
 use serde_json::{Value, json};
 
@@ -59,7 +58,7 @@ fn analyzer_tools() -> Value {
         {
             "name": "diagnostics",
             "description": "rust-analyzer's errors and warnings, with cargo check's after a change, for one file (path) or every file \
-                            it has looked at. Says busy while it is still indexing or checking: the list may then be incomplete.",
+                            it has looked at. Says busy while it is still indexing or checking: the list may then be incomplete. Lists 200 at most, errors first.",
             "inputSchema": object(json!({
                 "path": { "type": "string", "description": "A file, relative to the workspace folder; none: every file." },
             }), &[]),

@@ -1,10 +1,13 @@
 //! The agent's tools: the read-only `status`, `diff`, `log`, `show` and `blame` of slice G1, and
-//! the writes of G2, `stage`, `unstage`, `commit` and `push` (`edit.rs`), each of which the person
-//! confirms on a card first (`plugin.json` › `confirm`). `git.status` for people, `git__status` on
-//! the wire; wiki: Git plugin › The agent's tools. Schemas are objects with
-//! `additionalProperties: false`; a refusal is the tool's result with `isError`, its text the
-//! message, so the model can correct the call.
+//! the writes of G2, `stage`, `unstage`, `commit` and `push` (`edit.rs`). The manifest sizes the
+//! writes (`medium`, `push` `large`), and the conversation's approval level decides whether a call
+//! asks the person on a card first (wiki: Plugin manifest › tools). `git.status` for people,
+//! `git__status` on the wire; wiki: Git plugin › The agent's tools. Schemas are objects with
+//! `additionalProperties: false`, the arguments read with the SDK's [`Args`] (the writes' with the
+//! parsers `edit.rs` shares with the handlers); a refusal is the tool's result with `isError`, its
+//! text the message, so the model can correct the call.
 
+use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
 
 use crate::blame::{self, BlameArgs};
@@ -90,7 +93,7 @@ pub fn tools() -> Value {
         {
             "name": "stage",
             "description": "Stages files for the next commit (git add): give paths, or all: true for every change, new files and deletions \
-                            included. The person confirms first. Answers ok, or a refusal with its reason and message.",
+                            included. The approval level may ask the person first. Answers ok, or a refusal with its reason and message.",
             "inputSchema": object(json!({
                 "paths": { "type": "array", "items": { "type": "string" }, "description": "Files or folders, relative to the repository's top, `/`-separated; taken literally, never as patterns." },
                 "all": { "type": "boolean", "description": "Stage every change instead of paths." },
@@ -99,7 +102,7 @@ pub fn tools() -> Value {
         {
             "name": "unstage",
             "description": "Takes files out of the next commit (git restore --staged; before the first commit, git rm --cached): give paths, \
-                            or all: true. The files themselves are not changed. The person confirms first.",
+                            or all: true. The files themselves are not changed. The approval level may ask the person first.",
             "inputSchema": object(json!({
                 "paths": { "type": "array", "items": { "type": "string" }, "description": "Files or folders, relative to the repository's top, `/`-separated; taken literally, never as patterns." },
                 "all": { "type": "boolean", "description": "Unstage everything instead of paths." },
@@ -110,7 +113,8 @@ pub fn tools() -> Value {
             "description": "Commits what is staged with the message (git commit; hooks and signing are off). Refused for an empty message, \
                             nothing staged, a merge conflict, a merge, rebase, cherry-pick or revert in progress, or when no author is set \
                             (the plugin's settings Commit author name and email, else the repository's user.name and user.email). \
-                            amend: true replaces the last commit instead. The person confirms first. Answers the new commit's short hash.",
+                            amend: true replaces the last commit instead. The commit names this conversation in a Papote-Conversation \
+                            trailer. The approval level may ask the person first. Answers the new commit's short hash.",
             "inputSchema": object(json!({
                 "message": { "type": "string", "description": "The commit message: a subject line, then optionally a blank line and a body." },
                 "amend": { "type": "boolean", "description": "Replace the last commit with what is staged and this message; default false." },
@@ -119,9 +123,9 @@ pub fn tools() -> Value {
         {
             "name": "push",
             "description": "Pushes a branch (default the current one) to its upstream; with setUpstream: true, to origin as a new upstream. \
-                            Never forced: a push the remote rejects is refused, and fetching and integrating is for the person. Reaches \
-                            https remotes (github.com) and local folders; an https remote uses the Git token of the plugin's settings. \
-                            The person confirms first.",
+                            Never forced: a push the remote rejects is refused, and fetching and integrating is for the person. Pushes \
+                            only to https remotes (github.com), never to a local folder; a github.com remote uses the Git token of the \
+                            plugin's settings. The approval level may ask the person first.",
             "inputSchema": object(json!({
                 "remote": { "type": "string", "description": "The remote to push to; default the branch's upstream remote, else origin." },
                 "branch": { "type": "string", "description": "The local branch to push; default the current branch." },
@@ -131,64 +135,39 @@ pub fn tools() -> Value {
     ])
 }
 
-/// The arguments, checked: only the keys of the tool's schema (`null` counts as absent).
-struct Args<'a>(&'a serde_json::Map<String, Value>);
+/// The arguments a tool takes: its schema's keys.
+fn allowed(name: &str) -> Option<&'static [&'static str]> {
+    Some(match name {
+        "status" => &[],
+        "diff" => &["path", "against", "whitespace"],
+        "log" => &["path", "rev", "limit", "search"],
+        "show" => &["rev", "whitespace"],
+        "blame" => &["path", "start", "end", "rev", "whitespace"],
+        "stage" | "unstage" => &edit::TARGET_KEYS,
+        "commit" => &edit::COMMIT_KEYS,
+        "push" => &edit::PUSH_KEYS,
+        _ => return None,
+    })
+}
 
-impl<'a> Args<'a> {
-    fn new(name: &str, value: &'a Value, allowed: &[&str]) -> Result<Self, String> {
-        static EMPTY: std::sync::OnceLock<serde_json::Map<String, Value>> = std::sync::OnceLock::new();
-        let map = match value {
-            Value::Object(map) => map,
-            Value::Null => EMPTY.get_or_init(serde_json::Map::new),
-            _ => return Err(format!("{name}: the arguments must be an object")),
-        };
-        if let Some(key) = map.iter().find(|(k, v)| !v.is_null() && !allowed.contains(&k.as_str())).map(|(k, _)| k) {
-            return Err(format!("{name}: unknown argument {key}; it takes {}", if allowed.is_empty() { "none".to_owned() } else { allowed.join(", ") }));
-        }
-        Ok(Self(map))
+fn whitespace(args: &Args, default: Whitespace) -> Result<Whitespace, String> {
+    match args.opt_string("whitespace")? {
+        None => Ok(default),
+        Some(text) => Whitespace::parse(text).ok_or_else(|| format!("whitespace must be all, ignore-change, ignore-all or ignore-cr-at-eol, not {text}")),
     }
+}
 
-    fn get(&self, key: &str) -> Option<&Value> {
-        self.0.get(key).filter(|v| !v.is_null())
-    }
+fn path(args: &Args) -> Result<Option<String>, String> {
+    args.opt_string("path")?.map(repo_path).transpose()
+}
 
-    fn string(&self, key: &str) -> Result<Option<&str>, String> {
-        match self.get(key) {
-            None => Ok(None),
-            Some(Value::String(s)) => Ok(Some(s)),
-            Some(_) => Err(format!("{key} must be a string")),
-        }
-    }
+fn rev(args: &Args) -> Result<Option<String>, String> {
+    args.opt_string("rev")?.map(revision).transpose()
+}
 
-    fn flag(&self, key: &str) -> Result<Option<bool>, String> {
-        match self.get(key) {
-            None => Ok(None),
-            Some(Value::Bool(b)) => Ok(Some(*b)),
-            Some(_) => Err(format!("{key} must be true or false")),
-        }
-    }
-
-    fn count(&self, key: &str) -> Result<Option<u64>, String> {
-        match self.get(key) {
-            None => Ok(None),
-            Some(v) => v.as_u64().filter(|n| *n >= 1).map(Some).ok_or_else(|| format!("{key} must be a whole number from 1")),
-        }
-    }
-
-    fn whitespace(&self, default: Whitespace) -> Result<Whitespace, String> {
-        match self.string("whitespace")? {
-            None => Ok(default),
-            Some(text) => Whitespace::parse(text).ok_or_else(|| format!("whitespace must be all, ignore-change, ignore-all or ignore-cr-at-eol, not {text}")),
-        }
-    }
-
-    fn path(&self) -> Result<Option<String>, String> {
-        self.string("path")?.map(repo_path).transpose()
-    }
-
-    fn rev(&self) -> Result<Option<String>, String> {
-        self.string("rev")?.map(revision).transpose()
-    }
+/// A whole number from 1.
+fn count(args: &Args, key: &str) -> Result<Option<u64>, String> {
+    args.opt_int_at_least(key, 1)
 }
 
 /// A write's answer as a tool's result: a refusal is the tool's error, its message the text.
@@ -202,77 +181,68 @@ fn written(answer: Result<Value, Value>) -> Result<Value, String> {
     }
 }
 
-/// Checks a call's arguments before git runs: an unknown tool or a bad argument is refused here.
+/// Checks a call's arguments before git runs: an unknown tool, or an argument not in the tool's
+/// schema, is refused here; [`call`] reads each argument's type.
 pub fn check(name: &str, arguments: &Value) -> Result<(), String> {
-    let allowed: &[&str] = match name {
-        "status" => &[],
-        "diff" => &["path", "against", "whitespace"],
-        "log" => &["path", "rev", "limit", "search"],
-        "show" => &["rev", "whitespace"],
-        "blame" => &["path", "start", "end", "rev", "whitespace"],
-        "stage" | "unstage" => &["paths", "all"],
-        "commit" => &["message", "amend"],
-        "push" => &["remote", "branch", "setUpstream"],
-        _ => return Err(format!("no tool {name}: Git has {}", NAMES.join(", "))),
-    };
-    Args::new(name, arguments, allowed).map(|_| ())
+    let allowed = allowed(name).ok_or_else(|| format!("no tool {name}: Git has {}", NAMES.join(", ")))?;
+    Args::new(arguments).only_for(allowed, &format!("git.{name}"))
 }
 
-/// Runs a tool whose arguments [`check`] accepted.
-pub fn call(git: &mut Git, repo: &Repo, limits: &Limits, name: &str, arguments: &Value) -> Result<Value, String> {
-    let empty = json!({});
-    let arguments = if arguments.is_null() { &empty } else { arguments };
-    let args = Args::new(
-        name,
-        arguments,
-        &["path", "against", "whitespace", "rev", "limit", "search", "start", "end", "paths", "all", "message", "amend", "remote", "branch", "setUpstream"],
-    )?;
+/// Runs a tool whose arguments [`check`] accepted. `conversation` is the id of the conversation
+/// whose agent calls it, for `commit`'s trailer.
+pub fn call(git: &mut Git, repo: &Repo, limits: &Limits, name: &str, arguments: &Value, conversation: Option<&str>) -> Result<Value, String> {
+    let args = Args::new(arguments);
     match name {
-        "stage" | "unstage" => {
-            let targets = edit::targets(args.get("paths"), args.flag("all")?)?;
-            let answer = if name == "stage" { edit::stage(git, &targets) } else { edit::unstage(git, repo, &targets) };
-            written(answer)
-        }
+        "stage" => written(edit::stage(git, &edit::targets_of(&args)?)),
+        "unstage" => written(edit::unstage(git, repo, &edit::targets_of(&args)?)),
         "commit" => {
-            let message = args.string("message")?.ok_or("message is required: the commit message")?;
-            written(edit::commit(git, repo, limits, message, args.flag("amend")?.unwrap_or(false)))
+            let commit = edit::CommitArgs { conversation, ..edit::commit_of(&args)? };
+            written(edit::commit(git, repo, limits, &commit))
         }
         "push" => {
-            let push =
-                edit::PushArgs { remote: args.string("remote")?, branch: args.string("branch")?, set_upstream: args.flag("setUpstream")?.unwrap_or(false) };
+            let push = edit::push_of(&args)?;
             git.set_timeout(edit::PUSH_TOOL_MS);
             written(edit::push(git, repo, &push))
         }
         "status" => status::tool(git, repo, limits),
         "diff" => {
-            let against = match args.string("against")? {
+            let against = match args.opt_string("against")? {
                 None => Against::Head,
                 Some(text) => Against::parse(text).ok_or_else(|| format!("against must be head, staged or base, not {text}"))?,
             };
-            diff::tool(git, repo, &DiffArgs { path: args.path()?, against, whitespace: args.whitespace(limits.whitespace)? }, limits)
+            diff::tool(git, repo, &DiffArgs { path: path(&args)?, against, whitespace: whitespace(&args, limits.whitespace)? }, limits)
         }
         "log" => {
-            let limit = args.count("limit")?.map_or(limits.commits_listed, |n| usize::try_from(n).unwrap_or(usize::MAX).min(limits.commits_listed));
-            let search = args.string("search")?.filter(|s| !s.is_empty()).map(str::to_owned);
-            history::log(git, repo, &LogArgs { path: args.path()?, rev: args.rev()?, limit, search })
+            let limit = count(&args, "limit")?.map_or(limits.commits_listed, |n| usize::try_from(n).unwrap_or(usize::MAX).min(limits.commits_listed));
+            let search = args.opt_string("search")?.filter(|s| !s.is_empty()).map(str::to_owned);
+            history::log(git, repo, &LogArgs { path: path(&args)?, rev: rev(&args)?, limit, search })
         }
         "show" => {
             if repo.unborn && args.get("rev").is_none() {
                 return Err("no commits yet: nothing to show on this branch".to_owned());
             }
-            let rev = args.rev()?.unwrap_or_else(|| "HEAD".to_owned());
-            history::show(git, &rev, args.whitespace(limits.whitespace)?, limits)
+            let rev = rev(&args)?.unwrap_or_else(|| "HEAD".to_owned());
+            history::show(git, &rev, whitespace(&args, limits.whitespace)?, limits)
         }
         "blame" => {
-            let path = args.path()?.ok_or("path is required: the file to blame")?;
-            let line = |key: &str| args.count(key).map(|n| n.map(|n| u32::try_from(n).unwrap_or(u32::MAX)));
+            let path = path(&args)?.ok_or("path is required: the file to blame")?;
+            let line = |key: &str| count(&args, key).map(|n| n.map(|n| u32::try_from(n).unwrap_or(u32::MAX)));
             let (start, end) = (line("start")?, line("end")?);
             if let (Some(start), Some(end)) = (start, end)
                 && end < start
             {
                 return Err(format!("end ({end}) is before start ({start})"));
             }
-            blame::tool(git, repo, &BlameArgs { path, start, end, rev: args.rev()?, whitespace: args.whitespace(limits.whitespace)? }, limits)
+            let answer = blame::tool(
+                git,
+                repo,
+                &BlameArgs { path: path.clone(), start, end, rev: rev(&args)?, whitespace: whitespace(&args, limits.whitespace)? },
+                limits,
+            )?;
+            match blame::too_many_rows(&path, answer.to_string().len()) {
+                Some(message) => Err(format!("{message} (start, end)")),
+                None => Ok(answer),
+            }
         }
         _ => Err(format!("no tool {name}")),
     }

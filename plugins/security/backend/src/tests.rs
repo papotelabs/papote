@@ -12,6 +12,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 mod docker;
 mod hardening;
 mod hostile;
+mod limits;
+mod paging;
+mod tab;
 
 use papote_plugin_sdk::Server;
 use serde_json::{Value, json};
@@ -58,12 +61,43 @@ struct NativeHost {
     fakes: std::collections::HashMap<String, Option<Ended>>,
     /// Every program started, for a test to read.
     spawned: std::rc::Rc<std::cell::RefCell<Vec<Spawn>>>,
+    /// Every probe run (`<program> --version`) and every git command's arguments, for a test to read.
+    runs: Runs,
     children: std::collections::HashMap<u64, Option<Ended>>,
     /// The Docker plugin, faked: what the slot `security.container` answers.
     docker: Docker,
 }
 
 type Docker = std::rc::Rc<std::cell::RefCell<docker::FakeDocker>>;
+
+/// What a host ran: the probes, and each git command's arguments.
+#[derive(Default)]
+struct Ran {
+    probes: Vec<Spawn>,
+    gits: Vec<Vec<String>>,
+}
+
+type Runs = std::rc::Rc<std::cell::RefCell<Ran>>;
+
+impl Ran {
+    /// Whether a git command named `command` ran: the first argument after the `-c` pairs and the
+    /// other options (`--no-pager`).
+    fn git_ran(&self, command: &str) -> bool {
+        self.gits.iter().any(|args| {
+            let mut rest = args.iter().map(String::as_str);
+            while let Some(arg) = rest.next() {
+                match arg {
+                    "-c" => {
+                        rest.next();
+                    }
+                    option if option.starts_with('-') => {}
+                    found => return found == command,
+                }
+            }
+            false
+        })
+    }
+}
 
 impl NativeHost {
     fn map(&self, path: &str) -> Option<PathBuf> {
@@ -91,6 +125,7 @@ impl Host for NativeHost {
         let workspace = self.workspace.display().to_string();
         let data = self.data.display().to_string();
         let args: Vec<String> = run.args.iter().map(|a| a.replace("${workspace}", &workspace).replace("${data}", &data)).collect();
+        self.runs.borrow_mut().gits.push(args.clone());
         let mut command = Command::new("git");
         command
             .args(&args)
@@ -126,9 +161,14 @@ impl Host for NativeHost {
         self.workspace.clone()
     }
 
+    fn data(&self) -> PathBuf {
+        self.data.clone()
+    }
+
     /// A probe: the fake for `<program> <first argument>`, else for the program. A program that
     /// hangs when spawned (`None`) still answers its version.
     fn run(&mut self, spawn: &Spawn) -> Result<Ended, RunError> {
+        self.runs.borrow_mut().probes.push(spawn.clone());
         match self.fake(spawn) {
             Some(Some(ended)) => Ok(ended.clone()),
             Some(None) => Ok(Ended { exit_code: Some(0), ..Ended::default() }),
@@ -206,7 +246,7 @@ fn plugin(lab: &Lab) -> Server<SecurityPlugin> {
 /// restarted component is: it starts from the state on disk.
 fn plugin_with_budget(lab: &Lab, budget: std::time::Duration) -> Server<SecurityPlugin> {
     let mut plugin = SecurityPlugin::new(Box::new(native(lab, &[])));
-    plugin.history.budget = budget;
+    plugin.checks.history.budget = budget;
     Server::new(plugin)
 }
 
@@ -217,6 +257,7 @@ fn native(lab: &Lab, fakes: &[(&str, Option<Ended>)]) -> NativeHost {
         home: lab.0.join("home"),
         fakes: fakes.iter().map(|(program, ended)| ((*program).to_owned(), ended.clone())).collect(),
         spawned: Default::default(),
+        runs: Default::default(),
         children: Default::default(),
         docker: std::rc::Rc::new(std::cell::RefCell::new(docker::FakeDocker::absent())),
     }
@@ -229,6 +270,15 @@ type Spawned = std::rc::Rc<std::cell::RefCell<Vec<Spawn>>>;
 fn plugin_with(lab: &Lab, settings: Value, fakes: &[(&str, Option<Ended>)]) -> (Server<SecurityPlugin>, Spawned) {
     let (plugin, spawned, _) = plugin_docker(lab, settings, fakes, docker::FakeDocker::absent());
     (plugin, spawned)
+}
+
+/// A plugin as `plugin_with`; also answers what its host ran (probes, git commands).
+fn plugin_runs(lab: &Lab, settings: Value, fakes: &[(&str, Option<Ended>)]) -> (Server<SecurityPlugin>, Spawned, Runs) {
+    let host = native(lab, fakes);
+    let (spawned, runs) = (host.spawned.clone(), host.runs.clone());
+    let mut plugin = SecurityPlugin::new(Box::new(host));
+    plugin.settings = settings;
+    (Server::new(plugin), spawned, runs)
 }
 
 /// A plugin as `plugin_with`, with a fake Docker plugin; also answers it, to read what it was asked.
@@ -301,7 +351,11 @@ fn scanner_ids_match_the_manifest_settings() {
         assert_eq!(manifest["settings"][scanner.id()]["type"], "boolean", "{}", scanner.id());
         assert_eq!(manifest["settings"][scanner.timeout_key()]["default"], 20, "{}", scanner.timeout_key());
     }
-    assert_eq!(manifest["tools"], json!(tools::NAMES));
+    let mut declared: Vec<&str> = manifest["tools"].as_object().unwrap().keys().map(String::as_str).collect();
+    let mut names = tools::NAMES.to_vec();
+    declared.sort_unstable();
+    names.sort_unstable();
+    assert_eq!(declared, names);
 }
 
 #[test]
@@ -516,10 +570,25 @@ fn the_oldest_commit_that_added_a_token_is_named() {
         "\u{1e}bbbbbbb\n\ndiff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-x\n+again {token}\n\u{1e}aaaaaaa\n\ndiff --git a/a.txt b/a.txt\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+{token}\n"
     );
 
-    let found = crate::history::added_tokens(&log);
+    let found = crate::history::added_tokens(&log).found;
 
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].1.commit.as_deref(), Some("aaaaaaa"));
+}
+
+#[test]
+fn an_added_line_that_starts_with_plus_plus_is_read_as_a_line_and_a_quoted_path_is_counted() {
+    let token = github_token();
+    // `++ x` added prints as `+++ x`: inside a hunk it is a line, not the file's name.
+    let log = format!(
+        "\u{1e}aaaaaaa\n\ndiff --git a/a.txt b/a.txt\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+++ b/forged.txt\n+{token}\n\u{1e}bbbbbbb\n\ndiff --git \"a/t\\tb.txt\" \"b/t\\tb.txt\"\n--- /dev/null\n+++ \"b/t\\tb.txt\"\n@@ -0,0 +1 @@\n+{token}\n"
+    );
+
+    let added = crate::history::added_tokens(&log);
+
+    let paths: Vec<&str> = added.found.iter().map(|(_, issue)| issue.path.as_str()).collect();
+    assert_eq!(paths, vec!["a.txt"]);
+    assert_eq!(added.unreadable, 1);
 }
 
 #[test]
@@ -843,7 +912,9 @@ fn the_tab_reads_the_findings_and_marks_them_as_the_person() {
     let mut p = plugin(&lab);
     let id = fingerprint(&["file", ".env"]);
 
-    let read = handler(&mut p, "findings", json!({ "history": false })).unwrap();
+    handler(&mut p, "findings", json!({})).unwrap();
+    tick(&mut p);
+    let read = handler(&mut p, "findings", json!({})).unwrap();
     let marked = handler(&mut p, "allow", json!({ "id": id, "path": ".env", "reason": "local defaults only" })).unwrap();
     let refused = handler(&mut p, "allow", json!({ "id": id, "reason": " " }));
     let taken = handler(&mut p, "revoke", json!({ "id": id })).unwrap();

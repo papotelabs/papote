@@ -2,6 +2,7 @@
 // each answer: a backend of another version may answer another shape.
 
 import { isObject } from "../views/util.ts";
+import { COMMANDS, MENU_ITEMS } from "./ids.ts";
 
 /** Why an entry is dimmed: one of the `exclude` globs, or a `.gitignore` (decision 12). */
 export type Excluded = "exclude" | "gitignore";
@@ -80,7 +81,7 @@ export type TabAction = (typeof TAB_ACTIONS)[number];
 
 /** What the backend's `view.event` `action` asks the tab to do (a menu item, a command). */
 export interface Action {
-  action: "open" | "new-file" | "new-folder" | "rename" | "delete" | "quick-open" | "search-files" | TabAction;
+  action: "open" | "new-file" | "new-folder" | "copy" | "paste" | "rename" | "delete" | "quick-open" | "search-files" | TabAction;
   path?: string;
 }
 
@@ -149,7 +150,7 @@ export function isSearchFile(v: unknown): v is SearchFile {
   );
 }
 
-const ACTIONS: ReadonlySet<string> = new Set(["open", "new-file", "new-folder", "rename", "delete", "quick-open", "search-files", ...TAB_ACTIONS]);
+const ACTIONS: ReadonlySet<string> = new Set<string>([...MENU_ITEMS, ...COMMANDS]);
 
 export function isAction(v: unknown): v is Action {
   return (

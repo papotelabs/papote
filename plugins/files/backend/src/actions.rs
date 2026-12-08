@@ -15,10 +15,12 @@ use serde_json::{Value, json};
 
 /// The `shell.menu` items of Files' row menu (`files.tree-row`) and of its editor tabs' menu
 /// (`files.editor-tab`), by their manifest id.
-pub const MENU_ITEMS: [&str; 10] = [
+pub const MENU_ITEMS: [&str; 12] = [
     "open",
     "new-file",
     "new-folder",
+    "copy",
+    "paste",
     "rename",
     "delete",
     "tab-close",
@@ -30,8 +32,9 @@ pub const MENU_ITEMS: [&str; 10] = [
 /// The `shell.command`s whose handler is `command.run`, by their manifest id.
 pub const COMMANDS: [&str; 4] = ["quick-open", "search-files", "new-file", "new-folder"];
 
-/// A name the Explorer refuses to create or rename to: one that cannot be a single entry.
-fn check_name(rel: &str) -> Result<(), String> {
+/// A name the Explorer and a creating `write` refuse: one that cannot be a single entry on every
+/// disk (a Windows device, an alternate data stream after `:`, a trailing dot or space).
+pub fn check_name(rel: &str) -> Result<(), String> {
     if rel.is_empty() {
         return Err("give a name".into());
     }
@@ -62,6 +65,7 @@ pub fn create_file(ws: &Workspace, params: &Value) -> Result<Value, String> {
     args.only_for(&["path"], "this tool")?;
     let t = ws.resolve(args.string("path")?)?;
     check_name(&t.rel)?;
+    ws.refuse_links(&t.rel, false, "nothing was created")?;
     if let Some(parent) = t.abs.parent() {
         std::fs::create_dir_all(parent).map_err(|e| io_error(&t.rel, &e))?;
     }
@@ -82,6 +86,7 @@ pub fn create_folder(ws: &Workspace, params: &Value) -> Result<Value, String> {
     args.only_for(&["path"], "this tool")?;
     let t = ws.resolve(args.string("path")?)?;
     check_name(&t.rel)?;
+    ws.refuse_links(&t.rel, false, "nothing was created")?;
     if t.abs.exists() {
         return Err(format!("{} already exists", t.rel));
     }
@@ -102,11 +107,14 @@ pub fn rename(ws: &Workspace, params: &Value) -> Result<Value, String> {
     }
     refuse_git(&from.rel)?;
     check_name(&to.rel)?;
+    // A link is moved as itself; the folders on the way, of both paths, must be real ones.
+    ws.refuse_links(&from.rel, false, "nothing was renamed")?;
+    ws.refuse_links(&to.rel, false, "nothing was renamed")?;
     let meta = std::fs::symlink_metadata(&from.abs).map_err(|e| io_error(&from.rel, &e))?;
     if from.rel == to.rel {
         return Ok(json!({ "from": from.rel, "to": to.rel, "dir": meta.is_dir() }));
     }
-    if to.rel.starts_with(&format!("{}/", from.rel)) {
+    if into_itself(ws, &from.rel, &to.rel) {
         return Err(format!("{} cannot be moved into itself", from.rel));
     }
     // A change of letter case alone finds `to` existing on a case-insensitive disk: there it is
@@ -119,6 +127,103 @@ pub fn rename(ws: &Workspace, params: &Value) -> Result<Value, String> {
     }
     std::fs::rename(&from.abs, &to.abs).map_err(|e| io_error(&from.rel, &e))?;
     Ok(json!({ "from": from.rel, "to": to.rel, "dir": meta.is_dir() }))
+}
+
+/// `file.copy { from, into }`: copies a file or a folder (whole) into the folder `into` (`""`:
+/// the workspace folder), under its own name when that is free there, else `name copy.ext`,
+/// `name copy 2.ext`… Never over an entry, never through a link (a link inside a folder refuses
+/// the copy, and what was copied of it is taken back), never `.git`, never a folder into itself.
+/// Answers `{ path, dir }`.
+pub fn copy(ws: &Workspace, params: &Value) -> Result<Value, String> {
+    let args = Args::new(params);
+    args.only_for(&["from", "into"], "this tool")?;
+    let from = ws.resolve(args.string("from")?)?;
+    let into = ws.resolve(args.string("into")?)?;
+    if from.rel.is_empty() {
+        return Err("the workspace folder itself cannot be copied here".into());
+    }
+    refuse_git(&from.rel)?;
+    refuse_git(&into.rel)?;
+    ws.refuse_links(&from.rel, true, "nothing was copied")?;
+    ws.refuse_links(&into.rel, true, "nothing was copied")?;
+    let meta = std::fs::symlink_metadata(&from.abs).map_err(|e| io_error(&from.rel, &e))?;
+    if !into.abs.is_dir() {
+        return Err(format!(
+            "{}: not a folder, nothing was copied",
+            if into.rel.is_empty() { "." } else { &into.rel }
+        ));
+    }
+    let dir = meta.is_dir();
+    if dir && (into.rel == from.rel || into.rel.starts_with(&format!("{}/", from.rel))) {
+        return Err(format!("{} cannot be copied into itself", from.rel));
+    }
+    let name = from.rel.rsplit('/').next().unwrap_or(&from.rel);
+    let to = free_copy_name(ws, &into.rel, name, dir)?;
+    check_name(&to.rel)?;
+    let done = if dir {
+        copy_tree(&from.abs, &to.abs)
+    } else {
+        std::fs::copy(&from.abs, &to.abs).map(|_| ())
+    };
+    if let Err(e) = done {
+        // Only what this copy made is taken back: `to` was free before it.
+        let _ = if dir {
+            std::fs::remove_dir_all(&to.abs)
+        } else {
+            std::fs::remove_file(&to.abs)
+        };
+        return Err(io_error(&from.rel, &e));
+    }
+    Ok(json!({ "path": to.rel, "dir": dir }))
+}
+
+/// Most numbered names tried for a copy (`name copy 999.ext`).
+const MAX_COPY_NAMES: usize = 999;
+
+/// The first free name for a copy of `name` in folder `into`: `name` itself, then `name copy`,
+/// `name copy 2`… before the extension of a file (`a copy.rs`; `.env copy` for a dotfile).
+fn free_copy_name(ws: &Workspace, into: &str, name: &str, dir: bool) -> Result<crate::workspace::Target, String> {
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if !dir && i > 0 => name.split_at(i),
+        _ => (name, ""),
+    };
+    let join = |n: &str| if into.is_empty() { n.to_owned() } else { format!("{into}/{n}") };
+    for k in 0..=MAX_COPY_NAMES {
+        let candidate = match k {
+            0 => name.to_owned(),
+            1 => format!("{stem} copy{ext}"),
+            k => format!("{stem} copy {k}{ext}"),
+        };
+        let t = ws.resolve(&join(&candidate))?;
+        if std::fs::symlink_metadata(&t.abs).is_err() {
+            return Ok(t);
+        }
+    }
+    Err(format!(
+        "{name}: too many copies in {}, nothing was copied",
+        if into.is_empty() { "." } else { into }
+    ))
+}
+
+/// Copies folder `from` to the new folder `to`, refusing any link inside it.
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_symlink() {
+            return Err(std::io::Error::other(format!(
+                "{} is a link: Files does not copy through a link; nothing was copied",
+                entry.file_name().to_string_lossy()
+            )));
+        } else if kind.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
 }
 
 /// `file.trash { path }`: moves a file or a folder (whole) to the system trash. Refused for the
@@ -134,6 +239,8 @@ pub fn trash(ws: &Workspace, trash: &mut dyn Trash, undos: &mut Undos, params: &
         return Err("the workspace folder itself cannot be deleted".into());
     }
     refuse_git(&t.rel)?;
+    // A link at the end is trashed itself; one on the way would reach what it points to.
+    ws.refuse_links(&t.rel, false, "nothing was deleted")?;
     let meta = std::fs::symlink_metadata(&t.abs).map_err(|e| io_error(&t.rel, &e))?;
     let dir = meta.is_dir();
     // The workspace is `/workspace` in the component: the path the host takes.
@@ -177,6 +284,17 @@ const GONE: &str = "that delete can no longer be undone";
 /// identity (inode, file index) to compare: at each segment where the two differ, `to`'s
 /// spelling must not be an entry of its own in the folder; when it is, the disk tells the two
 /// apart and `to` is another entry. A folder that cannot be listed counts as another entry.
+/// Whether `to` is inside `from`: by name, or on a disk that ignores case, under another spelling
+/// of it that names the same entry (`A` to `a/b`).
+fn into_itself(ws: &Workspace, from: &str, to: &str) -> bool {
+    let n = from.len();
+    if !(to.len() > n && to.is_char_boundary(n) && to.as_bytes()[n] == b'/') {
+        return false;
+    }
+    let prefix = &to[..n];
+    prefix == from || (prefix.to_lowercase() == from.to_lowercase() && ws.root.join(prefix).exists() && same_entry(ws, from, prefix))
+}
+
 fn same_entry(ws: &Workspace, from: &str, to: &str) -> bool {
     if from.to_lowercase() != to.to_lowercase() {
         return false;

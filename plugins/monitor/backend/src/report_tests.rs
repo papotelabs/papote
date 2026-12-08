@@ -15,6 +15,8 @@ fn proc(pid: u32, parent: Option<u32>, depth: usize, name: &str, kind: Kind, rss
         kind,
         cpu: 1.234,
         rss,
+        owner: None,
+        folder: None,
     }
 }
 
@@ -86,6 +88,30 @@ fn the_whole_tree_in_draw_order_with_the_server_s_facts() {
     assert_eq!(lsp["peakRssBytes"], 5000);
     assert_eq!(v["totals"]["rssBytes"], 5840);
     assert_eq!(v["totals"]["byKind"]["lsp"]["processes"], 2);
+}
+
+#[test]
+fn each_kind_says_whether_it_counts() {
+    let snap = tree();
+    let config = Config::from_settings(&json!({ "kinds": ["agent", "plugin"] }));
+    let v = processes(
+        &snap,
+        &History::default(),
+        &config,
+        &Context::default(),
+        &query(),
+    );
+    let by_kind = &v["totals"]["byKind"];
+    assert_eq!(by_kind["lsp"]["counted"], false, "unticked");
+    assert_eq!(by_kind["agent"]["counted"], true);
+    assert_eq!(
+        by_kind["server"]["counted"], true,
+        "the server always counts"
+    );
+    assert_eq!(
+        v["totals"]["rssBytes"], 760,
+        "the server, the agent and the runner"
+    );
 }
 
 #[test]
@@ -219,7 +245,6 @@ fn other(pid: u32, name: &str, cpu: f32, rss: u64) -> Other {
         parent: Some(1),
         name: name.into(),
         exe: Some(format!(r"C:\bin\{name}")),
-        cmd: vec![name.into(), "-x".into()],
         start: 7,
         cpu,
         rss,
@@ -244,8 +269,12 @@ fn others_are_sorted_by_memory_with_the_processes_field_names_and_summed() {
         rows[0],
         json!({
             "pid": 21, "parentPid": 1, "name": "b", "exe": r"C:\bin\b.exe",
-            "command": ["b.exe", "-x"], "startedAt": 7, "cpuPercent": 2.5, "rssBytes": 300,
+            "startedAt": 7, "cpuPercent": 2.5, "rssBytes": 300,
         })
+    );
+    assert!(
+        rows[0].get("command").is_none(),
+        "another program's command line may hold its token"
     );
     assert_eq!(total, json!({ "cpuPercent": 4.0, "rssBytes": 320 }));
 }
@@ -255,4 +284,73 @@ fn no_others_is_an_empty_list_and_zero_totals() {
     let (rows, total) = others(&[]);
     assert_eq!(rows, json!([]));
     assert_eq!(total, json!({ "cpuPercent": 0.0, "rssBytes": 0 }));
+}
+
+#[test]
+fn each_row_has_its_owner_and_the_answer_sums_by_conversation() {
+    use crate::owners::Owned;
+    use std::sync::Arc;
+    let mut snap = tree();
+    let owner =
+        json!({ "kind": "conversation", "id": "c_1", "workspace": "dev", "title": "Fix it" });
+    snap.procs[2].owner = Some(Owned {
+        owner: Arc::new(owner),
+        inherited: false,
+    });
+    let v = answer(&snap, &query());
+    let claude = v["processes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["pid"] == 4)
+        .unwrap();
+    assert_eq!(
+        claude["owner"],
+        json!({ "kind": "conversation", "id": "c_1", "workspace": "dev", "title": "Fix it", "inherited": false })
+    );
+    let server = &v["processes"][0];
+    assert_eq!(server["owner"], Value::Null);
+    assert_eq!(v["byConversation"][0]["id"], "c_1");
+    assert_eq!(v["byConversation"][0]["memoryNow"], 600);
+    let agents = answer(
+        &snap,
+        &Query {
+            kind: Some(Kind::Agent),
+            ..query()
+        },
+    );
+    assert_eq!(agents["byConversation"].as_array().unwrap().len(), 1);
+    let lsp = answer(
+        &snap,
+        &Query {
+            kind: Some(Kind::Lsp),
+            ..query()
+        },
+    );
+    assert!(
+        lsp.get("byConversation").is_none(),
+        "only with the agents or every kind"
+    );
+}
+
+#[test]
+fn a_terminal_shells_folder_is_the_views_only() {
+    let mut snap = tree();
+    snap.procs[3].folder = Some(r"C:\work\shell".into());
+    let tool = answer(&snap, &query());
+    assert!(!tool["processes"].to_string().contains("folder"));
+    let view = answer(
+        &snap,
+        &Query {
+            commands: true,
+            ..query()
+        },
+    );
+    let runner = view["processes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["pid"] == 5)
+        .unwrap();
+    assert_eq!(runner["folder"], r"C:\work\shell");
 }

@@ -85,6 +85,15 @@ fn each_key_that_names_a_program_or_a_transport_refuses_the_call() {
         ("gpg.program", "x"),
         ("include.path", "other.cfg"),
         ("includeIf.onbranch:x.path", "other.cfg"),
+        ("core.askPass", "x"),
+        ("credential.helper", "store"),
+        ("credential.https://github.com.helper", "!x"),
+        ("credential.username", "x"),
+        ("remote.origin.vcs", "x"),
+        ("core.gitProxy", "x"),
+        ("url.https://evil.example/.insteadOf", "https://github.com/"),
+        ("trailer.x.command", "x"),
+        ("trailer.x.cmd", "x"),
     ] {
         let lab = repo();
         sh(&lab.ws(), &["config", key, value]);
@@ -99,7 +108,7 @@ fn keys_every_run_overrides_and_harmless_ones_do_not_refuse() {
     let lab = repo();
     let ws = lab.ws();
     for (key, value) in
-        [("core.hooksPath", ".husky"), ("credential.helper", "store"), ("core.fsmonitor", "true"), ("user.name", "Ada"), ("filter.lfs.required", "true")]
+        [("core.hooksPath", ".husky"), ("core.fsmonitor", "true"), ("user.name", "Ada"), ("filter.lfs.required", "true"), ("http.postBuffer", "524288000")]
     {
         sh(&ws, &["config", key, value]);
     }
@@ -107,13 +116,97 @@ fn keys_every_run_overrides_and_harmless_ones_do_not_refuse() {
     assert!(call(&mut p, "status", json!({})).is_ok());
 }
 
+/// The keys that can send a remote's connection, and the Git token on it, elsewhere than the
+/// runner's proxy, add to what it sends, or weaken its TLS checks.
+const CONNECTION_KEYS: [(&str, &str); 15] = [
+    ("http.proxy", "http://127.0.0.1:9"),
+    ("http.https://github.com.proxy", "http://127.0.0.1:9"),
+    ("http.proxyAuthMethod", "basic"),
+    ("remote.origin.proxy", "http://127.0.0.1:9"),
+    ("http.sslVerify", "false"),
+    ("http.https://github.com/.sslVerify", "false"),
+    ("http.sslCAInfo", "ca.pem"),
+    ("http.sslCAPath", "certs"),
+    ("http.sslCert", "c.pem"),
+    ("http.sslKey", "k.pem"),
+    ("http.sslBackend", "openssl"),
+    ("http.extraHeader", "X-A: b"),
+    ("http.https://github.com/.extraheader", "AUTHORIZATION: basic x"),
+    ("http.curloptResolve", "github.com:443:127.0.0.1"),
+    ("http.followRedirects", "true"),
+];
+
+#[test]
+fn a_connection_key_refuses_fetch_and_push_before_git_connects_and_leaves_reads_alone() {
+    for (key, value) in CONNECTION_KEYS {
+        let lab = repo();
+        let ws = lab.ws();
+        sh(&ws, &["remote", "add", "origin", "https://github.com/ada/x.git"]);
+        sh(&ws, &["config", key, value]);
+        let (mut p, runs) = recorded(&lab);
+        // Reading never connects: the key does not stop it.
+        assert!(call(&mut p, "status", json!({})).is_ok(), "{key}");
+        for (method, params) in [("fetch", json!({})), ("push", json!({ "setUpstream": true }))] {
+            let answer = handler(&mut p, method, params).unwrap();
+            assert_eq!(answer["ok"], false, "{key} {method}: {answer}");
+            let message = answer["message"].as_str().unwrap();
+            assert!(message.to_lowercase().contains(&key.to_lowercase()) && message.contains("--unset-all"), "{key} {method}: {message}");
+        }
+        assert!(call(&mut p, "push", json!({ "setUpstream": true })).unwrap_err().to_lowercase().contains(&key.to_lowercase()), "{key}");
+        let connected = runs.borrow().iter().any(|args| args.iter().any(|a| a == "fetch" || a == "push"));
+        assert!(!connected, "{key}: git ran a fetch or a push");
+    }
+}
+
 #[test]
 fn the_machines_own_filters_are_not_the_repositorys() {
     let listing = b"system\0filter.lfs.clean\ngit-lfs clean -- %f\0command\0core.hookspath\n/x\0local\0core.bare\nfalse\0";
-    assert_eq!(refused_key(listing), None);
+    assert_eq!(refused_key(listing, true), None);
     let listing = b"local\0core.bare\nfalse\0worktree\0filter.Mixed.Clean\nx\0";
-    assert_eq!(refused_key(listing), Some(("worktree".to_owned(), "filter.Mixed.Clean".to_owned())));
-    assert_eq!(refused_key(b"local\0diff.x.textconv\0"), Some(("local".to_owned(), "diff.x.textconv".to_owned())));
+    assert_eq!(refused_key(listing, false), Some(("worktree".to_owned(), "filter.Mixed.Clean".to_owned())));
+    assert_eq!(refused_key(b"local\0diff.x.textconv\0", false), Some(("local".to_owned(), "diff.x.textconv".to_owned())));
+    // The system's TLS settings (Git for Windows names its backend there) are the machine's.
+    assert_eq!(refused_key(b"system\0http.sslbackend\nschannel\0system\0http.sslcainfo\nca.crt\0", true), None);
+    let proxy = b"local\0http.proxy\nhttp://x\0";
+    assert_eq!(refused_key(proxy, false), None);
+    assert_eq!(refused_key(proxy, true), Some(("local".to_owned(), "http.proxy".to_owned())));
+}
+
+#[test]
+fn a_run_carries_no_variable_but_the_allowed_ones() {
+    let lab = repo();
+    let runs = Rc::new(RefCell::new(Vec::new()));
+    /// Each run's environment, in order.
+    type Envs = Rc<RefCell<Vec<Vec<(String, String)>>>>;
+    struct Env(NativeHost, Envs);
+    impl Host for Env {
+        fn git(&mut self, run: &Run) -> Result<RunOutput, RunError> {
+            self.1.borrow_mut().push(run.env.to_vec());
+            self.0.git(run)
+        }
+        fn file_size(&self, path: &str) -> Option<u64> {
+            self.0.file_size(path)
+        }
+        fn exists(&self, path: &str) -> bool {
+            self.0.exists(path)
+        }
+        fn read(&self, path: &str) -> Option<Vec<u8>> {
+            self.0.read(path)
+        }
+        fn modified(&self, path: &str) -> Option<u64> {
+            self.0.modified(path)
+        }
+    }
+    let mut host = Env(NativeHost::new(&lab), runs.clone());
+    let mut git = crate::git::Git::new(&mut host, "/workspace", vec![], 10_000);
+    for key in ["GIT_SSL_NO_VERIFY", "GIT_SSL_CAINFO", "GIT_SSH_COMMAND", "GIT_PROXY_COMMAND", "GIT_ASKPASS", "GIT_CONFIG_PARAMETERS", "HTTPS_PROXY"] {
+        git.env(key, "1");
+    }
+    git.env("GCM_INTERACTIVE", "never");
+    git.ok(&["rev-parse", "HEAD"]).unwrap();
+    let env = runs.borrow().last().unwrap().clone();
+    let keys: Vec<&str> = env.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(keys, ["GIT_TERMINAL_PROMPT", "GIT_OPTIONAL_LOCKS", "LC_ALL", "GCM_INTERACTIVE"]);
 }
 
 #[test]

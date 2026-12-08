@@ -155,11 +155,12 @@ fn a_part_stops_at_its_byte_cap_but_holds_one_line_at_least() {
     let ws = Ws::new("read-cap", &[("a.txt", b"aaaa\nbbbb\ncccc")]);
     let path = ws.path("a.txt");
     let p = editor::read_part(&path, 1, 3, 7).unwrap();
-    assert_eq!((p.to, p.text.as_str()), (1, "aaaa"));
+    assert_eq!((p.to, p.text.as_str(), p.cut), (1, "aaaa", None));
     let p = editor::read_part(&path, 2, 3, 100).unwrap();
     assert_eq!((p.to, p.text.as_str()), (3, "bbbb\ncccc"));
+    // A first line longer than the cap alone is held, cut, and named (review P1).
     let p = editor::read_part(&path, 3, 3, 1).unwrap();
-    assert_eq!((p.to, p.text.as_str()), (3, "cccc"));
+    assert_eq!((p.to, p.text.as_str(), p.cut), (3, "c…", Some(3)));
 }
 
 #[test]

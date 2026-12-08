@@ -59,13 +59,32 @@ pub struct Terminal {
     workspace: Option<String>,
     /// The widget's props from the settings ([`look`]); empty until Papote sent them.
     look: Value,
+    /// The tokens New terminal put in the tab's route (`?new=<token>`), each starting one session:
+    /// a link that only says `new=1` (in an agent's reply, a Markdown file) starts nothing.
+    new_tokens: Vec<String>,
+}
+
+/// The most tokens of New terminal kept before the oldest is dropped.
+const MAX_NEW_TOKENS: usize = 8;
+
+/// A token nobody can guess: 32 hex digits from the standard library's random hash keys.
+fn new_token() -> String {
+    use std::hash::{BuildHasher, Hasher, RandomState};
+    let state = RandomState::new();
+    (0..2u8)
+        .map(|round| {
+            let mut hasher = state.build_hasher();
+            hasher.write_u8(round);
+            format!("{:016x}", hasher.finish())
+        })
+        .collect()
 }
 
 impl Terminal {
     /// The plugin over `core`, its layout kept in `data`.
     pub fn new(core: Box<dyn Core>, data: impl Into<std::path::PathBuf>) -> Terminal {
         let data = data.into();
-        Terminal { core, custom: Store::open(&data), layout: Layout::open(data), running: None, workspace: None, look: json!({}) }
+        Terminal { core, custom: Store::open(&data), layout: Layout::open(data), running: None, workspace: None, look: json!({}), new_tokens: Vec::new() }
     }
 
     /// The layout, for a test to look into.
@@ -84,6 +103,13 @@ impl Terminal {
         match method {
             "status" => Ok(status::value(self.running, self.workspace.as_deref())),
             "newTerminal" => self.new_terminal(),
+            "take_new" => {
+                let args = Args::new(params);
+                args.only_for(&["token"], method).map_err(RpcError::invalid_params)?;
+                let token = args.string("token").map_err(RpcError::invalid_params)?;
+                let at = self.new_tokens.iter().position(|t| t == token);
+                Ok(json!({ "start": at.map(|at| self.new_tokens.remove(at)).is_some() }))
+            }
             "layout" => {
                 Args::new(params).only(&[]).map_err(RpcError::invalid_params)?;
                 Ok(self.layout.to_json())
@@ -154,12 +180,18 @@ impl Terminal {
 
     /// The command **New terminal**: the tab, asked to open a session of the default profile.
     /// A command's handler names no view, so the core would refuse it a session: the tab, which
-    /// acts for the person, creates it (step 17 reads `new=1`).
-    fn new_terminal(&self) -> Result<Value, RpcError> {
-        match self.workspace.as_deref().and_then(status::route) {
-            Some(route) => Ok(json!({ "route": format!("{route}?new=1") })),
-            None => Err(RpcError::invalid_params("newTerminal: the workspace is missing or not a workspace slug")),
+    /// acts for the person, creates it (step 17 reads `new=<token>`, and `take_new` says whether
+    /// the token is one this command gave: a session starts only for the person's command).
+    fn new_terminal(&mut self) -> Result<Value, RpcError> {
+        let Some(route) = self.workspace.as_deref().and_then(status::route) else {
+            return Err(RpcError::invalid_params("newTerminal: the workspace is missing or not a workspace slug"));
+        };
+        let token = new_token();
+        if self.new_tokens.len() >= MAX_NEW_TOKENS {
+            self.new_tokens.remove(0);
         }
+        self.new_tokens.push(token.clone());
+        Ok(json!({ "route": format!("{route}?new={token}") }))
     }
 
     /// The core's sessions, as the person sees them (`terminal.list_sessions`).
@@ -177,7 +209,9 @@ impl Terminal {
         if missing.is_empty() {
             return Ok(());
         }
-        for row in self.core_sessions("order")? {
+        let rows = self.core_sessions("order")?;
+        self.layout.sync(&rows);
+        for row in rows {
             if let Some(tab) = Tab::from_core(&row).filter(|t| missing.contains(&t.session.as_str())) {
                 self.layout.add(tab);
             }
@@ -211,7 +245,10 @@ impl Terminal {
         self.custom.create_params(&mut create).map_err(|why| RpcError::failed(format!("restart: {why}")))?;
         let answer = ask(self.core.as_mut(), "terminal.create", &create).map_err(RpcError::failed)?;
         match Tab::from_core(&answer) {
-            Some(tab) => self.layout.replace(old, tab),
+            Some(tab) => {
+                self.sync_when_full();
+                self.layout.replace(old, tab);
+            }
             None => eprintln!("terminal: terminal.create answered no session to keep in the layout: {answer}"),
         }
         Ok(answer)
@@ -244,7 +281,10 @@ impl Terminal {
             }
             "list_sessions" => self.listed(&answer),
             "create" => match Tab::from_core(&answer) {
-                Some(tab) => self.layout.add(tab),
+                Some(tab) => {
+                    self.sync_when_full();
+                    self.layout.add(tab);
+                }
                 None => eprintln!("terminal: terminal.create answered no session to keep in the layout: {answer}"),
             },
             "close" => {
@@ -255,6 +295,18 @@ impl Terminal {
             _ => {}
         }
         Ok(answer)
+    }
+
+    /// Before a tab is added to a full layout: the core's sessions as they are now, so the room
+    /// made is a tab whose session no longer runs. A failure leaves the last listing's.
+    fn sync_when_full(&mut self) {
+        if !self.layout.is_full() {
+            return;
+        }
+        match self.core_sessions("create") {
+            Ok(rows) => self.layout.sync(&rows),
+            Err(why) => eprintln!("terminal: the sessions could not be listed to make room in the layout: {}", why.message),
+        }
     }
 
     /// Takes a `terminal.list_sessions` answer: the layout follows it. The count is not read

@@ -1,11 +1,10 @@
 //! Unlisted pages.
 
-use super::Fixture;
+use super::{Fixture, Overviews as _};
 use crate::store::{DocError, Orphan};
 
 fn orphans(fixture: &mut Fixture) -> Vec<Orphan> {
-    let listed = fixture.store.list().unwrap();
-    fixture.store.orphans(&listed).expect("readable")
+    fixture.store.orphans().expect("readable")
 }
 
 #[test]

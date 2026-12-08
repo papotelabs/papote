@@ -7,7 +7,7 @@
 import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { DEFAULT_REFRESH_MINUTES, type ClaudeCli, type PlanUsage, type StatusRead } from "../shared/types.ts";
 import {
-  Region, failure, loading, meter, overall, readCli, readQuota, readStatus, service, signInHelp, small, providersLink, STATUS_PAGE, type Source,
+  Region, failure, loading, meter, overall, reader, service, signInHelp, small, providersLink, STATUS_PAGE, type Source,
 } from "./draw.ts";
 import { cliState, httpsOnly, isoMs, meters, planName } from "./model.ts";
 import { startRefresher } from "./refresher.ts";
@@ -166,14 +166,15 @@ function drawPage(): MutationRecord[] {
   return out;
 }
 
-/** Reads the three sources, each drawn as it comes. */
-async function readAll(fresh: boolean): Promise<void> {
-  await Promise.all([
-    readCli().then((v) => { if (!looking) { cli = v; send(...drawCliRegion()); } }),
-    readQuota().then((v) => { quota = v; send(...drawQuotaRegion()); }),
-    readStatus(fresh).then((v) => { status = v; send(...drawStatusRegion()); }),
-  ]);
-}
+/** The three sources, each drawn as its answer comes, an overtaken answer dropped. */
+const reads = reader({
+  cli: (v) => { cli = v; send(...drawCliRegion()); },
+  quota: (v) => { quota = v; send(...drawQuotaRegion()); },
+  status: (v) => { status = v; send(...drawStatusRegion()); },
+});
+
+/** Reads the three sources; Claude Code is left to a Detect that runs. */
+const readAll = (fresh: boolean): Promise<void> => reads.all(fresh, !looking);
 
 /** Refresh: reads the three sources again, the button disabled until they answer. */
 async function refreshNow(): Promise<void> {
@@ -193,12 +194,10 @@ async function detect(): Promise<void> {
   if (looking || !page) return;
   looking = true;
   send(setProp(page.lookAgain, "disabled", true), ...drawCliRegion());
-  const next = await readCli(true);
+  await reads.cli(true);
   looking = false;
-  cli = next;
   if (page) send(setProp(page.lookAgain, "disabled", null), ...drawCliRegion());
-  quota = await readQuota();
-  send(...drawQuotaRegion());
+  await reads.quota();
 }
 
 onEnvironmentChange(({ locale }, changed) => {

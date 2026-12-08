@@ -38,8 +38,11 @@ fn tools_list_names_the_four_with_closed_schemas() {
 
     // The manifest lists the same names, so the add card shows them.
     let manifest: Value = serde_json::from_str(include_str!("../../plugin.json")).unwrap();
-    let declared: Vec<&str> = manifest["tools"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
-    assert_eq!(declared, TOOLS.iter().map(|t| t.name).collect::<Vec<_>>());
+    let mut declared: Vec<&str> = manifest["tools"].as_object().unwrap().keys().map(String::as_str).collect();
+    let mut names: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
+    declared.sort_unstable();
+    names.sort_unstable();
+    assert_eq!(declared, names);
 }
 
 #[test]

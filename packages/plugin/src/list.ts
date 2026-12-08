@@ -5,6 +5,7 @@
 // A tree is a list whose rows have a `depth`: the view keeps the tree and serves its flattened
 // visible rows, so a collapsed folder costs nothing.
 
+import type { Tone } from "./contract.js";
 import type { KeyEvents, KeyPayload, Keyed, Mods } from "./components.js";
 
 /** The shell's own row height: `compact` (the default) for a file tree, `regular` for a roomier list. */
@@ -57,6 +58,25 @@ export interface ListProps extends Keyed {
   scope?: string;
 }
 
+/** A row's badge letter (`ListItemProps.decoration`): 1–2 characters. */
+export interface RowDecoration {
+  letter: string;
+  tone?: Tone;
+  title?: string;
+}
+
+/**
+ * One item of the `files.tree.decorations` slot, as `tree.decorations` answers `{ items }`:
+ * `path` is workspace-relative with `/` (usually a file), `letter` 1–2 characters (git: M, A, U,
+ * D, R, C, !), `tone` its colour, `title` a tooltip ("Modified"). At most 20,000, one per path.
+ */
+export interface TreeDecoration {
+  path: string;
+  letter: string;
+  tone: Tone;
+  title: string;
+}
+
 /** The props of a `ui-list-item`: one row, only inside a `ui-list` or `ui-tree`. */
 export interface ListItemProps {
   /**
@@ -82,6 +102,10 @@ export interface ListItemProps {
   sortKeys?: Record<string, string | number>;
   /** Drawn faded: an excluded file. */
   dim?: boolean;
+  /** Colours the row's label (a modified file); `dim` still fades it. */
+  tone?: Tone;
+  /** A small letter at the row's right end, in its tone, with `title` as tooltip. */
+  decoration?: RowDecoration;
   /** The facts the list's `menu` opens with for this row (at most 1 KB of JSON). */
   menuContext?: Record<string, unknown>;
 }

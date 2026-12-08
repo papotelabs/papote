@@ -12,7 +12,6 @@
 //! `write`, `read` and `resize` are steps 21 and 22.
 
 use crate::core::TERMINAL_API;
-use crate::custom::ID_PREFIX;
 use papote_plugin_sdk::Args;
 use serde_json::{Map, Value, json};
 
@@ -88,10 +87,8 @@ pub fn listed() -> Value {
 /// The longest session name the core keeps.
 pub const NAME_MAX: usize = 60;
 
-/// Whether `profile` names one of the person's custom profiles.
-pub fn is_custom(profile: &str) -> bool {
-    profile.get(..ID_PREFIX.len()).is_some_and(|p| p.eq_ignore_ascii_case(ID_PREFIX))
-}
+/// Whether `profile` names one of the person's custom profiles (shared with the view's `create`).
+pub use crate::custom::is_custom;
 
 /// What `create_session` answers a `custom:` profile.
 pub fn custom_refused(profile: &str) -> String {

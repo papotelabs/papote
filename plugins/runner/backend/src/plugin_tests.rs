@@ -116,7 +116,7 @@ fn a_pull_that_changes_an_allowed_script_needs_your_ok_again_with_the_old_line()
     lab.hand_write(json!([{ "name": "test", "command": "cargo test", "env": { "RUSTFLAGS": "-C x" } }]));
     let test = lab.listed("test");
     assert_eq!(test["approval"], "needs-ok");
-    assert_eq!(test["allowed"], json!({ "name": "test", "command": "cargo test" }));
+    assert_eq!(test["allowed"], json!({ "name": "test", "command": "cargo test", "program": "cargo", "args": ["test"] }));
     lab.asked();
     assert_eq!(reason(&lab.call("start", json!({ "name": "test" })).unwrap_err()), "needs-ok");
     assert!(lab.asked().is_empty());
@@ -358,4 +358,75 @@ fn settings_set_the_timer_and_bound_the_history() {
     let mut lab = Lab::new();
     lab.runner.settings(&json!({ "historyRuns": 10, "logKeepDays": 1, "logKeepMiB": 16 }), &mut lab.out);
     assert_eq!(lab.out.timer_changes().len(), 1);
+}
+
+/// The tab's save writes the file first, then records the person's approval: when the record
+/// fails, the answer says the file was written, so the form is not offered again as unsaved.
+#[test]
+fn a_save_whose_approval_cannot_be_recorded_says_the_file_was_written() {
+    let dir = temp_dir("plugin-half");
+    let desk = Rc::new(RefCell::new(Desk::default()));
+    let scripts = dir.join("workspace").join(".papote").join("runner");
+    // The data folder is a file: no approval can be written in it.
+    let data = dir.join("data");
+    std::fs::write(&data, "not a folder").unwrap();
+    let mut lab = Lab { runner: Runner::new(Box::new(FakeCore(desk.clone())), &scripts, &data), desk, scripts, out: Outbox::default() };
+    let e = lab.call("save", json!({ "name": "dev", "command": "pnpm dev" })).unwrap_err();
+    assert!(
+        e.message.contains("dev was saved in .papote/runner/runner.json, but your approval of it could not be recorded, so it needs your OK"),
+        "{}",
+        e.message
+    );
+    assert_eq!(lab.listed("dev")["approval"], "needs-ok");
+}
+
+/// A compiler that prints its errors in one burst at the end gives one stored record larger than
+/// the banner's budget: its end still gives the banner its error lines.
+#[test]
+fn the_failure_banner_keeps_the_errors_of_a_burst_larger_than_its_budget() {
+    let mut lab = Lab::new();
+    let burst = format!("{}src/a.ts(3,23): error TS2307: Cannot find module './ui/Toast'.\n", "compiling a module\n".repeat(1200));
+    assert!(burst.len() as u64 > crate::tail::TAIL_BYTES);
+    let records = [
+        json!({ "c": burst.len(), "stream": "stdout", "ts": 6, "text": burst }),
+        json!({ "c": burst.len() + 9, "stream": "system", "ts": 7, "text": "failed, exit code 2\n" }),
+    ];
+    lab.runner.pump.logs.append("x_1", &records).unwrap();
+    let tail = lab.call("tail", json!({ "run": "x_1" })).unwrap();
+    assert_eq!(tail["lines"], json!([{ "text": "src/a.ts(3,23): error TS2307: Cannot find module './ui/Toast'.", "stream": "stdout" }]));
+}
+
+/// The Dashboard's panel is a lent view: the host refuses it `run.list`. Its `runs` asks the core
+/// nothing and gives each run as the pump last read it (a stopping run as stopping, with its
+/// pid), then the history's.
+#[test]
+fn runs_gives_the_live_states_the_pump_read_without_asking_the_core() {
+    let mut lab = Lab::new();
+    lab.call("save", json!({ "name": "dev", "command": "pnpm dev" })).unwrap();
+    let mut started = run("x_1", "dev", "running", 5, 0);
+    started["pid"] = json!(4242);
+    lab.answer(started.clone());
+    lab.call("start", json!({ "name": "dev" })).unwrap();
+    let mut stopping = started.clone();
+    stopping["state"] = json!("stopping");
+    lab.answer(json!({ "runs": [started] }));
+    lab.answer(read(&stopping, "", 0));
+    lab.runner.tick(&mut lab.out);
+    lab.asked();
+    let runs = lab.call("runs", json!({})).unwrap();
+    assert!(lab.asked().is_empty(), "the core was asked nothing");
+    let x1 = &runs["runs"].as_array().unwrap().iter().find(|r| r["id"] == "x_1").cloned().unwrap();
+    assert_eq!((x1["state"].clone(), x1["pid"].clone()), (json!("stopping"), json!(4242)));
+    assert_eq!(runs["runs"].as_array().unwrap().len(), 1, "the history's copy is not listed twice");
+}
+
+/// The list reads `approved.json` once for all its scripts, not twice a script (every poll of a
+/// tab with a live run lists them).
+#[test]
+fn the_list_reads_the_approvals_once() {
+    let mut lab = Lab::new();
+    lab.hand_write(json!([{ "name": "a", "command": "x" }, { "name": "b", "command": "y" }, { "name": "c", "command": "z" }]));
+    let before = lab.runner.approvals.reads.get();
+    lab.call("scripts", json!({})).unwrap();
+    assert_eq!(lab.runner.approvals.reads.get() - before, 1);
 }

@@ -23,21 +23,29 @@
 use crate::alerting::{self, Outgoing};
 use crate::alerts::Alerts;
 use crate::config::Config;
+use crate::core_ask::CoreAsk;
 use crate::disk::Category;
 use crate::disk_report::{self, DiskQuery, DiskState};
 use crate::history::{History, Other, Snapshot};
 use crate::kind::Kind;
+use crate::owners::{self, Owners};
+use crate::places::workspace_root;
 use crate::public_ip::Lookup;
 use crate::report::{self, Context, Query};
 use crate::series::Range;
 use papote_plugin_sdk::{Args, Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::{Value, json};
+use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// How long a view's call keeps the sampler at `sampleSeconds`. Views poll more often than
 /// this while open.
 pub const WATCHED_FOR: Duration = Duration::from_secs(30);
+
+/// How often all mode reads the other processes: a little under the 10 s at which the views ask
+/// for them (`OTHERS_MS` in `views/shared/poller.ts`), so each ask finds a fresh list.
+pub const OTHERS_EVERY: Duration = Duration::from_secs(9);
 
 /// Largest `top`.
 const MAX_TOP: u64 = 500;
@@ -60,6 +68,8 @@ pub struct State {
     /// The other processes of the last sample made in all mode; empty otherwise. Never stored in
     /// the history nor counted anywhere.
     pub others: Vec<Other>,
+    /// When `others` was read.
+    pub others_at: Option<Instant>,
     /// Disk sizes, from the disk thread.
     pub disk: DiskState,
     /// The public IP's lookups, from the lookup thread.
@@ -73,6 +83,10 @@ pub struct State {
     pub outgoing: Outgoing,
     /// This workspace's slug (`PAPOTE_WORKSPACE`), for the status item's link.
     pub workspace: Option<String>,
+    /// Who owns each process, the core's last `processes.owners` answer ([`crate::owners`]).
+    pub owners: Owners,
+    /// When the sampler last asked the core for the owners, answered or not.
+    pub owners_at: Option<Instant>,
 }
 
 impl State {
@@ -85,6 +99,50 @@ impl State {
     pub fn all_mode(&self, now: Instant) -> bool {
         self.all_until.is_some_and(|t| t > now)
     }
+
+    /// Whether this sample reads the other processes: in all mode, at most every
+    /// [`OTHERS_EVERY`], as the views ask for them, not at every sample (hundreds of processes).
+    pub fn others_due(&self, now: Instant) -> bool {
+        self.all_mode(now)
+            && self
+                .others_at
+                .is_none_or(|t| now.saturating_duration_since(t) >= OTHERS_EVERY)
+    }
+
+    /// Whether the sampler asks the core for the owners again: at most every
+    /// [`owners::EVERY`], the last answer used in between.
+    pub fn owners_due(&self, now: Instant) -> bool {
+        self.owners_at
+            .is_none_or(|t| now.saturating_duration_since(t) >= owners::EVERY)
+    }
+
+    /// Keeps the core's answer to `processes.owners` asked at `now`; an error (`-32001` while the
+    /// core stops, no answer in time) keeps the last owners.
+    pub fn keep_owners(&mut self, answer: Result<Value, String>, now: Instant) -> Option<String> {
+        self.owners_at = Some(now);
+        let read = answer.and_then(|v| {
+            Owners::parse(&v).ok_or_else(|| "an answer of another shape".to_string())
+        });
+        match read {
+            Ok(owners) => {
+                self.owners = owners;
+                None
+            }
+            Err(why) => Some(why),
+        }
+    }
+
+    /// Keeps what a sample read of the other processes (`read`: it read them at `now`); out of all
+    /// mode, forgets them.
+    pub fn keep_others(&mut self, others: Vec<Other>, read: bool, now: Instant) {
+        if read {
+            self.others = others;
+            self.others_at = Some(now);
+        } else if !self.all_mode(now) {
+            self.others.clear();
+            self.others_at = None;
+        }
+    }
 }
 
 /// The state, the bell that wakes the sampler when its pace may change, the one that has the
@@ -95,6 +153,8 @@ pub struct Shared {
     pub wake: Condvar,
     pub measure: Condvar,
     pub lookup: Condvar,
+    /// Monitor's requests to the core waiting for their answer.
+    pub core: CoreAsk,
 }
 
 impl Shared {
@@ -159,6 +219,11 @@ impl Monitor {
             commands,
         };
         let mut answer = report::processes(&st.snapshot, &st.history, &st.config, &st.context, &q);
+        if commands {
+            // The views open a conversation of this workspace beside the tab, another's by its
+            // entry address.
+            answer["workspace"] = json!(st.workspace);
+        }
         if all {
             let now = Instant::now();
             let was = st.all_mode(now);
@@ -193,7 +258,9 @@ impl Monitor {
         Ok(disk_report::report(&self.shared.lock().disk, &q))
     }
 
-    /// Keeps a tool call's working folder; a new one has the disk thread measure again.
+    /// Keeps the workspace a tool call's working folder is in; a new one has the disk thread
+    /// measure again (at most once a minute: [`crate::measurer::MIN_GAP`]). A folder in no
+    /// workspace with worktrees or mockups adds nothing to measure.
     fn saw(&self, meta: &Value) {
         let Some(folder) = meta["papote/workingFolder"]
             .as_str()
@@ -201,7 +268,10 @@ impl Monitor {
         else {
             return;
         };
-        if self.shared.lock().disk.saw(folder.into()) {
+        let Some(root) = workspace_root(Path::new(folder)) else {
+            return;
+        };
+        if self.shared.lock().disk.saw(root) {
             self.shared.measure.notify_all();
         }
     }
@@ -266,7 +336,7 @@ impl Plugin for Monitor {
             }
         }, {
             "name": "processes",
-            "description": "Papote's own processes: papote-server and every process it started (agent sessions, language servers, plugin processes, terminal sessions), as a tree in draw order. Each has its kind, CPU (percent of the whole computer) and resident memory now, and its peak over the range; totals are of the counted kinds. Read-only: nothing here can stop a process; the remedy is its owner's (restart a language server from its plugin, end an agent's conversation).",
+            "description": "Papote's own processes: papote-server and every process it started (agent sessions, language servers, plugin processes, terminal sessions), as a tree in draw order. Each has its kind, CPU (percent of the whole computer) and resident memory now, its peak over the range, and its owner as Papote recorded it: `owner` is null when unknown, else has a `kind` (conversation: `id`, `title`, `workspace`; compaction: `conversation`, `title`, `workspace`; plugin: `id`, `workspace`; terminal: `session`, `conversation`, `workspace`; browser) and `inherited` (true when the process got it from the process that started it). With every kind or kind agent, `byConversation` sums memory per conversation, most first: `id`, `title`, `workspace`, `processes`, `memoryNow` and `memoryPeak` over the range (bytes), so you can name the conversation that holds the memory. Totals are of the counted kinds. Read-only: Monitor only reads; nothing here can stop a process. The remedy is its owner's (restart a language server from its plugin, stop the turn of the conversation that owns an agent session).",
             "inputSchema": {
                 "type": "object",
                 "properties": {

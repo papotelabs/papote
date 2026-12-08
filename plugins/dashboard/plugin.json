@@ -33,52 +33,37 @@
     "kind": "wasm",
     "component": "dist/backend/dashboard.wasm"
   },
-  "permissions": {
-    "files": {
-      "write": [
-        "${workspace}/.papote/dashboard"
-      ]
-    }
-  },
-  "tools": [
-    "list_dashboards",
-    "get_dashboard",
-    "create_dashboard",
-    "rename_dashboard",
-    "delete_dashboard",
-    "add_panel",
-    "move_panel",
-    "resize_panel",
-    "remove_panel",
-    "write_note",
-    "add_todo",
-    "check_todo",
-    "remove_todo"
+  "permissions": [
+    "files.write:${workspace}/.papote/dashboard"
   ],
-  "confirm": {
-    "create_dashboard": "changes-workspace",
-    "rename_dashboard": "changes-workspace",
-    "delete_dashboard": "hard-to-undo",
-    "add_panel": "changes-workspace",
-    "move_panel": "changes-workspace",
-    "resize_panel": "changes-workspace",
-    "remove_panel": "hard-to-undo",
-    "write_note": "changes-workspace",
-    "add_todo": "changes-workspace",
-    "check_todo": "changes-workspace",
-    "remove_todo": "hard-to-undo"
+  "tools": {
+    "list_dashboards": {},
+    "get_dashboard": {},
+    "create_dashboard": { "size": "medium" },
+    "rename_dashboard": { "size": "medium" },
+    "delete_dashboard": { "size": "large" },
+    "add_panel": { "size": "medium" },
+    "move_panel": { "size": "medium" },
+    "resize_panel": { "size": "medium" },
+    "remove_panel": { "size": "large" },
+    "write_note": { "size": "medium" },
+    "add_todo": { "size": "medium" },
+    "check_todo": { "size": "medium" },
+    "remove_todo": { "size": "large" }
   },
   "settings": {
     "maxDashboards": {
       "type": "integer",
       "title": "Most dashboards in a workspace",
       "minimum": 1,
+      "maximum": 100,
       "default": 9
     },
     "maxPanels": {
       "type": "integer",
       "title": "Most panels on a dashboard",
       "minimum": 1,
+      "maximum": 100,
       "default": 12
     },
     "maxConfigKB": {
@@ -87,6 +72,7 @@
       "description": "A note's text or a todo list counts here.",
       "unit": "KB",
       "minimum": 1,
+      "maximum": 1024,
       "default": 16
     }
   },

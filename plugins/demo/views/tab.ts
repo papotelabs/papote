@@ -75,8 +75,8 @@ function build() {
     el("ui-heading", { level: 1 }, [s.t("title")]),
     el("ui-text", { emphasis: "low" }, [s.t("intro", { tool: "demo.roll_dice" })]),
     el("ui-row", { gap: 2 }, [rollButton]),
-    // The demo's own widget, placed as any plugin's view may place one; `bogus` is not declared, so the shell drops it (and warns).
-    el("ui-slot", { slot: "shell.widget", contribution: "demo.lastroll", context: { label: s.t("widgetLabel"), bogus: 1 }, fallback: s.t("widgetUnavailable") }),
+    // The demo's own widget, placed as any plugin's view may place one, with the context its offer declares.
+    el("ui-slot", { slot: "shell.widget", contribution: "demo.lastroll", context: { label: s.t("widgetLabel") }, fallback: s.t("widgetUnavailable") }),
     summary,
     el("ui-text", { tone: "danger" }, [problem]),
     el("ui-heading", { level: 2 }, [s.t("lastRolls")]),
@@ -148,9 +148,11 @@ function draw(history: History): void {
   p.recentShown = true;
 }
 
-/** Reads the history from the backend and draws it. */
+/** Reads the history from the backend and draws it. Its answer is checked like any input before drawing. */
 async function refresh(): Promise<void> {
-  draw(await call<History>("history"));
+  const history = await call<unknown>("history");
+  if (!isHistory(history)) throw new Error(s.t("backendOther"));
+  draw(history);
 }
 
 async function roll(): Promise<void> {

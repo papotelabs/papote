@@ -1,5 +1,5 @@
 // A stand-in for the Runner's backend (backend/src/plugin.rs) for the tab's tests: the scripts,
-// the person's approvals and the runs in memory, answering `scripts`, `save`, `delete`, `allow`,
+// the person's approvals and the runs in memory, answering `scripts`, `runs`, `save`, `delete`, `allow`,
 // `start`, `restart`, `stop`, `log`, `history`, `deleteLog` and `tail` as the handlers do, with their refusals as thrown
 // errors.
 
@@ -7,7 +7,8 @@ import type { Handler } from "./fakeShell.ts";
 
 export interface FakeScript {
   name: string;
-  command: string;
+  /** A line, split at spaces here; or the object form, taken whole. */
+  command: string | { program: string; args: string[] };
   cwd?: string;
   env?: Record<string, string>;
 }
@@ -37,6 +38,25 @@ const PATH = ".papote/runner/runner.json";
 
 function digestOf(s: FakeScript): string {
   return JSON.stringify([s.name, s.command, s.cwd ?? "", s.env ?? {}]);
+}
+
+/** The program then the arguments, as the backend's `split` or the object form gives them. */
+function wordsOf(command: FakeScript["command"]): string[] {
+  return typeof command === "string" ? command.split(" ") : [command.program, ...command.args];
+}
+
+/** As `Script::line`: a line as written, or the words joined, null when one holds a `"`. */
+function lineOf(command: FakeScript["command"]): string | null {
+  if (typeof command === "string") return command;
+  const words = wordsOf(command);
+  if (words.some((w) => w.includes('"'))) return null;
+  return words.map((w) => (w === "" || /\s/.test(w) ? `"${w}"` : w)).join(" ");
+}
+
+/** A script as `listed` gives it, its words beside it. */
+function withWords(s: FakeScript): Record<string, unknown> {
+  const [program, ...args] = wordsOf(s.command);
+  return { ...s, program, args };
 }
 
 export class FakeBackend {
@@ -76,11 +96,16 @@ export class FakeBackend {
     const mine = this.runs.filter((r) => r.script.toLowerCase() === key);
     const run = this.liveRun(s.name) ?? mine.sort((a, b) => b.startedAt - a.startedAt)[0] ?? null;
     return {
-      name: s.name, command: s.command, line: s.command, program: s.command.split(" ")[0], args: s.command.split(" ").slice(1),
+      name: s.name, command: s.command, line: lineOf(s.command), program: wordsOf(s.command)[0], args: wordsOf(s.command).slice(1),
       cwd: s.cwd ?? null, env: s.env ?? {}, digest: digestOf(s), run,
       approval: ok ? "allowed" : "needs-ok",
-      ...(ok ? {} : { allowed: this.approvedScript.get(key) ?? null, savedBy: this.savedBy.get(key) ?? null }),
+      ...(ok ? {} : { allowed: this.approvedScriptListed(key), savedBy: this.savedBy.get(key) ?? null }),
     };
+  }
+
+  private approvedScriptListed(key: string): Record<string, unknown> | null {
+    const s = this.approvedScript.get(key);
+    return s ? withWords(s) : null;
   }
 
   private checkVersion(args: Record<string, unknown>): void {
@@ -113,6 +138,8 @@ export class FakeBackend {
         scripts: this.scripts.map((s) => this.listed(s)),
         runs: this.runs,
       }),
+      // As the real handler: the runs as last read, never asking the core.
+      runs: () => ({ runs: this.runs }),
       save: (args) => {
         this.checkVersion(args);
         const s: FakeScript = { name: String(args.name), command: String(args.command) };

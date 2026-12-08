@@ -77,6 +77,10 @@ pub struct State {
     /// The number of the pass under way, or of the last one.
     pub pass: u32,
     pub found: Vec<Found>,
+    /// How many changed files of the commits read had a path git quotes (a tab, a newline, a
+    /// quote), whose tokens were not read.
+    #[serde(default)]
+    pub unreadable: usize,
 }
 
 /// A token a commit added: its digest, the pass that found it, and the finding.
@@ -109,22 +113,15 @@ pub fn load(path: &Path) -> State {
 
 /// Writes the state through a file beside it renamed over it.
 fn save(path: &Path, state: &State) -> Result<(), String> {
-    let io = |error: std::io::Error| format!("the history's progress could not be saved in {}: {error}", path.display());
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(io)?;
-    }
-    let text = serde_json::to_string(state).map_err(|error| error.to_string())?;
-    let staging = path.with_extension("json.writing");
-    std::fs::write(&staging, text).map_err(io)?;
-    std::fs::rename(&staging, path).map_err(io)
+    crate::store::write_json(path, state).map_err(|error| format!("the history's progress could not be saved in {}: {error}", path.display()))
 }
 
-/// Reads on in the history until it is read to its end or `deadline` passes, saving the state at
-/// `path` after each batch, and answers the tokens found whose digest is not in `current`.
-pub fn read(git: &mut Git, repo: &Repo, path: &Path, state: &mut State, current: &HashSet<String>, deadline: Instant) -> Result<Outcome, String> {
-    let mut outcome = Outcome::default();
+/// Reads on in the history, `batch` commits per `git log`, until it is read to its end or
+/// `deadline` passes, saving the state at `path` after each batch, and answers the tokens found
+/// whose digest is not in `current`.
+pub fn read(git: &mut Git, repo: &Repo, path: &Path, state: &mut State, current: &HashSet<String>, deadline: Instant, batch: usize) -> Result<Outcome, String> {
     if repo.unborn {
-        return Ok(outcome);
+        return Ok(Outcome::default());
     }
     state.version = VERSION;
     let tips = tips(git)?;
@@ -134,10 +131,13 @@ pub fn read(git: &mut Git, repo: &Repo, path: &Path, state: &mut State, current:
         if Instant::now() >= deadline {
             break;
         }
-        let take = state.pending.len().min(BATCH);
-        let batch: Vec<String> = state.pending[..take].to_vec();
-        match read_batch(git, &batch) {
-            Ok(found) => merge(state, found),
+        let take = state.pending.len().min(batch.max(1));
+        let commits: Vec<String> = state.pending[..take].to_vec();
+        match read_batch(git, &commits) {
+            Ok(added) => {
+                state.unreadable += added.unreadable;
+                merge(state, added.found);
+            }
             Err(error) => {
                 stopped = Some(error);
                 break;
@@ -152,6 +152,17 @@ pub fn read(git: &mut Git, repo: &Repo, path: &Path, state: &mut State, current:
         }
     }
 
+    let mut outcome = answer(state, current, stopped);
+    if let Some(note) = unsaved {
+        outcome.notes.push(format!("{note}. The progress is kept until the plugin stops."));
+    }
+    Ok(outcome)
+}
+
+/// What the history has been read for so far, from `state` alone (no git): the tokens whose digest
+/// is not in `current`, and a note while a pass is under way (`stopped`: why the read stopped).
+pub fn answer(state: &State, current: &HashSet<String>, stopped: Option<String>) -> Outcome {
+    let mut outcome = Outcome::default();
     let mut findings: Vec<Issue> = state.found.iter().filter(|found| !current.contains(&found.digest)).map(|found| found.issue.clone()).collect();
     outcome.truncated = findings.len() > MAX_TOKENS;
     findings.truncate(MAX_TOKENS);
@@ -159,10 +170,18 @@ pub fn read(git: &mut Git, repo: &Repo, path: &Path, state: &mut State, current:
     if !state.pending.is_empty() {
         outcome.notes.push(progress_note(state, stopped));
     }
-    if let Some(note) = unsaved {
-        outcome.notes.push(format!("{note}. The progress is kept until the plugin stops."));
+    if state.unreadable > 0 {
+        outcome.notes.push(format!(
+            "{} changed files in the history have a path git quotes (a tab, a newline or a quote in the name): their tokens were not read.",
+            state.unreadable
+        ));
     }
-    Ok(outcome)
+    outcome
+}
+
+/// How far the pass under way is: commits read, and in all; None when none is under way.
+pub fn progress(state: &State) -> Option<(usize, usize)> {
+    (!state.pending.is_empty()).then(|| (state.total - state.pending.len(), state.total))
 }
 
 /// Decides whether the refs call for a new pass, and starts it; the note when its state could not
@@ -231,7 +250,7 @@ fn tips(git: &mut Git) -> Result<Vec<String>, String> {
 
 /// The tokens the commits of `batch` add, each with its digest; from one `git log` that reads
 /// only those commits (`--no-walk`), named on its standard input.
-fn read_batch(git: &mut Git, batch: &[String]) -> Result<Vec<(String, Issue)>, String> {
+fn read_batch(git: &mut Git, batch: &[String]) -> Result<Added, String> {
     let any = shapes::patterns().map(|pattern| format!("({pattern})")).collect::<Vec<_>>().join("|");
     let pattern = format!("-G{any}");
     let mut arguments = vec![
@@ -273,18 +292,39 @@ fn merge(state: &mut State, found: Vec<(String, Issue)>) {
     }
 }
 
+/// What the added lines of a log add: each token with its value, and how many files' paths could
+/// not be read.
+#[derive(Debug, Default)]
+pub struct Added {
+    pub found: Vec<(String, Issue)>,
+    pub unreadable: usize,
+}
+
 /// The tokens the added lines of `git log -p -U0 --format=%x1e%h` add, each once per file and
-/// value, with its value and the oldest commit of the log that added it.
-pub fn added_tokens(log: &str) -> Vec<(String, Issue)> {
+/// value, with its value and the oldest commit of the log that added it. A file's header runs from
+/// its `diff --git` line to its first `@@`: only there is `+++ ` the file's name, so an added line
+/// that starts with `++ ` is read as one. A path git quotes is counted, not read.
+pub fn added_tokens(log: &str) -> Added {
     let mut found: Vec<(String, Issue)> = Vec::new();
+    let mut unreadable = 0;
     for record in log.split(RECORD).filter(|record| !record.is_empty()) {
         let mut lines = record.lines();
         let commit = lines.next().unwrap_or_default().trim();
         let mut path: Option<&str> = None;
+        let mut header = false;
         for line in lines {
-            if let Some(added) = line.strip_prefix("+++ ") {
-                // `+++ /dev/null` for a deleted file: nothing is added to it.
-                path = added.strip_prefix("b/");
+            if line.starts_with("diff --git ") {
+                (header, path) = (true, None);
+                continue;
+            }
+            if header {
+                if line.starts_with("@@") {
+                    header = false;
+                } else if let Some(name) = line.strip_prefix("+++ ") {
+                    // `+++ /dev/null` for a deleted file: nothing is added to it.
+                    path = name.strip_prefix("b/");
+                    unreadable += usize::from(name.starts_with('"'));
+                }
                 continue;
             }
             let (Some(path), Some(added)) = (path, line.strip_prefix('+')) else {
@@ -304,5 +344,5 @@ pub fn added_tokens(log: &str) -> Vec<(String, Issue)> {
             }
         }
     }
-    found
+    Added { found, unreadable }
 }

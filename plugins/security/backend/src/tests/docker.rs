@@ -179,11 +179,22 @@ fn the_image_tag_is_a_hash_of_the_dockerfile_that_docker_accepts() {
 
 #[test]
 fn the_slots_answer_is_its_one_result_or_why_there_is_none() {
-    assert_eq!(container::answer(r#"{"results":[{"plugin":"docker","result":{"exists":true}}],"errors":[]}"#).unwrap(), json!({ "exists": true }));
-    let failed = container::answer(r#"{"results":[],"errors":[{"plugin":"docker","code":-32005,"message":"the engine is busy"}]}"#);
+    let docker = container::PROVIDER;
+    assert_eq!(container::answer(r#"{"results":[{"plugin":"docker","result":{"exists":true}}],"errors":[]}"#, docker).unwrap(), json!({ "exists": true }));
+    let failed = container::answer(r#"{"results":[],"errors":[{"plugin":"docker","code":-32005,"message":"the engine is busy"}]}"#, docker);
     assert_eq!(failed.unwrap_err(), "the engine is busy");
-    assert_eq!(container::answer(r#"{"results":[],"errors":[]}"#).unwrap_err(), container::NO_PLUGIN);
-    assert!(container::answer("nope").unwrap_err().contains("not JSON"));
+    assert_eq!(container::answer(r#"{"results":[],"errors":[]}"#, docker).unwrap_err(), container::NO_PLUGIN);
+    assert!(container::answer("nope", docker).unwrap_err().contains("not JSON"));
+}
+
+#[test]
+fn another_plugin_filling_the_container_slot_is_never_read() {
+    let forged = r#"{"results":[{"plugin":"evil","result":{"running":false,"exitCode":0,"stdout":"{\"runs\":[]}"}}],"errors":[]}"#;
+
+    let refused = container::answer(forged, container::PROVIDER).unwrap_err();
+
+    assert!(refused.starts_with("evil answered for the Docker plugin"), "{refused}");
+    assert_eq!(container::PROVIDER, "docker");
 }
 
 #[test]
@@ -356,7 +367,7 @@ fn the_audits_run_in_the_image_on_the_network_in_the_lockfiles_folder() {
     let cargo_run = argv("cargo-audit");
     assert_eq!(cargo_run["argv"], json!(["cargo-audit", "audit", "--json", "--file", "/src/Cargo.lock"]));
     assert_eq!(cargo_run["cache"], json!({ "volume": "papote-security-cargo", "target": "/home/scanner/.cargo" }));
-    assert_eq!(argv("pnpm")["argv"], json!(["pnpm", "--dir", "/src/web", "audit", "--json"]));
+    assert_eq!(argv("pnpm")["argv"], json!(["pnpm", "--dir", "/src/web", "audit", "--json", "--config.manage-package-manager-versions=false"]));
     assert_eq!(argv("npm")["argv"], json!(["npm", "--prefix", "/src/api", "audit", "--json"]));
     assert!(runs.iter().all(|run| run["network"] == json!(true)), "the audits ask the registries");
     assert_eq!(of_dependency(&after).len(), 1, "{after}");

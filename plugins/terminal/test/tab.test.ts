@@ -77,7 +77,7 @@ describe("the strip and the screen", () => {
     // A later attach (back from hidden) leaves the focus where the person put it.
     shell.event(terminal(), "ready", { stream: "s", holder: true, cols: 80, rows: 24, seq: 9 });
     await shell.settle();
-    expect(focus().length).toBe(1);
+    expect(focus()).toHaveLength(1);
   });
 
   it("takes a new look from the settings' event", async () => {
@@ -174,23 +174,35 @@ describe("close", () => {
   });
 });
 
-describe("?new=1", () => {
-  it("starts a session of the default profile and replaces new=1 with its id", async () => {
-    await start({ new: "1" }, (b) => b.add("cmd"));
+describe("?new=<token>", () => {
+  it("starts a session of the default profile and replaces the token with its id", async () => {
+    await start({ new: "n1" }, (b) => b.add("cmd"));
     expect(handlerCalls("create")).toEqual([{ handler: "create", args: { profile: "pwsh" } }]);
     expect(shell.navigations).toEqual([{ query: { session: "t_2" }, replace: true }]);
     expect(terminal().props.session).toBe("t_2");
     // The address now names the session: nothing more is started.
     shell.go(shell.query);
     await shell.settle();
-    expect(handlerCalls("create").length).toBe(1);
+    expect(handlerCalls("create")).toHaveLength(1);
   });
 
   it("starts another when the command runs again while the tab is open", async () => {
     await start({}, (b) => b.add("cmd"));
-    shell.go({ new: "1" });
+    shell.go({ new: "n1" });
     await shell.settle();
-    expect(handlerCalls("create").length).toBe(1);
+    expect(handlerCalls("create")).toHaveLength(1);
+    expect(shell.query).toEqual({ session: "t_2" });
+  });
+
+  it("starts nothing for a link's new=1, or a token used already, and drops it from the address", async () => {
+    await start({ new: "1" }, (b) => b.add("cmd"));
+    expect(handlerCalls("create")).toEqual([]);
+    expect(shell.query).toEqual({ session: "t_1" });
+    shell.go({ new: "n1" });
+    await shell.settle();
+    shell.go({ new: "n1" });
+    await shell.settle();
+    expect(handlerCalls("create")).toHaveLength(1);
     expect(shell.query).toEqual({ session: "t_2" });
   });
 });

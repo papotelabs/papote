@@ -2,7 +2,7 @@
 // 17): the strip of sessions, a + menu of the shells (`plusmenu.ts`: the detected ones, the person's
 // custom ones, and Custom profiles…, whose dialog is `profiles.ts`), and one `ui-terminal` for the
 // session shown, which is in the address (`/w/<ws>/terminal?session=<id>`). Closing a session
-// where a program runs asks first. `?new=1` (the command New terminal) starts a session of the
+// where a program runs asks first. `?new=<token>` (the command New terminal) starts a session of the
 // default profile and puts its id in the address instead, so a reload does not start another.
 // A strip tab's menu (`terminal.tab`, step 18) holds Rename, Reset name (a session with a name of
 // its own), Duplicate, Move left, Move right and Close; the rename is a field in the tab itself, by
@@ -35,6 +35,7 @@ import { PlusMenu } from "./plusmenu.ts";
 import { ProfilesDialog } from "./profiles.ts";
 import { afterMove, moveTo, placeAfter, sameOrder, settle, step } from "./order.ts";
 import { Renaming } from "./renaming.ts";
+import { newAsked, oneAtATime } from "./serial.ts";
 import { afterRemoving, closeEach, layoutTabs, restartable, restoredOf, type LayoutTab } from "./restore.ts";
 import { strings, type Strings } from "./strings.ts";
 import { Strip } from "./strip.ts";
@@ -189,8 +190,17 @@ function emptyState(): ElementNode<"ui-empty"> {
   ]);
 }
 
-/** Lists the sessions again; a failure keeps the strip as it was and says why. */
-async function refresh(): Promise<void> {
+/** Sessions whose close is under way: a listing meanwhile does not close them again (`closeOnExit`). */
+const closing = new Set<string>();
+
+/** Lists the sessions again, one listing at a time (`oneAtATime`): a call meanwhile waits for one more. */
+function refresh(): Promise<void> {
+  return listInTurn();
+}
+const listInTurn = oneAtATime(listOnce);
+
+/** One listing; a failure keeps the strip as it was and says why. */
+async function listOnce(again: () => void): Promise<void> {
   let list: Session[] | null;
   try {
     list = sessionsOf(await call("list_sessions", {}));
@@ -209,8 +219,9 @@ async function refresh(): Promise<void> {
   listed = true;
   draw(true);
   // `closeOnExit`: an ended session of the person's closes as Close does, whenever it is found.
+  // Listed again by the loop of `refresh`, not from inside this listing.
   const exited = closingOnExit(sessions, closeRule);
-  if (exited.length) await closeTabs(exited, words.t("announce.closedEnded"));
+  if (exited.length && (await closeTabs(exited, words.t("announce.closedEnded"), false))) again();
 }
 
 /**
@@ -358,17 +369,26 @@ async function closeEnded(): Promise<void> {
 
 /**
  * Closes the tabs of `ids`: a restored one is dropped from the layout (`forget`, no core session),
- * any other closed in the core. Those that failed stay, and the error line says why.
+ * any other closed in the core. Those that failed stay, and the error line says why. A tab whose
+ * close is already under way is skipped. Lists again after (`relist`); answers whether any went.
  */
-async function closeTabs(ids: readonly string[], said: string): Promise<void> {
+async function closeTabs(ids: readonly string[], said: string, relist = true): Promise<boolean> {
   const before = sessions;
-  const { gone, failed } = await closeEach(ids, new Set(restored.map((r) => r.id)), call);
+  const mine = ids.filter((id) => !closing.has(id));
+  for (const id of mine) closing.add(id);
+  let closed: Awaited<ReturnType<typeof closeEach>>;
+  try {
+    closed = await closeEach(mine, new Set(restored.map((r) => r.id)), call);
+  } finally {
+    for (const id of mine) closing.delete(id);
+  }
+  const { gone, failed } = closed;
   for (const { id, error } of failed) {
     const session = before.find((s) => s.id === id);
     showError(words.t("failed.close", { name: session ? nameOf(session, profiles) : id, reason: reasonOf(error) }));
   }
   restored = restored.filter((r) => !gone.has(r.id));
-  if (gone.size === 0) return;
+  if (gone.size === 0) return false;
   // Gone from the list at once: the address moves before the list is read again, and the moved
   // address must not find a closed session still listed (it would be put back in the address).
   sessions = sessions.filter((s) => !gone.has(s.id));
@@ -378,7 +398,8 @@ async function closeTabs(ids: readonly string[], said: string): Promise<void> {
     navigate({ query: asked === null ? {} : { session: asked }, replace: true });
   }
   announce(said);
-  await refresh();
+  if (relist) await refresh();
+  return true;
 }
 
 /**
@@ -396,12 +417,15 @@ async function restart(id: string): Promise<void> {
     if (made === null) return showError(words.t("failed.restart", { name, reason: words.t("otherAnswer") }));
     order = order.map((k) => (k === id ? made : k));
     restored = restored.filter((r) => r.id !== id);
-    if (!session.restored) await call("close", { session: id }).catch((e: unknown) => { console.warn(`terminal: the ended ${id} could not be closed: ${reasonOf(e)}`); });
+    // The old session still counts toward `maxSessions` until it is closed: a failure is said.
+    let unclosed: unknown = null;
+    if (!session.restored) await call("close", { session: id }).catch((e: unknown) => { unclosed = e ?? "unknown"; });
     sessions = sessions.filter((s) => s.id !== id);
     asked = made;
     navigate({ query: { session: made }, replace: true });
     showError("");
     await refresh();
+    if (unclosed !== null) showError(words.t("failed.close", { name, reason: reasonOf(unclosed) }));
     announce(words.t("announce.restarted", { name }));
   } catch (e) {
     showError(words.t("failed.restart", { name, reason: reasonOf(e) }));
@@ -410,13 +434,13 @@ async function restart(id: string): Promise<void> {
   }
 }
 
-/** Reads the address: the session it asks for, and `new=1`. */
+/** Reads the address: the session it asks for, and `new=<token>`. */
 async function follow(context: Record<string, unknown>): Promise<void> {
   if (!ready) return;
   const query = (typeof context.query === "object" && context.query !== null ? context.query : {}) as Record<string, unknown>;
-  if (query.new === "1") {
-    const first = defaultProfile(profiles);
-    // `new=1` leaves the address whatever comes of it, so a reload starts nothing: replaced by
+  if (typeof query.new === "string") {
+    const first = await newAsked(query.new, call) ? defaultProfile(profiles) : null;
+    // `new=` leaves the address whatever comes of it, so a reload starts nothing: replaced by
     // the new session, or dropped (the strip then shows the first, or the empty state).
     const made = first ? await create(first.id, { replace: true }) : null;
     if (made === null) {

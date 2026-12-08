@@ -13,7 +13,7 @@ use crate::bases::Bases;
 use crate::index::{self, Stamp};
 use crate::limits::{Limits, OnDiskChange};
 use crate::textdiff;
-use crate::workspace::{Workspace, head, io_error, is_binary, line_text, opt_usize};
+use crate::workspace::{LINE_MAX, Unit, Workspace, clip, head, io_error, is_binary, line_text, opt_usize, read_line};
 use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
 use std::io::BufRead;
@@ -50,7 +50,9 @@ fn scan_text(path: &Path, keep_text: bool) -> std::io::Result<Scanned> {
     let mut eol = None;
     let mut latin1 = false;
     // A scan through the index keeps the version and the line offsets for later `read`s.
-    let found = index::scan(path, |n, raw| {
+    // The editor holds a file it opens whole (under `maxOpenMB`): its lines are never cut.
+    let cap = if keep_text { usize::MAX } else { LINE_MAX };
+    let found = index::scan(path, cap, |n, raw| {
         let (line, utf8) = text_of(n, raw);
         latin1 |= !utf8;
         let ended = raw.ends_with(b"\n");
@@ -197,10 +199,13 @@ pub struct Part {
     pub from: usize,
     pub to: usize,
     pub text: String,
+    /// Line `from`, when it alone passed the cap and only its start is in `text`.
+    pub cut: Option<usize>,
 }
 
 /// Lines `from..=to` (as the editor counts them), stopping before `cap` bytes of text but
-/// holding line `from` whatever its length. Fails when `from` is past the end. The version and
+/// holding line `from`, cut to `cap` (and named in `cut`) when it alone passes it, so a minified
+/// file's one line is never answered whole. Fails when `from` is past the end. The version and
 /// where the lines start come from the file's kept index ([`crate::index`]) while its size and
 /// modification time are unchanged, so only the part is read.
 pub fn read_part(path: &Path, from: usize, to: usize, cap: usize) -> std::io::Result<Part> {
@@ -209,42 +214,65 @@ pub fn read_part(path: &Path, from: usize, to: usize, cap: usize) -> std::io::Re
     if from > lines {
         return Err(std::io::Error::other(format!("line {from} is past the end: the file has {lines} lines")));
     }
-    let (mut n, mut reader) = index::reader_at(path, &found, from)?;
-    let mut text = String::new();
-    let mut last = from - 1;
-    let mut full = false;
-    let mut raw = Vec::new();
-    while n <= to {
-        raw.clear();
-        if n < from || reader.read_until(b'\n', &mut raw)? == 0 {
-            break;
-        }
-        let (line, _) = text_of(n, &raw);
-        let sep = usize::from(n > from);
-        if n > from && text.len() + sep + line.len() > cap {
-            full = true;
-            break;
-        }
-        if sep == 1 {
-            text.push('\n');
-        }
-        text.push_str(&line);
-        last = n;
-        n += 1;
-    }
+    let (n, mut reader) = index::reader_at(path, &found, from)?;
+    let mut taken = take_lines(&mut reader, n, from, to, cap)?;
     // The empty line after a final line break is not one a read sees.
-    if !full && found.ended && to >= lines && last + 1 == lines {
-        if last >= from {
-            text.push('\n');
+    if !taken.full && found.ended && to >= lines && taken.last + 1 == lines {
+        if taken.last >= from {
+            taken.text.push('\n');
         }
-        last = lines;
+        taken.last = lines;
     }
     Ok(Part {
         version: version_read(path, &found)?,
         from,
-        to: last,
-        text,
+        to: taken.last,
+        text: taken.text,
+        cut: taken.cut,
     })
+}
+
+/// The lines `read_part` took from a reader: its text, the last line in it, whether it stopped
+/// because the next line would pass the cap, and the line cut to the cap if any.
+struct Taken {
+    text: String,
+    last: usize,
+    full: bool,
+    cut: Option<usize>,
+}
+
+/// Reads lines `n..=to` (the reader being at line `n`) into a [`Taken`], keeping those from `from` on.
+fn take_lines(reader: &mut impl BufRead, mut n: usize, from: usize, to: usize, cap: usize) -> std::io::Result<Taken> {
+    let mut taken = Taken {
+        text: String::new(),
+        last: from - 1,
+        full: false,
+        cut: None,
+    };
+    let mut raw = Vec::new();
+    while n <= to {
+        // Read past `cap` by a character at most: enough to know it is passed, and to cut there.
+        if n < from || read_line(reader, &mut raw, cap.saturating_add(4), |_| {})?.0 == 0 {
+            break;
+        }
+        let (line, _) = text_of(n, &raw);
+        if n > from && taken.text.len() + 1 + line.len() > cap {
+            taken.full = true;
+            break;
+        }
+        if n > from {
+            taken.text.push('\n');
+        }
+        if line.len() > cap {
+            taken.cut = Some(n);
+            taken.text.push_str(&clip(&line, cap, Unit::Bytes));
+        } else {
+            taken.text.push_str(&line);
+        }
+        taken.last = n;
+        n += 1;
+    }
+    Ok(taken)
 }
 
 /// The version of the file as it was read. Changed while it was read: the version is the file's
@@ -276,5 +304,9 @@ pub fn read(ws: &Workspace, params: &Value) -> Result<Value, String> {
     if part.version != version {
         return Err(format!("changed: {rel} changed since it was opened"));
     }
-    Ok(json!({ "version": part.version, "from": part.from, "to": part.to, "text": part.text }))
+    let mut answer = json!({ "version": part.version, "from": part.from, "to": part.to, "text": part.text });
+    if let Some(n) = part.cut {
+        answer["cut"] = json!(n);
+    }
+    Ok(answer)
 }

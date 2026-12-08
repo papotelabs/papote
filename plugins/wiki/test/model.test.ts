@@ -61,6 +61,11 @@ describe("a page's headings", () => {
     expect(headings(text).map((h) => h.anchor)).toEqual(["runner", "the-restart-button", "setup", "setup-1"]);
   });
 
+  it("closes a code block only on a bare fence: one with an info string is its text", () => {
+    const text = "```\n# one\n```rust\n# two\n```\n# three\n";
+    expect(headings(text).map((h) => h.text)).toEqual(["three"]);
+  });
+
   it("slugs as the shell does: accents kept, spaces one by one, cut at 200, repeats counted", () => {
     const seen = new Map<string, number>();
     expect(headingSlug("  Crème   brûlée & Co_op ", seen)).toBe("crème---brûlée--co_op");

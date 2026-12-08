@@ -1,14 +1,25 @@
 //! The plugin's part of the protocol (wiki: Plugin runtime › Protocol), on `papote-plugin-sdk`'s
-//! [`Plugin`]: the four tools, and the runner timer `jobs` that polls the scanners while any runs
-//! (`jobs.rs`). The tab's handlers come with slice S4 (wiki: Security plugin › Slices).
+//! [`Plugin`]: the eight tools (`tools.rs`), the tab's handlers (`tab.rs`), and the runner timer
+//! `jobs`, on while a scanner runs or waits, or the tab's checks are under way: each tick polls the
+//! scanners (`jobs.rs`), starts the queued ones, and runs a slice of the checks (`checks.rs`).
+
+use std::time::{Duration, Instant};
 
 use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::{Value, json};
 
-use crate::git::{Git, workspace_host_path};
+use crate::checks::Checks;
+use crate::git::{Git, open_repo, workspace_host_path};
 use crate::host::Host;
-use crate::jobs::{self, Jobs};
-use crate::tools;
+use crate::jobs::{self, Jobs, Scope};
+use crate::tab;
+use crate::tools::{self, Cx};
+
+/// A tick starts queued scanners, or begins a slice of checks, only this long after it began: the
+/// polls before may have taken a while, and a tick has the handler's 15 s.
+const TICK_WORK: Duration = Duration::from_secs(3);
+/// A tick reads the history until this long after it began.
+const TICK_READ: Duration = Duration::from_secs(8);
 
 pub struct SecurityPlugin {
     host: Box<dyn Host>,
@@ -16,21 +27,19 @@ pub struct SecurityPlugin {
     pub settings: Value,
     /// The workspace folder's host path, once git has said it.
     workspace: Option<String>,
-    /// How far the history has been read (`history.rs`).
-    pub history: tools::History,
+    /// The tab's checks and the history's state (`checks.rs`).
+    pub checks: Checks,
     /// The scanners running (`jobs.rs`).
     pub jobs: Jobs,
 }
 
 impl SecurityPlugin {
     pub fn new(host: Box<dyn Host>) -> Self {
-        Self { host, settings: json!({}), workspace: None, history: tools::History::default(), jobs: Jobs::default() }
+        Self { host, settings: json!({}), workspace: None, checks: Checks::default(), jobs: Jobs::default() }
     }
 
-    fn run_tool(&mut self, name: &str, arguments: &Value) -> Result<Value, String> {
-        if !tools::NAMES.contains(&name) {
-            return Err(format!("Unknown tool {name}."));
-        }
+    /// Runs `work` on a [`Cx`] over the workspace, learning its host path the first time.
+    fn with_cx<T>(&mut self, work: impl FnOnce(&mut Cx) -> Result<T, String>) -> Result<T, String> {
         let workspace = match &self.workspace {
             Some(path) => path.clone(),
             None => {
@@ -40,8 +49,16 @@ impl SecurityPlugin {
             }
         };
         let root = self.host.root();
-        let mut git = Git::new(self.host.as_mut(), Some(workspace.clone()));
-        tools::call(&mut git, &root, &workspace, &self.settings, &mut self.history, &mut self.jobs, name, arguments)
+        let git = Git::new(self.host.as_mut(), Some(workspace.clone()));
+        let mut cx = Cx { git, root: &root, workspace: &workspace, settings: &self.settings, checks: &mut self.checks, jobs: &mut self.jobs };
+        work(&mut cx)
+    }
+
+    fn run_tool(&mut self, name: &str, arguments: &Value) -> Result<Value, String> {
+        if !tools::NAMES.contains(&name) {
+            return Err(format!("Unknown tool {name}."));
+        }
+        self.with_cx(|cx| tools::call(cx, name, arguments))
     }
 
     /// A mark made, or taken back, from the tab: the person's.
@@ -58,12 +75,39 @@ impl SecurityPlugin {
         serde_json::to_value(answer).map_err(|error| error.to_string())
     }
 
-    /// Keeps the timer on while a job runs, and off once none does.
+    /// Whether the timer has work: a scanner runs or waits, or the checks are under way.
+    fn busy(&self) -> bool {
+        self.jobs.is_busy() || self.checks.is_busy()
+    }
+
+    /// Keeps the timer on while there is work, and off once there is none.
     fn timer_for_jobs(&self, out: &mut Outbox) {
-        if self.jobs.is_busy() {
+        if self.busy() {
             out.every(jobs::TIMER, jobs::TICK_MS);
         } else {
             out.stop_timer(jobs::TIMER);
+        }
+    }
+
+    /// A tick's work past the polls: starts the queued scanners, then a slice of the checks, while
+    /// the tick's time allows. A repository that cannot be read drops the work, saying why.
+    fn work(&mut self, began: Instant) {
+        let outcome = self.with_cx(|cx| {
+            let repo = open_repo(&mut cx.git, cx.workspace)?;
+            cx.git.check_config()?;
+            let store = jobs::store_dir(cx.root, &repo);
+            cx.jobs.sweep(&store);
+            let scope = Scope { repo: &repo, root: cx.root, workspace: cx.workspace, store: &store, settings: cx.settings };
+            cx.jobs.start_queued(&mut cx.git, &scope, began + TICK_WORK);
+            cx.jobs.advance(cx.git.host_mut());
+            if Instant::now() < began + TICK_WORK {
+                cx.checks.tick(&mut cx.git, cx.root, &repo, &store, began + TICK_READ);
+            }
+            Ok(())
+        });
+        if let Err(why) = outcome {
+            self.jobs.fail_queued(&why);
+            self.checks.fail(&why);
         }
     }
 }
@@ -86,12 +130,18 @@ impl Plugin for SecurityPlugin {
         answer
     }
 
-    /// The Security tab's calls (wiki: Security plugin › The tab): `findings` is `scan` (with
-    /// `start` to run scanners); `allow` and `revoke` mark findings as the person, `By::Person`.
+    /// The Security tab's calls (wiki: Security plugin › The tab): `findings` and `runAll` answer
+    /// what is kept and queue the work for the timer, `scans` the states alone (`tab.rs`); `allow`
+    /// and `revoke` mark findings as the person, `By::Person`.
     fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
         let answer = match method {
-            "findings" => self.run_tool("scan", params),
-            "runAll" => self.run_tool("run_all", params),
+            "findings" => self.with_cx(|cx| tab::findings(cx, params)),
+            "runAll" => {
+                let mut params = if params.is_object() { params.clone() } else { json!({}) };
+                params["all"] = json!(true);
+                self.with_cx(|cx| tab::findings(cx, &params))
+            }
+            "scans" => self.with_cx(tab::scans),
             "stop" => self.run_tool("stop", params),
             "allow" => self.as_person(params, true),
             "revoke" => self.as_person(params, false),
@@ -105,7 +155,11 @@ impl Plugin for SecurityPlugin {
 
     fn timer(&mut self, id: &str, out: &mut Outbox) {
         if id == jobs::TIMER {
+            let began = Instant::now();
             self.jobs.tick(self.host.as_mut());
+            if self.jobs.has_queued() || self.checks.is_busy() {
+                self.work(began);
+            }
             self.timer_for_jobs(out);
         }
     }

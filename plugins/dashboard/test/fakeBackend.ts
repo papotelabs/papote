@@ -1,5 +1,6 @@
-// A stand-in for the Dashboard's backend (backend/src/rpc.rs), in memory, for the tab's tests: the
-// handlers the view calls, with the version check (a counter here; a hash in the backend).
+// A stand-in for the Dashboard's backend (the handlers of backend/src/plugin.rs), in memory, for the
+// tab's tests: the handlers the view calls, with the version check (a counter here; a hash in the
+// backend). It is a re-implementation: the backend's own contract is tested in backend/src/tests.rs.
 
 import type { DashboardData, PanelData, SlotList, TodoItem } from "../shared/types.ts";
 import type { Handler } from "./fakeShell.ts";

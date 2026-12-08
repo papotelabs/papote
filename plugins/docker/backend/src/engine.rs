@@ -41,30 +41,64 @@ pub fn check(program: &str) -> Result<(), DockerError> {
     Err(DockerError::Missing(format!("The Docker command setting names {program}; this plugin can run only docker or podman. Set it to one of those.")))
 }
 
-/// Runs `program args` in `cwd` (a folder by its component name) and answers its stdout.
+/// The least time a program is given: with less left before the call's deadline, it is not run.
+const MIN_RUN_MS: u64 = 500;
+
+/// `timeout_ms`, cut to the time left before the host's deadline; `None` when too little is left.
+pub fn time_left(host: &dyn Host, timeout_ms: u32) -> Option<u32> {
+    let Some(at) = host.deadline() else { return Some(timeout_ms) };
+    let left = at.saturating_sub(host.now_ms());
+    (left >= MIN_RUN_MS).then(|| timeout_ms.min(u32::try_from(left).unwrap_or(u32::MAX)))
+}
+
+/// Runs `program args` in `cwd` (a folder by its component name) and answers its stdout. Each
+/// run, the Docker Desktop retry included, gets at most the time left before the call's deadline
+/// ([`Host::deadline`]), so a call answers within its budget whatever the engine does.
 pub fn run(host: &mut dyn Host, program: &str, args: &[&str], cwd: Option<&str>, timeout_ms: u32) -> Result<String, DockerError> {
     check(program)?;
-    let shown = format!("`{program} {}`", args.first().copied().unwrap_or_default());
-    let run =
+    let shown = shown(program, args);
+    let out_of_time = || DockerError::Failed(format!("{shown} was not run: the call ran out of time; press Read again."));
+    let mut run =
         Run { program: program.to_owned(), args: args.iter().map(|arg| (*arg).to_owned()).collect(), cwd: cwd.unwrap_or(WORKSPACE).to_owned(), timeout_ms };
+    run.timeout_ms = time_left(host, timeout_ms).ok_or_else(out_of_time)?;
     let mut output = attempt(host, &run, &shown)?;
     // Windows: without the person's Docker contexts, `docker` asks the classic engine's pipe;
     // Docker Desktop listens on its own. Ask it there, and keep it once it answers.
-    if program == "docker" && host.docker_host().is_none() && output.exit_code != Some(0) && String::from_utf8_lossy(&output.stderr).contains(CLASSIC_PIPE) {
+    if needs_desktop(host, program, output.exit_code, &output.stderr) {
         host.set_docker_host(Some(DESKTOP_PIPE.to_owned()));
-        match attempt(host, &run, &shown) {
-            Ok(second) if !stopped(&String::from_utf8_lossy(&second.stderr)) => output = second,
+        let second = time_left(host, timeout_ms).map(|left| {
+            run.timeout_ms = left;
+            attempt(host, &run, &shown)
+        });
+        match second {
+            Some(Ok(second)) if !stopped(&String::from_utf8_lossy(&second.stderr)) => output = second,
             _ => host.set_docker_host(None),
         }
     }
-    if output.timed_out {
+    outcome(&shown, output.exit_code, output.timed_out, &output.stdout, &output.stderr)
+}
+
+/// How a run is named to the person: `docker ps`.
+pub fn shown(program: &str, args: &[&str]) -> String {
+    format!("`{program} {}`", args.first().copied().unwrap_or_default())
+}
+
+/// Whether a failed run of `docker` asked the classic pipe while no engine is known yet: then
+/// Docker Desktop's is worth asking.
+pub fn needs_desktop(host: &dyn Host, program: &str, exit_code: Option<i32>, stderr: &[u8]) -> bool {
+    program == "docker" && host.docker_host().is_none() && exit_code != Some(0) && String::from_utf8_lossy(stderr).contains(CLASSIC_PIPE)
+}
+
+/// Its stdout when it ended well, else what went wrong in the person's words.
+pub fn outcome(shown: &str, exit_code: Option<i32>, timed_out: bool, stdout: &[u8], stderr: &[u8]) -> Result<String, DockerError> {
+    if timed_out {
         return Err(DockerError::Failed(format!("{shown} did not answer in time; is the engine starting?")));
     }
-    if output.exit_code != Some(0) {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(DockerError::Failed(failure(&shown, output.exit_code, stderr.trim())));
+    if exit_code != Some(0) {
+        let stderr = String::from_utf8_lossy(stderr);
+        return Err(DockerError::Failed(failure(shown, exit_code, stderr.trim())));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(String::from_utf8_lossy(stdout).into_owned())
 }
 
 /// The pipe `docker` asks on Windows when it knows no context, and Docker Desktop's.
@@ -116,15 +150,18 @@ pub fn stopped(stderr: &str) -> bool {
         .any(|sign| stderr.contains(sign))
 }
 
-const POWER_TIMEOUT_MS: u32 = 120_000;
-
-/// Starts (`on`) or stops the engine: `docker desktop start|stop --detach` (Docker Desktop 4.37
-/// and later, which answers at once while Desktop starts), or `podman machine start|stop` (which
-/// waits for the machine). Answers what to tell the person.
-pub fn power(host: &mut dyn Host, program: &str, on: bool) -> Result<String, String> {
+/// What starts (`on`) or stops the engine: `docker desktop start|stop --detach` (Docker Desktop
+/// 4.37 and later, which answers at once while Desktop starts), or `podman machine start|stop`
+/// (which waits for the machine). Run in the background ([`crate::actions`]).
+pub fn power_args(program: &str, on: bool) -> Vec<String> {
     let verb = if on { "start" } else { "stop" };
     let args: Vec<&str> = if program == "podman" { vec!["machine", verb] } else { vec!["desktop", verb, "--detach"] };
-    match run(host, program, &args, None, POWER_TIMEOUT_MS) {
+    args.into_iter().map(str::to_owned).collect()
+}
+
+/// What to tell the person once the engine's start or stop ended with `result`.
+pub fn power_answer(program: &str, on: bool, result: Result<String, DockerError>) -> Result<String, String> {
+    match result {
         Ok(_) if program == "podman" => Ok(format!("The Podman machine {}.", if on { "is running" } else { "is stopped" })),
         Ok(_) => Ok(format!("Docker Desktop is {}.", if on { "starting: the containers show once it answers" } else { "stopping" })),
         // An older Docker has no `docker desktop`: it says so, or (with no Docker Desktop CLI

@@ -1,0 +1,25 @@
+# What the Rust and the TypeScript plugins share on top of crates/papote-plugin-common: the
+# component's entry (the runner as a `Host`), a server that stops when idle or when a setting it
+# was started with changes, starts that fit the host's call limits, capped answers, and the fakes
+# their tests use (feature `testing`). Not a plugin (no plugin.json): each plugin's backend
+# depends on it by path and compiles it into its own component. Its own workspace, as the
+# backends are; `cargo +1.89.0 test` here runs its tests natively.
+[package]
+name = "papote-language-server-plugin"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.89"
+license = "BUSL-1.1"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[features]
+# The fake server, the fake workspace and the helpers the plugins' tests share.
+testing = []
+
+[dependencies]
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
+papote-plugin-common = { path = "../../../crates/papote-plugin-common" }
+serde_json = "1.0"

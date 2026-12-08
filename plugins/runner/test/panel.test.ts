@@ -173,7 +173,22 @@ describe("the panel", () => {
     expect(shell.all("ui-icon-button")).toEqual([]);
     expect(shell.all("ui-button")).toEqual([]);
     expect(shell.sent("navigate")).toEqual([]);
-    expect(shell.calls.map((c) => c.handler)).toEqual(["scripts"]);
+    expect(shell.calls.map((c) => c.handler)).toEqual(["runs"]);
+  });
+
+  it("never reads the core's runs through scripts, which the host refuses a lent view", async () => {
+    // As the real backend answers a lent view: `scripts` carries the host's refusal, `runs`
+    // what the plugin's timer last read.
+    const refusal = "the plugin's view runs does not act for the person (its manifest entry has no `actsForPerson: true`)";
+    const listing = { file: { state: "read", version: "1", path: ".papote/runner/runner.json", problem: null }, scripts: [], runs: [], runsProblem: refusal };
+    let runs: unknown[] = [];
+    await open({ scripts: () => listing, runs: () => ({ runs }) });
+    expect(shell.one("ui-empty").props.title).toBe("No runs yet");
+    expect(shell.text()).not.toContain("does not act for the person");
+    runs = [{ id: "x_5", script: "dev", owner: { kind: "person" }, state: "stopping", pid: 4242, startedAt: Date.now() - MIN }];
+    shell.viewEvent("history.changed", { script: "dev" });
+    await shell.settle();
+    expect(rows().map(shown)).toEqual([{ href: "papote:runner?script=dev&run=x_5", state: "stopping" }]);
   });
 
   it("reads the runs again when one ends or starts, and draws only what changed", async () => {
@@ -193,8 +208,8 @@ describe("the panel", () => {
     const before = shell.records.length;
     shell.viewEvent("scripts.changed", {});
     await shell.settle();
-    expect(shell.records.length).toBe(before);
-    expect(shell.calls.filter((c) => c.handler === "scripts")).toHaveLength(4);
+    expect(shell.records).toHaveLength(before);
+    expect(shell.calls.filter((c) => c.handler === "runs")).toHaveLength(4);
   });
 
   it("keeps the whole row in a compact two-column panel, and makes it brief in one column", async () => {
@@ -215,10 +230,10 @@ describe("the panel", () => {
   it("says why the runs could not be read, and reads them again on Try again", async () => {
     let fail = true;
     const b = backend();
-    const scripts = b.handlers().scripts as Handler;
-    await open({ scripts: (args) => {
+    const runs = b.handlers().runs as Handler;
+    await open({ runs: (args) => {
       if (fail) throw new Error("this workspace has no folder");
-      return scripts(args);
+      return runs(args);
     } });
     expect(shell.one("ui-error-state").props.title).toBe("The runs could not be read: this workspace has no folder");
     fail = false;

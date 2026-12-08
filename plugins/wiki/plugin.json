@@ -29,13 +29,9 @@
     "kind": "wasm",
     "component": "dist/backend/wiki.wasm"
   },
-  "permissions": {
-    "files": {
-      "write": [
-        "${workspace}/.papote"
-      ]
-    }
-  },
+  "permissions": [
+    "files.write:${workspace}/.papote"
+  ],
   "settings": {
     "folder": {
       "type": "string",
@@ -43,7 +39,7 @@
       "pathMode": "folder",
       "default": ".papote/wiki",
       "title": "Folder",
-      "description": "Where the pages are kept, relative to the workspace folder. The index is beside it, with the folder’s name and .json (.papote/wiki.json)."
+      "description": "Where the pages are kept, relative to the workspace folder, and inside .papote: the only folder the plugin may write. The index is beside it, with the folder’s name and .json (.papote/wiki.json)."
     },
     "rewriteLinks": {
       "type": "boolean",
@@ -237,14 +233,11 @@
   "agents": [
     "agents/writer.md"
   ],
-  "tools": [
-    "list",
-    "create",
-    "update",
-    "delete"
-  ],
-  "confirm": {
-    "delete": "hard-to-undo"
+  "tools": {
+    "list": {},
+    "create": {},
+    "update": {},
+    "delete": { "size": "large" }
   },
   "guide": "GUIDE.md",
   "note": "\"Doc\" or \"wiki page\" means a page of this workspace's Wiki: an index wiki.json and Markdown pages, made with the wiki.* tools. Call guide for wiki before creating or changing a page."

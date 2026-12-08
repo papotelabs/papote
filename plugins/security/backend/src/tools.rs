@@ -1,22 +1,38 @@
-//! The agent's tools, `scan`, `allow`, `revoke` and `allowlist` (`security.scan` for people,
-//! `security__scan` on the wire; wiki: Security plugin › The agent's tools). Schemas are objects
-//! with `additionalProperties: false`.
+//! The agent's eight tools (`security.scan` for people, `security__scan` on the wire; wiki:
+//! Security plugin › The agent's tools). Schemas are objects with `additionalProperties: false`.
+//! A tool call has 120 s, so `scan` runs the built-in checks and reads the history itself; the
+//! tab's handlers leave both to the timer (`tab.rs`, `checks.rs`).
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::allowlist;
+use crate::checks::{Checks, history_wanted};
 use crate::git::{Git, Repo, open_repo};
 use crate::history;
-use crate::jobs::{self, Jobs};
+use crate::jobs::{self, Jobs, KeptState, Scope};
 use crate::leaks;
-use crate::report::{By, Issue, Report};
+use crate::report::{By, Issue, IssueKind, Report};
 use crate::scanner::Scanner;
 use crate::setup;
+
+/// What a tool or a handler works on: git in the workspace, its folders, the settings, and the
+/// plugin's state between calls.
+pub struct Cx<'a, 'h> {
+    pub git: Git<'h>,
+    /// The real folder `/workspace` names.
+    pub root: &'a Path,
+    /// The workspace folder's host path.
+    pub workspace: &'a str,
+    pub settings: &'a Value,
+    pub checks: &'a mut Checks,
+    pub jobs: &'a mut Jobs,
+}
 
 pub const NAMES: [&str; 8] = ["scan", "run_all", "stop", "allow", "revoke", "allowlist", "setup", "prepare"];
 
@@ -38,13 +54,19 @@ fn target_schema(reason: bool) -> Value {
 /// The tools' names, descriptions and argument schemas.
 pub fn tools() -> Value {
     let ids: Vec<&str> = Scanner::ALL.iter().map(|s| s.id()).collect();
+    let with_plugin: Vec<&str> = ids.iter().copied().chain(["plugin"]).collect();
     json!([
         {
             "name": "scan",
-            "description": "What in the workspace's repository could leak a secret or be attacked, as the Security tab shows it. Each finding has an `id`, a `kind` (committed, unignored, token, staged, uncommitted, history, remote, credentialStore, literal, secret, dependency, code, misconfiguration, imageVulnerability), its `path` from the repository's top, its `line` or `commit`, what it is, `foundBy`, a `severity` where there is one, and `accepted` with the reason when it was marked safe. A secret's value is never given: read the line yourself, and never repeat the value. `notes` say what could not be checked. `image`, when present, says the scanners image is being built (the scans wait on it) or that its last build failed. `scans` says, per scanner, whether it is on, how it would run, its job and its last result (fresh or out of date): a scanner that is off, not run, running or out of date has not looked at the current repository. This only reads what the last scans found; pass a scanner's id in `start` to run it, then call `scan` again later.",
+            "description": "What in the workspace's repository could leak a secret or be attacked, as the Security tab shows it. Each finding has an `id`, a `kind` (committed, unignored, token, staged, uncommitted, history, remote, credentialStore, literal, secret, dependency, code, misconfiguration, imageVulnerability), its `path` from the repository's top, its `line` or `commit`, what it is, `foundBy`, a `severity` where there is one, and `accepted` with the reason when it was marked safe. A secret's value is never given: read the line yourself, and never repeat the value. `notes` say what could not be checked. `image`, when present, says the scanners image is being built (the scans wait on it) or that its last build failed. `scans` says, per scanner, whether it is on, how it would run, its job and its last result (fresh or out of date): a scanner that is off, not run, running or out of date has not looked at the current repository. This only reads what the last scans found; pass a scanner's id in `start` to run it, then call `scan` again later. The answer can be long: pass `open: true` first, to leave out the findings already marked safe, and page with `offset` while `truncated` is true (`total` is the count after the filters, `limit` defaults to 100). Findings come in a stable order: section, path, line, id. `checksTruncated` says a check's own limit left findings out.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "open": { "type": "boolean", "default": false, "description": "Leave out the findings marked safe (those with `accepted`). Pass true first." },
+                    "section": { "type": "string", "enum": ["secrets", "dependencies", "code", "infrastructure"], "description": "Only the findings of this section of the tab." },
+                    "scanner": { "type": "string", "enum": with_plugin, "description": "Only the findings this scanner found (`plugin`: the built-in checks)." },
+                    "limit": { "type": "integer", "minimum": 0, "default": 100, "description": "At most this many findings in the answer." },
+                    "offset": { "type": "integer", "minimum": 0, "default": 0, "description": "Skip this many findings (after the filters), to read the next page while `truncated` is true." },
                     "history": { "type": "boolean", "default": true, "description": "Also read the history for tokens a past commit added and the files no longer hold (kind history, with the `commit` that added it). A long history is read in parts of about a minute per call: `notes` say how many commits are read so far, and calling scan again reads on. Later calls only read the commits added since." },
                     "start": { "type": "array", "items": { "type": "string", "enum": ids }, "default": [], "description": "Scanners to run now, by id. Each must be on in the plugin's settings (never turn one on yourself: ask the person). Runs in the background for minutes and may build the scanners Docker image (the first time only) or use the network; the call returns at once, and a later scan reads what it found." },
                 },
@@ -104,11 +126,75 @@ pub fn tools() -> Value {
 /// `scan`'s arguments.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ScanArguments {
+pub struct ScanArguments {
     #[serde(default = "yes")]
     history: bool,
     #[serde(default)]
     start: Vec<String>,
+    /// Leave out the findings marked safe.
+    #[serde(default)]
+    open: bool,
+    #[serde(default)]
+    section: Option<Section>,
+    /// One scanner's id, or `plugin` for the built-in checks.
+    #[serde(default)]
+    scanner: Option<String>,
+    /// At most this many findings; none: [`DEFAULT_LIMIT`].
+    #[serde(default)]
+    pub limit: Option<usize>,
+    #[serde(default)]
+    offset: usize,
+}
+
+impl ScanArguments {
+    /// Every finding, unpaged, as the tab draws them.
+    pub fn every() -> Self {
+        Self { limit: Some(usize::MAX), ..Self::new(false, Vec::new()) }
+    }
+
+    fn new(history: bool, start: Vec<String>) -> Self {
+        Self { history, start, open: false, section: None, scanner: None, limit: None, offset: 0 }
+    }
+}
+
+/// How many findings one `scan` answers with when `limit` is not given.
+pub const DEFAULT_LIMIT: usize = 100;
+
+/// The tab's sections of findings.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "camelCase")]
+enum Section {
+    Secrets,
+    Dependencies,
+    Code,
+    Infrastructure,
+}
+
+impl Section {
+    fn of(kind: IssueKind) -> Self {
+        match kind {
+            IssueKind::Dependency => Self::Dependencies,
+            IssueKind::Code => Self::Code,
+            IssueKind::Misconfiguration | IssueKind::ImageVulnerability => Self::Infrastructure,
+            _ => Self::Secrets,
+        }
+    }
+}
+
+/// Keeps the findings the filters name, in a stable order (section, path, line, id), and returns
+/// how many there were before paging; then keeps the page `offset`, `limit`.
+fn page(findings: &mut Vec<Issue>, arguments: &ScanArguments) -> usize {
+    findings.retain(|f| {
+        (!arguments.open || f.accepted.is_none())
+            && arguments.section.is_none_or(|s| Section::of(f.kind) == s)
+            && arguments.scanner.as_ref().is_none_or(|id| f.found_by.contains(id))
+    });
+    findings.sort_by(|a, b| (Section::of(a.kind), &a.path, a.line, &a.id).cmp(&(Section::of(b.kind), &b.path, b.line, &b.id)));
+    let total = findings.len();
+    let limit = arguments.limit.unwrap_or(DEFAULT_LIMIT);
+    findings.drain(..arguments.offset.min(total));
+    findings.truncate(limit);
+    total
 }
 
 fn yes() -> bool {
@@ -124,64 +210,63 @@ fn to_value(value: impl serde::Serialize) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
 }
 
-/// Runs a tool on the workspace's repository; `root` is the real folder `/workspace` names.
-/// `allow`, `revoke` and `allowlist` mark findings safe by agents: `By::Agent`.
-#[allow(clippy::too_many_arguments)]
-pub fn call(
-    git: &mut Git,
-    root: &Path,
-    workspace: &str,
-    settings: &Value,
-    history: &mut History,
-    jobs: &mut Jobs,
-    name: &str,
-    arguments: &Value,
-) -> Result<Value, String> {
+/// The first note of `run_all` when no scanner is on.
+pub const NONE_ON: &str = "No scanner is on in the plugin's settings, so none was started: ask the person to turn some on.";
+
+/// The scanners that are on and neither running nor queued: those `run_all` starts.
+pub fn startable(settings: &Value, jobs: &Jobs) -> Vec<Scanner> {
+    let running = jobs.running_scanners();
+    Scanner::ALL.into_iter().filter(|s| s.is_on(settings) && !running.contains(s)).collect()
+}
+
+/// Runs a tool on the workspace's repository. `allow`, `revoke` and `allowlist` mark findings safe
+/// by agents: `By::Agent`.
+pub fn call(cx: &mut Cx, name: &str, arguments: &Value) -> Result<Value, String> {
     match name {
-        "scan" => scan(git, root, workspace, settings, history, jobs, &parse(arguments)?),
+        "scan" => scan(cx, &parse(arguments)?),
         "run_all" => {
-            let RunAll { history: read_history } = parse(arguments)?;
-            let running = jobs.running_scanners();
-            let start: Vec<String> = Scanner::ALL.iter().filter(|s| enabled(settings, **s) && !running.contains(s)).map(|s| s.id().to_owned()).collect();
-            let none_on = !Scanner::ALL.iter().any(|s| enabled(settings, *s));
-            let mut answer = scan(git, root, workspace, settings, history, jobs, &ScanArguments { history: read_history, start })?;
-            if none_on {
-                if let Some(notes) = answer["notes"].as_array_mut() {
-                    notes.insert(0, json!("No scanner is on in the plugin's settings, so none was started: ask the person to turn some on."));
-                }
+            let RunAll { history: read_history, limit } = parse(arguments)?;
+            let start = startable(cx.settings, cx.jobs).iter().map(|s| s.id().to_owned()).collect();
+            let none_on = !Scanner::ALL.iter().any(|s| s.is_on(cx.settings));
+            let mut answer = scan(cx, &ScanArguments { limit, ..ScanArguments::new(read_history, start) })?;
+            if none_on && let Some(notes) = answer["notes"].as_array_mut() {
+                notes.insert(0, json!(NONE_ON));
             }
             Ok(answer)
         }
         "stop" => {
             let StopArguments { scanners } = parse(arguments)?;
             let wanted: Vec<Scanner> = match scanners {
-                Some(ids) => {
-                    ids.iter().map(|id| Scanner::from_id(id).ok_or_else(|| format!("invalid arguments: no scanner named {id}"))).collect::<Result<_, _>>()?
-                }
-                None => jobs.running_scanners(),
+                Some(ids) => ids.iter().map(|id| scanner_named(id)).collect::<Result<_, _>>()?,
+                None => cx.jobs.running_scanners(),
             };
             let (mut stopped, mut idle) = (Vec::new(), Vec::new());
             for scanner in wanted {
-                if jobs.stop(git.host_mut(), scanner) { stopped.push(scanner.id()) } else { idle.push(scanner.id()) }
+                if cx.jobs.stop(cx.git.host_mut(), scanner) { stopped.push(scanner.id()) } else { idle.push(scanner.id()) }
             }
             Ok(json!({ "stopped": stopped, "notRunning": idle }))
         }
-        "allow" => to_value(allowlist::allow(root, parse(arguments)?, By::Agent)?),
-        "revoke" => to_value(allowlist::revoke(root, parse(arguments)?)?),
+        "allow" => to_value(allowlist::allow(cx.root, parse(arguments)?, By::Agent)?),
+        "revoke" => to_value(allowlist::revoke(cx.root, parse(arguments)?)?),
         "allowlist" => {
             let Empty {} = parse(arguments)?;
-            to_value(allowlist::listing(root)?)
+            to_value(allowlist::listing(cx.root)?)
         }
         "setup" => {
             let Empty {} = parse(arguments)?;
-            Ok(setup::setup(git.host_mut(), jobs, settings))
+            Ok(setup::setup(cx.git.host_mut(), cx.jobs, cx.settings))
         }
         "prepare" => {
             let Empty {} = parse(arguments)?;
-            setup::prepare(git.host_mut(), jobs, settings)
+            setup::prepare(cx.git.host_mut(), cx.jobs, cx.settings)
         }
         _ => Err(format!("Unknown tool {name}.")),
     }
+}
+
+/// The scanner named `id`, or the refusal of the arguments.
+pub fn scanner_named(id: &str) -> Result<Scanner, String> {
+    Scanner::from_id(id).ok_or_else(|| format!("invalid arguments: no scanner named {id}"))
 }
 
 #[derive(Debug, Deserialize)]
@@ -193,6 +278,9 @@ struct Empty {}
 struct RunAll {
     #[serde(default = "yes")]
     history: bool,
+    /// Not in the schema: the tab asks for every finding.
+    #[serde(default)]
+    limit: Option<usize>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -202,32 +290,14 @@ struct StopArguments {
     scanners: Option<Vec<String>>,
 }
 
-/// Whether a scanner is on: its boolean setting, off when not set.
-fn enabled(settings: &Value, scanner: Scanner) -> bool {
-    settings[scanner.id()].as_bool().unwrap_or(false)
-}
-
-/// The history's state between calls, read from disk on the first `scan`, and how long one `scan`
-/// reads it.
-pub struct History {
-    pub state: Option<history::State>,
-    pub budget: Duration,
-}
-
-impl Default for History {
-    fn default() -> Self {
-        Self { state: None, budget: history::BUDGET }
-    }
-}
-
 /// Reads on in the history when the call and the setting ask for it; the notes to tell.
-fn read_history(git: &mut Git, root: &Path, history: &mut History, repo: &Repo, report: &mut Report, deadline: Instant, wanted: bool) -> Vec<String> {
+fn read_history(cx: &mut Cx, repo: &Repo, report: &mut Report, deadline: Instant, wanted: bool) -> Vec<String> {
     if !wanted {
         return vec!["The history was not read (it was left out of this scan, or the setting Read the history is off): a token added by a past commit and removed since is not listed.".to_owned()];
     }
-    let path = history::state_path(root, repo);
-    let state = history.state.get_or_insert_with(|| history::load(&path));
-    match history::read(git, repo, &path, state, &report.current, deadline) {
+    let path = history::state_path(cx.root, repo);
+    let state = cx.checks.history.state(&path);
+    match history::read(&mut cx.git, repo, &path, state, &report.current, deadline, history::BATCH) {
         Ok(outcome) => {
             report.findings.extend(outcome.findings);
             report.truncated |= outcome.truncated;
@@ -239,15 +309,16 @@ fn read_history(git: &mut Git, root: &Path, history: &mut History, repo: &Repo, 
 
 /// What each scanner found when it last ran, merged into `report` (one found by the plugin too is
 /// one finding); each scanner's state, and the notes of its last run.
-fn merge_scanner_results(jobs: &mut Jobs, store: &Path, settings: &Value, head: &str, report: &mut Report) -> (Vec<Value>, Vec<String>) {
+pub fn merge_scanner_results(jobs: &Jobs, store: &Path, settings: &Value, head: &str, report: &mut Report) -> (Vec<Value>, Vec<String>) {
     let mut scans = Vec::new();
     let mut notes = Vec::new();
+    let mut index: HashMap<String, usize> = report.findings.iter().enumerate().map(|(at, issue)| (issue.id.clone(), at)).collect();
     for scanner in Scanner::ALL {
         let (state, kept) = jobs.state(store, settings, scanner, head);
         scans.push(state);
         let Some(kept) = kept else { continue };
         let own_notes = kept.notes.iter().map(|note| format!("{}: {note}", scanner.label()));
-        if kept.state != "done" {
+        if kept.state != KeptState::Done {
             // A failed run's notes say why each step gave nothing: shown, its findings not (it has none).
             notes.extend(own_notes);
             continue;
@@ -258,18 +329,21 @@ fn merge_scanner_results(jobs: &mut Jobs, store: &Path, settings: &Value, head: 
         notes.extend(own_notes);
         report.truncated |= kept.truncated;
         for issue in kept.findings {
-            merge_issue(report, issue);
+            merge_issue(report, &mut index, issue);
         }
     }
     (scans, notes)
 }
 
-/// Adds `issue` to the report, or the scanners that found it to the finding it repeats.
-fn merge_issue(report: &mut Report, issue: Issue) {
-    let Some(found) = report.findings.iter_mut().find(|found| found.id == issue.id) else {
+/// Adds `issue` to the report, or the scanners that found it to the finding it repeats; `index`
+/// maps an id to its finding.
+fn merge_issue(report: &mut Report, index: &mut HashMap<String, usize>, issue: Issue) {
+    let Some(&at) = index.get(&issue.id) else {
+        index.insert(issue.id.clone(), report.findings.len());
         report.findings.push(issue);
         return;
     };
+    let found = &mut report.findings[at];
     for source in issue.found_by {
         if !found.found_by.contains(&source) {
             found.found_by.push(source);
@@ -277,58 +351,91 @@ fn merge_issue(report: &mut Report, issue: Issue) {
     }
 }
 
-/// The built-in checks, what the history has been read for, and what the scanners found when they
-/// last ran, with the allowlists applied, and each scanner's state; first starts the scanners in
-/// `start` that are on.
-fn scan(
-    git: &mut Git,
-    root: &Path,
-    workspace: &str,
-    settings: &Value,
-    history: &mut History,
-    jobs: &mut Jobs,
-    arguments: &ScanArguments,
-) -> Result<Value, String> {
-    let started = Instant::now();
-    let wanted: Vec<Scanner> =
-        arguments.start.iter().map(|id| Scanner::from_id(id).ok_or_else(|| format!("invalid arguments: no scanner named {id}"))).collect::<Result<_, _>>()?;
-    let repo = open_repo(git, workspace)?;
-    // Before anything reads the repository or a scanner starts: they could run what its config names.
-    git.check_config()?;
-    let mut report = leaks::inspect(git, root, &repo)?;
+/// The note every answer ends its own notes with.
+pub const GLOBAL_CONFIG_NOTE: &str = "Git runs without your global configuration, so a credential.helper store set there is not seen.";
 
-    let read_wanted = arguments.history && settings["history"].as_bool().unwrap_or(true);
-    let history_notes = read_history(git, root, history, &repo, &mut report, started + history.budget, read_wanted);
-    let mut notes = Vec::new();
-    let store = jobs::store_dir(root, &repo);
-    jobs.sweep(&store);
-    for scanner in wanted {
-        notes.push(if enabled(settings, scanner) {
-            jobs.start(git, &repo, root, workspace, &store, settings, scanner)?
-        } else {
-            format!("{} is off in the plugin's settings; ask the person to turn it on.", scanner.label())
-        });
-    }
-    jobs.advance(git.host_mut());
+/// The commit HEAD is at; empty with none yet.
+pub fn head(git: &mut Git, repo: &Repo) -> Result<String, String> {
+    Ok(if repo.unborn { String::new() } else { git.ok(&["rev-parse", "HEAD"])?.trim().to_owned() })
+}
 
+/// Merges the scanners' results into `report`, applies the allowlists, and answers what `scan`
+/// answers, paged by `arguments`; `notes` go first.
+pub fn answer(cx: &mut Cx, repo: &Repo, store: &Path, mut report: Report, mut notes: Vec<String>, arguments: &ScanArguments) -> Result<Value, String> {
     // What each scanner found when it last ran; one found by the plugin too is one finding.
-    let head = if repo.unborn { String::new() } else { git.ok(&["rev-parse", "HEAD"])?.trim().to_owned() };
-    let (scans, scanner_notes) = merge_scanner_results(jobs, &store, settings, &head, &mut report);
-    allowlist::apply(root, &mut report);
-
-    notes.extend(history_notes);
+    let head = head(&mut cx.git, repo)?;
+    let (scans, scanner_notes) = merge_scanner_results(cx.jobs, store, cx.settings, &head, &mut report);
+    allowlist::apply(cx.root, &mut report);
     notes.extend(scanner_notes);
-    notes.push("Git runs without your global configuration, so a credential.helper store set there is not seen.".to_owned());
+    notes.push(GLOBAL_CONFIG_NOTE.to_owned());
     notes.extend(std::mem::take(&mut report.notes));
+    let total = page(&mut report.findings, arguments);
+    let cut = arguments.offset.saturating_add(report.findings.len()) < total;
     let mut answer = json!({
         "findings": report.findings,
-        "truncated": report.truncated,
+        "total": total,
+        "truncated": cut,
+        "checksTruncated": report.truncated,
         "notes": notes,
         "scans": scans,
     });
     // The scanners image while it is built (or when the last build failed): the scans wait on it.
-    if let Some(image) = jobs.image_status() {
+    if let Some(image) = cx.jobs.image_status() {
         answer["image"] = image;
     }
     Ok(answer)
+}
+
+/// Starts `wanted` (those that are on) now, each failure a note: the others still start.
+fn start_now(cx: &mut Cx, repo: &Repo, store: &Path, wanted: Vec<Scanner>) -> Vec<String> {
+    let mut notes = Vec::new();
+    for scanner in wanted {
+        if !scanner.is_on(cx.settings) {
+            notes.push(off_note(scanner));
+            continue;
+        }
+        let scope = Scope { repo, root: cx.root, workspace: cx.workspace, store, settings: cx.settings };
+        match cx.jobs.start(&mut cx.git, &scope, scanner) {
+            Ok(note) => notes.push(note),
+            Err(why) => {
+                notes.push(format!("{} could not start: {why}.", scanner.label()));
+                cx.jobs.fail_start(store, scanner, &why);
+            }
+        }
+    }
+    cx.jobs.advance(cx.git.host_mut());
+    notes
+}
+
+/// What a start says of a scanner that is off.
+pub fn off_note(scanner: Scanner) -> String {
+    format!("{} is off in the plugin's settings; ask the person to turn it on.", scanner.label())
+}
+
+/// The built-in checks, what the history has been read for, and what the scanners found when they
+/// last ran, with the allowlists applied, and each scanner's state; first starts the scanners in
+/// `start` that are on.
+fn scan(cx: &mut Cx, arguments: &ScanArguments) -> Result<Value, String> {
+    let started = Instant::now();
+    let wanted: Vec<Scanner> = arguments.start.iter().map(|id| scanner_named(id)).collect::<Result<_, _>>()?;
+    if let Some(id) = arguments.scanner.as_deref()
+        && id != "plugin"
+    {
+        scanner_named(id)?;
+    }
+    let repo = open_repo(&mut cx.git, cx.workspace)?;
+    // Before anything reads the repository or a scanner starts: they could run what its config names.
+    cx.git.check_config()?;
+    let mut report = leaks::inspect(&mut cx.git, cx.root, &repo)?;
+    cx.checks.store(&report);
+
+    let read_wanted = arguments.history && history_wanted(cx.settings);
+    let deadline = started + cx.checks.history.budget;
+    let mut notes = Vec::new();
+    let history_notes = read_history(cx, &repo, &mut report, deadline, read_wanted);
+    let store = jobs::store_dir(cx.root, &repo);
+    cx.jobs.sweep(&store);
+    notes.extend(start_now(cx, &repo, &store, wanted));
+    notes.extend(history_notes);
+    answer(cx, &repo, &store, report, notes, arguments)
 }

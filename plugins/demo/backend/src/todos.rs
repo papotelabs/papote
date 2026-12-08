@@ -9,6 +9,7 @@
 //! base?, rev?, position?, text? }`, and answers `{ items, rev? }`: the `rev` it was sent, so the
 //! editor can drop an answer for text that has moved on.
 
+use papote_plugin_sdk::RpcError;
 use serde_json::{Value, json};
 use std::path::{Component, Path};
 
@@ -48,19 +49,21 @@ pub fn find(text: &str) -> Vec<Todo> {
         .collect()
 }
 
-/// The handler `todos`, for both slots: the items of the slot it is called for.
-pub fn handle(params: &Value, workspace: &Path) -> Result<Value, String> {
-    let slot = params["slot"].as_str().ok_or("slot is required")?;
+/// The handler `todos`, for both slots: the items of the slot it is called for. Wrong arguments
+/// are `invalid_params`; a file that is there but cannot be read is `failed`.
+pub fn handle(params: &Value, workspace: &Path) -> Result<Value, RpcError> {
+    let bad = RpcError::invalid_params;
+    let slot = params["slot"].as_str().ok_or_else(|| bad("slot is required"))?;
     let args = &params["args"];
     let text = match args.get("text") {
-        Some(t) => t.as_str().ok_or("text must be a string")?.to_owned(),
-        None => read(workspace, args["path"].as_str().ok_or("path is required")?)?,
+        Some(t) => t.as_str().ok_or_else(|| bad("text must be a string"))?.to_owned(),
+        None => read(workspace, args["path"].as_str().ok_or_else(|| bad("path is required"))?)?,
     };
     let todos = find(&text);
     let items: Vec<Value> = match slot {
         "files.editor.diagnostics" => todos.iter().map(diagnostic).collect(),
         "files.editor.gutter" => todos.iter().map(marker).collect(),
-        other => return Err(format!("the demo does not fill {other}")),
+        other => return Err(RpcError::invalid_params(format!("the demo does not fill {other}"))),
     };
     let mut answer = json!({ "items": items });
     if let Some(rev) = args.get("rev").and_then(Value::as_u64) {
@@ -89,11 +92,11 @@ fn marker(t: &Todo) -> Value {
 }
 
 /// The saved file, read from the workspace folder: `path` must stay inside it.
-fn read(workspace: &Path, path: &str) -> Result<String, String> {
+fn read(workspace: &Path, path: &str) -> Result<String, RpcError> {
     let rel = Path::new(path);
     // `\` is no separator on wasm32-wasip2, where `src\..\x` is one component: refuse it everywhere.
     if path.is_empty() || path.contains('\\') || !rel.components().all(|c| matches!(c, Component::Normal(_))) {
-        return Err(format!("{path} is not a path inside the workspace"));
+        return Err(RpcError::invalid_params(format!("{path} is not a path inside the workspace")));
     }
     let abs = workspace.join(rel);
     // A file deleted or not yet on disk has no TODO: an empty text, not an error.
@@ -101,7 +104,7 @@ fn read(workspace: &Path, path: &str) -> Result<String, String> {
         if e.kind() == std::io::ErrorKind::NotFound {
             Ok(String::new())
         } else {
-            Err(format!("{path}: {e}"))
+            Err(RpcError::failed(format!("{path}: {e}")))
         }
     };
     let size = match std::fs::metadata(&abs) {
@@ -176,8 +179,11 @@ mod tests {
         assert_eq!(handle(&params, &root).unwrap()["items"][0]["title"], "TODO: saved");
         for bad in ["../x", "/etc/passwd", "", "src/../../x", "src\\..\\..\\x", "src\\a.rs"] {
             let params = json!({ "slot": "files.editor.gutter", "args": { "path": bad } });
-            assert!(handle(&params, &root).is_err(), "{bad}");
+            assert_eq!(handle(&params, &root).unwrap_err().code, papote_plugin_sdk::rpc::INVALID_PARAMS, "{bad}");
         }
+        // A path inside the workspace that cannot be read (a folder) is a failure, not wrong arguments.
+        let params = json!({ "slot": "files.editor.gutter", "args": { "path": "src" } });
+        assert_eq!(handle(&params, &root).unwrap_err().code, papote_plugin_sdk::rpc::HANDLER_FAILED);
         // A file not on disk (deleted, or not saved yet) has no items, and no error.
         let params = json!({ "slot": "files.editor.gutter", "args": { "path": "src/gone.rs", "rev": 3 } });
         assert_eq!(handle(&params, &root).unwrap(), json!({ "items": [], "rev": 3 }));

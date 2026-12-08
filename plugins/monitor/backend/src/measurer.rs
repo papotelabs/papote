@@ -1,5 +1,6 @@
 //! The disk thread: measures Papote's storage once at start, then every 10 minutes (sooner when
-//! a tool call shows a workspace not seen before), apart from the sampler so a long walk never
+//! a tool call shows a workspace not seen before, at most a minute after the last walk began),
+//! apart from the sampler so a long walk never
 //! delays a sample. Read-only: it lists folders and reads the volume's sizes.
 //!
 //! The live inputs are read here; what to make of them is `places.rs` and `disk.rs`:
@@ -9,7 +10,7 @@
 //!   last saw, and of tool calls, for the workspaces' folders;
 //! - the volumes, for the data folder's total and free space.
 
-use crate::disk::{Places, Volume, measure};
+use crate::disk::{Measurement, Places, Volume, measure};
 use crate::disk_report::EVERY;
 use crate::kind::Kind;
 use crate::places::{Bases, data_folder, same_path, workspace_root};
@@ -23,6 +24,10 @@ const IN_WORKSPACE: [Kind; 3] = [Kind::Agent, Kind::Lsp, Kind::Terminal];
 /// The longest wait for the first snapshot before the first measurement.
 const FIRST_SAMPLE_WAIT: Duration = Duration::from_secs(10);
 
+/// The least time between the start of one measurement and the next a new workspace asks for:
+/// each is a whole walk, and tool calls may show several workspaces in a row.
+pub const MIN_GAP: Duration = Duration::from_secs(60);
+
 /// Measures forever; `unix_now` gives the time.
 pub fn measure_forever(shared: &Shared, unix_now: fn() -> u64) {
     let bases = Bases::here();
@@ -31,28 +36,54 @@ pub fn measure_forever(shared: &Shared, unix_now: fn() -> u64) {
     let mut disks = Disks::new();
     first_sample(shared);
     loop {
-        let Some(places) = locate(&mut sys, shared, &bases, slug.as_deref()) else {
+        let started = Instant::now();
+        let measured = round(shared, || {
+            let places = locate(&mut sys, shared, &bases, slug.as_deref())?;
+            let mut m = measure(&places, unix_now());
+            disks.refresh(true);
+            m.volume = volume(&disks, &places.data_folder);
+            Some(m)
+        });
+        if !measured {
             eprintln!("monitor: cannot find Papote's data folder; disk sizes are not measured");
             return;
-        };
-        let mut m = measure(&places, unix_now());
-        disks.refresh(true);
-        m.volume = volume(&disks, &places.data_folder);
+        }
         let mut st = shared.lock();
-        st.disk.remeasure = false;
-        st.disk.record(m);
-        crate::alerting::after_measurement(&mut st);
-        let due = Instant::now() + Duration::from_secs(EVERY);
-        while !st.disk.remeasure {
-            let Some(left) = due.checked_duration_since(Instant::now()) else {
-                break;
-            };
+        while let Some(left) = due(started, st.disk.remeasure)
+            .checked_duration_since(Instant::now())
+            .filter(|d| !d.is_zero())
+        {
             st = match shared.measure.wait_timeout(st, left) {
                 Ok((st, _)) => st,
                 Err(poisoned) => poisoned.into_inner().0,
             };
         }
     }
+}
+
+/// One measurement: `measure` locates and walks (`None`: no data folder), then it is recorded and
+/// the disk alert evaluated. The request for one is cleared before, not after, so a new workspace
+/// seen during the walk, which the walk did not include, asks for the next one.
+fn round(shared: &Shared, measure: impl FnOnce() -> Option<Measurement>) -> bool {
+    shared.lock().disk.remeasure = false;
+    let Some(m) = measure() else {
+        return false;
+    };
+    let mut st = shared.lock();
+    st.disk.record(m);
+    crate::alerting::after_measurement(&mut st);
+    true
+}
+
+/// When the measurement after the one that started at `started` is due: [`EVERY`] seconds
+/// later, or [`MIN_GAP`] later once a new workspace asked for one.
+fn due(started: Instant, remeasure: bool) -> Instant {
+    started
+        + if remeasure {
+            MIN_GAP
+        } else {
+            Duration::from_secs(EVERY)
+        }
 }
 
 /// Waits (at most [`FIRST_SAMPLE_WAIT`]) for the sampler's first snapshot, whose processes
@@ -166,4 +197,52 @@ fn is_under(path: &Path, mount: &Path) -> bool {
     let depth = mount.components().count();
     let head: PathBuf = path.components().take(depth).collect();
     head.components().count() == depth && same_path(&head, mount)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::places::Source;
+
+    fn measurement() -> Measurement {
+        let places = Places {
+            data_folder: "missing-folder-of-a-test".into(),
+            source: Source::Default,
+            log_folder: None,
+            workspaces: vec![],
+        };
+        measure(&places, 1_800_000_000)
+    }
+
+    #[test]
+    fn a_workspace_seen_during_a_walk_is_measured_next() {
+        let shared = Shared::default();
+        shared.lock().disk.remeasure = true;
+        let measured = round(&shared, || {
+            // A tool call shows a new workspace while the walk runs.
+            assert!(shared.lock().disk.saw("C:/new".into()));
+            Some(measurement())
+        });
+        assert!(measured);
+        let st = shared.lock();
+        assert!(st.disk.last.is_some());
+        assert!(st.disk.remeasure, "the walk did not include it");
+    }
+
+    #[test]
+    fn a_walk_clears_the_request_it_answers() {
+        let shared = Shared::default();
+        shared.lock().disk.remeasure = true;
+        assert!(round(&shared, || Some(measurement())));
+        assert!(!shared.lock().disk.remeasure);
+        assert!(!round(&shared, || None), "no data folder");
+    }
+
+    #[test]
+    fn a_new_workspace_waits_at_least_a_minute_after_the_last_walk_began() {
+        let t = Instant::now();
+        assert_eq!(due(t, false), t + Duration::from_secs(EVERY));
+        assert_eq!(due(t, true), t + MIN_GAP);
+        assert!(MIN_GAP < Duration::from_secs(EVERY));
+    }
 }

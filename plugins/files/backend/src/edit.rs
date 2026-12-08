@@ -11,6 +11,7 @@
 //! Each is first a [`Planned`] write; the caller ([`crate::plugin`]) commits it, or holds it as a
 //! proposal ([`crate::proposals`]) when the Files tab says the file is dirty.
 
+use crate::actions::check_name;
 use crate::doc::{Doc, in_eol, line_span, parse_range, range_text};
 use crate::limits::Limits;
 use crate::trash::{Trash, Undos};
@@ -48,6 +49,12 @@ impl Planned {
                 _ => io_error(rel, &e),
             })?;
         } else {
+            // Another writer (a shell, a formatter) may have changed the file since it was read:
+            // checked again just before the write, as a save is; a window of one read is left.
+            let now = std::fs::read(&self.abs).map_err(|e| io_error(rel, &e))?;
+            if now != self.before {
+                return Err(stale(rel));
+            }
             write_atomic(&self.abs, &self.after).map_err(|e| io_error(rel, &e))?;
         }
         let mut answer = self.answer;
@@ -62,6 +69,9 @@ impl Planned {
 /// What becomes of a planned write: written ([`Planned::commit`]), or held as a proposal.
 pub type Decide<'a> = &'a mut dyn FnMut(Planned) -> Result<Value, String>;
 
+/// How a refused `edit` or `write` ends.
+const NOTHING_CHANGED: &str = "nothing was changed";
+
 /// The refusal of decision 16, without the step and title (STOPGAP b).
 pub fn stale(rel: &str) -> String {
     format!("{rel} changed since your read; nothing was changed: read it again")
@@ -73,6 +83,7 @@ pub fn edit(ws: &Workspace, limits: &Limits, args: &Args, decide: Decide) -> Res
     args.only_for(&["path", "old", "new", "lines", "version"], "this tool")?;
     let t = ws.resolve(args.string("path")?)?;
     refuse_git(&t.rel)?;
+    ws.refuse_links(&t.rel, true, NOTHING_CHANGED)?;
     let rel = t.rel.as_str();
     let new = args.string("new")?;
     let old = args.opt_string("old")?;
@@ -266,15 +277,7 @@ pub fn delete(
         return Err("path names the workspace folder: give a file; nothing was deleted".into());
     }
     let version = args.opt_string("version")?;
-    let mut at = ws.root.clone();
-    let parts: Vec<&str> = rel.split('/').collect();
-    for dir in &parts[..parts.len() - 1] {
-        at.push(dir);
-        let meta = std::fs::symlink_metadata(&at).map_err(|e| io_error(rel, &e))?;
-        if meta.file_type().is_symlink() {
-            return Err(format!("{rel} goes through a link ({dir}): Files does not follow links; nothing was deleted"));
-        }
-    }
+    ws.refuse_links(rel, false, "nothing was deleted")?;
     let link = std::fs::symlink_metadata(&t.abs).map_err(|e| io_error(rel, &e))?;
     let is_link = link.file_type().is_symlink();
     if link.is_dir() || (is_link && std::fs::metadata(&t.abs).is_ok_and(|m| m.is_dir())) {
@@ -324,6 +327,12 @@ pub fn write(ws: &Workspace, limits: &Limits, args: &Args, decide: Decide) -> Re
     if rel.is_empty() {
         return Err("path names the workspace folder: give a file".into());
     }
+    // A write that does not replace a file creates one: the names the Explorer refuses are
+    // refused here too (`nul.txt` is a device and `notes:x` a stream on Windows, whatever the stat says).
+    if !std::fs::symlink_metadata(&t.abs).is_ok_and(|m| m.is_file()) {
+        check_name(rel).map_err(|e| format!("{e}; nothing was changed"))?;
+    }
+    ws.refuse_links(rel, true, NOTHING_CHANGED)?;
     let content = args.string("content")?.to_owned();
     let version = args.opt_string("version")?;
     let mut answer = json!({ "path": rel, "lines": line_span(&content) });

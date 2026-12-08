@@ -49,17 +49,23 @@ function drawn(env: PageEnv, w: DiskWords): Drawn<PageEnv> {
 /** What of `alerts` the drive card draws: the disk alert's bar and whether it holds. */
 export function diskAlertKey(alerts: Alerts | null): string {
   const s = alerts?.settings.disk;
-  return s ? `${s.on ? String(s.bytes) : "off"}:${alertOf(alerts, "disk") ? "on" : "-"}` : "none";
+  if (!s) return "none";
+  const bar = s.on ? String(s.bytes) : "off";
+  const holds = alertOf(alerts, "disk") ? "on" : "-";
+  return `${bar}:${holds}`;
+}
+
+function pageKey(e: PageEnv): string {
+  const v = diskView(e.state.disk, e.state.errors.disk);
+  if (v.kind === "measured") return `${v.key}:${diskAlertKey(e.state.alerts)}`;
+  if (v.kind === "failed") return `failed:${v.reason ?? ""}`;
+  return "measuring";
 }
 
 function build(env: PageEnv): Drawn<PageEnv> {
   const w = diskWords(env.formats.locale);
   const holder = new Holder<PageEnv>({ gap: 0 });
-  const keyOf = (e: PageEnv): string => {
-    const v = diskView(e.state.disk, e.state.errors.disk);
-    return v.kind === "measured" ? `${v.key}:${diskAlertKey(e.state.alerts)}` : v.kind === "failed" ? `failed:${v.reason ?? ""}` : "measuring";
-  };
-  return { node: holder.node, update: (e) => holder.show(keyOf(e), (s) => drawn(s, w), e) };
+  return { node: holder.node, update: (e) => holder.show(pageKey(e), (s) => drawn(s, w), e) };
 }
 
 export const diskPage: Page = { sources: ["disk", "alerts"], build };

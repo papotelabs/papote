@@ -13,6 +13,7 @@
 pub mod blame;
 pub mod branches;
 pub mod changes;
+pub mod decorations;
 pub mod diff;
 pub mod edit;
 pub mod explore;
@@ -24,6 +25,7 @@ pub mod hardening;
 pub mod history;
 pub mod host;
 pub mod limits;
+pub mod linechanges;
 pub mod network;
 pub mod paths;
 pub mod plugin;

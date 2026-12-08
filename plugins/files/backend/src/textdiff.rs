@@ -120,7 +120,7 @@ fn walk_back(trace: &[Vec<isize>], rounds: isize, n: isize, m: isize) -> Vec<(bo
     edits
 }
 
-// Groups the single-line edits into runs: lines of `a` removed and of `b` added between two
+/// Groups the single-line edits into runs: lines of `a` removed and of `b` added between two
 /// lines kept by both.
 fn hunks_of(edits: &[(bool, usize)], n: usize, m: usize) -> Vec<Hunk> {
     let mut out: Vec<Hunk> = Vec::new();

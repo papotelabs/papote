@@ -4,6 +4,7 @@
 // built to make a regular expression slow, and odd CSS. (The shell reads the answer strictly too:
 // shell/test/frameAnswer.test.ts.)
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   MAX_SOURCE,
@@ -18,8 +19,17 @@ import {
   type UiElement,
 } from "../shared/format.ts";
 import { mediaMatches, rewriteSelector } from "../frame/css.ts";
-import { PICTURE_TAGS } from "../../../shell/src/ui/lib/diagrams/frameAnswer.ts";
 import { draw } from "../frame/draw.ts";
+
+/**
+ * The shell's `PICTURE_TAGS` (shell/src/ui/lib/diagrams/frameAnswer.ts), read from its text: the
+ * shell's modules are not this plugin's to compile, and their imports follow the shell's rules.
+ */
+const PICTURE_TAGS: ReadonlySet<string> = (() => {
+  const shell = readFileSync(new URL("../../../shell/src/ui/lib/diagrams/frameAnswer.ts", import.meta.url), "utf8");
+  const list = /PICTURE_TAGS[^=]*=\s*new Set\(\[([^\]]*)\]/.exec(shell)?.[1] ?? "";
+  return new Set([...list.matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? ""));
+})();
 
 const at = { width: 800, height: 600, dark: false };
 
@@ -42,9 +52,13 @@ describe("what the frame answers for a ui block is data, never markup", () => {
     expect(JSON.stringify(parsed.root.children)).toContain("onerror=alert(1)");
   });
 
-  it("hands a wireframe over untouched, whatever it holds", async () => {
+  it("draws a wireframe's markup as escaped text, never as markup", async () => {
     const source = `@startsalt\n{\n${MARKUP}\n}\n@endsalt`;
-    expect(JSON.parse(await draw({ lang: "mockup-wireframe", source }))).toEqual({ papoteFence: 1, lang: "salt", source });
+    const svg = await draw({ lang: "mockup-wireframe", source });
+    expect(svg.startsWith("<svg")).toBe(true);
+    expect(svg).not.toContain("<script");
+    expect(svg).not.toContain("<img");
+    expect(svg).toContain("&lt;script&gt;");
   });
 
   it("refuses a tree it cannot read, with the reason", async () => {
@@ -250,6 +264,7 @@ describe("rewriteSelector and mediaMatches take any CSS text", () => {
 
   it("draws every component it reads: the shell's picture list holds each tag", () => {
     // A tag the reader accepts is a tag the shell draws (frameAnswer.ts), or the block would be refused whole.
+    expect(PICTURE_TAGS.size).toBeGreaterThan(0);
     for (const tag of UI_TAGS) expect(PICTURE_TAGS.has(tag), tag).toBe(true);
     for (const tag of PICTURE_TAGS) expect(UI_TAGS as readonly string[], tag).toContain(tag);
   });

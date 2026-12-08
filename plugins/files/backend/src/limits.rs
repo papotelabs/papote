@@ -93,6 +93,9 @@ pub const MAX_KB: u64 = 3072;
 pub const MAX_OPEN_MB: u64 = 32;
 /// The manifest's `maximum` of `searchMaxMatches`.
 pub const MAX_MATCHES: u64 = 1000;
+/// The manifest's `maximum` of `searchContext`, and the most `context` a search takes: each
+/// match brings twice this many lines.
+pub const MAX_CONTEXT: u64 = 50;
 
 /// A whole number from `min` to `max` (the manifest's `minimum` and `maximum`), else `None`: a
 /// settings file a cloned repository brings is not trusted to keep to them.
@@ -102,7 +105,7 @@ fn count(v: Option<&Value>, min: u64, max: u64) -> Option<u64> {
 
 /// A `u64` as a `usize`; on wasm32, where a `usize` is 32 bits, a value too large for it stays
 /// the largest (`as` would wrap it, to a small number or to 0).
-fn to_usize(n: u64) -> usize {
+pub fn to_usize(n: u64) -> usize {
     usize::try_from(n).unwrap_or(usize::MAX)
 }
 
@@ -130,7 +133,7 @@ impl Limits {
         take_count("searchMaxMatches", 1, MAX_MATCHES, &mut matches);
         self.search_max_matches = to_usize(matches);
         let mut context = self.search_context as u64;
-        take_count("searchContext", 0, u64::from(u32::MAX), &mut context);
+        take_count("searchContext", 0, MAX_CONTEXT, &mut context);
         self.search_context = to_usize(context);
         take_count("liveDebounceMs", 0, 10_000, &mut self.live_debounce_ms);
         take_count("liveMaxKB", 1, MAX_KB, &mut self.live_max_kb);
@@ -237,6 +240,7 @@ mod tests {
         assert_eq!(s["liveMaxKB"]["maximum"], MAX_KB);
         assert_eq!(s["maxOpenMB"]["maximum"], MAX_OPEN_MB);
         assert_eq!(s["searchMaxMatches"]["maximum"], MAX_MATCHES);
+        assert_eq!(s["searchContext"]["maximum"], MAX_CONTEXT);
         assert_eq!(s["liveDebounceMs"]["maximum"], 10_000);
         assert_eq!(s["autoSaveDelayMs"]["maximum"], 60_000);
         const _: () = assert!(MAX_KB * 1024 < 4 * 1024 * 1024);

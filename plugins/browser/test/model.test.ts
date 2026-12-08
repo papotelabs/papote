@@ -1,7 +1,7 @@
 // The Browser tab's state (views/model.ts): the bar follows the page unless the person types.
 
 import { describe, expect, it } from "vitest";
-import { MINE, finished, hostOf, initial, linkAsk, messageOf, moved, pageTitle, pickerOptions, sameAgents, started, stillWatched, typed } from "../views/model.ts";
+import { MINE, failed, finished, hostOf, initial, linkAsk, messageOf, moved, offered, pageTitle, pickerOptions, sameAgents, started, stillWatched, typed } from "../views/model.ts";
 
 const AT = (url: string, back = false) => ({ url, title: "", canGoBack: back, canGoForward: false });
 
@@ -75,5 +75,25 @@ describe("what a browser: link asks of the tab", () => {
     for (const open of ["file:///C:/x", "javascript:alert(1)", "http://a b/", "", "ftp://h/"]) expect(linkAsk({ open })).toBeNull();
     expect(linkAsk({ agent: "../x" })).toBeNull();
     expect(linkAsk({})).toBeNull();
+  });
+});
+
+describe("failures that are not the call's", () => {
+  it("are shown without ending the call that runs", () => {
+    const running = started(initial());
+    const s = failed(running, "The agents' pages could not be listed: no pages");
+    expect(s.busy).toBe(true);
+    expect(s.error).toContain("could not be listed");
+    expect(failed(s, null).error).toBeNull();
+    expect(finished(s).busy).toBe(false);
+  });
+});
+
+describe("an address a link asks for", () => {
+  it("waits in the bar, kept while the page moves, until a call starts", () => {
+    const s = offered(initial(), "http://localhost:8080/admin?x=1");
+    expect(s.asked).toBe("http://localhost:8080/admin?x=1");
+    expect(moved(s, AT("http://elsewhere/")).address).toBe("http://localhost:8080/admin?x=1");
+    expect(started(s, true).asked).toBeNull();
   });
 });

@@ -50,16 +50,23 @@ export interface Debounced<A extends unknown[]> {
   flush(): void;
 }
 
+interface Timers {
+  set(fn: () => void, ms: number): unknown;
+  clear(handle: unknown): void;
+}
+
+const REAL_TIMERS: Timers = {
+  set: (f, m) => setTimeout(f, m),
+  clear: (h) => { clearTimeout(h as ReturnType<typeof setTimeout>); },
+};
+
 /**
  * Runs `fn` with the arguments of the last call, `ms` after the last call. `timers` is for tests.
  */
 export function debounce<A extends unknown[]>(
   fn: (...args: A) => void,
   ms: number,
-  timers: { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void } = {
-    set: (f, m) => setTimeout(f, m),
-    clear: (h) => { clearTimeout(h as ReturnType<typeof setTimeout>); },
-  },
+  timers: Timers = REAL_TIMERS,
 ): Debounced<A> {
   let handle: unknown = null;
   let pending: A | null = null;
@@ -89,7 +96,7 @@ export function debounce<A extends unknown[]>(
 
 // C0 and C1 controls but tab, the bidirectional overrides and isolates, the zero-width and BOM marks.
 // eslint-disable-next-line no-control-regex -- the point is to match the controls
-const UNSAFE = new RegExp("[\\u0000-\\u0008\\u000a-\\u001f\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2066-\\u2069\\ufeff]", "g");
+const UNSAFE = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
 
 /** Text for the screen: control and bidirectional characters (a name that reads backwards, a cursor move) become a space. */
 export function plain(text: string): string {

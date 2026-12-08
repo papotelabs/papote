@@ -1,20 +1,12 @@
-//! `stage`, `unstage`, `commit` and `push`, as handlers and as the agent's tools, on real
-//! temporary repositories, with a bare folder beside the workspace for a remote (wiki: Git
-//! plugin › Slices, G2): the refusals, the notices, the settings, the token and never a force.
+//! `stage`, `unstage` and `commit`, as handlers and as the agent's tools, on real temporary
+//! repositories: the refusals, the notices and the settings (`push` is in `push_tests.rs`).
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
 use serde_json::{Value, json};
 
-use papote_plugin_sdk::Server;
-
 use super::branch_tests::{commit, sh_any};
-use super::{NativeHost, Rig, TempDir, call, handler, plugin, repo, sh, write};
-use crate::host::{Host, Run, RunError, RunOutput};
-use crate::network::TOKEN_ENV;
-use crate::plugin::GitPlugin;
+use super::{Rig, TempDir, call, call_meta, handler, plugin, repo, sh, write};
 
 fn refused<'a>(answer: &'a Value, reason: &str) -> &'a str {
     assert_eq!((answer["ok"].as_bool(), answer["reason"].as_str()), (Some(false), Some(reason)), "{answer}");
@@ -32,14 +24,6 @@ fn staged(ws: &Path) -> Vec<String> {
 
 fn untracked(ws: &Path) -> Vec<String> {
     sh(ws, &["ls-files", "--others", "--exclude-standard"]).lines().map(str::to_owned).collect()
-}
-
-/// A workspace with `origin`, a bare folder beside it, still empty.
-fn with_bare() -> TempDir {
-    let lab = repo();
-    sh(lab.path(), &["init", "-q", "--bare", "bare.git"]);
-    sh(&lab.ws(), &["remote", "add", "origin", "../bare.git"]);
-    lab
 }
 
 fn settings(p: &mut Rig, values: &Value) {
@@ -182,6 +166,37 @@ fn commit_makes_a_commit_with_the_settings_identity() {
 }
 
 #[test]
+fn an_agents_commit_names_its_conversation_in_a_trailer_and_the_persons_does_not() {
+    let lab = repo();
+    let ws = lab.ws();
+    let mut p = plugin(&lab);
+    settings(&mut p, &json!({ "userName": "Grace", "userEmail": "grace@example.com" }));
+    let trailer = |ws: &Path| sh(ws, &["log", "-1", "--format=%(trailers:key=Papote-Conversation,valueonly)"]);
+    let conversation = |id: &str| json!({ "papote/conversation": { "id": id, "title": "Fix the parser" } });
+
+    write(&ws, "b.txt", "bee\n");
+    call(&mut p, "stage", json!({ "paths": ["b.txt"] })).unwrap();
+    call_meta(&mut p, "commit", json!({ "message": "Add bee\n\nCo-authored-by: Ada <ada@example.com>" }), conversation("c_42-x")).unwrap();
+    assert_eq!(trailer(&ws), "c_42-x");
+    // The message's own trailers stay trailers: one block, the conversation's last.
+    assert_eq!(sh(&ws, &["log", "-1", "--format=%(trailers:only,unfold)"]), "Co-authored-by: Ada <ada@example.com>\nPapote-Conversation: c_42-x");
+    // Blame names the conversation from the trailer the tool wrote.
+    let blame = call(&mut p, "blame", json!({ "path": "b.txt" })).unwrap();
+    assert_eq!(blame["rows"][0]["conversation"], "c_42-x", "{blame}");
+
+    // The pane's commit is the person's; an id an address cannot carry is not written.
+    write(&ws, "c.txt", "sea\n");
+    handler(&mut p, "stage", json!({ "paths": ["c.txt"] })).unwrap();
+    ok(&handler(&mut p, "commit", json!({ "message": "Add sea" })).unwrap());
+    assert_eq!(trailer(&ws), "");
+    write(&ws, "d.txt", "dee\n");
+    call(&mut p, "stage", json!({ "paths": ["d.txt"] })).unwrap();
+    call_meta(&mut p, "commit", json!({ "message": "Add dee" }), conversation("x\nPapote-Conversation: evil")).unwrap();
+    assert_eq!(trailer(&ws), "");
+    assert_eq!(sh(&ws, &["log", "-1", "--format=%B"]), "Add dee");
+}
+
+#[test]
 fn commit_falls_back_to_the_repositorys_own_identity_and_says_what_is_missing() {
     let lab = repo();
     let ws = lab.ws();
@@ -252,6 +267,32 @@ fn commit_is_refused_during_an_operation_and_with_conflicts() {
 }
 
 #[test]
+fn a_conflicted_file_with_markers_left_is_never_staged_by_path_folder_or_all() {
+    let lab = repo();
+    let ws = lab.ws();
+    sh(&ws, &["branch", "-q", "other"]);
+    commit(&ws, "src/x.txt", "main's\n", "Main");
+    sh(&ws, &["switch", "-q", "other"]);
+    commit(&ws, "src/x.txt", "other's\n", "Other");
+    sh_any(&ws, &["merge", "main"]);
+    write(&ws, "b.txt", "bee\n");
+    let mut p = plugin(&lab);
+    for params in [json!({ "paths": ["src/x.txt"] }), json!({ "paths": ["src"] }), json!({ "paths": ["src/"] }), json!({ "all": true })] {
+        let answer = handler(&mut p, "stage", params.clone()).unwrap();
+        let message = refused(&answer, "markers");
+        assert!(message.contains("src/x.txt"), "{params}: {message}");
+        assert_eq!(answer["files"], json!(["src/x.txt"]));
+    }
+    assert!(call(&mut p, "stage", json!({ "all": true })).unwrap_err().starts_with("markers:"));
+    assert!(!staged(&ws).iter().any(|l| l.ends_with("b.txt")), "stage all staged b.txt");
+    // Another path, outside the conflict, still stages; and once resolved, the file does too.
+    ok(&handler(&mut p, "stage", json!({ "paths": ["b.txt"] })).unwrap());
+    write(&ws, "src/x.txt", "both\n");
+    ok(&handler(&mut p, "stage", json!({ "paths": ["src"] })).unwrap());
+    assert!(sh(&ws, &["diff", "--name-only", "--diff-filter=U"]).is_empty(), "the conflict is resolved");
+}
+
+#[test]
 fn commit_amends_the_last_commit_and_runs_no_hook_and_no_signing() {
     let lab = repo();
     let ws = lab.ws();
@@ -296,218 +337,8 @@ fn commit_makes_the_first_commit_of_a_new_repository() {
 }
 
 #[test]
-fn push_without_an_upstream_asks_for_set_upstream_then_publishes_and_tracks() {
-    let lab = with_bare();
-    let ws = lab.ws();
-    let mut p = plugin(&lab);
-    let answer = handler(&mut p, "push", json!({})).unwrap();
-    let message = refused(&answer, "no-upstream");
-    assert!(message.contains("setUpstream"), "{message}");
-    assert_eq!((answer["branch"].as_str(), answer["remote"].as_str()), (Some("main"), Some("origin")));
-    assert_eq!(changes_notices(&mut p), 0);
-
-    let answer = handler(&mut p, "push", json!({ "setUpstream": true })).unwrap();
-    ok(&answer);
-    assert_eq!((answer["remote"].as_str(), answer["upstream"].as_str(), answer["newBranch"].as_bool()), (Some("origin"), Some("origin/main"), Some(true)));
-    assert_eq!(sh(lab.path().join("bare.git").as_path(), &["rev-parse", "main"]), sh(&ws, &["rev-parse", "HEAD"]));
-    assert_eq!(sh(&ws, &["config", "branch.main.remote"]), "origin");
-    assert_eq!(answer["list"]["branch"], "main");
-    assert_eq!(changes_notices(&mut p), 1);
-
-    // Now it tracks: the next push goes with no argument, and a push of nothing says so.
-    let again = handler(&mut p, "push", json!({})).unwrap();
-    assert_eq!((again["ok"].as_bool(), again["upToDate"].as_bool()), (Some(true), Some(true)), "{again}");
-    commit(&ws, "a.txt", "two\n", "Two");
-    let answer = handler(&mut p, "push", json!({})).unwrap();
-    assert_eq!((answer["ok"].as_bool(), answer["upToDate"].as_bool(), answer["newBranch"].as_bool()), (Some(true), Some(false), Some(false)), "{answer}");
-    assert_eq!(sh(lab.path().join("bare.git").as_path(), &["rev-parse", "main"]), sh(&ws, &["rev-parse", "HEAD"]));
-    assert_eq!(answer["list"]["ahead"], 0);
-}
-
-#[test]
-fn push_goes_to_the_upstream_branch_under_its_own_name() {
-    let lab = with_bare();
-    let ws = lab.ws();
-    sh(&ws, &["push", "-q", "origin", "main:trunk"]);
-    sh(&ws, &["fetch", "-q", "origin"]);
-    sh(&ws, &["branch", "-q", "--set-upstream-to=origin/trunk", "main"]);
-    commit(&ws, "a.txt", "two\n", "Two");
-    let mut p = plugin(&lab);
-    let answer = handler(&mut p, "push", json!({})).unwrap();
-    ok(&answer);
-    assert_eq!(answer["upstream"], "origin/trunk");
-    assert_eq!(sh(lab.path().join("bare.git").as_path(), &["rev-parse", "trunk"]), sh(&ws, &["rev-parse", "HEAD"]));
-}
-
-#[test]
-fn push_names_a_branch_and_a_remote_and_refuses_what_is_not_there() {
-    let lab = with_bare();
-    let ws = lab.ws();
-    sh(&ws, &["branch", "-q", "side"]);
-    let mut p = plugin(&lab);
-    let answer = handler(&mut p, "push", json!({ "branch": "side", "remote": "origin" })).unwrap();
-    ok(&answer);
-    assert_eq!(answer["branch"], "side");
-    assert_eq!(sh(lab.path().join("bare.git").as_path(), &["branch", "--list", "side"]), "side");
-    refused(&handler(&mut p, "push", json!({ "branch": "ghost" })).unwrap(), "not-found");
-    refused(&handler(&mut p, "push", json!({ "branch": "--delete" })).unwrap(), "invalid-name");
-    refused(&handler(&mut p, "push", json!({ "remote": "--receive-pack=x" })).unwrap(), "no-remote");
-    assert!(handler(&mut p, "push", json!({ "force": true })).unwrap_err().contains("unknown argument"));
-    sh(&ws, &["remote", "remove", "origin"]);
-    refused(&handler(&mut p, "push", json!({ "setUpstream": true })).unwrap(), "no-remote");
-    sh(&ws, &["switch", "-q", "--detach", "main"]);
-    refused(&handler(&mut p, "push", json!({})).unwrap(), "detached");
-}
-
-#[test]
-fn push_before_the_first_commit_is_refused() {
-    let lab = TempDir::new();
-    sh(&lab.ws(), &["init", "-q"]);
-    let mut p = plugin(&lab);
-    refused(&handler(&mut p, "push", json!({})).unwrap(), "no-commits");
-}
-
-#[test]
-fn push_is_never_forced_whatever_the_config_says() {
-    let lab = with_bare();
-    let ws = lab.ws();
-    sh(&ws, &["push", "-q", "-u", "origin", "main"]);
-    // Someone else moves the remote's main.
-    sh(lab.path(), &["clone", "-q", "bare.git", "other"]);
-    let other = lab.path().join("other");
-    commit(&other, "b.txt", "theirs\n", "Theirs");
-    sh(&other, &["push", "-q", "origin", "main"]);
-    let theirs = sh(&other, &["rev-parse", "HEAD"]);
-    commit(&ws, "a.txt", "mine\n", "Mine");
-    // A configured forcing refspec does not make the push a force.
-    sh(&ws, &["config", "remote.origin.push", "+refs/heads/*:refs/heads/*"]);
-    sh(&ws, &["config", "push.default", "matching"]);
-    let mut p = plugin(&lab);
-    let answer = handler(&mut p, "push", json!({})).unwrap();
-    let message = refused(&answer, "rejected");
-    assert!(message.contains("never forces"), "{message}");
-    assert_eq!(answer["branch"], "main");
-    assert_eq!(sh(lab.path().join("bare.git").as_path(), &["rev-parse", "main"]), theirs);
-    assert_eq!(changes_notices(&mut p), 0);
-    // The push of a single other name does not force either.
-    let answer = handler(&mut p, "push", json!({ "setUpstream": true })).unwrap();
-    refused(&answer, "rejected");
-}
-
-#[test]
-fn push_tells_a_remote_it_cannot_reach_from_one_that_asks_for_a_login() {
-    let lab = with_bare();
-    let ws = lab.ws();
-    sh(&ws, &["remote", "set-url", "origin", "https://127.0.0.1:9/x.git"]);
-    let mut p = plugin(&lab);
-    let answer = handler(&mut p, "push", json!({ "setUpstream": true })).unwrap();
-    refused(&answer, "unreachable");
-    sh(&ws, &["remote", "set-url", "origin", "ext::sh -c echo% pwned>pwned.txt"]);
-    let answer = handler(&mut p, "push", json!({ "setUpstream": true })).unwrap();
-    assert_eq!(answer["ok"], false);
-    assert!(!ws.join("pwned.txt").exists());
-}
-
-/// A host that refuses the Git token as the runner does when no secret is set, and keeps what
-/// each `push` and `fetch` run carried.
-struct NoToken {
-    inner: NativeHost,
-    runs: Rc<RefCell<Vec<(bool, bool)>>>,
-}
-
-impl Host for NoToken {
-    fn git(&mut self, run: &Run) -> Result<RunOutput, RunError> {
-        let token = run.env.iter().any(|(k, v)| k == TOKEN_ENV && v == "secret:git/token");
-        let helper = run.args.iter().any(|a| a.starts_with("credential.https://github.com.helper=!"));
-        if run.args.iter().any(|a| a == "push" || a == "fetch") {
-            self.runs.borrow_mut().push((token, helper));
-        }
-        if token {
-            return Err(RunError::EnvRefused("secret:git/token is not set".to_owned()));
-        }
-        self.inner.git(run)
-    }
-    fn file_size(&self, path: &str) -> Option<u64> {
-        self.inner.file_size(path)
-    }
-    fn exists(&self, path: &str) -> bool {
-        self.inner.exists(path)
-    }
-    fn read(&self, path: &str) -> Option<Vec<u8>> {
-        self.inner.read(path)
-    }
-    fn modified(&self, path: &str) -> Option<u64> {
-        self.inner.modified(path)
-    }
-}
-
-#[test]
-fn an_https_remote_gets_the_token_by_reference_and_goes_without_when_none_is_set() {
-    let lab = with_bare();
-    let ws = lab.ws();
-    sh(&ws, &["remote", "set-url", "origin", "https://127.0.0.1:9/x.git"]);
-    let runs = Rc::new(RefCell::new(Vec::new()));
-    let mut p = Server::new(GitPlugin::new(Box::new(NoToken { inner: NativeHost::new(&lab), runs: runs.clone() })));
-    let answer = handler(&mut p, "push", json!({ "setUpstream": true })).unwrap();
-    refused(&answer, "unreachable");
-    // First with the token's reference and the helper, refused by the runner, then without.
-    assert_eq!(*runs.borrow(), [(true, true), (false, false)]);
-    runs.borrow_mut().clear();
-    let answer = handler(&mut p, "fetch", json!({})).unwrap();
-    refused(&answer, "unreachable");
-    assert_eq!(*runs.borrow(), [(true, true), (false, false)]);
-
-    // A local remote is never offered the token.
-    sh(&ws, &["remote", "set-url", "origin", "../bare.git"]);
-    runs.borrow_mut().clear();
-    ok(&handler(&mut p, "push", json!({ "setUpstream": true })).unwrap());
-    assert_eq!(*runs.borrow(), [(false, false)]);
-}
-
-#[test]
-fn the_token_is_given_to_github_only_and_never_written_in_an_argument() {
-    let helper = crate::network::TOKEN_REF;
-    assert_eq!(helper, "secret:git/token");
-    let lab = with_bare();
-    sh(&lab.ws(), &["remote", "set-url", "origin", "https://127.0.0.1:9/x.git"]);
-    let seen = Rc::new(RefCell::new(Vec::<Vec<String>>::new()));
-    struct Spy(NativeHost, Rc<RefCell<Vec<Vec<String>>>>);
-    impl Host for Spy {
-        fn git(&mut self, run: &Run) -> Result<RunOutput, RunError> {
-            self.1.borrow_mut().push(run.args.to_vec());
-            self.0.git(run)
-        }
-        fn file_size(&self, path: &str) -> Option<u64> {
-            self.0.file_size(path)
-        }
-        fn exists(&self, path: &str) -> bool {
-            self.0.exists(path)
-        }
-        fn read(&self, path: &str) -> Option<Vec<u8>> {
-            self.0.read(path)
-        }
-        fn modified(&self, path: &str) -> Option<u64> {
-            self.0.modified(path)
-        }
-    }
-    let mut p = Server::new(GitPlugin::new(Box::new(Spy(NativeHost::new(&lab), seen.clone()))));
-    handler(&mut p, "push", json!({ "setUpstream": true })).unwrap();
-    let seen = seen.borrow();
-    let pushes: Vec<&Vec<String>> = seen.iter().filter(|a| a.iter().any(|x| x == "push")).collect();
-    assert_eq!(pushes.len(), 1);
-    let args = pushes[0];
-    // The helper is the plugin's own, on github.com's key alone; the helper list is reset first and
-    // the askpass program stays empty; no force.
-    let at = |needle: &str| args.iter().position(|a| a == needle).unwrap_or(usize::MAX);
-    assert!(at("credential.helper=") < args.iter().position(|a| a.starts_with("credential.https://github.com.helper=")).unwrap());
-    assert!(args.contains(&"core.askPass=".to_owned()));
-    assert!(args.iter().all(|a| !a.contains("secret:") && !a.starts_with('+')), "{args:?}");
-    assert!(args.iter().any(|a| a == "refs/heads/main:refs/heads/main"));
-}
-
-#[test]
 fn the_agents_tools_do_the_same_and_say_a_refusal_as_an_error() {
-    let lab = with_bare();
+    let lab = repo();
     let ws = lab.ws();
     write(&ws, "b.txt", "bee\n");
     let mut p = plugin(&lab);
@@ -529,36 +360,36 @@ fn the_agents_tools_do_the_same_and_say_a_refusal_as_an_error() {
     let answer = call(&mut p, "commit", json!({ "message": "Bee" })).unwrap();
     assert_eq!(answer["summary"], "Bee");
     assert!(call(&mut p, "commit", json!({ "message": "Again" })).unwrap_err().starts_with("nothing-staged:"));
-
-    assert!(call(&mut p, "push", json!({})).unwrap_err().starts_with("no-upstream:"));
-    let answer = call(&mut p, "push", json!({ "setUpstream": true })).unwrap();
-    assert_eq!(answer["upstream"], "origin/main");
-    assert_eq!(sh(lab.path().join("bare.git").as_path(), &["rev-parse", "main"]), sh(&ws, &["rev-parse", "HEAD"]));
-    assert!(call(&mut p, "push", json!({ "force": true })).unwrap_err().contains("unknown argument force"));
     assert!(call(&mut p, "stage", json!({ "paths": "b.txt" })).unwrap_err().contains("array"));
 }
 
 #[test]
 fn the_manifest_lists_the_tools_confirms_the_writes_and_declares_the_token_and_settings() {
     let manifest: Value = serde_json::from_str(include_str!("../../../plugin.json")).unwrap();
-    let listed: Vec<&str> = manifest["tools"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
-    assert_eq!(listed, crate::tools::NAMES);
+    let tools = manifest["tools"].as_object().unwrap();
+    let mut listed: Vec<&str> = tools.keys().map(String::as_str).collect();
+    let mut names: Vec<&str> = crate::tools::NAMES.to_vec();
+    listed.sort_unstable();
+    names.sort_unstable();
+    assert_eq!(listed, names);
     let described: Vec<String> = crate::tools::tools().as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_owned()).collect();
     assert_eq!(described, crate::tools::NAMES);
-    let confirm = manifest["confirm"].as_object().unwrap();
-    let mut confirmed: Vec<&str> = confirm.keys().map(String::as_str).collect();
-    confirmed.sort_unstable();
-    assert_eq!(confirmed, ["commit", "push", "stage", "unstage"]);
-    assert_eq!(confirm["push"], "outside-workspace");
+    // The sizes: the writes ask under the default level (medium or large), the reads never.
+    let sized: Vec<&str> = tools.iter().filter(|(_, t)| t.get("size").is_some()).map(|(n, _)| n.as_str()).collect();
+    assert_eq!(sized, ["commit", "push", "stage", "unstage"]);
+    assert_eq!(tools["push"]["size"], "large");
     for tool in ["stage", "unstage", "commit"] {
-        assert_eq!(confirm[tool], "changes-workspace", "{tool}");
+        assert_eq!(tools[tool]["size"], "medium", "{tool}");
     }
-    let secrets = manifest["permissions"]["secrets"].as_array().unwrap();
+    assert!(manifest.get("confirm").is_none(), "confirm is replaced by the tools' sizes");
+    let secrets: Vec<&Value> =
+        manifest["permissions"].as_array().unwrap().iter().filter(|p| p["item"].as_str().is_some_and(|i| i.starts_with("secret:"))).collect();
     assert_eq!(secrets.len(), 1);
-    assert_eq!(secrets[0]["id"], "token");
+    assert_eq!(secrets[0]["item"], "secret:token");
+    assert_eq!(secrets[0]["label"], "Git token");
     assert_eq!(manifest["settings"]["token"]["type"], "secret");
     for key in ["userName", "userEmail"] {
         assert_eq!(manifest["settings"][key]["type"], "string", "{key}");
     }
-    assert_eq!(crate::handlers::NAMES.len(), 19);
+    assert_eq!(crate::handlers::NAMES.len(), 21);
 }

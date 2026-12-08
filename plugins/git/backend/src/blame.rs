@@ -10,8 +10,16 @@ use crate::git::{Git, Repo, WORKSPACE};
 use crate::history;
 use crate::limits::{Limits, Whitespace};
 
-/// The hash git gives lines not committed yet.
-const UNCOMMITTED: &str = "0000000000000000000000000000000000000000";
+/// Whether `hash` is the one git gives lines not committed yet: all zeros, of either length.
+fn is_uncommitted(hash: &str) -> bool {
+    hash.bytes().all(|b| b == b'0')
+}
+
+/// Whether `word` is an object id: 40 hex digits (SHA-1) or 64 (a `--object-format=sha256`
+/// repository).
+fn is_object_id(word: &str) -> bool {
+    matches!(word.len(), 40 | 64) && word.bytes().all(|b| b.is_ascii_hexdigit())
+}
 
 /// What porcelain says of one commit, the first time it names it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -54,7 +62,7 @@ pub fn parse(output: &[u8]) -> Blame {
         }
         let mut words = line.splitn(2, ' ');
         let (key, value) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
-        if key.len() == 40 && key.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if is_object_id(key) {
             let final_line = value.split(' ').nth(1).and_then(|n| n.parse().ok()).unwrap_or(0);
             blame.commits.entry(key.to_owned()).or_default();
             current = Some((key.to_owned(), final_line));
@@ -85,15 +93,8 @@ fn push_line(rows: &mut Vec<Row>, hash: &str, number: u32) {
     rows.push(Row { start: number, end: number, hash: hash.to_owned() });
 }
 
-/// A Unix time and a `+hhmm` offset as ISO 8601 (`2026-11-23T14:05:00+01:00`).
-pub fn iso_date(time: i64, tz: &str) -> String {
-    let sign = if tz.starts_with('-') { -1 } else { 1 };
-    let digits = tz.trim_start_matches(['+', '-']);
-    let (hours, minutes) =
-        (digits.get(..2).and_then(|h| h.parse::<i64>().ok()).unwrap_or(0), digits.get(2..4).and_then(|m| m.parse::<i64>().ok()).unwrap_or(0));
-    let local = time + sign * (hours * 3600 + minutes * 60);
-    let (days, seconds) = (local.div_euclid(86_400), local.rem_euclid(86_400));
-    // Days to a civil date (Howard Hinnant's algorithm).
+/// Days since 1970-01-01 as a civil date `(year, month, day)` (Howard Hinnant's algorithm).
+pub fn civil(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
@@ -102,7 +103,18 @@ pub fn iso_date(time: i64, tz: &str) -> String {
     let mp = (5 * doy + 2) / 153;
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+    (yoe + era * 400 + i64::from(month <= 2), month, day)
+}
+
+/// A Unix time and a `+hhmm` offset as ISO 8601 (`2026-11-23T14:05:00+01:00`).
+pub fn iso_date(time: i64, tz: &str) -> String {
+    let sign = if tz.starts_with('-') { -1 } else { 1 };
+    let digits = tz.trim_start_matches(['+', '-']);
+    let (hours, minutes) =
+        (digits.get(..2).and_then(|h| h.parse::<i64>().ok()).unwrap_or(0), digits.get(2..4).and_then(|m| m.parse::<i64>().ok()).unwrap_or(0));
+    let local = time + sign * (hours * 3600 + minutes * 60);
+    let (days, seconds) = (local.div_euclid(86_400), local.rem_euclid(86_400));
+    let (year, month, day) = civil(days);
     let offset = if sign < 0 { '-' } else { '+' };
     format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}{offset}{hours:02}:{minutes:02}", seconds / 3600, seconds % 3600 / 60, seconds % 60)
 }
@@ -126,6 +138,22 @@ pub fn size_of(git: &mut Git, args: &BlameArgs) -> Result<u64, String> {
         None => git.host().file_size(&format!("{}/{}", git.cwd.trim_end_matches('/'), args.path)),
     };
     size.ok_or_else(|| format!("{} is not a file of {}", args.path, if args.rev.is_some() { "that revision" } else { "the working folder" }))
+}
+
+/// The most bytes of JSON a blame answer may take: one answer line holds at most 4 MiB, and a
+/// tool's result is escaped once more as text. A file that changes commit every few lines has
+/// a row per run, which can pass it below `maxBlameKB`.
+pub const MAX_ANSWER: usize = 2 * 1024 * 1024;
+
+/// Why an answer of `bytes` bytes of JSON for `path` is not given, when it is above [`MAX_ANSWER`].
+pub fn too_many_rows(path: &str, bytes: usize) -> Option<String> {
+    (bytes > MAX_ANSWER).then(|| {
+        format!(
+            "the blame of {path} is {} KB, more than an answer may hold ({} KB): it changes commit too often to show whole; blame a range of lines",
+            bytes / 1024,
+            MAX_ANSWER / 1024
+        )
+    })
 }
 
 /// Why a file of `size` bytes is not blamed, when it is above `maxBlameKB`.
@@ -162,14 +190,14 @@ pub fn tool(git: &mut Git, repo: &Repo, args: &BlameArgs, limits: &Limits) -> Re
     }
     command.extend(["--", &args.path]);
     let blame = parse(&git.ok(&command)?);
-    let committed: Vec<String> = blame.commits.keys().filter(|h| h.as_str() != UNCOMMITTED).cloned().collect();
+    let committed: Vec<String> = blame.commits.keys().filter(|h| !is_uncommitted(h)).cloned().collect();
     let conversations: HashMap<String, Option<String>> = history::conversations(git, &committed)?.into_iter().collect();
     let rows: Vec<Value> = blame
         .rows
         .iter()
         .map(|row| {
             let info = blame.commits.get(&row.hash).cloned().unwrap_or_default();
-            if row.hash == UNCOMMITTED {
+            if is_uncommitted(&row.hash) {
                 return json!({ "start": row.start, "end": row.end, "uncommitted": true, "commit": null, "author": null, "date": null, "summary": null, "conversation": null });
             }
             json!({
@@ -180,7 +208,7 @@ pub fn tool(git: &mut Git, repo: &Repo, args: &BlameArgs, limits: &Limits) -> Re
         })
         .collect();
     let mut answer = json!({ "path": args.path, "rev": args.rev, "rows": rows });
-    if blame.rows.iter().any(|r| r.hash == UNCOMMITTED) {
+    if blame.rows.iter().any(|r| is_uncommitted(&r.hash)) {
         answer["note"] = json!(if git.cwd == WORKSPACE {
             "uncommitted lines are in the workspace folder, which belongs to no conversation"
         } else {

@@ -105,7 +105,7 @@ A tab's page in Papote is a `ui-stack` with `gap: 3, pad: 3`, its title a `ui-he
 - `{ … }` is a group: each line is a row, `|` separates its cells, and the cells line up in columns. `{+ … }` frames a group; `{# … }` frames it with lines between the cells. Groups nest.
 - Cells: `[Button]`, `"text field   "` (its width is the spaces), `[X] checked` and `[ ] unchecked`, `(X) chosen` and `( ) radio`, `^Dropdown^`, `.` an empty cell, and any other text as it is. `--`, `..`, `==` or `~~` alone on a line is a separator. A line starting with `'` is a comment.
 - Only this subset is drawn: Salt's menu bars, tabs, trees and scroll bars (`{*`, `{/`, `{T`, `{S`) are read as plain groups. Draw a menu bar as a row of text, tabs as a row of `[buttons]`.
-- At most 20,000 characters. It is drawn as the Diagrams plugin draws `salt` blocks.
+- At most 20,000 characters. It is drawn as the Diagrams plugin draws `salt` blocks: Mockups bundles that drawing, so a wireframe shows in a workspace without the Diagrams plugin.
 
 ## `html`: a page
 
@@ -117,7 +117,7 @@ A tab's page in Papote is a `ui-stack` with `gap: 3, pad: 3`, its title a `ui-he
 ## Showing a mockup elsewhere
 
 - **In your reply or a Wiki page:** a fenced block whose language is the mockup's `fence` (`mockup-ui`, `mockup-wireframe`, `mockup-html`), holding the mockup's text exactly, is drawn as its picture wherever Papote shows Markdown. If the text holds a run of three backticks, open and close the block with four. A copy in a page does not follow later changes to the file: say which mockup it is, and when it changes, update the page.
-- **A link:** `[Sign in](mockup:auth/Sign%20in)` opens the mockup in the Mockups tab (spaces as `%20`).
+- **A link:** `[Sign in](mockup:auth/Sign%20in)` opens the mockup in the Mockups tab. Use the `link` that `mockups.read` and `mockups.write` answer as the target, as it is: every character a link cannot hold is already percent-encoded (spaces as `%20`).
 - `mockups.write` and `mockups.show` already show the person the picture: do not paste the same mockup into your reply as well.
 
 ## Writing good mockups

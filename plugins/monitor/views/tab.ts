@@ -16,6 +16,7 @@ import { processesPage } from "./pages/processes.ts";
 import { isRange, type Range } from "./shared/answers.ts";
 import { formats, type Formats } from "./shared/format.ts";
 import { Holder, type Drawn } from "./shared/live.ts";
+import { failures, notice } from "./shared/notice.ts";
 import { pageLink, pageOf, pagePath, type Page, type PageEnv, type PageId } from "./shared/page.ts";
 import { Poller, SOURCES, type Snapshot, type Source } from "./shared/poller.ts";
 import { sharedWords, type SharedWords } from "./shared/strings.ts";
@@ -94,13 +95,8 @@ function pageEnv(state: Snapshot): PageEnv {
 
 /** The line above the page: reading the first answer, or why a read failed. */
 function noticeOf(state: Snapshot): Drawn<Snapshot> {
-  const failed = SOURCES.flatMap((s) => {
-    const e = state.errors[s];
-    return e ? [e.message === null ? words.t("badShape") : words.t("readFailed", { message: e.message })] : [];
-  });
-  if (failed.length > 0) return { node: el("ui-stack", { gap: 1 }, [...new Set(failed)].map((t) => el("ui-text", { size: "small", tone: "danger" }, [t]))), update: () => [] };
-  if (state.processes === null) return { node: el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: words.t("loading") }), el("ui-text", { size: "small" }, [words.t("loading")])]), update: () => [] };
-  return { node: el("ui-stack", { gap: 0 }), update: () => [] };
+  const failed = failures(state.errors, SOURCES, words);
+  return notice(failed.length === 0 && state.processes === null ? "loading" : failed, words);
 }
 
 function noticeKey(state: Snapshot): string {
@@ -137,9 +133,11 @@ function records(state: Snapshot): MutationRecord[] {
     out.push(insert(ROOT_ID, 0, frame.node));
     mounted = { locale: words.locale, frame, notice, page };
   }
-  out.push(...mounted.frame.update(fenv));
-  out.push(...mounted.notice.show(noticeKey(state), noticeOf, state));
-  out.push(...mounted.page.show(`${address.page}:${size}`, (e) => PAGES[address.page].build(e), pageEnv(state)));
+  out.push(
+    ...mounted.frame.update(fenv),
+    ...mounted.notice.show(noticeKey(state), noticeOf, state),
+    ...mounted.page.show(`${address.page}:${size}`, (e) => PAGES[address.page].build(e), pageEnv(state)),
+  );
   return out;
 }
 

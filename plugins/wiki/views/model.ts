@@ -80,6 +80,12 @@ export function sourceText(source: Source): string {
   return source.kind === "url" ? source.url : source.text;
 }
 
+/** Whether two sources are the same one, as the backend keeps one of each: the same kind and text (and a URL's title). */
+export function sameSource(a: Source, b: Source): boolean {
+  if (a.kind !== b.kind || sourceText(a) !== sourceText(b)) return false;
+  return a.kind !== "url" || b.kind !== "url" || (a.title ?? "") === (b.title ?? "");
+}
+
 /** An ATX heading line (`## Title ##`) as its level and text, or null for any other line. */
 function atxHeading(line: string): { level: number; text: string } | null {
   const open = /^ {0,3}(#{1,6})\s/.exec(line);
@@ -98,10 +104,13 @@ export function headings(markdown: string): { level: number; text: string; ancho
   const seen = new Map<string, number>();
   let fence: string | null = null;
   for (const line of markdown.split("\n")) {
-    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    const found = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const marker = found?.[1];
     if (marker !== undefined) {
+      // A closing fence carries no info string: "```rust" inside a block is its text.
+      const bare = (found?.[2] ?? "").trim() === "";
       if (fence === null) fence = marker;
-      else if (marker.startsWith(fence[0] as string) && marker.length >= fence.length) fence = null;
+      else if (bare && marker.startsWith(fence[0] as string) && marker.length >= fence.length) fence = null;
       continue;
     }
     if (fence !== null) continue;

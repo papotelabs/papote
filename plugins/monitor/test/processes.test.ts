@@ -15,7 +15,7 @@ const MB = 1024 ** 2;
 function proc(pid: number, parentPid: number | null, name: string, rssMb: number, more: Partial<Proc> = {}): Proc {
   return {
     pid, parentPid, depth: 0, name, kind: "other", counted: true, cpuPercent: 0, rssBytes: rssMb * MB,
-    peakCpuPercent: 0, peakRssBytes: rssMb * MB, startedAt: AT - pid, ...more,
+    peakCpuPercent: 0, peakRssBytes: rssMb * MB, startedAt: AT - pid, owner: null, ...more,
   };
 }
 
@@ -157,7 +157,8 @@ describe("the other processes", () => {
       othersTotal: { cpuPercent: "x" },
     });
     expect(answer?.others?.map((o) => o.pid)).toEqual([4100, 5200, 6300, 9]);
-    expect(answer?.others?.[3]).toEqual({ pid: 9, parentPid: null, name: "ok", exe: null, command: ["a"], startedAt: 0, cpuPercent: 1, rssBytes: 2 });
+    // A command line sent anyway is not kept: another program's may hold its token.
+    expect(answer?.others?.[3]).toEqual({ pid: 9, parentPid: null, name: "ok", exe: null, startedAt: 0, cpuPercent: 1, rssBytes: 2 });
     expect(answer?.othersTotal?.rssBytes).toBe(1330 * MB + 2);
     expect(asProcesses(processesAnswer())?.others).toBeUndefined();
     expect(asProcesses(processesAnswer())?.othersTotal).toBeUndefined();
@@ -167,7 +168,7 @@ describe("the other processes", () => {
     const off = visibleRows(PROCS, TREE, new Set(), OTHER);
     expect(off.others).toEqual([]);
     expect(off.group).toBeNull();
-    expect(othersOf(asProcesses(processesAnswer("10m", true)), false)).toEqual([]);
+    expect(othersOf(asProcesses(processesAnswer("10m", true)), { all: false })).toEqual([]);
   });
 
   it("follow Papote's rows, flat, with the computer's totals, and count apart from Papote's", () => {
@@ -187,7 +188,8 @@ describe("the other processes", () => {
     expect(pids(text.others)).toEqual([6300]);
     expect(text.group).toMatchObject({ count: 1, total: 3, rssBytes: 30 * MB });
     expect(pids(show({ filter: "pid:5200" }).others)).toEqual([5200]);
-    expect(pids(show({ filter: "gpu" }).others)).toEqual([4100]);
+    // The executable's path.
+    expect(pids(show({ filter: "windows" }).others)).toEqual([6300]);
     expect(show({ filter: "nothing-like-it" }).group).toBeNull();
   });
 
@@ -344,7 +346,8 @@ describe("the page", () => {
     await start(["processes", "4100"], { all: "1" }, backend({ history }));
     expect(history).not.toHaveBeenCalled();
     expect(shell.one("ui-panel", { label: "Details of chrome 4100" })).toBeTruthy();
-    expect(shell.text()).toContain("chrome.exe --type=gpu");
+    // Its executable only: another program's command line is never read.
+    expect(shell.text()).toContain(String.raw`C:\chrome.exe`);
     expect(shell.text()).not.toContain("See on Memory");
     expect(shell.text()).not.toContain("Memory, last");
   });

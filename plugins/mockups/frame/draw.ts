@@ -7,11 +7,15 @@
 // - `mockup-ui`: the tree of components, read and checked here (`parseUi`), answered as
 //   `{ papoteUi: 1, width, root }`: the shell draws it with the real components, so this plugin
 //   holds no copy of any of them in HTML.
-// - `mockup-wireframe`: handed over, as it is, to the plugin of the workspace that draws `salt`
-//   (`{ papoteFence: 1, lang: "salt", source }`): no other plugin's code is bundled here.
+// - `mockup-wireframe`: drawn here as SVG by the Diagrams plugin's Salt parser and drawing
+//   (plugins/diagrams/frame/salt.ts and saltSvg.ts), imported at build time and bundled into this
+//   frame, so a wireframe draws in a workspace without the Diagrams plugin (wiki: Mockups plugin ›
+//   Three kinds). Those modules are pure: no dependency, no request, no DOM.
 // - `mockup-html`: the page laid out here and copied as a picture, SVG text (picture.ts).
 // - `mockup`: one of the three, told from the text (shared/format.ts).
 
+import { parseSalt } from "../../diagrams/frame/salt.ts";
+import { saltSvg } from "../../diagrams/frame/saltSvg.ts";
 import { AUTO_LANG, MAX_SOURCE, detectKind, htmlSize, kindOfLang, parseUi, type Kind } from "../shared/format.ts";
 import { htmlPicture } from "./picture.ts";
 import { themeOf, type Theme } from "./theme.ts";
@@ -22,13 +26,17 @@ export interface DrawArgs {
   theme?: Record<string, unknown>;
 }
 
-/** The language the wireframes are handed to: the Diagrams plugin's Salt blocks. */
-export const WIREFRAME_LANG = "salt";
+/** A wireframe as SVG text, or the parser's reason. */
+export function wireframeSvg(source: string, theme: Theme): string {
+  const parsed = parseSalt(source);
+  if (!parsed.ok) throw new Error(parsed.message);
+  return saltSvg(parsed.root, theme);
+}
 
 async function drawKind(kind: Kind, source: string, theme: Theme): Promise<string> {
   switch (kind) {
     case "wireframe":
-      return JSON.stringify({ papoteFence: 1, lang: WIREFRAME_LANG, source });
+      return wireframeSvg(source, theme);
     case "html": {
       const size = htmlSize(source);
       return htmlPicture(source, { width: size.width, minHeight: size.minHeight, theme });

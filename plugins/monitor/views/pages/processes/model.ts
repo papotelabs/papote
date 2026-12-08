@@ -6,6 +6,7 @@
 // tree its ancestors stay too, greyed, so a match is seen in its place (mockup monitor-plugin#culprit).
 
 import { KINDS, isKind, type Kind, type OtherProc, type Proc, type Processes } from "../../shared/answers.ts";
+import { conversationOf, type Owner } from "../../shared/owner.ts";
 
 export type SortKey = "name" | "pid" | "kind" | "cpu" | "memory" | "uptime";
 export const SORT_KEYS: readonly SortKey[] = ["name", "pid", "kind", "cpu", "memory", "uptime"];
@@ -53,7 +54,7 @@ export type Filter = { kind: "none" } | { kind: "pid"; pids: number[] } | { kind
 export function parseFilter(text: string): Filter {
   const t = text.trim();
   if (t === "") return { kind: "none" };
-  const pid = /^pid\s*:\s*(.*)$/i.exec(t);
+  const pid = /^pid\s*:(.*)$/i.exec(t);
   if (pid) {
     const pids = (pid[1] ?? "").split(/[\s,]+/).filter((s) => /^\d+$/.test(s)).map(Number);
     return { kind: "pid", pids };
@@ -61,9 +62,16 @@ export function parseFilter(text: string): Filter {
   return { kind: "text", words: t.toLowerCase().split(/\s+/).filter((w) => w !== "") };
 }
 
-/** What a text filter is matched against: name, script, PID, executable and command line. */
+/** What a text filter is matched against: name, script, PID, owner, executable and command line. */
 function haystack(p: Proc): string {
-  return [p.name, p.script ?? "", String(p.pid), p.exe ?? "", ...(p.command ?? [])].join(" ").toLowerCase();
+  return [p.name, p.script ?? "", String(p.pid), ...ownerWords(p.owner), p.exe ?? "", ...(p.command ?? [])].join(" ").toLowerCase();
+}
+
+/** What names an owner in the filter: a conversation's title and id, a plugin's id. */
+function ownerWords(o: Owner | null): string[] {
+  const c = conversationOf(o);
+  if (c) return [c.title ?? "", c.id];
+  return o?.kind === "plugin" ? [o.id] : [];
 }
 
 /** Whether `p` matches `f` (every word somewhere, or one of the PIDs). */
@@ -185,13 +193,18 @@ export function otherAsProc(o: OtherProc): Proc {
   return {
     pid: o.pid, parentPid: o.parentPid, depth: 0, name: o.name, kind: "other", counted: false,
     cpuPercent: o.cpuPercent, rssBytes: o.rssBytes, peakCpuPercent: o.cpuPercent, peakRssBytes: o.rssBytes,
-    startedAt: o.startedAt, command: o.command, exe: o.exe,
+    startedAt: o.startedAt, exe: o.exe, owner: null,
   };
 }
 
-/** The other processes the page shows: none unless "All processes" is on. */
-export function othersOf(p: Processes | null, all: boolean): Proc[] {
-  return all ? (p?.others ?? []).map(otherAsProc) : [];
+/** The computer's other processes of the last answer, as rows. */
+export function allOthers(p: Processes | null): Proc[] {
+  return (p?.others ?? []).map(otherAsProc);
+}
+
+/** The other processes the page shows: none unless "All processes" is on in `query`. */
+export function othersOf(p: Processes | null, query: Pick<Query, "all">): Proc[] {
+  return query.all ? allOthers(p) : [];
 }
 
 /**
@@ -206,8 +219,7 @@ export function visibleRows(procs: readonly Proc[], query: Query, collapsed: Rea
   const sign = query.dir === "asc" ? 1 : -1;
   const narrowed = query.kind !== null || filter.kind !== "none";
   const kept = query.kind !== null ? [] : others.filter((p) => matches(p, filter));
-  const rows = kept
-    .sort((a, b) => sign * compare(a, b, query.sort) || a.pid - b.pid)
+  const rows = kept.toSorted((a, b) => sign * compare(a, b, query.sort) || a.pid - b.pid)
     .map((proc): Row => ({ proc, depth: 0, parent: false, expanded: false, context: false, other: true }));
   // The totals are the computer's while nothing narrows the list, else the rows' own.
   const sum = (pick: (p: Proc) => number) => kept.reduce((n, p) => n + pick(p), 0);
@@ -281,7 +293,16 @@ export function isActive(p: Proc): boolean {
 
 /** The command line as one string, an argument with spaces quoted; null when not known. */
 export function commandLine(p: Proc): string | null {
-  const args = p.command && p.command.length > 0 ? p.command : p.exe ? [p.exe] : null;
+  let args: readonly string[] | null = null;
+  if (p.command && p.command.length > 0) args = p.command;
+  else if (p.exe) args = [p.exe];
   if (!args) return null;
-  return args.map((a) => (a === "" || /[\s"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)).join(" ");
+  return args.map(quoteArg).join(" ");
+}
+
+/** An argument as typed in a shell: quoted when empty or holding a space or a quote. */
+function quoteArg(a: string): string {
+  if (a !== "" && !/[\s"]/.test(a)) return a;
+  const escaped = a.replaceAll('"', String.raw`\"`);
+  return '"' + escaped + '"';
 }

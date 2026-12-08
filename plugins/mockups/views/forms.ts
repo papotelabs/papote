@@ -26,10 +26,11 @@ interface FormActions {
   cancel: () => unknown;
 }
 
-function field<F extends { name: string; dir: string }>(form: F, key: "name", label: string, on: FormActions): ElementNode<"ui-text-field"> {
-  return el("ui-text-field", { label, value: form[key] }, [], {
+/** The Name field. */
+function nameField(form: { name: string }, label: string, on: FormActions): ElementNode<"ui-text-field"> {
+  return el("ui-text-field", { label, value: form.name }, [], {
     input: ({ value }) => {
-      form[key] = value;
+      form.name = value;
     },
     submit: () => on.submit(),
   });
@@ -68,12 +69,12 @@ function formDialog(w: Words, title: string, form: { error: string | null }, sub
 export function newDialog(w: Words, form: NewForm, folders: readonly string[], on: FormActions & { kind: (kind: Kind) => unknown }): ElementNode {
   const options = KINDS.map((kind) => ({ value: kind, label: w.kind(kind), detail: w.kindDetail(kind) }));
   return formDialog(w, w.t("newTitle"), form, w.t("create"), [
-    field(form, "name", w.t("name"), on),
+    nameField(form, w.t("name"), on),
     folderField(w, form, folders, on),
     el("ui-radio-group", { label: w.t("kind"), value: form.kind, options }, [], { change: ({ value }) => on.kind(value as Kind) }),
   ], on);
 }
 
 export function moveDialog(w: Words, form: MoveForm, folders: readonly string[], on: FormActions): ElementNode {
-  return formDialog(w, w.t("moveTitle", { name: form.original }), form, w.t("save"), [field(form, "name", w.t("name"), on), folderField(w, form, folders, on)], on);
+  return formDialog(w, w.t("moveTitle", { name: form.original }), form, w.t("save"), [nameField(form, w.t("name"), on), folderField(w, form, folders, on)], on);
 }

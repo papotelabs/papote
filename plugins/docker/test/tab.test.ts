@@ -18,6 +18,7 @@ function backend(overrides: Record<string, Handler> = {}): Record<string, Handle
     }),
     containers: () => ({ state: "available", containers: [container] }),
     upRuns: () => [],
+    actions: () => [],
     logs: () => ({ lines: [{ stream: "stdout", text: "listening" }, { stream: "stderr", text: "ECONNREFUSED db:5432" }] }),
     connections: () => ({
       state: "available",
@@ -114,7 +115,7 @@ describe("the Connections view", () => {
     await start();
     await goTab("connections");
     await press(shell.byText("ui-button", "Copy as Mermaid…"));
-    expect(shell.one("ui-code-block", { label: "Mermaid" }).props.text).toBe(['flowchart LR', '  web["web"]', '  db["db"]', "  web -.->|5432| db"].join("\n"));
+    expect(shell.one("ui-code-block", { label: "Mermaid" }).props.text).toBe(['flowchart LR', '  s0["web"]', '  s1["db"]', "  s0 -.->|5432| s1"].join("\n"));
     await press(shell.one("ui-segmented", { label: "Show as" }), "change", { value: "table" });
     expect(shell.text()).toContain("web → db:5432");
     expect(shell.text()).toContain("configured (environment)");
@@ -128,5 +129,52 @@ describe("the Connections view", () => {
     await scanTool("scan");
     await scanTool("single");
     expect(shell.calls.filter((c) => c.handler === "scan").map((c) => c.args)).toEqual([{ project: "shop" }, { project: "shop", seconds: 0 }]);
+  });
+});
+
+describe("what the review of 2026-12-07 found", () => {
+  it("stops containers in the background: the call answers at once and the tab follows the action", async () => {
+    let actions: unknown[] = [];
+    await start(backend({
+      stop: (args) => {
+        actions = [{ kind: "stop", ids: args.ids, state: "running", startedAt: 1, endedAt: null, message: "Stopping 1 container…" }];
+        return actions[0];
+      },
+      actions: () => actions,
+    }));
+    await press(shell.byText("ui-button", "Stop"));
+    expect(shell.calls.filter((c) => c.handler === "stop").map((c) => c.args)).toEqual([{ ids: ["c1"] }]);
+    expect(shell.text()).toContain("Stopping 1 container…");
+    expect(shell.all("ui-callout")).toEqual([]);
+  });
+
+  it("takes a settings answer of another shape through asSettings, its defaults standing", async () => {
+    await start(backend({ settings: () => ({ refreshSeconds: 0 }) }));
+    await goTab("connections");
+    expect((shell.one("ui-toolbar", { label: "Scan" }).props.items as { label: string }[])[0]?.label).toBe("Scan 20 s");
+  });
+
+  it("asks before bringing a compose file up the first time, naming the file and what compose may do", async () => {
+    await start(backend({ up: () => ({ file: "compose.yaml", state: "running", startedAt: 1, output: "" }) }));
+    await goTab("files");
+    await press(shell.byText("ui-button", "Up"));
+    expect(shell.calls.some((c) => c.handler === "up")).toBe(false);
+    const confirm = shell.one("ui-confirm", { open: true });
+    expect(String(confirm.props.text)).toContain("compose.yaml");
+    expect(String(confirm.props.text)).toContain("mount");
+    await press(confirm, "confirm");
+    expect(shell.calls.filter((c) => c.handler === "up").map((c) => c.args)).toEqual([{ file: "compose.yaml" }]);
+    await goTab("files");
+    await press(shell.byText("ui-button", "Up"));
+    expect(shell.calls.filter((c) => c.handler === "up")).toHaveLength(2);
+  });
+
+  it("shows a compose up's last lines one per line, without terminal escape sequences", async () => {
+    const output = "Network shop_default  Creating\n\u001b[1A\u001b[2K Container shop-web-1  Started\n";
+    await start(backend({ upRuns: () => [{ file: "compose.yaml", state: "done", startedAt: 1, endedAt: 2, output, message: null }] }));
+    const texts = shell.all("ui-text").map((n) => shell.textOf(n));
+    expect(texts).toContain("Network shop_default  Creating");
+    expect(texts).toContain(" Container shop-web-1  Started");
+    expect(texts.some((t) => t.includes("[1A") || t.includes("[2K"))).toBe(false);
   });
 });

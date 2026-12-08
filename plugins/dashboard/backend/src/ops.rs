@@ -8,6 +8,13 @@ use crate::model::{self, Book, Dashboard, Height, NOTE, OWN, Panel, TODOS};
 use papote_plugin_sdk::ids::new_id;
 use serde_json::{Map, Value, json};
 
+/// The settings' `maximum`s in the manifest, held here too: the core's form checks them, but a
+/// value from elsewhere must still never overflow on wasm32, where `usize` is 32 bits.
+pub const MAX_DASHBOARDS: usize = 100;
+pub const MAX_PANELS: usize = 100;
+/// The file holds 1 MiB, so one panel can never use more.
+pub const MAX_CONFIG_KB: usize = 1024;
+
 /// The plugin's settings (manifest `settings`), with their defaults.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Limits {
@@ -27,22 +34,29 @@ impl Default for Limits {
 }
 
 impl Limits {
-    /// Takes Papote's resolved settings; a missing or odd value keeps the current one.
+    /// Takes Papote's resolved settings; a missing or odd value keeps the current one, and one
+    /// past its maximum is held to it.
     pub fn apply(&mut self, settings: &Value) {
-        let get = |k: &str| settings.get(k).and_then(Value::as_u64).filter(|n| *n >= 1).map(|n| n as usize);
-        if let Some(n) = get("maxDashboards") {
+        let get = |k: &str, max: usize| {
+            settings
+                .get(k)
+                .and_then(Value::as_u64)
+                .filter(|n| *n >= 1)
+                .map(|n| usize::try_from(n).unwrap_or(usize::MAX).min(max))
+        };
+        if let Some(n) = get("maxDashboards", MAX_DASHBOARDS) {
             self.max_dashboards = n;
         }
-        if let Some(n) = get("maxPanels") {
+        if let Some(n) = get("maxPanels", MAX_PANELS) {
             self.max_panels = n;
         }
-        if let Some(n) = get("maxConfigKB") {
+        if let Some(n) = get("maxConfigKB", MAX_CONFIG_KB) {
             self.max_config_kb = n;
         }
     }
 
     pub fn max_config_bytes(&self) -> usize {
-        self.max_config_kb * 1024
+        self.max_config_kb.saturating_mul(1024)
     }
 
     pub fn to_value(&self) -> Value {
@@ -59,6 +73,15 @@ pub fn check_config(config: &Map<String, Value>, limits: &Limits) -> Result<(), 
             bytes as f64 / 1024.0,
             limits.max_config_kb
         ));
+    }
+    Ok(())
+}
+
+/// Checks a config that replaces `before` only when it grew: one already over a limit the person
+/// lowered (or that came with the file) can still shrink back under it.
+fn check_growth(before: &Map<String, Value>, after: &Map<String, Value>, limits: &Limits) -> Result<(), String> {
+    if model::config_bytes(after) > model::config_bytes(before) {
+        check_config(after, limits)?;
     }
     Ok(())
 }
@@ -176,9 +199,9 @@ pub fn save_dashboard(book: &mut Book, d: Dashboard, limits: &Limits) -> Result<
         if book.dashboards.iter().any(|o| o.id != d.id && o.panels.iter().any(|q| q.id == p.id)) {
             return Err(format!("The panel id {} is taken by another dashboard.", p.id));
         }
-        let before = old.and_then(|i| book.dashboards[i].panels.iter().find(|q| q.id == p.id));
-        if before.is_none_or(|q| q.config != p.config) {
-            check_config(&p.config, limits)?;
+        match old.and_then(|i| book.dashboards[i].panels.iter().find(|q| q.id == p.id)) {
+            Some(q) => check_growth(&q.config, &p.config, limits)?,
+            None => check_config(&p.config, limits)?,
         }
     }
     let had = old.map_or(0, |i| book.dashboards[i].panels.len());
@@ -303,7 +326,7 @@ pub fn write_note(book: &mut Book, id: &str, text: &str, limits: &Limits) -> Res
     let p = own_panel(book, id, NOTE)?;
     let mut config = p.config.clone();
     config.insert("text".into(), json!(text));
-    check_config(&config, limits)?;
+    check_growth(&p.config, &config, limits)?;
     p.config = config;
     Ok(text.len())
 }
@@ -324,12 +347,10 @@ fn items(p: &Panel) -> Result<Vec<Value>, String> {
     Ok(list.clone())
 }
 
-fn set_items(p: &mut Panel, list: Vec<Value>, limits: &Limits) -> Result<(), String> {
-    let mut config = p.config.clone();
-    config.insert("items".into(), Value::Array(list));
-    check_config(&config, limits).map_err(|e| format!("Not added: {e}"))?;
-    p.config = config;
-    Ok(())
+/// Puts the list back. Only [`todo_add`] checks the limit: a tick, a remove or a clear adds no
+/// text (a tick undone is one byte), so a list over a lowered limit can still be brought under it.
+fn set_items(p: &mut Panel, list: Vec<Value>) {
+    p.config.insert("items".into(), Value::Array(list));
 }
 
 pub fn todo_add(book: &mut Book, id: &str, text: &str, limits: &Limits) -> Result<Value, String> {
@@ -338,11 +359,14 @@ pub fn todo_add(book: &mut Book, id: &str, text: &str, limits: &Limits) -> Resul
     let mut list = items(p)?;
     let item = json!({ "id": new_id("t"), "text": text, "done": false });
     list.push(item.clone());
-    set_items(p, list, limits)?;
+    let mut config = p.config.clone();
+    config.insert("items".into(), Value::Array(list));
+    check_config(&config, limits).map_err(|e| format!("Not added: {e}"))?;
+    p.config = config;
     Ok(item)
 }
 
-pub fn todo_check(book: &mut Book, id: &str, todo: &str, done: bool, limits: &Limits) -> Result<Value, String> {
+pub fn todo_check(book: &mut Book, id: &str, todo: &str, done: bool) -> Result<Value, String> {
     let p = own_panel(book, id, TODOS)?;
     let mut list = items(p)?;
     let item = list
@@ -350,11 +374,11 @@ pub fn todo_check(book: &mut Book, id: &str, todo: &str, done: bool, limits: &Li
         .find(|i| i["id"] == todo)
         .ok_or_else(|| format!("No todo {todo} in {}.", p.title))?;
     item["done"] = json!(done);
-    set_items(p, list, limits)?;
+    set_items(p, list);
     Ok(json!({ "id": todo, "done": done }))
 }
 
-pub fn todo_remove(book: &mut Book, id: &str, todo: &str, limits: &Limits) -> Result<(), String> {
+pub fn todo_remove(book: &mut Book, id: &str, todo: &str) -> Result<(), String> {
     let p = own_panel(book, id, TODOS)?;
     let mut list = items(p)?;
     let before = list.len();
@@ -362,17 +386,18 @@ pub fn todo_remove(book: &mut Book, id: &str, todo: &str, limits: &Limits) -> Re
     if list.len() == before {
         return Err(format!("No todo {todo} in {}.", p.title));
     }
-    set_items(p, list, limits)
+    set_items(p, list);
+    Ok(())
 }
 
 /// Removes the done items; answers how many.
-pub fn todo_clear_done(book: &mut Book, id: &str, limits: &Limits) -> Result<usize, String> {
+pub fn todo_clear_done(book: &mut Book, id: &str) -> Result<usize, String> {
     let p = own_panel(book, id, TODOS)?;
     let mut list = items(p)?;
     let before = list.len();
     list.retain(|i| i["done"] != true);
     let gone = before - list.len();
-    set_items(p, list, limits)?;
+    set_items(p, list);
     Ok(gone)
 }
 

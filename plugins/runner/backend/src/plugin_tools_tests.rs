@@ -70,7 +70,7 @@ fn running(id: &str, script: &str) -> Value {
 }
 
 #[test]
-fn tools_list_names_the_seven_with_closed_schemas_and_none_allows() {
+fn tools_list_names_the_eight_with_closed_schemas_and_none_allows() {
     let lab = Lab::new();
     let tools = lab.runner.tools();
     let tools = tools.as_array().unwrap();
@@ -85,7 +85,11 @@ fn tools_list_names_the_seven_with_closed_schemas_and_none_allows() {
         assert!(said.contains("untrusted"), "{name}");
     }
     let manifest: Value = serde_json::from_str(include_str!("../../plugin.json")).unwrap();
-    assert_eq!(manifest["tools"], json!(crate::tools::NAMES));
+    let mut declared: Vec<&str> = manifest["tools"].as_object().unwrap().keys().map(String::as_str).collect();
+    let mut names = crate::tools::NAMES.to_vec();
+    declared.sort_unstable();
+    names.sort_unstable();
+    assert_eq!(declared, names);
     assert_eq!(manifest["backend"]["keepAlive"], true);
 }
 
@@ -206,7 +210,9 @@ fn start_waits_until_a_line_matches_and_answers_the_last_lines_fenced() {
     assert!(text.starts_with(FENCE_OPEN) && text.ends_with(FENCE_CLOSE));
     assert_eq!(text.matches(FENCE_CLOSE).count(), 1, "the program's marker is defused: {text}");
     assert!(text.contains("half a line"));
-    assert_eq!(lab.clock.get(), Duration::from_millis(250), "slept once, when nothing came");
+    // The pump stored all the run had printed before the wait first looked: no sleep.
+    assert_eq!(lab.clock.get(), Duration::ZERO);
+    assert!(lab.runner.pump.logs.size("x_2") > 0, "the wait read the stored log, which the pump wrote");
 }
 
 #[test]
@@ -217,8 +223,14 @@ fn start_waits_for_the_end_or_the_time() {
     let mut ended = running("x_3", "test");
     ended["state"] = json!("failed");
     ended["exitCode"] = json!(101);
-    lab.on("run.read", Ok(json!({ "chunks": [{ "stream": "stderr", "text": "error[E0308]: mismatched types\n" }], "cursor": 5, "dropped": 0, "run": ended })));
-    lab.on("run.read", Ok(json!({ "chunks": [], "cursor": 5, "dropped": 0, "run": ended })));
+    ended["logBytes"] = json!(32);
+    let mut printing = running("x_3", "test");
+    printing["logBytes"] = json!(32);
+    lab.on(
+        "run.read",
+        Ok(json!({ "chunks": [{ "stream": "stderr", "text": "error[E0308]: mismatched types\n" }], "cursor": 32, "dropped": 0, "run": printing })),
+    );
+    lab.on("run.read", Ok(json!({ "chunks": [], "cursor": 32, "dropped": 0, "run": ended })));
     let (answer, _) = lab.tool("start", json!({ "name": "test", "wait": true }));
     assert_eq!(answer["waited"]["until"], "ended");
     assert_eq!(answer["run"]["exitCode"], 101);
@@ -335,6 +347,47 @@ fn read_run_waits_for_a_line_the_end_or_the_time_and_keeps_one_cursor() {
 }
 
 #[test]
+fn delete_script_removes_the_script_and_its_approval_record() {
+    let mut lab = Lab::new();
+    lab.person_saves("dev", "pnpm dev");
+    lab.person_saves("keep", "pnpm lint");
+    let record = std::fs::read_to_string(lab.data.join("approved.json")).unwrap();
+    assert!(record.contains("\"dev\""), "{record}");
+    let (said, failed) = lab.tool("delete_script", json!({ "name": "DEV" }));
+    assert!(!failed, "{said}");
+    assert_eq!(lab.listed("dev"), Value::Null);
+    assert_eq!(lab.listed("keep")["approval"], "allowed");
+    let file = std::fs::read_to_string(lab.scripts.join("runner.json")).unwrap();
+    assert!(!file.contains("pnpm dev") && file.contains("pnpm lint"), "{file}");
+    let record = std::fs::read_to_string(lab.data.join("approved.json")).unwrap();
+    assert!(!record.contains("\"dev\"") && record.contains("\"keep\""), "{record}");
+    assert!(lab.out.take().iter().any(|m| m.contains("scripts.changed")));
+    // Saved again, it is a new script that needs the OK: no approval survived.
+    lab.tool("save_script", json!({ "name": "dev", "command": "pnpm dev" }));
+    assert_eq!(lab.listed("dev")["approval"], "needs-ok");
+    assert_eq!(lab.listed("dev")["allowed"], Value::Null);
+}
+
+#[test]
+fn delete_script_refuses_an_unknown_name_and_a_live_run() {
+    let mut lab = Lab::new();
+    let (said, failed) = lab.tool("delete_script", json!({ "name": "nope" }));
+    assert!(failed && said.as_str().unwrap().contains("no script nope"), "{said}");
+    let (_, failed) = lab.tool("delete_script", json!({}));
+    assert!(failed);
+
+    lab.person_saves("dev", "pnpm dev");
+    lab.on("run.list", Ok(json!({ "runs": [running("x_1", "Dev")] })));
+    let (said, failed) = lab.tool("delete_script", json!({ "name": "dev" }));
+    assert!(failed, "{said}");
+    let said = said.as_str().unwrap();
+    assert!(said.contains("live run x_1") && said.contains("Stop the run first"), "{said}");
+    assert!(!lab.asked().contains(&"run.stop".to_owned()), "a live run is never stopped for the agent");
+    assert_eq!(lab.listed("dev")["approval"], "allowed", "nothing was removed");
+    assert!(std::fs::read_to_string(lab.data.join("approved.json")).unwrap().contains("\"dev\""));
+}
+
+#[test]
 fn stop_and_list_runs() {
     let mut lab = Lab::new();
     let mut stopped = running("x_6", "dev");
@@ -360,4 +413,38 @@ fn stop_and_list_runs() {
     lab.on("run.list", Ok(json!({ "runs": [running("x_3", "dev"), running("x_2", "api")] })));
     let (answer, _) = lab.tool("list_runs", json!({ "script": "DEV" }));
     assert_eq!(answer["runs"].as_array().unwrap().len(), 1);
+}
+
+/// `save_script` takes the approval back before writing the file, so a failure between never
+/// leaves an agent's line allowed; when the write then fails, the person's approval is put back.
+#[test]
+fn a_save_script_whose_file_write_fails_keeps_the_persons_approval() {
+    let mut lab = Lab::new();
+    lab.person_saves("dev", "pnpm dev");
+    lab.runner.file.fail_saves = true;
+    let (said, failed) = lab.tool("save_script", json!({ "name": "dev", "command": "pnpm dev --host" }));
+    assert!(failed, "{said}");
+    assert!(said.as_str().unwrap().contains("could not write .papote/runner/runner.json"), "{said}");
+    lab.runner.file.fail_saves = false;
+    let dev = lab.listed("dev");
+    assert_eq!(dev["approval"], "allowed", "{dev}");
+    assert_eq!(dev["line"], "pnpm dev");
+}
+
+/// A waiting `read_run` on a live run the pump stores asks the core only for what the run printed
+/// at each poll: the list of runs once, at the start, never once a poll.
+#[test]
+fn a_waiting_read_run_lists_the_runs_once_not_once_a_poll() {
+    let mut lab = Lab::new();
+    lab.person_saves("dev", "pnpm dev");
+    lab.on("run.start", Ok(running("x_8", "dev")));
+    lab.tool("start", json!({ "name": "dev" }));
+    (0..200).for_each(|_| lab.on("run.list", Ok(json!({ "runs": [running("x_8", "dev")] }))));
+    lab.asked();
+    let (answer, failed) = lab.tool("read_run", json!({ "run": "x_8", "until": "ready", "timeoutS": 3 }));
+    assert!(!failed, "{answer}");
+    assert_eq!(answer["waited"]["until"], "timeout");
+    let asked = lab.asked();
+    assert_eq!(asked.iter().filter(|m| *m == "run.list").count(), 1, "{asked:?}");
+    assert!(asked.iter().filter(|m| *m == "run.read").count() >= 12, "the pump read the run at each poll: {asked:?}");
 }

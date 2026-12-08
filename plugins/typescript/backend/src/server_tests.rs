@@ -1,88 +1,99 @@
-//! Which TypeScript the server runs: the one beside typescript-language-server unless the person
-//! allows the project's own, so a repository's `node_modules/typescript` (and the tsconfig
-//! `plugins` tsserver loads from beside it) never runs on open.
+//! How the server is found and started: one probe and one spawn, both `node`, both in the
+//! plugin's folder, never the server's `.cmd` and never in the workspace; the TypeScript beside
+//! the server unless the person allows the project's own. (Started for real: `spawn_tests.rs`.)
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use papote_plugin_sdk::programs::{Request, RunError, RunOutput};
+use papote_language_server_plugin::budget;
+use papote_language_server_plugin::testing::{FakeHost, fake, output, sent};
+use papote_plugin_sdk::programs::RunOutput;
 use serde_json::{Value, json};
 
-use crate::host::{Host, Pipe};
-use crate::server;
-use crate::tests::{FakePipe, Wire, fake, sent};
+use crate::server::{self, PROBE};
 
+const SERVER_JS: &str = "C:/Users/me/AppData/Roaming/npm/node_modules/typescript-language-server/lib/cli.mjs";
 const GLOBAL: &str = "C:/Users/me/AppData/Roaming/npm/node_modules/typescript/lib/tsserver.js";
 
-/// A host whose `node` prints the workspace's folder, then `find` for the tsserver search.
-struct Programs {
-    find: (Option<i32>, &'static str),
-    runs: Rc<RefCell<Vec<Request>>>,
-    pipe: Option<FakePipe>,
+fn printed(server: Value, tsserver: Value) -> String {
+    json!({ "root": "C:\\work\\app", "server": server, "tsserver": tsserver }).to_string()
 }
 
-impl Host for Programs {
-    fn run(&mut self, request: &Request) -> Result<RunOutput, RunError> {
-        self.runs.borrow_mut().push(request.clone());
-        let (exit_code, stdout) = if request.args.first().is_some_and(|arg| arg == "-p") { (Some(0), "C:\\work\\app\n") } else { self.find };
-        Ok(RunOutput { exit_code, stdout: stdout.as_bytes().to_vec(), ..RunOutput::default() })
-    }
-
-    fn spawn(&mut self, _request: &Request) -> Result<Box<dyn Pipe>, RunError> {
-        Ok(Box::new(self.pipe.take().expect("spawned once")))
-    }
-
-    fn read(&self, path: &str) -> Result<String, String> {
-        Err(format!("cannot read {path}"))
-    }
-
-    fn exists(&self, _path: &str) -> bool {
-        false
-    }
-
-    fn project_file(&self) -> Option<String> {
-        None
-    }
-}
-
-fn start(settings: Value, find: (Option<i32>, &'static str)) -> (Result<Value, String>, Vec<Request>) {
-    let (pipe, wire): (FakePipe, Rc<RefCell<Wire>>) = fake(HashMap::new());
-    let runs = Rc::default();
-    let mut host = Programs { find, runs: Rc::clone(&runs), pipe: Some(pipe) };
+/// Starts with `settings`, the probe printing `probe`: the initialization options, or why not,
+/// and the host's record.
+fn start(settings: Value, probe: Result<RunOutput, papote_plugin_sdk::programs::RunError>) -> (Result<Value, String>, FakeHost) {
+    let (pipe, wire) = fake(HashMap::new());
+    let mut probe = Some(probe);
+    let mut host = FakeHost::new(&[]).programs(move |_| probe.take().expect("one probe")).server(pipe);
     let started = server::start(&mut host, &settings).map(|_| sent(&wire, "initialize").remove(0)["params"]["initializationOptions"].clone());
-    let runs = runs.borrow().clone();
-    (started, runs)
+    (started, host)
 }
 
 #[test]
-fn by_default_the_server_runs_the_typescript_beside_it_never_the_projects() {
-    let (options, runs) = start(json!({}), (Some(0), "C:/Users/me/AppData/Roaming/npm/node_modules/typescript/lib/tsserver.js\n"));
-    let options = options.unwrap();
-    assert_eq!(options["tsserver"], json!({ "path": GLOBAL }));
-    assert_eq!(options["disableAutomaticTypingAcquisition"], true);
-    assert_eq!(options.get("plugins"), None, "no global tsserver plugin is asked for");
-    let find = runs.iter().find(|run| run.args.first().is_some_and(|arg| arg == "-e")).expect("searched");
-    assert_eq!(find.program, "node");
-    assert_eq!(find.cwd, None, "searched from /data, not the workspace");
-    assert!(find.args[1].contains("typescript/lib/tsserver.js") && !find.args[1].contains("cwd"));
+fn the_server_js_is_run_by_node_in_the_plugins_folder_never_its_cmd_in_the_workspace() {
+    let (options, host) = start(json!({}), output(Some(0), &printed(json!(SERVER_JS), json!(GLOBAL))));
+    assert_eq!(options.expect("started")["tsserver"], json!({ "path": GLOBAL }));
+    let asked = host.asked.borrow();
+    let probe = &asked.runs[0];
+    assert_eq!(
+        (probe.program.as_str(), probe.args.clone(), probe.cwd.clone()),
+        ("node", vec!["-e".to_owned(), PROBE.to_owned(), "${workspace}".to_owned()], None)
+    );
+    assert!(!PROBE.contains("cwd"), "the probe never reads the folder it runs in");
+    let spawned = &asked.spawns[0];
+    assert_eq!(spawned.program, "node", "never the typescript-language-server .cmd");
+    assert_eq!(spawned.args, vec![SERVER_JS.to_owned(), "--stdio".to_owned()]);
+    assert_eq!(spawned.cwd, None, "in /data, not the workspace");
+    assert!(asked.runs.iter().chain(&asked.spawns).all(|request| request.cwd.is_none()));
 }
 
 #[test]
-fn without_a_typescript_beside_the_server_it_does_not_start() {
-    for find in [(Some(3), ""), (Some(0), ""), (Some(0), "a\nb\n"), (None, GLOBAL)] {
-        let (options, _) = start(json!({}), find);
-        assert!(options.unwrap_err().contains("npm install -g typescript-language-server typescript"), "{find:?}");
-    }
+fn a_server_or_a_typescript_inside_the_workspace_is_never_run() {
+    let (refused, host) =
+        start(json!({}), output(Some(0), &printed(json!("C:\\work\\app\\node_modules\\typescript-language-server\\lib\\cli.mjs"), json!(GLOBAL))));
+    assert!(refused.expect_err("refused").contains("inside the workspace"));
+    assert!(host.asked.borrow().spawns.is_empty());
+    let (refused, _) = start(json!({}), output(Some(0), &printed(json!(SERVER_JS), json!("c:/WORK/app/node_modules/typescript/lib/tsserver.js"))));
+    assert!(refused.expect_err("refused").contains("npm install -g typescript-language-server typescript"), "the workspace's TypeScript is not the global one");
+}
+
+#[test]
+fn without_the_server_or_typescript_it_says_what_to_install() {
+    let (refused, _) = start(json!({}), output(Some(0), &printed(Value::Null, json!(GLOBAL))));
+    assert!(refused.expect_err("refused").contains("typescript-language-server was not found"));
+    let (refused, _) = start(json!({}), output(Some(0), &printed(json!(SERVER_JS), Value::Null)));
+    assert!(refused.expect_err("refused").contains("npm install -g typescript-language-server typescript"));
+}
+
+#[test]
+fn a_failing_probe_says_why() {
+    let failed = Ok(RunOutput { exit_code: Some(1), stderr: b"SyntaxError: boom".to_vec(), ..RunOutput::default() });
+    let (refused, _) = start(json!({}), failed);
+    assert!(refused.expect_err("refused").contains("SyntaxError: boom"));
+    let (refused, _) = start(json!({}), output(Some(0), "not json"));
+    assert!(refused.is_err());
+    let (refused, _) = start(json!({}), Ok(RunOutput { timed_out: true, ..RunOutput::default() }));
+    assert!(refused.expect_err("refused").contains("too long"));
+    let (refused, _) = start(json!({}), Err(papote_plugin_sdk::programs::RunError::ProgramMissing("node".into())));
+    assert!(refused.expect_err("refused").contains("node was not found"));
 }
 
 #[test]
 fn the_projects_own_typescript_only_once_the_person_allows_it() {
-    let (options, runs) = start(json!({ "useProjectTypescript": true }), (Some(3), ""));
-    assert_eq!(options.unwrap().get("tsserver"), None);
-    assert!(runs.iter().all(|run| run.args.first().is_none_or(|arg| arg != "-e")), "no search: {runs:?}");
+    let (options, host) = start(json!({ "useProjectTypescript": true }), output(Some(0), &printed(json!(SERVER_JS), Value::Null)));
+    assert_eq!(options.expect("started").get("tsserver"), None);
+    assert_eq!(host.asked.borrow().spawns[0].args[0], SERVER_JS, "the server itself is still the global one");
     for value in [json!("true"), json!(1), Value::Null] {
         assert!(!server::uses_project_typescript(&json!({ "useProjectTypescript": value })));
     }
-    assert_eq!(server::initialization_options(&json!({}), Some(GLOBAL))["tsserver"]["path"], GLOBAL);
+}
+
+#[test]
+fn a_start_for_the_editor_fits_its_handler_limit() {
+    let asked = budget::within(budget::HANDLER, || {
+        let (_, host) = start(json!({}), output(Some(0), &printed(json!(SERVER_JS), json!(GLOBAL))));
+        Rc::clone(&host.asked)
+    });
+    let probe = asked.borrow().runs[0].timeout_ms.expect("a timeout");
+    assert!(u64::from(probe) <= budget::HANDLER.as_millis() as u64 && probe <= 10_000, "{probe}");
 }

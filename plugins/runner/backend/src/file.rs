@@ -137,11 +137,18 @@ pub fn to_text(scripts: &Scripts) -> String {
 /// The folder the file is in.
 pub struct Store {
     dir: PathBuf,
+    /// A test's switch: every write fails, as a full disk or a locked file would.
+    #[cfg(test)]
+    pub fail_saves: bool,
 }
 
 impl Store {
     pub fn new(dir: impl Into<PathBuf>) -> Store {
-        Store { dir: dir.into() }
+        Store {
+            dir: dir.into(),
+            #[cfg(test)]
+            fail_saves: false,
+        }
     }
 
     fn path(&self) -> PathBuf {
@@ -172,6 +179,10 @@ impl Store {
 
     /// Writes `scripts` by a temporary file renamed over the file; answers the new version.
     pub fn save(&self, scripts: &Scripts) -> Result<String, String> {
+        #[cfg(test)]
+        if self.fail_saves {
+            return Err(format!("could not write {SHOWN}: the disk is full"));
+        }
         let text = to_text(scripts);
         write_atomic(&self.dir, FILE, text.as_bytes()).map_err(|e| format!("could not write {SHOWN}: {e}"))?;
         Ok(version_of(text.as_bytes()))

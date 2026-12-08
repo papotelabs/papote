@@ -2,6 +2,8 @@
 // checks: a view draws only from an answer that passed one, so an older or broken backend shows
 // "unreadable" rather than drawing half a state.
 
+import { asRefusalBase, isNum, isRec, isStr, strings, type Rec, type RefusalBase } from "./guards.ts";
+
 /** A row of a Changes group. `letter`: M, A, D, R, C, T, ? untracked, or git's two letters of a conflict. */
 export interface ChangeRow {
   path: string;
@@ -73,9 +75,6 @@ const REFUSED: ReadonlySet<string> = new Set(["not-repository", "outside", "bare
 const REFS: ReadonlySet<string> = new Set(["head", "index", "worktree", "empty"]);
 const SIDES: ReadonlySet<string> = new Set(["staged", "unstaged", "untracked", "conflict"]);
 
-type Rec = Record<string, unknown>;
-const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
-const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const strOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
 const numOrNull = (v: unknown): v is number | null => v === null || isNum(v);
 
@@ -134,17 +133,13 @@ export function asChanges(v: unknown): Changes | null {
 }
 
 /** A write of the pane that was refused: `reason`, the backend's sentence and what goes with it. */
-export interface EditRefusal {
-  ok: false;
-  reason: string;
-  message: string;
-  /** `commit`, conflicts: the paths. */
+export interface EditRefusal extends RefusalBase {
+  /** `commit`, conflicts, and `stage`, markers: the paths. */
   files?: string[];
   /** `commit`, no-identity: `userName` and/or `userEmail`. */
   missing?: string[];
-  /** `push`, no-upstream: the branch and the remote it would go to. */
+  /** `push`, no-upstream: the branch and the remote (`remote`) it would go to. */
   branch?: string;
-  remote?: string;
 }
 
 /** `stage` or `unstage` that worked: `count` paths, or everything. */
@@ -175,18 +170,16 @@ export interface Pushed {
   upstreamSet: boolean;
 }
 
-const strings = (v: unknown): string[] | null => (Array.isArray(v) && v.every((s): s is string => typeof s === "string") ? v : null);
-
 /** A refused write, or null when `v` is not one. */
 export function asEditRefusal(v: unknown): EditRefusal | null {
-  if (!isRec(v) || v.ok !== false || typeof v.reason !== "string" || typeof v.message !== "string") return null;
-  const refusal: EditRefusal = { ok: false, reason: v.reason, message: v.message };
+  const base = asRefusalBase(v);
+  if (base === null || !isRec(v)) return null;
+  const refusal: EditRefusal = base;
   const files = strings(v.files);
   if (files) refusal.files = files;
   const missing = strings(v.missing);
   if (missing) refusal.missing = missing;
-  if (typeof v.branch === "string") refusal.branch = v.branch;
-  if (typeof v.remote === "string") refusal.remote = v.remote;
+  if (isStr(v.branch)) refusal.branch = v.branch;
   return refusal;
 }
 

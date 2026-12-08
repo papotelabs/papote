@@ -8,9 +8,10 @@
 
 import { fileIconOf } from "@papote/plugin/view";
 import { isMode, type Mode } from "./mode.ts";
+import { COMMANDS } from "../shared/ids.ts";
 
 /** The Files commands a `do` hint names (the manifest's `shell.command` ids). */
-export const COMMANDS = ["quick-open", "search-files", "new-file", "new-folder"] as const;
+export { COMMANDS };
 export type Command = (typeof COMMANDS)[number];
 const isCommand = (v: string): v is Command => (COMMANDS as readonly string[]).includes(v);
 

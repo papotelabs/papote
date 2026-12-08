@@ -4,7 +4,7 @@
 
 use serde_json::json;
 
-use super::{Fixture, TempDir, details, store_in};
+use super::{Fixture, Overviews as _, TempDir, details, store_in};
 use crate::doc::{DocDetails, DocId, InvalidDoc, Limits, Source};
 use crate::layout::DEFAULT_FOLDER;
 use crate::lock;
@@ -567,7 +567,7 @@ fn the_lock_file_is_gone_after_a_failed_write() {
 #[test]
 fn a_write_while_another_writer_holds_the_lock_is_busy() {
     let mut fixture = Fixture::new();
-    let _held = lock::take(&fixture.store.layout.lock_file(), &mut super::FakeClock::default()).expect("free");
+    let _held = lock::take(&fixture.store.layout.lock_file(), &mut super::FakeClock::default(), "other").expect("free");
 
     let error = fixture.store.create(details("Git tab", "")).expect_err("busy");
 

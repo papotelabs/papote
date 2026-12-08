@@ -125,3 +125,32 @@ fn the_conversations_working_folder_is_read_when_it_is_inside_the_workspace() {
     let main = call_meta(&mut p, "status", json!({}), outside).unwrap();
     assert_eq!(main["branch"], "main", "a folder outside the workspace falls back to it");
 }
+
+#[test]
+fn blame_reads_a_sha256_repository_and_its_uncommitted_lines() {
+    let lab = super::TempDir::new();
+    let ws = lab.ws();
+    sh(&ws, &["init", "-q", "--object-format=sha256"]);
+    write(&ws, "a.txt", "one\ntwo\n");
+    sh(&ws, &["add", "a.txt"]);
+    sh(&ws, &["commit", "-q", "-m", "First\n\nPapote-Conversation: conv-7"]);
+    write(&ws, "a.txt", "one\nTWO\n");
+    let blame = call(&mut plugin(&lab), "blame", json!({ "path": "a.txt" })).unwrap();
+    let rows = blame["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{blame}");
+    assert_eq!((rows[0]["hash"].as_str().map(str::len), rows[0]["conversation"].as_str()), (Some(64), Some("conv-7")));
+    assert_eq!(rows[1]["uncommitted"], true);
+}
+
+#[test]
+fn status_keeps_branches_an_array_and_says_when_it_is_cut() {
+    let lab = repo();
+    sh(&lab.ws(), &["branch", "-q", "b"]);
+    sh(&lab.ws(), &["branch", "-q", "c"]);
+    let mut p = plugin(&lab);
+    let s = call(&mut p, "status", json!({})).unwrap();
+    assert_eq!((s["branches"].as_array().map(Vec::len), s["branchesTotal"].as_u64(), s["branchesTruncated"].as_bool()), (Some(3), Some(3), Some(false)));
+    p.plugin.limits.apply(&json!({ "commitsListed": 1 }));
+    let s = call(&mut p, "status", json!({})).unwrap();
+    assert_eq!((s["branches"].as_array().map(Vec::len), s["branchesTotal"].as_u64(), s["branchesTruncated"].as_bool()), (Some(1), Some(3), Some(true)));
+}

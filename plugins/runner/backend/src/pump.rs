@@ -8,7 +8,12 @@
 //!
 //! Once a run has ended and its log is stored to the end, the pump writes its end record, ends
 //! its history record ([`crate::history`]), applies the rotation, asks the core to `run.forget`
-//! it, and sends [`RUN_ENDED`].
+//! it, and sends [`RUN_ENDED`]. Each run record a list or a read gives is kept until the core
+//! forgets the run ([`Pump::live_runs`]): what a view that may not ask the core reads.
+//!
+//! A list that fails for another reason than the core's refusal keeps the timer, and is made
+//! again at the next tick. The refusal is told from its words ([`NO_CALLER`]): the core gives no
+//! code for it.
 //!
 //! The core answers a tick's `run.list`, `run.read` and `run.forget` (not `run.start` or
 //! `run.stop`). The first tick of a component lists the core's runs: one the history holds with
@@ -18,10 +23,10 @@
 //! after the idle stop, what a run prints waits in the ring (`logRingMiB`) until the plugin
 //! starts again, and what the ring dropped meanwhile is said in the log.
 
-use crate::core::{Core, RUN_API, ask};
+use crate::core::{Core, RUN_API, ask, now_ms};
 use crate::history::{self, History, Keep, has_ended};
-use crate::pieces::{PIECE_JSON, pieces};
-use crate::stored::{Logs, end_record, is_run_id, shown};
+use crate::pieces::{pieces, send_feed};
+use crate::stored::{Logs, end_record, is_run_id};
 use papote_plugin_sdk::Outbox;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -54,15 +59,29 @@ pub fn is_final(record: &Value) -> bool {
     matches!(record["state"].as_str(), Some("succeeded" | "failed" | "stopped"))
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
-}
-
 /// A run being stored: the core's cursor, and the bytes the ring dropped so far.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Track {
     cursor: u64,
     dropped: u64,
+}
+
+/// The records noting `gap` bytes the ring dropped before they were stored (none when `gap` is
+/// 0), moving `track` past them; `first_ts` stamps the note.
+fn gap_records(gap: u64, first_ts: Option<u64>, track: &mut Track) -> Vec<Value> {
+    if gap == 0 {
+        return Vec::new();
+    }
+    // English: the note is stored and read by any view, which has no words for it.
+    let mut line =
+        json!({ "text": format!("{gap} bytes were not kept: the run printed more than the live buffer holds before they were stored"), "stream": "system" });
+    if let Some(ts) = first_ts {
+        line["ts"] = json!(ts);
+    }
+    let close = json!({ "c": track.cursor, "close": true });
+    track.cursor += gap;
+    track.dropped += gap;
+    vec![close, json!({ "c": track.cursor, "lines": [line] })]
 }
 
 /// What reading one run did.
@@ -84,6 +103,11 @@ pub struct Pump {
     reconciled: bool,
     /// The core refused a tick's request: the timer stays off for the life of the component.
     ticks_refused: bool,
+    /// The last list of the core's runs failed (logged once until one succeeds).
+    list_failing: bool,
+    /// Each run of the core as the pump last listed or read it, until the core forgets it: what a
+    /// view that may not ask the core (the Dashboard's lent panel) reads ([`Pump::live_runs`]).
+    live: BTreeMap<String, Value>,
 }
 
 impl Pump {
@@ -98,6 +122,21 @@ impl Pump {
             ticks: 0,
             reconciled: false,
             ticks_refused: false,
+            list_failing: false,
+            live: BTreeMap::new(),
+        }
+    }
+
+    /// The core's runs as the pump last listed or read them, with no request to the core.
+    pub fn live_runs(&self) -> impl Iterator<Item = &Value> {
+        self.live.values()
+    }
+
+    /// A run record of the core a call received (a stop's answer): kept while the run is
+    /// tracked, so a view reading [`Pump::live_runs`] sees it at once.
+    pub fn note(&mut self, record: &Value) {
+        if let Some(id) = record["id"].as_str().filter(|id| self.tracks.contains_key(*id)) {
+            self.live.insert(id.to_owned(), record.clone());
         }
     }
 
@@ -130,29 +169,39 @@ impl Pump {
     /// Stops storing `run` (the core forgot it).
     pub fn untrack(&mut self, run: &str) {
         self.tracks.remove(run);
+        self.live.remove(run);
     }
 
     /// A run of the core: added to the history when new, its owner's title kept up to date, and
     /// tracked when its log is not stored to its end.
     fn see(&mut self, core: &mut dyn Core, run: &Value, out: &mut Outbox) {
-        let Some(id) = run["id"].as_str().filter(|id| is_run_id(id)) else { return };
-        if self.tracks.contains_key(id) {
-            return self.retitle(run, out);
-        }
         let mut runs = self.history.read();
+        if self.see_in(core, run, &mut runs) {
+            self.write_history(&runs, run["script"].as_str(), out);
+        }
+    }
+
+    /// [`Pump::see`] on the history `runs`, read once for a whole list: whether it changed.
+    fn see_in(&mut self, core: &mut dyn Core, run: &Value, runs: &mut Vec<Value>) -> bool {
+        let Some(id) = run["id"].as_str().filter(|id| is_run_id(id)) else { return false };
+        self.live.insert(id.to_owned(), run.clone());
+        let tracked = self.tracks.contains_key(id);
+        // A tracked run only takes an agent's conversation title as the core gives it now.
+        let owner_news = if tracked { !run["owner"]["title"].is_null() } else { !run["owner"].is_null() };
         let changed = match runs.iter_mut().find(|r| r["id"] == id) {
-            Some(r) if r["owner"] != run["owner"] && !run["owner"].is_null() => {
+            Some(r) if r["owner"] != run["owner"] && owner_news => {
                 r["owner"] = run["owner"].clone();
                 true
             }
             Some(_) => false,
+            None if tracked => false,
             None => {
                 runs.push(history::record_of(run));
                 true
             }
         };
-        if changed {
-            self.write_history(&runs, run["script"].as_str(), out);
+        if tracked {
+            return changed;
         }
         match self.logs.resume(id) {
             Ok(r) if r.ended => self.forget(core, id),
@@ -162,29 +211,27 @@ impl Pump {
             }
             Err(why) => eprintln!("runner: the stored log of {id} cannot be resumed: {why}"),
         }
-    }
-
-    /// Keeps an agent's conversation title as the core gives it now.
-    fn retitle(&mut self, run: &Value, out: &mut Outbox) {
-        if run["owner"]["title"].is_null() {
-            return;
-        }
-        let mut runs = self.history.read();
-        if let Some(r) = runs.iter_mut().find(|r| r["id"] == run["id"] && r["owner"] != run["owner"]) {
-            r["owner"] = run["owner"].clone();
-            self.write_history(&runs, run["script"].as_str(), out);
-        }
+        changed
     }
 
     /// A tick: lists the core's runs now and then, stores what each tracked run printed, and
     /// stops the timer once nothing is left to store.
     pub fn tick(&mut self, core: &mut dyn Core, out: &mut Outbox) {
-        if !self.reconciled || self.ticks.is_multiple_of(LIST_EVERY) {
-            if let Err(why) = self.list(core, out) {
-                return self.refused(&why, out);
+        let listed = if !self.reconciled || self.ticks.is_multiple_of(LIST_EVERY) { self.list(core, out) } else { Ok(()) };
+        match listed {
+            Err(why) if why.contains(NO_CALLER) => return self.refused(&why, out),
+            // Any other failure is passing: the tracked runs are still read, and the list is
+            // made again at the next tick (every tick until the first list is made).
+            Err(why) if !self.list_failing => {
+                eprintln!("runner: the core's runs could not be listed; the timer tries again: {why}");
+                self.list_failing = true;
             }
+            Err(_) => {}
+            Ok(()) => self.list_failing = false,
         }
-        self.ticks += 1;
+        if !self.list_failing {
+            self.ticks += 1;
+        }
         let mut events = 0;
         let ids: Vec<String> = self.tracks.keys().cloned().collect();
         for id in ids {
@@ -206,11 +253,10 @@ impl Pump {
         }
     }
 
+    /// The core refuses a tick's requests: the timer stops for the life of the component.
     fn refused(&mut self, why: &str, out: &mut Outbox) {
         eprintln!("runner: the core does not let the timer read runs, so logs are stored only while a view calls: {why}");
-        if why.contains(NO_CALLER) {
-            self.ticks_refused = true;
-        }
+        self.ticks_refused = true;
         out.stop_timer(TIMER);
         self.ticking = false;
     }
@@ -220,8 +266,13 @@ impl Pump {
     fn list(&mut self, core: &mut dyn Core, out: &mut Outbox) -> Result<(), String> {
         let answer = ask(core, "run.list", &json!({ "v": RUN_API }))?;
         let runs = answer["runs"].as_array().cloned().unwrap_or_default();
+        let mut history = self.history.read();
+        let mut changed = false;
         for run in &runs {
-            self.see(core, run, out);
+            changed |= self.see_in(core, run, &mut history);
+        }
+        if changed {
+            self.write_history(&history, None, out);
         }
         if !self.reconciled {
             self.reconciled = true;
@@ -240,7 +291,9 @@ impl Pump {
             if held.contains(&id.as_str()) || self.tracks.contains_key(&id) {
                 continue;
             }
-            let (last, _) = self.logs.last_records(&id).unwrap_or_default();
+            // The id is read back from history.json: it names a file only when it is a run id.
+            let file = is_run_id(&id);
+            let (last, _) = if file { self.logs.last_records(&id).unwrap_or_default() } else { Default::default() };
             let ended_at = last.iter().rev().find_map(|x| x["ts"].as_u64().or_else(|| x["lines"][0]["ts"].as_u64())).or_else(|| r["startedAt"].as_u64());
             let cursor = last.iter().rev().find_map(|x| x["c"].as_u64()).unwrap_or(0);
             let mut end = json!({ "state": "stopped", "endedOnRestart": true });
@@ -248,14 +301,12 @@ impl Pump {
                 end["endedAt"] = json!(at);
                 r["endedAt"] = json!(at);
             }
-            if is_run_id(&id)
-                && let Err(why) = self.logs.append(&id, &[json!({ "c": cursor, "close": true }), json!({ "c": cursor, "end": end })])
-            {
+            if file && let Err(why) = self.logs.append(&id, &[json!({ "c": cursor, "close": true }), json!({ "c": cursor, "end": end })]) {
                 eprintln!("runner: {why}");
             }
             r["state"] = json!("stopped");
             r["endedOnRestart"] = json!(true);
-            r["logSize"] = json!(self.logs.size(&id));
+            r["logSize"] = json!(if file { self.logs.size(&id) } else { 0 });
             changed = true;
         }
         if changed {
@@ -296,20 +347,12 @@ impl Pump {
             let mut track = self.tracks.get(id).copied().unwrap_or_default();
             let read = ask(core, "run.read", &json!({ "v": RUN_API, "run": id, "cursor": track.cursor, "maxBytes": READ_BYTES }))?;
             let record = read["run"].clone();
-            let chunks = read["chunks"].as_array().map(Vec::as_slice).unwrap_or_default();
-            let mut records = Vec::new();
-            let gap = read["dropped"].as_u64().unwrap_or(0);
-            if gap > 0 {
-                // English: the note is stored and read by any view, which has no words for it.
-                let mut line = json!({ "text": format!("{gap} bytes were not kept: the run printed more than the live buffer holds before they were stored"), "stream": "system" });
-                if let Some(ts) = chunks.first().and_then(|c| c["ts"].as_u64()) {
-                    line["ts"] = json!(ts);
-                }
-                records.push(json!({ "c": track.cursor, "close": true }));
-                track.cursor += gap;
-                track.dropped += gap;
-                records.push(json!({ "c": track.cursor, "lines": [line] }));
+            if record["id"] == id {
+                self.live.insert(id.to_owned(), record.clone());
             }
+            let chunks = read["chunks"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let gap = read["dropped"].as_u64().unwrap_or(0);
+            let mut records = gap_records(gap, chunks.first().and_then(|c| c["ts"].as_u64()), &mut track);
             for p in pieces(chunks, track.cursor) {
                 records.push(json!({ "c": p.end, "stream": p.stream, "ts": p.ts, "text": p.text }));
             }
@@ -324,7 +367,7 @@ impl Pump {
             let read_nothing = chunks.is_empty() && gap == 0;
             if !records.is_empty() {
                 let (at, _) = self.logs.append(id, &records)?;
-                *events += send(out, id, at, &records);
+                *events += send_feed(out, id, at, &records);
             }
             self.tracks.insert(id.to_owned(), track);
             match step {
@@ -366,7 +409,7 @@ impl Pump {
 
     /// Asks the core to forget `id` (its log is stored) and stops tracking it.
     fn forget(&mut self, core: &mut dyn Core, id: &str) {
-        self.tracks.remove(id);
+        self.untrack(id);
         if let Err(why) = ask(core, "run.forget", &json!({ "v": RUN_API, "run": id })) {
             eprintln!("runner: the core did not forget {id}, whose log is stored: {why}");
         }
@@ -384,8 +427,9 @@ impl Pump {
     pub fn rotate(&mut self, out: &mut Outbox) {
         let mut runs = self.history.read();
         for r in runs.iter_mut().filter(|r| history::log_kept(r)) {
-            let id = r["id"].as_str().unwrap_or_default();
-            r["logSize"] = json!(self.logs.size(id));
+            // An id read back from history.json names a file only when it is a run id.
+            let id = r["id"].as_str().filter(|id| is_run_id(id));
+            r["logSize"] = json!(id.map_or(0, |id| self.logs.size(id)));
         }
         let rotated = history::rotate(&mut runs, self.keep, now_ms());
         if rotated.is_empty() {
@@ -408,6 +452,7 @@ impl Pump {
             let mine = r["script"].as_str().is_some_and(|s| crate::script::key_of(s) == key);
             if let Some(id) = r["id"].as_str().filter(|id| mine && is_run_id(id)) {
                 self.tracks.remove(id);
+                self.live.remove(id);
                 if let Err(why) = self.logs.remove(id) {
                     eprintln!("runner: {why}");
                 }
@@ -435,33 +480,6 @@ impl Pump {
         self.write_history(&runs, script.as_deref(), out);
         Ok(json!({ "run": id }))
     }
-}
-
-/// Sends `records`, written at `at` in the file, as feed events of at most [`PIECE_JSON`] of
-/// records each (a piece is never more): the number sent.
-fn send(out: &mut Outbox, run: &str, mut at: u64, records: &[Value]) -> usize {
-    let mut sent = 0;
-    let mut batch: Vec<Value> = Vec::new();
-    let (mut start, mut size) = (at, 0);
-    for r in records {
-        let len = r.to_string().len() + 1;
-        let view = shown(r);
-        let view_len = view.to_string().len();
-        if !batch.is_empty() && size + view_len > PIECE_JSON {
-            out.event(FEED, json!({ "run": run, "at": start, "next": at, "records": std::mem::take(&mut batch) }));
-            sent += 1;
-            start = at;
-            size = 0;
-        }
-        batch.push(view);
-        size += view_len;
-        at += len as u64;
-    }
-    if !batch.is_empty() {
-        out.event(FEED, json!({ "run": run, "at": start, "next": at, "records": batch }));
-        sent += 1;
-    }
-    sent
 }
 
 #[cfg(test)]

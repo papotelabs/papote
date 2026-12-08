@@ -7,8 +7,10 @@ mod compat_tests;
 mod doc_tests;
 mod hostile_store_tests;
 mod hostile_tests;
+mod integrity_tests;
 mod layout_tests;
 mod orphan_tests;
+mod protocol_tests;
 mod rpc_tests;
 mod search_tests;
 mod store_tests;
@@ -21,7 +23,7 @@ use std::time::Duration;
 use crate::doc::{DocDetails, Limits};
 use crate::layout::{DEFAULT_FOLDER, Layout};
 use crate::lock::Clock;
-use crate::store::Store;
+use crate::store::{DocError, Orphan, Store, StoredDoc};
 
 /// A new empty folder under the system's temp folder, removed when dropped.
 pub struct TempDir(PathBuf);
@@ -115,6 +117,24 @@ impl Fixture {
         let path = self.page(page);
         std::fs::create_dir_all(path.parent().expect("in a folder")).unwrap();
         std::fs::write(path, text).unwrap();
+    }
+}
+
+/// The parts of a store's [`Store::overview`] a test looks at alone.
+pub trait Overviews {
+    /// The docs and what is wrong with the entries skipped.
+    fn list_checked(&mut self) -> Result<(Vec<StoredDoc>, Vec<String>), DocError>;
+    /// The unlisted pages.
+    fn orphans(&mut self) -> Result<Vec<Orphan>, DocError>;
+}
+
+impl Overviews for Store {
+    fn list_checked(&mut self) -> Result<(Vec<StoredDoc>, Vec<String>), DocError> {
+        self.overview().map(|overview| (overview.docs, overview.problems))
+    }
+
+    fn orphans(&mut self) -> Result<Vec<Orphan>, DocError> {
+        self.overview().map(|overview| overview.orphans)
     }
 }
 

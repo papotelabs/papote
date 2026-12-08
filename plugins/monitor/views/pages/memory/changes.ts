@@ -36,7 +36,7 @@ export class Changes {
   /** Reads the history of each of `procs` not read in the last `CHANGE_EVERY` s; forgets the others. */
   want(procs: readonly Proc[], range: Range, now: number, call: Call): void {
     const keys = new Set(procs.map((p) => Changes.key(p, range)));
-    for (const k of [...this.entries.keys()]) if (!keys.has(k)) this.entries.delete(k);
+    for (const k of this.entries.keys()) if (!keys.has(k)) this.entries.delete(k);
     for (const p of procs) {
       const key = Changes.key(p, range);
       const entry = this.entries.get(key) ?? { points: null, at: -Infinity, inFlight: false };

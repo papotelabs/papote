@@ -73,7 +73,10 @@ class PagesPane {
   /** The tree's visible rows, and its nodes while the body shows it. */
   private rows: TreeRow[] = [];
   private treeUi: { list: ElementNode<"ui-tree">; rows: VirtualRows; footer: WireText } | null = null;
-  private asked = 0;
+  /** Whether a search is waiting for the backend's answer, and whether it is to be asked again once it has it. */
+  private searching = false;
+  private searchAgain = false;
+  private drawAfterSearch = false;
 
   constructor(locale: string) {
     this.w = words(locale);
@@ -146,21 +149,37 @@ class PagesPane {
     send(remove(this.root, 1), insert(this.root, 1, this.body));
   }
 
-  /** Searches for `query` and draws, unless `draw` is false: the caller draws once it has more to show. */
+  /**
+   * Searches for `query` and draws, unless `draw` is false: the caller draws once it has more to show.
+   * One search at a time: each reads every page, and the plugin answers its calls one by one, so
+   * keys typed while one is asked only change the query, which is asked once that one answers.
+   */
   private async search(query: string, draw = true): Promise<void> {
     this.query = query;
-    const seq = ++this.asked;
     if (query.trim() === "") {
       this.results = null;
       this.searchError = null;
       if (draw) this.render();
       return;
     }
-    const found = await this.backend.search(query);
-    if (seq !== this.asked) return;
-    this.results = found.ok ? found.value : null;
-    this.searchError = found.ok ? null : found.reason;
-    if (draw) this.render();
+    this.drawAfterSearch ||= draw;
+    if (this.searching) {
+      this.searchAgain = true;
+      return;
+    }
+    this.searching = true;
+    do {
+      this.searchAgain = false;
+      const asked = this.query;
+      const found = await this.backend.search(asked);
+      // An answer to a query since changed is dropped: the loop asks the new one, or it was cleared.
+      if (this.query !== asked) continue;
+      this.results = found.ok ? found.value : null;
+      this.searchError = found.ok ? null : found.reason;
+    } while (this.searchAgain && this.query.trim() !== "");
+    this.searching = false;
+    if (this.drawAfterSearch) this.render();
+    this.drawAfterSearch = false;
   }
 
   /** The tree's rows and footer, when the pane shows the tree (no search, a wiki read). */

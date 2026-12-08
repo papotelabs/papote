@@ -1,15 +1,18 @@
-//! The domain of a workspace's wiki: a [`Doc`] and the rules it keeps, and [`relink`], what a
-//! rename does to the links pointing at the renamed doc. No IO: the store reads and writes the
-//! files. The messages are worded in the wiki page (wiki: Wiki plugin ›
+//! The domain of a workspace's wiki: a [`Doc`] and the rules it keeps, and [`relink`]
+//! (`relink.rs`), what a rename does to the links pointing at the renamed doc. No IO: the store
+//! reads and writes the files. The messages are worded in the wiki page (wiki: Wiki plugin ›
 //! Errors).
 //!
 //! Two departures: the page's and the sources' limits are [`Limits`], settings checked when
 //! writing and never when reading (wiki: Wiki plugin › Limits); and a rename carries
 //! `[[Name#Heading]]` links too, keeping the heading (decided 5).
 
+use std::collections::HashSet;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+
+pub(crate) use crate::relink::relink;
 
 /// Why the details of a doc were refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +32,8 @@ pub enum InvalidDoc {
     InvalidDir { dir: String },
     /// More sources than a doc may list.
     TooManySources { limit: usize },
+    /// A name holding a character a `[[link]]` reads as its end, its heading or its label.
+    NameBreaksLinks { name: String },
 }
 
 impl fmt::Display for InvalidDoc {
@@ -39,6 +44,10 @@ impl fmt::Display for InvalidDoc {
             Self::InvalidSource { number, shown, reason } => write!(f, "source {number} ({shown}) is not valid: {reason}"),
             Self::InvalidDir { dir } => write!(f, "a doc's folder must be a path like backend/api, without .., got {dir:?}"),
             Self::TooManySources { limit } => write!(f, "a doc may list at most {limit} sources"),
+            Self::NameBreaksLinks { name } => write!(
+                f,
+                "a doc's name must not hold #, |, [, ] or a line break, which a [[link]] to it would read as its heading, its label or its end: got {name:?}"
+            ),
         }
     }
 }
@@ -48,7 +57,7 @@ impl std::error::Error for InvalidDoc {}
 /// Where a doc's content comes from: a file of the workspace, a web page, or a piece of text
 /// pasted in. Stored in the index as `{"kind": "file", "path": …}`, `{"kind": "url", "url": …,
 /// "title": …}` or `{"kind": "text", "text": …}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Source {
     /// A path relative to the workspace folder.
@@ -267,10 +276,12 @@ impl Doc {
                 limit: limits.page_chars,
             });
         }
+        // A set, so that a list of many sources (an index entry is read with no limit) stays linear.
         let mut sources: Vec<Source> = Vec::new();
+        let mut listed = HashSet::new();
         for (index, raw) in details.sources.iter().enumerate() {
             let source = raw.checked(index + 1)?;
-            if !sources.contains(&source) {
+            if listed.insert(source.clone()) {
                 sources.push(source);
             }
         }
@@ -323,107 +334,21 @@ impl Doc {
     }
 }
 
+/// Refuses a name a `[[link]]` cannot name: one holding `#` or `|` (read as the start of a heading
+/// or a label), `[` or `]` (the link's end), or a line break or other control character. Checked
+/// when a name is written (a create, a rename, an adoption), not when the index is read, so an
+/// existing page named so still lists.
+pub(crate) fn check_link_name(name: &str) -> Result<(), InvalidDoc> {
+    if name.chars().any(|c| matches!(c, '#' | '|' | '[' | ']') || c.is_control()) {
+        return Err(InvalidDoc::NameBreaksLinks { name: name.to_owned() });
+    }
+    Ok(())
+}
+
 /// Whether `a` and `b` name the same page as a link matches them: ignoring case and surrounding
 /// space.
 pub fn same_name(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
-}
-
-/// `documentation` with every `[[Doc name]]` link to the doc named `from` turned into a link to
-/// `to`: what a rename does to the links pointing at the renamed doc.
-///
-/// A link matches as the Wiki tab resolves it: by name, ignoring case and the spaces inside the
-/// brackets. What follows the name from a `#` (a heading) or a `|` (a label) is kept. Code is left
-/// as written (fenced blocks and inline code spans), since `[[...]]` there is an example, not a link.
-pub fn relink(documentation: &str, from: &str, to: &str) -> String {
-    let from = from.trim().to_lowercase();
-    let mut relinked = String::with_capacity(documentation.len());
-    // The fence that opened the code block we are in: its character and length.
-    let mut fence: Option<(char, usize)> = None;
-    for line in documentation.split_inclusive('\n') {
-        let marker = fence_marker(line);
-        match (fence, marker) {
-            (None, Some(opening)) => {
-                fence = Some(opening);
-                relinked.push_str(line);
-            }
-            (Some((open, length)), Some((close, run))) if open == close && run >= length => {
-                fence = None;
-                relinked.push_str(line);
-            }
-            (Some(_), _) => relinked.push_str(line),
-            (None, None) => relink_line(line, &from, to, &mut relinked),
-        }
-    }
-    relinked
-}
-
-/// The fence a line opens or closes a code block with (up to three spaces, then three or more
-/// backticks or tildes) as its character and length.
-fn fence_marker(line: &str) -> Option<(char, usize)> {
-    let indent = line.len() - line.trim_start_matches(' ').len();
-    let rest = &line[indent..];
-    let fence = rest.chars().next().filter(|c| matches!(c, '`' | '~'))?;
-    let run = rest.chars().take_while(|c| *c == fence).count();
-    (indent <= 3 && run >= 3).then_some((fence, run))
-}
-
-/// One line outside a code block, relinked into `out`. `from` is lowercased and trimmed.
-fn relink_line(line: &str, from: &str, to: &str, out: &mut String) {
-    let mut rest = line;
-    while let Some(start) = rest.find(['`', '[']) {
-        out.push_str(&rest[..start]);
-        rest = &rest[start..];
-        if rest.starts_with('`') {
-            // An inline code span runs to the next run of as many backticks; without one, the
-            // backticks are plain text.
-            let run = rest.chars().take_while(|c| *c == '`').count();
-            let end = closing_ticks(&rest[run..], run).map_or(run, |close| run + close);
-            out.push_str(&rest[..end]);
-            rest = &rest[end..];
-        } else if let Some((suffix, after)) = link_to(rest, from) {
-            out.push_str("[[");
-            out.push_str(to);
-            out.push_str(suffix);
-            out.push_str("]]");
-            rest = after;
-        } else {
-            out.push_str(&rest[..1]);
-            rest = &rest[1..];
-        }
-    }
-    out.push_str(rest);
-}
-
-/// When `text` starts with a `[[…]]` link to the page `from` (lowercased and trimmed): what
-/// follows the name inside the brackets (`#Heading`, `|label`, or nothing), and the text after
-/// the link.
-fn link_to<'a>(text: &'a str, from: &str) -> Option<(&'a str, &'a str)> {
-    let inner = text.strip_prefix("[[")?;
-    // The first bracket or line end ends the search: a target holds none, so a long run of `[` is
-    // not read to its end from each of them.
-    let close = inner.find(['[', ']', '\n'])?;
-    if !inner[close..].starts_with("]]") {
-        return None;
-    }
-    let target = &inner[..close];
-    let (name, suffix) = target.split_at(target.find(['#', '|']).unwrap_or(close));
-    (name.trim().to_lowercase() == from).then(|| (suffix, &inner[close + 2..]))
-}
-
-/// Where the run of exactly `length` backticks that closes a code span ends in `text`, if there
-/// is one: a run of another length neither closes it nor counts.
-fn closing_ticks(text: &str, length: usize) -> Option<usize> {
-    let mut offset = 0;
-    while let Some(found) = text[offset..].find('`') {
-        let at = offset + found;
-        let run = text[at..].chars().take_while(|c| *c == '`').count();
-        if run == length {
-            return Some(at + run);
-        }
-        offset = at + run;
-    }
-    None
 }
 
 /// Normalises a folder: `\` read as `/`, leading, trailing, empty and `.` segments dropped. A

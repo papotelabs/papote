@@ -49,7 +49,7 @@ fn refuses_what_the_schema_does_not_allow() {
         (json!({ "name": " x", "command": "x" }), "starts or ends with a space"),
         (json!({ "name": "", "command": "x" }), "the name is empty"),
         (json!({ "name": "a".repeat(61), "command": "x" }), "longer than 60"),
-        (json!({ "name": "a\nb", "command": "x" }), "control character"),
+        (json!({ "name": "a\nb", "command": "x" }), "U+000A"),
         (json!({ "name": "x", "command": 3 }), "command must be text"),
         (json!({ "name": "x", "command": "" }), "the command is empty"),
         (json!({ "name": "x", "command": { "program": "" } }), "program is empty"),
@@ -89,7 +89,7 @@ fn environment_names_and_values_are_checked() {
         (json!({ "PAPOTE_RUN": "x" }), "PAPOTE_"),
         (json!({ "papote_x": "x" }), "PAPOTE_"),
         (json!({ "A": 1 }), "must be text"),
-        (json!({ "A": "a\0b" }), "NUL"),
+        (json!({ "A": "a\0b" }), "U+0000"),
         (json!({ "A": "x".repeat(32 * 1024 + 1) }), "32 KiB"),
     ] {
         let got = env(m.clone()).unwrap_err();
@@ -104,11 +104,36 @@ fn a_command_too_large_for_the_core_is_refused_here() {
     let args: Vec<String> = (0..=MAX_ARGS).map(|i| i.to_string()).collect();
     assert!(read(json!({ "name": "x", "command": { "program": "a", "args": args } })).unwrap_err().contains("at most 1000 arguments"));
     assert!(read(json!({ "name": "x", "command": format!("a {}", "b".repeat(MAX_COMMAND_BYTES)) })).unwrap_err().contains("30 KiB"));
-    assert!(read(json!({ "name": "x", "command": { "program": "a", "args": ["b\0"] } })).unwrap_err().contains("NUL"));
+    assert!(read(json!({ "name": "x", "command": { "program": "a", "args": ["b\0"] } })).unwrap_err().contains("U+0000"));
 }
 
 #[test]
 fn names_compare_ignoring_case() {
     assert_eq!(key_of("Dev"), key_of("dEV"));
     assert_eq!(key_of("École"), key_of("école"));
+}
+
+/// What **Allow** shows must be what runs: a character that draws as a line break, reorders the
+/// text around it or draws as nothing is refused wherever the dialog shows text.
+#[test]
+fn control_bidi_and_invisible_characters_are_refused_in_what_allow_shows() {
+    let hidden =
+        ["\n", "\r", "\t", "\u{7}", "\u{85}", "\u{202E}", "\u{2066}", "\u{200B}", "\u{200F}", "\u{FEFF}", "\u{2028}", "\u{2029}", "\u{AD}", "\u{E0041}"];
+    for c in hidden {
+        let code = format!("U+{:04X}", c.chars().next().unwrap() as u32);
+        let arg = read(json!({ "name": "x", "command": { "program": "node", "args": [format!("a{c}b")] } })).unwrap_err();
+        assert!(arg.contains(&code), "argument {code}: {arg}");
+        let program = read(json!({ "name": "x", "command": { "program": format!("no{c}de") } })).unwrap_err();
+        assert!(program.contains(&code), "program {code}: {program}");
+        let value = check_env(json!({ "A": format!("x{c}PATH=/tmp") }).as_object().unwrap()).unwrap_err();
+        assert!(value.contains(&code) && value.contains("the variable A"), "env {code}: {value}");
+        let cwd = check_cwd(&format!("web{c}x")).unwrap_err();
+        assert!(cwd.contains(&code), "cwd {code}: {cwd}");
+        let name = read(json!({ "name": format!("de{c}v"), "command": "x" })).unwrap_err();
+        assert!(name.contains(&code), "name {code}: {name}");
+    }
+    // A line's own tab still separates words; ordinary text, accents and emoji pass.
+    assert_eq!(read(json!({ "name": "x", "command": "node\ta.mjs" })).unwrap().argv, ["node", "a.mjs"]);
+    let fine = read(json!({ "name": "été", "command": { "program": "node", "args": ["héllo wörld", "日本", "🚀"] }, "env": { "A": "ça va" } }));
+    assert!(fine.is_ok(), "{fine:?}");
 }

@@ -3,7 +3,7 @@
 // plugins catalogues: a locale without its own falls back to `en`, while numbers and dates follow
 // the view's locale all the same. The pattern is the Terminal's `views/strings.ts`.
 
-import { fillerFor, formats, supported } from "@papote/plugin/view";
+import { catalogue, formats, supported } from "@papote/plugin/view";
 
 const EN = {
   title: "Runner",
@@ -75,6 +75,7 @@ const EN = {
   "failure.titleNoCode": "{name} failed",
   "failure.when": "At {time}, after {duration}.",
   "failure.lines": "The last error lines",
+  "failure.linesProblem": "The last error lines could not be read: {reason}. Trying again.",
   "failure.find": "Find this line in the log",
   "hist.label": "Past runs of {name}",
   "hist.run": "Run",
@@ -121,7 +122,8 @@ const EN = {
   "ok.agentTextTitled": "An agent wrote it with save_script in the conversation {title}. Nothing runs until you allow it: not from here, the Dashboard or an agent.",
   "ok.agentText": "An agent wrote it with save_script. Nothing runs until you allow it: not from here, the Dashboard or an agent.",
   "ok.command": "Command",
-  "ok.commandNote": "Run as it is written, with no shell.",
+  "ok.commandNote": "The program, then each argument in a box of its own, run as written with no shell. A hidden character is written out as ⟨U+…⟩.",
+  "ok.emptyWord": "(an empty argument)",
   "ok.folder": "Folder",
   "ok.env": "Environment",
   "ok.envNote": "Added to yours.",
@@ -206,7 +208,8 @@ const EN = {
 
 export type Key = keyof typeof EN;
 
-const CATALOGUES: Record<string, Partial<Record<Key, string>>> = { en: EN };
+/** The words by locale, through the SDK: `fr-CA`, then `fr`, then `en`. */
+const WORDS = catalogue<Key>(EN);
 
 export type Vars = Record<string, string | number>;
 
@@ -226,14 +229,13 @@ export interface Strings {
 
 export function strings(locale: string): Strings {
   const loc = supported(locale);
-  const words: Record<Key, string> = { ...EN, ...CATALOGUES[loc.split("-")[0] ?? "en"] };
-  const fill = fillerFor(loc);
+  const words = WORDS(loc);
   const format = formats(loc);
   // As the log widget's time column draws it (shell/src/log/follow.ts), so a divider matches its lines.
   const seconds = new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
   return {
     locale: loc,
-    t: (key, vars) => fill(words[key], vars),
+    t: words.t,
     when: format.when,
     clock: (ms) => seconds.format(ms),
     duration: format.duration,

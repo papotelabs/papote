@@ -118,6 +118,35 @@ pub fn key_of(name: &str) -> String {
     name.to_lowercase()
 }
 
+/// Whether `c` would not draw as itself in **Allow**: a control character (a tab and a line
+/// break included), or a format character that reorders the text around it (bidi embeddings,
+/// overrides and isolates), draws as nothing (zero-width spaces and joiners, the word joiner, a
+/// soft hyphen, the byte-order mark, tag characters) or breaks the line (U+2028, U+2029).
+fn is_hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{AD}'
+                | '\u{61C}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{FEFF}'
+                | '\u{FFF9}'..='\u{FFFB}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
+/// Refuses `s` when it holds a character [`is_hidden`] names: what the person allows must be
+/// what they read (wiki: Runner plugin, Approval). `what` names the field in the refusal.
+fn check_shown(what: &str, s: &str) -> Result<(), String> {
+    match s.chars().find(|&c| is_hidden(c)) {
+        Some(c) => Err(format!("{what} holds a control or invisible character (U+{:04X}), which Allow could not show as it is", c as u32)),
+        None => Ok(()),
+    }
+}
+
 fn check_name(s: &str) -> Result<String, String> {
     if s.trim().is_empty() {
         return Err("the name is empty".into());
@@ -128,9 +157,7 @@ fn check_name(s: &str) -> Result<String, String> {
     if s.chars().count() > MAX_NAME_CHARS {
         return Err(format!("the name is longer than {MAX_NAME_CHARS} characters"));
     }
-    if s.chars().any(char::is_control) {
-        return Err("the name holds a control character".into());
-    }
+    check_shown("the name", s)?;
     Ok(s.to_owned())
 }
 
@@ -157,10 +184,7 @@ fn check_argv(argv: &[String]) -> Result<(), String> {
     if argv.iter().map(String::len).sum::<usize>() > MAX_COMMAND_BYTES {
         return Err(format!("a command holds at most {} KiB", MAX_COMMAND_BYTES / 1024));
     }
-    if argv.iter().any(|a| a.contains('\0')) {
-        return Err("the command holds a NUL character".into());
-    }
-    Ok(())
+    argv.iter().try_for_each(|a| check_shown("the command", a))
 }
 
 /// A folder relative to the workspace: no `..`, no root, no drive, no network path, no `:`
@@ -169,9 +193,7 @@ pub fn check_cwd(s: &str) -> Result<Option<String>, String> {
     if s.len() > MAX_CWD_BYTES {
         return Err(format!("cwd holds at most {} KiB", MAX_CWD_BYTES / 1024));
     }
-    if s.chars().any(char::is_control) {
-        return Err("cwd holds a control character".into());
-    }
+    check_shown("cwd", s)?;
     if s.trim().is_empty() {
         return Ok(None);
     }
@@ -188,7 +210,8 @@ pub fn check_cwd(s: &str) -> Result<Option<String>, String> {
 }
 
 /// Additions to the person's environment: names `[A-Za-z_][A-Za-z0-9_]*`, none starting
-/// `PAPOTE_` in any case, values text of at most 32 KiB with no NUL.
+/// `PAPOTE_` in any case, values text of at most 32 KiB with no control or invisible character
+/// (each is drawn on a line of its own in **Allow**, so a line break would draw a variable more).
 pub fn check_env(m: &Map<String, Value>) -> Result<BTreeMap<String, String>, String> {
     if m.len() > MAX_ENV {
         return Err(format!("a script adds at most {MAX_ENV} environment variables"));
@@ -207,9 +230,7 @@ pub fn check_env(m: &Map<String, Value>) -> Result<BTreeMap<String, String>, Str
         if value.len() > MAX_ENV_VALUE_BYTES {
             return Err(format!("the variable {name}: its value is longer than 32 KiB"));
         }
-        if value.contains('\0') {
-            return Err(format!("the variable {name}: its value holds a NUL character"));
-        }
+        check_shown(&format!("the variable {name}: its value"), value)?;
         env.insert(name.clone(), value.to_owned());
     }
     Ok(env)

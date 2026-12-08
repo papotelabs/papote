@@ -25,7 +25,7 @@ notice `options` when one of them changes).
 
 ## Other plugins in the editor (stage E4)
 
-`offer` names `editor.gutter`, `.diagnostics`, `.lens`, `.hover`, `.definition` (`many`, data)
+`offer` names `tree.decorations`, `editor.gutter`, `.diagnostics`, `.lens`, `.changes`, `.hover`, `.definition` (`many`, data)
 and `save.transform` (`chain`, data). The widget calls `editor.extend` (one slot, the saved text)
 and `editor.live` (the unsaved text); Files calls the contributors through the core's
 `slot.call` (`papote:plugin/slots`) and relays their items (`backend/src/extend.rs`). `.live`
@@ -37,6 +37,14 @@ before writing when `formatOnSave` is on; a failing step writes nothing. The vie
 `contributors`, and notes an error outside a save once per file (`views/editorExtensions.ts`).
 The demo plugin is a contributor (`TODO` marks).
 
+`editor.changes` (`many`, data, context `{ path }`) is a fourth pushed slot, asked on open, after
+a save, on `extend.refresh` and live while typing, relayed like the others (`slot:
+"files.editor.changes"`). Its items are `ChangeItem { kind: "added" | "modified" | "removed"; from;
+to; count?; title? }`: 1-based inclusive lines of the buffer; for `removed`, `from === to` is the
+line after which lines went (0: before the first). The shell draws a 3 px bar in a gutter beside
+the line numbers (green added, blue modified) and a red wedge for removed lines (git's contribution
+is `live: true`). `files.tree.decorations` (`many`, data) is the Explorer's: see below.
+
 ## The Files tab
 
 `contribute.shell.tab`, id `files`; `views/tab.ts` bundled into `dist/views/tab.js`, with
@@ -46,7 +54,12 @@ words in `views/strings.ts` (English only; numbers, sizes, plurals and sorting f
 
 - **Left:** tabs **Explorer** and **Search**. The Explorer is a virtual `ui-tree`, each folder
   listed when first opened, excluded and `.gitignore`d entries dimmed (decision 12), files with
-  unsaved edits marked. A click on a file or a folder only selects it, as in every list.
+  unsaved edits marked. Other plugins colour rows and add a letter through the slot
+  `files.tree.decorations`: the view calls `tree.decorations {}` (`{ items: [{ path, letter (1–2
+  characters), tone, title }] }`, at most 20,000, one per path) on mount, after its own create,
+  rename, delete and save, and every 5 s while shown; a file's row takes its tone and letter
+  (`ui-list-item` `tone`, `decoration`), a folder the most severe tone inside it and a “•”
+  (`views/decorations.ts`). An error or no contributor leaves the tree plain. A click on a file or a folder only selects it, as in every list.
   Enter or a double-click (`activate`) opens a file, and opens or closes a folder; a folder's
   chevron opens or closes it on one click. The
   arrows, Home, End, the page keys, type-ahead, a right-click and a Ctrl or Shift click only
@@ -112,9 +125,10 @@ words in `views/strings.ts` (English only; numbers, sizes, plurals and sorting f
   since `base`; when the file's content is no longer `base`, nothing is written and the answer
   is `conflict`: the editor then merges the disk's changes as on a change on disk (below) and
   saves again, or asks. Lines left alone keep their own line ending and the BOM stays.
-- **Changes on disk (decisions 2, 3; `views/diskSync.ts`, `diskWatch.ts`):** Papote gives a plugin
-  no watcher yet, so the view asks `editor.version` of the file shown every 2 s (`POLL_MS`), and
-  at once when the backend's notice `disk` says Files wrote it for the agent; a version that is
+- **Changes on disk (decisions 2, 3; `views/diskSync.ts`, `diskWatch.ts`):** the view watches the
+  file shown (`watchPaths`) and asks `editor.version` when Papote says it changed, and every 60 s
+  (`SAFETY_MS`) as a net; while the watch is not up, or cannot be, every 2 s (`POLL_MS`); and at
+  once when the backend's notice `disk` says Files wrote it for the agent; a version that is
   not the editor's last sends the editor `rebase`. The editor calls `editor.changes`: a clean
   buffer takes the change silently; a dirty one merges what touches none of its lines
   (`merged`: a strip with **Compare**, **Undo the merge** and Dismiss, and a toast whose one
@@ -156,6 +170,7 @@ words in `views/strings.ts` (English only; numbers, sizes, plurals and sorting f
 | Handler | Answers |
 |---|---|
 | `tree.list { path }` | `{ path, entries: [{ name, dir, size?, excluded? }], more? }`, at most 20,000 entries |
+| `tree.decorations {}` | `{ items: [{ path, letter, tone, title }], errors?: [{ plugin, message }] }`: the contributors of `files.tree.decorations` through one `slot.call`, one item per path (the higher priority wins), at most 20,000; items are checked (`backend/src/decorations.rs`: workspace-relative `/` path with no `..`, letter of 1–2 characters, a `Tone`, title up to 200 characters) and a bad one is dropped. A contributor's failure goes to `errors`; the handler never fails |
 | `file.info { path }` | `{ path, size, binary, type?, tooLarge, maxOpenMB }`; a folder `{ path, dir: true }` |
 | `editor.open`, `editor.read` | the `ui-code-editor` contract (`packages/plugin/src/editor.ts`); `readOnly` unless UTF-8 within `maxOpenMB`; over it `mode: "window"` |
 | `editor.find { path, version, query, options, cursor? }` | window mode's find over the whole file on disk (`backend/src/find.rs`): `{ version, matches: [{ line, from, to }], done, cursor?, scanned }`, a slice of at most 500 matches or about 200 ms, lines as `editor.read` numbers them, columns in UTF-16 units. A changed file answers its new version, no matches, `done`; a query Rust cannot compile (look-around, back-references) fails with `bad-query: …`. Regexes are read as JavaScript's (`backend/src/jsregex.rs`) |
@@ -167,6 +182,7 @@ words in `views/strings.ts` (English only; numbers, sizes, plurals and sorting f
 | `proposal.open { id }`, `proposal.read { id, version, from, to }` | a proposal's text as `editor.open` and `.read` answer, read-only: the `ui-diff` side `{ source: "proposal", args: { id } }` |
 | `file.create { path }`, `folder.create { path }` | `{ path }`; never over an entry, folders made as needed |
 | `file.rename { from, to }` | `{ from, to, dir }`; never over an entry or into itself |
+| `file.copy { from, into }` | `{ path, dir }`: a copy of a file or folder in folder `into`, under its own name when free there, else `name copy.ext`, `name copy 2.ext`…; never over an entry, into itself, `.git` or through a link |
 | `files.find { query, limit?, fresh? }` | `{ files: [{ path, line? }], total }` |
 | `search.run { query, regex?, caseSensitive? }`, `search.file { path, … }` | the agent's search answers (counts per file; one file's lines) |
 
@@ -176,7 +192,8 @@ words in `views/strings.ts` (English only; numbers, sizes, plurals and sorting f
 |---|---|---|
 | `shell.link` | scheme `file` | `links.resolve { workspace, links }`: `file:<path>[#<from>[-<to>]]` → `/w/<ws>/files/<path>?line=…` (a Markdown file without lines: `?view=text`), target `{ lines }`, title `name:16-17`, the real letter case; `not-found`, `forbidden` (outside the workspace), `invalid`, `unavailable` (folder missing). One `stat` a link. |
 | `shell.search` | `files` | `search.palette`: a "Files" group (each a `file:` link), then a "Search" group: **Find "q" in <open file>** (`?find=`, only with a file open, `Alt+Enter`) and **Search "q" in all files** (`?search=`), both `secondary`. Worded by the request's `locale` (`backend/src/words.rs`: English only; another language falls back to it). |
-| `shell.menu` | `files.tree-row`: `open`, `new-file`, `new-folder`, `rename`; `files.editor-tab`: `tab-close`, `tab-close-others`, `tab-close-right`, `tab-save`, `tab-reveal` | `menu.run`: checks the row's or tab's path and sends the view `view.event` `action`. |
+| `shell.menu` | `files.tree-row`: `open`, `new-file`, `new-folder`, `copy`, `paste`, `rename`, `delete`; `files.editor-tab`: `tab-close`, `tab-close-others`, `tab-close-right`, `tab-save`, `tab-reveal` | `menu.run`: checks the row's or tab's path and sends the view `view.event` `action`. |
+| `shell.menu` | `files.tree-row`: `copy-name`, `copy-path` | none: `copy` items, the shell copies the row's `name`, or its `path` as an absolute path, to the clipboard. |
 | `shell.command` | `quick-open` (Mod+P), `search-files` (Mod+Shift+F), `new-file`, `new-folder`; scope `global` (the default) | `command.run`: when `context.route` is an address of the Files tab, sends the view `view.event` `action` and answers `{}` (the address and Back stay); from anywhere else answers `{ route: { tab: "files", query: { do: <command> } } }`, which the shell follows. |
 
 After Files creates, renames or moves an entry (or the agent's `write` creates a file), it sends
@@ -186,8 +203,8 @@ After Files creates, renames or moves an entry (or the agent's `write` creates a
 
 | Tool (on the wire) | Does |
 |---|---|
-| `read` (`files__read`) | A file numbered, a line range (`from`, `to`) or an `outline`, always with the file's `version`. A whole file over `maxReadKB` is refused with its size, line count and a hint. A binary file answers `binary: true`, its type, size and version. |
-| `search` (`files__search`) | `path` naming one file: its matching lines (`maxMatches`, `context`), `total`, `more`, `version`; works on files too large to read. A folder, a glob or no `path`: counts per file first, `lines: true` for the lines. `names: true`: file paths. Skips the `exclude` globs (relative to the workspace, whatever the scope), `.gitignore`d files (the scope's own `.gitignore` included) and binary files, and says what it skipped in one shape, `skipped { excluded, binary, gitignored, note }`: lists and a count when Files walked, `null` when rg searched (rg names nothing it skips). A glob without a `/` (`*.rs`) matches file names at any depth, as rg's `--glob` does. rg has 100 s of a tool call and 10 s of a handler; one that passes it is not followed by Files' own search, which would be slower. |
+| `read` (`files__read`) | A file numbered, a line range (`from`, `to`) or an `outline`, always with the file's `version`. A whole file over `maxReadKB` is refused with its size, line count and a hint. A binary file answers `binary: true`, its type, size and version. A range whose first line alone passes `maxReadKB` (a minified file) shows its start and says so; a line is held up to 8 MiB (`LINE_MAX`), past which it is cut. |
+| `search` (`files__search`) | `path` naming one file: its matching lines (`maxMatches`, `context`), `total`, `more`, `version`; works on files too large to read; `maxMatches` is taken at most 1000 and `context` at most 50, and the answer stops at `maxReadKB` (the rest counted in `more`). A folder, a glob or no `path`: counts per file first, `lines: true` for the lines. `names: true`: file paths. Skips the `exclude` globs (relative to the workspace, whatever the scope), `.gitignore`d files (the scope's own `.gitignore` included) and binary files, and says what it skipped in one shape, `skipped { excluded, binary, gitignored, note }`: lists and a count when Files walked, `null` when rg searched (rg names nothing it skips). A glob without a `/` (`*.rs`) matches file names at any depth, as rg's `--glob` does. rg has 100 s of a tool call and 10 s of a handler; one that passes it is not followed by Files' own search, which would be slower. |
 | `edit` (`files__edit`) | `old` (exact text, found once) or `lines` (`"16-17"`, with `version`) replaced by `new`. Answers the lines replaced and their new place, the counts and the new `version`; never the file. New lines take the ending of the lines they go in (a CRLF file stays CRLF); an edit by `lines` of a last line without a break adds one when `new` ends with it. |
 | `write` (`files__write`) | Creates a file and its folder, or replaces one (with `version`). Marked `confirm: hard-to-undo` in the manifest: every call, a create too, raises a confirmation card before it runs. `edit` is not marked. |
 
@@ -208,7 +225,17 @@ after reading its lines; its whole-file read, its search and every write still h
 **Writes** (the save, `edit`, `write`, and Files' own `/data` files) go to a temporary file
 beside the file (`.<name>.<n>.files-tmp`), renamed over it: a write cut off part-way leaves the old
 content or the new, never a truncated file. A new file is first taken empty, so one that appeared
-meanwhile is never written over. A symbolic link is written through in place. **A rename** to a
+meanwhile is never written over. A script (a file starting with `#!`) is written in place instead,
+so it stays executable: WASI can neither read nor set a mode, and a renamed temporary file would
+lose the bit; that write is not atomic. `edit` and `write` read the file again just before
+writing, and write nothing when another writer changed it since. A creating `write` keeps to the
+Explorer's names (no Windows device name, no `:`, `?`, `*`, no trailing dot or space).
+
+**Links.** `refuse_git` reads names only, so no change Files makes goes through a symbolic link
+(`Workspace::refuse_links`): `edit` and `write` refuse a link anywhere in the path, the last segment
+included; create, rename, delete and the tab's Delete refuse a link on the way and move or trash a
+link at the end as itself. A link `g -> .git` cannot carry a write into Git's folder. Only the Files
+tab's save, which the person makes, still writes through a link in place. **A rename** to a
 name differing in letter case only is allowed when the disk takes the two for one file, and
 refused when another entry has that spelling (told from the folder's listing, as a component has
 no inode or file index to compare).
@@ -236,9 +263,13 @@ In Papote: a debug server finds `plugins/files`; add it to a workspace that has 
 
 ## Permissions
 
-- `files.read` and `files.write`: `${workspace}`, seen as `/workspace` in the component.
-- `programs.always`: `rg`. Its path is recorded when the plugin is added; when `rg` is not
-  installed, the run answers `program-missing` and Files uses its own walk (`backend/src/walk.rs`).
+- `files.write:${workspace}`, seen as `/workspace` in the component.
+- `program:rg`, optional: its path is recorded when the plugin is added; when `rg` is not
+  installed or not granted, the run is refused and Files uses its own walk (`backend/src/walk.rs`),
+  which stops at the call's time (10 s of a handler, 100 s of a tool) and answers `partial: true`.
+  An rg run that passes its time, or whose output passes the runner's cap, is not followed by
+  that walk: the answer asks to narrow the search.
+- `capability:clipboard.write`, for the `ui-copy-button` of the open file's path.
 
 ## Temporary (stopgaps of F1)
 
@@ -249,7 +280,6 @@ Each is marked `STOPGAP` in the code; remove it when Papote gives the piece.
 | b | A tool call carries no conversation or step: a refusal says "changed since your read" without "at step <n>, by <title>"; no "unchanged since step <n>" read (`force` is accepted and ignored). | piece 1 (`_meta`) |
 | c | The core drops image blocks from tool results, so a PNG, JPEG, GIF or WebP answers `binary: true`. | piece 2 |
 | d | No core result cap: every answer is kept under `maxReadKB` by Files. | piece 2 |
-| – | `rg` is in `programs.always`, not `programs.detect`. | piece 17 |
 
 Stopgap (a), compiled-in settings, ended in 0.3.0.
 
@@ -258,8 +288,8 @@ Stopgap (a), compiled-in settings, ended in 0.3.0.
 - **The undo copy's limits as settings** (10 minutes, 256 MiB): constants in the runner's
   `trash.rs` for now. Delete itself (decisions 8, 28) is built since 0.12.0, through `papote:trash`,
   for the Files tab and the agent's `delete`.
-- **Watching the folder** (decision 2): `papote:watch`, piece 12. Until then the view looks at the
-  file shown every 2 s; a dirty file in another tab is looked at when it is shown again.
+- **Watching the folder** (decision 2): only the file shown is watched (above); a dirty file in
+  another tab is looked at when it is shown again.
 - **Settling the agent's card for a proposal**: `card.update` and a card `ref` (piece 13), and the
   conversation in `_meta` (piece 1). The agent is told `pending` in the tool's answer only.
 - **Replace across files** (Search's Replace all, which would send `apply` into an open dirty

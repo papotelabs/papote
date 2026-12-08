@@ -17,15 +17,11 @@
 // The frame is the same browser as the app, with the same fonts, so the copy wraps as the page did.
 
 import { BODY_CLASS, HTML_CLASS, mockupSheet } from "./css.ts";
+import { MAX_ELEMENTS, admit, pictureHeight, pictureWidth } from "./limits.ts";
 import type { Theme } from "./theme.ts";
 
 const XHTML = "http://www.w3.org/1999/xhtml";
 const SVG = "http://www.w3.org/2000/svg";
-
-/** The tallest picture, in pixels. */
-export const MAX_HEIGHT = 8000;
-/** The most elements copied; the rest of the page is left out. */
-export const MAX_ELEMENTS = 6000;
 
 /** Properties children inherit: written when they differ from the parent's. */
 const INHERITED = [
@@ -74,8 +70,6 @@ export interface PictureOptions {
   width: number;
   minHeight: number;
   theme: Theme;
-  /** CSS added before the page's own: the `ui` kind's look. */
-  baseCss?: string;
 }
 
 interface Copier {
@@ -241,10 +235,15 @@ function toggleLike(c: Copier, el: HTMLInputElement, computed: CSSStyleDeclarati
   return span;
 }
 
-/** An inline `<svg>` of the page, kept as SVG with its paint written on each shape. */
+/**
+ * An inline `<svg>` of the page, kept as SVG with its paint written on each shape. Its shapes count
+ * toward `MAX_ELEMENTS` like any element: past the cap it is a named box, neither cloned nor styled.
+ */
 function svgCopy(c: Copier, el: SVGSVGElement, computed: CSSStyleDeclaration, parent: CSSStyleDeclaration | null, rect: DOMRect): Element {
+  const shapes = el.querySelectorAll("*");
+  if (!admit(c, shapes.length)) return standIn(c, computed, parent, "Picture", rect);
   const copy = el.cloneNode(true) as SVGSVGElement;
-  const from = [el, ...el.querySelectorAll("*")];
+  const from = [el, ...shapes];
   const to = [copy, ...copy.querySelectorAll("*")];
   from.forEach((node, i) => {
     const target = to[i];
@@ -290,7 +289,7 @@ function specialCopy(c: Copier, el: Element, computed: CSSStyleDeclaration, pare
 
 /** Copies `el` and what it holds; `null` for what draws nothing. `parent` is `null` for the root, which writes every inherited property. */
 function copy(c: Copier, el: Element, parent: CSSStyleDeclaration | null): Node | null {
-  if (++c.count > MAX_ELEMENTS) return null;
+  if (!admit(c, 1)) return null;
   const computed = getComputedStyle(el);
   if (computed.display === "none") return null;
   const special = specialCopy(c, el, computed, parent);
@@ -431,7 +430,7 @@ export async function htmlPicture(html: string, options: PictureOptions): Promis
     base.replaceSync(
       // `flow-root`: a child's margin stays inside, as in the copy, whose root clips: both measure the same.
       `.${HTML_CLASS}{display:flow-root;color:${t.text};font-family:${t.font};font-size:14px;line-height:1.45;background:${t.surface};}` +
-        `.${BODY_CLASS}{display:block;margin:0;min-height:${options.minHeight}px;}${options.baseCss ?? ""}`,
+        `.${BODY_CLASS}{display:block;margin:0;min-height:${options.minHeight}px;}`,
     );
     shadow.adoptedStyleSheets = [base, mockupSheet(sheets, { width: options.width, height: options.minHeight || 800, dark: t.dark })];
     const htmlBox = document.createElement("div");
@@ -463,8 +462,8 @@ export async function htmlPicture(html: string, options: PictureOptions): Promis
     clean.attachShadow({ mode: "open" }).appendChild(reference);
     const c: Copier = { doc: document, defaults: { div: getComputedStyle(reference), span: getComputedStyle(span) }, theme: t, count: 0 };
 
-    const width = Math.ceil(Math.max(options.width, htmlBox.scrollWidth));
-    const height = Math.ceil(Math.min(MAX_HEIGHT, Math.max(options.minHeight, htmlBox.scrollHeight, htmlBox.getBoundingClientRect().height, 40)));
+    const width = pictureWidth(options.width, htmlBox.scrollWidth);
+    const height = pictureHeight(options.minHeight, htmlBox.scrollHeight, htmlBox.getBoundingClientRect().height);
     const copied = copy(c, htmlBox, null) as Element | null;
     const root = document.createElementNS(XHTML, "div");
     const rootDecl = copied?.getAttribute("style") ?? "";

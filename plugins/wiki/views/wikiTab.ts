@@ -6,11 +6,11 @@
 // the shell's menu on a page asks for (`menuAction`).
 
 import { ROOT_ID, allFolders, announce, el, findFolder, folderPath, insert, navigate, remove, send, fileLink, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import type { DocRecord, Listing, Orphan } from "../shared/types.ts";
-import { Backend } from "./data.ts";
+import type { DocRecord, Listing, Orphan, Source } from "../shared/types.ts";
+import { Backend, type Outcome } from "./data.ts";
 import { emptySource, newPageForm, settingsDialog, sourceDialog, sourceOf, type PageForm, type SettingsForm, type SourceForm } from "./forms.ts";
 import { breadcrumb, folderMenuNode, listingBody, orphanMenuNode, pageMenu, type MenuAt } from "./listing.ts";
-import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, type WikiRoute } from "./model.ts";
+import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, sameSource, type WikiRoute } from "./model.ts";
 import { pageBody, type PageActions } from "./pageView.ts";
 import { headingSlug } from "./slug.ts";
 import { words, type Words } from "./strings.ts";
@@ -404,22 +404,36 @@ export class WikiTab implements PageActions {
     this.render();
   }
 
+  /**
+   * The page's sources as they are now: `update` replaces the whole list, so it is built from a
+   * fresh read rather than the copy read when the page opened, which misses what an agent added since.
+   */
+  private async currentSources(id: string): Promise<Outcome<Source[]>> {
+    const fresh = await this.backend.get(id);
+    return fresh.ok ? { ok: true, value: fresh.value.sources } : fresh;
+  }
+
   private async saveSource(): Promise<void> {
     const form = this.source;
     const record = this.opened?.record;
     if (!form || !record) return;
     const added = sourceOf(form);
-    const saved = await this.backend.update(record.id, { sources: [...record.sources, added] });
+    const sources = await this.currentSources(record.id);
+    if (!sources.ok) return this.refuse(form, sources.reason);
+    const saved = await this.backend.update(record.id, { sources: [...sources.value, added] });
     if (!saved.ok) return this.refuse(form, saved.reason);
     this.source = null;
     this.sourcesOpen = true;
     await this.load();
   }
 
+  /** Removes the source shown at `index`: found by what it is in a fresh read, so one added meanwhile stays. */
   async removeSource(index: number): Promise<void> {
     const record = this.opened?.record;
-    if (!record) return;
-    const saved = await this.backend.update(record.id, { sources: record.sources.filter((_, i) => i !== index) });
+    const removed = record?.sources[index];
+    if (!record || !removed) return;
+    const sources = await this.currentSources(record.id);
+    const saved = sources.ok ? await this.backend.update(record.id, { sources: sources.value.filter((s) => !sameSource(s, removed)) }) : sources;
     if (!saved.ok) this.notice = { text: saved.reason, tone: "danger" };
     await this.load();
   }

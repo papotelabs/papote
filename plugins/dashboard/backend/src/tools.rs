@@ -1,7 +1,7 @@
 //! The Assistant's 13 tools (wiki: Dashboard plugin › Tools for the Assistant): their schemas for
-//! `tools/list`, and what each does with the file. Two read; eleven change it, each marked in the
-//! manifest's `confirm`. Every result is JSON text for the model; a refusal is a result with
-//! `isError`.
+//! `tools/list`, and what each does with the file. Two read; eleven change it, each sized in the
+//! manifest's `tools` map (`medium`, or `large` for a removal). Every result is JSON text for the
+//! model; a refusal is a result with `isError`.
 
 use crate::args::{int_u32, opt_height, opt_u32};
 use crate::model::{self, Book, Height, NOTE, OWN, TODOS};
@@ -278,18 +278,12 @@ pub fn write(name: &str, book: &mut Book, args: Args, limits: &Limits, offer: &d
         }
         "check_todo" => {
             args.only(&["panel", "todo", "done"])?;
-            ops::todo_check(
-                book,
-                args.string("panel")?,
-                args.string("todo")?,
-                args.opt_bool("done")?.unwrap_or(true),
-                limits,
-            )
+            ops::todo_check(book, args.string("panel")?, args.string("todo")?, args.opt_bool("done")?.unwrap_or(true))
         }
         "remove_todo" => {
             args.only(&["panel", "todo"])?;
             let todo = args.string("todo")?;
-            ops::todo_remove(book, args.string("panel")?, todo, limits)?;
+            ops::todo_remove(book, args.string("panel")?, todo)?;
             Ok(json!({ "removed": todo }))
         }
         other => Err(format!("Unknown tool {other}.")),

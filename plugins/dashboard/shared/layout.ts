@@ -10,6 +10,19 @@
 export const COLUMNS = 4;
 /** The most rows a panel can span. */
 export const MAX_ROWS = 8;
+/** The last row a panel may start on: the file's reader refuses one past it (`MAX_ROW` in the backend). */
+export const MAX_ROW = 1000;
+
+/**
+ * Thrown by `placePanel`, `resizePanel` and `movePanel` when a panel would have to start below
+ * `MAX_ROW`: the change is refused and nothing moves, as the backend's `layout.rs` refuses it.
+ */
+export class NoRoom extends Error {
+  constructor() {
+    super(`There is no room: a panel would go below row ${MAX_ROW}.`);
+    this.name = "NoRoom";
+  }
+}
 
 export type Height = "fit" | number;
 
@@ -115,7 +128,8 @@ export function placed<T extends Box>(panels: readonly T[]): Placed<T>[] {
 
 /**
  * No two panels on one cell: the panel `fixed` stays where it was put, and every other, in reading
- * order, goes down until it is clear of those already placed.
+ * order, goes down until it is clear of those already placed. Throws `NoRoom` when one would start
+ * below `MAX_ROW`.
  */
 function settle<T extends Box>(panels: readonly Placed<T>[], fixed: string): Placed<T>[] {
   const first = panels.filter((p) => p.id === fixed);
@@ -125,6 +139,7 @@ function settle<T extends Box>(panels: readonly Placed<T>[], fixed: string): Pla
     const column = withinGrid(panel.column, panel.width);
     let row = panel.row;
     while (!cells.fits(panel, row, column)) row += 1;
+    if (row > MAX_ROW) throw new NoRoom();
     const put = { ...panel, column, row };
     cells.take(put);
     return put;
@@ -140,7 +155,7 @@ export function widthInSlot(width: number, columns: number | null): number {
   return Math.max(1, Math.min(width, columns ?? width, COLUMNS));
 }
 
-/** Puts `panel` with its top-left on `at`, as wide as `at.columns` at most; the panels in its way move down. */
+/** Puts `panel` with its top-left on `at`, as wide as `at.columns` at most; the panels in its way move down. Throws `NoRoom` past `MAX_ROW`. */
 export function placePanel<T extends Box>(
   panels: readonly Placed<T>[],
   panel: T,
@@ -154,7 +169,7 @@ export function removePanel<T extends Box>(panels: readonly Placed<T>[], id: str
   return panels.filter((p) => p.id !== id);
 }
 
-/** Changes a panel's size where it stands; the panels it now reaches move down. */
+/** Changes a panel's size where it stands; the panels it now reaches move down. Throws `NoRoom` past `MAX_ROW`. */
 export function resizePanel<T extends Box>(
   panels: readonly Placed<T>[],
   id: string,

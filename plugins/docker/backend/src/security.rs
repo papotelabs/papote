@@ -1,8 +1,15 @@
 //! The slot `security.container`, which the Security plugin offers and this plugin fills: the
 //! scanner containers Security wants run, built, polled and killed here, so Security never runs
-//! `docker` itself. Every rule is enforced here whatever the caller sends: the image tag, the
-//! program run in it, the one fixed set of `docker run` flags, the cache volume, the number of
-//! runs at once and their time limit. A scanner's output can hold secrets: it stays in memory,
+//! `docker` itself. Enforced here whatever the caller sends: the image tag's shape, the first
+//! word of the command, the one fixed set of `docker run` flags, the cache volume, the number of
+//! runs at once and their time limit.
+//!
+//! **The wall is the run's flags**, not the image: `build` takes any Dockerfile under a
+//! `papote-security-scanners:<hex>` tag (its `RUN` steps have the network), and `argv` is the
+//! command given to that image's own `ENTRYPOINT`, never read by `docker` as a flag. What holds
+//! whatever the image is: the workspace mounted read-only at `/src`, `--cap-drop=ALL`,
+//! `no-new-privileges`, the pids limit, and no network unless the call asks for it. Only the
+//! Security plugin, which offers the slot, can call it (the core's `slot.call`). A scanner's output can hold secrets: it stays in memory,
 //! is never logged and is forgotten once read to the end (or after ten minutes).
 
 use std::collections::BTreeMap;
@@ -17,7 +24,8 @@ use crate::jobs::now;
 
 /// The slot this handler fills, and the only caller it answers for.
 pub const SLOT: &str = "security.container";
-/// The programs a scanner container may run (`argv[0]`).
+/// The first word of a scanner run's command (`argv[0]`): a check of what Security asks for, not a
+/// wall (the image's `ENTRYPOINT`, which Security writes, decides what runs).
 pub const PROGRAMS: [&str; 8] = ["gitleaks", "trufflehog", "osv-scanner", "trivy", "semgrep", "cargo-audit", "pnpm", "npm"];
 const TAG_PREFIX: &str = "papote-security-scanners:";
 const VOLUME_PREFIX: &str = "papote-security-";
@@ -31,8 +39,11 @@ const BUILD_TIMEOUT_MS: u32 = 60 * 60 * 1000;
 const CHUNK: usize = 700 * 1024;
 /// How long an ended run's output is kept for Security to read.
 const KEEP_SECS: u64 = 600;
-/// Each probe/inspect program run must end well inside the slot call's 10 s.
+/// Each probe/inspect program run must end well inside the slot call's 10 s (and is cut further
+/// to the call's time left).
 const QUICK_MS: u32 = 3_500;
+/// `rm -f` of a run's container, in the background.
+const REMOVE_MS: u32 = 30_000;
 const MAX_ARGS: usize = 256;
 const MAX_ARG_LEN: usize = 16 * 1024;
 
@@ -55,6 +66,8 @@ struct Job {
 #[derive(Default)]
 pub struct Security {
     jobs: BTreeMap<String, Job>,
+    /// The `rm -f` runs started and not yet ended, polled at each call until they end.
+    removals: Vec<u64>,
 }
 
 /// Whether `tag` is `papote-security-scanners:` and 12 to 64 lowercase hex digits.
@@ -133,9 +146,6 @@ fn check_argv(args: &Value) -> Result<Vec<String>, String> {
         if arg.len() > MAX_ARG_LEN || arg.contains('\0') {
             return Err("an argument of argv is too long or holds a NUL".to_owned());
         }
-        if arg.starts_with("--privileged") {
-            return Err(format!("the argument {arg:?} is refused"));
-        }
         argv.push(arg.to_owned());
     }
     if !PROGRAMS.contains(&argv[0].as_str()) {
@@ -178,6 +188,56 @@ fn unknown() -> Value {
     json!({ "running": false, "killed": true, "exitCode": null, "stdout": "", "stderr": "", "more": false })
 }
 
+/// The `image` op: whether the image `tag` is on the engine.
+fn image_exists(host: &mut dyn Host, program: &str, args: &Value) -> Result<Value, String> {
+    let tag = tag_of(args)?;
+    engine::check(program).map_err(|e| e.message().to_owned())?;
+    match engine::run(host, program, &["image", "inspect", "--format", "{{.Id}}", tag], None, QUICK_MS) {
+        Ok(_) => Ok(json!({ "exists": true })),
+        Err(error) if error.message().to_lowercase().contains("no such image") || error.message().contains("image not known") => Ok(json!({ "exists": false })),
+        Err(error) => Err(error.message().to_owned()),
+    }
+}
+
+/// The `composeImages` op: the images a compose file of the workspace names, without repeats.
+fn compose_images(host: &mut dyn Host, program: &str, args: &Value, compose_ok: &dyn Fn(&str) -> bool) -> Result<Value, String> {
+    let file = text(args, "file")?;
+    if !compose_ok(file) {
+        return Err(format!("{file} is not a compose file of this workspace"));
+    }
+    engine::check(program).map_err(|e| e.message().to_owned())?;
+    let dir = match file.rsplit_once('/') {
+        Some((dir, _)) => format!("{WORKSPACE}/{dir}"),
+        None => WORKSPACE.to_owned(),
+    };
+    let path = format!("${{workspace}}/{file}");
+    let out = engine::run(host, program, &["compose", "-f", &path, "config", "--images"], Some(&dir), 7_000).map_err(|e| e.message().to_owned())?;
+    let mut images: Vec<String> = Vec::new();
+    for line in out.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if !images.iter().any(|i| i == line) {
+            images.push(line.to_owned());
+        }
+    }
+    Ok(json!({ "images": images }))
+}
+
+/// The optional cache volume of a `run`: its name and target, both checked.
+fn cache_of(args: &Value) -> Result<Option<(&str, &str)>, String> {
+    let cache = match args.get("cache") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(cache) => cache,
+    };
+    let volume = text(cache, "volume")?;
+    let target = text(cache, "target")?;
+    if !valid_volume(volume) {
+        return Err(format!("the cache volume {volume:?} is refused"));
+    }
+    if !valid_target(target) {
+        return Err(format!("the cache target {target:?} must be a plain path under {CACHE_ROOT}"));
+    }
+    Ok(Some((volume, target)))
+}
+
 impl Security {
     /// Answers one call of the handler: `params` is what the core gives, `{ workspace, slot, args }`.
     /// `compose_ok` says whether a relative path is a compose file of the workspace.
@@ -190,71 +250,9 @@ impl Security {
         self.sweep(host, program);
         match op {
             "probe" => Ok(probe(host, program)),
-            "image" => {
-                let tag = tag_of(args)?;
-                engine::check(program).map_err(|e| e.message().to_owned())?;
-                match engine::run(host, program, &["image", "inspect", "--format", "{{.Id}}", tag], None, QUICK_MS) {
-                    Ok(_) => Ok(json!({ "exists": true })),
-                    Err(error) if error.message().to_lowercase().contains("no such image") || error.message().contains("image not known") => {
-                        Ok(json!({ "exists": false }))
-                    }
-                    Err(error) => Err(error.message().to_owned()),
-                }
-            }
-            "build" => {
-                let tag = tag_of(args)?;
-                let dockerfile = text(args, "dockerfile")?;
-                if dockerfile.trim().is_empty() || dockerfile.len() > MAX_DOCKERFILE {
-                    return Err(format!("the Dockerfile must hold text of at most {MAX_DOCKERFILE} bytes"));
-                }
-                engine::check(program).map_err(|e| e.message().to_owned())?;
-                self.room()?;
-                let run = Run {
-                    program: program.to_owned(),
-                    args: ["build", "-t", tag, "-"].map(str::to_owned).to_vec(),
-                    cwd: WORKSPACE.to_owned(),
-                    timeout_ms: BUILD_TIMEOUT_MS,
-                };
-                let host_handle = host.spawn_with_stdin(&run, dockerfile.as_bytes()).map_err(|e| e.sentence(program, "Docker", WORKSPACE))?;
-                Ok(json!({ "handle": self.add(host_handle, None, u64::from(BUILD_TIMEOUT_MS) / 1000) }))
-            }
-            "run" => {
-                let tag = tag_of(args)?;
-                let argv = check_argv(args)?;
-                let network = args.get("network").and_then(Value::as_bool).ok_or("network must be true or false")?;
-                let workdir = match args.get("workdir") {
-                    None | Some(Value::Null) => false,
-                    Some(Value::String(dir)) if dir == "/src" => true,
-                    Some(_) => return Err("workdir is /src or absent".to_owned()),
-                };
-                let cache = match args.get("cache") {
-                    None | Some(Value::Null) => None,
-                    Some(cache) => {
-                        let volume = text(cache, "volume")?;
-                        let target = text(cache, "target")?;
-                        if !valid_volume(volume) {
-                            return Err(format!("the cache volume {volume:?} is refused"));
-                        }
-                        if !valid_target(target) {
-                            return Err(format!("the cache target {target:?} must be a plain path under {CACHE_ROOT}"));
-                        }
-                        Some((volume, target))
-                    }
-                };
-                let timeout =
-                    args.get("timeoutMs").and_then(Value::as_u64).filter(|ms| *ms > 0).ok_or("timeoutMs must be a positive whole number")?.min(MAX_TIMEOUT_MS);
-                engine::check(program).map_err(|e| e.message().to_owned())?;
-                self.room()?;
-                let name = format!("{NAME_PREFIX}{}", &random_hex()[..16]);
-                let run = Run {
-                    program: program.to_owned(),
-                    args: run_args(&name, tag, network, workdir, cache, &argv),
-                    cwd: WORKSPACE.to_owned(),
-                    timeout_ms: u32::try_from(timeout).unwrap_or(u32::MAX),
-                };
-                let host_handle = host.spawn(&run).map_err(|e| e.sentence(program, "Docker", WORKSPACE))?;
-                Ok(json!({ "handle": self.add(host_handle, Some(name), timeout.div_ceil(1000)) }))
-            }
+            "image" => image_exists(host, program, args),
+            "build" => self.build(host, program, args),
+            "run" => self.run(host, program, args),
             "poll" => {
                 let handle = text(args, "handle")?;
                 let offset = args.get("offset").and_then(Value::as_u64).map_or(0, |o| usize::try_from(o).unwrap_or(usize::MAX));
@@ -264,28 +262,54 @@ impl Security {
                 let handle = text(args, "handle")?;
                 Ok(json!({ "killed": self.kill(host, program, handle) }))
             }
-            "composeImages" => {
-                let file = text(args, "file")?;
-                if !compose_ok(file) {
-                    return Err(format!("{file} is not a compose file of this workspace"));
-                }
-                engine::check(program).map_err(|e| e.message().to_owned())?;
-                let dir = match file.rsplit_once('/') {
-                    Some((dir, _)) => format!("{WORKSPACE}/{dir}"),
-                    None => WORKSPACE.to_owned(),
-                };
-                let path = format!("${{workspace}}/{file}");
-                let out = engine::run(host, program, &["compose", "-f", &path, "config", "--images"], Some(&dir), 7_000).map_err(|e| e.message().to_owned())?;
-                let mut images: Vec<String> = Vec::new();
-                for line in out.lines().map(str::trim).filter(|l| !l.is_empty()) {
-                    if !images.iter().any(|i| i == line) {
-                        images.push(line.to_owned());
-                    }
-                }
-                Ok(json!({ "images": images }))
-            }
+            "composeImages" => compose_images(host, program, args, compose_ok),
             other => Err(format!("unknown op {other:?}")),
         }
+    }
+
+    /// The `build` op: builds the image `tag` from the Dockerfile text, as a job.
+    fn build(&mut self, host: &mut dyn Host, program: &str, args: &Value) -> Result<Value, String> {
+        let tag = tag_of(args)?;
+        let dockerfile = text(args, "dockerfile")?;
+        if dockerfile.trim().is_empty() || dockerfile.len() > MAX_DOCKERFILE {
+            return Err(format!("the Dockerfile must hold text of at most {MAX_DOCKERFILE} bytes"));
+        }
+        engine::check(program).map_err(|e| e.message().to_owned())?;
+        self.room()?;
+        let run = Run {
+            program: program.to_owned(),
+            args: ["build", "-t", tag, "-"].map(str::to_owned).to_vec(),
+            cwd: WORKSPACE.to_owned(),
+            timeout_ms: BUILD_TIMEOUT_MS,
+        };
+        let host_handle = host.spawn_with_stdin(&run, dockerfile.as_bytes()).map_err(|e| e.sentence(program, "Docker", WORKSPACE))?;
+        Ok(json!({ "handle": self.add(host_handle, None, u64::from(BUILD_TIMEOUT_MS) / 1000) }))
+    }
+
+    /// The `run` op: runs the scanner container, as a job.
+    fn run(&mut self, host: &mut dyn Host, program: &str, args: &Value) -> Result<Value, String> {
+        let tag = tag_of(args)?;
+        let argv = check_argv(args)?;
+        let network = args.get("network").and_then(Value::as_bool).ok_or("network must be true or false")?;
+        let workdir = match args.get("workdir") {
+            None | Some(Value::Null) => false,
+            Some(Value::String(dir)) if dir == "/src" => true,
+            Some(_) => return Err("workdir is /src or absent".to_owned()),
+        };
+        let cache = cache_of(args)?;
+        let timeout =
+            args.get("timeoutMs").and_then(Value::as_u64).filter(|ms| *ms > 0).ok_or("timeoutMs must be a positive whole number")?.min(MAX_TIMEOUT_MS);
+        engine::check(program).map_err(|e| e.message().to_owned())?;
+        self.room()?;
+        let name = format!("{NAME_PREFIX}{}", &random_hex()[..16]);
+        let run = Run {
+            program: program.to_owned(),
+            args: run_args(&name, tag, network, workdir, cache, &argv),
+            cwd: WORKSPACE.to_owned(),
+            timeout_ms: u32::try_from(timeout).unwrap_or(u32::MAX),
+        };
+        let host_handle = host.spawn(&run).map_err(|e| e.sentence(program, "Docker", WORKSPACE))?;
+        Ok(json!({ "handle": self.add(host_handle, Some(name), timeout.div_ceil(1000)) }))
     }
 
     fn room(&self) -> Result<(), String> {
@@ -301,13 +325,14 @@ impl Security {
 
     /// Notes what has ended since the last call, and forgets what is read or too old.
     fn sweep(&mut self, host: &mut dyn Host, program: &str) {
+        self.removals.retain(|handle| host.poll(*handle).is_none());
         let at = now();
         let mut stale = Vec::new();
         for (handle, job) in &mut self.jobs {
             match &job.state {
                 State::Running => {
                     if let Some(ended) = host.poll(job.host_handle) {
-                        finish(host, program, job, ended);
+                        finish(host, program, job, ended, &mut self.removals);
                     } else if at > job.started + job.limit_secs + KEEP_SECS {
                         host.kill(job.host_handle);
                         stale.push(handle.clone());
@@ -319,7 +344,7 @@ impl Security {
         }
         for handle in stale {
             if let Some(job) = self.jobs.remove(&handle) {
-                remove_container(host, program, &job);
+                remove_container(host, program, &job, &mut self.removals);
             }
         }
     }
@@ -328,7 +353,7 @@ impl Security {
         let Some(job) = self.jobs.get_mut(handle) else { return unknown() };
         if matches!(job.state, State::Running) {
             match host.poll(job.host_handle) {
-                Some(ended) => finish(host, program, job, ended),
+                Some(ended) => finish(host, program, job, ended, &mut self.removals),
                 None => return json!({ "running": true }),
             }
         }
@@ -358,29 +383,36 @@ impl Security {
         }
         job.kill_asked = true;
         host.kill(job.host_handle);
-        remove_container(host, program, job);
+        remove_container(host, program, job, &mut self.removals);
         if let Some(ended) = host.poll(job.host_handle) {
-            finish(host, program, job, ended);
+            finish(host, program, job, ended, &mut self.removals);
         }
         true
     }
 }
 
 /// Stores how a job ended; a run that timed out or was killed may have left its container.
-fn finish(host: &mut dyn Host, program: &str, job: &mut Job, mut ended: Ended) {
+fn finish(host: &mut dyn Host, program: &str, job: &mut Job, mut ended: Ended, removals: &mut Vec<u64>) {
     if job.kill_asked {
         ended.killed = true;
     }
     if ended.timed_out || ended.killed {
-        remove_container(host, program, job);
+        remove_container(host, program, job, removals);
     }
     job.state = State::Ended(ended, now());
 }
 
-/// `rm -f` of a run's named container, best effort.
-fn remove_container(host: &mut dyn Host, program: &str, job: &Job) {
-    if let Some(name) = &job.name {
-        let _ = engine::run(host, program, &["rm", "-f", name], None, QUICK_MS);
+/// `rm -f` of a run's named container, best effort, started in the background so that a call
+/// never waits on it (polled until it ends by the next calls' sweep).
+fn remove_container(host: &mut dyn Host, program: &str, job: &Job, removals: &mut Vec<u64>) {
+    let Some(name) = &job.name else { return };
+    if engine::check(program).is_err() {
+        return;
+    }
+    let run = Run { program: program.to_owned(), args: ["rm", "-f", name].map(str::to_owned).to_vec(), cwd: WORKSPACE.to_owned(), timeout_ms: REMOVE_MS };
+    match host.spawn(&run) {
+        Ok(handle) => removals.push(handle),
+        Err(error) => eprintln!("docker: the scanner container {name} could not be removed: {error}"),
     }
 }
 

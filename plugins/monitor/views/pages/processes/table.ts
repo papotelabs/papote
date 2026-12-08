@@ -1,14 +1,15 @@
 // The Processes table (mockup monitor-plugin#processes, `.ptable`): one row per process drawn,
-// name (the table draws its tree guides and chevron from the row's depth) and what it runs, PID, kind, CPU with a bar, memory, uptime, state
+// name (the table draws its tree guides and chevron from the row's depth) with its owner (owner.ts) and what it runs, PID, kind, CPU with a bar, memory, uptime, state
 // (active, idle, or over an alert: the culprit an active alert names) and its ⋯ menu. The rows are a pool: each poll fills them in place, rows are added or removed
 // at the end only when their number changes, so the focus stays on the button pressed.
 
 import { el, insert, remove, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import type { Kind, Proc } from "../../shared/answers.ts";
+import type { AlertId, Kind, Proc } from "../../shared/answers.ts";
 import { niceMax } from "../../shared/chart.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import type { PageEnv } from "../../shared/page.ts";
 import { isActive, isGroup, type GroupRow, type Row, type SortKey, type TableRow } from "./model.ts";
+import { ownerKey, ownerNode, type OwnerCell } from "./owner.ts";
 import { alertsOn } from "../alerts/model.ts";
 import type { AlertWords } from "../alerts/strings.ts";
 import type { ProcessesWords } from "./strings.ts";
@@ -22,6 +23,13 @@ export const KIND_ICON: Record<Kind, string> = {
   terminal: "square-terminal",
   other: "circle",
 };
+
+/** The status dot of a process: over an alert, active or idle. */
+export function dotOf(p: Proc | null, over: { id: AlertId } | undefined, w: ProcessesWords, aw: AlertWords): { tone: "danger" | "success" | "neutral"; label: string } {
+  if (over) return { tone: "danger", label: aw.t(`over.${over.id}`) };
+  const active = p !== null && isActive(p);
+  return { tone: active ? "success" : "neutral", label: w.t(active ? "activeTip" : "idleTip") };
+}
 
 /** What the table does when a row's control is used. */
 export interface TableActions {
@@ -41,6 +49,8 @@ export interface TableState {
   /** The CPU bars' full scale, a percent. */
   cpuScale: number;
   href(pid: number): string;
+  /** What a row says of its process's owner; null for none. */
+  owner(p: Proc): OwnerCell | null;
   /** The table's accessible name. */
   label: string;
 }
@@ -78,7 +88,10 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions): Slo
   const nameText = el("ui-text", {}, [link]);
   const nameLook = new LiveProp(nameText, "emphasis");
   const sub = new LiveText("");
-  const nameCell = el("ui-stack", { gap: 0 }, [nameText, el("ui-text", { size: "small", emphasis: "low" }, [sub.node])], {
+  // The owner first (a conversation's title is a link), then what the row says of itself.
+  const owner = new Holder<OwnerCell | null>({ gap: 0 });
+  const subLine = el("ui-row", { gap: 1, align: "center", wrap: true }, [owner.node, el("ui-text", { size: "small", emphasis: "low" }, [sub.node])]);
+  const nameCell = el("ui-stack", { gap: 0 }, [nameText, subLine], {
     contextmenu: ({ x, y }) => { actions.menu(slot().pid, { x, y }); },
   });
   const cell = (live: LiveText) => {
@@ -129,10 +142,12 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions): Slo
       s.pid = p.pid;
       s.name = p.name;
       const look = row.context ? "low" : null;
-      const active = isActive(p);
       const over = row.context || row.other ? undefined : alertsOn(e.state.alerts, p.pid)[0];
+      const status = dotOf(p, over, w, aw);
       const noKind = row.other === true;
+      const ownedBy = row.other || row.context ? null : st.owner(p);
       return [
+        ...owner.show(ownerKey(ownedBy), (c) => ({ node: ownerNode(c), update: () => [] }), ownedBy),
         ...rowKey.set(String(p.pid)),
         ...rowDepth.set(row.depth),
         ...rowExpandable.set(row.parent),
@@ -154,8 +169,8 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions): Slo
         ...memory.look.set(row.context ? "low" : "high"),
         ...uptime.live.set(p.startedAt > 0 ? f.duration(e.now - p.startedAt) : ""),
         ...uptime.look.set(look),
-        ...dotTone.set(over ? "danger" : active ? "success" : "neutral"),
-        ...dotLabel.set(over ? aw.t(`over.${over.id}`) : w.t(active ? "activeTip" : "idleTip")),
+        ...dotTone.set(status.tone),
+        ...dotLabel.set(status.label),
         ...moreLabel.set(w.t("actions", { name: p.name, pid: String(p.pid) })),
       ];
     },
@@ -208,10 +223,15 @@ const HEADINGS: Record<SortKey, "colName" | "colPid" | "colKind" | "colCpu" | "c
   name: "colName", pid: "colPid", kind: "colKind", cpu: "colCpu", memory: "colMemory", uptime: "colUptime",
 };
 
+function columnLabel(key: SortKey | null, index: number, w: ProcessesWords): string {
+  if (key !== null) return w.t(HEADINGS[key]);
+  return index === COLUMNS.length - 2 ? w.t("colState") : "";
+}
+
 /** The columns' headings, the sortable ones as buttons; the sort in force is the table's `sort`. */
 function columns(w: ProcessesWords): { label: string; align?: "end"; sortable?: boolean; hideBelow?: "regular" }[] {
   return COLUMNS.map((c, i) => ({
-    label: c.key === null ? (i === COLUMNS.length - 2 ? w.t("colState") : "") : w.t(HEADINGS[c.key]),
+    label: columnLabel(c.key, i, w),
     ...(c.align ? { align: c.align } : {}),
     ...(c.key !== null ? { sortable: true } : {}),
     ...(c.hideBelow ? { hideBelow: c.hideBelow } : {}),

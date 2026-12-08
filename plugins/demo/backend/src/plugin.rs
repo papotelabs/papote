@@ -158,27 +158,31 @@ impl Plugin for Demo {
     }
 
     fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
-        let answer = match method {
+        // The code says whose fault a failure is: `invalid_params` when the arguments are wrong,
+        // `failed` (the SDK's `From<String>`) when the handler could not do what it was asked.
+        let bad = RpcError::invalid_params;
+        match method {
             "status" => Ok(self.status_value()),
             "history" => Ok(self.journal().to_json()),
-            "roll" => self.roll(params, out).map(|r| r.to_json()),
-            "probe" => Probe::parse(params).map(|p| probe::run(p, &self.folders).to_json()),
-            // Files' editor slots, called through the core's slot.call (todos.rs).
+            // A roll fails only on its arguments: a journal that cannot be written is logged.
+            "roll" => self.roll(params, out).map(|r| r.to_json()).map_err(bad),
+            "probe" => Probe::parse(params).map(|p| probe::run(p, &self.folders).to_json()).map_err(bad),
+            // Files' editor slots, called through the core's slot.call (todos.rs), which picks its codes.
             "todos" => todos::handle(params, &self.folders.workspace),
             // The Log tab: lines sent as the notice its `ui-log` feeds on (log.rs).
-            "log.ticker.start" => log::ticker_log(params).map(|log| self.set_ticker(Some(log), out)),
+            "log.ticker.start" => log::ticker_log(params).map(|log| self.set_ticker(Some(log), out)).map_err(bad),
             "log.ticker.stop" => Ok(self.set_ticker(None, out)),
             "log.ticker.state" => Ok(self.ticker_state()),
-            "log.flood" => log::flood(params, now_ms()).map(|(notices, answer)| {
-                for data in notices {
-                    out.event(log::FEED, data);
-                }
-                answer
-            }),
-            _ => return Err(RpcError::no_method(method)),
-        };
-        // Each handler's failure is a word about its arguments.
-        answer.map_err(RpcError::invalid_params)
+            "log.flood" => log::flood(params, now_ms())
+                .map(|(notices, answer)| {
+                    for data in notices {
+                        out.event(log::FEED, data);
+                    }
+                    answer
+                })
+                .map_err(bad),
+            _ => Err(RpcError::no_method(method)),
+        }
     }
 
     /// The ticker's tick: its next line, straight to the log. A tick with no ticker (it cannot

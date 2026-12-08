@@ -36,7 +36,7 @@
   "license": "MIT",
   "releaseNotes": "0.7.0: the demo now really uses `dice-faces`, which it `requires`: it offers a slot, `demo.face`, and dice-faces fills it with the face of each die of a d6, which the Dice tab, the dice card and the Dashboard panel draw (⚀ 1). If dice-faces fails or is switched off, they show plain numbers and say why. No new permission.",
   "requires": {
-    "dice-faces": ">=1.0.0 <2.0.0"
+    "dice-faces": ">=1.3.0 <2.0.0"
   },
   "offer": {
     "face": {
@@ -49,13 +49,9 @@
     "kind": "wasm",
     "component": "dist/backend/demo.wasm"
   },
-  "permissions": {
-    "files": {
-      "read": [
-        "${workspace}"
-      ]
-    }
-  },
+  "permissions": [
+    "files.read:${workspace}"
+  ],
   "contribute": {
     "shell.tab": [
       {
@@ -121,8 +117,8 @@
       }
     ]
   },
-  "tools": [
-    "roll_dice",
-    "probe_sandbox"
-  ]
+  "tools": {
+    "roll_dice": {},
+    "probe_sandbox": {}
+  }
 }

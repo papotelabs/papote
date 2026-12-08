@@ -107,8 +107,7 @@ fn worktree_text(git: &mut Git, path: &str) -> Result<String, Value> {
     let Some(bytes) = git.host().read(&name) else {
         return Err(state("missing", format!("{path} could not be read")));
     };
-    // As git decides: a NUL in the first 8000 bytes makes a file binary.
-    if bytes[..bytes.len().min(8000)].contains(&0) {
+    if crate::paths::is_binary(&bytes) {
         return Err(state("binary", format!("{path} is a binary file")));
     }
     String::from_utf8(bytes).map_err(|_| state("binary", format!("{path} is not UTF-8 text")))
@@ -134,7 +133,13 @@ pub fn blame_file(git: &mut Git, repo: &Repo, limits: &Limits, path: &str) -> Re
         Err(answer) => return Ok(answer),
     };
     match blame::tool(git, repo, &args, limits) {
-        Ok(answer) => Ok(json!({ "state": "ok", "path": path, "text": text, "rows": answer["rows"] })),
+        Ok(answer) => {
+            let answer = json!({ "state": "ok", "path": path, "text": text, "rows": answer["rows"] });
+            Ok(match blame::too_many_rows(path, answer.to_string().len()) {
+                Some(message) => state("too-large", message),
+                None => answer,
+            })
+        }
         Err(message) if message.contains("no such path") => Ok(state("untracked", format!("{path} is not in git yet: there is nothing to blame"))),
         Err(message) => Err(message),
     }

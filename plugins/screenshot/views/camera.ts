@@ -49,20 +49,20 @@ function close(): void {
 function failed(e: ComponentEvents["ui-capture"]["error"] | null | undefined): void {
   if (e?.code === "clipboard-failed") return;
   close();
-  const message = typeof e?.message === "string" && e.message !== "" ? e.message : words.captureFailed;
+  const message = typeof e?.message === "string" && e.message !== "" ? e.message : words.t("captureFailed");
   toast(message, { tone: "danger" });
 }
 
 onInit((_context, init) => {
   words = strings(init.locale);
-  camera = el("ui-icon-button", { icon: "camera", label: words.camera }, [], { press: () => start() });
+  camera = el("ui-icon-button", { icon: "camera", label: words.t("camera") }, [], { press: () => start() });
   send(insert(ROOT_ID, 0, camera), insert(ROOT_ID, 1, capture));
 });
 
 onEnvironmentChange((environment, changed) => {
   if (!camera || !changed.includes("locale")) return;
   words = strings(environment.locale);
-  send(setProp(camera, "label", words.camera));
+  send(setProp(camera, "label", words.t("camera")));
 });
 
 onViewEvent("capture", (data) => start(handleOf(data)));

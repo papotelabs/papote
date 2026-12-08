@@ -16,9 +16,6 @@
   },
   "version": "0.0.4",
   "api": 1,
-  "requires": {
-    "docker": ">=0.0.4"
-  },
   "offer": {
     "container": { "kind": "one", "accepts": "data", "context": { "op": "string" } },
     "findings": { "kind": "menu", "context": { "open": "string" } }
@@ -35,37 +32,25 @@
     "vulnerabilities",
     "audit"
   ],
-  "about": "**First version: the built-in checks and the agent's tools.** Reading the history, the scanners and the Security tab come next; the spec is the wiki page *Security plugin*.\n\nSecurity will find what in the workspace’s repository could leak a secret or be attacked: credential files and dumps, tokens committed, staged, on disk or left in the history, secrets in Dockerfiles, compose files and CI workflows, remotes whose URL holds a password; and, with scanners you turn on, deeper secret scans (Gitleaks, TruffleHog), dependency advisories (cargo audit, pnpm audit, npm audit, OSV-Scanner), misconfigurations and vulnerable images (Trivy) and code flaws (Semgrep). Scans run in the background and their results are kept.\n\nA finding that is not a real secret, or cannot leak, is marked safe with a reason, by you or by an agent; the marks are kept in `.papote/security-allow.json`, committed with the project. A secret’s value is never shown.\n\nNeeds a workspace folder that is the top of a Git repository, and git 2.38 or newer. Each scanner is off until you turn it on, and runs its program from the PATH, else in Docker: every scanner runs from one image, `papote-security-scanners`, which Security builds through the Docker plugin the first time it is needed (about 1.5 GB, several minutes) and builds again when the plugin's Dockerfile changes.",
+  "about": "Security finds what in the workspace’s repository could leak a secret or be attacked: credential files and dumps, tokens committed, staged, on disk or left in the history, secrets in Dockerfiles, compose files and CI workflows, remotes whose URL holds a password; and, with scanners you turn on, deeper secret scans (Gitleaks, TruffleHog), dependency advisories (cargo audit, pnpm audit, npm audit, OSV-Scanner), misconfigurations and vulnerable images (Trivy) and code flaws (Semgrep).\n\nThe **Security** tab lists the scanners and the findings in four sections (Secrets, Dependencies, Code, Infrastructure). The built-in checks and the history are read in the background when the tab opens and on Scan again; scanners run in the background for minutes and their results are kept. Agents get eight tools (`scan`, `run_all`, `stop`, `allow`, `revoke`, `allowlist`, `setup`, `prepare`) and an investigator agent.\n\nA finding that is not a real secret, or cannot leak, is marked safe with a reason, by you or by an agent; the marks are kept in `.papote/security-allow.json`, committed with the project. A secret’s value is never shown.\n\nNeeds a workspace folder that is the top of a Git repository, and git 2.38 or newer. A repository whose own git config names a program (a filter, a diff driver, an fsmonitor hook…) or changes git's connections is refused, naming the key. Each scanner is off until you turn it on, and runs its program from the PATH, else in Docker: every scanner runs from one image, `papote-security-scanners`, which Security builds through the Docker plugin (add it to the workspace for that) the first time it is needed (about 1.5 GB, several minutes) and builds again when the plugin's Dockerfile changes.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/security.wasm"
   },
-  "permissions": {
-    "files": {
-      "read": [
-        "${workspace}"
-      ],
-      "write": [
-        "${workspace}"
-      ]
-    },
-    "programs": {
-      "always": [
-        "git>=2.38"
-      ],
-      "detect": [
-        "gitleaks",
-        "trufflehog",
-        "osv-scanner",
-        "trivy",
-        "semgrep",
-        "cargo-audit",
-        "pnpm",
-        "npm",
-        "node"
-      ]
-    }
-  },
+  "permissions": [
+    "files.read:${workspace}",
+    "files.write:${workspace}",
+    { "item": "program:git", "version": ">=2.38" },
+    { "item": "program:gitleaks", "optional": true },
+    { "item": "program:trufflehog", "optional": true },
+    { "item": "program:osv-scanner", "optional": true },
+    { "item": "program:trivy", "optional": true },
+    { "item": "program:semgrep", "optional": true },
+    { "item": "program:cargo-audit", "optional": true },
+    { "item": "program:pnpm", "optional": true },
+    { "item": "program:npm", "optional": true },
+    { "item": "program:node", "optional": true }
+  ],
   "settings": {
     "history": {
       "type": "boolean",
@@ -162,16 +147,16 @@
     "agents/investigator.md",
     "agents/operator.md"
   ],
-  "tools": [
-    "scan",
-    "run_all",
-    "stop",
-    "allow",
-    "revoke",
-    "allowlist",
-    "setup",
-    "prepare"
-  ],
+  "tools": {
+    "scan": {},
+    "run_all": {},
+    "stop": {},
+    "allow": {},
+    "revoke": {},
+    "allowlist": {},
+    "setup": {},
+    "prepare": {}
+  },
   "guide": "GUIDE.md",
   "note": "Leaked-secret findings in the workspace's repository and its scanners (security.scan, security.run_all, security.stop, security.allow, security.revoke, security.allowlist, security.setup, security.prepare); scanners are off until the person turns them on. Call guide for security before a scan or marking a finding safe."
 }

@@ -32,8 +32,12 @@ function find({ query }: Record<string, unknown>): Promise<unknown> {
   return new Promise((resolve) => setTimeout(() => resolve({ files, total: files.length }), findDelay));
 }
 
+/** Each `papote:watch` the view asked: its id and paths. */
+let watched: { id: string; paths: string[] }[];
+
 beforeEach(async () => {
   listed = [];
+  watched = [];
   findDelay = 0;
   shell = new FakeShell({
     "tree.list": ({ path }) => {
@@ -41,6 +45,10 @@ beforeEach(async () => {
       return listings[String(path)] ?? Promise.reject(new Error("no such folder"));
     },
     "files.find": find,
+    "papote:watch": ({ id, paths }) => {
+      watched.push({ id: String(id), paths: paths as string[] });
+      return { id: `v1.${String(id)}` };
+    },
     "file.info": ({ path }) => ({ path, size: 1, binary: false, tooLarge: false, maxOpenMB: 8 }),
   });
   shell.install();
@@ -102,6 +110,66 @@ async function activate(key: string): Promise<void> {
   shell.event(tree(), "activate", { key, index: rows().indexOf(key) });
   await shell.settle();
 }
+
+describe("the Explorer's Refresh button", () => {
+  it("lists every folder listed so far again, and forgets one gone from disk", async () => {
+    await activate("lib");
+    await activate("src");
+    expect(rows()).toEqual(["lib", "util.rs", "src", "main.rs", "README.md"]);
+    const saved = { ...listings };
+    try {
+      // Changed on disk behind Files' back: lib deleted, a file added to src.
+      listings[""] = { path: "", entries: [{ name: "src", dir: true }, { name: "README.md", dir: false, size: 10 }] };
+      listings.src = { path: "src", entries: [{ name: "main.rs", dir: false, size: 30 }, { name: "new.rs", dir: false, size: 1 }] };
+      delete listings.lib;
+      listed = [];
+      shell.event(shell.find("ui-icon-button", (n) => n.props.label === s.t("refreshTree")), "press", {});
+      await shell.settle();
+      expect(rows()).toEqual(["src", "main.rs", "new.rs", "README.md"]);
+      expect(listed).toEqual(["", "src"]);
+      expect(shell.refused).toEqual([]);
+    } finally {
+      Object.assign(listings, saved);
+    }
+  });
+});
+
+describe("the Explorer's watch on its open folders", () => {
+  const trees = () => watched.filter((w) => w.id === "tree").map((w) => w.paths);
+
+  it("watches the workspace folder and each folder opened, the latest first, and drops a closed one", async () => {
+    expect(trees()).toEqual([["."]]);
+    await activate("src");
+    await activate("lib");
+    expect(trees().at(-1)).toEqual([".", "lib", "src"]);
+    await activate("src");
+    expect(trees().at(-1)).toEqual([".", "lib"]);
+  });
+
+  it("lists a folder again when Papote says it changed, the changes of a burst gathered once", async () => {
+    await activate("src");
+    const saved = { ...listings };
+    try {
+      listings.src = { path: "src", entries: [{ name: "main.rs", dir: false, size: 30 }, { name: "new.rs", dir: false, size: 1 }] };
+      listed = [];
+      await pass(400, () => {
+        shell.post({ t: "view-event", name: "fs.changed", data: { id: "v1.tree", paths: ["src"] } });
+        shell.post({ t: "view-event", name: "fs.changed", data: { id: "v1.tree", paths: ["src"] } });
+      });
+      expect(rows()).toEqual(["lib", "src", "main.rs", "new.rs", "README.md"]);
+      expect(listed).toEqual(["src"]);
+      // The workspace folder is named ".".
+      listings[""] = { path: "", entries: [{ name: "src", dir: true }] };
+      listed = [];
+      await pass(400, () => shell.post({ t: "view-event", name: "fs.changed", data: { id: "v1.tree", paths: ["."] } }));
+      expect(rows()).toEqual(["src", "main.rs", "new.rs"]);
+      expect(listed).toEqual([""]);
+      expect(shell.refused).toEqual([]);
+    } finally {
+      Object.assign(listings, saved);
+    }
+  });
+});
 
 describe("a folder in the Explorer", () => {
   it("is only selected by a click: it stays closed and is not listed", async () => {

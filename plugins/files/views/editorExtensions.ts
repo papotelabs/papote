@@ -7,18 +7,10 @@
 import { command, send, setProp, toast, type ElementNode } from "@papote/plugin/view";
 import type { EditorOptions } from "@papote/plugin";
 import type { Strings } from "./strings.ts";
+import { EDITOR_SLOTS } from "../shared/ids.ts";
 
-/** The slots the widget asks Files' backend about (`editor.extend`, `editor.live`). */
-export const EDITOR_EXTENSIONS = [
-  "files.editor.gutter",
-  "files.editor.diagnostics",
-  "files.editor.lens",
-  "files.editor.hover",
-  "files.editor.definition",
-  "files.editor.type-definition",
-  "files.editor.implementation",
-  "files.editor.references",
-];
+/** The slots the widget asks Files' backend about (`editor.extend`, `editor.live`): all Files offers. */
+export const EDITOR_EXTENSIONS: string[] = [...EDITOR_SLOTS];
 
 /** The widget's live options, as `editor.options` answers them. */
 export type LiveOptions = Required<Pick<EditorOptions, "liveDebounceMs" | "liveMaxKB">>;

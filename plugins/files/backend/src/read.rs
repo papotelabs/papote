@@ -13,11 +13,10 @@
 use crate::index::{self, Stamp};
 use crate::kind::{Outline, kind_of};
 use crate::limits::Limits;
-use crate::workspace::{Unit, Workspace, binary_type, clip, head, human_size, io_error, is_binary, line_text, opt_usize, scan};
+use crate::workspace::{LINE_MAX, Unit, Workspace, binary_type, clip, head, human_size, io_error, is_binary, line_text, opt_usize, read_line, scan};
 use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
-use std::io::BufRead;
 use std::path::Path;
 
 /// A tool's text answer, or its failure (`isError`).
@@ -68,12 +67,16 @@ pub fn read(ws: &Workspace, limits: &Limits, args: &Args) -> Answer {
 
 /// Decisions 5 and 6: never bytes, the type, size and version.
 pub fn binary_answer(abs: &Path, rel: &str, first: &[u8], size: u64) -> Answer {
+    binary_value(abs, rel, first, size).map(|v| v.to_string())
+}
+
+/// [`binary_answer`] as JSON.
+pub fn binary_value(abs: &Path, rel: &str, first: &[u8], size: u64) -> Result<Value, String> {
     let (version, _) = kept_version(abs).map_err(|e| io_error(rel, &e))?;
     Ok(json!({
         "path": rel, "binary": true, "type": binary_type(first, abs),
         "size": human_size(size), "version": version,
-    })
-    .to_string())
+    }))
 }
 
 /// The version and the line count of a file, from the kept index (read again when the file's
@@ -91,10 +94,13 @@ struct Lines {
     last: usize,
     cut: bool,
     latin1: bool,
+    /// The first line of the range, cut to the cap because it alone passes it.
+    long: Option<usize>,
 }
 
 impl Lines {
-    /// Takes line `n` (`from` being the first wanted); answers whether it wants more.
+    /// Takes line `n` (`from` being the first wanted); answers whether it wants more. The first
+    /// line is always kept, cut to `cap` when it alone passes it (a minified file's one line).
     fn take(&mut self, n: usize, raw: &[u8], from: usize, cap: usize) -> bool {
         let (text, utf8) = line_text(raw);
         self.latin1 |= !utf8;
@@ -102,6 +108,12 @@ impl Lines {
             self.cut = true;
             return false;
         }
+        let text = if text.len() > cap {
+            self.long = Some(n);
+            clip(&text, cap, Unit::Bytes)
+        } else {
+            text
+        };
         self.shown += text.len() + 1;
         self.body.push_str(&format!("{n}\t{text}\n"));
         self.last = n;
@@ -117,8 +129,7 @@ fn ranged(abs: &Path, from: usize, to: usize, cap: usize) -> std::io::Result<Opt
     let (mut n, mut reader) = index::reader_at(abs, &idx, from)?;
     let mut buf = Vec::new();
     while n <= to {
-        buf.clear();
-        if reader.read_until(b'\n', &mut buf)? == 0 || !got.take(n, &buf, from, cap) {
+        if read_line(&mut reader, &mut buf, LINE_MAX, |_| {})?.0 == 0 || !got.take(n, &buf, from, cap) {
             break;
         }
         n += 1;
@@ -129,21 +140,10 @@ fn ranged(abs: &Path, from: usize, to: usize, cap: usize) -> std::io::Result<Opt
 /// Lines `from..=to`, numbered, cut when the answer would pass `maxReadKB` (STOPGAP d).
 fn range_answer(abs: &Path, rel: &str, from: usize, to: usize, limits: &Limits) -> Answer {
     let cap = limits.max_read_len();
-    // The whole file is one pass of `scan`; any other range starts from the kept index, `to` given or not.
-    let indexed = if from == 1 && to == usize::MAX {
-        None
-    } else {
-        ranged(abs, from, to, cap).map_err(|e| io_error(rel, &e))?
-    };
-    let (version, lines, got) = match indexed {
-        Some(found) => found,
-        None => {
-            let mut got = Lines::default();
-            let (version, lines) = scan(abs, |n, raw| n < from || (n <= to && got.take(n, raw, from, cap))).map_err(|e| io_error(rel, &e))?;
-            (version, lines, got)
-        }
-    };
-    let Lines { body, last, cut, latin1, .. } = got;
+    let (version, lines, got) = range_lines(abs, from, to, cap).map_err(|e| io_error(rel, &e))?;
+    let Lines {
+        body, last, cut, latin1, long, ..
+    } = got;
     if lines == 0 {
         return Ok(format!("{rel} · empty file · version {version}"));
     }
@@ -160,16 +160,42 @@ fn range_answer(abs: &Path, rel: &str, from: usize, to: usize, limits: &Limits) 
         out.push_str("(not UTF-8: shown as Latin-1, a guess)\n");
     }
     out.push_str(&body);
-    if cut {
+    if let Some(n) = long {
         out.push_str(&format!(
+            "(line {n} alone passes maxReadKB {}: only its start is shown; files.search in it finds the rest)\n",
+            limits.max_read_kb
+        ));
+    }
+    if let Some(note) = tail_note(cut, last, to, lines, limits) {
+        out.push_str(&note);
+    }
+    Ok(out)
+}
+
+/// The closing note of a range answer: where it was cut, or that the file ends before `to`.
+fn tail_note(cut: bool, last: usize, to: usize, lines: usize, limits: &Limits) -> Option<String> {
+    if cut {
+        return Some(format!(
             "(cut after line {last}: the answer would pass maxReadKB {}; read from {})\n",
             limits.max_read_kb,
             last + 1
         ));
-    } else if to != usize::MAX && to > lines {
-        out.push_str(&format!("(the file ends at line {lines})\n"));
     }
-    Ok(out)
+    (to != usize::MAX && to > lines).then(|| format!("(the file ends at line {lines})\n"))
+}
+
+/// The version, line count and lines of a range: from the kept index when it serves, else by one
+/// pass of the whole file.
+fn range_lines(abs: &Path, from: usize, to: usize, cap: usize) -> std::io::Result<(String, usize, Lines)> {
+    // The whole file is one pass of `scan`; any other range starts from the kept index, `to` given or not.
+    if !(from == 1 && to == usize::MAX)
+        && let Some(found) = ranged(abs, from, to, cap)?
+    {
+        return Ok(found);
+    }
+    let mut got = Lines::default();
+    let (version, lines) = scan(abs, |n, raw| n < from || (n <= to && got.take(n, raw, from, cap)))?;
+    Ok((version, lines, got))
 }
 
 const NOT_BLOCKS: [&str; 16] = [

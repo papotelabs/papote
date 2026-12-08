@@ -19,11 +19,13 @@ export interface TabState {
   live: boolean;
   /** A call runs (open, back, forward, reload): Reload shows Stop meanwhile. */
   busy: boolean;
-  /** The last call's failure, the core's words. */
+  /** The last failure, the core's words: a call's, the page's stream's or the agents' list's. */
   error: string | null;
+  /** An address a `browser:` link asked for, in the bar, waiting for the person's Enter. */
+  asked: string | null;
 }
 
-export const initial = (): TabState => ({ address: "", editing: false, history: null, live: false, busy: false, error: null });
+export const initial = (): TabState => ({ address: "", editing: false, history: null, live: false, busy: false, error: null, asked: null });
 
 /** The bar's text changed by the person. */
 export function typed(s: TabState, address: string): TabState {
@@ -37,11 +39,29 @@ export function moved(s: TabState, history: History): TabState {
 
 /** A call started; `submitted` when it was the bar's own (Enter): the bar stops being edited. */
 export function started(s: TabState, submitted = false): TabState {
-  return { ...s, busy: true, error: null, editing: submitted ? false : s.editing };
+  return { ...s, busy: true, error: null, asked: null, editing: submitted ? false : s.editing };
 }
 
+/** The tab's own call ended, with its failure if any: Reload shows again. */
 export function finished(s: TabState, error: string | null = null): TabState {
   return { ...s, busy: false, error };
+}
+
+/**
+ * A failure that is not the running call's (the agents' list, the page's stream, a link naming no
+ * page), or `null` to clear one: shown, while a call that runs still shows Stop.
+ */
+export function failed(s: TabState, error: string | null): TabState {
+  return { ...s, error };
+}
+
+/**
+ * A `browser:` link asked for `url`: it goes in the bar, held there as if typed, and opens only on
+ * the person's Enter. The link's text may come from an agent or a cloned page, and the person's
+ * page is signed in as them: they see the whole address before anything is asked of it.
+ */
+export function offered(s: TabState, url: string): TabState {
+  return { ...s, address: url, editing: true, asked: url, error: null };
 }
 
 /** The tab's title for the page: its title, else its address, else none. */

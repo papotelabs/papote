@@ -8,12 +8,7 @@ use serde_json::{Value, json};
 use crate::container::{self, Ensure, Reach};
 use crate::host::Host;
 use crate::jobs::{self, Jobs};
-use crate::scanner::Scanner;
-
-/// Whether the setting lets scanners run in Docker.
-fn docker_allowed(settings: &Value) -> bool {
-    settings["docker"].as_str().unwrap_or("auto") != "never"
-}
+use crate::scanner::{Scanner, docker_allowed};
 
 /// Per scanner: on or off, the programs found here, where it would run now; Docker and the image;
 /// and `next`, what the person must do.
@@ -26,9 +21,9 @@ pub fn setup(host: &mut dyn Host, jobs: &mut Jobs, settings: &Value) -> Value {
     let mut scanners = Vec::new();
     let mut next: Vec<String> = Vec::new();
     for scanner in Scanner::ALL {
-        let on = settings[scanner.id()].as_bool().unwrap_or(false);
+        let on = scanner.is_on(settings);
         let programs: Vec<(&str, Result<(), String>)> =
-            jobs::local_programs(scanner).into_iter().map(|(program, version)| (program, jobs::program_runs(host, program, version))).collect();
+            jobs::local_programs(scanner).into_iter().map(|(program, version)| (program, jobs.program_runs(host, program, version))).collect();
         let missing: Vec<&str> = programs.iter().filter(|(_, found)| found.is_err()).map(|(program, _)| *program).collect();
         let (runs_as, why) = where_it_runs(scanner, &missing, allowed, reachable, problem.as_deref());
         if on {
@@ -52,8 +47,23 @@ pub fn setup(host: &mut dyn Host, jobs: &mut Jobs, settings: &Value) -> Value {
         Reach::Ready(version) => json!({ "setting": setting_name(allowed), "reachable": true, "version": version }),
         _ => json!({ "setting": setting_name(allowed), "reachable": false, "why": problem }),
     };
-    let tag = container::tag();
-    let mut image = json!({ "tag": tag, "built": false });
+    let image = image_state(host, jobs, reachable);
+    let needs_image = scanners.iter().any(|s| s["on"] == json!(true) && s["runsAs"] == json!("docker"));
+    if needs_image && image["built"] == json!(false) && image["state"].is_null() {
+        next.push("The scanners image is not built yet: the first scan builds it (about 1.5 GB, several minutes), or call prepare to build it now.".to_owned());
+    }
+    if !scanners.iter().any(|s| s["on"] == json!(true)) {
+        next.insert(0, "No scanner is on: turn the ones you want on in Settings › Marketplace › Security.".to_owned());
+    }
+    if next.is_empty() {
+        next.push("Nothing to do: every scanner that is on can run.".to_owned());
+    }
+    json!({ "scanners": scanners, "docker": docker, "image": image, "next": dedup(next) })
+}
+
+/// The scanners image: its tag, whether it is built (null when not known), and why not known.
+fn image_state(host: &mut dyn Host, jobs: &mut Jobs, reachable: bool) -> Value {
+    let mut image = json!({ "tag": container::tag(), "built": false });
     if jobs.engine().building() {
         image["state"] = json!("building");
         image["step"] = json!(container::BUILDING);
@@ -68,17 +78,7 @@ pub fn setup(host: &mut dyn Host, jobs: &mut Jobs, settings: &Value) -> Value {
     } else {
         image["built"] = Value::Null;
     }
-    let needs_image = scanners.iter().any(|s| s["on"] == json!(true) && s["runsAs"] == json!("docker"));
-    if needs_image && image["built"] == json!(false) && image["state"].is_null() {
-        next.push("The scanners image is not built yet: the first scan builds it (about 1.5 GB, several minutes), or call prepare to build it now.".to_owned());
-    }
-    if !scanners.iter().any(|s| s["on"] == json!(true)) {
-        next.insert(0, "No scanner is on: turn the ones you want on in Settings › Marketplace › Security.".to_owned());
-    }
-    if next.is_empty() {
-        next.push("Nothing to do: every scanner that is on can run.".to_owned());
-    }
-    json!({ "scanners": scanners, "docker": docker, "image": image, "next": dedup(next) })
+    image
 }
 
 fn setting_name(allowed: bool) -> &'static str {

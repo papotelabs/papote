@@ -215,8 +215,12 @@ export interface ViewEventMessage {
   data: unknown;
 }
 
-/** Why the shell refused a record, a command or a `navigate` (`bad-navigate`, `node` null), sent back in an `error`. */
-export type RefusalCode = "bad-tag" | "bad-prop" | "bad-node" | "bad-record" | "bad-command" | "bad-navigate";
+/**
+ * Why the shell refused a record, a command or a `navigate` (`bad-navigate`, `node` null), sent back
+ * in an `error`; `bad-frame`: a `ui-frame` whose `src` is not a granted `http(s)` origin, drawn as a
+ * refusal line instead.
+ */
+export type RefusalCode = "bad-tag" | "bad-prop" | "bad-node" | "bad-record" | "bad-command" | "bad-navigate" | "bad-frame";
 
 /** What the shell sends a view. */
 export type ShellMessage =

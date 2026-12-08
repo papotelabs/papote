@@ -1,12 +1,14 @@
-//! What runs longer than a call may: `docker compose up --detach` on a compose file, and a
-//! Connections scan of a compose project. Each is a program started in the background and polled
-//! by the runner timer `jobs`; kept in memory (wiki: Docker plugin › Open questions, a).
+//! What runs longer than a call may: `docker compose up --detach` on a compose file, a
+//! Connections scan of a compose project, and the engine and container actions (`actions.rs`).
+//! Each is a program started in the background and polled by the runner timer `jobs`; kept in
+//! memory (wiki: Docker plugin › Open questions, a).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
+use crate::actions::{Action, Actions};
 use crate::host::{Ended, Host, Run};
 use crate::sockets::{self, Table, Target};
 
@@ -96,11 +98,12 @@ fn seen_list<S: serde::Serializer>(seen: &BTreeMap<(String, String, u16), u32>, 
 pub struct Jobs {
     pub ups: BTreeMap<String, UpRun>,
     pub scans: BTreeMap<String, Scan>,
+    pub actions: Actions,
 }
 
 impl Jobs {
     pub fn is_running(&self) -> bool {
-        self.ups.values().any(|run| run.state == State::Running) || self.scans.values().any(|scan| scan.state == State::Running)
+        self.ups.values().any(|run| run.state == State::Running) || self.scans.values().any(|scan| scan.state == State::Running) || self.actions.is_running()
     }
 
     /// Starts `compose -f <file> up --detach` for a workspace compose file (`file` relative,
@@ -183,10 +186,11 @@ impl Jobs {
         Ok(scan.clone())
     }
 
-    pub fn tick(&mut self, host: &mut dyn Host) {
+    /// Follows every job once; answers the actions that failed now, for the bell.
+    pub fn tick(&mut self, host: &mut dyn Host) -> Vec<Action> {
         for up in self.ups.values_mut().filter(|run| run.state == State::Running) {
             let Some(handle) = up.handle else { continue };
-            let (stdout, stderr) = host.output(handle);
+            let (stdout, stderr) = host.output(handle, TAIL);
             up.output = tail(&stdout, &stderr);
             if let Some(ended) = host.poll(handle) {
                 up.output = tail(&ended.stdout, &ended.stderr);
@@ -203,6 +207,7 @@ impl Jobs {
         for scan in self.scans.values_mut().filter(|scan| scan.state == State::Running) {
             scan.tick(host);
         }
+        self.actions.tick(host)
     }
 }
 

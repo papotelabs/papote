@@ -261,7 +261,7 @@ class LentBody implements Body {
    */
   private async save(request: string, config: unknown): Promise<void> {
     if (typeof config !== "object" || config === null || Array.isArray(config)) {
-      command(this.node, "config-result", { request, error: "Not an object." });
+      command(this.node, "config-result", { request, error: this.host.w.t("configNotObject") });
       return;
     }
     const next = config as Record<string, unknown>;

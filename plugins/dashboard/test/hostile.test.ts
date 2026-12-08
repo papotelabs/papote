@@ -70,6 +70,14 @@ describe("the checks on the backend's answers", () => {
     expect(asSlotList({ contributions: "x" })).toBeNull();
   });
 
+  it("fits a contributor's long or odd title to what the backend stores, as backend/src/model.rs does", () => {
+    const title = (t: unknown) => asSlotList({ contributions: [{ plugin: "a", id: "x", title: t }] })?.contributions[0]?.title;
+    expect(title("R".repeat(300))).toHaveLength(200);
+    expect(title("Runs\u0007\nnow")).toBe("Runs  now");
+    expect(title(" \u001b ")).toBeUndefined();
+    expect(title(`${"é".repeat(199)}  x`)).toBe("é".repeat(199));
+  });
+
   it("checks todo items and note text", () => {
     expect(todoItems({ items: "x" })).toBeNull();
     expect(todoItems({ items: [{ id: "a", text: "t", done: "yes" }] })).toBeNull();

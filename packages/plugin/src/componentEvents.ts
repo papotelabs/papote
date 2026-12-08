@@ -94,6 +94,7 @@ export interface ComponentEvents {
   "ui-copy-button": CopyEvents;
   "ui-code-block": CopyEvents;
   "ui-browser": BrowserEvents;
+  "ui-frame": Record<never, never>;
   "ui-grid": GridEvents;
   "ui-grid-cell": Record<never, never>;
   "ui-grid-handle": Record<never, never>;

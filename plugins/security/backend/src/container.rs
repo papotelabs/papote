@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::host::{Ended, Host};
+use crate::host::{Ended, Host, MAX_STDERR, MAX_STDOUT, keep};
 
 /// The slot Security offers and Docker fills.
 pub const SLOT: &str = "security.container";
@@ -37,8 +37,10 @@ pub const NO_PLUGIN: &str = "the Docker plugin is not added to this workspace, o
 /// Docker runs this many containers (and builds) at once; one more is refused.
 pub const MAX_CONTAINERS: usize = 4;
 
-/// A scanner's output kept at most, of each stream: past it, what follows is dropped.
-const MAX_OUTPUT: usize = 64 * 1024 * 1024;
+/// The only plugin whose answers Security reads on its slot: another plugin filling it would get
+/// the argv and could forge a scanner's output.
+pub const PROVIDER: &str = "docker";
+
 /// The tail of a build's output kept, to say why it failed.
 const BUILD_TAIL: usize = 16 * 1024;
 /// How many chunks of output one tick reads before it goes on at the next tick.
@@ -60,10 +62,17 @@ pub fn tag() -> String {
 }
 
 /// The one result of a `slot.call` answer (`{ results, result?, errors }`, the slot being of kind
-/// `one`): Docker's answer to the op, or why there is none.
-pub fn answer(text: &str) -> Result<Value, String> {
+/// `one`): `provider`'s answer to the op, or why there is none. A result from any other plugin is
+/// refused, never read.
+pub fn answer(text: &str, provider: &str) -> Result<Value, String> {
     let parsed: Value = serde_json::from_str(text).map_err(|error| format!("the Docker plugin's answer is not JSON: {error}"))?;
     if let Some(first) = parsed["results"].as_array().and_then(|results| results.first()) {
+        if first["plugin"].as_str() != Some(provider) {
+            let other: String = first["plugin"].as_str().unwrap_or("an unnamed plugin").chars().filter(|c| !c.is_control()).take(40).collect();
+            return Err(format!(
+                "{other} answered for the Docker plugin: Security reads only the Docker plugin's answers. Turn {other} off, or remove it, to run scanners in Docker"
+            ));
+        }
         return Ok(first["result"].clone());
     }
     if let Some(first) = parsed["errors"].as_array().and_then(|errors| errors.first()) {
@@ -107,23 +116,29 @@ pub struct Reading {
     end: Option<End>,
     /// Keep only the end of the output (a build's).
     tail: bool,
+    /// The standard output passed [`MAX_STDOUT`].
+    overflowed: bool,
+}
+
+/// Keeps the last [`BUILD_TAIL`] bytes of a build's stream.
+fn keep_tail(kept: &mut Vec<u8>, text: &str) {
+    kept.extend_from_slice(text.as_bytes());
+    let over = kept.len().saturating_sub(BUILD_TAIL);
+    kept.drain(..over);
 }
 
 impl Reading {
     fn new(id: String, tail: bool) -> Self {
-        Self { id, offset: 0, stdout: Vec::new(), stderr: Vec::new(), end: None, tail }
+        Self { id, offset: 0, stdout: Vec::new(), stderr: Vec::new(), end: None, tail, overflowed: false }
     }
 
     fn push(&mut self, stdout: &str, stderr: &str) {
-        for (kept, text) in [(&mut self.stdout, stdout), (&mut self.stderr, stderr)] {
-            if self.tail {
-                kept.extend_from_slice(text.as_bytes());
-                let over = kept.len().saturating_sub(BUILD_TAIL);
-                kept.drain(..over);
-            } else {
-                let room = MAX_OUTPUT.saturating_sub(kept.len());
-                kept.extend_from_slice(&text.as_bytes()[..text.len().min(room)]);
-            }
+        if self.tail {
+            keep_tail(&mut self.stdout, stdout);
+            keep_tail(&mut self.stderr, stderr);
+        } else {
+            self.overflowed |= keep(&mut self.stdout, stdout.as_bytes(), MAX_STDOUT);
+            keep(&mut self.stderr, stderr.as_bytes(), MAX_STDERR);
         }
     }
 
@@ -158,6 +173,7 @@ impl Reading {
                     killed: end.killed,
                     stdout: std::mem::take(&mut self.stdout),
                     stderr: std::mem::take(&mut self.stderr),
+                    overflowed: self.overflowed,
                 }));
             }
         }

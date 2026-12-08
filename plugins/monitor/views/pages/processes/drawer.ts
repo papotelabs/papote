@@ -4,21 +4,23 @@
 // and **See on Memory**. Read-only: Monitor stops nothing.
 //
 // Copy PID and Copy command line are `ui-copy-button`s (the plugin's `clipboard.write` grant).
-// Left out: Open the conversation and the owner's next step (who owns a process is not known).
+// "Started by" names the owner (owner.ts); an agent session's next step is its conversation's,
+// with Open the conversation.
 
 import { el, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import { CPU, PEAK_CPU, PEAK_RSS, RSS, T, asProcessHistory, type Point, type Proc } from "../../shared/answers.ts";
+import { CPU, PEAK_CPU, PEAK_RSS, RSS, asProcessHistory, type Point, type Proc } from "../../shared/answers.ts";
 import { LiveChart, niceMax } from "../../shared/chart.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import type { PageEnv } from "../../shared/page.ts";
 import { KIND_COLOR } from "../../shared/palette.ts";
-import { column, span, stats, times, type Stats } from "../../shared/series.ts";
-import { commandLine, isActive, othersOf, readQuery } from "./model.ts";
+import { gapped, span, stats, type Stats } from "../../shared/series.ts";
+import { commandLine, othersOf, readQuery } from "./model.ts";
+import { hasNextStep, nextStepNode, ownerCell, ownerHref, ownerKey, startedByNode } from "./owner.ts";
 import { alertsOn } from "../alerts/model.ts";
 import type { AlertWords } from "../alerts/strings.ts";
 import { culpritNote } from "../alerts/text.ts";
 import type { ProcessesWords } from "./strings.ts";
-import { KIND_ICON } from "./table.ts";
+import { KIND_ICON, dotOf } from "./table.ts";
 
 const CHART_HEIGHT = 220;
 /** How often an open drawer reads its process's history again, in seconds of samples. */
@@ -77,19 +79,13 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
   let inFlight = false;
   let startedAt = 0;
 
-  /** The process as one of the computer's others (not Papote's), when "All processes" is on. */
-  const otherProc = (e: PageEnv): Proc | null => {
-    const q = readQuery(e.query);
-    if ((e.state.processes?.processes ?? []).some((x) => x.pid === pid)) return null;
-    return othersOf(e.state.processes, q.all).find((x) => x.pid === pid) ?? null;
-  };
 
   const fetchIfDue = (e: PageEnv) => {
     // The computer's other processes have no history; wait for the first answer to know which sort it is.
     if (other || e.state.processes === null) return;
     const key = `${String(startedAt)}:${e.state.range}`;
     const now = e.state.processes?.sampledAt ?? e.now;
-    if (inFlight || (asked && asked.key === key && now - asked.at < HISTORY_EVERY)) return;
+    if (inFlight || (asked?.key === key && now - asked.at < HISTORY_EVERY)) return;
     if (asked?.key !== key) history = { state: "loading" };
     asked = { key, at: now };
     inFlight = true;
@@ -122,6 +118,8 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
   const script = liveLine(w.t("script"));
   const scriptBox = new Holder<string>();
   const parent = new Holder<{ e: PageEnv; parent: Proc | null; href: string }>();
+  const startedBy = new Holder<null>();
+  const nextStep = new Holder<null>();
   const started = liveLine(w.t("started"));
   const cpu = liveLine(w.t("cpu"));
   const memory = liveLine(w.t("memory"));
@@ -157,7 +155,8 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
   ]);
   const linkPart = el("ui-row", { gap: 2, wrap: true }, [memoryLink]);
   const papoteOnly = (part: ElementNode): ElementNode[] => (other ? [] : [part]);
-  const details = facts(w.t("details"), [...papoteOnly(parentLine), started.node, cpu.node, memory.node]);
+  const startedByLine = line(w.t("startedBy"), startedBy.node);
+  const details = facts(w.t("details"), [...papoteOnly(startedByLine), ...papoteOnly(parentLine), started.node, cpu.node, memory.node]);
   const commandFact = facts(w.t("commandLine"), [line(w.t("commandLine"), el("ui-text", { size: "small" }, [el("ui-code", {}, [command.node])]))]);
 
   const node = el("ui-panel", { label: w.t("drawer", { name: "", pid: String(pid) }) }, [
@@ -177,74 +176,138 @@ export function processDrawer(pid: number, env: PageEnv, w: ProcessesWords, aw: 
       details,
       ...papoteOnly(chartPart),
       commandFact,
+      ...papoteOnly(nextStep.node),
       el("ui-row", { gap: 2, wrap: true }, [copyPid, copyCommand]),
       ...papoteOnly(linkPart),
     ]),
   ]);
   const panelLabel = new LiveProp(node, "label");
 
-  const update = (e: PageEnv): MutationRecord[] => {
+  /** What only a Papote process has: its kind, its parent. */
+  const papoteDetails = (e: PageEnv, p: Proc | null): MutationRecord[] => {
+    const parentPid = p?.parentPid ?? null;
+    const parentProc = parentPid === null ? null : (e.state.processes?.processes ?? []).find((q) => q.pid === parentPid) ?? null;
+    // Built again when what it says changes: a few words, a title renamed at most.
+    const owner = p ? ownerCell(e, p, true) : null;
+    const ownerShape = `${ownerKey(owner)}\n${JSON.stringify(p?.owner ?? null)}`;
+    const step = hasNextStep(p) ? `step\n${ownerHref(e, p?.owner ?? null) ?? ""}` : "none";
+    return [
+      ...startedBy.show(ownerShape, () => ({ node: p ? startedByNode(e, p, w) : el("ui-stack", { gap: 0 }), update: () => [] }), null),
+      ...nextStep.show(step, () => ({ node: p && step !== "none" ? nextStepNode(e, p, w) : el("ui-stack", { gap: 0 }), update: () => [] }), null),
+      ...kindText.set(p ? e.words.t(`kind.${p.kind}`) : ""),
+      ...kindIcon.set(p ? KIND_ICON[p.kind] : "circle"),
+      ...parent.show(parentProc ? `p:${String(parentProc.pid)}` : "none", parentPart(w), { e, parent: parentProc, href: parentProc ? hrefTo(e, parentProc.pid) : "" }),
+    ];
+  };
+
+  /** The memory chart and the link to the Memory page, of a Papote process. */
+  const papoteChart = (e: PageEnv, p: Proc | null, points: Point[], top: number): MutationRecord[] => {
     const f = e.formats;
-    const procs = e.state.processes?.processes ?? [];
-    const isOther = other;
-    const p = isOther ? otherProc(e) : (procs.find((q) => q.pid === pid) ?? null);
-    if (p && !isOther && p.startedAt !== startedAt) {
+    const range = e.words.t(`range.${e.state.range}`);
+    const { from: x0, to: x1 } = span(e.state, e.now);
+    const line = gapped(points, RSS);
+    return [
+      ...chartTitle.set(w.t("memoryChart", { range })),
+      ...scale.set(f.bytes(top)),
+      ...chart.set({
+        series: [{ name: w.t("memory"), color: KIND_COLOR[p?.kind ?? "other"], values: line.values }],
+        x: line.x, from: x0, to: x1, max: top,
+        label: w.t("memoryChartLabel", { name: p?.name ?? "", pid: String(pid), range }),
+      }),
+      ...from.set(f.time(x0)),
+      ...to.set(f.time(x1)),
+      ...chartNote.set(chartNoteText(history, points.length, w)),
+      ...memoryHref.set(e.href("memory")),
+    ];
+  };
+
+  /** The process the drawer shows; a Papote process that restarted (new start time) drops its answer asked. */
+  const currentProc = (e: PageEnv): Proc | null => {
+    if (other) return otherProcOf(e, pid);
+    const p = (e.state.processes?.processes ?? []).find((q) => q.pid === pid) ?? null;
+    if (p && p.startedAt !== startedAt) {
       startedAt = p.startedAt;
       asked = null;
     }
+    return p;
+  };
+
+  /** The CPU and memory lines: only the figure now for another process, the history's for a Papote one. */
+  const figuresOf = (e: PageEnv, p: Proc | null, cpuStats: Stats, mem: Stats): { cpu: string; memory: string } => {
+    if (!p) return { cpu: "", memory: "" };
+    if (other) return { cpu: valueNow(w, e.formats.percent(p.cpuPercent)), memory: valueNow(w, e.formats.bytes(p.rssBytes)) };
+    return { cpu: cpuLine(p, cpuStats, e, w), memory: memoryLine(p, mem, e, w) };
+  };
+
+  const update = (e: PageEnv): MutationRecord[] => {
+    const f = e.formats;
+    const isOther = other;
+    const p = currentProc(e);
     fetchIfDue(e);
-    const range = e.words.t(`range.${e.state.range}`);
     const points = history.state === "ok" ? history.points : [];
     const mem = stats(points, RSS, PEAK_RSS);
     const cpuStats = stats(points, CPU, PEAK_CPU);
-    const { from: x0, to: x1 } = span(e.state, e.now);
     const top = niceMax(Math.max(mem.peak?.value ?? 0, p?.rssBytes ?? 0) * 1.15);
-    const parentProc = p && p.parentPid !== null ? procs.find((q) => q.pid === p.parentPid) ?? null : null;
     const name = p?.name ?? "";
     const over = isOther ? undefined : alertsOn(e.state.alerts, pid)[0];
     const note = over ? culpritNote(over, p, e.state.processes?.totals.rssBytes ?? 0, f, aw) : "";
-    const out: MutationRecord[] = [
+    const dotState = dotOf(p, over, w, aw);
+    const goneKey = goneKeyOf(p, isOther);
+    const cmd = p ? commandLine(p) : null;
+    const figures = figuresOf(e, p, cpuStats, mem);
+    return [
       ...title.set(p ? p.name : w.t("gone", { pid: String(pid) })),
       ...pidText.set(p ? String(pid) : ""),
       ...panelLabel.set(w.t("drawer", { name, pid: String(pid) })),
-      ...dotTone.set(over ? "danger" : p && isActive(p) ? "success" : "neutral"),
-      ...dotLabel.set(over ? aw.t(`over.${over.id}`) : w.t(p && isActive(p) ? "activeTip" : "idleTip")),
+      ...dotTone.set(dotState.tone),
+      ...dotLabel.set(dotState.label),
       // The panel is built again when the text changes: it is a few words, and changes every sample at most.
-      ...alertBox.show(note, (text) => ({ node: text === "" ? el("ui-stack", { gap: 0 }) : el("ui-panel", { tone: "warning", label: aw.t(`over.${over?.id ?? "memory"}`) }, [el("ui-row", { gap: 2, pad: 2, align: "start" }, [el("ui-badge", { icon: "triangle-alert", tone: "warning" }, [aw.t("alert")]), el("ui-text", { size: "small" }, [text])])]), update: () => [] }), note),
-      ...gone.show(!p ? "gone" : isOther ? "other" : "here", (state) => ({
-        node: state === "here" ? el("ui-stack", { gap: 0 }) : state === "other" ? el("ui-text", { size: "small", emphasis: "low" }, [w.t("otherText")]) : el("ui-text", { size: "small", tone: "warning" }, [w.t("goneText")]),
-        update: () => [],
-      }), !p ? "gone" : isOther ? "other" : "here"),
-      ...(isOther ? [] : [
-        ...kindText.set(p ? e.words.t(`kind.${p.kind}`) : ""),
-        ...kindIcon.set(p ? KIND_ICON[p.kind] : "circle"),
-        ...parent.show(parentProc ? `p:${String(parentProc.pid)}` : "none", parentPart(w), { e, parent: parentProc, href: parentProc ? hrefTo(e, parentProc.pid) : "" }),
-      ]),
+      ...alertBox.show(note, (text) => ({ node: alertNode(text, over, aw), update: () => [] }), note),
+      ...gone.show(goneKey, (state) => ({ node: goneNode(state, w), update: () => [] }), goneKey),
+      ...(isOther ? [] : papoteDetails(e, p)),
       ...scriptBox.show(p?.script ? "script" : "none", (has) => ({ node: has ? facts(w.t("script"), [script.node]) : el("ui-stack", { gap: 0 }), update: () => [] }), p?.script ?? ""),
       ...script.text.set(p?.script ?? ""),
       ...started.text.set(p && p.startedAt > 0 ? w.t("startedValue", { when: f.when(p.startedAt, e.now), duration: f.duration(e.now - p.startedAt) }) : ""),
-      ...cpu.text.set(p ? (isOther ? w.t("valueNow", { value: f.percent(p.cpuPercent) }) : cpuLine(p, cpuStats, e, w)) : ""),
-      ...memory.text.set(p ? (isOther ? w.t("valueNow", { value: f.bytes(p.rssBytes) }) : memoryLine(p, mem, e, w)) : ""),
-      ...(isOther ? [] : [
-        ...chartTitle.set(w.t("memoryChart", { range })),
-        ...scale.set(f.bytes(top)),
-        ...chart.set({
-          series: [{ name: w.t("memory"), color: KIND_COLOR[p?.kind ?? "other"], values: column(points, RSS) }],
-          x: times(points), from: x0, to: x1, max: top,
-          label: w.t("memoryChartLabel", { name, pid: String(pid), range }),
-        }),
-        ...from.set(f.time(x0)),
-        ...to.set(f.time(x1)),
-        ...chartNote.set(history.state === "loading" ? w.t("chartLoading") : history.state === "failed" ? w.t("chartFailed", { message: history.message }) : points.length === 0 ? w.t("chartEmpty") : ""),
-        ...memoryHref.set(e.href("memory")),
-      ]),
-      ...command.set(p ? (commandLine(p) ?? w.t("noCommand")) : ""),
-      ...commandText.set((p && commandLine(p)) || ""),
-      ...commandOff.set(!(p && commandLine(p))),
+      ...cpu.text.set(figures.cpu),
+      ...memory.text.set(figures.memory),
+      ...(isOther ? [] : papoteChart(e, p, points, top)),
+      ...command.set(p ? (cmd ?? w.t("noCommand")) : ""),
+      ...commandText.set(cmd || ""),
+      ...commandOff.set(!cmd),
     ];
-    return out;
   };
   return { node, update };
+}
+
+type Over = ReturnType<typeof alertsOn>[number] | undefined;
+
+function goneKeyOf(p: Proc | null, isOther: boolean): "gone" | "other" | "here" {
+  if (!p) return "gone";
+  return isOther ? "other" : "here";
+}
+
+function goneNode(state: string, w: ProcessesWords): ElementNode {
+  if (state === "here") return el("ui-stack", { gap: 0 });
+  if (state === "other") return el("ui-text", { size: "small", emphasis: "low" }, [w.t("otherText")]);
+  return el("ui-text", { size: "small", tone: "warning" }, [w.t("goneText")]);
+}
+
+function alertNode(text: string, over: Over, aw: AlertWords): ElementNode {
+  if (text === "") return el("ui-stack", { gap: 0 });
+  return el("ui-panel", { tone: "warning", label: aw.t(`over.${over?.id ?? "memory"}`) }, [
+    el("ui-row", { gap: 2, pad: 2, align: "start" }, [el("ui-badge", { icon: "triangle-alert", tone: "warning" }, [aw.t("alert")]), el("ui-text", { size: "small" }, [text])]),
+  ]);
+}
+
+function chartNoteText(history: History, pointCount: number, w: ProcessesWords): string {
+  if (history.state === "loading") return w.t("chartLoading");
+  if (history.state === "failed") return w.t("chartFailed", { message: history.message });
+  return pointCount === 0 ? w.t("chartEmpty") : "";
+}
+
+/** The one value known of another process: its figure now. */
+function valueNow(w: ProcessesWords, value: string): string {
+  return w.t("valueNow", { value });
 }
 
 /**
@@ -268,11 +331,14 @@ function memoryLine(p: Proc, s: Stats, e: PageEnv, w: ProcessesWords): string {
   return w.t("memoryNow", { now: f.bytes(p.rssBytes), peak: f.bytes(own), range: e.words.t(`range.${e.state.range}`) });
 }
 
-/** Whether `pid` is one of the computer's other processes in the last answer (and not Papote's). */
-export function isOtherPid(e: PageEnv, pid: number): boolean {
-  if ((e.state.processes?.processes ?? []).some((x) => x.pid === pid)) return false;
-  return othersOf(e.state.processes, readQuery(e.query).all).some((x) => x.pid === pid);
+/** Process `pid` as one of the computer's others in the last answer, when "All processes" is on; null when it is Papote's or not listed. */
+function otherProcOf(e: PageEnv, pid: number): Proc | null {
+  if ((e.state.processes?.processes ?? []).some((x) => x.pid === pid)) return null;
+  return othersOf(e.state.processes, readQuery(e.query)).find((x) => x.pid === pid) ?? null;
 }
+
+/** Whether `pid` is one of the computer's other processes in the last answer (and not Papote's). */
+export const isOtherPid = (e: PageEnv, pid: number): boolean => otherProcOf(e, pid) !== null;
 
 /** The address's own query: the range is the frame's, added by `href` and `go`. */
 export function ownQuery(e: PageEnv): Record<string, string> {

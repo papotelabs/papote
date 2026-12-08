@@ -33,10 +33,11 @@ pub struct Git<'a> {
     /// reference to a secret that is not set, or the store is locked): `network.rs` then goes on
     /// without it.
     pub env_refused: bool,
-    /// The repository's config, read for keys that name a program (`hardening.rs`): None until
-    /// the first command that could run one, then kept for the call's later commands. A `Git`
-    /// lives for one call, so a view's next refresh reads it again.
-    config: Option<Result<(), String>>,
+    /// The repository's config listing, read for keys that name a program or change a remote's
+    /// connection (`hardening.rs`): None until the first command that could run one, then kept
+    /// for the call's later commands. A `Git` lives for one call, so a view's next refresh reads
+    /// it again.
+    config: Option<Result<Vec<u8>, String>>,
 }
 
 /// Below this much time left, a run is not started: it could not finish.
@@ -48,6 +49,8 @@ const LEAST_MS: u128 = 200;
 pub enum Kind {
     NotRepository,
     Outside,
+    /// No working folder: a bare repository, or a folder inside a git directory (both drawn as
+    /// the bare repository's edge state, `bare`).
     Bare,
     GitMissing,
     Timeout,
@@ -89,6 +92,8 @@ pub struct Repo {
     pub git_dir: String,
     /// No commit yet: HEAD names a branch that does not exist.
     pub unborn: bool,
+    /// The commit id HEAD is at (the full hash); None when unborn.
+    pub head: Option<String>,
 }
 
 impl<'a> Git<'a> {
@@ -108,12 +113,22 @@ impl<'a> Git<'a> {
 
     /// Bounds every later run by `deadline`, the end of the call's time.
     pub fn until(mut self, deadline: Option<Instant>) -> Self {
-        self.deadline = deadline;
+        self.set_deadline(deadline);
         self
     }
 
-    /// Adds `key=value` to the environment of every later run.
+    /// [`Git::until`] on a `Git` already made.
+    pub fn set_deadline(&mut self, deadline: Option<Instant>) {
+        self.deadline = deadline;
+    }
+
+    /// Adds `key=value` to the environment of every later run; only a key of
+    /// [`hardening::ENV_ALLOWED`], any other is dropped and logged (a bug, never the repository's).
     pub fn env(&mut self, key: &str, value: &str) {
+        if !hardening::ENV_ALLOWED.contains(&key) {
+            eprintln!("git: the variable {key} is not one a run may carry; dropped");
+            return;
+        }
         self.extra_env.push((key.to_owned(), value.to_owned()));
     }
 
@@ -150,31 +165,37 @@ impl<'a> Git<'a> {
     }
 
     /// Reads the repository's config once per call and refuses the call when it sets a key that
-    /// names a program (`hardening.rs`); the later commands of the call take the same answer.
-    pub fn check_config(&mut self) -> Result<(), String> {
+    /// names a program, or for a command that reaches a remote (`network`) one that changes the
+    /// connection (`hardening.rs`); the later commands of the call are checked on the same listing.
+    pub fn check_config(&mut self, network: bool) -> Result<(), String> {
         if self.config.is_none() {
-            let verdict = self.run_unchecked(&hardening::CONFIG_LIST, None).and_then(|output| {
-                if output.exit_code != Some(0) {
-                    return Err(failure("config", &output));
-                }
-                match hardening::refused_key(&output.stdout) {
-                    Some((scope, key)) => {
-                        self.refused = Some(Kind::Failed);
-                        Err(hardening::refusal("Git", &scope, &key))
-                    }
-                    None => Ok(()),
-                }
-            });
-            self.config = Some(verdict);
+            let listing = self
+                .run_unchecked(&hardening::CONFIG_LIST, None)
+                .and_then(|output| if output.exit_code == Some(0) { Ok(output.stdout) } else { Err(failure("config", &output)) });
+            self.config = Some(listing);
         }
-        self.config.clone().unwrap_or(Ok(()))
+        let refused = match &self.config {
+            Some(Ok(listing)) => hardening::refused_key(listing, network),
+            Some(Err(message)) => return Err(message.clone()),
+            None => None,
+        };
+        match refused {
+            Some((scope, key)) => {
+                self.refused = Some(Kind::Failed);
+                Err(hardening::refusal("Git", &scope, &key))
+            }
+            None => Ok(()),
+        }
     }
 
     /// Runs `git <args>`, whatever it exits with; Err when it did not start or ran out of time, or
-    /// when the repository's config names a program and the command could run it.
+    /// when the repository's config names a program and the command could run it (or changes the
+    /// connection and the command reaches a remote).
     pub fn run(&mut self, args: &[&str], stdin: Option<&[u8]>) -> Result<RunOutput, String> {
-        if hardening::command(args).is_some_and(|(_, command)| hardening::needs_check(command)) {
-            self.check_config()?;
+        if let Some((_, command)) = hardening::command(args)
+            && hardening::needs_check(command)
+        {
+            self.check_config(hardening::is_network(command))?;
         }
         self.run_unchecked(args, stdin)
     }
@@ -328,7 +349,9 @@ pub fn open_repo(git: &mut Git, workspace: &str, top: &str) -> Result<Repo, Refu
             format!("the repository's git directory {common_dir} is outside this workspace's folder, so outside what Git was granted"),
         ));
     }
-    let unborn = git.run(&["rev-parse", "-q", "--verify", "HEAD^{commit}"], None).map_err(|m| git.refusal(m))?.exit_code != Some(0);
+    let verified = git.run(&["rev-parse", "-q", "--verify", "HEAD^{commit}"], None).map_err(|m| git.refusal(m))?;
+    let unborn = verified.exit_code != Some(0);
+    let head = (!unborn).then(|| String::from_utf8_lossy(&verified.stdout).trim().to_owned()).filter(|id| !id.is_empty());
     let git_dir = if dir_in_workspace.is_empty() { WORKSPACE.to_owned() } else { format!("{WORKSPACE}/{dir_in_workspace}") };
-    Ok(Repo { top: top.to_owned(), git_dir, unborn })
+    Ok(Repo { top: top.to_owned(), git_dir, unborn, head })
 }

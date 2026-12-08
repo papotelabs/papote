@@ -7,7 +7,7 @@
 //! **The person's only.** The Terminal tab lists, edits and starts them; agents never see or start
 //! one. The core refuses `custom` to an agent; the plugin keeps its side of it: the tab's
 //! `list_profiles` handler merges them, while the agents' tools ([`crate::tools`], step 20a) list
-//! the core's profiles alone and refuse a `custom:` id ([`crate::tools::is_custom`]) rather than
+//! the core's profiles alone and refuse a `custom:` id ([`is_custom`]) rather than
 //! resolve it here ([`Store::create_params`]).
 //!
 //! The file is `profiles.json` in the data folder, `{ "version": 1, "profiles": [ { id, name,
@@ -15,9 +15,9 @@
 //! is checked with the core's limits when it is saved and when it is read: an entry that fails is
 //! skipped on reading, so a hand-edited file never reaches the core.
 
+use crate::versioned;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The file's name in the data folder.
@@ -26,6 +26,12 @@ pub const FILE: &str = "profiles.json";
 const VERSION: u64 = 1;
 /// What every custom profile's id starts with, so it never meets a detected one's (the core's rule).
 pub const ID_PREFIX: &str = "custom:";
+
+/// Whether `profile` names one of the person's custom profiles: the prefix in any case, as the
+/// core reads it, so the view's `create` and the agents' tools tell a custom id alike.
+pub fn is_custom(profile: &str) -> bool {
+    profile.get(..ID_PREFIX.len()).is_some_and(|p| p.eq_ignore_ascii_case(ID_PREFIX))
+}
 /// The longest id, in characters (the core's).
 const ID_MAX: usize = 80;
 /// The longest name, in characters (the core's).
@@ -124,6 +130,11 @@ impl Custom {
         if self.cwd.as_ref().is_some_and(|c| c.len() > PATH_MAX_BYTES || c.contains('\0')) {
             return Err(format!("cwd: at most {PATH_MAX_BYTES} bytes and no NUL"));
         }
+        self.check_env_and_icon()
+    }
+
+    /// The environment's and the icon's part of [`Self::check`].
+    fn check_env_and_icon(&self) -> Result<(), String> {
         if self.env.len() > ENV_MAX {
             return Err(format!("env: at most {ENV_MAX} entries"));
         }
@@ -199,7 +210,7 @@ impl Store {
     /// The profiles kept in `folder`, read now.
     pub fn open(folder: impl Into<PathBuf>) -> Store {
         let folder = folder.into();
-        let profiles = read(&folder.join(FILE));
+        let profiles = read(&folder);
         Store { folder, profiles }
     }
 
@@ -222,7 +233,7 @@ impl Store {
     /// agent never starts a custom profile; `create_session` refuses a `custom:` id before
     /// asking, and the core refuses `custom` to an agent as well.
     pub fn create_params(&self, params: &mut Value) -> Result<(), String> {
-        let Some(id) = params["profile"].as_str().filter(|p| p.starts_with(ID_PREFIX)) else { return Ok(()) };
+        let Some(id) = params["profile"].as_str().filter(|p| is_custom(p)) else { return Ok(()) };
         let profile = self.find(id).ok_or_else(|| format!("its custom profile ({id}) was removed: add it again from Custom profiles…"))?;
         let Value::Object(map) = params else { return Ok(()) };
         map.remove("profile");
@@ -295,45 +306,21 @@ impl Store {
 
     /// Writes `profiles` through a temporary file and a rename.
     fn write(&self, profiles: &[Custom]) -> Result<(), String> {
-        let text = json!({ "version": VERSION, "profiles": profiles.iter().map(Custom::to_json).collect::<Vec<_>>() }).to_string();
-        let path = self.folder.join(FILE);
-        let temporary = self.folder.join(format!(".{FILE}.tmp"));
-        fs::write(&temporary, text).and_then(|()| fs::rename(&temporary, &path)).map_err(|e| {
-            eprintln!("terminal: could not save the custom profiles in {}: {e}", path.display());
-            format!("the custom profiles could not be saved: {e}")
-        })
+        let value = json!({ "version": VERSION, "profiles": profiles.iter().map(Custom::to_json).collect::<Vec<_>>() });
+        versioned::write(&self.folder, FILE, &value, "the custom profiles").map_err(|e| format!("the custom profiles could not be saved: {e}"))
     }
 }
 
-/// The profiles in the file at `path`; none when it is missing, too large or not a profile file.
+/// The profiles in the file of `folder`; none when it is missing, too large or not a profile file.
 /// An entry that fails the checks, or repeats an id, is skipped.
-fn read(path: &Path) -> Vec<Custom> {
-    match fs::metadata(path) {
-        Ok(meta) if meta.len() > MAX_FILE => {
-            eprintln!("terminal: {} is over {MAX_FILE} bytes; no custom profile is read", path.display());
-            return Vec::new();
-        }
-        Ok(_) => {}
-        Err(_) => return Vec::new(),
-    }
-    let parsed = fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
-    let value = match parsed {
-        Ok(value) if value["version"].as_u64() == Some(VERSION) => value,
-        Ok(_) => {
-            eprintln!("terminal: the custom profiles in {} are of another version; none is read", path.display());
-            return Vec::new();
-        }
-        Err(why) => {
-            eprintln!("terminal: could not read the custom profiles in {}: {why}", path.display());
-            return Vec::new();
-        }
-    };
+fn read(folder: &Path) -> Vec<Custom> {
+    let Some(value) = versioned::read(folder, FILE, VERSION, MAX_FILE, "the custom profiles") else { return Vec::new() };
     let mut out: Vec<Custom> = Vec::new();
     for entry in value["profiles"].as_array().into_iter().flatten() {
         match Custom::parse(entry) {
             Ok(p) if !p.id.is_empty() && !out.iter().any(|o| o.id == p.id) && out.len() < MAX_PROFILES => out.push(p),
             Ok(p) => eprintln!("terminal: a custom profile without an id, repeated or past {MAX_PROFILES} is skipped: {}", p.name),
-            Err(why) => eprintln!("terminal: a custom profile in {} is skipped: {why}", path.display()),
+            Err(why) => eprintln!("terminal: a custom profile in {} is skipped: {why}", folder.join(FILE).display()),
         }
     }
     out

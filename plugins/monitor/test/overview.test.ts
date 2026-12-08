@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AlertEvent } from "../views/shared/answers.ts";
 import { eventRows } from "../views/pages/alerts/model.ts";
+import { formats } from "../views/shared/format.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
 import { ALERTS, AT, backend } from "./fixtures.ts";
 
@@ -89,6 +90,15 @@ describe("the Overview's alerts", () => {
     // Newest first.
     expect(ev.indexOf("Memory above")).toBeLessThan(ev.indexOf("cleared"));
     expect(shell.all("ui-badge", { tone: "warning" }).map((b) => shell.textOf(b))).toEqual(expect.arrayContaining(["alert"]));
+  });
+
+  it("dates an event of another day, so yesterday's 14:02 does not read as today's", async () => {
+    const yesterday = AT - 20 * 3600;
+    await start(backend({ alerts: () => ({ ...NORMAL, events: [{ id: "cpu", state: "started", at: yesterday }] }) }));
+    const f = formats("en");
+    const when = f.when(yesterday, AT);
+    expect(when).not.toBe(f.time(yesterday));
+    expect(shell.textOf(events())).toContain(when);
   });
 
   it("keeps every tile normal with no alert, and says the day had none", async () => {

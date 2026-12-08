@@ -248,6 +248,42 @@ describe("the agents' pages", () => {
     expect(note()).not.toContain("no pages");
   });
 
+  it("keeps Stop while a call runs, when the agents' list fails meanwhile", async () => {
+    let release: (v: unknown) => void = () => undefined;
+    let failAgents = false;
+    await start(backend({
+      "page.history": () => at("http://a.test/"),
+      "page.navigate": () => new Promise((r) => { release = r; }),
+      "page.agents": () => { if (failAgents) throw new Error("no pages"); return { pages: [] }; },
+    }));
+    await send(page(), "live", { live: true });
+    shell.event(bar(), "press", { key: "reload" });
+    for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0));
+    failAgents = true;
+    shell.shown(false);
+    shell.shown(true);
+    for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0));
+    expect(note()).toContain("could not be listed");
+    expect(button("Stop").icon).toBe("x");
+    release(at("http://a.test/b"));
+    await shell.settle();
+    expect(button("Reload").icon).toBe("rotate-cw");
+  });
+
+  it("keeps Stop while a call runs, when a link names an agent with no page", async () => {
+    let release: (v: unknown) => void = () => undefined;
+    await start(backend({ "page.history": () => at("http://a.test/"), "page.navigate": () => new Promise((r) => { release = r; }) }));
+    await send(page(), "live", { live: true });
+    shell.event(bar(), "press", { key: "reload" });
+    for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0));
+    shell.context({ agent: "c_gone" });
+    for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0));
+    expect(note()).toContain("That agent has no open page now.");
+    expect(button("Stop").icon).toBe("x");
+    release(at("http://a.test/b"));
+    await shell.settle();
+  });
+
   it("falls back to the person's page when the watched agent's page closes", async () => {
     let pages: unknown[] = [agent];
     await start(backend({ "page.agents": () => ({ pages }) }));
@@ -273,10 +309,22 @@ describe("the agents' pages", () => {
 });
 
 describe("a browser: link's arrival", () => {
-  it("opens the address it carries and clears the query", async () => {
-    await start(backend(), { open: "https://docs.rs/serde" });
-    expect(opened()).toEqual(["https://docs.rs/serde"]);
+  it("puts the whole address it carries in the bar, clears the query, and opens it only on Enter", async () => {
+    const url = "http://localhost:8080/admin/delete?id=7";
+    await start(backend(), { open: url });
+    expect(opened()).toEqual([]);
+    expect(field().props.value).toBe(url);
+    expect(note()).toContain("press Enter to open it");
     expect(shell.navigations()).toMatchObject([{ t: "navigate", query: {}, replace: true }]);
+    await send(field(), "submit", { value: url });
+    expect(opened()).toEqual([url]);
+    expect(note()).not.toContain("press Enter to open it");
+  });
+
+  it("keeps the asked address in the bar while the page moves", async () => {
+    await start(backend(), { open: "https://docs.rs/serde" });
+    await send(page(), "live", { live: true });
+    expect(field().props.value).toBe("https://docs.rs/serde");
   });
 
   it.each([{ open: "javascript:alert(1)" }, { open: "file:///etc/passwd" }, { open: "data:text/html,x" }, { open: "https://a b/" }, { agent: "../x" }, { open: 5 }, {}])(
@@ -292,6 +340,7 @@ describe("a browser: link's arrival", () => {
     await start();
     shell.context({ open: "http://localhost:3000/" });
     await shell.settle();
-    expect(opened()).toEqual(["http://localhost:3000/"]);
+    expect(opened()).toEqual([]);
+    expect(field().props.value).toBe("http://localhost:3000/");
   });
 });

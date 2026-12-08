@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { draftOf, saveArgs } from "../views/form.ts";
 import { isNoFolder, layoutOf } from "../views/layout.ts";
-import { asListing, changes, commandText, pickOf, pollDelay, shownOf, type Listing } from "../views/model.ts";
+import { asListing, changes, commandText, pickOf, pollDelay, shownOf, visible, type Listing } from "../views/model.ts";
 import { strings } from "../views/strings.ts";
 
 const w = strings("en");
@@ -65,12 +65,29 @@ describe("a command's text", () => {
     expect(commandText({ program: "node", args: ["-e", "console.log(1)", "a b", ""] })).toBe('node -e console.log(1) "a b" ""');
     expect(commandText(null)).toBe("");
   });
+
+  it("writes a word holding a quote as one JSON string, never as several words", () => {
+    expect(commandText({ program: "node", args: ['a" "b'] })).toBe('node "a\\" \\"b"');
+  });
+});
+
+describe("a text shown before it is allowed", () => {
+  it("writes out control, bidi and invisible characters, odd spaces and spaces at the ends", () => {
+    expect(visible("pnpm dev")).toBe("pnpm dev");
+    expect(visible("a\nb\tc")).toBe("a⟨U+000A⟩b⟨U+0009⟩c");
+    expect(visible("gpj.\u{202E}exe\u{2066}")).toBe("gpj.⟨U+202E⟩exe⟨U+2066⟩");
+    expect(visible("\u{200B}x\u{FEFF}\u{AD}\u{2028}")).toBe("⟨U+200B⟩x⟨U+FEFF⟩⟨U+00AD⟩⟨U+2028⟩");
+    expect(visible("a\u{a0}b")).toBe("a⟨U+00A0⟩b");
+    expect(visible(" x  ")).toBe("⟨U+0020⟩x⟨U+0020⟩⟨U+0020⟩");
+    expect(visible("  ")).toBe("⟨U+0020⟩⟨U+0020⟩");
+    expect(visible("été 日本 🚀")).toBe("été 日本 🚀");
+  });
 });
 
 describe("the old and new lines of a changed script", () => {
   it("shows each changed field as its old line then its new one, the rest once", () => {
-    const before = { line: "pnpm lint", cwd: "web", env: [] as [string, string][] };
-    const after = { line: "node scripts/lint-all.mjs --fix", cwd: "web", env: [["NODE_OPTIONS", "--max-old-space-size=4096"]] as [string, string][] };
+    const before = { line: "pnpm lint", words: null, cwd: "web", env: [] as [string, string][] };
+    const after = { line: "node scripts/lint-all.mjs --fix", words: null, cwd: "web", env: [["NODE_OPTIONS", "--max-old-space-size=4096"]] as [string, string][] };
     expect(changes(before, after)).toEqual([
       { kind: "removed", field: "command", value: "pnpm lint" },
       { kind: "added", field: "command", value: "node scripts/lint-all.mjs --fix" },
@@ -79,10 +96,24 @@ describe("the old and new lines of a changed script", () => {
     ]);
   });
 
+  it("orders the variable names the way localeCompare does", () => {
+    const env = (names: string[]) => names.map((n): [string, string] => [n, "1"]);
+    const after = { line: "x", words: null, cwd: null, env: env(["b", "Z", "é", "a", "e"]) };
+    const values = changes({ line: "x", words: null, cwd: null, env: [] }, after).filter((c) => c.field === "env").map((c) => c.value.split("=")[0]);
+    expect(values).toEqual(["a", "b", "e", "é", "Z"]);
+  });
+
   it("reads the approved script's command from either spelling", () => {
     const l = listing(answer([{ ...dev, approval: "needs-ok", allowed: { name: "dev", command: { program: "pnpm", args: ["start"] }, cwd: "web" } }]));
     const e = l.scripts[0];
-    expect(e?.valid && e.allowed).toEqual({ line: "pnpm start", cwd: "web", env: [] });
+    expect(e?.valid && e.allowed).toEqual({ line: "pnpm start", words: ["pnpm", "start"], cwd: "web", env: [] });
+  });
+
+  it("compares commands by their words, each change with its words", () => {
+    const same = changes({ line: "pnpm dev", words: ["pnpm", "dev"], cwd: null, env: [] }, { line: "pnpm  dev", words: ["pnpm", "dev"], cwd: null, env: [] });
+    expect(same).toEqual([{ kind: "same", field: "command", value: "pnpm  dev", words: ["pnpm", "dev"] }]);
+    const quoted = changes({ line: 'node "a b"', words: ["node", "a b"], cwd: null, env: [] }, { line: 'node "a\\" \\"b"', words: ["node", 'a" "b'], cwd: null, env: [] });
+    expect(quoted.map((c) => [c.kind, c.words])).toEqual([["removed", ["node", "a b"]], ["added", ["node", 'a" "b']]]);
   });
 });
 

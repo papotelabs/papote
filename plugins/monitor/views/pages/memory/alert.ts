@@ -3,7 +3,7 @@
 // names the largest process and links to it in Processes, filtered to it. Nothing while it does not.
 
 import { el, type MutationRecord } from "@papote/plugin/view";
-import { alertOf, culpritTarget, type ActiveAlert } from "../../shared/answers.ts";
+import { alertOf, culpritTarget } from "../../shared/answers.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import type { PageEnv } from "../../shared/page.ts";
 import type { MemoryWords } from "./strings.ts";
@@ -22,7 +22,8 @@ function note(w: MemoryWords): Drawn<PageEnv> {
     ]),
   ]);
   const update = (e: PageEnv): MutationRecord[] => {
-    const a = alertOf(e.state.alerts, "memory") as ActiveAlert;
+    const a = alertOf(e.state.alerts, "memory");
+    if (!a) return [];
     const f = e.formats;
     const target = culpritTarget(a);
     return [

@@ -2,31 +2,30 @@
 //! function per kind of step. Each answers `Ok(true)` when the step gave a result, `Ok(false)`
 //! when it only left a note or queued more steps, and `Err` when the job must fail.
 
-use super::{Ended, Kind, Running, Spawn, Step, add, docker_failure, first_line, strings, trivy_timeout};
+use super::kept::{add, add_findings};
+use super::run::{docker_failure, first_line};
+use super::steps::{Kind, Step, TRIVY_CONFIG_ARG, strings, trivy_timeout};
+use super::{Ended, Running, Spawn};
 use crate::parsers::{self, Manager};
 
-/// The arguments of `trivy image` before the image it scans.
-const TRIVY_IMAGE_ARGS: [&str; 9] = ["image", "--image-src", "docker", "--format", "sarif", "--quiet", "--skip-version-check", "--scanners", "vuln,secret"];
+/// The arguments of `trivy image` before the image it scans; it runs here only, so `--config`
+/// names Security's empty configuration, never the repository's `trivy.yaml`.
+const TRIVY_IMAGE_ARGS: [&str; 11] =
+    ["image", "--config", TRIVY_CONFIG_ARG, "--image-src", "docker", "--format", "sarif", "--quiet", "--skip-version-check", "--scanners", "vuln,secret"];
 
 pub(super) fn gitleaks(job: &mut Running, step: &Step, ended: &Ended, stdout: &str, stderr: &str) -> Result<bool, String> {
     if ended.exit_code != Some(0) {
         // Not the output: it may hold a secret. Gitleaks's own first error line.
         return Err(format!("Gitleaks failed reading {}: {}", step.kind.label(), first_line(stderr)));
     }
-    let parsed = parsers::gitleaks(stdout, step.kind == Kind::GitleaksGit)?;
-    job.findings.extend(parsed.findings);
-    for note in parsed.notes {
-        if !job.notes.contains(&note) {
-            job.notes.push(note);
-        }
-    }
+    add(job, parsers::gitleaks(stdout, step.kind == Kind::GitleaksGit)?);
     Ok(true)
 }
 
 pub(super) fn audit(job: &mut Running, manager: Manager, lockfile: &str, stdout: &str, stderr: &str) -> Result<bool, String> {
     match parsers::audit(manager, lockfile, stdout, stderr) {
         Ok(found) => {
-            job.findings.extend(found);
+            add_findings(job, found);
             Ok(true)
         }
         Err(note) => {

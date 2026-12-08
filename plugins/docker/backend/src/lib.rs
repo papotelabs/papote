@@ -5,15 +5,18 @@
 //! `plugin.rs`. The logic is tested natively against a fake engine; only the entry below is
 //! compiled for the component. Never print to stdout: `eprintln!` is the log.
 
+pub mod actions;
 pub mod configured;
 pub mod containers;
 pub mod engine;
 pub mod files;
+pub mod files_cache;
 pub mod host;
 pub mod image;
 pub mod jobs;
 pub mod logs;
 pub mod plugin;
+pub mod runner;
 pub mod security;
 pub mod sockets;
 
@@ -22,21 +25,38 @@ mod tests;
 
 #[cfg(target_arch = "wasm32")]
 mod component {
-    use std::collections::HashMap;
     use std::path::PathBuf;
+    use std::sync::OnceLock;
+    use std::time::Instant;
 
     use crate::host::{Ended, Host, Run, RunError, RunOutput, WORKSPACE};
+    use crate::runner::{Child, Children, Status};
     use papote_plugin_sdk::component::process;
     use papote_plugin_sdk::programs::{self, Request};
 
-    /// Kept at most of each stream of a background program.
-    const MAX_OUTPUT: usize = 8 * 1024 * 1024;
+    /// The SDK's child, read without waiting.
+    struct Process(process::Child);
+
+    impl Child for Process {
+        fn read_stdout(&self, max: u32) -> Option<Vec<u8>> {
+            self.0.read_stdout(max, 0)
+        }
+        fn read_stderr(&self, max: u32) -> Option<Vec<u8>> {
+            self.0.read_stderr(max, 0)
+        }
+        fn status(&self) -> Option<Status> {
+            self.0.status().map(|s| Status { exit_code: s.exit_code, timed_out: s.timed_out, killed: s.killed })
+        }
+        fn kill(&self) {
+            let _ = self.0.kill();
+        }
+    }
 
     #[derive(Default)]
     struct Runner {
-        next: u64,
-        children: HashMap<u64, (process::Child, Vec<u8>, Vec<u8>)>,
+        children: Children<Process>,
         docker_host: Option<String>,
+        deadline: Option<u64>,
     }
 
     impl Runner {
@@ -54,26 +74,14 @@ mod component {
                 timeout_ms: Some(run.timeout_ms),
             };
             let child = process::spawn(&request).map_err(RunError::from)?;
-            if !stdin.is_empty() {
-                if let Err(error) = child.write_stdin(stdin) {
-                    let _ = child.kill();
-                    return Err(RunError::Failed(format!("could not write the program's input: {error}")));
-                }
+            if !stdin.is_empty()
+                && let Err(error) = child.write_stdin(stdin)
+            {
+                let _ = child.kill();
+                return Err(RunError::Failed(format!("could not write the program's input: {error}")));
             }
             child.close_stdin();
-            self.next += 1;
-            self.children.insert(self.next, (child, Vec::new(), Vec::new()));
-            Ok(self.next)
-        }
-    }
-
-    fn drain(read: impl Fn(u32, u32) -> Option<Vec<u8>>, kept: &mut Vec<u8>) {
-        while let Some(bytes) = read(1024 * 1024, 0) {
-            if bytes.is_empty() {
-                break;
-            }
-            let room = MAX_OUTPUT.saturating_sub(kept.len());
-            kept.extend_from_slice(&bytes[..bytes.len().min(room)]);
+            Ok(self.children.add(Process(child)))
         }
     }
 
@@ -104,30 +112,29 @@ mod component {
             self.start(run, stdin)
         }
 
-        fn output(&mut self, handle: u64) -> (Vec<u8>, Vec<u8>) {
-            let Some((child, stdout, stderr)) = self.children.get_mut(&handle) else { return (Vec::new(), Vec::new()) };
-            drain(|max, wait| child.read_stdout(max, wait), stdout);
-            drain(|max, wait| child.read_stderr(max, wait), stderr);
-            (stdout.clone(), stderr.clone())
+        fn output(&mut self, handle: u64, max: usize) -> (Vec<u8>, Vec<u8>) {
+            self.children.output(handle, max)
         }
 
         fn poll(&mut self, handle: u64) -> Option<Ended> {
-            let Some((child, stdout, stderr)) = self.children.get_mut(&handle) else {
-                return Some(Ended { killed: true, ..Ended::default() });
-            };
-            drain(|max, wait| child.read_stdout(max, wait), stdout);
-            drain(|max, wait| child.read_stderr(max, wait), stderr);
-            let status = child.status()?;
-            drain(|max, wait| child.read_stdout(max, wait), stdout);
-            drain(|max, wait| child.read_stderr(max, wait), stderr);
-            let (_, stdout, stderr) = self.children.remove(&handle)?;
-            Some(Ended { exit_code: status.exit_code, timed_out: status.timed_out, killed: status.killed, stdout, stderr })
+            self.children.poll(handle)
         }
 
         fn kill(&mut self, handle: u64) {
-            if let Some((child, _, _)) = self.children.get(&handle) {
-                let _ = child.kill();
-            }
+            self.children.kill(handle);
+        }
+
+        fn now_ms(&self) -> u64 {
+            static START: OnceLock<Instant> = OnceLock::new();
+            u64::try_from(START.get_or_init(Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX)
+        }
+
+        fn deadline(&self) -> Option<u64> {
+            self.deadline
+        }
+
+        fn set_deadline(&mut self, at: Option<u64>) {
+            self.deadline = at;
         }
     }
 

@@ -9,6 +9,12 @@ export type RichPart = Child | (() => Child);
 
 const PLACEHOLDER = /\{(\w+)\}/g;
 
+/** Marks the node placeholder `name` as placed; a second use throws, a node has one place in the tree. */
+function claimNode(used: Set<string>, name: string): void {
+  if (used.has(name)) throw new TypeError(`richText: {${name}} is used twice and its node can be placed once; pass a function that makes one`);
+  used.add(name);
+}
+
 /**
  * Cuts `text` at its `{name}` placeholders and answers `el` children in order: each placeholder
  * is `parts[name]`. A string or number part joins the text around it (so `richText` can fill
@@ -41,10 +47,7 @@ export function richText(text: string, parts: Readonly<Record<string, RichPart>>
       pending += String(child);
       continue;
     }
-    if (typeof part !== "function") {
-      if (used.has(name)) throw new TypeError(`richText: {${name}} is used twice and its node can be placed once; pass a function that makes one`);
-      used.add(name);
-    }
+    if (typeof part !== "function") claimNode(used, name);
     if (pending) out.push(pending);
     pending = "";
     out.push(child);

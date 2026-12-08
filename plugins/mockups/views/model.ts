@@ -4,7 +4,7 @@
 // `~folder` (a name never starts with `~`: the backend refuses it).
 
 import { folderOf, folderPath, folderTree, workspaceLink, type CatalogueIcon, type FolderNode } from "@papote/plugin/view";
-import type { Kind } from "../shared/format.ts";
+import { mockupLink, type Kind } from "../shared/format.ts";
 import type { MockupSummary } from "../shared/types.ts";
 
 /** The tab's id, the first segment of its routes. */
@@ -30,6 +30,14 @@ export function folderHref(folder: string): string {
 
 export function mockupHref(id: string): string {
   return workspaceLink([TAB, ...mockupPath(id)]);
+}
+
+/**
+ * What the menu of a mockup (`offer.mockup` in plugin.json) is given: its fields for the prepared
+ * prompts, `link` its `mockup:` link already encoded, so a prompt can ask for a link that works.
+ */
+export function menuContextOf(m: MockupSummary): Record<string, string> {
+  return { id: m.id, name: m.name, dir: m.dir, path: m.path, kind: m.kind, link: mockupLink(m.id) };
 }
 
 /** The mockup `id` names, matched as the backend does: ignoring case. */

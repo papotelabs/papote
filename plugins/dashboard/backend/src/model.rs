@@ -189,6 +189,19 @@ pub fn clean_title(title: &str) -> Result<String, String> {
     clean_text("The title", title, MAX_TITLE)
 }
 
+/// Another plugin's title made one we store: control characters become spaces, then trimmed and
+/// cut to [`MAX_TITLE`] characters; `fallback` when nothing is left. Never refuses, since the
+/// person did not write it.
+pub fn fit_title(title: &str, fallback: &str) -> String {
+    let fit = |s: &str| {
+        let spaced: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+        let cut: String = spaced.trim().chars().take(MAX_TITLE).collect();
+        cut.trim_end().to_owned()
+    };
+    let t = fit(title);
+    if t.is_empty() { fit(fallback) } else { t }
+}
+
 pub fn clean_icon(icon: &str) -> Result<String, String> {
     let ok = (1..=MAX_ICON).contains(&icon.len()) && icon.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     if ok {

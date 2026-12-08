@@ -66,6 +66,26 @@ export class FileTree {
     return this.folders.has(dir);
   }
 
+  /** The folders whose entries are known, outermost first (the workspace folder, `""`, first). */
+  listedFolders(): string[] {
+    const depth = (dir: string) => (dir === "" ? 0 : dir.split("/").length);
+    return [...this.folders.keys()].sort((a, b) => depth(a) - depth(b));
+  }
+
+  /** Whether the folder `dir` is still among its parent's listed entries (the workspace folder always is). */
+  inParent(dir: string): boolean {
+    if (dir === "") return true;
+    const cut = dir.lastIndexOf("/");
+    const parent = this.folders.get(cut < 0 ? "" : dir.slice(0, cut));
+    const name = dir.slice(cut + 1);
+    return parent !== undefined && parent.entries.some((e) => e.dir && e.name === name);
+  }
+
+  /** Forgets a folder's entries (it is gone from disk): it is listed again when next opened. */
+  forget(dir: string): void {
+    if (this.folders.delete(dir)) this.changed();
+  }
+
   isOpen(dir: string): boolean {
     return this.model.isOpen(dir);
   }

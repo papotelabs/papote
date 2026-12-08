@@ -52,12 +52,35 @@ export function detectKind(source: string): Kind {
   return "wireframe";
 }
 
-/** `source` as a fenced block of `kind`, its fence longer than any run of backticks inside. */
+/** `text` as a fenced block of language `lang`, its fence longer than any run of backticks inside. */
+export function fence(lang: string, text: string): string {
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
+  const marks = "`".repeat(longest + 1);
+  const body = text.endsWith("\n") ? text : `${text}\n`;
+  return `${marks}${lang}\n${body}${marks}`;
+}
+
+/** `source` as a fenced block of `kind`, which draws its picture. */
 export function fenceOf(kind: Kind, source: string): string {
-  const longest = Math.max(2, ...[...source.matchAll(/`+/g)].map((m) => m[0].length));
-  const fence = "`".repeat(longest + 1);
-  const body = source.endsWith("\n") ? source : `${source}\n`;
-  return `${fence}${FENCE_LANGS[kind]}\n${body}${fence}`;
+  return fence(FENCE_LANGS[kind], source);
+}
+
+/**
+ * One segment of an id percent-encoded as the backend's `encoded` does (all but letters, digits
+ * and `-._~`), so `(`, `)` and spaces cannot end a Markdown link's destination.
+ */
+function encodeSegment(segment: string): string {
+  return encodeURIComponent(segment).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+/** The `mockup:` link of a mockup's id: `mockup:auth/Sign%20in`. */
+export function mockupLink(id: string): string {
+  return `mockup:${id.split("/").map(encodeSegment).join("/")}`;
+}
+
+/** A Markdown link to a mockup, its name as the text (brackets and backslashes escaped). */
+export function markdownLink(name: string, id: string): string {
+  return `[${name.replace(/[\\[\]]/g, "\\$&")}](${mockupLink(id)})`;
 }
 
 // The `ui` kind: a tree of components.
@@ -180,9 +203,12 @@ function optionValue(r: Record<string, unknown>): string | null {
   return typeof r.label === "string" ? r.label : null;
 }
 
-/** A node's `children` as a list: none, a list, or one child alone. */
+/**
+ * A node's `children` as a list: none (absent or `null`, as the backend's check reads it), a list,
+ * or one child alone. test/ui-cases.json holds the shapes both must read alike.
+ */
 function childList(children: unknown): unknown[] {
-  if (children === undefined) return [];
+  if (children === undefined || children === null) return [];
   return Array.isArray(children) ? children : [children];
 }
 

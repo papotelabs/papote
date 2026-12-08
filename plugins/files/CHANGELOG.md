@@ -12,6 +12,15 @@ Rebuilt for Papote 0.1.4.
 
 Rebuilt with the current plugin SDK; no change in behaviour.
 
+## 0.12.0
+
+Delete to the system trash, with Undo, in the Files tab and for the agent; no new permission.
+
+- **Right-click a row and choose Delete**, or select it and press **Delete**: the file or folder (a folder goes whole) moves to the system trash. Its open tabs close first; one with unsaved edits asks, as closing a tab does, and Cancel deletes nothing.
+- **Undo** in the toast puts it back, for 10 minutes, on every OS: Papote keeps its own copy of items up to 256 MB. A larger item still goes to the trash, without Undo here. Nothing is put back over a file made at the same place since.
+- **Never deleted for good:** on a drive with no trash (a network share), nothing is deleted and the toast says so.
+- **The agent’s delete goes to the trash too**, after you confirm as before: the Files tab closes the file’s tab and offers **Undo** in the same toast.
+
 ## 0.11.0
 
 A prepared conversation on the whole open file, and no new permission.

@@ -3,6 +3,14 @@
 //! Names inside the component), `_meta["papote/workingFolder"]` and the folders git names. And
 //! the checks on what the agent passes: a path relative to the repository's top, a revision.
 
+/// The bytes looked at for a NUL, as git does to call a file binary.
+const BINARY_PROBE: usize = 8000;
+
+/// Whether `bytes` are binary as git decides: a NUL in the first 8000 bytes.
+pub fn is_binary(bytes: &[u8]) -> bool {
+    bytes[..bytes.len().min(BINARY_PROBE)].contains(&0)
+}
+
 /// `/`-separated, without a trailing `/`; a drive letter upper-cased (`c:\x\` → `C:/x`).
 pub fn normalize(host: &str) -> String {
     let mut text = host.trim().replace('\\', "/");

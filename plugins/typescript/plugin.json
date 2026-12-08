@@ -13,7 +13,7 @@
       { "tone": "accent", "points": [[4, 9], [4, 14], [9, 11.5]] }
     ]
   },
-  "version": "0.0.3",
+  "version": "0.0.4",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -28,31 +28,23 @@
     "language server",
     "navigation"
   ],
-  "about": "**First version (slice T1), modelled on the Rust plugin.** The spec is the wiki page *TypeScript plugin*.\n\nTypeScript runs **typescript-language-server** (over the `tsserver` of the TypeScript installed beside it) for the workspace, the first time it is needed, and gives:\n\n- **The agent's tools:** `status`, `definition`, `references`, `hover`, `symbols` (a file's outline, or a search across the project) and `diagnostics`. A place is a file, a line and a column, or the name of a symbol on that line.\n- **In the Files editor:** go to definition (F12 or Ctrl click), go to type definition, go to implementations (Ctrl+F12), find references (Shift+F12), all four also in the editor's right-click menu, the hover card, and the type checker's errors and warnings underlined, in `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs` files.\n- **Four agents:** `typescript.writer` writes and changes code, `typescript.reviewer` reviews a change, `typescript.tester` writes and runs tests, `typescript.debugger` finds the cause of a failure.\n\nNeeds `node` and `typescript-language-server` on the PATH (`npm install -g typescript-language-server typescript`). **The project's own `typescript` in `node_modules` is not used by default**, so opening a cloned repository runs none of its JavaScript: the server uses the globally installed TypeScript, and the language-service plugins a tsconfig names are not loaded from the project. Turn on *Use the project's own TypeScript* in the plugin's settings for a project you trust that needs its own version or plugins. Automatic type acquisition is off, so the plugin never fetches anything from the network. Diagnostics cover the files the server has opened; for the whole project, the agents run `tsc --noEmit`. When the workspace is idle, the server stops with the plugin, and starts again when it is next needed.\n\nNot yet: semantic colouring in the editor, a server at a path you choose, and one server shared by several workspaces.",
+  "about": "**First version (slice T1), modelled on the Rust plugin.** The spec is the wiki page *TypeScript plugin*.\n\nTypeScript runs **typescript-language-server** (over the `tsserver` of the TypeScript installed beside it) for the workspace, the first time it is needed, and gives:\n\n- **The agent's tools:** `status`, `definition`, `references`, `hover`, `symbols` (a file's outline, or a search across the project) and `diagnostics`. A place is a file, a line and a column, or the name of a symbol on that line.\n- **In the Files editor:** go to definition (F12 or Ctrl click), go to type definition, go to implementations (Ctrl+F12), find references (Shift+F12), all four also in the editor's right-click menu, the hover card, and the type checker's errors and warnings underlined, in `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs` files.\n- **Four agents:** `typescript.writer` writes and changes code, `typescript.reviewer` reviews a change, `typescript.tester` writes and runs tests, `typescript.debugger` finds the cause of a failure.\n\nNeeds `node` and `typescript-language-server` on the PATH (`npm install -g typescript-language-server typescript`). The plugin runs the server's own JavaScript with `node`, in the plugin's folder: never npm's `typescript-language-server.cmd`, and nothing in the workspace folder, so a `node.cmd` or `node.exe` that a cloned repository holds never runs. **The project's own `typescript` in `node_modules` is not used by default**, so opening a cloned repository runs none of its JavaScript: the server uses the globally installed TypeScript, and the language-service plugins a tsconfig names are not loaded from the project. Turn on *Use the project's own TypeScript* in the plugin's settings for a project you trust that needs its own version or plugins; turning it on or off restarts the server. Automatic type acquisition is off, so the plugin never fetches anything from the network. Diagnostics cover the files the server has opened (200 at most per answer); for the whole project, the agents run `tsc --noEmit`. The server stops after 10 minutes without a call (*Stop the server after*), and the plugin with it once the workspace is idle; it starts again when it is next needed. A file over 4 MiB is not given to the server.\n\nNot yet: semantic colouring in the editor, a server at a path you choose, and one server shared by several workspaces.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/typescript.wasm"
   },
-  "permissions": {
-    "files": {
-      "read": [
-        "${workspace}"
-      ]
-    },
-    "programs": {
-      "always": [
-        "typescript-language-server",
-        "node"
-      ]
-    }
-  },
+  "permissions": [
+    "files.read:${workspace}",
+    "program:typescript-language-server",
+    "program:node"
+  ],
   "settings": {
     "useProjectTypescript": {
       "type": "boolean",
       "default": false,
       "sensitive": true,
       "title": "Use the project's own TypeScript",
-      "description": "Runs the project's `node_modules/typescript` instead of the TypeScript installed beside typescript-language-server, and with it the language-service plugins its tsconfig names. That code runs as you: turn it on only for a project you trust. Off: the project's TypeScript version and tsconfig plugins are not used. A value from the workspace's settings file applies only once you approve it. Applies from the next start of the server."
+      "description": "Runs the project's `node_modules/typescript` instead of the TypeScript installed beside typescript-language-server, and with it the language-service plugins its tsconfig names. That code runs as you: turn it on only for a project you trust. Off: the project's TypeScript version and tsconfig plugins are not used. A value from the workspace's settings file applies only once you approve it. Changing it restarts the server."
     },
     "tsserverMemory": {
       "type": "integer",
@@ -62,7 +54,17 @@
       "unit": "MB",
       "advanced": true,
       "title": "tsserver's memory limit",
-      "description": "The most memory tsserver may use. Raise it for a very large project that stops with an out-of-memory error. Applies from the next start of the server."
+      "description": "The most memory tsserver may use. Raise it for a very large project that stops with an out-of-memory error. Changing it restarts the server."
+    },
+    "idleMinutes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1440,
+      "default": 10,
+      "unit": "minutes",
+      "advanced": true,
+      "title": "Stop the server after",
+      "description": "Minutes without a tool or editor call after which the server stops, freeing its memory (tsserver can take gigabytes); the next call starts it again. While it runs, the plugin is never stopped idle. 0: never."
     },
     "requestTimeout": {
       "type": "integer",
@@ -113,14 +115,14 @@
     "agents/tester.md",
     "agents/debugger.md"
   ],
-  "tools": [
-    "status",
-    "definition",
-    "references",
-    "hover",
-    "symbols",
-    "diagnostics"
-  ],
+  "tools": {
+    "status": {},
+    "definition": {},
+    "references": {},
+    "hover": {},
+    "symbols": {},
+    "diagnostics": {}
+  },
   "guide": "GUIDE.md",
   "note": "TypeScript and JavaScript code navigation through typescript-language-server: typescript.definition, typescript.references, typescript.hover, typescript.symbols, typescript.diagnostics and typescript.status; agents typescript.writer, typescript.reviewer, typescript.tester, typescript.debugger. Call guide for typescript before relying on them."
 }

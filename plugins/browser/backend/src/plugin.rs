@@ -37,14 +37,34 @@ pub struct Browser {
 }
 
 /// `allowedHosts` from the settings object: a list of strings or one comma-separated string,
-/// as the core reads it (piece 4); the manifest declares the list. Blank entries are dropped.
+/// as the core reads it (piece 4); the manifest declares the list. Only the entries the core
+/// takes are kept ([`is_host_entry`]), so `status` never tells an agent a host opens without
+/// asking when the core would hold it.
 pub fn allowed_hosts(settings: &Value) -> Vec<String> {
     let entries: Vec<&str> = match &settings["allowedHosts"] {
         Value::Array(list) => list.iter().filter_map(Value::as_str).collect(),
         Value::String(text) => text.split(',').collect(),
         _ => Vec::new(),
     };
-    entries.into_iter().map(str::trim).filter(|e| !e.is_empty()).map(str::to_owned).collect()
+    entries.into_iter().map(str::trim).filter(|e| is_host_entry(e)).map(str::to_owned).collect()
+}
+
+/// Whether the core reads an `allowedHosts` entry as a host (wiki: Browser plugin › For an
+/// agent's page; the core's `origin::host_entry`): `file:`, or a host name or address with an
+/// optional numeric port. An entry with a scheme, a path, a user, a query, a `*` or a space is
+/// ignored there, so it is left out here.
+pub fn is_host_entry(entry: &str) -> bool {
+    if entry.eq_ignore_ascii_case("file:") || entry.eq_ignore_ascii_case("file://") {
+        return true;
+    }
+    if entry.is_empty() || entry.chars().any(|c| matches!(c, '/' | '*' | '@' | '?' | '#' | '\\') || c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    // A bare IPv6 address has several colons and no brackets.
+    if entry.matches(':').count() > 1 && !entry.starts_with('[') {
+        return entry.chars().all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.');
+    }
+    crate::links::is_host(entry)
 }
 
 /// The arguments of `tool` as the core's params: an object holding only the tool's arguments
@@ -168,10 +188,18 @@ fn has_web_scheme(address: &str) -> bool {
     lower.starts_with("http://") || lower.starts_with("https://") || lower == "about:blank"
 }
 
+/// Whether `text` opens with a scheme and `//` (`http://`, `ftp://`): a `://` later in the text,
+/// as in `localhost:3000/login?next=http://x`, is part of the address, not its scheme.
+fn has_scheme(text: &str) -> bool {
+    let Some((scheme, _)) = text.split_once("://") else { return false };
+    let mut chars = scheme.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
+}
+
 /// What the person typed in the address bar as a URL: kept when it has a scheme, else
 /// `http://` before a local host and `https://` before any other.
 pub fn address_of(typed: &str) -> String {
-    if typed.contains("://") || typed.starts_with("about:") {
+    if has_scheme(typed) || typed.starts_with("about:") {
         return typed.to_owned();
     }
     let host = typed.split(['/', '?', '#']).next().unwrap_or_default();

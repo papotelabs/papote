@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 use crate::git::{Git, Repo};
 use crate::history::{self, Commit};
 use crate::limits::Limits;
-use crate::paths::redact;
 
 /// The recent commits `git.status` lists: a glance, `git.log` gives more.
 pub const RECENT_COMMITS: usize = 5;
@@ -170,7 +169,10 @@ pub fn tool(git: &mut Git, repo: &Repo, limits: &Limits) -> Result<Value, String
             shown.len()
         ));
     }
-    answer["branches"] = branches(git, limits.commits_listed)?;
+    let (list, total) = branches(git, limits.commits_listed)?;
+    answer["branchesTotal"] = json!(total);
+    answer["branchesTruncated"] = json!(total > list.len());
+    answer["branches"] = json!(list);
     answer["remotes"] = remotes(git)?;
     answer["commits"] = if repo.unborn {
         json!([])
@@ -180,8 +182,9 @@ pub fn tool(git: &mut Git, repo: &Repo, limits: &Limits) -> Result<Value, String
     Ok(answer)
 }
 
-/// The local branches, at most `max`, each with its upstream.
-fn branches(git: &mut Git, max: usize) -> Result<Value, String> {
+/// The local branches, at most `max`, each with its upstream, and how many there are in all.
+/// `branches` stays an array; `branchesTotal` and `branchesTruncated` say what was cut.
+fn branches(git: &mut Git, max: usize) -> Result<(Vec<Value>, usize), String> {
     let raw = git.ok(&["for-each-ref", "--format=%(HEAD)%00%(refname:short)%00%(upstream:short)", "refs/heads"])?;
     let text = String::from_utf8_lossy(&raw);
     let all: Vec<Value> = text
@@ -195,20 +198,11 @@ fn branches(git: &mut Git, max: usize) -> Result<Value, String> {
         })
         .collect();
     let total = all.len();
-    let list: Vec<Value> = all.into_iter().take(max).collect();
-    Ok(if total > list.len() { json!({ "list": list, "total": total, "truncated": true }) } else { json!(list) })
+    Ok((all.into_iter().take(max).collect(), total))
 }
 
 /// The remotes and their fetch URLs, without credentials.
 fn remotes(git: &mut Git) -> Result<Value, String> {
-    let raw = git.ok(&["remote", "-v"])?;
-    let text = String::from_utf8_lossy(&raw);
-    let mut list: Vec<Value> = Vec::new();
-    for line in text.lines().filter(|l| l.ends_with("(fetch)")) {
-        let mut parts = line.split_whitespace();
-        if let (Some(name), Some(url)) = (parts.next(), parts.next()) {
-            list.push(json!({ "name": name, "url": redact(url) }));
-        }
-    }
-    Ok(json!(list))
+    let list = crate::branches::fetch_urls(git)?;
+    Ok(json!(list.into_iter().map(|(name, url)| json!({ "name": name, "url": url })).collect::<Vec<_>>()))
 }

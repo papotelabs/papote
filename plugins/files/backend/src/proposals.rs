@@ -29,6 +29,14 @@ use std::path::PathBuf;
 
 /// Settled proposals kept at most (for a compare after `stale`); the oldest go first.
 const SETTLED_KEPT: usize = 32;
+/// A pending proposal no one settled is dropped after this long, in seconds (a week): its file
+/// was closed and never shown again, or changed past it.
+const PENDING_KEPT_SECS: u64 = 7 * 24 * 60 * 60;
+
+/// Seconds since 1970, by the system clock; 0 when it is before.
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
 
 /// How a proposal ended, or `pending`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +79,8 @@ pub struct Proposal {
     pub after: String,
     pub changes: Vec<Change>,
     pub status: Status,
+    /// When it was held, in seconds since 1970.
+    pub at: u64,
 }
 
 impl Proposal {
@@ -82,6 +92,7 @@ impl Proposal {
             "after": self.after,
             "changes": changes_json(&self.changes),
             "status": self.status.name(),
+            "at": self.at,
         })
     }
 
@@ -94,6 +105,8 @@ impl Proposal {
             after: s("after")?,
             changes: crate::save::parse_changes(&v["changes"]).ok()?,
             status: Status::parse(v["status"].as_str()?)?,
+            // Kept before `at` was: its week starts now.
+            at: v["at"].as_u64().unwrap_or_else(now_secs),
         })
     }
 }
@@ -140,6 +153,56 @@ impl Proposals {
             .as_array()
             .map(|l| l.iter().filter_map(Proposal::from_json).collect())
             .unwrap_or_default();
+        let before = self.list.len();
+        let now = now_secs();
+        self.list
+            .retain(|p| p.status != Status::Pending || now.saturating_sub(p.at) <= PENDING_KEPT_SECS);
+        if self.list.len() != before {
+            self.store();
+        }
+    }
+
+    /// `from` (a file, or a folder and all in it) was renamed or moved to `to`: its proposals and
+    /// its unsaved-edits mark follow it.
+    pub fn moved(&mut self, from: &str, to: &str) {
+        self.load();
+        let moved = |path: &str| -> Option<String> {
+            if path == from {
+                Some(to.to_owned())
+            } else {
+                path.strip_prefix(from)
+                    .and_then(|rest| rest.strip_prefix('/'))
+                    .map(|rest| format!("{to}/{rest}"))
+            }
+        };
+        let mut changed = false;
+        for p in &mut self.list {
+            if let Some(path) = moved(&p.path) {
+                p.path = path;
+                changed = true;
+            }
+        }
+        self.dirty = self.dirty.drain().map(|d| moved(&d).unwrap_or(d)).collect();
+        if changed {
+            self.store();
+        }
+    }
+
+    /// `path` (a file, or a folder and all in it) was deleted: its pending proposals are stale, and
+    /// it has no unsaved edits left to guard.
+    pub fn gone(&mut self, path: &str) {
+        self.load();
+        let under = |p: &str| p == path || p.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'));
+        let mut changed = false;
+        for p in self.list.iter_mut().filter(|p| p.status == Status::Pending && under(&p.path)) {
+            p.status = Status::Stale;
+            changed = true;
+        }
+        self.dirty.retain(|d| !under(d));
+        if changed {
+            self.forget_settled();
+            self.store();
+        }
     }
 
     fn store(&self) {
@@ -189,6 +252,7 @@ impl Proposals {
             after: after_v,
             changes,
             status: Status::Pending,
+            at: now_secs(),
         });
         self.store();
         let mut answer = planned.answer;

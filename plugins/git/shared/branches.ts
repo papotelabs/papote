@@ -2,6 +2,7 @@
 // branch switcher's backend"), and their checks: the chip and its dropdown draw only from an
 // answer that passed one, so an older or broken backend shows "unreadable", never half a state.
 
+import { asRefusalBase, isNum, isRec, isStr, strings, type RefusalBase } from "./guards.ts";
 import type { RefusedState } from "./types.ts";
 
 /** A merge, rebase, cherry-pick or revert in progress; `step` and `total` for a rebase only. */
@@ -77,14 +78,10 @@ export interface BlockingFile {
 }
 
 /** A write's refusal: `reason`, the backend's sentence, and what goes with the reason. */
-export interface Refusal {
-  ok: false;
-  reason: string;
-  message: string;
+export interface Refusal extends RefusalBase {
   files?: BlockingFile[];
   filesTotal?: number;
   worktree?: Worktree;
-  remote?: string;
   tracks?: boolean;
 }
 
@@ -111,10 +108,6 @@ export interface Fetched {
 
 const REFUSED: ReadonlySet<string> = new Set(["not-repository", "outside", "bare", "git-missing", "timeout", "failed"]);
 
-type Rec = Record<string, unknown>;
-const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
-const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-const isStr = (v: unknown): v is string => typeof v === "string";
 /** `v` as a string or null (undefined or null), or undefined when it is neither. */
 function strOrNull(v: unknown): string | null | undefined {
   if (v === null || v === undefined) return null;
@@ -125,8 +118,6 @@ function numOrNull(v: unknown): number | null | undefined {
   if (v === null || v === undefined) return null;
   return isNum(v) ? v : undefined;
 }
-const strings = (v: unknown): string[] | null => (Array.isArray(v) && v.every(isStr) ? v : null);
-
 /** Keeps the rows that pass `check`; null when `v` is not a list or a row fails. */
 function rows<T>(v: unknown, check: (r: unknown) => T | null): T[] | null {
   if (!Array.isArray(v)) return null;
@@ -217,14 +208,14 @@ export function asBranches(v: unknown): Branches | null {
 
 /** A write's refusal, or null when `v` is not one. */
 export function asRefusal(v: unknown): Refusal | null {
-  if (!isRec(v) || v.ok !== false || !isStr(v.reason) || !isStr(v.message)) return null;
-  const refusal: Refusal = { ok: false, reason: v.reason, message: v.message };
+  const base = asRefusalBase(v);
+  if (base === null || !isRec(v)) return null;
+  const refusal: Refusal = base;
   const files = rows(v.files, (f) => (isRec(f) && isStr(f.path) ? { path: f.path, untracked: f.untracked === true } : null));
   if (files) refusal.files = files;
   if (isNum(v.filesTotal)) refusal.filesTotal = v.filesTotal;
   const worktree = asWorktree(v.worktree);
   if (worktree) refusal.worktree = worktree;
-  if (isStr(v.remote)) refusal.remote = v.remote;
   if (typeof v.tracks === "boolean") refusal.tracks = v.tracks;
   return refusal;
 }

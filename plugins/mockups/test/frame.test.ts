@@ -25,9 +25,18 @@ describe("the answer for each kind", () => {
     expect(answer.papoteUi).toBe(1);
   });
 
-  it("hands a wireframe to the plugin that draws Salt, in this workspace", async () => {
+  it("draws a wireframe itself, as SVG, with no other plugin in the workspace", async () => {
     const source = "@startsalt\n{\n[OK]\n}\n@endsalt";
-    expect(JSON.parse(await draw({ lang: "mockup-wireframe", source }))).toEqual({ papoteFence: 1, lang: "salt", source });
+    const svg = await draw({ lang: "mockup-wireframe", source });
+    expect(svg.startsWith("<svg")).toBe(true);
+    expect(svg).toContain(">OK<");
+    expect(svg).not.toContain("papoteFence");
+    // A block of no language that is Salt is a wireframe too.
+    expect((await draw({ lang: "mockup", source: "{\n  Name | \"Ada\"\n}" })).startsWith("<svg")).toBe(true);
+  });
+
+  it("says why a wireframe cannot be read", async () => {
+    await expect(draw({ lang: "mockup-wireframe", source: `{\n${"x".repeat(20_001)}\n}` })).rejects.toThrow("too long");
   });
 
   it("says why a tree cannot be read", async () => {

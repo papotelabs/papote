@@ -12,13 +12,13 @@
 // - Only the sources the shown rows need; nothing while the panel is hidden, all at once on return.
 // - A failed read keeps the last good answer and says why in `errors`.
 
-import { createPoller, type Poller as SourcePoller } from "@papote/plugin/view";
 import { asAlerts, asDisk, asHistory, asProcesses, type Range } from "../../shared/answers.ts";
 import { ALERTS_MS, type PollError, type PollerDeps, type Snapshot } from "../../shared/poller.ts";
+import { SourceStore } from "../../shared/store.ts";
 import type { RowId } from "./model.ts";
 
 export type PanelSource = "processes" | "history" | "disk" | "alerts";
-const ALL: readonly PanelSource[] = ["processes", "history", "disk", "alerts"];
+export const PANEL_SOURCES: readonly PanelSource[] = ["processes", "history", "disk", "alerts"];
 
 /** How often the panel reads the usage (`processes`, `history`). */
 export const USAGE_MS = 60_000;
@@ -41,7 +41,11 @@ const CHECKS: { [K in PanelSource]: (v: unknown) => PanelState[K] | null } = {
 /** The sources the shown rows need: usage for CPU and memory, the drive for disk; alerts always. */
 export function sourcesFor(rows: readonly RowId[]): PanelSource[] {
   const usage = rows.includes("cpu") || rows.includes("memory");
-  return ALL.filter((s) => (s === "processes" || s === "history" ? usage : s === "disk" ? rows.includes("disk") : true));
+  const needed = (s: PanelSource): boolean => {
+    if (s === "processes" || s === "history") return usage;
+    return s === "disk" ? rows.includes("disk") : true;
+  };
+  return PANEL_SOURCES.filter(needed);
 }
 
 /** The wait before reading `source` again. */
@@ -56,28 +60,27 @@ const alertKey = (s: PanelState): string => (s.alerts?.active ?? []).map((a) => 
 
 export class PanelPoller {
   readonly state: PanelState;
-  /** One SDK poller per source: it times the reads, never overlaps them and drops an overtaken answer. */
-  private readonly polls: ReadonlyMap<PanelSource, SourcePoller>;
-  private wanted = new Set<PanelSource>();
-  private paused = false;
-
-  private readonly deps: PollerDeps;
-  private readonly onChange: () => void;
+  private readonly store: SourceStore<PanelSource>;
+  /** The alerts that held at the last answer of `alerts`. */
+  private alerting = "";
 
   constructor(deps: PollerDeps, range: Range, onChange: () => void) {
-    this.deps = deps;
-    this.onChange = onChange;
     this.state = { range, processes: null, history: null, disk: null, alerts: null, errors: {} };
-    this.polls = new Map(ALL.map((s) => [s, this.make(s)]));
+    this.store = new SourceStore<PanelSource>(deps, this.state, {
+      sources: PANEL_SOURCES,
+      args: (s) => (s === "processes" || s === "history" ? { range: this.state.range, watch: false } : {}),
+      check: (s, answer) => CHECKS[s](answer),
+      everyMs: (s) => panelEvery(s, this.state),
+      changed: (s) => {
+        onChange();
+        if (s === "alerts") this.alertsChanged();
+      },
+    });
   }
 
   /** Polls exactly `sources` from now on; the new ones are read at once. */
   want(sources: Iterable<PanelSource>): void {
-    const next = new Set(sources);
-    for (const s of this.wanted) if (!next.has(s)) this.poll(s).stop();
-    const added = [...next].filter((s) => !this.wanted.has(s));
-    this.wanted = next;
-    for (const s of added) this.poll(s).start();
+    this.store.want(sources);
   }
 
   /** A new range (the panel was widened or narrowed): the usage is read again at once. */
@@ -85,58 +88,26 @@ export class PanelPoller {
     if (range === this.state.range) return;
     this.state.range = range;
     this.state.history = null;
-    for (const s of ["processes", "history"] as const) this.poll(s).invalidate();
+    for (const s of ["processes", "history"] as const) this.store.invalidate(s);
   }
 
   pause(): void {
-    this.paused = true;
-    for (const p of this.polls.values()) p.setVisible(false);
+    this.store.pause();
   }
 
   resume(): void {
-    if (!this.paused) return;
-    this.paused = false;
-    for (const p of this.polls.values()) p.setVisible(true);
+    this.store.resume();
   }
 
   dispose(): void {
-    for (const p of this.polls.values()) p.stop();
+    this.store.dispose();
   }
 
-  private poll(s: PanelSource): SourcePoller {
-    const poll = this.polls.get(s);
-    if (!poll) throw new Error(`no poller for ${s}`);
-    return poll;
-  }
-
-  private make(s: PanelSource): SourcePoller {
-    return createPoller<unknown>({
-      read: () => this.deps.call(s, s === "processes" || s === "history" ? { range: this.state.range, watch: false } : {}),
-      onAnswer: (answer) => { this.answered(s, answer, null); },
-      onError: (e) => { this.answered(s, null, e instanceof Error ? e.message : String(e)); },
-      everyMs: () => panelEvery(s, this.state),
-      timers: { set: (fn, ms) => this.deps.setTimer(fn, ms), clear: (handle) => { this.deps.clearTimer(handle); } },
-    });
-  }
-
-  private answered(s: PanelSource, answer: unknown, failure: string | null): void {
-    const before = alertKey(this.state);
-    if (failure !== null) {
-      this.state.errors[s] = { message: failure };
-    } else {
-      const checked = CHECKS[s](answer);
-      if (checked === null) this.state.errors[s] = { message: null };
-      else {
-        (this.state as unknown as Record<PanelSource, unknown>)[s] = checked;
-        delete this.state.errors[s];
-      }
-    }
-    this.onChange();
-    // An alert started or cleared: the rows catch up with it now rather than within a minute.
-    if (s === "alerts" && alertKey(this.state) !== before) this.usageNow();
-  }
-
-  private usageNow(): void {
-    for (const u of ["processes", "history"] as const) if (this.wanted.has(u)) this.poll(u).refresh();
+  /** An alert started or cleared: the rows catch up with it now rather than within a minute. */
+  private alertsChanged(): void {
+    const now = alertKey(this.state);
+    if (now === this.alerting) return;
+    this.alerting = now;
+    for (const u of ["processes", "history"] as const) if (this.store.wants(u)) this.store.refresh(u);
   }
 }

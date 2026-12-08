@@ -79,7 +79,7 @@ export function formats(locale: string): Formats {
   };
   const size = (n: number, signed: boolean) => {
     // A no-break space, as `Intl` writes the other units' spaces.
-    const nbsp = String.fromCharCode(0xa0);
+    const nbsp = String.fromCodePoint(0xa0);
     if (!Number.isFinite(n)) return `${sizeOf("byte", false).format(0)}${nbsp}B`;
     const { unit, value } = byteUnit(n);
     const text = sizeOf(unit, signed).format(value);
@@ -117,7 +117,11 @@ export function formats(locale: string): Formats {
       for (const step of AGE_STEPS) if (s >= step[0]) pick = step;
       return relative.format(-Math.floor(s / pick[0]), pick[1]);
     },
-    when: (ms, now) => (sameDay(ms, now) ? time : now - ms < 6 * DAY && ms <= now ? weekday : date).format(ms),
+    when: (ms, now) => {
+      if (sameDay(ms, now)) return time.format(ms);
+      const thisWeek = now - ms < 6 * DAY && ms <= now;
+      return (thisWeek ? weekday : date).format(ms);
+    },
     time: (ms) => time.format(ms),
     clock: (ms) => clock.format(ms),
   };

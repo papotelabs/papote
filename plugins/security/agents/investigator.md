@@ -13,7 +13,7 @@ Never write a secret's value anywhere: not in a reply, a file, a commit message 
 
 ## Before judging
 
-- Call `security.scan` first. Each finding has an `id`, a `kind`, a `path` from the repository's top, a `line` or a `commit`, what it is, and `accepted` when it is already marked safe. Leave the accepted ones alone unless you are asked about them. `notes` say what could not be checked; pass them on.
+- Call `security.scan` with `open: true` first, and page with `offset` while `truncated` is true; name by id the findings you could not read rather than counting them. Each finding has an `id`, a `kind`, a `path` from the repository's top, a `line` or a `commit`, what it is, and `accepted` when it is already marked safe. Leave the accepted ones alone unless you are asked about them. `notes` say what could not be checked; pass them on.
 - Read `scans` too. A scanner that is off, not run, running or out of date has not looked at the current repository: say so in your report instead of calling the project clean. Do not start a scan unless the person asked you to; if they did, start only scanners that are on, and say that the result will be there later.
 
 ## Judging a finding

@@ -1,6 +1,7 @@
 // The Monitor tab's frame (wiki: Monitor plugin › The tab; mockup monitor-plugin, `.mo-head` and
 // `.mo-nav`): the header that names the server and the computer, with its addresses, and the
-// sub-navigation with the range switch. Built once per locale, then updated in place.
+// sub-navigation with the range switch. Built once per locale, then updated in place. The LAN
+// address and the public IP each have a copy button (the plugin's `clipboard.write` grant).
 
 import { el, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import { AlertChip } from "./alertChip.ts";
@@ -63,10 +64,15 @@ function publicIpPart(env: FrameEnv): Drawn<FrameEnv> {
     const code = el("ui-code", {}, [address.node]);
     const tip = el("ui-tooltip", { for: code.id, text: "" });
     const tipText = new LiveProp(tip, "text");
-    const node = el("ui-row", { gap: 1, align: "center" }, [el("ui-text", { size: "small" }, [w.t("publicIp")]), code, tip]);
+    const copy = copyButton(w, w.t("copyPublicIp"));
+    const node = el("ui-row", { gap: 1, align: "center" }, [el("ui-text", { size: "small" }, [w.t("publicIp")]), code, tip, copy.node]);
     const update = (e: FrameEnv) => {
       const ip = e.state.addresses?.publicIp;
-      return [...address.set(ip?.address ?? ""), ...tipText.set(ip?.checkedAt ? e.words.t("publicIpTip", { time: e.formats.time(ip.checkedAt) }) : "")];
+      return [
+        ...address.set(ip?.address ?? ""),
+        ...copy.text.set(ip?.address ?? ""),
+        ...tipText.set(ip?.checkedAt ? e.words.t("publicIpTip", { time: e.formats.time(ip.checkedAt) }) : ""),
+      ];
     };
     return { node, update };
   }
@@ -94,8 +100,19 @@ function lanPart(env: FrameEnv): Drawn<FrameEnv> {
   }
   const address = new LiveText(env.state.addresses.lan.address);
   const code = el("ui-code", {}, [address.node]);
-  const node = el("ui-row", { gap: 1, align: "center" }, [el("ui-text", { size: "small" }, [w.t("lan")]), code, el("ui-tooltip", { for: code.id, text: w.t("lanTip") })]);
-  return { node, update: (e) => address.set(e.state.addresses?.lan?.address ?? "") };
+  const copy = copyButton(w, w.t("copyLan"));
+  const node = el("ui-row", { gap: 1, align: "center" }, [el("ui-text", { size: "small" }, [w.t("lan")]), code, el("ui-tooltip", { for: code.id, text: w.t("lanTip") }), copy.node]);
+  const update = (e: FrameEnv) => {
+    const lan = e.state.addresses?.lan?.address ?? "";
+    return [...address.set(lan), ...copy.text.set(lan)];
+  };
+  return { node, update };
+}
+
+/** A small copy button for an address (the plugin's `clipboard.write` grant), its text set on update. */
+function copyButton(w: SharedWords, label: string): { node: ElementNode<"ui-copy-button">; text: LiveProp<"ui-copy-button", "text"> } {
+  const node = el("ui-copy-button", { text: "", label, copiedLabel: w.t("copied"), size: "small" });
+  return { node, text: new LiveProp(node, "text") };
 }
 
 export class Frame {

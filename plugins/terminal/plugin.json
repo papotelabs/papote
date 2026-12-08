@@ -19,10 +19,11 @@
     "kind": "wasm",
     "component": "dist/backend/terminal.wasm"
   },
-  "permissions": {
-    "host": ["terminal", "terminal.person"]
-  },
-  "tools": ["list_profiles", "list_sessions", "create_session", "close"],
+  "permissions": [
+    "capability:terminal",
+    "capability:terminal.person"
+  ],
+  "tools": { "list_profiles": {}, "list_sessions": {}, "create_session": {}, "close": {} },
   "settings": {
     "defaultProfile": {
       "type": "string",

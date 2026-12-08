@@ -9,7 +9,7 @@ import { LiveChart, niceMax } from "../../shared/chart.ts";
 import { LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import type { PageEnv, PageId } from "../../shared/page.ts";
 import { CPU_COLOR, MEMORY_COLOR } from "../../shared/palette.ts";
-import { column, span, stats, times } from "../../shared/series.ts";
+import { gapped, span, stats } from "../../shared/series.ts";
 import type { AlertWords } from "../alerts/strings.ts";
 import { footer } from "../alerts/text.ts";
 import type { OverviewWords } from "./strings.ts";
@@ -79,6 +79,7 @@ export function cpuTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Drawn<P
     const p = e.state.processes;
     const points = e.state.history?.total ?? [];
     const s = stats(points, CPU, PEAK_CPU);
+    const cpu = gapped(points, CPU);
     const { from, to } = span(e.state, e.now);
     const cpus = p?.machine.cpus ?? 0;
     const busy = p ? Math.round((p.totals.cpuPercent / 100) * cpus * 10) / 10 : 0;
@@ -91,7 +92,7 @@ export function cpuTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Drawn<P
       ...t.figure.set(p ? f.percent(p.totals.cpuPercent) : ""),
       ...t.sub.set(p && cpus > 0 ? w.t("cpuSub", { cores: w.plural("cores", cpus), busy: w.plural("busy", busy) }) : ""),
       ...spark.set({
-        series: [{ name: w.t("cpu"), color: CPU_COLOR, values: column(points, CPU) }], x: times(points), from, to, max,
+        series: [{ name: w.t("cpu"), color: CPU_COLOR, values: cpu.values }], x: cpu.x, from, to, max,
         threshold: threshold ?? null, label: w.t("cpuChart", { range: rangeWord(e) }),
       }),
       ...t.left.set(joined(
@@ -123,6 +124,7 @@ export function memoryTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Draw
     const share = total > 0 ? f.percent((rss / total) * 100) : "";
     const points = e.state.history?.total ?? [];
     const s = stats(points, RSS, PEAK_RSS);
+    const line = gapped(points, RSS);
     const { from, to } = span(e.state, e.now);
     const rssLine = p ? w.plural("rss", p.totals.processes) : "";
     return [
@@ -134,7 +136,7 @@ export function memoryTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Draw
       ...share_.threshold.set(memoryBar(e.state.alerts?.settings ?? null, total)),
       ...share_.label.set(w.t("memoryMeter", { share })),
       ...spark.set({
-        series: [{ name: w.t("memory"), color: MEMORY_COLOR, values: column(points, RSS) }], x: times(points), from, to,
+        series: [{ name: w.t("memory"), color: MEMORY_COLOR, values: line.values }], x: line.x, from, to,
         max: niceMax((s.peak?.value ?? rss) * 1.15), label: w.t("memoryChart", { range: rangeWord(e) }),
       }),
       ...t.left.set(s.change !== null ? w.t("rssChange", { rss: rssLine, change: f.bytesChange(s.change), range: rangeWord(e) }) : rssLine),
@@ -143,6 +145,11 @@ export function memoryTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Draw
     ];
   };
   return { node: t.node, update };
+}
+
+function diskSub(w: OverviewWords, f: PageEnv["formats"], found: boolean, inWorkspaces: number): string {
+  if (!found) return w.t("diskMissing");
+  return inWorkspaces > 0 ? w.t("diskSubWorkspaces", { size: f.bytes(inWorkspaces) }) : w.t("diskSub");
 }
 
 export function diskTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Drawn<PageEnv> {
@@ -159,7 +166,7 @@ export function diskTile(env: PageEnv, w: OverviewWords, aw: AlertWords): Drawn<
     const ws = d.inWorkspaces;
     return [
       ...t.figure.set(f.bytes(d.dataFolder.size)),
-      ...t.sub.set(!d.dataFolder.found ? w.t("diskMissing") : ws > 0 ? w.t("diskSubWorkspaces", { size: f.bytes(ws) }) : w.t("diskSub")),
+      ...t.sub.set(diskSub(w, f, d.dataFolder.found, ws)),
       ...used.value.set(v ? v.total - v.free : 0),
       ...used.max.set(Math.max(v?.total ?? 1, 1)),
       ...used.label.set(v ? w.t("diskUsed", { mount: v.mount, share: f.percent(((v.total - v.free) / Math.max(v.total, 1)) * 100) }) : w.t("diskNoVolume")),

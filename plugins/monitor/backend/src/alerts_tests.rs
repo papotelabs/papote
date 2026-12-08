@@ -16,6 +16,8 @@ fn proc(pid: u32, kind: Kind, rss: u64, cpu: f32) -> Proc {
         kind,
         cpu,
         rss,
+        owner: None,
+        folder: None,
     }
 }
 
@@ -116,7 +118,10 @@ fn it_clears_only_under_the_hysteresis_for_a_minute() {
     assert_eq!(a.active().len(), 1, "50 s under");
     run(&mut a, &s, &[tree(T0 + 470, 6 * GB, 0.0)]);
     assert!(a.active().is_empty(), "60 s under");
-    let events: Vec<_> = a.events().map(|e| (e.id, e.started, e.at)).collect();
+    let events: Vec<_> = a
+        .events(T0 + 470)
+        .map(|e| (e.id, e.started, e.at))
+        .collect();
     assert_eq!(
         events,
         [
@@ -180,6 +185,33 @@ fn cpu_is_sustained_and_blames_the_one_that_used_the_most() {
         "summed since the crossing, not the last sample's spike"
     );
     assert!((started[0].1.value - 86.0).abs() < 1e-6);
+}
+
+#[test]
+fn the_cpu_culprit_is_weighted_by_the_seconds_each_sample_stands_for() {
+    let s = AlertSettings {
+        memory: false,
+        ..AlertSettings::default()
+    };
+    let mut a = Alerts::default();
+    let at = |t: u64, two: f32, three: f32| {
+        snap(
+            t,
+            vec![
+                proc(1, Kind::Server, GB, 1.0),
+                proc(2, Kind::Agent, GB, two),
+                proc(3, Kind::Terminal, GB, three),
+            ],
+        )
+    };
+    // The tab closed: every 10 s for a minute, pid 3 at 90% (5,490 %·s; 7 samples).
+    let mut series: Vec<_> = every(T0, T0 + 60, 10).map(|t| at(t, 0.0, 90.0)).collect();
+    // The tab open: every second for a minute, pid 2 at 85% (5,100 %·s; 60 samples).
+    series.extend(every(T0 + 61, T0 + 120, 1).map(|t| at(t, 85.0, 0.0)));
+    let started = run(&mut a, &s, &series);
+    assert_eq!(started.len(), 1);
+    let c = started[0].1.culprit.as_ref().unwrap();
+    assert_eq!(c.pid, 3, "the most CPU-seconds, not the most samples");
 }
 
 #[test]
@@ -249,7 +281,24 @@ fn switching_an_alert_off_clears_it_at_once() {
     let off = AlertSettings { memory: false, ..s };
     a.apply(&off, T0 + 70);
     assert!(a.active().is_empty());
-    assert_eq!(a.events().last().map(|e| e.started), Some(false));
+    assert_eq!(a.events(T0 + 70).last().map(|e| e.started), Some(false));
+}
+
+#[test]
+fn events_older_than_a_day_drop_out_without_a_new_one() {
+    let mut a = Alerts::default();
+    let s = memory_only();
+    let series: Vec<_> = every(T0, T0 + 60, 10)
+        .map(|t| tree(t, 8 * GB, 0.0))
+        .collect();
+    run(&mut a, &s, &series);
+    let started = T0 + 60;
+    assert_eq!(a.events(started + 24 * 3600).count(), 1, "a day old");
+    assert_eq!(
+        a.events(started + 24 * 3600 + 1).count(),
+        0,
+        "over a day old, though no event came since"
+    );
 }
 
 #[test]

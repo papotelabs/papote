@@ -15,12 +15,14 @@ use papote_plugin_sdk::Args;
 
 use crate::branches;
 use crate::changes;
+use crate::decorations;
 use crate::edit;
 use crate::explore;
 use crate::fetch;
 use crate::git::{Git, Refusal, Repo, WORKSPACE, deadline_in, open_repo};
 use crate::gutter;
 use crate::limits::{Limits, Whitespace};
+use crate::linechanges::{self, HeadCache};
 use crate::paths::{repo_path, revision};
 use crate::sides::{self, FileArgs, Ref, Side, SideText};
 use crate::switch;
@@ -28,13 +30,15 @@ use crate::switch;
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 19] = [
+pub const NAMES: [&str; 21] = [
     "changes",
     "badge",
     "file",
     "side.open",
     "side.read",
     gutter::NAME,
+    decorations::NAME,
+    linechanges::NAME,
     "branches",
     "branch.switch",
     "branch.create",
@@ -71,6 +75,8 @@ pub struct State {
     pub sides: Vec<Cached>,
     /// How many writes of `edit.rs` told the views: a notice with no fingerprint of its own.
     pub edits: u64,
+    /// HEAD's text of the files the change bars were asked about (`linechanges.rs`).
+    pub heads: HeadCache,
 }
 
 fn string<'a>(params: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
@@ -101,7 +107,7 @@ pub fn refused(method: &str, refusal: Refusal) -> Result<Value, String> {
     match method {
         "changes" => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
         "badge" => Ok(json!({ "text": "" })),
-        gutter::NAME => Ok(json!({ "items": [] })),
+        gutter::NAME | decorations::NAME | linechanges::NAME => Ok(json!({ "items": [] })),
         "branches" => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
         _ if WRITES.contains(&method) || EDITS.contains(&method) => Ok(switch::refusal(refusal.kind.name(), refusal.message)),
         _ => Err(refusal.message),
@@ -112,6 +118,8 @@ pub fn refused(method: &str, refusal: Refusal) -> Result<Value, String> {
 pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, method: &str, params: &Value) -> Result<Value, String> {
     let repo = match open_repo(git, workspace, workspace) {
         Ok(repo) => repo,
+        // The change bars echo `rev`, so the editor does not drop the answer as stale.
+        Err(_) if method == linechanges::NAME => return Ok(linechanges::empty(params)),
         Err(refusal) => return refused(method, refusal),
     };
     match method {
@@ -123,6 +131,8 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             }
         }
         gutter::NAME => gutter::gutter(git, &repo, limits, params),
+        decorations::NAME => decorations::decorations(git, limits),
+        linechanges::NAME => linechanges::line_changes(git, &repo, limits, &mut state.heads, params),
         "badge" => changes::badge(git).or_else(|_| Ok(json!({ "text": "" }))),
         "file" => {
             let path = path_arg(params, "path")?.ok_or("path is required")?;
@@ -204,24 +214,11 @@ fn with_list(git: &mut Git, workspace: &str, limits: &Limits, answer: &mut Value
 fn edit_write(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, method: &str, params: &Value) -> Result<Value, String> {
     let args = Args::new(params);
     let answer = match method {
-        "stage" | "unstage" => {
-            args.only(&["paths", "all"])?;
-            let targets = edit::targets(args.get("paths"), args.opt_bool("all")?)?;
-            if method == "stage" { edit::stage(git, &targets) } else { edit::unstage(git, repo, &targets) }
-        }
-        "commit" => {
-            args.only(&["message", "amend"])?;
-            edit::commit(git, repo, limits, args.string("message")?, args.opt_bool("amend")?.unwrap_or(false))
-        }
-        _ => {
-            args.only(&["remote", "branch", "setUpstream"])?;
-            let push = edit::PushArgs {
-                remote: args.opt_string("remote")?,
-                branch: args.opt_string("branch")?,
-                set_upstream: args.opt_bool("setUpstream")?.unwrap_or(false),
-            };
-            edit::push(git, repo, &push)
-        }
+        "stage" => edit::stage(git, &edit::targets_of(&args)?),
+        "unstage" => edit::unstage(git, repo, &edit::targets_of(&args)?),
+        // The pane's commit is the person's: no conversation trailer.
+        "commit" => edit::commit(git, repo, limits, &edit::commit_of(&args)?),
+        _ => edit::push(git, repo, &edit::push_of(&args)?),
     };
     let mut answer = answer.unwrap_or_else(|refusal| refusal);
     if answer["ok"] == json!(true) && matches!(method, "commit" | "push") {
@@ -292,8 +289,9 @@ pub fn git_for<'a>(host: &'a mut dyn crate::host::Host, workspace: &str, timeout
     Git::new(host, WORKSPACE, vec![workspace.to_owned()], timeout_ms).until(Some(deadline))
 }
 
-/// The end of a handler call's time, from now: shorter for `gutter`, which runs inside Files'
-/// `slot.call`.
+/// The end of a handler call's time, from now: shorter for the handlers Files' `slot.call`
+/// reaches (`gutter`, `decorations`, `line.changes`).
 pub fn deadline(method: &str) -> std::time::Instant {
-    deadline_in(if method == gutter::NAME { gutter::GUTTER_MS } else { HANDLER_MS })
+    let slot = matches!(method, gutter::NAME | decorations::NAME | linechanges::NAME);
+    deadline_in(if slot { gutter::GUTTER_MS } else { HANDLER_MS })
 }

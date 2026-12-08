@@ -17,8 +17,8 @@ export { LiveProp, LiveText, type Drawn } from "@papote/plugin/view";
 export class Holder<S> {
   private readonly region: Region;
 
-  constructor(props: ComponentProps["ui-stack"] = { gap: 0 }) {
-    this.region = new Region(props);
+  constructor(props?: ComponentProps["ui-stack"]) {
+    this.region = new Region(props ?? { gap: 0 });
   }
 
   get node() {

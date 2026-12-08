@@ -8,7 +8,7 @@ use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use crate::check::MAX_SOURCE;
-use crate::names::{Kind, check_dir, check_name, id_of, split_id};
+use crate::names::{Kind, check_dir, check_mockup_name, check_name, id_of, split_id};
 
 /// The mockups' folder, relative to the workspace folder.
 pub const FOLDER: &str = ".papote/mockups";
@@ -97,43 +97,50 @@ impl Store {
         StoreError::Storage(format!("failed to {what} {}: {error}", self.shown(path)))
     }
 
-    /// The mockups of one folder, `None` when the folder is not there.
-    fn in_folder(&self, dir: &str) -> Result<Vec<Mockup>, StoreError> {
+    /// The mockups of one folder and its subfolders' ids, from one reading of it; empty when the
+    /// folder is not there.
+    fn read_folder(&self, dir: &str) -> Result<(Vec<Mockup>, Vec<String>), StoreError> {
         let folder = if dir.is_empty() { self.folder() } else { self.folder().join(dir) };
         let entries = match std::fs::read_dir(&folder) {
             Ok(entries) => entries,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok((Vec::new(), Vec::new())),
             Err(error) => return Err(self.storage("list", &folder, error)),
         };
-        let mut found = Vec::new();
+        let (mut mockups, mut folders) = (Vec::new(), Vec::new());
         for entry in entries.flatten() {
             let file_name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(file_type) = entry.file_type() else { continue };
+            if file_type.is_dir() {
+                if check_name(&file_name, "").is_ok() {
+                    folders.push(id_of(dir, &file_name));
+                }
+                continue;
+            }
             let Some((kind, name)) = Kind::of_file(&file_name) else { continue };
-            if check_name(name, "").is_err() || !entry.file_type().is_ok_and(|t| t.is_file()) {
+            if check_name(name, "").is_err() || !file_type.is_file() {
                 continue;
             }
             let bytes = entry.metadata().map_or(0, |m| m.len());
-            found.push(Mockup { name: name.to_owned(), dir: dir.to_owned(), kind, bytes });
+            mockups.push(Mockup { name: name.to_owned(), dir: dir.to_owned(), kind, bytes });
         }
-        Ok(found)
+        Ok((mockups, folders))
     }
 
-    /// Every mockup, by id.
+    /// The mockups of one folder; none when the folder is not there.
+    fn in_folder(&self, dir: &str) -> Result<Vec<Mockup>, StoreError> {
+        self.read_folder(dir).map(|(mockups, _)| mockups)
+    }
+
+    /// Every mockup, by id. Folders are walked down to [`MAX_DEPTH`](crate::names::MAX_DEPTH) deep,
+    /// the deepest an id may name, so every mockup listed can be opened.
     pub fn list(&self) -> Result<Vec<Mockup>, StoreError> {
         let mut all = Vec::new();
         let mut folders = vec![String::new()];
         while let Some(dir) = folders.pop() {
-            all.extend(self.in_folder(&dir)?);
-            if all.len() >= MAX_MOCKUPS || dir.matches('/').count() + 1 > crate::names::MAX_DEPTH {
-                continue;
-            }
-            let path = if dir.is_empty() { self.folder() } else { self.folder().join(&dir) };
-            let Ok(entries) = std::fs::read_dir(&path) else { continue };
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if entry.file_type().is_ok_and(|t| t.is_dir()) && check_name(&name, "").is_ok() {
-                    folders.push(id_of(&dir, &name));
-                }
+            let (mockups, subfolders) = self.read_folder(&dir)?;
+            all.extend(mockups);
+            if all.len() < MAX_MOCKUPS && depth(&dir) < crate::names::MAX_DEPTH {
+                folders.extend(subfolders);
             }
         }
         all.truncate(MAX_MOCKUPS);
@@ -142,29 +149,37 @@ impl Store {
     }
 
     /// The mockup `reference` names: its id (any case), or its file's path, from the workspace or
-    /// from the mockups' folder, with or without its extension.
+    /// from the mockups' folder, with or without its extension. The text is tried as a whole id
+    /// first, so a mockup whose name ends like a file (`Home.html`, written before such names were
+    /// refused) is still found by its own id.
     pub fn find(&self, reference: &str) -> Result<Mockup, StoreError> {
         let text = reference.trim().replace('\\', "/");
         let text = text.strip_prefix("mockup:").unwrap_or(&text);
         let text = text.strip_prefix(FOLDER).map_or(text, |rest| rest.trim_start_matches('/'));
-        let (text, kind) = match Kind::of_file(text) {
-            Some((kind, stem)) => (stem, Some(kind)),
-            None => (text, None),
-        };
         let id = text.trim_matches('/');
         if id.is_empty() {
             return Err(StoreError::Invalid("name a mockup by its id, as list gives it (folder/name)".to_owned()));
         }
+        if let Some(found) = self.find_in(id, None)? {
+            return Ok(found);
+        }
+        if let Some((kind, stem)) = Kind::of_file(id)
+            && let Some(found) = self.find_in(stem.trim_matches('/'), Some(kind))?
+        {
+            return Ok(found);
+        }
+        Err(StoreError::NotFound(format!("there is no mockup {id:?}; list gives the mockups' ids")))
+    }
+
+    /// The mockup of id `id` (of `kind` when given): each segment matched exactly first, then in
+    /// any case.
+    fn find_in(&self, id: &str, kind: Option<Kind>) -> Result<Option<Mockup>, StoreError> {
         let (dir, name) = split_id(id);
         let real = check_dir(dir).ok().and_then(|dir| self.real_dir(&dir));
         let here = real.map(|dir| self.in_folder(&dir)).transpose()?.unwrap_or_default();
         let wanted = name.trim().to_lowercase();
         let matching = |m: &&Mockup| m.name.to_lowercase() == wanted && kind.is_none_or(|k| k == m.kind);
-        here.iter()
-            .find(|m| m.name == name.trim() && kind.is_none_or(|k| k == m.kind))
-            .or_else(|| here.iter().find(matching))
-            .cloned()
-            .ok_or_else(|| StoreError::NotFound(format!("there is no mockup {id:?}; list gives the mockups' ids")))
+        Ok(here.iter().find(|m| m.name == name.trim() && kind.is_none_or(|k| k == m.kind)).or_else(|| here.iter().find(matching)).cloned())
     }
 
     /// The mockup's text. A file over [`MAX_SOURCE`] bytes, which no write makes, is refused
@@ -232,7 +247,7 @@ impl Store {
     /// Writes a mockup. One already of that name in that folder is replaced only when `replace`
     /// says so, keeping its name's case; written as another kind, its old file goes.
     pub fn write(&self, name: &str, dir: &str, kind: Kind, source: &str, replace: bool) -> Result<Written, StoreError> {
-        let name = check_name(name, "the name")?;
+        let name = check_mockup_name(name, "the name")?;
         let dir = check_dir(dir)?;
         let existing = self.named(&dir, &name)?;
         if let Some(old) = &existing
@@ -262,7 +277,7 @@ impl Store {
     /// Renames or moves a mockup; what is not given stays.
     pub fn rename(&self, reference: &str, name: Option<&str>, dir: Option<&str>) -> Result<Mockup, StoreError> {
         let old = self.find(reference)?;
-        let name = name.map_or_else(|| Ok(old.name.clone()), |n| check_name(n, "the name"))?;
+        let name = name.map_or_else(|| Ok(old.name.clone()), |n| check_mockup_name(n, "the name"))?;
         let dir = dir.map_or_else(|| Ok(old.dir.clone()), check_dir)?;
         let moved = Mockup { name, dir, kind: old.kind, bytes: old.bytes };
         if moved == old {
@@ -300,6 +315,11 @@ impl Store {
             dir = folder.parent();
         }
     }
+}
+
+/// How many folders deep `dir` is: 0 for the top level.
+fn depth(dir: &str) -> usize {
+    if dir.is_empty() { 0 } else { dir.matches('/').count() + 1 }
 }
 
 /// What a new mockup of `kind` holds before anyone fills it: a small screen named `name`.

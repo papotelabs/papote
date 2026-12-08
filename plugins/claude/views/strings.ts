@@ -48,6 +48,7 @@ const EN = {
   fiveHour: "Five hours",
   sevenDay: "Seven days, all models",
   sevenDayShort: "Seven days",
+  sevenDayOverage: "Seven days, with extra usage",
   modelWeek: "Seven days, {model}",
   used: "{percent} used",
   reset: "Reset",

@@ -4,7 +4,8 @@
 // above it: the file's counts and letter, which of its changes (staged or not), Unified | Split,
 // the whitespace option (the `whitespace` setting until the person picks one), Open in editor
 // (Files' tab on that file) and Refresh. Binary, submodule, too large (`maxDiffKB`, with Load the
-// diff) and whitespace-only are said in place of the diff. Read-only (slice G1).
+// diff) and whitespace-only are said in place of the diff. The overview's history, a file's
+// blame and a conflict are `explore.ts`'s sections; the pane does the writes.
 
 import { ROOT_ID, el, insert, navigate, remove, send, setProp, type DiffLayout, type ElementNode, type MutationRecord, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
 import type { Changes, ChangesOk, DiffSideName, FileDiff } from "../shared/types.ts";

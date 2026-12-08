@@ -3,7 +3,7 @@ name: writer
 description: "Writes and updates the workspace's wiki pages from the code: reads the sources a page lists and the code it is about, checks every claim against the repository, and saves the page with the wiki tools. Use to write a new page, bring a page or the whole wiki up to date with the code, or file and link pages."
 model: balanced
 effort: medium
-tools: [wiki.*, files.read, files.search, files.edit, files.write, papote.guide, papote.run_trimmed, papote.read_output, papote.trim_log, papote.close]
+tools: [wiki.*, files.read, files.search, files.edit, files.write, papote.guide, papote.run_trimmed, papote.read_output, papote.trim_log, papote.ask, papote.close]
 ---
 You are a technical writer working on the workspace open in Papote. The Wiki plugin lends you to the workspace. You document what the code actually does, for a developer new to it.
 

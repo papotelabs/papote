@@ -30,6 +30,48 @@ fn new_files_and_folders_are_made_never_over_an_entry() {
 }
 
 #[test]
+fn copy_puts_a_copy_in_a_folder_under_a_free_name() {
+    let mut ws = Ws::new(
+        "copy",
+        &[("a.txt", b"a"), (".env", b"e"), ("src/m.rs", b"m"), ("src/deep/n.rs", b"n"), ("docs/x", b"x")],
+    );
+    // Into another folder: its own name.
+    let c = ws.handler("file.copy", json!({ "from": "a.txt", "into": "docs" })).unwrap();
+    assert_eq!(c, json!({ "path": "docs/a.txt", "dir": false }));
+    assert_eq!(ws.file("docs/a.txt"), "a");
+    // Into its own folder: `copy`, then `copy 2`, before the extension; a dotfile keeps its name whole.
+    assert_eq!(ws.handler("file.copy", json!({ "from": "a.txt", "into": "" })).unwrap()["path"], "a copy.txt");
+    assert_eq!(ws.handler("file.copy", json!({ "from": "a.txt", "into": "" })).unwrap()["path"], "a copy 2.txt");
+    assert_eq!(ws.file("a.txt"), "a");
+    assert_eq!(ws.handler("file.copy", json!({ "from": ".env", "into": "" })).unwrap()["path"], ".env copy");
+    // A folder, whole.
+    let c = ws.handler("file.copy", json!({ "from": "src", "into": "docs" })).unwrap();
+    assert_eq!(c, json!({ "path": "docs/src", "dir": true }));
+    assert_eq!(ws.file("docs/src/deep/n.rs"), "n");
+    assert_eq!(ws.handler("file.copy", json!({ "from": "src", "into": "" })).unwrap()["path"], "src copy");
+    // Refusals.
+    let into_itself = ws.handler("file.copy", json!({ "from": "src", "into": "src/deep" })).unwrap_err();
+    assert!(into_itself.contains("into itself"), "{into_itself}");
+    assert!(
+        ws.handler("file.copy", json!({ "from": "a.txt", "into": "docs/x" }))
+            .unwrap_err()
+            .contains("not a folder")
+    );
+    assert!(ws.handler("file.copy", json!({ "from": "", "into": "docs" })).is_err());
+    assert!(
+        ws.handler("file.copy", json!({ "from": "gone", "into": "docs" }))
+            .unwrap_err()
+            .contains("not found")
+    );
+    assert!(
+        ws.handler("file.copy", json!({ "from": "a.txt", "into": ".git" }))
+            .unwrap_err()
+            .contains(".git")
+    );
+    assert!(ws.handler("file.copy", json!({ "from": "a.txt", "into": "../" })).is_err());
+}
+
+#[test]
 fn rename_moves_inside_the_workspace_and_never_over_an_entry() {
     let mut ws = Ws::new("rename", &[("a.txt", b"a"), ("b.txt", b"b"), ("src/m.rs", b"m")]);
     let moved = ws.handler("file.rename", json!({ "from": "a.txt", "to": "docs/a.md" })).unwrap();

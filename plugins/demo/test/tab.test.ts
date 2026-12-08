@@ -87,6 +87,17 @@ describe("the Dice tab", () => {
     expect(shell.calls.filter((c) => c.handler === "history")).toHaveLength(before + 1);
   });
 
+  it("checks the history the backend answers, and says so when it has another shape", async () => {
+    await start({ history: () => ({ count: "three", recent: null }) });
+    expect(shell.text()).toContain("Could not read the rolls: the backend answered something else");
+    expect(shell.all("ui-table-row")).toHaveLength(0);
+  });
+
+  it("gives its widget only the context the slot declares", async () => {
+    await start();
+    expect(shell.one("ui-slot").props.context).toEqual({ label: expect.any(String) });
+  });
+
   it("words a probe's outcome itself, from what was tried and the path", async () => {
     const answer: Probe = { what: "write-workspace", path: "/workspace/f.txt", allowed: false, message: "BACKEND ENGLISH" };
     await start({ probe: () => answer });

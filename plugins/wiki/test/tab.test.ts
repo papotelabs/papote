@@ -352,6 +352,25 @@ describe("a page", () => {
     expect(backend.docs[0]?.sources.map((s) => s.kind)).toEqual(["url", "text", "url"]);
   });
 
+  it("keeps a source an agent added since the page opened, when one is added or removed here", async () => {
+    await start(sample(), ["d1"]);
+    const doc = backend.docs[0] as (typeof backend.docs)[number];
+    const agents = { kind: "text", text: "Added by an agent." } as const;
+    doc.sources = [...doc.sources, agents];
+    await act(shell.one("ui-disclosure"), "toggle", { open: true });
+    await act(shell.byText("ui-button", "Add source"));
+    await act(shell.one("ui-segmented"), "change", { value: "url" });
+    await type("Address", "https://example.com/doc");
+    await act(shell.one("ui-form-dialog"), "submit");
+    expect(doc.sources.map((s) => s.kind)).toEqual(["file", "url", "text", "text", "url"]);
+    expect(doc.sources).toContainEqual(agents);
+
+    const later = { kind: "file", path: "src/later.rs" } as const;
+    doc.sources = [...doc.sources, later];
+    await act(shell.one("ui-icon-button", { label: "Remove the source README.md" }));
+    expect(doc.sources).toEqual([{ kind: "url", url: "https://x.dev", title: "Spec" }, { kind: "text", text: "Keep it short." }, agents, { kind: "url", url: "https://example.com/doc" }, later]);
+  });
+
   it("renames in its settings, refusing a title another page has", async () => {
     await start(sample(), ["d3"]);
     await act(shell.one("ui-icon-button", { label: "Settings of Restarts" }));

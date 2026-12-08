@@ -166,13 +166,19 @@ fn run_starts_the_fixed_docker_command_around_the_callers_argv() {
 }
 
 #[test]
-fn programs_and_flags_outside_the_list_are_refused() {
+fn programs_outside_the_list_are_refused_and_argv_is_never_a_docker_flag() {
     for program in crate::security::PROGRAMS {
         let mut setup = Setup::new(&[]);
         call(&mut setup, run_args(json!({ "argv": [program, "--version"] }))).unwrap_or_else(|e| panic!("{program}: {e}"));
         let args = started(&setup)[0].0.args.clone();
         assert_eq!(args[args.len() - 3..], [TAG, program, "--version"]);
     }
+    // After the image, argv is the image's command: `--privileged` there is the scanner's argument.
+    let mut setup = Setup::new(&[]);
+    call(&mut setup, run_args(json!({ "argv": ["gitleaks", "--privileged"] }))).unwrap();
+    let args = started(&setup)[0].0.args.clone();
+    assert_eq!(args[args.len() - 3..], [TAG, "gitleaks", "--privileged"]);
+    assert!(!args[..args.len() - 3].iter().any(|a| a.contains("privileged")));
     let mut setup = Setup::new(&[]);
     for argv in [
         json!(["sh", "-c", "id"]),
@@ -182,9 +188,6 @@ fn programs_and_flags_outside_the_list_are_refused() {
         json!([]),
         json!("gitleaks"),
         json!(["gitleaks", 5]),
-        json!(["gitleaks", "--privileged"]),
-        json!(["gitleaks", "--privileged=true"]),
-        json!(["npm", "x", "--privileged"]),
         json!(["--privileged", "gitleaks"]),
         json!(["gitleaks", "a\0b"]),
     ] {
@@ -313,7 +316,7 @@ fn kill_stops_the_run_and_removes_its_container() {
     let handle = call(&mut setup, run_args(json!({}))).unwrap()["handle"].as_str().unwrap().to_owned();
     let name = started(&setup)[0].0.args[3].clone();
     assert_eq!(call(&mut setup, json!({ "op": "kill", "handle": handle })).unwrap(), json!({ "killed": true }));
-    assert!(setup.runs.lock().unwrap().iter().any(|run| run.args == ["rm", "-f", &name]));
+    assert!(started(&setup).iter().any(|(run, _)| run.args == ["rm", "-f", &name]), "removed in the background");
     // Gone: the poll says killed, and a second kill has nothing to stop.
     let after = call(&mut setup, json!({ "op": "poll", "handle": handle })).unwrap();
     assert_eq!((after["running"].clone(), after["killed"].clone()), (json!(false), json!(true)));
@@ -329,7 +332,7 @@ fn a_run_that_timed_out_has_its_container_removed() {
     let name = started(&setup)[0].0.args[3].clone();
     let done = call(&mut setup, json!({ "op": "poll", "handle": handle })).unwrap();
     assert_eq!((done["timedOut"].clone(), done["killed"].clone(), done["exitCode"].clone()), (json!(true), json!(true), json!(null)));
-    assert!(setup.runs.lock().unwrap().iter().any(|run| run.args == ["rm", "-f", &name]));
+    assert!(started(&setup).iter().any(|(run, _)| run.args == ["rm", "-f", &name]), "removed in the background");
 }
 
 #[test]

@@ -5,7 +5,7 @@
   "description": "Watches papote-server and what it starts: processes, memory and disk, with alerts.",
   "category": "Tools",
   "icon": "activity",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "api": 1,
   "power": true,
   "publisher": {
@@ -14,18 +14,18 @@
   },
   "license": "BUSL-1.1",
   "keywords": ["monitor", "processes", "memory", "cpu", "disk"],
-  "about": "Shows what Papote itself costs the computer: **papote-server** and every process it started (agent sessions, language servers, plugin processes, terminal sessions), with their CPU and memory over time.\n\nA **power plugin**: its backend runs on your computer as you, with no Papote sandbox, to read the process table. It is read-only: it never stops a process or deletes a file.\n\nIt lends agents two read-only tools, **processes** and **disk**, so an agent asked \"why is Papote slow?\" or \"what fills my disk?\" can name the culprit and its owner.",
+  "about": "Shows what Papote itself costs the computer: **papote-server** and every process it started (agent sessions, language servers, plugin processes, terminal sessions), with their CPU and memory over time. On request, the Processes page's **All processes** box also lists the computer's other processes (name, program, CPU and memory, never their command line), kept in memory only and never given to agents.\n\nA **power plugin**: its backend runs on your computer as you, with no Papote sandbox, to read the process table. It is read-only: it never stops a process or deletes a file.\n\nIt lends agents two read-only tools, **processes** and **disk**, so an agent asked \"why is Papote slow?\" or \"what fills my disk?\" can name the culprit and its owner.",
   "backend": {
     "kind": "native",
     "run": ["dist/backend/papote-plugin-monitor"],
     "windows": ["dist/backend/papote-plugin-monitor.exe"],
     "keepAlive": true
   },
-  "permissions": {
-    "network": ["https://api.ipify.org"],
-    "host": ["clipboard.write"]
-  },
-  "tools": ["processes", "disk"],
+  "permissions": [
+    "network:https://api.ipify.org",
+    "capability:clipboard.write"
+  ],
+  "tools": { "processes": {}, "disk": {} },
   "contribute": {
     "shell.tab": [
       {

@@ -22,6 +22,8 @@ export type Containers =
   | { state: "missing"; command: string; message: string }
   | { state: "unavailable"; message: string };
 export interface UpRun { file: string; state: string; startedAt: number; endedAt?: number | null; output: string; message?: string | null }
+/** An engine start or stop, or containers started or stopped, run in the background (`actions`). */
+export interface Action { kind: "engineStart" | "engineStop" | "start" | "stop"; ids: string[]; state: string; startedAt: number; endedAt: number | null; message: string | null }
 export interface Link { from: string; to: string; source: "env" | "dependsOn" | "observed"; port?: number | null; keys: string[] }
 export interface Scan { project: string; state: string; method: string; passes: number; until: number; seen: { from: string; to: string; port: number; passes: number }[]; notes: string[]; message?: string | null }
 export interface Svc { name: string; image?: string | null; state?: string | null; health?: string | null }
@@ -93,9 +95,19 @@ export function graphOf(services: Svc[], links: Link[], shared: Set<string>, foc
   return { nodes, edges: [...edges.values()] };
 }
 
-/** The graph as a Mermaid flowchart: names and ports only; a dashed arrow is configured, a solid one seen. */
+/** The graph as a Mermaid flowchart: names and ports only; a dashed arrow is configured, a solid one seen.
+ * Each service is numbered (`s0`, `s1`…), its name in the label: two names that differ only in
+ * punctuation or script stay two nodes. */
 export function mermaid(names: string[], links: Link[]): string {
-  const id = (name: string) => name.replaceAll(/\W/g, "_");
+  const ids = new Map<string, string>();
+  const id = (name: string): string => {
+    let known = ids.get(name);
+    if (known === undefined) {
+      known = `s${ids.size}`;
+      ids.set(name, known);
+    }
+    return known;
+  };
   const lines = ["flowchart LR", ...names.map((n) => `  ${id(n)}["${plain(n).replaceAll('"', "'")}"]`)];
   const done = new Set<string>();
   for (const l of links) {

@@ -1,4 +1,4 @@
-// What the backend's handlers answer (backend/src/rpc.rs) and how the views check it: the answer
+// What the backend's handlers answer (backend/src/plugin.rs) and how the views check it: the answer
 // may come from another version of the backend, so nothing is drawn before it is checked.
 
 import type { ClaudeCli, PlanUsage, PlanWindow } from "@papote/plugin";

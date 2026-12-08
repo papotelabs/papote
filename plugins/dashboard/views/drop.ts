@@ -4,10 +4,7 @@
 // layout, or `null` when there is nothing to save: a payload that is not one, a panel not on the
 // dashboard, or a drop that changes nothing.
 
-import { COLUMNS, MAX_ROWS, placePanel, resizePanel, type Box, type Height, type Placed } from "../shared/layout.ts";
-
-/** The latest row a panel may start on: the grid's own (`MAX_GRID_ROW` of `@papote/plugin`). */
-const LAST_ROW = 1000;
+import { COLUMNS, MAX_ROW, MAX_ROWS, placePanel, resizePanel, type Box, type Height, type Placed } from "../shared/layout.ts";
 
 export interface MoveDrop {
   key: string;
@@ -34,7 +31,7 @@ export function readMove(p: unknown): MoveDrop | null {
   const r = record(p);
   if (!r || typeof r.key !== "string") return null;
   const column = whole(r.column, 1, COLUMNS);
-  const row = whole(r.row, 1, LAST_ROW);
+  const row = whole(r.row, 1, MAX_ROW);
   return column === null || row === null ? null : { key: r.key, column, row };
 }
 
@@ -57,7 +54,7 @@ export function sameLayout(a: readonly Placed<Box>[], b: readonly Placed<Box>[])
   return shape(a) === shape(b);
 }
 
-/** The layout after the panel `key` was dropped with its top-left on the cell given; its width kept. */
+/** The layout after the panel `key` was dropped with its top-left on the cell given; its width kept. Throws `NoRoom` past row 1000. */
 export function moved<T extends Box>(panels: readonly Placed<T>[], drop: MoveDrop): Placed<T>[] | null {
   const panel = panels.find((p) => p.id === drop.key);
   if (!panel) return null;
@@ -65,7 +62,7 @@ export function moved<T extends Box>(panels: readonly Placed<T>[], drop: MoveDro
   return sameLayout(panels, next) ? null : next;
 }
 
-/** The layout after the panel `key` was resized where it stands. */
+/** The layout after the panel `key` was resized where it stands. Throws `NoRoom` past row 1000. */
 export function resized<T extends Box>(panels: readonly Placed<T>[], drop: ResizeDrop): Placed<T>[] | null {
   if (!panels.some((p) => p.id === drop.key)) return null;
   const next = resizePanel(panels, drop.key, { width: drop.columns, height: drop.rows });

@@ -85,10 +85,16 @@ export function workspaceRows(d: Pick<DiskMeasured, "categories" | "workspaces">
     ...c,
     share: null,
     folders: d.workspaces.filter((w) => {
-      const part = c.key === "worktrees" ? w.worktrees : c.key === "mockups" ? w.mockups : null;
+      const part = workspacePart(c.key, w);
       return part !== null && (part.size > 0 || part.items > 0);
     }).length,
   }));
+}
+
+function workspacePart(key: string, w: DiskMeasured["workspaces"][number]) {
+  if (key === "worktrees") return w.worktrees;
+  if (key === "mockups") return w.mockups;
+  return null;
 }
 
 /** How far back the change goes: a full day, a shorter span (since when), or nothing yet. */

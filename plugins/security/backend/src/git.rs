@@ -61,15 +61,16 @@ impl<'a> Git<'a> {
     }
 
     /// Reads the repository's config once per call and refuses the call when it sets a key that
-    /// names a program (`hardening.rs`); the later commands of the call take the same answer.
-    /// Called before a scanner starts too: Gitleaks and TruffleHog run git on the repository.
+    /// names a program, or one [`refusal_for_scanners`] refuses; the later commands of the call
+    /// take the same answer. Called before a scanner starts too: Gitleaks, TruffleHog and Semgrep
+    /// run git on the repository, without the plugin's `-c` options.
     pub fn check_config(&mut self) -> Result<(), String> {
         if self.config.is_none() {
             let verdict = self.run_unchecked(WORKSPACE, &hardening::CONFIG_LIST, None).and_then(|output| {
                 if output.exit_code != Some(0) {
                     return Err(failure("config", &output));
                 }
-                hardening::refused_key(&output.stdout).map_or(Ok(()), |(scope, key)| Err(hardening::refusal("Security", &scope, &key)))
+                refusal_for_scanners(&output.stdout).map_or(Ok(()), Err)
             });
             self.config = Some(verdict);
         }
@@ -132,6 +133,52 @@ impl<'a> Git<'a> {
 
 fn text(output: &RunOutput) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// The entries of a [`hardening::CONFIG_LIST`] listing: `(scope, key, value)`.
+fn config_entries(listing: &[u8]) -> Vec<(String, String, String)> {
+    let text = String::from_utf8_lossy(listing);
+    let mut fields = text.split('\0');
+    let mut entries = Vec::new();
+    while let (Some(scope), Some(entry)) = (fields.next(), fields.next()) {
+        let (key, value) = entry.split_once('\n').unwrap_or((entry, ""));
+        entries.push((scope.to_owned(), key.to_owned(), value.to_owned()));
+    }
+    entries
+}
+
+/// Whether `value` is one of git's booleans (an empty value is true).
+fn is_git_boolean(value: &str) -> bool {
+    matches!(value.trim().to_ascii_lowercase().as_str(), "" | "true" | "false" | "yes" | "no" | "on" | "off" | "1" | "0")
+}
+
+/// Why Security refuses a repository whose config `listing` it read, None when it does not:
+/// - a key [`hardening::refused_key`] refuses, as the Git plugin does, connection keys included
+///   (scanners run git with the repository's config and none of the plugin's `-c` options); but a
+///   plain `credential.helper`: the built-in checks report `store`, the plugin's own runs clear it,
+///   and no scanner authenticates;
+/// - `core.fsmonitor` naming a program: reading the index (Semgrep's `git ls-files`) runs it;
+///   `core.hooksPath` is not refused, since no command a scanner runs calls a hook and Husky sets it.
+pub fn refusal_for_scanners(listing: &[u8]) -> Option<String> {
+    let entries = config_entries(listing);
+    let kept: Vec<u8> = entries
+        .iter()
+        .filter(|(_, key, _)| !key.eq_ignore_ascii_case("credential.helper"))
+        .flat_map(|(scope, key, value)| format!("{scope}\0{key}\n{value}\0").into_bytes())
+        .collect();
+    if let Some((scope, key)) = hardening::refused_key(&kept, false) {
+        return Some(hardening::refusal("Security", &scope, &key));
+    }
+    let own = |scope: &str| matches!(scope, "local" | "worktree");
+    if let Some((scope, key)) = hardening::refused_key(&kept, true) {
+        return Some(format!(
+            "Security does not scan this repository: its config sets {key}, which can send the connections a scanner's git makes elsewhere, or weaken their TLS checks. If you did not put it there, remove it (git config --{scope} --unset-all {key}) and try again"
+        ));
+    }
+    let (scope, key, _) = entries.iter().find(|(scope, key, value)| own(scope) && key.eq_ignore_ascii_case("core.fsmonitor") && !is_git_boolean(value))?;
+    Some(format!(
+        "Security does not scan this repository: its config sets {key} to a program, which git runs as you, outside Papote's sandbox, when a scanner lists the files. If you did not put it there, remove it (git config --{scope} --unset-all {key}) and try again"
+    ))
 }
 
 /// git's own message for a run that failed: its standard error, credentials taken out, cut.

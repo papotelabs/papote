@@ -256,8 +256,8 @@ fn a_scanner_that_reports_a_hundred_thousand_findings_is_capped() {
     tick(&mut p);
     tick(&mut p);
     let after = within(30, || call(&mut p, "scan", json!({})).unwrap());
-    assert_eq!(after["truncated"], true);
-    assert!(after["findings"].as_array().unwrap().len() <= crate::jobs::MAX_FINDINGS + 50);
+    assert_eq!(after["checksTruncated"], true);
+    assert!(after["total"].as_u64().unwrap() <= (crate::jobs::MAX_FINDINGS + 50) as u64);
 }
 
 #[test]

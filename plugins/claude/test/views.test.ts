@@ -30,9 +30,10 @@ function backend(over: Record<string, Handler> = {}): Record<string, Handler> {
 
 let shell: FakeShell;
 
-async function start(view: "claude" | "panel", handlers: Record<string, Handler>, context: Record<string, unknown> = {}, size = "regular") {
+async function start(view: "claude" | "panel", handlers: Record<string, Handler>, context: Record<string, unknown> = {}, size = "regular", holdCalls = false) {
   shell = new FakeShell(handlers);
   shell.install();
+  if (holdCalls) shell.holdCalls();
   vi.resetModules();
   await import(`../views/${view}.ts`);
   shell.init(view === "panel" ? "dashboard.panel" : "shell.tab", context, size);
@@ -246,5 +247,36 @@ describe("the Status panel", () => {
     await shell.settle();
     expect(shell.refused).toEqual([]);
     expect(shell.text()).toContain("Claude API Degraded performance");
+  });
+});
+
+describe("reads that overlap", () => {
+  it("keep the fresher status when an older read answers last", async () => {
+    let releaseFirst: (v: unknown) => void = () => undefined;
+    let reads = 0;
+    await start("claude", backend({
+      "status.read": () => {
+        reads += 1;
+        // The first read (at start) is held until Refresh's fresh read has answered.
+        return reads === 1 ? new Promise((r) => { releaseFirst = r; }) : DEGRADED;
+      },
+    }), {}, "regular", true);
+    shell.event(shell.all("ui-button").find((b) => shell.textOf(b) === "Refresh")!, "press");
+    for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0));
+    expect(shell.text()).toContain("Partially Degraded Service");
+    releaseFirst(ALL_OK);
+    for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0));
+    expect(shell.text()).toContain("Partially Degraded Service");
+    expect(shell.text()).not.toContain("All systems operational");
+  });
+});
+
+describe("the Status panel at one column, with each model's week", () => {
+  it("shows the two quota meters only, and every meter when wider", async () => {
+    const withModels = { ...PLAN, models: { fable: { utilization: 0.5, resetsAt: sec(48 * 3600_000) } } };
+    await start("panel", backend({ "quota.read": () => ({ plan: withModels }) }), { columns: 1 });
+    expect(shell.all("ui-meter").map((m) => String(m.props.label))).toEqual(["Five hours", "Seven days"]);
+    await start("panel", backend({ "quota.read": () => ({ plan: withModels }) }), { columns: 2 });
+    expect(shell.all("ui-meter")).toHaveLength(3);
   });
 });

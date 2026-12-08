@@ -40,7 +40,7 @@ export class ExitLine {
 
   /** The records that make it show `session`'s line, or none. `actions` are for that session. */
   records(session: Session | undefined, profiles: readonly Profile[], words: Strings, actions: (id: string) => EndedActions): MutationRecord[] {
-    if (session === undefined || session.state !== "ended" || session.restored) return this.region.show([""], () => null);
+    if (session?.state !== "ended" || session.restored) return this.region.show([""], () => null);
     // Keyed by what the line says (session, code, name).
     return this.region.show([session.id, String(session.exitCode), nameOf(session, profiles)], () => exitedLine(session, profiles, words, actions(session.id)));
   }

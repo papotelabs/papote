@@ -7,7 +7,7 @@
 name = "papote-plugin-docker"
 version = "0.0.4"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 license = "BUSL-1.1"
 publish = false
 

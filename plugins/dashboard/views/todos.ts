@@ -67,8 +67,9 @@ export class TodosBody {
 
   private row(item: TodoItem): ElementNode<"ui-row"> {
     const w = this.host.w;
+    const box = el("ui-checkbox", { label: item.text, checked: item.done }, [], { change: (p) => void this.tick(box, item, p.checked) });
     return el("ui-row", { gap: 2, justify: "between", align: "center" }, [
-      el("ui-checkbox", { label: item.text, checked: item.done }, [], { change: (p) => void this.run("set", { todo: item.id, done: p.checked }) }),
+      box,
       el("ui-icon-button", { icon: "trash-2", label: w.t("deleteTodo", { text: item.text }), size: "small" }, [], { press: () => void this.run("remove", { todo: item.id }) }),
     ]);
   }
@@ -80,6 +81,15 @@ export class TodosBody {
       this.typed = "";
       send(setProp(this.field, "value", ""));
     }
+  }
+
+  /**
+   * Ticks or unticks an item. The shell has already toggled the box: when the tick is not saved
+   * (and the list was not drawn again meanwhile) the box goes back to the item's saved state.
+   */
+  private async tick(box: ElementNode<"ui-checkbox">, item: TodoItem, done: boolean): Promise<void> {
+    const list = this.list;
+    if (!(await this.run("set", { todo: item.id, done })) && !this.gone && this.list === list) send(setProp(box, "checked", item.done));
   }
 
   /** Runs one operation; shows why it failed, keeping the list as it was. */

@@ -106,7 +106,7 @@ describe("a Markdown file in the Files tab", () => {
     expect([has("ui-code-editor"), has("ui-heading"), button(s.t("save"))]).toEqual([false, false, undefined]);
   });
 
-  it("keeps the name alone on the left of the inset head row, Save then the switch at the right end", async () => {
+  it("keeps the name alone on the left of the inset head row, Save, the switch and Refresh at the right end", async () => {
     await open(["README.md"]);
     const head = shell.find("ui-row", (n) => n.props.justify === "between");
     expect(head.props).toMatchObject({ padInline: 3, padBlock: 2, wrap: true });
@@ -114,12 +114,14 @@ describe("a Markdown file in the Files tab", () => {
     expect(head.children).toHaveLength(2);
     expect(shell.text(shell.find("ui-stack", (n) => n.id === nameBox))).toContain("README.md");
     const right = shell.find("ui-row", (n) => n.id === rightId);
-    expect(right.children).toHaveLength(2);
-    const tagsIn = (id: string | undefined) => [...shell.walk(id ?? "~")].map((n) => n.tag).filter((tag) => tag === "ui-button" || tag === "ui-segmented");
+    expect(right.children).toHaveLength(3);
+    const tagsIn = (id: string | undefined) =>
+      [...shell.walk(id ?? "~")].map((n) => n.tag).filter((tag) => tag === "ui-button" || tag === "ui-segmented" || tag === "ui-icon-button");
     expect(tagsIn(right.children[0])).toEqual([]);
     expect(tagsIn(right.children[1])).toEqual(["ui-segmented"]);
+    expect(tagsIn(right.children[2])).toEqual(["ui-icon-button"]);
     await pick("text");
-    expect([tagsIn(right.children[0]), tagsIn(right.children[1])]).toEqual([["ui-button"], ["ui-segmented"]]);
+    expect([tagsIn(right.children[0]), tagsIn(right.children[1]), tagsIn(right.children[2])]).toEqual([["ui-button"], ["ui-segmented"], ["ui-icon-button"]]);
     expect([...shell.walk(nameBox)].some((n) => n.tag === "ui-button")).toBe(false);
     await pick("rendered");
     const padded = () => shell.all("ui-stack").filter((n) => n.props.padInline !== undefined || n.props.pad !== undefined);

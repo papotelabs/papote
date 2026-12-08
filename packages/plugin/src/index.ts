@@ -24,6 +24,8 @@ export type * from "./browser.js";
 export type * from "./capture.js";
 export * from "./copy.js";
 export * from "./slot.js";
+export * from "./frame.js";
 export * from "./links.js";
 export type * from "./list.js";
 export type * from "./contract.js";
+export type * from "./page.js";

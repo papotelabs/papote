@@ -154,7 +154,7 @@ pub fn report(st: &State) -> Value {
     let a = &st.config.alerts;
     let memory = st.context.memory;
     let active: Vec<Value> = st.alerts.active().into_iter().map(active_json).collect();
-    let events: Vec<Value> = st.alerts.events().map(event_json).collect();
+    let events: Vec<Value> = st.alerts.events(st.snapshot.at).map(event_json).collect();
     json!({
         "settings": {
             "notify": a.notify,

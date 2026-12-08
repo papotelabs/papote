@@ -9,7 +9,7 @@ use crate::logtext::PATTERN_MAX;
 use serde_json::{Value, json};
 
 /// The tools, in `tools/list`'s order; `plugin.json`'s `tools` lists the same.
-pub const NAMES: [&str; 7] = ["list_scripts", "save_script", "start", "stop", "restart", "list_runs", "read_run"];
+pub const NAMES: [&str; 8] = ["list_scripts", "save_script", "delete_script", "start", "stop", "restart", "list_runs", "read_run"];
 /// `wait`'s longest time, in seconds. The plugin serves one call at a time, so a waiting tool
 /// holds the Runner tab's calls, and one held past the 15 s handler limit fails: 10 s keeps the
 /// tab answering. A longer wait is `read_run` called again.
@@ -89,6 +89,11 @@ pub fn listed() -> Value {
             }), &["name", "command"]),
         },
         {
+            "name": "delete_script",
+            "description": "Removes a script from .papote/runner/runner.json, with the person's approval record of it, and forgets its ended runs. The person is asked to confirm. Refused when the script does not exist or has a live run: stop the run first (stop), it is never stopped for you. Use it to remove throwaway scripts you saved.",
+            "inputSchema": object(json!({ "name": name.clone() }), &["name"]),
+        },
+        {
             "name": "start",
             "description": concat!("Starts a script the person allowed, by name: { run: { id, script, state, pid, startedAt, owner }, waited?, text? }. A script already running is refused with its run id: use restart.", starts!(), untrusted!()),
             "inputSchema": object(wait_properties(name.clone()), &["name"]),
@@ -134,9 +139,10 @@ pub fn listed() -> Value {
     ])
 }
 
-/// The arguments tool `name` takes, from its schema.
+/// The arguments tool `name` takes, from its schema (the list built once, not at every call).
 pub fn arguments(name: &str) -> Vec<String> {
-    let all = listed();
+    static LISTED: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    let all = LISTED.get_or_init(listed);
     let tool = all.as_array().and_then(|a| a.iter().find(|t| t["name"] == name));
     tool.and_then(|t| t["inputSchema"]["properties"].as_object()).map(|p| p.keys().cloned().collect()).unwrap_or_default()
 }

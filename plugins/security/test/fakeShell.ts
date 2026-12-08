@@ -6,8 +6,8 @@ import { FakeShell as CommonFakeShell } from "@papote/plugin-common/testing";
 export type { Handler, Message, Node } from "@papote/plugin-common/testing";
 
 export class FakeShell extends CommonFakeShell {
-  init(size = "wide"): void {
-    this.initView("shell.tab", { tab: "security", path: [], query: {} }, size);
+  init(size = "wide", locale = "en"): void {
+    this.initView("shell.tab", { tab: "security", path: [], query: {} }, size, locale);
   }
 
   /** The shell tells the view it was hidden or shown again. */

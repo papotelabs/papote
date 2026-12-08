@@ -137,6 +137,25 @@ describe("the Log tab", () => {
     expect(shell.text()).toContain("Scrolled back: new lines wait below.");
   });
 
+  it("writes only to the page shown when the page is built again during a flood or a build", async () => {
+    await start();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((done) => { release = done; });
+    shell.handlers["log.flood"] = async (args) => (await gate, { lines: args.count, notices: 7 });
+    shell.event(button("Send 100,000 lines"), "press");
+    shell.event(button("Generate a build"), "press");
+    await wait(20);
+    // A new language builds the page again, while both run.
+    shell.post({ t: "init", api: 1, slot: SLOT, context: { path: "", query: {} }, theme: { mode: "light", tokens: {} }, locale: "fr", size: "regular" });
+    await wait(20);
+    expect(button("Generate a build").props.disabled).toBe(true);
+    release();
+    await wait(1_000);
+    await shell.settle();
+    expect(shell.refused).toEqual([]);
+    expect(button("Generate a build").props.disabled ?? null).toBeNull();
+  });
+
   it("says how many lines the filter shows, and nothing once it is off", async () => {
     await start();
     const options = { caseSensitive: false, wholeWord: false, regexp: false };

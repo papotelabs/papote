@@ -88,7 +88,7 @@ export const COMPONENTS = {
   "ui-list": { props: [...LIST_PROPS], events: [...LIST_EVENTS], children: true, only: ["ui-list-item"] },
   "ui-tree": { props: [...LIST_PROPS], events: [...LIST_EVENTS], children: true, only: ["ui-list-item"] },
   "ui-list-item": {
-    props: ["index", "key", "depth", "expandable", "expanded", "icon", "label", "detail", "sortKeys", "dim", "menuContext"],
+    props: ["index", "key", "depth", "expandable", "expanded", "icon", "label", "detail", "sortKeys", "dim", "tone", "decoration", "menuContext"],
     events: [],
     children: true,
     // At most two trailing icon buttons (a script's Start or Stop): they never select the row.
@@ -103,6 +103,7 @@ export const COMPONENTS = {
   "ui-copy-button": { props: ["text", "label", "copyLabel", "copiedLabel", "size", "tone", "disabled"], events: ["copied", "error"], children: false },
   "ui-code-block": { props: ["text", "language", "label", "wrap", "copyLabel", "copiedLabel"], events: ["copied", "error"], children: false },
   "ui-browser": { props: ["page", "label", "quality", "takeOver"], events: ["live", "held", "error"], children: false },
+  "ui-frame": { props: ["src", "title", "height", "allow", "sandbox"], events: [], children: false },
   "ui-grid": { props: ["columns", "gap", "fixedRows", "fold", "editable", "maxRows", "label"], events: ["move", "resize"], children: true },
   "ui-grid-cell": { props: ["column", "row", "columns", "rows", "key", "label"], events: [], children: true, within: ["ui-grid"] },
   "ui-grid-handle": { props: [], events: [], children: true },

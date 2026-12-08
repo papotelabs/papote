@@ -345,9 +345,16 @@ fn list_sessions_updates_the_tabs_it_knows_and_adds_none() {
 #[test]
 fn new_terminal_routes_to_the_tab_which_creates_the_session() {
     let mut rig = Rig::new();
-    assert_eq!(rig.call("newTerminal", json!({ "workspace": "dev" })).unwrap(), json!({ "route": "/w/dev/terminal?new=1" }));
+    let route = rig.call("newTerminal", json!({ "workspace": "dev" })).unwrap()["route"].as_str().unwrap().to_owned();
+    let token = route.strip_prefix("/w/dev/terminal?new=").expect("the tab's route with a token");
+    assert!(token.len() >= 16 && token.bytes().all(|b| b.is_ascii_hexdigit()), "{token}");
     assert!(rig.asked().is_empty(), "a command names no view: the core would refuse it");
     assert_eq!(rig.call("newTerminal", json!({ "workspace": "../x" })).unwrap_err()["code"], -32602);
+    // The tab starts a session only for a token the command gave, once.
+    assert_eq!(rig.call("take_new", json!({ "token": token })).unwrap(), json!({ "start": true }));
+    assert_eq!(rig.call("take_new", json!({ "token": token })).unwrap(), json!({ "start": false }));
+    assert_eq!(rig.call("take_new", json!({ "token": "1" })).unwrap(), json!({ "start": false }), "a link's new=1 starts nothing");
+    assert_eq!(rig.call("take_new", json!({ "token": token, "x": 1 })).unwrap_err()["code"], -32602);
 }
 
 #[test]
@@ -379,10 +386,42 @@ fn the_layout_keeps_at_most_max_tabs() {
     let data = data_folder();
     let mut layout = Layout::open(&data);
     for i in 0..(MAX_TABS + 3) {
-        layout.add(Tab { session: format!("t_{i}"), profile: "cmd".into(), name: None, cwd: "C:\\".into(), conversation: None });
+        layout.add(tab(&format!("t_{i}")));
     }
     assert_eq!(layout.tabs().len(), MAX_TABS);
-    assert_eq!(layout.tabs()[0].session, "t_3");
+    // Each was just created, so runs: none is dropped for a newer one.
+    assert_eq!(layout.tabs()[0].session, "t_0");
+    // Read again (no session listed yet), the oldest makes room.
+    let mut layout = Layout::open(&data);
+    assert!(layout.add(tab("t_new")));
+    assert_eq!(layout.tabs()[0].session, "t_1");
+}
+
+fn tab(session: &str) -> Tab {
+    Tab { session: session.into(), profile: "cmd".into(), name: None, cwd: "C:\\".into(), conversation: None }
+}
+
+#[test]
+fn a_full_layout_drops_the_oldest_ended_tab_never_a_running_one() {
+    let data = data_folder();
+    let mut layout = Layout::open(&data);
+    for i in 0..MAX_TABS {
+        layout.add(tab(&format!("t_{i}")));
+    }
+    // The core lists every session but t_5 (it ended with a server restart): t_5 makes room.
+    let rows: Vec<Value> =
+        (0..MAX_TABS).filter(|i| *i != 5).map(|i| json!({ "session": format!("t_{i}"), "profile": "cmd", "cwd": "C:\\", "state": "running" })).collect();
+    layout.sync(&rows);
+    assert!(layout.add(tab("t_new")));
+    let kept: Vec<&str> = layout.tabs().iter().map(|t| t.session.as_str()).collect();
+    assert_eq!(kept.len(), MAX_TABS);
+    assert_eq!(kept[0], "t_0", "the oldest runs: it stays");
+    assert!(!kept.contains(&"t_5") && kept.contains(&"t_new"));
+    // Every tab's session runs: the new one is not kept rather than a running one dropped.
+    assert!(!layout.add(tab("t_more")));
+    assert!(layout.find("t_more").is_none() && layout.find("t_0").is_some());
+    layout.replace("t_absent", tab("t_more2"));
+    assert!(layout.find("t_more2").is_none() && layout.tabs().len() == MAX_TABS);
 }
 
 #[test]

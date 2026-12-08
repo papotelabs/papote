@@ -8,18 +8,31 @@
 // how many there are and offers a filter. A pane does not know its workspace's address, so a file
 // opens through `navigate` with a `papote:git/…` link. It reads the repository when it starts, on
 // Refresh, after a write, and when another of Git's views read something new (the notice
-// `changes`): plugins have no file watcher yet.
+// `changes`) or a branch moved (`branch`); it watches no file itself.
 
-import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, virtualRows, type ElementNode, type MutationRecord, type Tone, type VirtualRows } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onInit, remove, send, setProp, virtualRows, type ElementNode, type MutationRecord, type Tone, type VirtualRows } from "@papote/plugin/view";
 import type { Changes, ChangesOk, EditRefusal } from "../shared/types.ts";
-import { fileKey, groupKey, groupTarget, treeRows, type TreeRow } from "./changeTree.ts";
+import { fileKey, groupTarget, treeRows, type TreeRow } from "./changeTree.ts";
 import { Backend, type EditTarget } from "./data.ts";
 import { changesOf, diffHref, letterTone, pickChange, routePlace, type Place } from "./model.ts";
-import { branchLine, letterBadge, stateNotice } from "./parts.ts";
+import { branchLine, letterBadge, readOnNotices, stateNotice } from "./parts.ts";
 import { words, type Words } from "./strings.ts";
 
 /** How long the filter waits after a key before it reads the repository again. */
 const FILTER_DELAY_MS = 250;
+
+/** The catalogue key of a row's Stage or Unstage button label. */
+function actionKey(kind: TreeRow["kind"], stage: boolean) {
+  if (kind === "file") return stage ? "stageFile" : "unstageFile";
+  return stage ? "stageIn" : "unstageIn";
+}
+
+/** The icon prop of a row: a file's, or a folder's open or closed; a group has none. */
+function rowIcon(r: TreeRow): { icon?: string } {
+  if (r.kind === "file") return { icon: "file" };
+  if (r.kind === "folder") return { icon: r.expanded ? "folder-open" : "folder" };
+  return {};
+}
 
 /** What the last write said, under the commit box; `publish`: offer to publish the branch. */
 interface Note {
@@ -381,7 +394,7 @@ class ChangesPane {
       key: r.key,
       depth: r.depth,
       label: r.label,
-      ...(r.kind === "file" ? { icon: "file" } : r.kind === "folder" ? { icon: r.expanded ? "folder-open" : "folder" } : {}),
+      ...rowIcon(r),
       ...(r.kind !== "file" ? { expandable: true, expanded: r.expanded } : {}),
     };
     return el("ui-list-item", props, this.trailing(r));
@@ -389,22 +402,32 @@ class ChangesPane {
 
   /** What follows a row's name: a group's count, a file's rename, counts and letter; then Stage or Unstage. */
   private trailing(r: TreeRow): ElementNode[] {
-    const w = this.w;
     const out: ElementNode[] = [];
-    if (r.kind === "group") out.push(el("ui-text", { emphasis: "low", size: "small" }, [new Intl.NumberFormat(w.locale).format(r.paths.length)]));
-    const change = r.change;
-    if (change !== undefined) {
-      if (change.from !== undefined) out.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("renamedFrom", { from: change.from })]));
-      if (change.binary) out.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("binary")]));
-      else if (change.submodule) out.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("submodule")]));
-      else {
-        if (change.added !== undefined && change.added > 0) out.push(el("ui-text", { tone: "success", size: "small" }, [w.t("added", { count: change.added })]));
-        if (change.removed !== undefined && change.removed > 0) out.push(el("ui-text", { tone: "danger", size: "small" }, [w.t("removed", { count: change.removed })]));
-      }
-      out.push(letterBadge(change.letter, letterTone(change.letter, r.side)));
-    }
+    if (r.kind === "group") out.push(el("ui-text", { emphasis: "low", size: "small" }, [new Intl.NumberFormat(this.w.locale).format(r.paths.length)]));
+    if (r.change !== undefined) out.push(...this.changeParts(r.change, r.side));
     const action = this.action(r);
     if (action !== null) out.push(action);
+    return out;
+  }
+
+  /** A changed file's rename, counts and status letter. */
+  private changeParts(change: NonNullable<TreeRow["change"]>, side: TreeRow["side"]): ElementNode[] {
+    const w = this.w;
+    const out: ElementNode[] = [];
+    if (change.from !== undefined) out.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("renamedFrom", { from: change.from })]));
+    if (change.binary) out.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("binary")]));
+    else if (change.submodule) out.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("submodule")]));
+    else out.push(...this.countParts(change));
+    out.push(letterBadge(change.letter, letterTone(change.letter, side)));
+    return out;
+  }
+
+  /** The lines added and removed, each shown only when above zero. */
+  private countParts(change: NonNullable<TreeRow["change"]>): ElementNode[] {
+    const w = this.w;
+    const out: ElementNode[] = [];
+    if (change.added !== undefined && change.added > 0) out.push(el("ui-text", { tone: "success", size: "small" }, [w.t("added", { count: change.added })]));
+    if (change.removed !== undefined && change.removed > 0) out.push(el("ui-text", { tone: "danger", size: "small" }, [w.t("removed", { count: change.removed })]));
     return out;
   }
 
@@ -412,9 +435,10 @@ class ChangesPane {
   private action(r: TreeRow): ElementNode<"ui-icon-button"> | null {
     const w = this.w;
     const stage = r.side !== "staged";
-    if (r.kind === "group" && r.side === "conflict") return null;
+    // In Conflicts, staging marks a file resolved: only one file at a time, never a folder's or the group's.
+    if (r.side === "conflict" && r.kind !== "file") return null;
     const name = r.label;
-    const label = r.kind === "file" ? w.t(stage ? "stageFile" : "unstageFile", { name }) : w.t(stage ? "stageIn" : "unstageIn", { name });
+    const label = w.t(actionKey(r.kind, stage), { name });
     return el("ui-icon-button", { icon: stage ? "plus" : "minus", label, size: "small", disabled: this.busy }, [], { press: () => void this.stageOrUnstage(stage, this.targetOf(r)) });
   }
 
@@ -459,12 +483,4 @@ onEnvironmentChange((env, changed) => {
   if (changed.includes("locale")) pane?.setLocale(env.locale);
 });
 
-onViewEvent("changes", (data) => {
-  const fingerprint = typeof data === "object" && data !== null ? (data as Record<string, unknown>).fingerprint : null;
-  if (pane?.reading === 0 && fingerprint !== pane.fingerprint) void pane.load();
-});
-
-// A branch switched, created or fetched (the branch switcher): the files may differ now.
-onViewEvent("branch", () => {
-  if (pane?.reading === 0) void pane.load();
-});
+readOnNotices(() => pane);

@@ -4,7 +4,7 @@
 
 import { el, type Child, type ElementNode, type StatusState } from "@papote/plugin/view";
 import { plain } from "./answers.ts";
-import type { Container, Link, Scan, Svc, UpRun } from "./model.ts";
+import type { Action, Container, Link, Scan, Svc, UpRun } from "./model.ts";
 
 /** A container's state on the shared vocabulary: running unless unhealthy (failed) or starting (pending), stopped ones are stopped, the rest wait. */
 export function containerState(state: string, health?: string | null): StatusState {
@@ -26,13 +26,30 @@ function upState(state: string): StatusState {
   return state === "done" ? "succeeded" : "failed";
 }
 
-/** A `compose up` and the end of what it printed. */
+/** Terminal escape sequences (CSI: `ESC [ … letter`, and lone `ESC x`), which compose's progress output is full of. */
+const ESCAPES = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b[@-Z\\-_]/g;
+
+/** The last `count` lines of a program's output, escape sequences dropped, blank lines skipped. */
+export function lastLines(output: string, count: number): string[] {
+  return output.replaceAll(ESCAPES, "").split(/\r?\n|\r/).filter((l) => l.trim() !== "").slice(-count);
+}
+
+/** A `compose up` and the end of what it printed, one line each. */
 export function upRunRow(run: UpRun): ElementNode {
-  const lines = run.output.trim().split("\n").slice(-6).join("\n");
+  const lines = lastLines(run.output, 6);
   return el("ui-stack", { gap: 1 }, [
     el("ui-row", { gap: 2, align: "center" }, [el("ui-text", { emphasis: "high" }, [`compose up ${plain(run.file)}`]), el("ui-status", { state: upState(run.state) }, [plain(run.state)])]),
     ...(run.message ? [el("ui-text", { size: "small", tone: "danger" }, [plain(run.message)])] : []),
-    ...(lines ? [el("ui-text", { size: "small" }, [plain(lines)])] : []),
+    ...lines.map((line) => el("ui-text", { size: "small" }, [plain(line)])),
+  ]);
+}
+
+/** An engine or containers action, run in the background: what it does or how it ended. */
+export function actionRow(action: Action): ElementNode {
+  const failed = action.state === "failed";
+  return el("ui-row", { gap: 2, align: "center", wrap: true }, [
+    el("ui-status", { state: upState(action.state) }, [plain(action.state)]),
+    el("ui-text", { size: "small", ...(failed ? { tone: "danger" as const } : {}) }, [plain(action.message ?? "")]),
   ]);
 }
 
@@ -97,12 +114,14 @@ const SOURCE: Record<Link["source"], string> = { env: "configured (environment)"
 /** Who calls whom as a table: the call, where it comes from, the variable names behind it. */
 export function linksTable(links: readonly Link[]): ElementNode {
   const columns = [{ label: "Call" }, { label: "Source" }, { label: "Variables", hideBelow: "regular" as const }];
-  const rows = links.map((l) =>
-    el("ui-table-row", {}, [
-      `${plain(l.from)} → ${plain(l.to)}${l.port ? `:${l.port}` : ""}`,
+  const rows = links.map((l) => {
+    const port = l.port ? `:${l.port}` : "";
+    return el("ui-table-row", {}, [
+      `${plain(l.from)} → ${plain(l.to)}${port}`,
       el("ui-badge", { tone: l.source === "observed" ? "success" : "neutral" }, [SOURCE[l.source]]),
-      l.keys.map(plain).join(", "),
-    ]));
+      l.keys.map((k) => plain(k)).join(", "),
+    ]);
+  });
   return el("ui-table", { label: "Who calls whom", columns }, rows);
 }
 

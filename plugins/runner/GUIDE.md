@@ -13,6 +13,7 @@ The Runner keeps the workspace's scripts in `.papote/runner/runner.json` (a name
 | `runner.restart` | stop a script's live run and start it again, as one step |
 | `runner.stop` | stop a run and its whole process tree |
 | `runner.save_script` | add or replace a script; it does not run |
+| `runner.delete_script` | remove a script you saved and no longer need, with its approval record; the person confirms, and a script with a live run is refused (`stop` it first) |
 
 - **Reuse first.** A script already running is refused by `start` with its run id: read that run, or `restart` it. Reuse a script that exists rather than save another.
 - **Needs your OK.** A script written outside the Runner tab's form (by `save_script`, a `git pull` or a hand edit) has `approval: needs-ok` and **cannot start until the person clicks Allow** on it in the Runner tab. No tool can allow it, and `start` refuses it. After `save_script`, tell the person which script and line need their OK; do not retry the start in a loop.

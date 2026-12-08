@@ -13,7 +13,7 @@ export const HIGH = 0.75;
 
 /** One window of the plan, ready to draw. */
 export interface Meter {
-  /** `fiveHour`, `sevenDay`, or `model:<Name>` for a model's week. */
+  /** `fiveHour`, `sevenDay`, `sevenDayOverage` (seven days with paid extra usage), or `model:<Name>` for a model's week. */
   key: string;
   /** The share used, 0 to 1. */
   share: number;
@@ -39,22 +39,34 @@ function meter(key: string, w: { utilization: number; resetsAt: number | null },
   return { key, share, resetsAt, reset, near, tone: toneOf(reset, near, share) };
 }
 
+/** The key under which older builds put the seven-day extra-usage window in `models`. */
+const OLD_OVERAGE_KEY = "overage_included";
+
 /**
- * The windows the report has, five hours first, then seven days, then each model's week (the
- * core's `models`, `fable` for the CLI's `seven_day_fable`), by name. A window that is missing or
- * not a window is left out.
+ * The windows the report has, five hours first, then seven days, then seven days with paid extra
+ * usage, then each model's week (the core's `models`, `fable` for the CLI's `seven_day_fable`), by
+ * name. A window that is missing or not a window is left out. A report saved by an older build
+ * holds the extra-usage window in `models` as `overage_included`: it is drawn as that window, never
+ * as a model.
  */
 export function meters(plan: PlanUsage, now: number): Meter[] {
   const out: Meter[] = [];
   if (isWindow(plan.fiveHour)) out.push(meter("fiveHour", plan.fiveHour, now));
   if (isWindow(plan.sevenDay)) out.push(meter("sevenDay", plan.sevenDay, now));
-  const models: unknown = plan.models;
-  if (typeof models === "object" && models !== null && !Array.isArray(models)) {
-    for (const [name, value] of Object.entries(models).sort(([a], [b]) => a.localeCompare(b))) {
-      if (name.trim() !== "" && isWindow(value)) out.push(meter(`model:${modelName(name)}`, value, now));
-    }
+  const raw: unknown = plan.models;
+  const models = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? Object.entries(raw) : [];
+  const legacyOverage = models.find(([name]) => name === OLD_OVERAGE_KEY)?.[1];
+  const overage: unknown = plan.sevenDayOverage ?? legacyOverage;
+  if (isWindow(overage)) out.push(meter("sevenDayOverage", overage, now));
+  for (const [name, value] of models.sort(([a], [b]) => a.localeCompare(b))) {
+    if (name !== OLD_OVERAGE_KEY && name.trim() !== "" && isWindow(value)) out.push(meter(`model:${modelName(name)}`, value, now));
   }
   return out;
+}
+
+/** The plan's own windows of `list`, five hours and seven days, without each model's week. */
+export function planMeters(list: readonly Meter[]): Meter[] {
+  return list.filter((m) => m.key === "fiveHour" || m.key === "sevenDay");
 }
 
 /** A model's name as written for a person: `fable` is `Fable`, `opus_4` is `Opus 4`. */
@@ -67,6 +79,7 @@ export function modelName(raw: string): string {
 export function meterName(m: Meter, s: Strings, short = false): string {
   if (m.key === "fiveHour") return s.t("fiveHour");
   if (m.key === "sevenDay") return s.t(short ? "sevenDayShort" : "sevenDay");
+  if (m.key === "sevenDayOverage") return s.t("sevenDayOverage");
   return s.t("modelWeek", { model: m.key.slice("model:".length) });
 }
 

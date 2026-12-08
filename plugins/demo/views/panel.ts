@@ -111,7 +111,7 @@ async function refresh(): Promise<void> {
   try {
     const history = await call<unknown>("history");
     if (isHistory(history)) draw(history);
-    else say(s.t("readFailed", { reason: s.t("probeOther") }), "danger");
+    else say(s.t("readFailed", { reason: s.t("backendOther") }), "danger");
   } catch (error) {
     say(s.t("readFailed", { reason: reason(error) }), "danger");
   }

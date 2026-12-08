@@ -28,7 +28,7 @@
 import { Region, call, command, el, send, setProp, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { AutoSave, type SaveAttempt } from "./autoSave.ts";
 import { EDITOR_SOURCE, isFileInfo, isFolderInfo } from "../shared/types.ts";
-import { moved, within, type Lines } from "./address.ts";
+import { moved, nameOf, within, type Lines } from "./address.ts";
 import { DiskSync } from "./diskSync.ts";
 import { editorEvents, type EditorHost } from "./editorEvents.ts";
 import { EditorExtensions } from "./editorExtensions.ts";
@@ -72,6 +72,8 @@ export class FilePane {
   private readonly head = new Region({ gap: 2 });
   private readonly saveButton = new SaveButton();
   private readonly switchBox = new Region({ gap: 2 });
+  /** The Refresh button, while a file is shown (kept while it is, so its focus stays). */
+  private readonly refreshBox = new Region({ gap: 0 });
   private readonly notice = new Region({ gap: 2, ...EDGE });
   private readonly compareBox = new Region({ gap: 2 });
   /** The editor or the message; its `blur` is focus leaving the editor (auto save on focus change). */
@@ -81,7 +83,7 @@ export class FilePane {
     // The file name on the left; Save, then the Text | Rendered switch, grouped at the right end.
     el("ui-row", { gap: 2, align: "center", wrap: true, justify: "between", ...HEAD }, [
       this.head.node,
-      el("ui-row", { gap: 1, align: "center" }, [this.saveButton.box.node, this.switchBox.node]),
+      el("ui-row", { gap: 1, align: "center" }, [this.saveButton.box.node, this.switchBox.node, this.refreshBox.node]),
     ]),
   );
   /** The pane's node, placed by the tab. */
@@ -378,7 +380,45 @@ export class FilePane {
     const path = this.path;
     const show = path !== null && this.shown.kind === "editor" && !this.readOnly;
     const save = this.saveButton.records(show, path === null || !this.dirty.has(path), this.s.t("save"), () => this.save(), rebuild);
-    return [...this.headMenu.update(path), ...this.head.fill(this.headNode()), ...save];
+    const s = this.s;
+    const refresh = this.refreshBox.show([path !== null, s], () =>
+      path === null ? null : el("ui-icon-button", { icon: "refresh-cw", label: s.t("refreshFile"), size: "small" }, [], { press: () => void this.refresh() }),
+    );
+    return [...this.headMenu.update(path), ...this.head.fill(this.headNode()), ...save, ...refresh];
+  }
+
+  /**
+   * The Refresh button: the file shown is read from disk again. In the editor, a look at its
+   * version now: a change is brought in as any change on disk is (a clean buffer reloads, a dirty
+   * one merges or asks); none says so in a toast. A rendered document is read again; a refused or
+   * failed file is opened again.
+   */
+  async refresh(): Promise<void> {
+    const path = this.path;
+    if (path === null) return;
+    const s = this.s;
+    const name = nameOf(path);
+    switch (this.shown.kind) {
+      case "editor": {
+        const changed = await this.sync.watch.check(path);
+        if (this.path !== path) return;
+        // A dirty buffer's merge or clash brings its own toast (same id), so only a clean reload is said here.
+        if (!changed) toast(s.t("fileUpToDate", { name }), { id: "files-disk", timeoutMs: 3000 });
+        else if (!this.dirty.has(path)) toast(s.t("fileReloaded", { name }), { id: "files-disk", timeoutMs: 3000 });
+        return;
+      }
+      case "rendered":
+        await this.render(path);
+        return;
+      case "binary":
+      case "too-large":
+      case "failed":
+        await this.show(path);
+        return;
+      case "none":
+      case "loading":
+        return;
+    }
   }
 
   private headNode(): ElementNode | null {

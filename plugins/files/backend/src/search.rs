@@ -11,16 +11,17 @@
 //! kept under `maxReadKB` (STOPGAP d: no core result cap yet).
 
 use crate::ignore::is_glob;
-use crate::limits::Limits;
-use crate::read::{Answer, binary_answer};
+use crate::limits::{Limits, MAX_CONTEXT, MAX_MATCHES, to_usize};
+use crate::read::{Answer, binary_value};
 use crate::rg::{self, Programs, Query, Scope};
 use crate::walk::walk;
 use crate::workspace::{Target, Unit, Workspace, clip, head, io_error, is_binary, line_text, opt_usize, scan};
 use papote_plugin_sdk::Args;
 use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::Path;
+use std::time::Instant;
 
 /// Entries listed of each kind of skip; the rest is counted.
 fn listed(mut v: Vec<String>, cap: usize) -> Value {
@@ -55,6 +56,11 @@ fn search_root(ws: &Workspace, path: &str) -> Result<(Target, Option<String>), S
 }
 
 pub fn search(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, args: &Args) -> Answer {
+    search_value(ws, limits, programs, args).map(|v| v.to_string())
+}
+
+/// The search's answer as JSON: the tool sends it as text, the Files tab's handlers as it is.
+pub fn search_value(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, args: &Args) -> Result<Value, String> {
     args.only_for(
         &["query", "names", "path", "regex", "caseSensitive", "lines", "context", "maxMatches"],
         "this tool",
@@ -67,8 +73,11 @@ pub fn search(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, args
         case_sensitive: args.flag("caseSensitive")?,
     };
     let re = matcher(&q)?;
-    let max = opt_usize(args, "maxMatches", 1)?.unwrap_or(limits.search_max_matches);
-    let context = opt_usize(args, "context", 0)?.unwrap_or(limits.search_context);
+    // Above the maxima the answer would only be cut: they are taken as the maxima.
+    let max = opt_usize(args, "maxMatches", 1)?
+        .unwrap_or(limits.search_max_matches)
+        .min(to_usize(MAX_MATCHES));
+    let context = opt_usize(args, "context", 0)?.unwrap_or(limits.search_context).min(to_usize(MAX_CONTEXT));
     let want_lines = args.flag("lines")?;
     let path = args.opt_string("path")?.unwrap_or_default();
     let (dir, glob) = search_root(ws, path)?;
@@ -105,16 +114,21 @@ pub fn search(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, args
             },
         )?
     };
-    Ok(found.to_string())
+    Ok(found)
 }
 
-/// The lines a one-file search answers: each match with the lines of context round it.
+/// The lines a one-file search answers: each match with the lines of context round it, at most
+/// `budget` bytes of them, so the answer stays under `maxReadKB` and the 4 MiB line.
 struct Collector {
     cap: usize,
     context: usize,
     max: usize,
+    budget: usize,
+    /// Bytes of `matches` so far.
+    used: usize,
     matches: Vec<Value>,
-    /// The lines just before the next match, kept while they may be its leading context.
+    /// The lines just before the next match, cut to `cap`, kept while they may be its leading
+    /// context.
     before: VecDeque<(usize, String)>,
     total: usize,
     shown: usize,
@@ -124,11 +138,13 @@ struct Collector {
 }
 
 impl Collector {
-    fn new(cap: usize, context: usize, max: usize) -> Self {
+    fn new(cap: usize, context: usize, max: usize, budget: usize) -> Self {
         Self {
             cap,
             context,
             max,
+            budget,
+            used: 0,
             matches: Vec::new(),
             before: VecDeque::new(),
             total: 0,
@@ -138,37 +154,43 @@ impl Collector {
         }
     }
 
-    fn entry(&self, n: usize, text: &str, hit: bool) -> Value {
+    fn push(&mut self, n: usize, text: &str, hit: bool) {
         let mut e = json!({ "line": n, "text": clip(text, self.cap, Unit::Bytes) });
         if hit && self.context > 0 {
             e["match"] = json!(true);
         }
-        e
+        self.used += e.to_string().len() + 1;
+        self.matches.push(e);
+    }
+
+    fn full(&self) -> bool {
+        self.used >= self.budget
     }
 
     /// Takes line `n`: a match is kept with its leading context, a line after one while context is
-    /// owed, any other is remembered as possible leading context.
+    /// owed, any other is remembered as possible leading context. Once the answer has its
+    /// `budget`, matches are only counted.
     fn take(&mut self, n: usize, text: String, hit: bool) {
         self.total += usize::from(hit);
-        if hit && self.shown < self.max {
+        if hit && self.shown < self.max && !self.full() {
             self.shown += 1;
             for (ln, t) in std::mem::take(&mut self.before) {
                 if ln > self.last {
-                    self.matches.push(json!({ "line": ln, "text": clip(&t, self.cap, Unit::Bytes) }));
+                    self.push(ln, &t, false);
                 }
             }
-            self.matches.push(self.entry(n, &text, true));
+            self.push(n, &text, true);
             self.last = n;
             self.after = self.context;
-        } else if self.after > 0 {
+        } else if self.after > 0 && !self.full() {
             // A match past `maxMatches` inside the trailing context is sent all the same: it
             // counts as shown, so `more` stays what was not returned.
             self.shown += usize::from(hit);
-            self.matches.push(self.entry(n, &text, hit));
+            self.push(n, &text, hit);
             self.last = n;
             self.after -= 1;
-        } else if self.context > 0 {
-            self.before.push_back((n, text));
+        } else if self.context > 0 && !self.full() {
+            self.before.push_back((n, clip(&text, self.cap, Unit::Bytes)));
             if self.before.len() > self.context {
                 self.before.pop_front();
             }
@@ -177,13 +199,13 @@ impl Collector {
 }
 
 /// Decision 17: the matching lines of one file.
-fn one_file(abs: &Path, rel: &str, re: &Regex, context: usize, max: usize, limits: &Limits) -> Answer {
+fn one_file(abs: &Path, rel: &str, re: &Regex, context: usize, max: usize, limits: &Limits) -> Result<Value, String> {
     let first = head(abs).map_err(|e| io_error(rel, &e))?;
     if is_binary(&first) {
         let size = std::fs::metadata(abs).map(|m| m.len()).unwrap_or(0);
-        return binary_answer(abs, rel, &first, size);
+        return binary_value(abs, rel, &first, size);
     }
-    let mut found = Collector::new(limits.line_cap(max), context, max);
+    let mut found = Collector::new(limits.line_cap(max), context, max, limits.max_read_len());
     let (version, _) = scan(abs, |n, raw| {
         let (text, _) = line_text(raw);
         let hit = re.is_match(&text);
@@ -201,7 +223,7 @@ fn one_file(abs: &Path, rel: &str, re: &Regex, context: usize, max: usize, limit
     if total > shown {
         answer["more"] = json!(total - shown);
     }
-    Ok(answer.to_string())
+    Ok(answer)
 }
 
 /// The matching lines of one file found by a walk, up to `max`, and their count.
@@ -234,12 +256,14 @@ struct Across<'a> {
 /// Counts first across files; with `lines`, the matching lines of each, up to `max`.
 fn across(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, a: &Across) -> Result<Value, String> {
     let cap = limits.line_cap(a.max);
+    let mut partial = false;
     let (mut files, skipped, by) = match with_rg(limits, programs, a, cap) {
         Ok((files, skipped)) => (files, skipped, "rg".to_owned()),
-        Err(why) if why == rg::TIMED_OUT => return Err(too_long(&why)),
+        Err(why) if rg::is_final(&why) => return Err(too_long(&why)),
         Err(why) => {
             eprintln!("files: searching without rg ({why})");
-            let (files, skipped) = by_walk(ws, limits, a, cap);
+            let (files, skipped, cut) = by_walk(ws, limits, a, cap, programs.deadline());
+            partial = cut;
             (files, skipped, format!("files (without rg: {why})"))
         }
     };
@@ -256,28 +280,37 @@ fn across(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, a: &Acro
     if more_files > 0 {
         answer["moreFiles"] = json!(more_files);
     }
+    if partial {
+        mark_partial(&mut answer);
+    }
     Ok(answer)
+}
+
+/// An answer cut at the call's time: what was found until then.
+fn mark_partial(answer: &mut Value) {
+    answer["partial"] = json!(true);
+    let note = answer["note"].as_str().unwrap_or_default().to_owned();
+    answer["note"] = json!(format!(
+        "{note}; partial: the search stopped at its time, narrow it with path (a folder or a glob)"
+    ));
 }
 
 /// The files of a search made by rg, and what it skipped.
 fn with_rg(limits: &Limits, programs: &mut dyn Programs, a: &Across, cap: usize) -> Result<(Vec<Value>, Value), String> {
     let counts = rg::counts(programs, limits, &a.scope, a.q)?;
-    let lines = if a.want_lines {
-        rg::lines(programs, limits, &a.scope, a.q, a.max)?
-    } else {
-        Vec::new()
-    };
+    // The matching lines by file, grouped once.
+    let mut lines: HashMap<String, Vec<Value>> = HashMap::new();
+    if a.want_lines {
+        for (path, n, text) in rg::lines(programs, limits, &a.scope, a.q, a.max)? {
+            lines.entry(path).or_default().push(json!({ "line": n, "text": clip(&text, cap, Unit::Bytes) }));
+        }
+    }
     let files: Vec<Value> = counts
         .into_iter()
         .map(|(path, count)| {
             let mut f = json!({ "path": path, "count": count });
             if a.want_lines {
-                let mine: Vec<Value> = lines
-                    .iter()
-                    .filter(|(p, _, _)| *p == path)
-                    .map(|(_, n, t)| json!({ "line": n, "text": clip(t, cap, Unit::Bytes) }))
-                    .collect();
-                f["lines"] = json!(mine);
+                f["lines"] = json!(lines.remove(&path).unwrap_or_default());
             }
             f
         })
@@ -289,42 +322,69 @@ fn with_rg(limits: &Limits, programs: &mut dyn Programs, a: &Across, cap: usize)
     Ok((files, skipped(None, None, None, note)))
 }
 
-/// The files of a search made by Files' own walk, and what it skipped.
-fn by_walk(ws: &Workspace, limits: &Limits, a: &Across, cap: usize) -> (Vec<Value>, Value) {
-    let dir = if a.scope.dir == "." { "" } else { a.scope.dir };
-    let walked = walk(ws, limits, dir, a.scope.glob);
-    let mut files = Vec::new();
-    let mut binary = Vec::new();
-    for (rel, abs) in &walked.files {
-        match head(abs) {
-            Ok(h) if is_binary(&h) => {
-                binary.push(rel.clone());
-                continue;
-            }
-            Ok(_) => {}
-            Err(e) => {
-                eprintln!("files: could not read {rel}: {e}");
-                continue;
-            }
+/// Whether the file at `abs` is readable text; a binary one is added to `binary`, an unreadable one logged.
+fn is_text(rel: &str, abs: &Path, binary: &mut Vec<String>) -> bool {
+    match head(abs) {
+        Ok(h) if is_binary(&h) => {
+            binary.push(rel.to_owned());
+            false
         }
-        if let Ok((count, lines)) = grep_file(abs, a.re, if a.want_lines { a.max } else { 0 }, cap)
-            && count > 0
-        {
+        Ok(_) => true,
+        Err(e) => {
+            eprintln!("files: could not read {rel}: {e}");
+            false
+        }
+    }
+}
+
+/// The entry of a file for the answer when the search finds a match in it, logging a failure.
+fn searched(rel: &str, abs: &Path, a: &Across, cap: usize) -> Option<Value> {
+    match grep_file(abs, a.re, if a.want_lines { a.max } else { 0 }, cap) {
+        Ok((count, lines)) if count > 0 => {
             let mut f = json!({ "path": rel, "count": count });
             if a.want_lines {
                 f["lines"] = json!(lines);
             }
-            files.push(f);
+            Some(f)
+        }
+        Ok(_) => None,
+        Err(e) => {
+            eprintln!("files: could not search {rel}: {e}");
+            None
+        }
+    }
+}
+
+/// The files of a search made by Files' own walk, what it skipped, and whether it stopped at
+/// `until` before the end.
+fn by_walk(ws: &Workspace, limits: &Limits, a: &Across, cap: usize, until: Option<Instant>) -> (Vec<Value>, Value, bool) {
+    let dir = if a.scope.dir == "." { "" } else { a.scope.dir };
+    let walked = walk(ws, limits, dir, a.scope.glob, until);
+    let mut partial = walked.partial;
+    let mut files = Vec::new();
+    let mut binary = Vec::new();
+    for (rel, abs) in &walked.files {
+        if until.is_some_and(|t| Instant::now() >= t) {
+            partial = true;
+            break;
+        }
+        if is_text(rel, abs, &mut binary) {
+            files.extend(searched(rel, abs, a, cap));
         }
     }
     let note = "excluded and binary name what was skipped; gitignored counts the entries .gitignore left out".to_owned();
     let skipped = skipped(Some(listed(walked.excluded, 20)), Some(listed(binary, 20)), Some(walked.gitignored), note);
-    (files, skipped)
+    (files, skipped, partial)
 }
 
-/// The failure of a search whose rg run passed its time.
+/// The failure of a search whose rg run passed its time, or found more than the runner passes back.
 fn too_long(why: &str) -> String {
-    format!("{why}: the search took too long; narrow it with path (a folder or a glob)")
+    let what = if why == rg::TIMED_OUT {
+        "the search took too long"
+    } else {
+        "the search found too much"
+    };
+    format!("{why}: {what}; narrow it with path (a folder or a glob)")
 }
 
 /// What a search across files skipped, one shape whoever searched (wiki: files.search, "Counts
@@ -352,13 +412,15 @@ fn bound(items: &mut Vec<Value>, cap: usize) -> usize {
 
 /// `names`: files whose path relative to the workspace matches the query.
 fn by_names(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, scope: &Scope, re: &Regex) -> Result<Value, String> {
+    let mut partial = false;
     let (all, by) = match rg::files(programs, limits, scope) {
         Ok(f) => (f, "rg".to_owned()),
-        Err(why) if why == rg::TIMED_OUT => return Err(too_long(&why)),
+        Err(why) if rg::is_final(&why) => return Err(too_long(&why)),
         Err(why) => {
             eprintln!("files: listing without rg ({why})");
             let dir = if scope.dir == "." { "" } else { scope.dir };
-            let w = walk(ws, limits, dir, scope.glob);
+            let w = walk(ws, limits, dir, scope.glob, programs.deadline());
+            partial = w.partial;
             (w.files.into_iter().map(|(r, _)| r).collect(), format!("files (without rg: {why})"))
         }
     };
@@ -371,6 +433,9 @@ fn by_names(ws: &Workspace, limits: &Limits, programs: &mut dyn Programs, scope:
     }
     if more > 0 {
         answer["moreFiles"] = json!(more);
+    }
+    if partial {
+        mark_partial(&mut answer);
     }
     Ok(answer)
 }

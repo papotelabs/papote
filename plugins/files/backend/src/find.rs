@@ -24,11 +24,10 @@
 
 use crate::index::{self, Index, Stamp};
 use crate::jsregex;
-use crate::workspace::{Workspace, head, io_error, is_binary, line_text};
+use crate::workspace::{LINE_MAX, Workspace, head, io_error, is_binary, line_text, read_line};
 use papote_plugin_sdk::Args;
 use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
-use std::io::BufRead;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -236,8 +235,8 @@ pub fn scan_slice(path: &Path, index: &Index, finder: &Finder, at: Cursor, max: 
                 scanned: line - 1,
             });
         }
-        raw.clear();
-        let read = reader.read_until(b'\n', &mut raw)?;
+        // A line past LINE_MAX is searched in its first LINE_MAX bytes only.
+        let (read, _) = read_line(&mut reader, &mut raw, LINE_MAX, |_| {})?;
         // Past the last break: the empty line the editor counts after it.
         let bytes = if line == 1 { raw.strip_prefix(BOM).unwrap_or(&raw) } else { &raw[..] };
         let (text, _) = line_text(bytes);

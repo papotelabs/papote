@@ -7,17 +7,21 @@
 //! The logic is in plain modules, tested natively (`cargo test`); only the entry below is compiled
 //! for the component. Never print to stdout: `eprintln!` is the log.
 
-pub mod doc;
-pub mod fsio;
-pub mod input;
-pub mod layout;
-pub mod links;
-pub mod lock;
-pub mod orphans;
+// Only the entry is public: the rest is the plugin's own, reached by its tests inside the crate.
+mod doc;
+mod fsio;
+mod input;
+mod layout;
+mod links;
+mod listing;
+mod lock;
+mod orphans;
 pub mod plugin;
-pub mod search;
-pub mod store;
-pub mod tools;
+mod relink;
+mod search;
+mod store;
+mod tools;
+mod write;
 
 #[cfg(test)]
 mod tests;

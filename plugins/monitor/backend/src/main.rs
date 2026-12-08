@@ -4,14 +4,19 @@
 //! answers each line; a thread samples the server's tree meanwhile, another measures
 //! Papote's storage every 10 minutes, and a third looks the public IP up (api.ipify.org, its
 //! only network request; none while `publicIp` is off). After each sample the sampler evaluates
-//! the alerts and writes their notices and the status items' changes (`alerting.rs`).
+//! the alerts and writes their notices and the status items' changes (`alerting.rs`). Before a
+//! sample, at most every 10 s, the sampler asks the core `processes.owners` (who owns each
+//! process, `owners.rs`); the core's answer comes on stdin and is handed over (`core_ask.rs`).
 //!
 //! Read-only: it never stops or signals a process and never deletes a file. Stdout carries
 //! the protocol only; the log is stderr.
 
 mod alerting;
 mod alerts;
+mod asked;
 mod config;
+mod conversations;
+mod core_ask;
 mod disk;
 mod disk_report;
 mod history;
@@ -19,6 +24,7 @@ mod kind;
 mod lan;
 mod lookup;
 mod measurer;
+mod owners;
 mod places;
 mod plugin;
 mod public_ip;
@@ -31,7 +37,7 @@ mod words;
 
 use plugin::{Monitor, Shared};
 use sampler::Sampler;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -79,7 +85,7 @@ fn serve(shared: &Arc<Shared>) {
                 break;
             }
         };
-        if line.trim().is_empty() {
+        if line.trim().is_empty() || shared.core.deliver(&line) {
             continue;
         }
         note_version(shared, &line);
@@ -125,12 +131,32 @@ fn sample_forever(mut sampler: Sampler, shared: &Shared) {
         st.context.cpus = sampler.cpus();
         st.context.memory = sampler.memory();
     }
+    let mut last_error: Option<String> = None;
     loop {
         let started = Instant::now();
-        let all = shared.lock().all_mode(Instant::now());
-        let (snap, others) = sampler.sample(unix_now(), all);
+        let (all, ask) = {
+            let st = shared.lock();
+            (st.others_due(started), st.owners_due(started))
+        };
+        if ask {
+            let answer = shared
+                .core
+                .ask(owners::METHOD, json!({}), owners::WAIT, |line| {
+                    send(std::iter::once(line))
+                });
+            let error = shared.lock().keep_owners(answer, started);
+            if error.is_some() && error != last_error {
+                eprintln!(
+                    "monitor: who owns the processes is not known this time ({}); the last answer stays",
+                    error.as_deref().unwrap_or_default()
+                );
+            }
+            last_error = error;
+        }
+        let owners = shared.lock().owners.clone();
+        let (snap, others) = sampler.sample(unix_now(), all, &owners);
         let mut st = shared.lock();
-        st.others = others;
+        st.keep_others(others, all, started);
         let config = st.config.clone();
         st.history
             .record(&snap, |k| config.counts(k), config.retention());

@@ -56,10 +56,10 @@ A plugin found does nothing until it is **added to a workspace**: until then it 
   "$schema": "https://papote.dev/schema/plugin/1.json",
   "id": "demo", "name": "Demo", "description": "…", "category": "Examples",
   "version": "0.7.0", "api": 1,
-  "requires": { "dice-faces": ">=1.0.0 <2.0.0" },
+  "requires": { "dice-faces": ">=1.3.0 <2.0.0" },
   "offer": { "face": { "kind": "one", "accepts": "data", "context": { "values": "array", "sides": "integer" } } },
   "backend": { "kind": "wasm", "component": "dist/backend/demo.wasm" },
-  "permissions": { "files": { "read": ["${workspace}"] } },
+  "permissions": ["files.read:${workspace}"],
   "contribute": {
     "shell.tab": [{ "id": "dice", "title": "Dice", "icon": "dices", "view": "dist/views/tab.js" }],
     "shell.status": [{ "id": "rolls", "title": "Dice rolls", "icon": "dices", "handler": "status", "side": "right" }],
@@ -69,7 +69,7 @@ A plugin found does nothing until it is **added to a workspace**: until then it 
     "files.editor.diagnostics": [{ "handler": "todos", "live": true }],
     "files.editor.gutter": [{ "handler": "todos", "live": true }]
   },
-  "tools": ["roll_dice", "probe_sandbox"]
+  "tools": { "roll_dice": {}, "probe_sandbox": {} }
 }
 ```
 
@@ -82,7 +82,8 @@ The file is strict JSON: no comments, no trailing commas, and an unknown key is 
 | `api` | The plugin contract version. Papote refuses a plugin whose `api` it does not support (it supports `1`). |
 | `backend.kind` | `wasm` (the default: a WebAssembly component named by `backend.component`, run in Papote's sandbox) or `native` (a program named by `backend.run`, run **without a sandbox**, meant for power plugins only). |
 | `backend.component` | The `.wasm` component, relative to the plugin folder. Here it is built, not committed: run `pnpm build` first. |
-| `permissions` | `files` (`read`, `write`, `cache`), `programs` (`always`, `detect`), `network`, `embed`, `secrets`. Checked when the plugin is read, shown when it is added, and all granted and recorded then. For a `wasm` plugin the runner enforces them: the component reaches only the folders granted and the hosts and programs declared. |
+| `permissions` | A list of items the plugin requests: `files.read:`, `files.write:` and `files.cache:` with a folder (`${workspace}/out`), `program:git` (as an object with `version` and `optional`), `network:https://host`, `embed:`, `secret:` (with a `label` and a `why`) and `capability:` (`terminal`, `clipboard.write`…). Checked when the plugin is read, listed with a size when it is added, and granted and recorded then. For a `wasm` plugin the runner enforces them: the component reaches only the folders granted and the hosts and programs declared. `programs.homes` stays a key of its own. The older object (`files`, `programs`, `network`…) is still read, with a warning. |
+| `tools` | A map of the plugin's tools to their size: `{ "push": { "size": "large" } }`, small when it says nothing. The agent's approval level asks about a tool by its size. Replaces `confirm`, which is still read, with a warning. |
 | `contribute` | Keyed by slot id. Served now: `shell.tab` (`id`, `title`, `icon`, `view`), `shell.status` (`id`, `title`, `icon`, `side`, and **either** `handler` **or** `view`) and `conversation.card` (`kind`, `view`). A plugin's own view slot, such as the Dashboard's `dashboard.panel`, is served to that plugin (below). Other slots are accepted and kept but not served yet. |
 | `view` | A path to one self-contained JavaScript module (`.js` or `.mjs`, at most 2 MiB), relative to the plugin folder. It cannot import its siblings: bundle it (here `dist/…`, built from `views/` and `cards/`). |
 | `icon` | A [Lucide](https://lucide.dev) name (`dices`) or the path of the plugin's own `.svg`. |
@@ -162,13 +163,13 @@ A handler is any method name but the protocol's own (`initialize`, `ping`, names
 
 ### Using a plugin it requires
 
-`"requires": { "dice-faces": ">=1.0.0 <2.0.0" }` lists a plugin without which this one cannot work as meant. It does exactly two things: adding the demo **adds dice-faces first** (the add plan shows both), and Papote refuses to remove dice-faces while the demo needs it. It lends nothing and calls nothing: a plugin never reaches another directly, and a plugin that only lists another in `requires` does not use it, it only has it installed. To use it, the demo does what any plugin does with another's work, through a **slot**:
+`"requires": { "dice-faces": ">=1.3.0 <2.0.0" }` lists a plugin without which this one cannot work as meant; 1.3.0 is the first dice-faces that fills `demo.face`, so the range starts there rather than at 1.0.0. It does exactly two things: adding the demo **adds dice-faces first** (the add plan shows both), and Papote refuses to remove dice-faces while the demo needs it. It lends nothing and calls nothing: a plugin never reaches another directly, and a plugin that only lists another in `requires` does not use it, it only has it installed. To use it, the demo does what any plugin does with another's work, through a **slot**:
 
 1. The demo **offers** a slot: `"offer": { "face": { "kind": "one", "accepts": "data", "context": { "values": "array", "sides": "integer" } } }`, whose full id is `demo.face`. `data` means the contributor answers with data, from a handler on its backend.
 2. dice-faces **contributes** to it in its own manifest: `"contribute": { "demo.face": [{ "handler": "face" }] }`, and its backend (`plugins/dice-faces/backend`) answers the handler `face` with `{ faces: ["⚀", null, …] }` for the `{ values, sides }` it is given (a d6 only has faces).
 3. After each roll the demo's backend (`backend/src/faces.rs`) asks the core to call the slot's contributors, `slot.call` with `{ slot: "demo.face", args }`, which only the slot's **owner** may do. It puts the faces it gets on the roll, and the tab, the card and the panel draw them (`views/faces.ts`).
 
-**`requires` is not a guarantee that it works.** dice-faces is added, but it can be switched off, fail to start, time out or answer something else. So the lookup never fails the roll: with no faces the roll carries `facesWhy` instead, and the tab, the card and the panel draw plain numbers and say why ("Plain numbers: dice-faces gave no faces (…)"). Try it: remove the plugin's backend file or switch it off in the workspace's plugins, roll, and read the line under the roll.
+**`requires` is not a guarantee that it works.** dice-faces is added, but it can be switched off, fail to start, time out or answer something else. So the lookup never fails the roll: with no faces the roll carries `facesWhy` instead, and the tab, the card and the panel draw plain numbers and say why ("Plain numbers: dice-faces gave no faces (…)"). What another plugin answers is untrusted input, so it is also bounded before it is kept: a face over 8 characters makes the answer unexpected, and a reason is cut at 200 characters, so a contributor cannot overfill the card (256 KiB), the `rolled` event (64 KiB) or the journal. Try it: remove the plugin's backend file or switch it off in the workspace's plugins, roll, and read the line under the roll.
 
 **Lending a Dashboard panel.** The Dashboard plugin offers the view slot `dashboard.panel`. The demo's entry there has, beside `id`, `title`, `icon` and `view`, the fields the Dashboard's offer declares: `description` (one sentence in its chooser), `width` (1 to 4 columns) and `height` (`"fit"` or 1 to 8 rows), the size a new panel gets. Papote checks them against the offer when the Dashboard asks who lends panels (`slot.list`). It is a soft dependency: without the Dashboard in the workspace, the entry does nothing. The Dashboard never sees the panel's code or tree: it places a `ui-slot` and the shell runs `views/panel.ts` in its own worker, with `init`'s `slot` `"dashboard.panel"` and the context `{ instance, dashboard, columns, rows, config }`. The panel draws only its content, calls its own backend (`roll`, `history`) as the tab does, and hears `rolled`. Its one setting, the dice, lives in `config`, which the Dashboard keeps with the layout in a file of the workspace that may come from git, so the panel reads it as untrusted (`views/panelConfig.ts`). Choosing other dice calls `saveConfig({ dice })`: the Dashboard saves it and sends the context again (`onContext`), and only then does the button say "Roll 1d20"; a refusal (`refused` with the Dashboard's reason, `no-host`, `timeout`) puts the choice back and says why. Remove the demo from a workspace and its saved panels stay on the dashboard, shown as not lent, with **Add it…**; add it back and they return with their settings.
 
@@ -246,6 +247,74 @@ No CSS crosses: looks come from design props. The props and events are typed per
 ### Failures
 
 A view that throws, posts `error`, misses pongs for 10 s, or cannot be loaded is stopped; its slot shows the failure with **Reload**, keeping its place. A card falls back to its `fallback` text while its view loads and when it fails. If the plugin's backend has failed, the status bar shows it with **Reload** (`plugin.restart`).
+
+### Beyond the worker: page views, `ui-frame` and `ui`
+
+The demo uses none of these. Page views and `ui` are for **power plugins only** (`"power": true`): the manifest reader refuses them for any other plugin, the shell draws them only when the plugin's grant records `power`, and never in safe mode (`--safe-mode`, `PAPOTE_SAFE_MODE=1`, or Shift held as Papote starts). Their code runs in Papote's own window with every web API, so the add card says "Power plugin: can change Papote's interface". `ui-frame` is open to every plugin. The full rules: wiki *Plugin sandbox*, "Power plugins".
+
+**A page view.** `"runtime": "page"` on any entry with a `view` runs its module in Papote's window instead of a worker. The module exports `mount(root, ctx)`; `root` is a shadow root of the view's own `<papote-view>` element (the element itself with `"shadow": false`). It may answer a cleanup.
+
+```json
+"power": true,
+"contribute": { "shell.tab": [
+  { "id": "board", "title": "Board", "view": "views/board.js", "runtime": "page" }
+] }
+```
+
+```js
+// views/board.js
+export function mount(root, ctx) {
+  const button = document.createElement("button");
+  button.textContent = "Roll";
+  button.addEventListener("click", async () => {
+    const value = await ctx.call("roll", { dice: "1d6" });
+    button.textContent = `Rolled ${JSON.stringify(value)}`;
+  });
+  root.append(button);
+  return ctx.on("event", ({ name }) => { if (name === "rolled") button.textContent = "Roll again"; });
+}
+```
+
+**`ui-frame`**, a page of another site in a view. Its origin must be granted with an `embed:` item; the manifest's `frames` names the features it may be allowed (a plugin that is not power may name only `fullscreen`, `clipboard-read`, `clipboard-write`, `picture-in-picture`, `autoplay`, `encrypted-media` and `web-share`, and only for an origin of its `embed:` items). Props: `src`, `title` (required), `height` (rem, 4 to 80), `allow`, `sandbox`. A frame of a plugin that is not power is always sandboxed.
+
+```json
+"permissions": ["embed:https://grafana.example.com"],
+"frames": { "https://grafana.example.com": { "allow": ["fullscreen"] } }
+```
+
+```ts
+el("ui-frame", { src: "https://grafana.example.com/d/build", title: "Build times", height: 24, allow: ["fullscreen"] });
+```
+
+A page view makes the same element with `ctx.frame({ src, title, height })`. A `src` that is not granted is drawn as "This frame was not shown. …" and the view gets an `error` of code `bad-frame`.
+
+**`ui`, changing Papote's interface.** A top-level section: `module` (started with `start(papote)` while the plugin is on), `replace` (a view of the shell, by id, or a component `ui-<name>`, drawn by your page view; `"mode": "wrap"` hands you the shell's view as `ctx.original`), `inject` (your page view at a place: `header.start`, `header.end`, `statusBar.left`, `statusBar.right`, `sidebar.top`, `sidebar.bottom`, `overlay`), `styles` (CSS files added after the app's) and `hooks` (`navigation`, `tabs`, `conversations`, `workspaces`, `theme`, `commands`, each `"read"` or `"write"`). The view ids are `shell.topbar`, `shell.statusBar`, `shell.home`, `shell.settings`, `workspace.view`, `workspace.dock`, `conversation.transcript` and `conversation.composer`.
+
+```json
+"ui": {
+  "module": "ui/start.js",
+  "replace": [ { "target": "shell.statusBar", "view": "ui/bar.js", "mode": "wrap" } ],
+  "inject": [ { "id": "clock", "place": "header.end", "view": "ui/clock.js" } ],
+  "styles": ["ui/theme.css"],
+  "hooks": { "commands": "write", "tabs": "write" }
+}
+```
+
+```js
+// ui/start.js: a palette command that opens the board tab.
+export function start(papote) {
+  papote.commands.add({ id: "board.open", title: "Open the board", run: () => papote.tabs.open("board") });
+}
+// ui/bar.js: the status bar, wrapped in a band with a top border.
+export function mount(root, ctx) {
+  const band = document.createElement("div");
+  band.style.borderTop = "2px solid currentColor";
+  band.append(document.createElement("slot")); // where ctx.original, the shell's status bar, shows
+  root.append(band);
+}
+```
+
+`tabs.open` needs `"tabs": "write"`: with `"read"` the namespace has `list`, `current` and `onChange` only, and an undeclared hook is absent from `papote`. A view that fails gives the shell's own view back with a failure line and **Reload**.
 
 
 ## A log: `ui-log`

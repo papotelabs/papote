@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeScript } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
-import { asEnded, asFeed, asPage, asRecord, asTail, endTone, findQuery, linkHref } from "../views/logModel.ts";
+import { RETRY_MS, asEnded, asFeed, asPage, asRecord, asTail, endTone, findQuery, linkHref } from "../views/logModel.ts";
 
 let shell: FakeShell;
 let backend: FakeBackend;
@@ -191,6 +191,33 @@ describe("a failed run", () => {
     await send(finds[1] as Node, "press");
     expect(commands().at(-1)).toEqual({ name: "find.open", args: { query: "boom" } });
     expect(shell.one("ui-log").props.log).toBe("run:x_5");
+  });
+
+  it("says why its last error lines could not be read, and asks again", async () => {
+    const b = new FakeBackend([build]);
+    const started = Date.now() - 8000;
+    b.runs.push({ id: "x_5", script: "build", owner: { kind: "person" }, state: "failed", pid: 9, startedAt: started, endedAt: started + 8000, exitCode: 2 });
+    b.tailLines = [{ text: "boom", stream: "stderr" }];
+    let fail = true;
+    const handlers = b.handlers();
+    const tail = handlers.tail;
+    b.handlers = () => ({ ...handlers, tail: (args) => {
+      if (fail) throw new Error("the plugin is busy");
+      return tail?.(args);
+    } });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      await start(b);
+      expect(shell.text()).toContain("The last error lines could not be read: the plugin is busy. Trying again.");
+      fail = false;
+      await vi.advanceTimersByTimeAsync(RETRY_MS);
+      await shell.settle();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(shell.calls.filter((c) => c.handler === "tail")).toHaveLength(2);
+    expect(shell.text()).toContain("boom");
+    expect(shell.text()).not.toContain("could not be read");
   });
 });
 

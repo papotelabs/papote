@@ -53,6 +53,8 @@ export class Backend {
   custom: Row[] = [];
   /** A refusal every `save_profile` gets. */
   refuseSave: string | null = null;
+  /** The tokens the command New terminal gave (`?new=<token>`), each good for one session. */
+  newTokens: string[] = ["n1", "n2"];
 
   add(profile: string, extra: Row = {}): string {
     const id = `t_${this.next++}`;
@@ -84,6 +86,11 @@ export class Backend {
         return { removed: true, profiles: this.custom };
       },
       list_sessions: () => ({ sessions: this.sessions }),
+      take_new: (args: Row) => {
+        const start = this.newTokens.includes(String(args.token));
+        this.newTokens = this.newTokens.filter((t) => t !== args.token);
+        return { start };
+      },
       look: () => this.look,
       create: (args: Row) => {
         const cwd = typeof args.cwd === "string" ? args.cwd : "C:\\work";

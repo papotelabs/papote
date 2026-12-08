@@ -1,8 +1,11 @@
 //! The Browser plugin's backend (wiki: Browser plugin, piece 8): the agent's twelve browser tools,
-//! each one request of the core's `browser.*` family sent through the SDK's `browser` import. The engine, the pages, the origin rules and the screenshots' files are
-//! the core's (decision 11); the plugin names the tools and shapes their results. A WebAssembly
-//! component of the `papote:plugin@0.1.0` world, built on `papote-plugin-sdk`, which speaks the
-//! protocol. No file, no program, no network of its own; its one grant is `host: browser`.
+//! each one request of the core's `browser.*` family sent through the SDK's `browser` import; the
+//! Browser tab's calls (`page.*`); and the `browser:` links' resolver (links.rs). The engine, the
+//! pages, the origin rules and the screenshots' files are the core's (decision 11); the plugin
+//! names the tools and shapes their results. A WebAssembly component of the `papote:plugin@0.1.0`
+//! world, built on `papote-plugin-sdk`, which speaks the protocol. No file, no program, no network
+//! of its own; its two grants are `capability:browser` (the agents' pages) and
+//! `capability:browser.person` (the person's page, for the tab, which is `actsForPerson`).
 //!
 //! The logic is in plain modules, tested natively (`cargo test`); only the entry below is
 //! compiled for the component. Never print to stdout: `eprintln!` is the log.

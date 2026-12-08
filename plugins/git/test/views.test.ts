@@ -162,10 +162,12 @@ describe("Stage and Unstage in the Changes pane", () => {
     expect(b.filters).toHaveLength(reads + 1);
     await act(button("Unstage runner.toml"), "press");
     expect(written(b, "unstage")).toEqual([{ paths: ["runner.toml"] }]);
-    // A conflicted file is marked resolved by staging it; its group has no Stage all.
+    // A conflicted file is marked resolved by staging it, one at a time: neither its group nor a
+    // folder of it has Stage all.
     await act(button("Stage merge.rs"), "press");
     expect(written(b, "stage").at(-1)).toEqual({ paths: ["src/merge.rs"] });
     expect(shell.all("ui-icon-button", { label: "Stage all in Conflicts" })).toEqual([]);
+    expect(shell.all("ui-icon-button", { label: "Stage all in src" })).toEqual([]);
   });
 
   it("stages a folder's files, and a group's files or everything", async () => {

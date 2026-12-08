@@ -66,9 +66,11 @@ impl Roll {
     }
 }
 
-/// Reads `{ count?, sides? }`: 1 to 10 dice of 2 to 100 sides; 1d6 by default.
+/// Reads `{ count?, sides? }`: 1 to 10 dice of 2 to 100 sides; 1d6 by default. Any other key is
+/// refused, as the tool's schema (`additionalProperties: false`) says.
 pub fn read_dice(args: &Value) -> Result<(u32, u32), String> {
     let args = Args::new(args);
+    args.only(&["count", "sides"])?;
     let count = args.opt_int("count", 1..=10)?.unwrap_or(1);
     let sides = args.opt_int("sides", 2..=100)?.unwrap_or(6);
     // Within the ranges just checked.
@@ -105,6 +107,7 @@ mod tests {
             json!({ "sides": 1 }),
             json!({ "count": 2.5 }),
             json!({ "sides": "6" }),
+            json!({ "count": 2, "colour": "red" }),
         ] {
             assert!(read_dice(&bad).is_err(), "{bad}");
         }

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use papote_plugin_sdk::Server;
 
-use super::{FakeClock, Fixture, TempDir, details};
+use super::{FakeClock, Fixture, Overviews as _, TempDir, details};
 use crate::doc::DocDetails;
 use crate::layout::Layout;
 use crate::plugin::Wiki;

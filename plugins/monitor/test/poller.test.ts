@@ -70,8 +70,14 @@ describe("the polling store", () => {
     expect(h.calls.at(-1)).toEqual({ handler: "processes", args: { range: "10m", all: true } });
     expect(h.poller.state.processes?.others).toHaveLength(3);
     expect(h.calls.filter((c) => c.handler === "alerts").every((c) => !("all" in c.args))).toBe(true);
+    // Every 2 s, the others only every 10 s: four reads without, the last list kept.
+    for (let i = 0; i < 4; i += 1) {
+      await h.fire();
+      expect(h.calls.filter((c) => c.handler === "processes").at(-1)?.args).toEqual({ range: "10m" });
+      expect(h.poller.state.processes?.others).toHaveLength(3);
+    }
     await h.fire();
-    expect(h.calls.at(-1)?.args).toEqual({ range: "10m", all: true });
+    expect(h.calls.filter((c) => c.handler === "processes").at(-1)?.args).toEqual({ range: "10m", all: true });
     h.poller.setAll(false);
     expect(h.poller.state.processes?.others).toBeUndefined();
     await h.flush();
@@ -88,6 +94,13 @@ describe("the polling store", () => {
     expect(every("processes", { ...s, processes: { ...processesAnswerChecked(), intervalSeconds: 60 } })).toBe(MAX_PROCESSES_MS);
     expect(every("disk", { ...s, disk: { measuring: true, measuredAt: null } })).toBe(5000);
     expect(every("history", { ...s, range: "24h" })).toBe(60_000);
+  });
+
+  it("reads the history's whole window every 10 s on 10 min, not at the 2 s sample pace", () => {
+    const h = harness();
+    const s = h.poller.state;
+    expect(every("history", { ...s, range: "10m", processes: processesAnswerChecked() })).toBe(10_000);
+    expect(every("history", { ...s, range: "1h" })).toBe(10_000);
   });
 
   it("stops what is no longer wanted, and nothing runs while paused", async () => {
@@ -152,5 +165,5 @@ describe("the polling store", () => {
 });
 
 function processesAnswerChecked() {
-  return { sampledAt: 1, intervalSeconds: 2, range: "10m" as const, server: null, machine: { cpus: 1, memoryBytes: 1 }, totals: { processes: 0, cpuPercent: 0, rssBytes: 0, byKind: {} }, processes: [] };
+  return { sampledAt: 1, intervalSeconds: 2, range: "10m" as const, server: null, machine: { cpus: 1, memoryBytes: 1 }, totals: { processes: 0, cpuPercent: 0, rssBytes: 0, byKind: {} }, processes: [], byConversation: [], workspace: null };
 }

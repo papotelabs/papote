@@ -4,12 +4,13 @@
 // file shown, the row names no place, so no wand is drawn over an empty pane.
 
 import { setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { fileUri } from "./util.ts";
 
 /** The place of the open file as a whole. */
 export const FILE_PLACE = "files.editor";
 
 /** The facts of `files.editor` for a workspace path. */
-export const fileMenuContext = (path: string) => ({ path, link: `file:${path}` });
+export const fileMenuContext = (path: string) => ({ path, link: fileUri(path) });
 
 /** Keeps the header row's place and facts on the file shown, sending only a change. */
 export class HeadMenu {

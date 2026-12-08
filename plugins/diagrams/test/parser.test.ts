@@ -69,6 +69,15 @@ describe("Salt wireframes", () => {
     expect(plain?.t === "group" && plain.framed).toBe(false);
   });
 
+  it("takes only Salt's group marks after `{`, so `{-` leaves no `-` and `{(` / `{\"` keep their widget", () => {
+    expect(rows("{- a | b }")).toEqual([["T:a", "T:b"]]);
+    expect(rows("{ {- x | y } | [C] }")).toEqual([["G[T:x T:y]", "B:C"]]);
+    expect(rows("{ {(X) One | ( ) Two } }")).toEqual([["G[R+:One R-:Two]"]]);
+    expect(rows('{ {"field" | [Go] } }')).toEqual([["G[F:field B:Go]"]]);
+    expect(rows("{ {$ x } }")).toEqual([["G[T:$ x]"]]);
+    expect(rows("{# a | b }")).toEqual([["T:a", "T:b"]]);
+  });
+
   it("keeps `|` and braces inside a widget's marks as its text", () => {
     expect(rows('{\n"a | b" | [c } d]\n}')).toEqual([["F:a | b", "B:c } d"]]);
   });

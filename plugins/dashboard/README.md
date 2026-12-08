@@ -29,8 +29,9 @@ The design is the wiki's **Dashboard plugin** page; this folder is its piece 3 (
   broken, or no longer offers it.
 - **13 tools** for the Assistant: `list_dashboards`, `get_dashboard`, `create_dashboard`,
   `rename_dashboard`, `delete_dashboard`, `add_panel`, `move_panel`, `resize_panel`,
-  `remove_panel`, `write_note`, `add_todo`, `check_todo`, `remove_todo`. The manifest's `confirm`
-  marks the three removals `hard-to-undo` and the eight other changes `changes-workspace`.
+  `remove_panel`, `write_note`, `add_todo`, `check_todo`, `remove_todo`. The manifest's `tools` map
+  sizes the three removals `large` and the eight other changes `medium` (the two reads are
+  small): the agent's approval level asks about a tool by its size.
   `rename_dashboard`, `delete_dashboard`, `add_panel`, `move_panel`, `resize_panel` and
   `remove_panel` take an optional `version` (the one `list_dashboards` or `get_dashboard`
   answered) and are refused when the file changed since; they answer the new `version`.
@@ -98,7 +99,7 @@ pnpm lint         # cargo clippy
 | Path | What |
 |---|---|
 | `plugin.json` | The manifest |
-| `backend/` | The Rust component: `model.rs` (the file's shape), `store.rs` (read, write, version), `ops.rs` (every change), `layout.rs` (placing), `tools.rs` (the 13 tools), `slot_list.rs` (`slot.list`'s answer read), `rpc.rs` (the protocol) |
+| `backend/` | The Rust component: `model.rs` (the file's shape), `store.rs` (read, write, version), `ops.rs` (every change), `layout.rs` (placing), `tools.rs` (the 13 tools), `slot_list.rs` (`slot.list`'s answer read), `plugin.rs` (the handlers and tools on `papote-plugin-sdk`, which speaks the protocol) |
 | `shared/` | `layout.ts` (placing, for the view), `types.ts` (answers and their checks), `layout-cases.json` |
 | `views/` | The tab: `dashboard.ts` (entry), `page.ts`, `bar.ts`, `grid.ts`, `frame.ts`, `note.ts`, `todos.ts`, `chooser.ts`, `dialogs.ts`, `model.ts`, `data.ts`, `strings.ts` |
 | `test/` | vitest: `layout`, `model`, `page` (with `fakeShell.ts` and `fakeBackend.ts`) |
