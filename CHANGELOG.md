@@ -6,6 +6,14 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-08
+
+### Changed
+
+- Settings › Marketplace › Update all lists plugin updates that add a permission, with what they add and an Allow checkbox per item (Allow all when there are several). Allowed items install with the others, and each workspace using the plugin is asked to grant the new permission. Before, the dialog said only "Nothing can be updated together" when every offer added a permission.
+- Update all includes Papote's own update: it is listed first, installed after the plugins, and restarts Papote. It also appears when it is the only update. Undo all covers the plugins only, and a failure raises a toast.
+- The startup "updates available" toast's Update now opens the Update all dialog.
+
 ## [0.1.5] - 2026-12-08
 
 ### Added
