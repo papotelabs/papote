@@ -6,6 +6,33 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-08
+
+### Added
+
+- External MCP servers: Settings › MCP servers links a server run by someone else (a hosted service, a company server) over HTTPS, with no sign-in, a bearer token, a header or an OAuth sign-in. Its tools reach every agent as `<link>.<tool>`, behind the usual approval and Activity log. Each workspace turns a link on; a tool whose description changed stays off until you review it. An agent can propose a link, and nothing is linked until you click Link.
+- Approval levels: Settings › Agents lists the four built-in levels and lets you make your own, each an ordered list of Allow, Ask or Deny rules.
+- Agents can read the errors and warnings in the desktop window's console, with secrets hidden, to debug the app they are working on.
+- Git plugin 0.2.0: the agent can stage, unstage, commit and push, with your approval. The Git tab gains Stage and Unstage, a commit box, Push, an explore view, and History, Blame and Conflict sections. Files shows Git's colours and status letters on the Explorer's rows and change bars in the editor's gutter.
+- Files 0.13.0: Copy, Paste, Copy name and Copy path in the Explorer's row menu. The Explorer and the open file now update the moment a file changes on disk.
+- Security scanners run from a Docker image, with setup and prepare tools for the agent.
+- Monitor has a Processes page: Papote's processes as a tree, each with the conversation or plugin that started it. "All processes" lists the rest of the computer, off by default.
+- Plugins can draw charts, forms, data tables, meters, navigation, feedback, Git and copy widgets, which Papote draws for them.
+- Plugins you install from a folder can be revealed in your file manager.
+- The 16 bundled plugins are rebuilt for Papote 0.1.5, with new versions: Browser 0.1.3, Claude 0.1.3, Dashboard 0.1.5, Diagrams 0.1.3, Docker 0.0.4, Files 0.13.0, Git 0.2.0, Mockups 0.1.3, Monitor 0.1.2, Runner 0.1.1, Rust 0.0.4, Screenshot 1.0.3, Security 0.0.4, Terminal 0.1.2, TypeScript 0.0.4 and Wiki 0.3.3.
+
+### Changed
+
+- A plugin's permissions are a list of items (such as `files.write:${workspace}`) that you grant or block per workspace.
+- The Assistant's Dashboard rename and delete are refused if the dashboards changed since it read them.
+- The Claude Code provider reads its usage more reliably, and the terminal widget is steadier.
+
+### Fixed
+
+- The agent's file edits and writes no longer go through a symbolic link, so a link to `.git` cannot carry a write into Git's folder.
+- A script stays executable after Files saves it, and a search without `rg` on a large folder no longer restarts the plugin.
+- Ctrl K opens files whose name holds `#` or `%`.
+
 ## [0.1.4] - 2026-12-06
 
 ### Added

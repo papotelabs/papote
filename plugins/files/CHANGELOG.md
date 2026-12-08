@@ -4,6 +4,16 @@ The store page (`releaseNotes` in `plugin.json`) holds the current version only,
 characters (wiki: Plugin manifest › Store page). The notes of the earlier versions are kept here,
 newest first, as they were published.
 
+## 0.13.0
+
+Two new places other plugins can fill, and Copy and Paste in the Explorer; no new permission.
+
+- **Colours and a status letter on the Explorer’s rows:** a plugin can mark files in the tree (the Git plugin shows modified, added, deleted, untracked and conflicted files).
+- **Change bars in the editor’s gutter:** a plugin can mark added, modified and removed lines, live as you type (the Git plugin draws them against HEAD).
+- **Copy, Paste, Copy name and Copy path** in the Explorer’s row menu: Copy (Ctrl C) and Paste (Ctrl V) put a copy of a file or folder in another folder, or beside it as “name copy”; Copy name and Copy path put the name or the full path on the clipboard.
+- **For other plugins:** the slots `files.tree.decorations` and `files.editor.changes`; their answers are data, checked before they are drawn.
+- **Fixes:** the agent’s edit and write never go through a symbolic link (a link to `.git` could have carried a write into Git’s folder); a script stays executable after a save; a search without `rg` stops in time on a large folder instead of restarting the plugin; a file of one very long line no longer breaks a read; Ctrl K opens files whose name holds `#` or `%`.
+
 ## 0.12.2
 
 Rebuilt for Papote 0.1.4.

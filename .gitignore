@@ -48,3 +48,6 @@ coverage/
 
 # README screenshots, kept local for now
 docs/images/
+
+# Local scratch work
+/tmp/

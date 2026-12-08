@@ -226,9 +226,9 @@ dependencies = [
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
@@ -574,7 +574,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "papote-browser"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -583,12 +583,13 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tokio",
+ "url",
  "windows-registry",
 ]
 
 [[package]]
 name = "papote-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -618,9 +619,10 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-host"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-trait",
+ "libc",
  "papote-core",
  "papote-process",
  "papote-proxy",
@@ -636,7 +638,7 @@ dependencies = [
 
 [[package]]
 name = "papote-process"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "libc",
  "process-wrap",
@@ -647,7 +649,7 @@ dependencies = [
 
 [[package]]
 name = "papote-proxy"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.3.4",
@@ -658,7 +660,7 @@ dependencies = [
 
 [[package]]
 name = "papote-runs"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "papote-core",
  "papote-process",
@@ -669,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "papote-terminal"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "alacritty_terminal",
  "async-trait",
@@ -1144,9 +1146,9 @@ checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",

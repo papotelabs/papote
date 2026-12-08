@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+Small change, no new permission: the Assistant's `rename_dashboard` and `delete_dashboard` take an optional version and are refused when the dashboards changed since it read them, as the panel tools are.
+
 ## 0.1.4
 
 Rebuilt for Papote 0.1.4.
