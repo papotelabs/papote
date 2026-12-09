@@ -369,5 +369,5 @@ fn compose_images_lists_the_images_of_a_workspace_compose_file_only() {
 fn the_manifest_fills_the_slot_with_this_handler() {
     let manifest: Value = serde_json::from_str(include_str!("../../../plugin.json")).unwrap();
     assert_eq!(manifest["contribute"]["security.container"], json!([{ "id": "scanners", "handler": "security_container" }]));
-    assert_eq!(manifest["version"], "0.0.4");
+    assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
 }
