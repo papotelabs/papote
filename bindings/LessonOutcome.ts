@@ -10,7 +10,8 @@ export type LessonOutcome = {
  */
 result: LessonResult, 
 /**
- * The text written in place of `new`, when the person edited it.
+ * The text written in place of `new`, when the person edited it. For a discussed lesson,
+ * the person's draft: never written.
  */
 text?: string, 
 /**

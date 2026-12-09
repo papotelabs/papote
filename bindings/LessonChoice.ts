@@ -3,4 +3,4 @@
 /**
  * The person's choice for one lesson.
  */
-export type LessonChoice = "apply" | "skip";
+export type LessonChoice = "apply" | "skip" | "discuss";

@@ -5,7 +5,10 @@
 // Skip choose. The answer goes once every lesson has a choice, or at once with Apply all / Skip all.
 // Nothing is written before: the core writes on Apply, whatever the approval mode. No Undo: the way
 // back is the workspace's own history. Each lesson also has an optional reply box, sent to the teacher
-// as the answer's `comment` (typing never sends; type it before the last Apply or Skip) and shown after.
+// as the answer's `comment` (typing never sends; type it before the last choice) and shown after.
+// While that box holds a reply, the lesson's Skip is Send: the choice `discuss`, which writes nothing
+// and sends the lesson back to the teacher with the reply, and with the person's edit as their draft.
+// A discussion needs its reply: clearing the box takes that choice back.
 
 import type { Card } from "@bindings/Card";
 import type { Lesson } from "@bindings/Lesson";
@@ -28,6 +31,13 @@ const DEL = "block bg-bad-bg px-2 text-bad-text";
 const ADD = "block bg-ok-bg px-2 text-ok-text";
 const TARGET = "inline-flex items-center gap-1 self-start rounded-sm border border-border bg-surface-2 px-[0.4rem] py-[0.1rem] font-mono text-[0.7rem]";
 const LESSON = "flex flex-col gap-2 border-bs border-border pbs-2";
+
+/** What the pending card says of a lesson's choice, beside its buttons. */
+const CHOSEN: Record<LessonChoice, string> = {
+  apply: "Will be applied",
+  skip: "Will be skipped",
+  discuss: "Will be sent to the teacher",
+};
 
 /** The lines removed and added: `old` as `-`, `new` as `+`. */
 function DiffLines(props: { old: string; text: string }) {
@@ -90,7 +100,7 @@ function Pending(props: { card: LessonsRecord; workspace: string | null }) {
         const comment = (comments()[i] ?? "").trim();
         return {
           choice,
-          ...(text !== null && text !== undefined && choice === "apply" ? { text } : {}),
+          ...(text !== null && text !== undefined && choice !== "skip" ? { text } : {}),
           ...(comment !== "" ? { comment } : {}),
         };
       }),
@@ -103,6 +113,14 @@ function Pending(props: { card: LessonsRecord; workspace: string | null }) {
     if (next.every((c): c is LessonChoice => c !== null)) send(next);
   };
   const setText = (i: number, t: string) => { setTexts(texts().map((x, j) => (j === i ? t : x))); };
+  const replied = (i: number) => (comments()[i] ?? "").trim() !== "";
+  /** The choice beside Apply: Skip, or Send (`discuss`) while the lesson's reply box holds a reply. */
+  const other = (i: number): LessonChoice => (replied(i) ? "discuss" : "skip");
+  const setComment = (i: number, v: string) => {
+    setComments(comments().map((x, j) => (j === i ? v : x)));
+    // The core refuses a discussion without a reply: once the reply is cleared, the lesson has no choice again.
+    if (!replied(i) && choices()[i] === "discuss") setChoices(choices().map((c, j) => (j === i ? null : c)));
+  };
 
   return (
     <fieldset class={cx(REQ, "min-inline-0")} aria-label={props.card.data.title} data-lessons={lessons().length}>
@@ -132,16 +150,18 @@ function Pending(props: { card: LessonsRecord; workspace: string | null }) {
               value={comments()[i] ?? ""}
               rows={2}
               disabled={answer.busy()}
-              onInput={(v) => { setComments(comments().map((x, j) => (j === i ? v : x))); }}
+              onInput={(v) => { setComment(i, v); }}
             />
             <div class={cx(ACTIONS, "justify-end")}>
               <Show when={choices()[i]}>
-                {(c) => <span class={LINE_MUTED} data-chosen="">{c() === "apply" ? "Will be applied" : "Will be skipped"}</span>}
+                {(c) => <span class={LINE_MUTED} data-chosen="">{CHOSEN[c()]}</span>}
               </Show>
               <Button emphasis="low" disabled={answer.busy()} data-action="edit" aria-expanded={editing() === i} onPress={() => { setEditing(editing() === i ? null : i); }}>
                 <Glyph name="pencil" /> {editing() === i ? "Done" : "Edit"}
               </Button>
-              <Button emphasis="low" disabled={answer.busy()} data-action="skip" aria-pressed={choices()[i] === "skip"} onPress={() => { choose(i, "skip"); }}>Skip</Button>
+              <Button emphasis="low" disabled={answer.busy()} data-action={other(i)} aria-pressed={choices()[i] === other(i)} onPress={() => { choose(i, other(i)); }}>
+                {other(i) === "discuss" ? "Send" : "Skip"}
+              </Button>
               <Button tone="primary" disabled={answer.busy()} data-action="apply" aria-pressed={choices()[i] === "apply"} onPress={() => { choose(i, "apply"); }}>Apply</Button>
             </div>
           </div>
@@ -163,6 +183,7 @@ const RESULT: Record<LessonOutcome["result"], { label: string; tone: string }> =
   applied: { label: "Applied", tone: "text-ok-text" },
   skipped: { label: "Skipped", tone: "text-muted" },
   failed: { label: "Not written", tone: "text-bad-text" },
+  discussed: { label: "Sent to the teacher", tone: "text-accent-text" },
 };
 
 function Answered(props: { card: LessonsRecord; workspace: string | null }) {
@@ -170,7 +191,9 @@ function Answered(props: { card: LessonsRecord; workspace: string | null }) {
     const o = props.card.outcome;
     return o !== null && typeof o === "object" && "lessons" in o ? o.lessons : [];
   };
-  const applied = () => outcomes().filter((o) => o.result === "applied").length;
+  const count = (result: LessonOutcome["result"]) => outcomes().filter((o) => o.result === result).length;
+  const applied = () => count("applied");
+  const discussed = () => count("discussed");
   return (
     <Switch>
       <Match when={props.card.status === "expired"}>
@@ -194,8 +217,16 @@ function Answered(props: { card: LessonsRecord; workspace: string | null }) {
                     </span>
                   </div>
                   <Target lesson={lesson()} />
-                  <Show when={o()?.result !== "skipped"} fallback={<span class={LINE_MUTED}>Nothing was written.</span>}>
+                  <Show when={o()?.result !== "skipped" && o()?.result !== "discussed"} fallback={<span class={LINE_MUTED}>Nothing was written.</span>}>
                     <DiffLines old={lesson().old} text={o()?.text ?? lesson().new} />
+                  </Show>
+                  <Show when={o()?.result === "discussed" ? o()?.text : undefined}>
+                    {(draft) => (
+                      <>
+                        <span class={LINE_MUTED} data-draft="">Your draft:</span>
+                        <DiffLines old={lesson().old} text={draft()} />
+                      </>
+                    )}
                   </Show>
                   <Show when={o()?.comment}>
                     {(c) => <span class={cx(LINE_MUTED, "[overflow-wrap:anywhere] whitespace-pre-wrap")} data-comment="">You replied: {c()}</span>}
@@ -205,8 +236,9 @@ function Answered(props: { card: LessonsRecord; workspace: string | null }) {
               );
             }}
           </Index>
-          <span class={LINE_MUTED}>
-            {applied()} applied, {props.card.data.lessons.length - applied()} not.{applied() > 0 ? ` ${NEXT_STEP}` : ""}
+          <span class={LINE_MUTED} data-tally="">
+            {applied()} applied, <Show when={discussed() > 0}>{discussed()} sent to the teacher, </Show>
+            {props.card.data.lessons.length - applied() - discussed()} not.{applied() > 0 ? ` ${NEXT_STEP}` : ""}
           </span>
         </div>
       </Match>

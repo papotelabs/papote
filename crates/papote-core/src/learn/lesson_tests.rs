@@ -222,5 +222,56 @@ fn the_result_text_says_each_choice() {
     assert!(text.contains("Lesson 2: skipped"));
     assert!(text.contains("Lesson 3: not written: gone"));
     assert!(text.ends_with(APPLIES_FROM_NEXT_STEP));
+    assert!(!text.contains(ANSWER_THE_DISCUSSED));
     assert!(fallback(&data).contains("+ a"));
+}
+
+#[test]
+fn the_choices_and_results_keep_their_wire_names() {
+    assert_eq!(json!(LessonChoice::Discuss), json!("discuss"));
+    assert_eq!(json!(LessonResult::Discussed), json!("discussed"));
+    let answer: LessonAnswer =
+        serde_json::from_value(json!({ "choice": "discuss", "comment": "why?" })).unwrap();
+    assert_eq!(answer.choice, LessonChoice::Discuss);
+}
+
+#[test]
+fn the_result_text_of_a_discussed_lesson_gives_the_reply_the_draft_and_the_next_step() {
+    let lessons = parse_lessons(&json!({ "lessons": [
+        lesson(INSTRUCTIONS_FILE, "", "a"),
+        lesson(INSTRUCTIONS_FILE, "", "b"),
+    ] }))
+    .unwrap();
+    let data = LessonsData {
+        title: "Lessons".into(),
+        lessons,
+    };
+    let discussed = |text: Option<&str>, comment: &str| LessonOutcome {
+        result: LessonResult::Discussed,
+        text: text.map(str::to_owned),
+        reason: None,
+        comment: Some(comment.into()),
+    };
+    let outcome = LessonsOutcome {
+        lessons: vec![
+            discussed(None, "too broad"),
+            discussed(Some("my wording"), "more like this"),
+        ],
+    };
+    let text = result_text(&data, &outcome);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "Lesson 1 (.papote/instructions.md): not written: the person wants to discuss it. \
+             The person replied: too broad",
+            "Lesson 2 (.papote/instructions.md): not written: the person wants to discuss it. \
+             The person replied: more like this",
+            "The person's draft of lesson 2, not written either: my wording",
+            ANSWER_THE_DISCUSSED,
+        ]
+    );
+    assert!(ANSWER_THE_DISCUSSED.contains("answer their reply"));
+    assert!(ANSWER_THE_DISCUSSED.contains("new papote__propose_lesson call"));
+    assert!(!text.contains(APPLIES_FROM_NEXT_STEP));
 }

@@ -6,14 +6,15 @@ import type { LessonChoice } from "./LessonChoice";
  */
 export type LessonAnswer = { 
 /**
- * Apply or skip.
+ * Apply, skip or discuss.
  */
 choice: LessonChoice, 
 /**
- * The person's own text in place of the lesson's `new`, when they edited it.
+ * The person's own text in place of the lesson's `new`, when they edited it. With
+ * [`LessonChoice::Discuss`] it is their draft, shown to the teacher and never written.
  */
 text?: string, 
 /**
- * The person's reply to the lesson, for the teacher.
+ * The person's reply to the lesson, for the teacher. [`LessonChoice::Discuss`] needs one.
  */
 comment?: string, };

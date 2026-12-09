@@ -3,4 +3,4 @@
 /**
  * What became of one lesson.
  */
-export type LessonResult = "applied" | "skipped" | "failed";
+export type LessonResult = "applied" | "skipped" | "failed" | "discussed";

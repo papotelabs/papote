@@ -1,6 +1,6 @@
 //! The person's answer to the teacher's `lessons` card (wiki: Core tools and cards ›
 //! `papote.propose_lesson`): each lesson applied to its file as it is now, checked again, and
-//! each file written once; or skipped.
+//! each file written once; or skipped; or sent back to the teacher for discussion.
 
 use super::learn_tools::LessonContext;
 use super::{Engine, EngineError};
@@ -20,7 +20,8 @@ const MAX_COMMENT: usize = 2_000;
 
 impl Engine {
     /// The person's answer to a `lessons` card: each lesson applied to its file as it is now
-    /// (with the person's text when they edited it), checked again, and written; or skipped.
+    /// (with the person's text when they edited it), checked again, and written; or skipped;
+    /// or sent back for discussion, which writes nothing either.
     pub(super) async fn answer_lessons(
         &self,
         conv: &Conversation,
@@ -41,6 +42,8 @@ impl Engine {
             self.write_lessons(&context.folder, &data.lessons, &mut outcomes, &texts)
                 .await;
         }
+        // Declined only when the person skipped every lesson: one sent for discussion keeps
+        // the conversation going, so its card is answered.
         let status = if outcomes.iter().all(|o| o.result == LessonResult::Skipped) {
             CardStatus::Declined
         } else {
@@ -52,8 +55,10 @@ impl Engine {
         ))
     }
 
-    /// One lesson's outcome: skipped, or applied in memory to `texts` (failed with the reason
-    /// when it no longer applies). The person's text is kept only when it differs.
+    /// One lesson's outcome: skipped, discussed, or applied in memory to `texts` (failed with
+    /// the reason when it no longer applies). The person's text is kept only when it differs:
+    /// applied in place of the lesson's, or, for a discussed lesson, kept as their draft (not
+    /// blank) for the teacher to read and never written. A skipped lesson drops it.
     async fn answer_lesson(
         &self,
         context: &Result<LessonContext, String>,
@@ -62,9 +67,17 @@ impl Engine {
         texts: &mut BTreeMap<String, String>,
     ) -> LessonOutcome {
         let apply = answer.choice == LessonChoice::Apply;
-        let edited = answer.text.clone().filter(|t| *t != lesson.new && apply);
+        let kept = |t: &String| match answer.choice {
+            LessonChoice::Apply => true,
+            LessonChoice::Discuss => !t.trim().is_empty(),
+            LessonChoice::Skip => false,
+        };
+        let edited = answer.text.clone().filter(|t| *t != lesson.new && kept(t));
         let mut outcome = LessonOutcome {
-            result: LessonResult::Skipped,
+            result: match answer.choice {
+                LessonChoice::Discuss => LessonResult::Discussed,
+                LessonChoice::Apply | LessonChoice::Skip => LessonResult::Skipped,
+            },
             text: edited.clone(),
             reason: None,
             comment: answer
@@ -140,7 +153,9 @@ impl Engine {
     }
 }
 
-/// One answer per lesson, and no edited text past [`MAX_EDITED`].
+/// One answer per lesson, no edited text past [`MAX_EDITED`], no reply past [`MAX_COMMENT`],
+/// and a reply with every lesson sent for discussion: without one the teacher has nothing to
+/// answer.
 fn check_answers(data: &LessonsData, answers: &[LessonAnswer]) -> Result<(), EngineError> {
     if answers.len() != data.lessons.len() {
         return Err(EngineError::Invalid(format!(
@@ -167,6 +182,15 @@ fn check_answers(data: &LessonsData, answers: &[LessonAnswer]) -> Result<(), Eng
         return Err(EngineError::Invalid(format!(
             "a reply to a lesson must be at most {MAX_COMMENT} characters"
         )));
+    }
+    let no_reply = |a: &LessonAnswer| {
+        a.choice == LessonChoice::Discuss
+            && a.comment.as_deref().is_none_or(|c| c.trim().is_empty())
+    };
+    if answers.iter().any(no_reply) {
+        return Err(EngineError::Invalid(
+            "a lesson sent for discussion needs a reply".into(),
+        ));
     }
     Ok(())
 }

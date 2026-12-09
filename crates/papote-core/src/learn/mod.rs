@@ -145,7 +145,8 @@ pub fn teacher_tools() -> Vec<ToolSpec> {
              plugin read from a folder of the workspace, its body only; Papote's own files when \
              the workspace is its source). Shows the person a card with each edit's \
              diff and waits: each lesson is written only if they press Apply, maybe after editing \
-             it. The result says, per lesson, applied, skipped or not written. Refused when a \
+             it. The result says, per lesson, applied, skipped, not written, or sent back with \
+             the person's reply to discuss. Refused when a \
              target is not allowed, `old` is not found exactly once, the source is not a message \
              of a selected conversation, or a file would grow past its cap.",
             json!({

@@ -81,6 +81,9 @@ pub enum LessonChoice {
     Apply,
     /// Leave the file as it is.
     Skip,
+    /// Leave the file as it is and have the teacher revisit the lesson: the answer carries
+    /// the person's reply (`comment`), which the teacher answers.
+    Discuss,
 }
 
 /// The person's answer for one lesson, sent with `card.answer`.
@@ -88,13 +91,14 @@ pub enum LessonChoice {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct LessonAnswer {
-    /// Apply or skip.
+    /// Apply, skip or discuss.
     pub choice: LessonChoice,
-    /// The person's own text in place of the lesson's `new`, when they edited it.
+    /// The person's own text in place of the lesson's `new`, when they edited it. With
+    /// [`LessonChoice::Discuss`] it is their draft, shown to the teacher and never written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub text: Option<String>,
-    /// The person's reply to the lesson, for the teacher.
+    /// The person's reply to the lesson, for the teacher. [`LessonChoice::Discuss`] needs one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub comment: Option<String>,
@@ -111,6 +115,8 @@ pub enum LessonResult {
     Skipped,
     /// Not written: the file changed so that it no longer applies, or it broke a rule.
     Failed,
+    /// Not written: the person sent it back with a reply, for the teacher to revisit.
+    Discussed,
 }
 
 /// The saved outcome of one lesson.
@@ -120,7 +126,8 @@ pub enum LessonResult {
 pub struct LessonOutcome {
     /// What became of it.
     pub result: LessonResult,
-    /// The text written in place of `new`, when the person edited it.
+    /// The text written in place of `new`, when the person edited it. For a discussed lesson,
+    /// the person's draft: never written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub text: Option<String>,
@@ -289,7 +296,9 @@ fn front_matter(text: &str) -> Option<&str> {
     Some(&text[..offset + end + 4])
 }
 
-/// The tool's result once the person answered: one line per lesson.
+/// The tool's result once the person answered: one line per lesson, the person's reply at
+/// its end (a discussed lesson's draft on the next line), then what the teacher does next
+/// with the discussed ones.
 pub fn result_text(data: &LessonsData, outcome: &LessonsOutcome) -> String {
     let mut lines: Vec<String> = data
         .lessons
@@ -310,22 +319,38 @@ pub fn result_text(data: &LessonsData, outcome: &LessonsOutcome) -> String {
                     "Lesson {n}: not written: {}",
                     o.reason.as_deref().unwrap_or("it no longer applies")
                 ),
+                LessonResult::Discussed => format!(
+                    "Lesson {n} ({}): not written: the person wants to discuss it.",
+                    lesson.target
+                ),
             };
-            match &o.comment {
+            let line = match &o.comment {
                 Some(c) => format!("{line} The person replied: {c}"),
                 None => line,
+            };
+            match (o.result, &o.text) {
+                (LessonResult::Discussed, Some(draft)) => {
+                    format!("{line}\nThe person's draft of lesson {n}, not written either: {draft}")
+                }
+                _ => line,
             }
         })
         .collect();
-    if outcome
-        .lessons
-        .iter()
-        .any(|o| o.result == LessonResult::Applied)
-    {
+    let any = |result: LessonResult| outcome.lessons.iter().any(|o| o.result == result);
+    if any(LessonResult::Discussed) {
+        lines.push(ANSWER_THE_DISCUSSED.into());
+    }
+    if any(LessonResult::Applied) {
         lines.push(APPLIES_FROM_NEXT_STEP.into());
     }
     lines.join("\n")
 }
+
+/// What the tool's result asks of the teacher when a lesson came back for discussion: the
+/// card is closed, so a revised lesson needs a new call.
+pub const ANSWER_THE_DISCUSSED: &str = "For each lesson the person wants to discuss: answer \
+     their reply, then, if the lesson still holds, propose it revised in a new \
+     papote__propose_lesson call; if not, say why you drop it.";
 
 /// What the card and the tool's result say of an applied lesson (decision 11).
 pub const APPLIES_FROM_NEXT_STEP: &str =

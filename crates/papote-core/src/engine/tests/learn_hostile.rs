@@ -10,7 +10,10 @@ use crate::card::{Card, CardAnswer, CardOutcome, CardStatus};
 use crate::engine::EngineError;
 use crate::fakes::block_on;
 use crate::ids::ConversationId;
-use crate::learn::lesson::{INSTRUCTIONS_FILE, LessonAnswer, LessonChoice, LessonResult};
+use crate::learn::lesson::{
+    ANSWER_THE_DISCUSSED, APPLIES_FROM_NEXT_STEP, INSTRUCTIONS_FILE, LessonAnswer, LessonChoice,
+    LessonResult,
+};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -259,6 +262,135 @@ fn skipping_every_lesson_declines_the_card_and_drops_typed_text() {
     assert_eq!(status, Some(CardStatus::Declined));
     assert_eq!(results, [(LessonResult::Skipped, None)]);
     assert!(disk.0.lock().unwrap().get(INSTRUCTIONS_FILE).is_none());
+}
+
+fn discuss(text: Option<&str>, comment: &str) -> LessonAnswer {
+    LessonAnswer {
+        choice: LessonChoice::Discuss,
+        text: text.map(str::to_owned),
+        comment: Some(comment.to_owned()),
+    }
+}
+
+/// The text each outcome of `card` kept: the person's edit, or their draft.
+fn texts(w: &World, card: &Card) -> Vec<Option<String>> {
+    let card = w.cards().into_iter().find(|c| c.id == card.id).unwrap();
+    let Some(CardOutcome::Lessons(o)) = &card.outcome else {
+        panic!("{:?}", card.outcome)
+    };
+    o.lessons.iter().map(|l| l.text.clone()).collect()
+}
+
+#[test]
+fn a_lesson_sent_to_discuss_writes_nothing_and_hands_the_teacher_the_reply() {
+    let (mut w, disk) = setup();
+    let card = proposed(&mut w, |s, m| {
+        vec![
+            lesson(s, m, INSTRUCTIONS_FILE, "", "One."),
+            lesson(s, m, INSTRUCTIONS_FILE, "", "Two."),
+            lesson(s, m, INSTRUCTIONS_FILE, "", "Three."),
+        ]
+    });
+    let answers = vec![
+        discuss(Some("One, but only for tests."), "  too broad as written  "),
+        // A text left as proposed, or blanked, is no draft.
+        discuss(Some("Two."), "why this one?"),
+        discuss(Some("  "), "not sure"),
+    ];
+    answer(&w, &card, answers).unwrap();
+
+    // Nothing is written, the draft included, and the card is answered: the teacher goes on.
+    assert!(disk.0.lock().unwrap().get(INSTRUCTIONS_FILE).is_none());
+    let (status, results) = outcomes(&w, &card);
+    assert_eq!(status, Some(CardStatus::Answered));
+    assert_eq!(results, vec![(LessonResult::Discussed, None); 3]);
+    assert_eq!(
+        texts(&w, &card),
+        [Some("One, but only for tests.".to_owned()), None, None]
+    );
+    assert_eq!(
+        comments(&w, &card)[0].as_deref(),
+        Some("too broad as written")
+    );
+
+    let (text, is_error) = result_of(&w, "toolu_1");
+    assert!(!is_error, "{text}");
+    assert!(
+        text.contains(
+            "Lesson 1 (.papote/instructions.md): not written: the person wants to discuss it. \
+             The person replied: too broad as written\n\
+             The person's draft of lesson 1, not written either: One, but only for tests."
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("discuss it. The person replied: why this one?\nLesson 3"),
+        "{text}"
+    );
+    assert!(text.ends_with(ANSWER_THE_DISCUSSED), "{text}");
+}
+
+#[test]
+fn a_lesson_sent_to_discuss_needs_a_reply() {
+    let (mut w, disk) = setup();
+    let card = proposed(&mut w, |s, m| {
+        vec![
+            lesson(s, m, INSTRUCTIONS_FILE, "", "One."),
+            lesson(s, m, INSTRUCTIONS_FILE, "", "Two."),
+        ]
+    });
+    let silent = LessonAnswer {
+        choice: LessonChoice::Discuss,
+        text: Some("A draft is not a reply.".into()),
+        comment: None,
+    };
+    for bad in [silent, discuss(None, " \n\t ")] {
+        // Refused whole: the lesson applied beside it is not written.
+        let err = answer(&w, &card, vec![apply(None), bad]).unwrap_err();
+        let EngineError::Invalid(message) = &err else {
+            panic!("{err:?}")
+        };
+        assert_eq!(message, "a lesson sent for discussion needs a reply");
+    }
+    assert_eq!(w.pending_card().id, card.id, "still waiting");
+    assert!(disk.0.lock().unwrap().get(INSTRUCTIONS_FILE).is_none());
+}
+
+#[test]
+fn a_discussed_lesson_beside_others_keeps_the_card_answered() {
+    // With a skipped one: nothing written, yet not declined.
+    let (mut w, disk) = setup();
+    let two = |s: &ConversationId, m: &str| {
+        vec![
+            lesson(s, m, INSTRUCTIONS_FILE, "", "One."),
+            lesson(s, m, INSTRUCTIONS_FILE, "", "Two."),
+        ]
+    };
+    let card = proposed(&mut w, two);
+    answer(&w, &card, vec![skip(None), discuss(None, "say more")]).unwrap();
+    let (status, results) = outcomes(&w, &card);
+    assert_eq!(status, Some(CardStatus::Answered));
+    assert_eq!(
+        results,
+        [
+            (LessonResult::Skipped, None),
+            (LessonResult::Discussed, None)
+        ]
+    );
+    assert!(disk.0.lock().unwrap().get(INSTRUCTIONS_FILE).is_none());
+
+    // With an applied one: only that one is written, and the result says both next steps.
+    let (mut w, disk) = setup();
+    let card = proposed(&mut w, two);
+    let answers = vec![apply(None), discuss(Some("Two, reworded."), "say more")];
+    answer(&w, &card, answers).unwrap();
+    assert_eq!(outcomes(&w, &card).0, Some(CardStatus::Answered));
+    assert_eq!(disk.0.lock().unwrap()[INSTRUCTIONS_FILE], "One.\n");
+    let (text, _) = result_of(&w, "toolu_1");
+    assert!(
+        text.ends_with(&format!("{ANSWER_THE_DISCUSSED}\n{APPLIES_FROM_NEXT_STEP}")),
+        "{text}"
+    );
 }
 
 /// A folder that reads like [`Disk`] and refuses every write.
