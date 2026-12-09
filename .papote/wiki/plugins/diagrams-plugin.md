@@ -68,7 +68,7 @@ The frame is **one static loader page** served by the app under a custom URI sch
   - `default-src 'none'`, with no `connect-src` and no `unsafe-eval`, so the frame makes no request at all;
   - `script-src` for the scheme's two origins and `blob:`; `style-src 'unsafe-inline'`; `img-src data:`; `font-src data:`;
   - `frame-ancestors` for the shell's origins only (`tauri.localhost`, `tauri://localhost`, and, in a debug build that loads the Vite dev server, the one origin of `devUrl` in `tauri.conf.json`, not both `127.0.0.1:1420` and `localhost:1420`).
-- The app's CSP (`tauri.conf.json`) and the shell's dev meta tag (`shell/index.html`) have `frame-src http://papote-frame.localhost papote-frame://localhost` (the first on Windows, the second elsewhere).
+- The app's CSP (`tauri.conf.json`) and the shell's dev meta tag (`shell/index.html`) both have `frame-src http://papote-frame.localhost papote-frame://localhost http: https:`: the first two are this frame's origins (the first on Windows, the second elsewhere), and `http:` and `https:` let `ui-frame` load other sites. A shell test (`shell/test/csp.test.ts`) checks that the two `frame-src` directives name the same sources. The CSP does not limit a frame to one plugin's origins: the shell does that per plugin (`planFrame` in `shell/src/plugins/frameOrigin.ts`, see [[Plugin sandbox#ui-frame and frames]]).
 - Tests: `frame_protocol_tests.rs` (what is served, the policy on every answer, that the loader talks only to its parent and never evals).
 
 ### Isolation

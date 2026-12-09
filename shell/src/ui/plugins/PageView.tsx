@@ -20,6 +20,7 @@ import { viewOpened } from "../../state/viewsOpen";
 import type { SizeClass } from "../../styles/breakpoints";
 import { LOADING_LINE } from "../look";
 import { frameElement } from "./frameElement";
+import { watchFrame } from "./frameWatch";
 import type { RemoteViewProps } from "./RemoteView";
 import { themeTokens } from "./themeTokens";
 import { ViewFailed } from "./ViewFailed";
@@ -71,6 +72,8 @@ export function PageView(props: PageViewProps) {
   });
   // The plugin's grant, read when the view makes a frame (`ctx.frame`).
   const plugins = usePlugins(workspaceId);
+  // The watches of the frames still loading (frameWatch.ts), ended with the runtime that made them.
+  const frameWatches = new Set<() => void>();
   const makeFrame = (options: PageFrameOptions): HTMLElement => {
     const snapshot = untrack(plugins).data;
     const id = untrack(pluginId);
@@ -79,7 +82,12 @@ export function PageView(props: PageViewProps) {
     const o = options as Partial<PageFrameOptions> | null | undefined;
     const plan = planFrame({ src: o?.src, title: o?.title, height: o?.height, allow: o?.allow, sandbox: o?.sandbox }, frameGrantOf(plugin), location.origin);
     if (!plan.ok) console.warn(`Papote refused a frame of ${props.pluginName}'s view: bad-frame: ${plan.message}`);
-    return frameElement(plan);
+    const el = frameElement(plan);
+    if (plan.ok && el instanceof HTMLIFrameElement) {
+      const stop = watchFrame(el, plan.origin, { onSettled: () => { frameWatches.delete(stop); } });
+      frameWatches.add(stop);
+    }
+    return el;
   };
   // The plugin's host API (`ctx.papote`), while its interface changes are on and it declared hooks:
   // the view starts again when it comes or goes, so it never holds an ended one.
@@ -113,6 +121,8 @@ export function PageView(props: PageViewProps) {
     onCleanup(() => {
       unlisten();
       rt.dispose();
+      for (const stop of [...frameWatches]) stop();
+      frameWatches.clear();
     });
   });
   // Counted as mounted while it runs (state/pageViews.ts).

@@ -90,4 +90,27 @@ describe("ui-frame", () => {
     expect(host.querySelector("[data-frame-refused]")?.textContent).toContain("not granted");
     expect(worker.posted).toContainEqual(expect.objectContaining({ t: "error", code: "bad-frame", node: "f" }));
   });
+
+  // The window's policy refusing a granted origin (frameWatch.ts): the browser tells the document.
+  const blocked = (blockedURI: string) =>
+    Object.assign(new Event("securitypolicyviolation"), { effectiveDirective: "frame-src", violatedDirective: "frame-src", blockedURI });
+
+  it("draws a refusal line in place of a granted page the content security policy blocks", async () => {
+    const { host } = await drawFrame("https://grafana.example.com/d/1");
+    expect(host.querySelector("[data-frame-refused]")).toBeNull();
+    document.dispatchEvent(blocked("https://grafana.example.com"));
+    const line = host.querySelector<HTMLElement>(".ui-frame-box > [data-frame-refused]");
+    expect(line?.getAttribute("role")).toBe("alert");
+    expect(line?.textContent).toBe("This frame was not shown. Blocked by the content security policy (frame-src): https://grafana.example.com");
+    expect(host.querySelector<HTMLIFrameElement>("iframe")?.style.display).toBe("none");
+  });
+
+  it("stops listening to the document when the view goes", async () => {
+    const remove = vi.spyOn(document, "removeEventListener");
+    await drawFrame("https://grafana.example.com/d/1");
+    dispose?.();
+    dispose = undefined;
+    expect(remove).toHaveBeenCalledWith("securitypolicyviolation", expect.any(Function));
+    remove.mockRestore();
+  });
 });

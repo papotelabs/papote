@@ -1,6 +1,7 @@
 // Makes the element of a checked frame (plugins/frameOrigin.ts): the iframe, its sandbox and
 // `allow` set before its address so it never loads without them, or the refusal line in its place.
-// Shared by `ui-frame` (RemoteFrame.tsx) and a page view's `ctx.frame`.
+// Shared by `ui-frame` (RemoteFrame.tsx) and a page view's `ctx.frame`. A frame whose page then
+// fails to come gets the same line from frameWatch.ts.
 
 import type { FramePlan } from "../../plugins/frameOrigin";
 import { VIEW_FAILED_COMPACT } from "./viewLook";
@@ -14,16 +15,19 @@ function takesCredentialless(doc: Document): boolean {
   return view !== null && "credentialless" in view.HTMLIFrameElement.prototype;
 }
 
+/** The line drawn in a frame's place, saying why it is not shown (`role="alert"`). */
+export function frameRefusal(message: string, doc: Document = document): HTMLElement {
+  const line = doc.createElement("p");
+  line.className = VIEW_FAILED_COMPACT;
+  line.setAttribute("role", "alert");
+  line.dataset.frameRefused = "";
+  line.textContent = `This frame was not shown. ${message}`;
+  return line;
+}
+
 /** The iframe for `plan`, or, when it was refused, a line saying why (`role="alert"`). */
 export function frameElement(plan: FramePlan, doc: Document = document): HTMLElement {
-  if (!plan.ok) {
-    const line = doc.createElement("p");
-    line.className = VIEW_FAILED_COMPACT;
-    line.setAttribute("role", "alert");
-    line.dataset.frameRefused = "";
-    line.textContent = `This frame was not shown. ${plan.message}`;
-    return line;
-  }
+  if (!plan.ok) return frameRefusal(plan.message, doc);
   const frame = doc.createElement("iframe");
   frame.className = FRAME;
   frame.title = plan.title;
