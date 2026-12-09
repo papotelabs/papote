@@ -15,7 +15,6 @@ import { callPlugin } from "./plugins";
 import { keepShellParams, tabHref } from "./pluginAddress";
 import { connection, messageOf, workspaces } from "./client";
 import { runMenuCopy } from "./menuCopy";
-import type { TextClipboard } from "../ui/lib/copy/copyModel";
 import { currentSearch, navigate } from "./router";
 import { statusLinkRoute } from "./statusLink";
 import { toasts } from "./toasts";
@@ -155,7 +154,7 @@ export async function runMenuItem(r: MenuRequest, item: MenuItem): Promise<void>
   if (item.entry.copy !== undefined) {
     // Started before any await: the browser wants the clipboard write inside the click.
     const folder = workspaces.list.find((w) => w.slug === r.workspace)?.folder;
-    const failure = await runMenuCopy(item.entry.copy, r.context, folder, item.plugin.host, navigator.clipboard as TextClipboard | undefined);
+    const failure = await runMenuCopy(item.entry.copy, r.context, folder, item.plugin.host, navigator.clipboard);
     if (failure !== null) failed(item.plugin.name, new Error(failure.message));
     return;
   }
