@@ -1,4 +1,6 @@
-//! Starting the engine headless on Papote's profile, its debugging channel on a pipe.
+//! Starting the engine headless on a profile folder, its debugging channel on a pipe. Which
+//! folder (Papote's shared profile, or a temporary one while another browser holds it) is
+//! [`crate::profile`]'s and the service's to say.
 //!
 //! `--remote-debugging-pipe`: Chromium reads CDP commands from its descriptor 3 and writes on
 //! 4, which `papote-process` hands it (on Windows through the C runtime's inherited descriptor
@@ -9,6 +11,7 @@
 use crate::BrowserError;
 use crate::cdp::{self, CdpPipe, Pumps};
 use crate::choose::Choice;
+use crate::profile::TempProfile;
 use papote_core::process_owners::Registration;
 use papote_process::{ChildStderr, Flow, Io, Spec, Supervised, spawn};
 use std::collections::VecDeque;
@@ -45,13 +48,18 @@ pub struct EngineInfo {
     /// The OS process id of the browser's main process, for diagnostics and for checking its
     /// tree (the tests look for listening sockets under it).
     pub pid: Option<u32>,
+    /// Whether it runs on a temporary profile because another browser held Papote's shared
+    /// one when it started: no site is signed in, and the folder is removed when this engine
+    /// stops. `false` on the shared profile.
+    pub temporary_profile: bool,
     /// The CDP channel. Only for the core's own client: it controls the signed-in profile, so
     /// it is never logged nor given to a plugin.
     pub cdp: CdpPipe,
 }
 
 /// The browser process and the tasks serving its pipes and draining its error output. Dropping
-/// it kills the browser's whole tree (`papote-process`).
+/// it kills the browser's whole tree (`papote-process`), and removes its temporary profile in
+/// the background when it runs on one.
 #[derive(Debug)]
 pub struct Engine {
     child: Supervised,
@@ -60,12 +68,22 @@ pub struct Engine {
     drain: JoinHandle<()>,
     /// Its row in the server's process owners, removed when the engine is dropped or stopped.
     owner: Registration,
+    /// The temporary profile it runs on, removed with it. The last field: dropped after
+    /// `child`, whose drop kills the browser that uses the folder.
+    temp: Option<TempProfile>,
 }
 
 impl Engine {
     /// Keeps `registration`, the browser's row in the process owners, as long as the engine.
     pub(crate) fn owned_by(&mut self, registration: Registration) {
         self.owner = registration;
+    }
+
+    /// Records that the engine was started on the temporary profile `temp`, and keeps it to
+    /// remove it when the engine ends.
+    pub(crate) fn on_temporary(&mut self, temp: TempProfile) {
+        self.info.temporary_profile = true;
+        self.temp = Some(temp);
     }
 
     /// What runs and its channel.
@@ -84,17 +102,22 @@ impl Engine {
     }
 
     /// Stops the browser and every process under it, and waits for the main one to be gone.
-    /// The channel ends with it.
+    /// The channel ends with it. A temporary profile is removed before this answers (what is
+    /// still in use after a few seconds is left to the next start's sweep).
     pub async fn stop(mut self) -> Result<(), BrowserError> {
         let stopped = self.child.stop(STOP_GRACE).await;
         self.pumps.abort();
         self.drain.abort();
+        if let Some(temp) = self.temp.take() {
+            temp.remove().await;
+        }
         Ok(stopped?)
     }
 }
 
-/// The browser's command line: headless, the debugging channel on the pipe, Papote's profile,
-/// and no first-run or default-browser prompts. No `--remote-debugging-port`: nothing listens.
+/// The browser's command line: headless, the debugging channel on the pipe, the profile folder
+/// `profile` (Papote's shared one, or a temporary one), and no first-run or default-browser
+/// prompts. No `--remote-debugging-port`: nothing listens.
 pub(crate) fn args(profile: &Path) -> Vec<OsString> {
     let mut profile_arg = OsString::from("--user-data-dir=");
     profile_arg.push(profile.as_os_str());
@@ -174,6 +197,11 @@ async fn handshake(cdp: &CdpPipe) -> Option<String> {
 /// Starts `choice` headless on the profile folder `profile` (created when missing) and waits at
 /// most `timeout` for its debugging channel to answer. The browser is stopped on every error
 /// after it started.
+///
+/// One folder, one try: when another browser holds `profile`, the browser started here exits
+/// at once (its command line handed to that one, when it takes it), and this answers
+/// [`BrowserError::ExitedEarly`] with its exit code. Starting on a temporary profile instead
+/// is [`crate::BrowserService::start`]'s.
 pub async fn launch(
     choice: Choice,
     profile: &Path,
@@ -211,13 +239,14 @@ pub async fn launch(
         Ok(None) => {
             // The channel ended: the browser exited, or closed the pipe without using it.
             let status = tokio::time::timeout(Duration::from_secs(5), child.wait()).await;
-            let status = match status {
-                Ok(Ok(s)) => s.to_string(),
-                _ => "its debugging channel closed".to_owned(),
+            let (status, code) = match status {
+                Ok(Ok(s)) => (s.to_string(), s.code()),
+                _ => ("its debugging channel closed".to_owned(), None),
             };
             let error = BrowserError::ExitedEarly {
                 browser: choice.name.clone(),
                 status,
+                code,
                 output: quote(&tail),
             };
             return fail(child, pumps, drain, error).await;
@@ -238,11 +267,13 @@ pub async fn launch(
             browser: choice,
             product,
             pid,
+            temporary_profile: false,
             cdp,
         },
         pumps,
         drain,
         owner: Registration::empty(),
+        temp: None,
     })
 }
 

@@ -98,6 +98,8 @@ impl Page {
             title: place.title,
             size: self.size,
             problems: log.problems(),
+            // The engine's, not the page's: [`crate::Browser`] adds it.
+            notice: None,
         })
     }
 

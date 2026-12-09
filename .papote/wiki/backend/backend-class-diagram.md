@@ -806,7 +806,7 @@ classDiagram
 
 ## papote-browser
 
-The browser engine behind the Browser plugin ([[Browser plugin]]). It finds a Chromium-based browser, starts it headless on Papote's shared profile with the debugging channel on a pipe (`CdpPipe`, no port), and stops it when idle. `Browser` implements the core's `BrowserSource` port.
+The browser engine behind the Browser plugin ([[Browser plugin]]). It finds a Chromium-based browser, starts it headless on Papote's shared profile (or, since 2026-12-09, on a temporary profile when another browser holds the shared one: `profile.rs`, [[Browser plugin#The engine]]) with the debugging channel on a pipe (`CdpPipe`, no port), and stops it when idle. `Browser` implements the core's `BrowserSource` port.
 
 ```mermaid
 classDiagram

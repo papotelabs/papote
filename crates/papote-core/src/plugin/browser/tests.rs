@@ -205,6 +205,7 @@ fn answers_are_written_as_the_inner_answer() {
             failed_requests: 2,
             blocked_requests: 3,
         },
+        notice: None,
     });
     assert_eq!(
         serde_json::to_value(answer).expect("serializes"),
@@ -227,6 +228,40 @@ fn answers_are_written_as_the_inner_answer() {
         json!({ "kind": "failedRequest", "url": "http://localhost/x", "method": "GET",
                 "status": 404, "error": null, "atMs": 5 })
     );
+}
+
+#[test]
+fn a_temporary_profile_is_said_by_the_engine_and_by_an_open() {
+    let opened = Opened {
+        url: "about:blank".into(),
+        status: None,
+        title: String::new(),
+        size: Size::default(),
+        problems: Problems::default(),
+        notice: Some("on a temporary profile".into()),
+    };
+    let written = serde_json::to_value(&opened).expect("serializes");
+    assert_eq!(written["notice"], "on a temporary profile");
+    // An answer of a core without the field reads as one with nothing to say.
+    let old = json!({ "url": "about:blank", "status": null, "title": "",
+        "size": { "width": 1280, "height": 800 },
+        "problems": { "consoleErrors": 0, "exceptions": 0, "failedRequests": 0 } });
+    let read: Opened = serde_json::from_value(old).expect("reads");
+    assert_eq!(read.notice, None);
+
+    let engine = EngineState {
+        browser: "Microsoft Edge".into(),
+        product: "HeadlessEdg/1".into(),
+        temporary_profile: true,
+    };
+    assert_eq!(
+        serde_json::to_value(engine).expect("serializes"),
+        json!({ "browser": "Microsoft Edge", "product": "HeadlessEdg/1",
+                "temporaryProfile": true })
+    );
+    let old = json!({ "browser": "Microsoft Edge", "product": "HeadlessEdg/1" });
+    let read: EngineState = serde_json::from_value(old).expect("reads");
+    assert!(!read.temporary_profile);
 }
 
 #[test]

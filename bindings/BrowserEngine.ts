@@ -11,4 +11,10 @@ browser: string,
 /**
  * Its own name and version (`Edg/158.0.3540.6`).
  */
-product: string, };
+product: string, 
+/**
+ * Whether it runs on a temporary profile, because another browser held Papote's shared
+ * one when it started: no site is signed in, and nothing is kept once it stops. The next
+ * engine tries the shared profile again.
+ */
+temporaryProfile: boolean, };

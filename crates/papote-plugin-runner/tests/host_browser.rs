@@ -63,6 +63,7 @@ impl BrowserSource for Pages {
                     title: String::new(),
                     size,
                     problems: Problems::default(),
+                    notice: None,
                 }))
             }
             BrowserRequest::Screenshot(_) => {

@@ -11,6 +11,11 @@
 //!   the person's everyday profile, with the debugging channel on a pipe ([`launch`],
 //!   [`CdpPipe`]): no port, so no other program can reach it (threat model: anything that
 //!   reaches the channel controls the signed-in profile);
+//! - **falls back to a temporary profile** while another browser holds the shared one (a
+//!   Chromium profile folder serves one browser process): a new folder under
+//!   [`temp_profiles_dir`], with no site signed in, removed when that engine stops.
+//!   [`EngineInfo::temporary_profile`] says so, and `browser.open` with it
+//!   ([`TEMPORARY_PROFILE_NOTICE`]). The next start tries the shared profile again;
 //! - **stops it when idle** ([`BrowserService`], after [`DEFAULT_IDLE`], server-wide and not a
 //!   setting), and closes a conversation's page after its own idle time ([`PAGE_IDLE`],
 //!   10 minutes without a call from that conversation or a stream watching the page);
@@ -40,6 +45,7 @@ mod page_idle;
 mod page_log;
 mod pages;
 mod popups;
+mod profile;
 mod relay;
 mod resolve;
 mod screencast;
@@ -57,6 +63,8 @@ mod history_tests;
 #[cfg(test)]
 mod parse_tests;
 #[cfg(test)]
+mod profile_tests;
+#[cfg(test)]
 mod test_pipe;
 
 pub use cdp::{CdpPipe, MAX_MESSAGE};
@@ -64,6 +72,7 @@ pub use choose::{Choice, DefaultBrowser, DefaultLookup, Facts, Reason, choose, i
 pub use launch::{Engine, EngineInfo, launch};
 pub use lookup::{facts, find};
 pub use pages::Browser;
+pub use profile::{TEMPORARY_PROFILE_NOTICE, temp_profiles_dir};
 pub use resolve::{Lookup, system_lookup};
 pub use service::{
     BrowserService, DEFAULT_IDLE, DEFAULT_START_TIMEOUT, EngineConfig, PAGE_IDLE, ProgramChoice,
@@ -105,13 +114,19 @@ pub enum BrowserError {
     #[error(transparent)]
     Process(#[from] papote_process::ProcessError),
     /// The browser's debugging channel ended before it answered its first command: another
-    /// browser holding the profile, a program that is not Chromium-based, a crash.
+    /// browser holding the profile, a program that is not Chromium-based, a crash. On the
+    /// shared profile, the two exit codes a browser leaves with when the profile is held are
+    /// taken as the first of them and the start is retried on a temporary profile
+    /// ([`BrowserService::start`]); this error is then seen only when that start failed too.
     #[error("{browser} exited before opening its debugging channel ({status}){output}")]
     ExitedEarly {
         /// The browser's name.
         browser: String,
         /// How it ended, in words.
         status: String,
+        /// Its exit code; `None` when the exit was not seen or had no code (ended by a signal).
+        /// What tells a held profile (0, 21) from a crash.
+        code: Option<i32>,
         /// Its last lines of error output, prefixed with ": ", or empty.
         output: String,
     },

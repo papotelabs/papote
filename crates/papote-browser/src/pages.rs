@@ -5,6 +5,7 @@ use crate::on_page::{self, OnPage, Overview};
 use crate::page::{Page, lock};
 use crate::page_idle::{self, Slots, Sweep, Sweeper};
 use crate::popups::{self, Openers, Watch};
+use crate::profile::TEMPORARY_PROFILE_NOTICE;
 use crate::resolve::{Lookup, Resolver, system_lookup, unresolved};
 use crate::screencast::Casts;
 use crate::service::BrowserService;
@@ -50,6 +51,8 @@ pub struct Browser {
 /// when it is dropped.
 struct Connection {
     pid: Option<u32>,
+    /// Whether that engine runs on a temporary profile, which each `open` on it says.
+    temporary_profile: bool,
     client: CdpClient,
     _watch: Watch,
     _sweep: Sweeper,
@@ -107,8 +110,9 @@ impl Browser {
         self.casts.tidy(owner);
     }
 
-    /// The client of the running engine, starting the engine (and a client) when needed.
-    async fn client(&self) -> Result<CdpClient, BrowserFailure> {
+    /// The client of the running engine, starting the engine (and a client) when needed, and
+    /// whether that engine runs on a temporary profile.
+    async fn client(&self) -> Result<(CdpClient, bool), BrowserFailure> {
         let info = self
             .service
             .start()
@@ -119,7 +123,7 @@ impl Browser {
             && held.pid == info.pid
             && !held.client.is_closed()
         {
-            return Ok(held.client.clone());
+            return Ok((held.client.clone(), held.temporary_profile));
         }
         let client = CdpClient::new(info.cdp);
         // A new engine: the pages of the one before are gone with it. What was kept for them
@@ -137,11 +141,12 @@ impl Browser {
         };
         *held = Some(Connection {
             pid: info.pid,
+            temporary_profile: info.temporary_profile,
             client: client.clone(),
             _watch: watch,
             _sweep: page_idle::spawn(sweep, client.clone()),
         });
-        Ok(client)
+        Ok((client, info.temporary_profile))
     }
 
     /// Lets go of every page whose engine is gone (an idle stop, a crash), with its log; the
@@ -212,6 +217,7 @@ impl Browser {
         let engine = self.service.running().await.map(|info| EngineState {
             browser: info.browser.name,
             product: info.product,
+            temporary_profile: info.temporary_profile,
         });
         let slot = lock(&self.slots).get(owner).cloned();
         let mut page = None;
@@ -260,7 +266,7 @@ impl Browser {
             height: params.height.unwrap_or(slot.size.height),
         };
         slot.size = size;
-        let client = self.client().await?;
+        let (client, temporary_profile) = self.client().await?;
         let limited = matches!(access, PageAccess::Limited(_));
         let page = match slot.page.take() {
             Some(page)
@@ -290,7 +296,11 @@ impl Browser {
         };
         slot.closed = None;
         let page = slot.page.insert(page);
-        page.open(params, size).await.map(BrowserAnswer::Opened)
+        let mut opened = page.open(params, size).await?;
+        // Said at each open: the agent and the person would else take the page for one of the
+        // shared profile, signed in where the person signed in.
+        opened.notice = temporary_profile.then(|| TEMPORARY_PROFILE_NOTICE.to_owned());
+        Ok(BrowserAnswer::Opened(opened))
     }
 }
 

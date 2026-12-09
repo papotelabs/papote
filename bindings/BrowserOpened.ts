@@ -26,4 +26,10 @@ size: BrowserSize,
 /**
  * What the page logged while it loaded.
  */
-problems: BrowserProblems, };
+problems: BrowserProblems, 
+/**
+ * What the reader must know about the engine the page runs on, in Papote's words (not
+ * page content): today, that it runs on a temporary profile, with no site signed in
+ * ([`EngineState::temporary_profile`]). Absent when there is nothing to say.
+ */
+notice?: string, };

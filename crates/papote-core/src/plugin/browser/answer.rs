@@ -67,6 +67,11 @@ pub struct EngineState {
     pub browser: String,
     /// Its own name and version (`Edg/158.0.3540.6`).
     pub product: String,
+    /// Whether it runs on a temporary profile, because another browser held Papote's shared
+    /// one when it started: no site is signed in, and nothing is kept once it stops. The next
+    /// engine tries the shared profile again.
+    #[serde(default)]
+    pub temporary_profile: bool,
 }
 
 /// An open page.
@@ -115,6 +120,12 @@ pub struct Opened {
     pub size: Size,
     /// What the page logged while it loaded.
     pub problems: Problems,
+    /// What the reader must know about the engine the page runs on, in Papote's words (not
+    /// page content): today, that it runs on a temporary profile, with no site signed in
+    /// ([`EngineState::temporary_profile`]). Absent when there is nothing to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub notice: Option<String>,
 }
 
 /// `browser.read`: the page's address and title, then its content in the form asked.
