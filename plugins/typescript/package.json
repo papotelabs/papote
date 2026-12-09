@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-typescript",
   "private": true,
-  "version": "0.0.7",
+  "version": "0.0.8",
   "description": "Papote's TypeScript plugin: typescript-language-server as the language server, the agent's navigation tools, the Files editor's definition, hover and diagnostics, and four TypeScript agents; its backend a WebAssembly component in Rust, on the Rust plugin's model.",
   "license": "BUSL-1.1",
   "type": "module",
