@@ -393,6 +393,14 @@ fn a_lesson_may_edit_the_teachers_override_and_seeds_it_when_missing() {
     assert!(file.contains("One good lesson beats ten weak ones."));
     assert!(file.contains("You are the Teacher of Papote"));
     assert!(!file.contains("Two good lessons beat"));
+    // It was first written as the shipped file, whole: front matter and body, verbatim.
+    assert_eq!(
+        file,
+        crate::agents::TEACHER_FILE.replace(
+            "Two good lessons beat ten weak ones.",
+            "One good lesson beats ten weak ones."
+        )
+    );
 }
 
 #[test]

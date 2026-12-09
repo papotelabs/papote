@@ -441,6 +441,16 @@ impl PluginHost for Host {
             .unwrap_or_default()
     }
 
+    fn source_folder(&self, plugin: &str) -> Option<PathBuf> {
+        let (entry, _) = self.entry_of(plugin).ok()?;
+        // An installed version's folder is Papote's copy, which an update replaces.
+        matches!(
+            entry.origin,
+            papote_core::plugin::install::PluginOrigin::Local { .. }
+        )
+        .then(|| entry.dir.clone())
+    }
+
     async fn asset(&self, plugin: &str, path: &str) -> Result<Asset, PluginError> {
         let (entry, m) = self.entry_of(plugin)?;
         let kind = m.image_kind(path).ok_or_else(|| {

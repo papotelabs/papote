@@ -164,7 +164,11 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   const shown = createMemo(() =>
     items().filter((key) => !(key.startsWith("m:") && layout().hidden.has(key.slice(2))) && !foldedAway(key)),
   );
+  /** A tool result's message: MessageView draws nothing for it, so it gets no nested run's frame either. */
+  const isToolMessage = (key: string): boolean => key.startsWith("m:") && props.snapshot.messages[key.slice(2)]?.role === "tool";
+  /** The nested run an item is framed in: none for a tool result, whose empty frame would add a gap. */
   const runOfItem = (key: string): NestedRun | undefined => {
+    if (isToolMessage(key)) return undefined;
     const id = turnOfItem(key);
     return id === undefined ? undefined : nestedRuns().get(id);
   };
@@ -175,7 +179,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
     if (nestedRuns().size === 0) return heads;
     for (const key of shown()) {
       const id = turnOfItem(key);
-      if (id !== undefined && nestedRuns().has(id) && !seen.has(id)) {
+      if (id !== undefined && nestedRuns().has(id) && !seen.has(id) && !isToolMessage(key)) {
         seen.add(id);
         heads.add(key);
       }

@@ -109,7 +109,7 @@ Body
         )],
         BTreeMap::new(),
     );
-    let entry = &agents[1].entry;
+    let entry = &agents[2].entry;
     assert!(entry.loaded());
     assert_eq!(entry.ignored_model.as_deref(), Some("claude-opus-4-6"));
     assert_eq!(entry.file_choice(), FileChoice::default());
@@ -185,6 +185,7 @@ fn lists_the_assistant_then_files_then_plugins_and_settles_clashes() {
         rows,
         vec![
             ("assistant", true),
+            ("papote.agent-writer", true),
             ("reviewer", true),
             ("assistant (.papote/agents/assistant.md)", false),
             ("broken", false),
@@ -193,9 +194,9 @@ fn lists_the_assistant_then_files_then_plugins_and_settles_clashes() {
             ("git.engineer (agents/engineer.md)", false),
         ]
     );
-    assert_eq!(agents[1].entry.path.as_deref(), Some(".papote/agents/a.md"));
+    assert_eq!(agents[2].entry.path.as_deref(), Some(".papote/agents/a.md"));
     assert!(
-        agents[4]
+        agents[5]
             .entry
             .problem
             .as_ref()
@@ -204,14 +205,14 @@ fn lists_the_assistant_then_files_then_plugins_and_settles_clashes() {
             .contains("a.md")
     );
     assert_eq!(
-        agents[5].entry.origin,
+        agents[6].entry.origin,
         AgentOrigin::Plugin {
             plugin: "git".into()
         }
     );
-    assert_eq!(agents[5].entry.path.as_deref(), Some("agents/again.md"));
-    assert_eq!(agents[5].instructions, "You are a careful Git engineer.");
-    assert!(agents[6].instructions.is_empty());
+    assert_eq!(agents[6].entry.path.as_deref(), Some("agents/again.md"));
+    assert_eq!(agents[6].instructions, "You are a careful Git engineer.");
+    assert!(agents[7].instructions.is_empty());
 }
 
 #[test]
@@ -233,6 +234,7 @@ fn a_broken_file_never_lists_a_loaded_agents_name() {
         names,
         [
             "assistant",
+            "papote.agent-writer",
             "X",
             "assistant (.papote/agents/assistant.md)",
             "x (.papote/agents/x.md)",
@@ -267,7 +269,7 @@ fn lent_filter(plugin: &str, body: &str) -> ToolFilter {
     let agents = assemble(Vec::new(), plugins);
     let agent = agents
         .iter()
-        .find(|a| a.entry.loaded() && a.entry.name != "assistant");
+        .find(|a| a.entry.loaded() && matches!(a.entry.origin, AgentOrigin::Plugin { .. }));
     agent.expect("the lent agent loads").filter()
 }
 
@@ -295,7 +297,7 @@ fn a_lent_agent_without_tools_has_its_plugins_own_only() {
         )],
         BTreeMap::new(),
     );
-    assert!(mine[1].filter().allows("files.write"));
+    assert!(mine[2].filter().allows("files.write"));
 }
 
 #[test]
@@ -354,7 +356,8 @@ fn an_override_replaces_the_assistant_and_a_plugin_agent_but_keeps_name_and_boun
         ),
     ];
     let agents = assemble_with(Vec::new(), plugins, overrides);
-    assert_eq!(agents.len(), 2, "an override of no agent is not listed");
+    assert_eq!(agents.len(), 3, "an override of no agent is not listed");
+    assert_eq!(agents[1], agent_writer_agent(), "no override of its own");
     let a = &agents[0];
     assert_eq!(a.entry.name, "assistant");
     assert_eq!(a.entry.origin, AgentOrigin::Papote);
@@ -365,7 +368,7 @@ fn an_override_replaces_the_assistant_and_a_plugin_agent_but_keeps_name_and_boun
         Some(".papote/agents/overrides/assistant.md")
     );
     assert!(a.filter().allows("files.write"), "no tools: every tool");
-    let g = &agents[1];
+    let g = &agents[2];
     assert_eq!(g.entry.name, "git.engineer");
     assert_eq!(g.entry.path.as_deref(), Some("agents/engineer.md"));
     assert_eq!(g.instructions, "Our way.");
@@ -388,9 +391,39 @@ fn a_broken_override_leaves_the_original_running() {
     );
     let a = &agents[0];
     assert!(a.entry.loaded());
-    assert!(a.instructions.is_empty(), "the built-in text runs");
+    assert_eq!(
+        a.instructions,
+        crate::agents::assistant().body,
+        "the shipped file runs"
+    );
     assert!(a.entry.override_problem.is_some());
     assert!(a.entry.override_path.is_some());
+}
+
+#[test]
+fn papotes_own_agents_are_their_shipped_files() {
+    let shipped = crate::agents::assistant();
+    let agents = assemble(Vec::new(), BTreeMap::new());
+    let a = &agents[0];
+    assert_eq!(a, &assistant_agent());
+    assert_eq!(a.entry, assistant_entry());
+    assert_eq!(a.entry.name, "assistant");
+    assert_eq!(a.entry.origin, AgentOrigin::Papote);
+    assert_eq!(a.entry.path, None);
+    // Settings › Agents shows the file's description; a turn runs its body, with its tools.
+    assert_eq!(a.entry.description, shipped.description);
+    assert_eq!(a.instructions, shipped.body);
+    assert_eq!(a.entry.tools, shipped.tools);
+    assert_eq!(a.entry.file_choice(), FileChoice::default());
+    assert!(a.filter().allows("files.write"), "no tools: every tool");
+
+    // The Teacher's file names its tier; its entry is listed nowhere.
+    let t = teacher_agent();
+    assert_eq!(t.entry.name, crate::learn::TEACHER);
+    assert_eq!(t.entry.origin, AgentOrigin::Papote);
+    assert_eq!(t.entry.file_choice().tier, Some(Tier::Best));
+    assert_eq!(t.instructions, crate::agents::teacher().body);
+    assert!(agents.iter().all(|a| a.entry.name != t.entry.name));
 }
 
 #[test]
@@ -399,7 +432,7 @@ fn the_entry_serializes_as_the_shell_reads_it() {
         vec![text(".papote/agents/r.md", CLAUDE_REVIEWER)],
         BTreeMap::new(),
     );
-    let json = serde_json::to_value(&agents[1].entry).unwrap();
+    let json = serde_json::to_value(&agents[2].entry).unwrap();
     assert_eq!(
         json,
         serde_json::json!({

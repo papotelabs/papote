@@ -3,16 +3,20 @@
 //! checks the core makes before showing and before writing.
 //!
 //! A lesson replaces `old` by `new` in one file: `.papote/instructions.md`, read by every
-//! agent of the workspace, one of the workspace's own agent files (`.papote/agents/*.md`), or
-//! the teacher's own override (`.papote/agents/overrides/papote.teacher.md`), the only override
-//! a lesson may edit. A plugin's agent file is never a target: the plugin's update would
-//! overwrite it. An edit
+//! agent of the workspace, one of the workspace's own agent files (`.papote/agents/*.md`), the
+//! teacher's own override (`.papote/agents/overrides/papote.teacher.md`), the only override
+//! a lesson may edit, or a source file the workspace holds ([`LessonTargets`]): the agent file
+//! of a plugin read from a local folder inside the workspace, or one of Papote's own shipped
+//! files when the workspace is Papote's source. An installed plugin's agent file is never a
+//! target: the plugin's update would overwrite it. An edit
 //! never touches an agent file's front matter (its `tools` are a grant, and a grant never comes
 //! from text), and a file never grows past the workspace's cap.
 
 use crate::agent_file::{AGENTS_DIR, override_path, parse};
+use crate::agents::RULES_SOURCE;
 use crate::ids::{ConversationId, MessageId};
 use crate::learn::TEACHER;
+use crate::learn::targets::LessonTargets;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -179,13 +183,11 @@ pub fn parse_lessons(input: &Value) -> Result<Vec<Lesson>, String> {
     Ok(args.lessons)
 }
 
-/// Whether `target` is a file a lesson may edit: the instructions file, or one of
-/// `workspace_agents` (the paths of the workspace's own loaded agent files).
-pub fn check_target(target: &str, workspace_agents: &[String]) -> Result<(), String> {
-    if target == INSTRUCTIONS_FILE
-        || target == override_path(TEACHER)
-        || workspace_agents.iter().any(|p| p == target)
-    {
+/// Whether `target` is a file a lesson may edit: the instructions file, the Teacher's own
+/// override, or one of the workspace's `targets` (its own loaded agent files and the source
+/// files it holds).
+pub fn check_target(target: &str, targets: &LessonTargets) -> Result<(), String> {
+    if target == INSTRUCTIONS_FILE || target == override_path(TEACHER) || targets.holds(target) {
         return Ok(());
     }
     if target.starts_with(&format!("{AGENTS_DIR}/")) {
@@ -194,12 +196,28 @@ pub fn check_target(target: &str, workspace_agents: &[String]) -> Result<(), Str
              papote__read_instructions"
         ));
     }
+    if crate::agents::SOURCES.contains(&target) {
+        return Err(format!(
+            "{target} is Papote's own file and this workspace does not hold it (it is not \
+             Papote's source): put the lesson in {INSTRUCTIONS_FILE}, and say in your report \
+             what Papote's file should say"
+        ));
+    }
     Err(format!(
         "a lesson may only edit {INSTRUCTIONS_FILE}, a workspace agent file \
-         ({AGENTS_DIR}/<name>.md) or the Teacher's own override ({}); a plugin's agent gets \
-         its lesson in {INSTRUCTIONS_FILE}, under a heading naming it",
+         ({AGENTS_DIR}/<name>.md), the Teacher's own override ({}) or a file \
+         papote__read_instructions names as a target here (the agent file of a plugin read \
+         from a folder of this workspace; Papote's own files when the workspace is its \
+         source); any other plugin's agent gets its lesson in {INSTRUCTIONS_FILE}, under a \
+         heading naming it",
         override_path(TEACHER)
     ))
+}
+
+/// Whether `target` is read as an agent file (a front matter, then a body): every target but
+/// the instructions file and Papote's rules, which are plain text.
+fn is_agent_file(target: &str) -> bool {
+    target != INSTRUCTIONS_FILE && target != RULES_SOURCE
 }
 
 /// `current` with `old` replaced by `new`; `old` empty adds `new` at the end, on its own lines.
@@ -246,7 +264,7 @@ pub fn check_result(target: &str, before: &str, after: &str, cap: usize) -> Resu
             after.len()
         ));
     }
-    if target == INSTRUCTIONS_FILE {
+    if !is_agent_file(target) {
         return Ok(());
     }
     if front_matter(before) != front_matter(after) {

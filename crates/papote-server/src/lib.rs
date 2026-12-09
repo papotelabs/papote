@@ -298,6 +298,9 @@ pub fn app(
         clock: clock.clone(),
     });
     let late_folders = Arc::new(folder_sources::LateFolderSources::default());
+    // The workspaces' agent files, and the agent files of the plugins the host reads from a
+    // folder of a workspace: a lesson may edit those at their source.
+    let agent_files = Arc::new(agent_files::DiskAgentFiles::new(host.clone()));
     let engine = Engine::new(
         Ports {
             store: stores.store,
@@ -321,7 +324,7 @@ pub fn app(
     .with_notifications(bell.clone())
     .with_secret_source(secrets.clone())
     .with_window_console(window_console.clone())
-    .with_agent_files(Arc::new(agent_files::DiskAgentFiles))
+    .with_agent_files(agent_files)
     .with_dev_loop(stores.dev_loop)
     .with_links(links.registry, links.refresh)
     // The `link-mcp` card makes links as `mcp.add` does, over the same ports.

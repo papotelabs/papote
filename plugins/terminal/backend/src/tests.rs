@@ -144,6 +144,21 @@ fn every_handler_forwards_to_its_core_method_with_v1() {
 }
 
 #[test]
+fn the_hosts_meta_is_not_passed_on_to_the_core() {
+    let mut rig = Rig::new();
+    let meta = json!({ "papote/actsForPerson": true });
+    rig.call("list_sessions", json!({ "_meta": meta })).unwrap();
+    rig.call("close", json!({ "session": "t_1", "_meta": meta })).unwrap();
+    assert_eq!(
+        rig.asked(),
+        [
+            ("terminal.list_sessions".into(), json!({ "v": 1 })),
+            ("terminal.close".into(), json!({ "v": 1, "session": "t_1" })),
+        ]
+    );
+}
+
+#[test]
 fn an_unknown_param_and_the_owner_are_refused_before_the_core_is_asked() {
     let mut rig = Rig::new();
     for (handler, params) in [

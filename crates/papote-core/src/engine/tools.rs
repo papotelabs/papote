@@ -225,7 +225,7 @@ impl Engine {
         .await?;
         self.publish_message(&run.history[i]);
         if r.header_changed {
-            self.publish_conversation(&run.conv);
+            self.publish_header(run).await?;
         }
         for card in &r.cards {
             self.publish_card(card);

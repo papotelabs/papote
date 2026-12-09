@@ -112,7 +112,7 @@ AI-assisted development is welcome; Papote is itself developed largely with agen
 
 You are responsible for what you submit, whoever wrote it.
 
-The root [`CLAUDE.md`](CLAUDE.md) holds the project rules, and `.claude/agents/` defines the agents: `rust-engineer`, `shell-engineer`, `plugin-writer` and `papote-wiki-writer`. Add or improve agents (`.claude/agents/*.md`) so the next agent knows what to do in that area. Put a rule in `CLAUDE.md` only when every agent needs it. A contribution that teaches the agents is as welcome as code.
+The root [`CLAUDE.md`](CLAUDE.md) holds the project rules, and `.papote/agents/` defines the workspace's agents: `rust-engineer`, `ts-engineer`, `plugin-writer` and `papote-wiki-writer`. Papote's own agents are `crates/papote-core/src/agents/*.md` and each plugin's are `plugins/<id>/agents/*.md`. Add or improve agents so the next agent knows what to do in that area; Papote's Teacher can propose such edits from past conversations. Put a rule in `CLAUDE.md` only when every agent needs it. A contribution that teaches the agents is as welcome as code.
 
 ## Licence
 

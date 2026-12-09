@@ -1,5 +1,5 @@
 //! `papote.list_agents`: the agents of the conversation's workspace, as Settings › Agents lists
-//! them: the Assistant, the workspace's `.papote/agents/*.md` and those its added plugins lend
+//! them: Papote's own, the workspace's `.papote/agents/*.md` and those its added plugins lend
 //! (the Mockups plugin's `mockups.designer`…). Read-only, no card. The list tells the model
 //! which agent fits a task, for `papote.call_agent` ([`crate::call_agent`]).
 
@@ -10,8 +10,9 @@ use serde_json::{Map, Value, json};
 pub const LIST_AGENTS: &str = "papote.list_agents";
 
 /// Description of `papote.list_agents`.
-pub const LIST_AGENTS_DESCRIPTION: &str = "The agents of this workspace: Papote's Assistant, the \
-workspace's own (.papote/agents/*.md) and those its plugins lend (named <plugin>.<name>). Each \
+pub const LIST_AGENTS_DESCRIPTION: &str = "The agents of this workspace: Papote's own (the \
+Assistant, the agent writer), the workspace's own (.papote/agents/*.md) and those its plugins \
+lend (named <plugin>.<name>). Each \
 with its name, description (when to use it), where it comes from, its file, model, effort and \
 tools when its file sets them, `current` on the one running this conversation, and `problem` on \
 a file that does not load. Call it before a task: when an agent fits the task better than you, \

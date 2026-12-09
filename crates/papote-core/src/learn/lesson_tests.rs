@@ -38,7 +38,10 @@ fn parses_and_bounds_the_lessons() {
 
 #[test]
 fn only_the_instructions_and_the_workspace_agents_are_targets() {
-    let agents = vec![".papote/agents/reviewer.md".to_owned()];
+    let agents = LessonTargets {
+        workspace_agents: vec![".papote/agents/reviewer.md".to_owned()],
+        ..Default::default()
+    };
     assert!(check_target(INSTRUCTIONS_FILE, &agents).is_ok());
     assert!(check_target(".papote/agents/reviewer.md", &agents).is_ok());
     assert!(check_target(".papote/agents/other.md", &agents).is_err());
@@ -48,9 +51,94 @@ fn only_the_instructions_and_the_workspace_agents_are_targets() {
     );
     assert!(check_target(".papote/agents/overrides/papote.teacher.md", &agents).is_ok());
     assert!(check_target(".papote/agents/overrides/assistant.md", &agents).is_err());
+    assert!(check_target(".papote/agents/overrides/papote.agent-writer.md", &agents).is_err());
     assert!(check_target(".papote/agents/overrides/docker.engineer.md", &agents).is_err());
     assert!(check_target("AGENTS.md", &agents).is_err());
     assert!(check_target("../.papote/instructions.md", &agents).is_err());
+}
+
+#[test]
+fn a_source_file_is_a_target_only_where_the_workspace_holds_it() {
+    use crate::agents::{AGENT_WRITER_SOURCE, ASSISTANT_SOURCE, HOME_SOURCE};
+    use crate::agents::{RULES_SOURCE, SOURCES, TEACHER_SOURCE};
+    let engineer = "plugins/git/agents/engineer.md";
+    // Any workspace: Papote's own files and a plugin's are refused, each with what to do.
+    let none = LessonTargets::default();
+    for path in SOURCES {
+        let refused = check_target(path, &none).unwrap_err();
+        assert!(refused.contains("not Papote's source"), "{path}: {refused}");
+        assert!(refused.contains(INSTRUCTIONS_FILE), "{path}: {refused}");
+    }
+    let refused = check_target(engineer, &none).unwrap_err();
+    assert!(refused.contains("may only edit"), "{refused}");
+    assert!(refused.contains("under a heading naming it"), "{refused}");
+
+    // Papote's source, where the plugin `git` is read from `plugins/git`.
+    let source = LessonTargets {
+        workspace_agents: Vec::new(),
+        own: SOURCES.to_vec(),
+        plugin_agents: [("git.engineer".to_owned(), engineer.to_owned())].into(),
+    };
+    let held = [
+        RULES_SOURCE,
+        ASSISTANT_SOURCE,
+        HOME_SOURCE,
+        AGENT_WRITER_SOURCE,
+        TEACHER_SOURCE,
+        engineer,
+    ];
+    for path in held {
+        assert!(check_target(path, &source).is_ok(), "{path}");
+    }
+    // Nothing beside them: another file of the plugin, of the crate, an installed plugin's.
+    for path in [
+        "plugins/git/plugin.json",
+        "plugins/git/agents/other.md",
+        "plugins/docker/agents/engineer.md",
+        "crates/papote-core/src/agents/mod.rs",
+        "crates/papote-core/src/agents/../rules.md",
+        "agents/engineer.md",
+    ] {
+        assert!(check_target(path, &source).is_err(), "{path}");
+    }
+    // An override stays out even there, but the Teacher's.
+    assert!(check_target(".papote/agents/overrides/assistant.md", &source).is_err());
+    assert!(check_target(".papote/agents/overrides/papote.agent-writer.md", &source).is_err());
+    assert!(check_target(".papote/agents/overrides/git.engineer.md", &source).is_err());
+}
+
+#[test]
+fn a_source_agent_file_keeps_its_front_matter_and_the_rules_are_plain_text() {
+    use crate::agents::{ASSISTANT_FILE, ASSISTANT_SOURCE, RULES, RULES_SOURCE, TEACHER_FILE};
+    use crate::agents::{HOME_FILE, HOME_SOURCE, TEACHER_SOURCE};
+    // The rules have no front matter to keep: any text within the cap.
+    assert!(check_result(RULES_SOURCE, RULES, "Be kind.\n", 8192).is_ok());
+    assert!(check_result(RULES_SOURCE, RULES, &"a".repeat(9000), 8192).is_err());
+    // A shipped agent file: its body, never its front matter.
+    let body = ASSISTANT_FILE.replace("You are the Assistant", "You are the helpful Assistant");
+    assert!(check_result(ASSISTANT_SOURCE, ASSISTANT_FILE, &body, 8192).is_ok());
+    let renamed = ASSISTANT_FILE.replace("name: assistant", "name: helper");
+    let refused = check_result(ASSISTANT_SOURCE, ASSISTANT_FILE, &renamed, 8192);
+    assert!(refused.unwrap_err().contains("front matter"));
+    let wider = TEACHER_FILE.replace("  - files.search", "  - files.search\n  - files.write");
+    assert_ne!(wider, TEACHER_FILE);
+    let refused = check_result(TEACHER_SOURCE, TEACHER_FILE, &wider, 65_536);
+    assert!(refused.unwrap_err().contains("front matter"));
+    // The Home file: its body, never the list of the core's tools it names.
+    let body = HOME_FILE.replace("## Papote itself", "## About Papote itself");
+    assert_ne!(body, HOME_FILE);
+    assert!(check_result(HOME_SOURCE, HOME_FILE, &body, 8192).is_ok());
+    let wider = HOME_FILE.replace("  - papote.close", "  - papote.close\n  - files.write");
+    assert_ne!(wider, HOME_FILE);
+    let refused = check_result(HOME_SOURCE, HOME_FILE, &wider, 8192);
+    assert!(refused.unwrap_err().contains("front matter"));
+    // A plugin's agent file, the same.
+    let target = "plugins/git/agents/engineer.md";
+    let wider = REVIEWER.replace("tools: files.read", "tools: files.*");
+    let refused = check_result(target, REVIEWER, &wider, 8192);
+    assert!(refused.unwrap_err().contains("front matter"));
+    let headless = check_result(target, REVIEWER, "Read the diff first.\n", 8192);
+    assert!(headless.is_err(), "it must still load");
 }
 
 #[test]

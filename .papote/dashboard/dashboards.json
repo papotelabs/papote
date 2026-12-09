@@ -41,6 +41,28 @@
           "row": 4,
           "title": "Status",
           "width": 2
+        },
+        {
+          "column": 1,
+          "config": {},
+          "height": 3,
+          "id": "p_01M9BV8P4E3A2GYV0N3QQ5ZXJ8",
+          "panel": "health",
+          "plugin": "monitor",
+          "row": 7,
+          "title": "Papote's health",
+          "width": 4
+        },
+        {
+          "column": 1,
+          "config": {},
+          "height": 3,
+          "id": "p_01M9BV9592N8NAVWDZHGX1GN8Z",
+          "panel": "runs",
+          "plugin": "runner",
+          "row": 10,
+          "title": "Runs",
+          "width": 2
         }
       ]
     }

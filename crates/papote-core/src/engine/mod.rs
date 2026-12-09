@@ -35,6 +35,7 @@ mod images;
 mod instructions;
 mod learn;
 mod learn_answer;
+mod learn_read;
 mod learn_tools;
 mod lending;
 mod level_move;
@@ -111,12 +112,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 /// Papote's rules for every agent: layer 1 of the instructions
-/// ([`crate::instructions::Layers`]). It does not say who the agent is: the workspace and its
-/// plugins' notes follow it, built at each step, then the agent's own layer 4 (the Assistant's
-/// is `ASSISTANT_INSTRUCTIONS` in `engine/agents.rs`, a file agent's its body).
-pub const DEFAULT_SYSTEM_PROMPT: &str = "You are working with one \
-person. Answer plainly and briefly. When you need a decision from the person, call papote__ask \
-rather than asking in text; the turn waits for their answer.";
+/// ([`crate::instructions::Layers`]), the text of the shipped file `rules.md`
+/// ([`crate::agents::RULES`]). It does not say who the agent is: the workspace and its
+/// plugins' notes follow it, built at each step, then the agent's own layer 4 (the body of its
+/// file: the Assistant's is `agents/assistant.md`).
+pub const DEFAULT_SYSTEM_PROMPT: &str = crate::agents::RULES;
 
 /// What the engine runs with.
 #[derive(Debug, Clone, PartialEq)]

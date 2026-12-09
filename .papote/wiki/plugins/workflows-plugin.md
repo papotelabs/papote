@@ -272,7 +272,7 @@ Every step is **one** `call_agent` task ([[Terminal plugin#Build order]] has the
 | 3 | The `agent` step, after settling the open point on a reusable turn service ([Step kinds](#step-kinds)) | `rust-engineer` | 2 | not built |
 | 4 | The `pause` step: the answer, the timeout, the bell entry | `rust-engineer` | 2 | not built |
 | 5 | The capability `workflow` and `workflow.person`, the requests, the plugin base and the tools `list`, `check`, `start_run`, `read_run`, `answer` | `rust-engineer`, then `plugin-writer` | 2 to 4 | not built |
-| 6 | The Workflows tab: list, **Steps**, **Runs**, the answer to a pause; the shell's add-card lines | `plugin-writer`, `shell-engineer` | 5 | not built |
+| 6 | The Workflows tab: list, **Steps**, **Runs**, the answer to a pause; the shell's add-card lines | `plugin-writer`, `ts-engineer` | 5 | not built |
 | 7 | Approval: the digests, **Needs your OK**, **Allow** | `rust-engineer`, `plugin-writer` | 5 | not built |
 | 8 | The scheduler: cron, only while the file is allowed, missed times listed | `rust-engineer` | 7 | not built |
 | 9 | The event bus, **one event per task**: `runner.run.ended`, `agent.turn.finished`, `git.changed`, `file.changed` | `rust-engineer` | 7 | not built |

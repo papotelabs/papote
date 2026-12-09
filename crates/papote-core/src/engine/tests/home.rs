@@ -3,8 +3,6 @@
 
 use super::{World, ask_input, world};
 use crate::conversation::{ConversationState, SettingsPatch, WorkspaceSettings};
-use crate::engine::agents::ASSISTANT_INSTRUCTIONS;
-use crate::engine::home::OUTSIDE_WORKSPACE_NOTE;
 use crate::engine::{DEFAULT_SYSTEM_PROMPT, EngineError};
 use crate::fakes::block_on;
 use crate::ids::WorkspaceSlug;
@@ -78,7 +76,7 @@ fn create_in_an_unknown_workspace_is_not_found() {
 }
 
 #[test]
-fn outside_a_workspace_the_step_offers_core_tools_only_with_the_note_and_default_cap() {
+fn outside_a_workspace_the_step_offers_core_tools_only_on_the_home_file_and_default_cap() {
     let w = home_world();
     w.plugins.set_tools(vec![dice_tool()]);
     // The workspace's own cap must not apply to a conversation outside it.
@@ -96,18 +94,26 @@ fn outside_a_workspace_the_step_offers_core_tools_only_with_the_note_and_default
     let core: Vec<String> = core_tools_for(false).into_iter().map(|t| t.name).collect();
     assert_eq!(names, core);
     assert!(!names.contains(&"papote__propose_plugin"));
-    // Papote's rules, the note, then the Assistant's own layer 4.
+    // Papote's rules, then layer 4: the body of the Assistant's Home file, in place of the
+    // Assistant's own. No workspace, so no layers 2 and 3.
+    let home = &crate::agents::home().body;
     assert_eq!(
         req.system,
         format!(
             "{DEFAULT_SYSTEM_PROMPT}
 
-{OUTSIDE_WORKSPACE_NOTE}
-
 ## Your own instructions
-{ASSISTANT_INSTRUCTIONS}"
+{home}"
         )
     );
+    assert!(home.contains("papote__create_workspace"));
+    // To the person it is the Assistant still: the stored agent, and the chip's one entry.
+    assert_eq!(w.conversation().agent, "assistant");
+    let chip = block_on(w.engine.choice_options_in(None)).unwrap();
+    let chip: Vec<(&str, &str)> = (chip.agents.iter())
+        .map(|a| (a.name.as_str(), a.label.as_str()))
+        .collect();
+    assert_eq!(chip, [("assistant", "Assistant")]);
     let turn = w.turn(&run);
     assert_eq!(
         turn.step_allowance,
@@ -178,7 +184,18 @@ fn move_carries_everything_over_and_the_workspace_applies_from_the_next_step() {
         .collect();
     expected.push("demo__roll_dice".into());
     assert_eq!(names, expected);
-    assert!(!req.system.contains(OUTSIDE_WORKSPACE_NOTE));
+    // The Home file ran the turn before the move; the Assistant's own runs the one after.
+    let home = &crate::agents::home().body;
+    let assistant = &crate::agents::assistant().body;
+    let before = &w.provider.requests()[0].system;
+    assert!(before.ends_with(&format!("## Your own instructions\n{home}")));
+    assert!(!req.system.contains(home.as_str()));
+    assert!(
+        req.system
+            .ends_with(&format!("## Your own instructions\n{assistant}")),
+        "{}",
+        req.system
+    );
 }
 
 #[test]

@@ -150,6 +150,29 @@ async fn a_new_install_is_added_and_a_removal_dropped() {
     assert_eq!(last_view(&sink, "notes"), Value::Null);
 }
 
+/// Where a lesson may edit a plugin's agent file in place: its source, never Papote's copy.
+#[tokio::test]
+async fn only_a_plugin_read_from_a_local_folder_has_a_source_folder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = InstalledStore::new(&tmp.path().join("data"));
+    install(&store, tmp.path(), "1.0.0");
+    let (catalog, _) = Catalog::load_with(&[], Some(&store), &mut |_| {});
+    let (installed, _sink) = host(catalog);
+    assert_eq!(
+        installed.source_folder("notes"),
+        None,
+        "an update replaces it"
+    );
+    assert_eq!(installed.source_folder("nobody"), None);
+
+    // The same id from a local folder, hiding the installed one: read in place.
+    let local = tmp.path().join("local");
+    write(&local.join("notes"), "9.0.0-dev");
+    let (catalog, _) = Catalog::load_with(std::slice::from_ref(&local), Some(&store), &mut |_| {});
+    let (host, _sink) = host(catalog);
+    assert_eq!(host.source_folder("notes"), Some(local.join("notes")));
+}
+
 #[tokio::test]
 async fn a_local_plugin_of_the_id_keeps_running_and_says_what_it_shadows() {
     let tmp = tempfile::tempdir().unwrap();

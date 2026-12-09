@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 const REVIEWER: &str = ".papote/agents/reviewer.md";
 
-fn apply(text: Option<&str>) -> LessonAnswer {
+pub(super) fn apply(text: Option<&str>) -> LessonAnswer {
     LessonAnswer {
         choice: LessonChoice::Apply,
         text: text.map(str::to_owned),
@@ -107,7 +107,10 @@ fn an_over_long_reply_is_refused() {
 
 /// Has the teacher propose `lessons` (given the source conversation and its first message)
 /// and returns the `lessons` card.
-fn proposed(w: &mut World, lessons: impl Fn(&ConversationId, &str) -> Vec<Value>) -> Card {
+pub(super) fn proposed(
+    w: &mut World,
+    lessons: impl Fn(&ConversationId, &str) -> Vec<Value>,
+) -> Card {
     let source = w.conv.clone();
     let message = w.messages()[0].id.to_string();
     w.provider.push_tool_call(
@@ -120,7 +123,11 @@ fn proposed(w: &mut World, lessons: impl Fn(&ConversationId, &str) -> Vec<Value>
     w.pending_card()
 }
 
-fn answer(w: &World, card: &Card, lessons: Vec<LessonAnswer>) -> Result<(), EngineError> {
+pub(super) fn answer(
+    w: &World,
+    card: &Card,
+    lessons: Vec<LessonAnswer>,
+) -> Result<(), EngineError> {
     let resumed = block_on(
         w.engine
             .answer_card(&card.id, &CardAnswer::Lessons { lessons }),
@@ -131,9 +138,9 @@ fn answer(w: &World, card: &Card, lessons: Vec<LessonAnswer>) -> Result<(), Engi
     Ok(())
 }
 
-type Outcomes = (Option<CardStatus>, Vec<(LessonResult, Option<String>)>);
+pub(super) type Outcomes = (Option<CardStatus>, Vec<(LessonResult, Option<String>)>);
 
-fn outcomes(w: &World, card: &Card) -> Outcomes {
+pub(super) fn outcomes(w: &World, card: &Card) -> Outcomes {
     let card = w.cards().into_iter().find(|c| c.id == card.id).unwrap();
     let Some(CardOutcome::Lessons(o)) = &card.outcome else {
         panic!("{:?}", card.outcome)

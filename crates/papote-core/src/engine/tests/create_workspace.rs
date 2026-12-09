@@ -1,12 +1,12 @@
 //! `papote.create_workspace` over the fakes: the folder asked of the server, the workspace
 //! recorded, the calling conversation moved mid-turn, and every refusal an error result.
 
+use super::learn::Disk;
 use super::{World, world};
 use crate::conversation::ConversationState;
 use crate::create_workspace::{
     Cleanup, FolderError, FolderPlan, GIT_MISSING, MadeFolder, WorkspaceFolders,
 };
-use crate::engine::home::OUTSIDE_WORKSPACE_NOTE;
 use crate::fakes::block_on;
 use crate::ids::WorkspaceSlug;
 use crate::message::Block;
@@ -97,6 +97,11 @@ fn results(w: &World) -> Vec<(String, bool)> {
         .collect()
 }
 
+/// Layer 4 as the instructions end with it: the agent's own, `body`.
+fn own(body: &str) -> String {
+    format!("\n\n## Your own instructions\n{body}")
+}
+
 fn call(w: &World, input: Value) {
     w.provider
         .push_tool_call("toolu_1", "papote__create_workspace", input);
@@ -146,13 +151,85 @@ fn a_new_workspace_is_made_in_the_root_and_the_conversation_moves_into_it_mid_tu
         .collect();
     assert_eq!(tools(0), outside);
     assert_eq!(tools(1), inside);
-    assert!(requests[0].system.contains(OUTSIDE_WORKSPACE_NOTE));
-    assert!(!requests[1].system.contains(OUTSIDE_WORKSPACE_NOTE));
+    // The Home file told the first step; the next is the workspace's Assistant, which no
+    // longer reads it.
+    let home = &crate::agents::home().body;
+    let assistant = &crate::agents::assistant().body;
+    assert!(requests[0].system.ends_with(&own(home)));
+    assert!(!requests[1].system.contains(home.as_str()));
+    assert!(requests[1].system.contains("## Workspace\n"));
+    assert!(requests[1].system.ends_with(&own(assistant)));
+    assert_eq!(conv.agent, "assistant");
     // Its header was published on the workspace's topic and the list.
     let dev = block_on(w.engine.workspace_snapshot(&slug)).unwrap();
     assert!(dev.conversations.contains_key(&w.conv));
     let all = block_on(w.engine.workspaces_snapshot()).unwrap();
     assert!(all.workspaces.contains_key(&slug));
+}
+
+#[test]
+fn after_the_move_the_same_turn_goes_on_as_the_workspaces_assistant_with_its_override() {
+    let f = folders();
+    let w = home_world(&f);
+    // The folder opened already holds an override of the Assistant, which narrows its tools.
+    let disk = Arc::new(Disk::default());
+    disk.0.lock().unwrap().insert(
+        ".papote/agents/overrides/assistant.md".into(),
+        "---\nname: assistant\ndescription: The site's Assistant.\n\
+         tools: [papote.guide]\n---\nYou are the Assistant of this site."
+            .into(),
+    );
+    let engine = (w.restarted())
+        .with_workspace_folders(f.clone())
+        .with_agent_files(disk);
+    let w = World { engine, ..w };
+    let mine = Path::new(&root()).join("site").display().to_string();
+    call(
+        &w,
+        json!({ "name": "Site", "folder": { "kind": "open", "path": mine } }),
+    );
+    assert_eq!(
+        w.conversation().workspace,
+        Some(WorkspaceSlug::parse("site").unwrap())
+    );
+
+    let requests = w.provider.requests();
+    let tools =
+        |i: usize| -> Vec<String> { requests[i].tools.iter().map(|t| t.name.clone()).collect() };
+    // Before the move: the Home file, and the core's tools whatever a file says.
+    let home = &crate::agents::home().body;
+    assert!(requests[0].system.ends_with(&own(home)));
+    let outside: Vec<String> = core_tools_for(false).into_iter().map(|t| t.name).collect();
+    assert_eq!(tools(0), outside);
+    // The very next step, in the same turn: the workspace's override, its body and its tools.
+    assert_eq!(requests.len(), 2, "one turn, two steps");
+    assert!(
+        requests[1]
+            .system
+            .ends_with(&own("You are the Assistant of this site.")),
+        "{}",
+        requests[1].system
+    );
+    assert!(!requests[1].system.contains(home.as_str()));
+    assert_eq!(
+        tools(1),
+        [
+            "papote__ask",
+            "papote__confirm",
+            "papote__notify",
+            "papote__guide"
+        ]
+    );
+    assert_eq!(w.conversation().agent, "assistant");
+
+    // And the turns after it.
+    w.provider.push_text("Ok.");
+    w.send("Go on");
+    let next = w.provider.requests().pop().unwrap();
+    assert!(
+        next.system
+            .ends_with(&own("You are the Assistant of this site."))
+    );
 }
 
 #[test]

@@ -1,10 +1,9 @@
 //! The instructions of a step, gathered through the ports and written by
 //! [`crate::instructions::Layers::render`]: Papote's rules, the workspace and the plugins the
 //! agent can propose, a note per added plugin, the agent's own (the body of its file; the
-//! Assistant's fixed text).
+//! Assistant's fixed text, or its Home file's outside any workspace).
 
 use super::drive::Run;
-use super::home::OUTSIDE_WORKSPACE_NOTE;
 use super::{Engine, EngineError};
 use crate::ids::WorkspaceSlug;
 use crate::instructions::{Layers, LinkLine, PluginLine, ProposableLine, WorkspaceLayer};
@@ -16,22 +15,20 @@ use crate::propose::PROPOSE_PLUGIN;
 impl Engine {
     /// The instructions of one model call of `run`'s conversation, read again at every step, so a plugin
     /// added or removed, a workspace renamed or a conversation moved into a workspace counts
-    /// from the next step. Outside any workspace: the rules and [`OUTSIDE_WORKSPACE_NOTE`].
+    /// from the next step. Outside any workspace layers 2 and 3 are empty: the rules, then the
+    /// agent's own, which for the Assistant is its Home file ([`crate::agents::home`]) and says
+    /// what a conversation lacks there.
     pub(super) async fn system_prompt_for(&self, run: &Run) -> Result<String, EngineError> {
         let conv = &run.conv;
-        let rules = &self.config.system_prompt;
-        let layers = match &conv.workspace {
-            None => Layers {
-                rules: format!("{rules}\n\n{OUTSIDE_WORKSPACE_NOTE}"),
-                workspace: None,
-                agent: run.agent.instructions.clone(),
-            },
-            Some(slug) => Layers {
-                rules: rules.clone(),
-                workspace: Some(self.workspace_layer_of(run, slug).await?),
-                // Layer 4: the agent file's body; the Assistant's fixed text for the Assistant.
-                agent: run.agent.instructions.clone(),
-            },
+        let workspace = match &conv.workspace {
+            None => None,
+            Some(slug) => Some(self.workspace_layer_of(run, slug).await?),
+        };
+        let layers = Layers {
+            rules: self.config.system_prompt.clone(),
+            workspace,
+            // Layer 4: the agent file's body; the Assistant's fixed text for the Assistant.
+            agent: run.agent.instructions.clone(),
         };
         Ok(layers.render())
     }

@@ -1,12 +1,12 @@
 //! The teacher's tools in the loop (wiki: Core tools and cards › `papote.read_conversation`,
-//! `papote.propose_lesson`, `papote.instructions`), and the person's answer to its `lessons`
-//! card: the core checks every target and writes only on **Apply**.
+//! `papote.propose_lesson`), and what a proposal is checked against: the core checks every
+//! target and writes only on **Apply** ([`super::learn_answer`]). `papote.read_instructions` is
+//! [`super::learn_read`].
 
-use super::agents::ASSISTANT_INSTRUCTIONS;
 use super::drive::Run;
 use super::tools::ToolStep;
 use super::{Engine, EngineError};
-use crate::agent_file::{Agent, AgentOrigin, override_path};
+use crate::agent_file::override_path;
 use crate::card::CardBody;
 use crate::conversation::Conversation;
 use crate::ids::{ConversationId, ToolCallId};
@@ -14,6 +14,7 @@ use crate::learn::lesson::{
     INSTRUCTIONS_FILE, Lesson, LessonsData, apply_edit, check_result, check_target, fallback,
     parse_lessons,
 };
+use crate::learn::targets::LessonTargets;
 use crate::learn::transcript::page;
 use crate::learn::{
     PROPOSE_LESSON, READ_CONVERSATION, READ_INSTRUCTIONS, TEACHER, TEACHER_ONLY,
@@ -23,12 +24,12 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Where lessons are written: the workspace's folder, the cap on a file, and the files of
-/// the workspace's own agents that load (the only targets besides the instructions).
+/// Where lessons are written: the workspace's folder, the cap on a file, and the files a
+/// lesson may edit there besides the instructions and the Teacher's override.
 pub(super) struct LessonContext {
     pub folder: String,
     pub cap: usize,
-    pub targets: Vec<String>,
+    pub targets: LessonTargets,
 }
 
 /// A proposal while its lessons are checked: each target's text as the lessons so far leave
@@ -147,101 +148,6 @@ impl Engine {
         }
     }
 
-    /// What the agents of `slug` are told, or one agent's file whole.
-    async fn read_instructions(
-        &self,
-        slug: &crate::ids::WorkspaceSlug,
-        input: &Value,
-    ) -> Result<String, String> {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Args {
-            #[serde(default)]
-            agent: Option<String>,
-        }
-        let args: Args =
-            serde_json::from_value(input.clone()).map_err(|e| format!("invalid params: {e}"))?;
-        let ws = self.workspace(slug).await.map_err(|e| e.to_string())?;
-        let agents = self.agents(slug).await.map_err(|e| e.to_string())?;
-        if let Some(name) = args.agent {
-            let agent = agents
-                .iter()
-                .find(|a| a.entry.name == name)
-                .ok_or_else(|| format!("no agent named {name}"))?;
-            return self.agent_text(ws.folder.as_deref(), agent).await;
-        }
-        let mut out = format!(
-            "## Papote's built-in rules (every agent; they ship with Papote: never a target)\n{}\n\n\
-             ## The Assistant's own instructions (never a target)\n{}\n\n",
-            self.config.system_prompt.trim_end(),
-            assistant_in_effect(&agents),
-        );
-        let teacher_path = override_path(TEACHER);
-        let teacher = match self.teacher_override(Some(slug)).await {
-            Some(body) => format!("The workspace's override {teacher_path} is in effect:\n{body}"),
-            None => format!(
-                "The built-in text is in effect (no override that loads):\n{}",
-                self.teacher_instructions(Some(slug)).await
-            ),
-        };
-        out.push_str(&format!(
-            "## Your own instructions (the Teacher's)\nA lesson about how the Teacher works may \
-             edit {teacher_path}, body only; it is created from the built-in text when missing. \
-             {teacher}\n\n"
-        ));
-        let cap = ws.settings.instructions_max_bytes;
-        match &ws.folder {
-            None => out.push_str(
-                "## .papote/instructions.md\nThis workspace has no folder: no lesson can be \
-                 written. Say so in your report.\n\n",
-            ),
-            Some(folder) => match self.agent_files.read_text(folder, INSTRUCTIONS_FILE).await {
-                Ok(Some(text)) => out.push_str(&format!(
-                    "## {INSTRUCTIONS_FILE} (every agent of the workspace; {} of {cap} bytes)\n{}\n\n",
-                    text.len(),
-                    text.trim_end()
-                )),
-                Ok(None) => out.push_str(&format!(
-                    "## {INSTRUCTIONS_FILE} (cap {cap} bytes)\nIt does not exist yet: the first \
-                     applied lesson creates it.\n\n"
-                )),
-                Err(e) => out.push_str(&format!(
-                    "## {INSTRUCTIONS_FILE}\nIt could not be read: {e}\n\n"
-                )),
-            },
-        }
-        out.push_str("## Agents\n");
-        for a in &agents {
-            out.push_str(&format!("- {}\n", agent_line(a)));
-        }
-        out.push_str("Give `agent` to read one agent's file whole.");
-        Ok(out)
-    }
-
-    async fn agent_text(&self, folder: Option<&str>, agent: &Agent) -> Result<String, String> {
-        let e = &agent.entry;
-        match (&e.origin, folder, &e.path) {
-            (AgentOrigin::Papote, ..) => Ok(format!(
-                "{} is Papote's own: never a target. {}",
-                e.name,
-                assistant_in_effect(std::slice::from_ref(agent))
-            )),
-            (AgentOrigin::Workspace, Some(folder), Some(path)) => {
-                match self.agent_files.read_text(folder, path).await? {
-                    Some(text) => Ok(format!("{path} (a lesson may edit its body):\n{text}")),
-                    None => Err(format!("{path} is no longer there")),
-                }
-            }
-            (AgentOrigin::Plugin { plugin }, ..) => Ok(format!(
-                "{} is lent by the plugin {plugin}: never a target (its update would overwrite \
-                 the file). Put its lesson in {INSTRUCTIONS_FILE} under a heading naming it. Its \
-                 instructions:\n{}",
-                e.name, agent.instructions
-            )),
-            _ => Err(format!("{} has no file to read", e.name)),
-        }
-    }
-
     async fn propose_lesson(&self, run: &Run, id: &ToolCallId, input: &Value) -> ToolStep {
         let lessons = match parse_lessons(input) {
             Ok(l) => l,
@@ -318,7 +224,8 @@ impl Engine {
         Ok(())
     }
 
-    /// The workspace's folder, its cap and the files of its own agents that load.
+    /// The workspace's folder, its cap and the files a lesson may edit there, read now
+    /// ([`Engine::lesson_targets`]).
     pub(super) async fn lesson_context(
         &self,
         conv: &Conversation,
@@ -332,11 +239,7 @@ impl Engine {
             .folder
             .ok_or("this workspace has no folder: no lesson can be written")?;
         let agents = self.agents(slug).await.map_err(|e| e.to_string())?;
-        let targets = agents
-            .into_iter()
-            .filter(|a| a.entry.origin == AgentOrigin::Workspace && a.entry.loaded())
-            .filter_map(|a| a.entry.path)
-            .collect();
+        let targets = self.lesson_targets(&folder, &agents).await;
         Ok(LessonContext {
             folder,
             cap: ws.settings.instructions_max_bytes as usize,
@@ -359,52 +262,17 @@ impl Engine {
             .read_text(folder, target)
             .await
             .map_err(|e| format!("{target} could not be read: {e}"))?;
-        // The teacher's override, missing, starts from the built-in text, as Customize seeds it;
-        // the file is written once, with the lesson applied.
         let t = match read {
             Some(t) => t,
-            None if target == override_path(TEACHER) => teacher_override_seed(),
-            None => String::new(),
+            // The first lesson creates the instructions file.
+            None if target == INSTRUCTIONS_FILE => String::new(),
+            // The teacher's override, missing, starts as the shipped file, whole; it is written
+            // once, with the lesson applied.
+            None if target == override_path(TEACHER) => teacher_override_seed().to_owned(),
+            // An agent's file or a source file is edited, never created.
+            None => return Err(format!("{target} is no longer there")),
         };
         texts.insert(target.to_owned(), t.clone());
         Ok(t)
-    }
-}
-
-/// One agent in `papote.read_instructions`'s list.
-fn agent_line(a: &Agent) -> String {
-    let e = &a.entry;
-    let path = e.path.as_deref().unwrap_or_default();
-    let what = match (&e.origin, &e.problem) {
-        (_, Some(p)) => format!("{path}, not loaded: {}", p.message),
-        (AgentOrigin::Papote, _) => "built in: never a target".to_owned(),
-        (AgentOrigin::Workspace, _) => format!("workspace file {path}: a lesson may edit its body"),
-        (AgentOrigin::Plugin { plugin }, _) => format!(
-            "lent by the plugin {plugin} ({path}): never a target; its lessons go in \
-             {INSTRUCTIONS_FILE} under a heading naming it"
-        ),
-    };
-    if e.description.is_empty() {
-        format!("{}: {what}", e.name)
-    } else {
-        format!("{}: {what}. {}", e.name, e.description)
-    }
-}
-
-/// The Assistant's instructions as its turns run them, from `agents` as `Engine::agents` lists
-/// them: the workspace's override when one loads (as `Engine::run_agent` reads it), else the
-/// built-in text. Neither is a lesson's target.
-fn assistant_in_effect(agents: &[Agent]) -> String {
-    let own = agents.iter().find_map(|a| {
-        let e = &a.entry;
-        let path = e.override_path.as_deref()?;
-        (e.name == crate::choice::ASSISTANT && e.override_problem.is_none()).then_some((path, a))
-    });
-    match own {
-        Some((path, a)) => format!(
-            "The workspace's override {path} is in effect:\n{}",
-            a.instructions
-        ),
-        None => format!("The built-in text is in effect:\n{ASSISTANT_INSTRUCTIONS}"),
     }
 }

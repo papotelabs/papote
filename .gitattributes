@@ -1,3 +1,8 @@
 # Compiled WebAssembly: never diffed nor converted (the runner's test fixture, compiled caches).
 *.wasm binary
 *.cwasm binary
+
+# Text compiled into Papote and sent to models (its own agents and rules): the same bytes on
+# every system, whatever core.autocrlf says.
+crates/papote-core/src/agents/*.md text eol=lf
+crates/papote-core/src/rules.md text eol=lf

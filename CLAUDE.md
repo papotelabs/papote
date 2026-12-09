@@ -4,7 +4,7 @@ The Rust crates are in `crates/` (server, core, Tauri app), the SolidJS shell in
 
 ## Code
 
-- Rust work goes to `rust-engineer`, the SolidJS shell to `shell-engineer`, plugins under `plugins/` (manifest, component, views, cards) to `plugin-writer`.
+- Rust work goes to `rust-engineer`, the SolidJS shell and packages to `ts-engineer`, plugins under `plugins/` (manifest, component, views, cards, agents) to `plugin-writer`. These are Papote agents, in `.papote/agents/`.
 - The wiki under `.papote/wiki/` is the specification; the agents read it before writing.
 - A small change (a few lines, styling, one file, a known fix) goes to its agent with `model: "claude-sonnet-5-5"` in `call_agent`; keep Opus for features, bugs not yet understood and reviews.
 - Before starting an Opus `call_agent`, read the 5-hour window: `curl -s localhost:8080/system/llm`, `subscription.windows`, `five_hour` `usedPercent` (`resetsAt` in seconds). An Opus feature burns about 7% of it in eight minutes, and a call cut off at 100% leaves half-written, untested files. From 80%, run only the Sonnet calls and tell the person when the window resets instead of starting the Opus one.
@@ -15,8 +15,8 @@ The Rust crates are in `crates/` (server, core, Tauri app), the SolidJS shell in
 
 ## Visual changes
 
-- A change to the app that departs from the wiki or the mockups updates them in the same task, by `papote-wiki-writer` and `mockup-designer`: do not ask whether to; the answer is always yes.
-- A new look described in words (a logo, an icon, a loader, an animation) is drawn by `mockup-designer` first, at the sizes it will be shown, and built only once the person has approved it: a look is judged by seeing it, and one built straight into the logo, icon and loader gets rolled back whole.
+- A change to the app that departs from the wiki or the mockups updates them in the same task, by `papote-wiki-writer` and `mockups.designer`: do not ask whether to; the answer is always yes.
+- A new look described in words (a logo, an icon, a loader, an animation) is drawn by `mockups.designer` first, at the sizes it will be shown, and built only once the person has approved it: a look is judged by seeing it, and one built straight into the logo, icon and loader gets rolled back whole.
 - When the person says a visual fix did not work, find where what they see comes from (the built app, the taskbar, the Tauri window) before changing the drawing again. The taskbar icon is what `crates/papote-app/src/window_icon.rs` loads from the built exe, so checking the icon files proves nothing.
 - To see the app yourself (a colour the person asks about, a check after a build), `localhost:1420` is no use while `papote-app` runs: it stays on "Starting the server…". Start your own copy, `PAPOTE_VITE_PORT=1430 node shell/scripts/papote-dev.mjs` in the background, `open` `http://127.0.0.1:1430/w/dev/<tab>`, then stop it by its PID.
 
@@ -27,7 +27,7 @@ The Rust crates are in `crates/` (server, core, Tauri app), the SolidJS shell in
 
 ## Wiki
 
-- Wiki pages (`.papote/wiki/`, indexed by `.papote/wiki.json`) are written by `papote-wiki-writer`, as files.
+- Wiki pages (`.papote/wiki/`, indexed by `.papote/wiki.json`) are written by `papote-wiki-writer`, with the wiki tools.
 
 ## Mockups
 

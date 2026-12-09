@@ -243,7 +243,7 @@ Runs or hands over to another agent. The agent to call is found with `papote.lis
 ### `papote.list_agents`
 Lists the agents of the workspace, so an agent can point the person to one that fits, or call it. Workspace-only. No card. No parameters; any field is invalid params.
 - **Read from** `Engine::agents` ([[Agent protocol]]), read again at each call, so an agent file edited or a plugin added during the conversation shows.
-- **Result:** a pretty JSON list, in Settings › Agents' order (the Assistant, the workspace's files, the plugins'). Each object: `name` (what a conversation stores: `assistant`, `reviewer`, `mockups.designer`), `description`, `from` (`papote`, `workspace` or `plugin <id>`), and when set `file`, `model` (`tier best` or `provider/model`), `effort`, `tools`, `disallowedTools`; `current: true` on the agent running the conversation; `problem` (the message) on a file that does not load.
+- **Result:** a pretty JSON list, in Settings › Agents' order (the Assistant, the agent writer `papote.agent-writer` since 2026-12-09, the workspace's files, the plugins'). Each object: `name` (what a conversation stores: `assistant`, `papote.agent-writer`, `reviewer`, `mockups.designer`), `description`, `from` (`papote`, `workspace` or `plugin <id>`), and when set `file`, `model` (`tier best` or `provider/model`), `effort`, `tools`, `disallowedTools`; `current: true` on the agent running the conversation; `problem` (the message) on a file that does not load.
 - It lists, `papote.call_agent` runs. Code: `crates/papote-core/src/agents_tool.rs`, `engine/core_tools.rs` (`list_agents_tool`).
 
 ### `papote.guide`

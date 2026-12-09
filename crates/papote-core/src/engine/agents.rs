@@ -1,30 +1,36 @@
-//! A workspace's agents (wiki: Agent protocol › Agents are Markdown files): the Assistant, the
-//! workspace's `.papote/agents/*.md` and the files its added plugins lend, read again each time
-//! they are asked for, so an edited file counts from the next conversation or turn.
+//! A workspace's agents (wiki: Agent protocol › Agents are Markdown files): Papote's own (the
+//! Assistant, the agent writer), the workspace's `.papote/agents/*.md` and the files its added
+//! plugins lend, read again each time they are asked for, so an edited file counts from the next
+//! conversation or turn.
 //!
 //! A turn takes its agent once, when its loop starts ([`RunAgent`]): the body of the file is
 //! layer 4 of the instructions and its `tools`/`disallowedTools` filter what is offered and
 //! what may be called. A conversation whose agent is no longer loaded (file deleted, broken,
 //! plugin removed) gets the [`crate::agent_file::ALWAYS_PRESENT`] tools only, and says so in
 //! layer 4: a missing file never widens what the agent may do.
+//!
+//! Outside any workspace the Assistant runs on its Home file ([`crate::agents::home`]). A turn
+//! that moves its conversation into a workspace (`papote.create_workspace`) takes its agent
+//! again there ([`Engine::publish_header`]), so its next step is the workspace's Assistant.
 
 use super::{Engine, EngineError};
 use crate::agent_file::{
-    Agent, AgentEntry, AgentFiles, AgentOrigin, AgentsSnapshot, FileChoice, Tier, ToolFilter,
-    assemble_with, override_path,
+    Agent, AgentEntry, AgentFiles, AgentOrigin, AgentsSnapshot, FileChoice, ToolFilter,
+    assemble_with, assistant_agent, override_path, teacher_agent,
 };
+use crate::agents::AGENT_WRITER;
 use crate::choice::{ASSISTANT, AgentOption, ChoiceOptions};
 use crate::ids::WorkspaceSlug;
-use crate::learn::{TEACHER, TEACHER_INSTRUCTIONS, teacher_filter, teacher_override_body};
+use crate::learn::{TEACHER, teacher_filter, teacher_instructions, teacher_override_body};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// The Assistant's display name.
 const ASSISTANT_LABEL: &str = "Assistant";
 
-/// The Assistant's own instructions, its layer 4: who it is. Fixed text, so the prompt of an
-/// Assistant conversation stays the same from step to step for the provider's cache.
-pub const ASSISTANT_INSTRUCTIONS: &str = "You are the Assistant of Papote.";
+/// The agent writer's display name; its name ([`AGENT_WRITER`]) stays what a conversation
+/// stores and `papote.call_agent` takes.
+const AGENT_WRITER_LABEL: &str = "Agent writer";
 
 /// What a turn takes from its agent.
 #[derive(Debug, Clone)]
@@ -33,18 +39,21 @@ pub(super) struct RunAgent {
     pub instructions: Option<String>,
     /// The tools it may be offered and call.
     pub filter: ToolFilter,
+    /// Taken outside any workspace: no longer the conversation's once it moves into one.
+    pub outside: bool,
 }
 
 impl Engine {
     /// Reads workspaces' agent files through `files` (the server's reads the disk); without
-    /// it every workspace has the Assistant alone.
+    /// it every workspace has Papote's own agents alone.
     pub fn with_agent_files(mut self, files: Arc<dyn AgentFiles>) -> Self {
         self.agent_files = files;
         self
     }
 
-    /// Every agent of workspace `slug`, loaded or not: the Assistant, the workspace's files
-    /// (none without a folder), then those of the plugins added to it. The slug must exist.
+    /// Every agent of workspace `slug`, loaded or not: Papote's own (the Assistant, the agent
+    /// writer), the workspace's files (none without a folder), then those of the plugins added
+    /// to it. The slug must exist.
     pub async fn agents(&self, slug: &WorkspaceSlug) -> Result<Vec<Agent>, EngineError> {
         let ws = self.workspace(slug).await?;
         let (workspace, overrides) = match &ws.folder {
@@ -67,9 +76,9 @@ impl Engine {
 
     /// The workspace file to open for agent `name` of `slug`: a workspace agent's own file, or
     /// the override of Papote's own or of a plugin's agent
-    /// ([`crate::agent_file::OVERRIDES_DIR`]), written first
-    /// from the built-in text or the plugin's file when it does not exist yet. Answers the
-    /// path, relative to the workspace's folder.
+    /// ([`crate::agent_file::OVERRIDES_DIR`]), written first as the file it overrides, whole
+    /// and verbatim (Papote's shipped file, [`crate::agents::file_of`], or the plugin's), when
+    /// it does not exist yet. Answers the path, relative to the workspace's folder.
     pub async fn agent_override(
         &self,
         slug: &WorkspaceSlug,
@@ -98,14 +107,9 @@ impl Engine {
                     .clone()
                     .ok_or_else(|| EngineError::Invalid(format!("{name} has no file")));
             }
-            AgentOrigin::Papote => format!(
-                "---\nname: {name}\ndescription: \"{}\"\n---\n\n{ASSISTANT_INSTRUCTIONS}\n",
-                agent
-                    .entry
-                    .description
-                    .replace('\\', "\\\\")
-                    .replace('"', "\\\"")
-            ),
+            AgentOrigin::Papote => crate::agents::file_of(name)
+                .ok_or_else(|| EngineError::Invalid(format!("{name} has no file")))?
+                .to_owned(),
             AgentOrigin::Plugin { plugin } => {
                 if !agent.entry.loaded() {
                     return Err(EngineError::Invalid(format!(
@@ -188,8 +192,10 @@ impl Engine {
         }
         match self.agents(slug).await {
             Ok(agents) => Ok(file_choice_in(&agents, agent)),
-            // The Assistant of a workspace gone runs on the built-in text.
-            Err(EngineError::NotFound { .. }) if agent == ASSISTANT => Ok(FileChoice::default()),
+            // The Assistant of a workspace gone runs on its shipped file.
+            Err(EngineError::NotFound { .. }) if agent == ASSISTANT => {
+                Ok(file_choice_in(&[], agent))
+            }
             Err(e) => Err(e),
         }
     }
@@ -215,29 +221,34 @@ impl Engine {
 
     /// What a turn of `agent` in `slug` (`None`: outside any workspace) runs with. The teacher
     /// is Papote's own, like the Assistant, but listed nowhere: only `conversation.learn`
-    /// starts it.
+    /// starts it. The agent writer, Papote's own too, is listed and runs as any listed agent
+    /// does: on the body and the tools of its file, or of its override.
+    ///
+    /// Outside any workspace the Assistant runs on its Home file ([`crate::agents::home`]):
+    /// its body, and none of its `tools`. What such a conversation is offered is
+    /// [`crate::tools::core_tools_for`]`(false)`, held in code, so the file never widens nor
+    /// narrows it. The conversation's agent stays `assistant`.
     pub(super) async fn run_agent(
         &self,
         slug: Option<&WorkspaceSlug>,
         agent: &str,
     ) -> Result<RunAgent, EngineError> {
+        let outside = slug.is_none();
         if agent == ASSISTANT || agent.is_empty() {
-            // The workspace's override, when it has one that loads; else the built-in text.
-            let own = match slug {
-                Some(slug) => self.assistant(slug).await?.filter(|a| {
-                    a.entry.override_path.is_some() && a.entry.override_problem.is_none()
-                }),
-                None => None,
-            };
-            return Ok(match own {
-                Some(a) => RunAgent {
-                    filter: a.filter(),
-                    instructions: Some(a.instructions),
-                },
-                None => RunAgent {
-                    instructions: Some(ASSISTANT_INSTRUCTIONS.to_owned()),
+            let Some(slug) = slug else {
+                return Ok(RunAgent {
+                    instructions: Some(crate::agents::home().body.clone()),
                     filter: ToolFilter::default(),
-                },
+                    outside,
+                });
+            };
+            // As the workspace has it: its override, when one loads; else Papote's shipped
+            // file (also for a workspace that no longer exists).
+            let a = (self.assistant(slug).await?).unwrap_or_else(assistant_agent);
+            return Ok(RunAgent {
+                filter: a.filter(),
+                instructions: Some(a.instructions),
+                outside,
             });
         }
         if agent == TEACHER {
@@ -245,6 +256,7 @@ impl Engine {
             return Ok(RunAgent {
                 instructions: Some(self.teacher_instructions(slug).await),
                 filter: teacher_filter(),
+                outside,
             });
         }
         let found = match slug {
@@ -255,6 +267,7 @@ impl Engine {
             Some(a) => RunAgent {
                 filter: a.filter(),
                 instructions: Some(a.instructions),
+                outside,
             },
             None => RunAgent {
                 instructions: Some(format!(
@@ -262,6 +275,7 @@ impl Engine {
                      have only papote__ask, papote__confirm and papote__notify. Tell the person."
                 )),
                 filter: ToolFilter::always_present_only(),
+                outside,
             },
         })
     }
@@ -273,7 +287,7 @@ impl Engine {
     pub(super) async fn teacher_instructions(&self, slug: Option<&WorkspaceSlug>) -> String {
         self.teacher_override(slug)
             .await
-            .unwrap_or_else(|| TEACHER_INSTRUCTIONS.to_owned())
+            .unwrap_or_else(|| teacher_instructions().to_owned())
     }
 
     /// The body of the teacher's override in `slug`, when there is one that loads.
@@ -288,7 +302,7 @@ impl Engine {
     }
 
     /// The Assistant as workspace `slug` has it (with its override, if any); `None` for a
-    /// workspace that no longer exists, so a turn there still runs on the built-in text.
+    /// workspace that no longer exists, so a turn there still runs on the shipped file.
     async fn assistant(&self, slug: &WorkspaceSlug) -> Result<Option<Agent>, EngineError> {
         match self.agents(slug).await {
             Ok(agents) => Ok(agents.into_iter().find(|a| a.entry.name == ASSISTANT)),
@@ -311,32 +325,27 @@ impl Engine {
 }
 
 /// The agent file step of a new conversation of `agent`, from its workspace's `agents` as
-/// [`Engine::agents`] lists them: the Assistant's override (when one loads) or a loaded agent's
-/// file; the Teacher always takes the best tier.
+/// [`Engine::agents`] lists them: a loaded agent's file (the Assistant's is its override when
+/// one loads, else its shipped file, also where `agents` does not list it: outside a workspace).
+/// The Teacher always takes its shipped file's, whatever an override says.
 pub(super) fn file_choice_in(agents: &[Agent], agent: &str) -> FileChoice {
-    // Finding what went wrong is the hardest reading there is (decision 9).
+    // The best tier: finding what went wrong is the hardest reading there is (decision 9).
     if agent == TEACHER {
-        return FileChoice {
-            tier: Some(Tier::Best),
-            ..FileChoice::default()
-        };
+        return teacher_agent().entry.file_choice();
     }
-    agents
-        .iter()
-        .find(|a| a.entry.name == agent)
-        .filter(|a| match agent == ASSISTANT {
-            // Its override's model and effort, when it has one that loads.
-            true => a.entry.override_path.is_some() && a.entry.override_problem.is_none(),
-            false => a.entry.loaded(),
-        })
-        .map(|a| a.entry.file_choice())
-        .unwrap_or_default()
+    match agents.iter().find(|a| a.entry.name == agent) {
+        Some(a) if a.entry.loaded() => a.entry.file_choice(),
+        Some(_) => FileChoice::default(),
+        None if agent == ASSISTANT => assistant_agent().entry.file_choice(),
+        None => FileChoice::default(),
+    }
 }
 
-/// The chip's entry: the Assistant's display name, a file agent's name.
+/// The chip's entry: the display name of one of Papote's own agents, a file agent's name.
 fn option_of(entry: &AgentEntry) -> AgentOption {
     let label = match entry.origin {
         AgentOrigin::Papote if entry.name == ASSISTANT => ASSISTANT_LABEL.to_owned(),
+        AgentOrigin::Papote if entry.name == AGENT_WRITER => AGENT_WRITER_LABEL.to_owned(),
         _ => entry.name.clone(),
     };
     AgentOption {

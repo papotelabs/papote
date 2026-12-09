@@ -96,4 +96,3 @@ Nothing is committed. The whole workspace passes `cargo clippy`, `cargo test` (b
 - **Toolchain.** `RUSTUP_TOOLCHAIN=1.88.0` in AIDE's shell overrides `rust-toolchain.toml` (1.89), so every plugin's `pnpm test`/`lint` and the Runner's builds fail in such a shell until the variable goes.
 - **Uncommitted tree.** Nothing is committed and the tree mixes this work with another conversation's (`Topic::McpLinks`, `papote-mcp-client`, `papote-process`, `papote-provider-claude-code`). Decided 2026-12-08: it stays uncommitted for now; the person commits once the other conversation's work is done.
 - **Never run.** The Terminal e2e suite was not run, Unix-only code was not compiled (no Linux target installed), and Docker images and scanners were never run.
-- **Stale agent doc.** `.claude/agents/plugin-writer.md` says plugin `agents` are not served; `engine/agents.rs` loads them.

@@ -2,8 +2,9 @@
 import type { AgentEntry } from "./AgentEntry";
 
 /**
- * The agents of a workspace, the snapshot of the topic `workspace/<slug>/agents`: the
- * Assistant first, then the workspace's files by path, then the plugins' by plugin and path.
+ * The agents of a workspace, the snapshot of the topic `workspace/<slug>/agents`: Papote's
+ * own first (the Assistant, then the agent writer), then the workspace's files by path, then
+ * the plugins' by plugin and path.
  */
 export type AgentsSnapshot = { 
 /**

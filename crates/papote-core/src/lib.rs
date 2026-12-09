@@ -8,6 +8,7 @@
 pub mod add_plugin_source;
 pub mod agent_default;
 pub mod agent_file;
+pub mod agents;
 pub mod agents_tool;
 pub mod approval_levels;
 pub mod ask;

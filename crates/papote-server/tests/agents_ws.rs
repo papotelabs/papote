@@ -60,15 +60,31 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
     let listed = &snap["snapshot"]["agents"];
     assert_eq!(
         names(listed),
-        vec!["assistant", "bare", "broken", "reviewer"],
+        vec![
+            "assistant",
+            "papote.agent-writer",
+            "bare",
+            "broken",
+            "reviewer"
+        ],
         "{snap}"
     );
     assert_eq!(listed[0]["origin"], json!({ "kind": "papote" }));
-    assert_eq!(listed[1]["ignoredModel"], "claude-opus-4-6", "{snap}");
-    assert!(listed[1].get("problem").is_none(), "{snap}");
-    assert_eq!(listed[2]["problem"]["field"], "description", "{snap}");
+    // Papote's own agent writer: no file in the workspace, its shipped file's tier and tools.
+    assert_eq!(listed[1]["origin"], json!({ "kind": "papote" }), "{snap}");
+    assert!(listed[1].get("path").is_none(), "{snap}");
     assert_eq!(
-        listed[3],
+        listed[1]["model"],
+        json!({ "kind": "tier", "tier": "best" }),
+        "{snap}"
+    );
+    assert_eq!(listed[1]["effort"], "high", "{snap}");
+    assert_eq!(listed[1]["tools"][0], "files.*", "{snap}");
+    assert_eq!(listed[2]["ignoredModel"], "claude-opus-4-6", "{snap}");
+    assert!(listed[2].get("problem").is_none(), "{snap}");
+    assert_eq!(listed[3]["problem"]["field"], "description", "{snap}");
+    assert_eq!(
+        listed[4],
         json!({
             "name": "reviewer",
             "description": "Reviews code.",
@@ -89,7 +105,11 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
         .await;
     assert_eq!(
         names(&choices["result"]["agents"]),
-        vec!["assistant", "bare", "reviewer"]
+        vec!["assistant", "papote.agent-writer", "bare", "reviewer"]
+    );
+    assert_eq!(
+        choices["result"]["agents"][1]["label"], "Agent writer",
+        "{choices}"
     );
     let home = c.call("conversation.choices", Value::Null).await;
     assert_eq!(
@@ -102,9 +122,9 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
     let rows = c
         .call("settings.agents", json!({ "workspace": "default" }))
         .await;
-    assert_eq!(rows["result"]["agents"][2]["name"], "reviewer", "{rows}");
+    assert_eq!(rows["result"]["agents"][3]["name"], "reviewer", "{rows}");
     assert_eq!(
-        rows["result"]["agents"][2]["resolved"],
+        rows["result"]["agents"][3]["resolved"],
         json!({ "provider": "fake", "model": "fake-small", "effort": "low" })
     );
     let created = c
@@ -162,6 +182,13 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
     assert_eq!(p["ops"][0]["path"], json!(["agents"]));
     assert_eq!(
         names(&p["ops"][0]["value"]),
-        vec!["assistant", "bare", "broken", "reviewer", "writer"]
+        vec![
+            "assistant",
+            "papote.agent-writer",
+            "bare",
+            "broken",
+            "reviewer",
+            "writer"
+        ]
     );
 }

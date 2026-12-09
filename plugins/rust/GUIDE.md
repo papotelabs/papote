@@ -24,4 +24,9 @@ Each run takes at most 110 s (`timeoutSeconds`, default 110: a tool call has 120
 
 Prefer `rust.build` and `rust.test` to running cargo through `papote.run_trimmed`: they always add `--offline` (an agent's build never downloads; what is missing is fetched when the person builds) and `--target-dir <target>/agent`, `<target>` being the project's target folder as `cargo metadata` reports it (the one target folder agents share: the running app locks `<target>/debug`), and on Windows the `ProgramFiles`, `windir`… values rust-lld needs to find `kernel32.lib` when the sandbox lacks them (`envAdded` names them). Never make another target folder and never run `cargo clean`. They do not start rust-analyzer. Run `cargo fmt` and other commands with `papote.run_trimmed`.
 
+**Running cargo yourself** (through `papote.run_trimmed`: a test that needs a program `rust.test` lacks, a crate that is its own Cargo project, which takes `--manifest-path`):
+- Pass `--config env.<NAME>='<value>'` for each variable `rust.test` lists under `envAdded`, so linking finds the system libraries; without them it fails on `kernel32.lib`.
+- Use the toolchain the root `Cargo.toml`'s `rust-version` names (`cargo +<version> …`) when the default one is older.
+- After a dependency changes, run `cargo fetch` before `rust.build` or `rust.test`, which run offline.
+
 Hand bigger tasks to the plugin's agents: `rust.writer` (write or change code), `rust.reviewer` (review a change, no edits), `rust.tester` (write and run tests), `rust.debugger` (find the cause of a failure).

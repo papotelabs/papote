@@ -3,8 +3,8 @@
 //! starts the teacher on them in a new conversation tagged `learning`, which holds the ids it
 //! may read ([`Conversation::learning_from`]).
 
+use super::agents::file_choice_in;
 use super::{Engine, EngineError};
-use crate::agent_file::{FileChoice, Tier};
 use crate::choice::ChoicePatch;
 use crate::conversation::{Conversation, ConversationState};
 use crate::ids::{ConversationId, RunId, WorkspaceSlug};
@@ -150,16 +150,13 @@ impl Engine {
     }
 
     /// The teacher's provider, model and effort: `choice`, else its default in the workspace
-    /// (Settings › Agents), else the `best` tier.
+    /// (Settings › Agents), else what its shipped file names (the `best` tier).
     async fn teacher_choice(
         &self,
         slug: &WorkspaceSlug,
         choice: &ChoicePatch,
     ) -> Result<crate::choice::Choice, EngineError> {
-        let file = FileChoice {
-            tier: Some(Tier::Best),
-            ..FileChoice::default()
-        };
+        let file = file_choice_in(&[], TEACHER);
         let default = self.ports.store.agent_defaults(slug).await?.remove(TEACHER);
         let general = self.ports.store.general_agent_default(slug).await?;
         let patch = ChoicePatch {

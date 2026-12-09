@@ -35,13 +35,24 @@ async fn a_default_is_listed_set_published_and_applied_to_new_conversations_only
     let listed = c
         .call("settings.agents", json!({ "workspace": "default" }))
         .await;
+    let rows = listed["result"]["agents"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "Papote's own agents: {listed}");
     assert_eq!(
-        listed["result"]["agents"],
-        json!([{
+        rows[0],
+        json!({
             "name": "assistant", "label": "Assistant", "default": null,
             "resolved": { "provider": "fake", "model": "test-model", "effort": null },
             "defaultUnavailable": false
-        }]),
+        }),
+        "{listed}"
+    );
+    assert_eq!(
+        (&rows[1]["name"], &rows[1]["label"], &rows[1]["default"]),
+        (
+            &json!("papote.agent-writer"),
+            &json!("Agent writer"),
+            &json!(null)
+        ),
         "{listed}"
     );
 

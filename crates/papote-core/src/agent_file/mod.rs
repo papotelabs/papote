@@ -4,7 +4,9 @@
 //!
 //! A workspace's agents are `.papote/agents/*.md` in its folder (never `.claude/agents/`); a
 //! plugin's are the files its manifest's `agents` lists, named `<plugin>.<name>` outside it;
-//! Papote's own is the Assistant. The core parses and checks ([`parse`]), lists ([`list`]) and
+//! Papote's own (the Assistant, the agent writer, the Teacher) are files too, shipped with it
+//! ([`crate::agents`]).
+//! The core parses and checks ([`parse`]), lists ([`list`]) and
 //! filters tools ([`ToolFilter`]); reading the files is the server's and the plugin host's
 //! ([`AgentFiles`], [`crate::plugin::PluginHost::agent_files`]).
 //!
@@ -18,7 +20,9 @@ mod list;
 mod parse;
 
 pub use filter::{ALWAYS_PRESENT, ToolFilter};
-pub use list::{assemble, assemble_with, assistant_entry};
+pub use list::{
+    agent_writer_agent, assemble, assemble_with, assistant_agent, assistant_entry, teacher_agent,
+};
 pub use parse::{ParsedAgent, parse, parse_override};
 
 use crate::choice::{ChoicePatch, Effort};
@@ -46,7 +50,8 @@ pub const MAX_AGENT_FILE: usize = 256 * 1024;
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export)]
 pub enum AgentOrigin {
-    /// Papote's own (the Assistant): no file.
+    /// Papote's own (the Assistant, the agent writer): the file it ships with
+    /// ([`crate::agents`]), none in the workspace.
     Papote,
     /// A file of the workspace's `.papote/agents/`.
     Workspace,
@@ -126,9 +131,10 @@ impl AgentProblem {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AgentEntry {
-    /// The name a conversation stores and `call_agent` takes: `assistant`, a workspace
-    /// agent's bare name, `<plugin>.<name>` for a plugin's. For a file not loaded, its name
-    /// if it has one, else its file name without `.md`.
+    /// The name a conversation stores and `call_agent` takes: `assistant` and
+    /// `papote.agent-writer` for Papote's own, a workspace agent's bare name, `<plugin>.<name>`
+    /// for a plugin's. For a file not loaded, its name if it has one, else its file name
+    /// without `.md`.
     pub name: String,
     /// When to use it; empty for a file not loaded without one.
     pub description: String,
@@ -214,7 +220,8 @@ impl AgentEntry {
 /// default ([`crate::choice::ChoiceOptions::resolve_default`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileChoice {
-    /// An exact `provider/model` and the effort; empty for no file (the Assistant).
+    /// An exact `provider/model` and the effort; empty for a file that names neither (the
+    /// Assistant's, as shipped).
     pub patch: ChoicePatch,
     /// The tier the file's `model` names, if it names one.
     pub tier: Option<Tier>,
@@ -225,14 +232,16 @@ pub struct FileChoice {
 pub struct Agent {
     /// What is listed.
     pub entry: AgentEntry,
-    /// The body of its file (or of its override), layer 4 of the instructions; empty for the
-    /// Assistant without an override (its built-in text runs) and for a file not loaded.
+    /// The body of its file (or of its override), layer 4 of the instructions: for one of
+    /// Papote's own without an override that loads, the body of its shipped file. Empty for a
+    /// file not loaded.
     pub instructions: String,
 }
 
 impl Agent {
-    /// The tools it may be offered. A workspace's own file means what it says: no `tools`, every
-    /// tool. An agent a plugin lends is bounded ([`lent_allowlist`]): its plugin's own tools and
+    /// The tools it may be offered. A workspace's own file means what it says, and so does one
+    /// Papote ships (the agent writer's list is its filter): no `tools`, every tool. An agent a
+    /// plugin lends is bounded ([`lent_allowlist`]): its plugin's own tools and
     /// the ones its file names, never every tool by leaving the list out (wiki: Plugin abuse
     /// review, finding 4).
     pub fn filter(&self) -> ToolFilter {
@@ -290,24 +299,27 @@ pub trait AgentFiles: Send + Sync {
     }
 
     /// The text of `path` under `folder`: `.papote/instructions.md`, an agent file of
-    /// [`AGENTS_DIR`] or an override of [`OVERRIDES_DIR`] (the implementation refuses any
-    /// other path). `Ok(None)` when it does not
-    /// exist; an error, for the person, when it cannot be read or is not UTF-8.
+    /// [`AGENTS_DIR`], an override of [`OVERRIDES_DIR`], or a source file a lesson may edit
+    /// ([`crate::learn::targets`]: one of Papote's own shipped files at its repository path, an
+    /// agent file of a plugin read from a local folder inside `folder`). The implementation
+    /// refuses any other path. `Ok(None)` when it does not exist; an error, for the person,
+    /// when it cannot be read or is not UTF-8.
     async fn read_text(&self, folder: &str, path: &str) -> Result<Option<String>, String> {
         let _ = (folder, path);
         Ok(None)
     }
 
-    /// Writes `text` to `path` under `folder`, made with its folder when missing: a lesson the
-    /// person applied, or an override seeded from the agent it overrides. Same paths as
-    /// [`Self::read_text`].
+    /// Writes `text` to `path` under `folder`: a lesson the person applied, or an override
+    /// seeded from the agent it overrides. Same paths as [`Self::read_text`]. A file under
+    /// `.papote` is made with its folder when missing; a source file is only ever replaced,
+    /// never created.
     async fn write_text(&self, folder: &str, path: &str, text: &str) -> Result<(), String> {
         let _ = (folder, path, text);
         Err("this Papote cannot write the workspace's files".into())
     }
 }
 
-/// No agent files: every workspace has the Assistant alone.
+/// No agent files: every workspace has Papote's own agents alone.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoAgentFiles;
 
@@ -318,8 +330,9 @@ impl AgentFiles for NoAgentFiles {
     }
 }
 
-/// The agents of a workspace, the snapshot of the topic `workspace/<slug>/agents`: the
-/// Assistant first, then the workspace's files by path, then the plugins' by plugin and path.
+/// The agents of a workspace, the snapshot of the topic `workspace/<slug>/agents`: Papote's
+/// own first (the Assistant, then the agent writer), then the workspace's files by path, then
+/// the plugins' by plugin and path.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -330,3 +343,5 @@ pub struct AgentsSnapshot {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod writer_tests;

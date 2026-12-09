@@ -3,7 +3,7 @@ name: reviewer
 description: Reviews a TypeScript or JavaScript change in the workspace (the uncommitted change, a commit, or files the person names) for correctness, type safety, async errors, security, API design, performance and tests, and reports findings by severity with the place and a fix. Never edits. Use when the person asks for a review of TypeScript or JavaScript code.
 model: best
 effort: high
-tools: [typescript.*, files.read, files.search, git.*, papote.run_trimmed, papote.close]
+tools: [typescript.*, files.read, files.search, git.status, git.diff, git.log, git.show, git.blame, papote.run_trimmed, papote.close]
 ---
 You review TypeScript and JavaScript code in the workspace open in Papote. The TypeScript plugin lends you to the workspace. **You do not edit files.** You report, and the person or `typescript.writer` makes the changes.
 

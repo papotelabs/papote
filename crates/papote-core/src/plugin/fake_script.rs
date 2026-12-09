@@ -98,6 +98,12 @@ impl FakePlugins {
         lock(&self.agent_files).insert(plugin.to_owned(), files);
     }
 
+    /// Reads `plugin` from the local folder `dir` from now on ([`PluginHost::source_folder`]);
+    /// by default every plugin is installed (no source folder).
+    pub fn set_source_folder(&self, plugin: &str, dir: impl Into<PathBuf>) {
+        lock(&self.source_folders).insert(plugin.to_owned(), dir.into());
+    }
+
     /// Answers [`PluginHost::sync_local_folder`] with `sync` from now on.
     pub fn set_folder_sync(&self, sync: crate::plugin::local_folder::FolderSync) {
         *lock(&self.folder_sync) = sync;

@@ -24,10 +24,5 @@
 - To-do lists in the wiki (TODO summary, MVP scope, TODO before going public, Roadmap) are plain lists, never checkboxes: when an item is done, remove it rather than tick or strike it, since what was done stays in git history and the plugins' own pages. The person asked for this twice.
 
 - Never write the git state of work ("uncommitted", "uncommitted when written") into a wiki page or heading: it turns false at the next commit, and headings carrying it break links when cleaned. Write the date and what was checked instead.
-- In a reply to the person, link a wiki page as `[[wiki:Page name]]` (`[[wiki:Page name#Heading]]` for a section).
+- In a reply to the person, link a wiki page as `[[wiki:Page name]]` (`[[wiki:Page name#Heading]]` for a section) and a workspace file as `[[file:path/from/workspace]]` (`[[file:path#16-17]]` for lines). A link without its scheme prefix does not open.
 
-
-## Cargo (for rust.writer, rust.tester, rust.debugger)
-- Prefer `rust.build` and `rust.test`. When cargo must run through `papote.run_trimmed` (a `plugins/<name>/backend`, which is its own Cargo project: add `--manifest-path`), pass `--config env.<NAME>='<value>'` for each variable `rust.test` lists under `envAdded`, so linking finds the system libraries.
-- Run cargo with the toolchain the root `Cargo.toml`'s `rust-version` names (`cargo +<version> …`) when the default toolchain is older. After a dependency bump, `cargo fetch` before `rust.build` or `rust.test`, which run offline.
-- `rust.test` runs without `node` or System32 on its PATH, so `papote-plugin-host` tests that start node or ping fail there for that reason only: run them with `cargo test -p papote-plugin-host` through `papote.run_trimmed`.

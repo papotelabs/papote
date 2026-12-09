@@ -118,21 +118,25 @@ fn a_workspace_lists_its_files_and_its_plugins_agents() {
         rows,
         vec![
             ("assistant", true),
+            ("papote.agent-writer", true),
             ("broken", false),
             ("reviewer", true),
             ("git.engineer", true)
         ]
     );
-    assert_eq!(snapshot.agents[2].ignored, vec!["color".to_owned()]);
+    assert_eq!(snapshot.agents[3].ignored, vec!["color".to_owned()]);
     assert_eq!(
-        snapshot.agents[3].origin,
+        snapshot.agents[4].origin,
         AgentOrigin::Plugin {
             plugin: "git".into()
         }
     );
     let options = block_on(w.engine.choice_options_in(Some(&w.slug))).unwrap();
     let names: Vec<&str> = options.agents.iter().map(|a| a.label.as_str()).collect();
-    assert_eq!(names, vec!["Assistant", "reviewer", "git.engineer"]);
+    assert_eq!(
+        names,
+        vec!["Assistant", "Agent writer", "reviewer", "git.engineer"]
+    );
     // Outside any workspace: the Assistant alone.
     let home = block_on(w.engine.choice_options_in(None)).unwrap();
     assert_eq!(home.agents.len(), 1);
@@ -223,13 +227,22 @@ fn list_agents_answers_the_workspace_agents_and_marks_the_current_one() {
     let names: Vec<&str> = rows.iter().map(|r| r["name"].as_str().unwrap()).collect();
     assert_eq!(
         names,
-        vec!["assistant", "broken", "reviewer", "git.engineer"]
+        vec![
+            "assistant",
+            "papote.agent-writer",
+            "broken",
+            "reviewer",
+            "git.engineer"
+        ]
     );
     assert_eq!(rows[0]["current"], true);
-    assert!(rows[1]["problem"].is_string(), "{text}");
-    assert_eq!(rows[2]["file"], ".papote/agents/reviewer.md");
-    assert_eq!(rows[2]["effort"], "high");
-    assert_eq!(rows[3]["from"], "plugin git");
+    assert_eq!(rows[1]["from"], "papote");
+    assert_eq!(rows[1]["model"], "tier best");
+    assert!(rows[1].get("file").is_none(), "{text}");
+    assert!(rows[2]["problem"].is_string(), "{text}");
+    assert_eq!(rows[3]["file"], ".papote/agents/reviewer.md");
+    assert_eq!(rows[3]["effort"], "high");
+    assert_eq!(rows[4]["from"], "plugin git");
     assert!(
         super::confirm_notify::result_of(&w, "t2").1,
         "parameters refused"

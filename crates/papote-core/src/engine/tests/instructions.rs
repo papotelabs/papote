@@ -3,7 +3,6 @@
 
 use super::{World, world};
 use crate::engine::DEFAULT_SYSTEM_PROMPT;
-use crate::engine::agents::ASSISTANT_INSTRUCTIONS;
 use crate::fakes::block_on;
 use crate::instructions::{
     DESCRIPTION_MAX, NONE_INSTALLED_LEFT, PLUGINS_FIRST_RULE, PROPOSABLE_HEADING,
@@ -36,6 +35,11 @@ fn add(w: &World, manifests: Vec<Manifest>) {
     });
 }
 
+/// The Assistant's own layer 4: the body of its shipped file.
+fn assistant() -> &'static str {
+    &crate::agents::assistant().body
+}
+
 /// The instructions of the last model call after one more turn.
 fn system_of_next_turn(w: &World) -> String {
     w.provider.push_text("Ok.");
@@ -46,6 +50,7 @@ fn system_of_next_turn(w: &World) -> String {
 #[test]
 fn a_workspace_without_plugins_gets_the_rules_then_the_workspace() {
     let w = world();
+    let assistant = assistant();
     assert_eq!(
         system_of_next_turn(&w),
         format!(
@@ -57,7 +62,7 @@ fn a_workspace_without_plugins_gets_the_rules_then_the_workspace() {
 {NONE_INSTALLED_LEFT}
 
 ## Your own instructions
-{ASSISTANT_INSTRUCTIONS}"
+{assistant}"
         )
     );
 }
@@ -86,13 +91,14 @@ fn the_added_plugins_are_listed_and_their_notes_follow_by_id() {
         ),
         "{system}"
     );
+    let assistant = assistant();
     assert!(
         system.ends_with(&format!(
             "## Plugin notes\n- `dash`: {}\n- `wiki`: {} (Full guide: \
              papote__guide with plugin `wiki`.)
 
 ## Your own instructions
-{ASSISTANT_INSTRUCTIONS}",
+{assistant}",
             mark_note("dash", "Panels."),
             mark_note("wiki", "Pages of the wiki.")
         )),
@@ -142,8 +148,9 @@ fn the_layers_are_read_again_at_every_step() {
     );
     assert!(
         after.ends_with(&format!(
-            "## Plugin notes\n- `dash`: {}\n\n## Your own instructions\n{ASSISTANT_INSTRUCTIONS}",
-            mark_note("dash", "Panels.")
+            "## Plugin notes\n- `dash`: {}\n\n## Your own instructions\n{}",
+            mark_note("dash", "Panels."),
+            assistant()
         )),
         "{after}"
     );

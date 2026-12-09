@@ -324,6 +324,17 @@ pub trait PluginHost: Send + Sync {
         Vec::new()
     }
 
+    /// The folder `plugin` is read from, absolute, when that is a local folder (a debug build's
+    /// `plugins/`, `--plugins-dir`, a saved folder source such as a workspace's
+    /// `.papote/plugin`): the plugin's own source, read in place, to which the paths of
+    /// [`PluginHost::agent_files`] are relative. `None` for an installed plugin, whose files
+    /// an update overwrites, and for one not found. A lesson may edit an agent file only of a
+    /// plugin whose source folder lies inside the workspace's
+    /// ([`crate::learn::targets::plugin_file_target`]). Starts nothing; the default knows none.
+    fn source_folder(&self, _plugin: &str) -> Option<PathBuf> {
+        None
+    }
+
     /// An image the plugin's manifest declares, by its path exactly as written there
     /// ([`super::manifest::Manifest::images`]); any other path is refused, so the shell cannot read
     /// the plugin's other files. Instance-wide, starts nothing.

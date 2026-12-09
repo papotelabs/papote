@@ -65,6 +65,7 @@ pub struct FakePlugins {
     guides: Mutex<BTreeMap<String, Option<String>>>,
     snapshot: Mutex<PluginsSnapshot>,
     agent_files: Mutex<BTreeMap<String, Vec<crate::agent_file::AgentText>>>,
+    source_folders: Mutex<BTreeMap<String, PathBuf>>,
     pub(crate) settings: super::fake_settings::FakeSettings,
     pub(crate) callers: super::fake_callers::FakeCallers,
 }
@@ -341,6 +342,10 @@ impl PluginHost for FakePlugins {
             .get(plugin)
             .cloned()
             .unwrap_or_default()
+    }
+
+    fn source_folder(&self, plugin: &str) -> Option<PathBuf> {
+        lock(&self.source_folders).get(plugin).cloned()
     }
 
     async fn details(&self, plugin: &str) -> Result<PluginDetails, PluginError> {

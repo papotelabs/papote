@@ -361,7 +361,9 @@ pub fn params_of(call: &Call, params: &Value) -> Result<Value, String> {
         Value::Object(map) => map.clone(),
         _ => Map::new(),
     };
-    core.retain(|_, v| !v.is_null());
+    // `_meta` is the host's (`papote/actsForPerson` on a call from the tab): the core's
+    // `terminal.*` methods take no such field and refuse it.
+    core.retain(|k, v| k != "_meta" && !v.is_null());
     core.insert("v".into(), json!(TERMINAL_API));
     Ok(Value::Object(core))
 }

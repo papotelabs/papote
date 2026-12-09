@@ -15,6 +15,8 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 
 **Agent file** — A Markdown file with YAML front matter (`name`, `description`, `model`, `effort`, `tools`, `disallowedTools`) that defines an agent. [[Agent protocol]]
 
+**Agent writer** — Papote's own agent (`papote.agent-writer`), listed in every workspace after the Assistant, that writes and improves the workspace's agent files. [[Agent protocol#The agent writer]]
+
 **`agent-call` card** — Card showing a nested `call_agent` run, with its result and cost. [[Core tools and cards]]
 
 **Allow-origin (`--allow-origin`)** — Flag of `papote-server` that replaces the allowed `Origin` values so the Vite dev server can connect; accepted in debug builds only. [[Backend design]]
@@ -25,7 +27,7 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 
 **Artifact server** — The distribution side of Papote: a TUF repository of static files for installers and plugin packages, with no server to run. [[Updates and distribution]]
 
-**Assistant** — The main agent of a conversation. Outside a workspace it is the only agent. [[Overview]], [[App shell and workspace]]
+**Assistant** — The main agent of a conversation. Outside a workspace it is the only agent, and runs on its Home file (`agents/home.md`). [[Overview]], [[App shell and workspace]], [[Agent protocol#The Assistant on Home]]
 
 ### B
 **Backbone** — What Papote provides identically in every workspace: shell, conversations, agents, providers, notifications and slots. [[Overview]]

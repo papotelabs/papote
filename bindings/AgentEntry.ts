@@ -9,9 +9,10 @@ import type { Effort } from "./Effort";
  */
 export type AgentEntry = { 
 /**
- * The name a conversation stores and `call_agent` takes: `assistant`, a workspace
- * agent's bare name, `<plugin>.<name>` for a plugin's. For a file not loaded, its name
- * if it has one, else its file name without `.md`.
+ * The name a conversation stores and `call_agent` takes: `assistant` and
+ * `papote.agent-writer` for Papote's own, a workspace agent's bare name, `<plugin>.<name>`
+ * for a plugin's. For a file not loaded, its name if it has one, else its file name
+ * without `.md`.
  */
 name: string, 
 /**

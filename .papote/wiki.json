@@ -680,7 +680,7 @@
     {
       "id": "5efc2093-923b-4715-9712-eed7b54ce84d",
       "name": "Agent protocol",
-      "description": "How agents run and talk to Papote, so a plugin's agent and the Assistant behave alike: Papote's own loop with Claude Code as an outside agent, tools in MCP, the core's tools, call_agent, restarts, manual compaction, agents as Markdown files with their model order and Settings › Agents, and instructions built in layers.",
+      "description": "How agents run and talk to Papote, so a plugin's agent and the Assistant behave alike: Papote's own loop with Claude Code as an outside agent, tools in MCP, the core's tools, call_agent, restarts, manual compaction, agents as Markdown files (Papote's shipped ones: the Assistant, its Home file, the agent writer, the Teacher) with their model order and Settings › Agents, and instructions built in layers.",
       "dir": "Backend",
       "sources": [
         {
@@ -702,6 +702,46 @@
         {
           "kind": "file",
           "path": ".papote/wiki/plugin-system/plugin-runtime.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/assistant.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/home.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/agent-writer.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/teacher.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/rules.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agent_file/list.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/agents.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/home.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/instructions.rs"
         }
       ],
       "page": "wiki/backend/agent-protocol.md"
@@ -1007,6 +1047,10 @@
         {
           "kind": "file",
           "path": ".papote/wiki/security/plugin-sandbox.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/agent_files.rs"
         }
       ],
       "page": "wiki/security/threat-model.md"
@@ -1950,7 +1994,7 @@
     {
       "id": "75146bfa-f2ab-4180-bb48-985e7fcd99e8",
       "name": "Learning from conversations",
-      "description": "How a person asks the teacher agent to learn from past conversations: the entry points, the teacher's tools, the lessons card, what it may edit (`.papote/instructions.md` and the workspace's agent files), how lessons reach each provider, and the safety rules.",
+      "description": "How a person asks the teacher agent to learn from past conversations: the entry points, the teacher's agent file and tools, the lessons card, what it may edit (`.papote/instructions.md`, workspace agent files, its own override, and agent files the workspace holds at their source: a plugin's developed there, Papote's own in Papote's repository), how lessons reach each provider, and the safety rules.",
       "dir": "Interface",
       "sources": [
         {
@@ -2012,6 +2056,38 @@
         {
           "kind": "text",
           "text": "Papote's own design: a teacher agent (`papote.teacher`) reads past conversations and proposes edits to the instructions, with a \"Learn from it\" action."
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/agents/teacher.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/learn/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/learn/targets.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/learn_read.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/learn_tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/agent_files.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/host_port.rs"
         }
       ],
       "page": "wiki/interface/learning-from-conversations.md"

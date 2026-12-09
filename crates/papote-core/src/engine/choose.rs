@@ -10,7 +10,7 @@ use super::agents::file_choice_in;
 use super::drive::Run;
 use super::signal::RunSignals;
 use super::{Engine, EngineError};
-use crate::agent_file::{Agent, FileChoice};
+use crate::agent_file::Agent;
 use crate::choice::{ASSISTANT, AgentOption, Choice, ChoiceOptions, ChoicePatch, Effort};
 use crate::conversation::{Conversation, ConversationState};
 use crate::ids::{ConversationId, WorkspaceSlug};
@@ -94,10 +94,9 @@ impl Engine {
         };
         // One read of the agents gives both the file's step and what the chip offers.
         let (agents, options) = self.agent_choices(slug).await?;
-        let file = match slug {
-            Some(_) => file_choice_in(&agents, agent),
-            None => FileChoice::default(),
-        };
+        // Outside a workspace no agent is listed: the Assistant's model and effort are its
+        // shipped file's (its Home file names none, which a test holds).
+        let file = file_choice_in(&agents, agent);
         let chosen = options.resolve_new(
             &file,
             agent_default.as_ref(),
@@ -248,7 +247,7 @@ impl Engine {
                 self.ports.store.agent_defaults(slug).await?.remove(agent),
                 self.ports.store.general_agent_default(slug).await?,
             ),
-            None => (FileChoice::default(), None, None),
+            None => (file_choice_in(agents, agent), None, None),
         };
         let tiers = self.ports.providers.tiers();
         let Some(resolved) =

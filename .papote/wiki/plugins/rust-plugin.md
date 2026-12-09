@@ -55,7 +55,16 @@ Every position is `path` + `line` (1-based) and **either** `col` **or** `symbol`
 - Diagnostics come from `--message-format=json`, their paths relative to the workspace or absolute with `external: true` (resolved against cargo's `workspace_root`); test results from libtest's text, a failing test keyed by its binary so two binaries' same-named tests are not merged.
 
 ### The agents
-In `agents/`, lent as `rust.writer`, `rust.reviewer`, `rust.tester` and `rust.debugger`. Each uses `rust.*` with `files.*`, `git.*` and `papote.run_trimmed`, preferring `rust.build` and `rust.test` to cargo through `papote.run_trimmed` (kept for `cargo fmt` and the like).
+In `agents/`, lent as `rust.writer`, `rust.reviewer`, `rust.tester` and `rust.debugger`. Each uses `rust.*`, `papote.run_trimmed` and `papote.guide`, and calls `papote.guide` for `rust` once before its first build or test run, since the guide's **Running cargo yourself** says how to run cargo here (the `envAdded` `--config` values, the `rust-version` toolchain, `cargo fetch` after a dependency change). They prefer `rust.build` and `rust.test` to cargo through `papote.run_trimmed` (kept for `cargo fmt` and the like). Files and git, as their files' `tools` list them (2026-12-09):
+
+| Agent | Files | Git |
+|---|---|---|
+| `rust.writer` | `files.*` | `git.status`, `git.diff`, `git.log` |
+| `rust.reviewer` | `files.read`, `files.search` | `git.status`, `git.diff`, `git.log`, `git.show`, `git.blame` |
+| `rust.tester` | `files.*` | `git.status`, `git.diff` |
+| `rust.debugger` | `files.*` | `git.status`, `git.diff`, `git.log`, `git.show`, `git.blame` |
+
+None of them can commit or push.
 - **writer:** writes and changes Rust code in the project's style; checks every change with `rust.diagnostics` and `cargo check`; uses `references` before changing a signature.
 - **reviewer:** reviews a change (`git.diff`) without editing: correctness, error handling, `unsafe`, panics, API shape, tests and clippy; `references` to see what a change reaches.
 - **tester:** writes tests where the project keeps them (`#[cfg(test)]`, `tests/`), runs them, and reports failures caused by the code instead of bending the test.
