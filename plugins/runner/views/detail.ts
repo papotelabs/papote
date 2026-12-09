@@ -39,7 +39,8 @@ export interface DetailActions {
   edit(entry: Entry): void;
   askDelete(entry: Entry): void;
   cancelDelete(): void;
-  confirmDelete(name: string): void;
+  /** Deletes what Delete asked about. */
+  confirmDelete(): void;
   allow(script: ValidScript): void;
   view(view: ScriptView): void;
   dismissNote(): void;
@@ -255,15 +256,25 @@ function failure(s: DetailState, run: Run, a: DetailActions, w: Strings): Elemen
   ]);
 }
 
-/** Delete's confirmation: what goes, and that a running script is stopped first. */
-export function deleteDialog(entry: Entry, path: string, a: Pick<DetailActions, "cancelDelete" | "confirmDelete">, w: Strings): ElementNode {
-  const name = entry.name ?? "";
-  const running = isLive(entry.run);
+/** Delete's confirmation, for one script or several: what goes, and that a running script is stopped first. */
+export function deleteDialog(entries: readonly Entry[], path: string, a: Pick<DetailActions, "cancelDelete" | "confirmDelete">, w: Strings): ElementNode {
+  const names = entries.map((e) => e.name ?? "");
+  const running = entries.filter((e) => isLive(e.run)).length;
+  const name = names[0] ?? "";
+  const one = entries.length === 1;
+  const note = one ? w.t(running > 0 ? "delete.running" : "delete.idle") : running > 0 ? w.plural("deleteMany.running", running) : w.t("deleteMany.idle");
   return el(
     "ui-confirm",
-    { open: true, title: w.t("delete.title", { name }), text: w.t("delete.text", { name, path }), confirmLabel: w.t(running ? "delete.confirmRunning" : "delete.confirm"), cancelLabel: w.t("cancel"), tone: "danger" },
-    [el("ui-text", { size: "small", emphasis: "low" }, [w.t(running ? "delete.running" : "delete.idle")])],
-    { confirm: () => a.confirmDelete(name), close: () => a.cancelDelete() },
+    {
+      open: true,
+      title: one ? w.t("delete.title", { name }) : w.plural("deleteMany.title", entries.length),
+      text: one ? w.t("delete.text", { name, path }) : w.t("deleteMany.text", { names: w.list(names), path }),
+      confirmLabel: w.t(running > 0 ? "delete.confirmRunning" : "delete.confirm"),
+      cancelLabel: w.t("cancel"),
+      tone: "danger",
+    },
+    [el("ui-text", { size: "small", emphasis: "low" }, [note])],
+    { confirm: () => a.confirmDelete(), close: () => a.cancelDelete() },
   );
 }
 

@@ -3,7 +3,7 @@
 // plugins catalogues: a locale without its own falls back to `en`, while numbers and dates follow
 // the view's locale all the same. The pattern is the Terminal's `views/strings.ts`.
 
-import { catalogue, formats, supported } from "@papote/plugin/view";
+import { catalogue, formats, supported, type PluralBase } from "@papote/plugin/view";
 
 const EN = {
   title: "Runner",
@@ -199,6 +199,32 @@ const EN = {
 
   "start.named": "Start {name}",
   "stop.named": "Stop {name}",
+
+  "menu.of": "Actions of {name}",
+  "menu.ofMany.one": "Actions of {count} script",
+  "menu.ofMany.other": "Actions of {count} scripts",
+  "menu.open": "Open",
+  "menu.review": "Review and allow…",
+  "menu.delete": "Delete…",
+  "menu.start.one": "Start {count} script",
+  "menu.start.other": "Start {count} scripts",
+  "menu.stop.one": "Stop {count} script",
+  "menu.stop.other": "Stop {count} scripts",
+  "menu.restart.one": "Restart {count} script",
+  "menu.restart.other": "Restart {count} scripts",
+  "menu.allow.one": "Allow {count} script",
+  "menu.allow.other": "Allow {count} scripts",
+  "menu.deleteMany.one": "Delete {count} script…",
+  "menu.deleteMany.other": "Delete {count} scripts…",
+  "many.title.one": "{count} script selected",
+  "many.title.other": "{count} scripts selected",
+  "many.hint": "Each button acts on the scripts it applies to. Click a script to show it alone.",
+  "deleteMany.title.one": "Delete {count} script?",
+  "deleteMany.title.other": "Delete {count} scripts?",
+  "deleteMany.text": "Removes {names} from {path}. The file is shared through git, so they go for everyone who pulls.",
+  "deleteMany.idle": "Their past runs and their stored logs go with them.",
+  "deleteMany.running.one": "{count} is running: Delete stops it first. Their past runs and their stored logs go with them.",
+  "deleteMany.running.other": "{count} are running: Delete stops them first. Their past runs and their stored logs go with them.",
   "reason.needsOk": "it needs your OK first: choose Allow.",
   "reason.changed": "the scripts file changed since it was shown. The list is up to date now: look again.",
   "reason.unknown": "the script is no longer in the file.",
@@ -217,6 +243,10 @@ export type Vars = Record<string, string | number>;
 export interface Strings {
   locale: string;
   t(key: Key, vars?: Vars): string;
+  /** The plural form of `key` for `count` (`menu.start` for `menu.start.one` / `menu.start.other`). */
+  plural(key: PluralBase<Key>, count: number, vars?: Vars): string;
+  /** Names in a sentence: `dev, test and docs`. */
+  list(items: readonly string[]): string;
   /** A moment: the time alone today, else the date and time. */
   when(ms: number, now: number): string;
   /** A time of day with its seconds, 24-hour, as the log's time column shows it. */
@@ -233,9 +263,12 @@ export function strings(locale: string): Strings {
   const format = formats(loc);
   // As the log widget's time column draws it (shell/src/log/follow.ts), so a divider matches its lines.
   const seconds = new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+  const names = new Intl.ListFormat(loc, { type: "conjunction" });
   return {
     locale: loc,
     t: words.t,
+    plural: words.plural,
+    list: (items) => names.format(items),
     when: format.when,
     clock: (ms) => seconds.format(ms),
     duration: format.duration,

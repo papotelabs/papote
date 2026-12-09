@@ -34,21 +34,23 @@ describe("the agent and the guide", () => {
     expect(h.name).toBe("engineer");
     expect(h.model).toBe("balanced");
     expect(h.effort).toBe("low");
-    // The wiki's Agent tools: the runner's, the files and git, the one-off command and its output.
+    // The wiki's Agent tools: the runner's, the files, git read-only, the one-off command and its output.
     expect(h.tools).toBe(
-      "[runner.*, files.*, git.*, papote.run_trimmed, papote.read_output, papote.ask, papote.notify, papote.close]",
+      "[runner.*, files.*, git.status, git.diff, git.log, papote.run_trimmed, papote.read_output, papote.ask, papote.notify, papote.close]",
     );
     // A plain YAML value cannot hold ": ", which would refuse the file.
     expect(h.description).not.toContain(": ");
     expect(h.description?.length).toBeGreaterThan(40);
   });
 
-  it("tells the agent it changes the code and restarts, and may not commit unasked", () => {
+  it("tells the agent it changes the code and restarts, and cannot commit", () => {
     const text = read("agents/engineer.md");
     expect(text).toContain("change the code");
     expect(text).toContain("`restart`");
     expect(text).not.toContain("you do not change code");
-    expect(text).toMatch(/do not commit, push or discard/);
+    // Its git tools only read (wiki: Agent tools), so the file says it cannot, not that it should not.
+    expect(text).toMatch(/cannot commit, push or discard/);
+    expect(header(text).tools).not.toMatch(/git\.(\*|commit|push|stage|discard)/);
   });
 
   it.each(["agents/engineer.md", "GUIDE.md"])("%s says the rules an agent must not miss", (path) => {

@@ -69,9 +69,14 @@ export function stateBadge(e: Entry, w: Strings, now: number): ElementNode {
   return el("ui-status", { state: stateOf(s), icon: ICON[s] }, stateParts(e, w, now));
 }
 
+/** The key of the row of the script named `name`. */
+export function nameKey(name: string): string {
+  return `s:${keyOf(name)}`;
+}
+
 /** The row's key: the script's name folded, or the entry's place for one without a name. */
 export function rowKey(e: Entry, index: number): string {
-  return e.name !== null ? `s:${keyOf(e.name)}` : `i:${index}`;
+  return e.name !== null ? nameKey(e.name) : `i:${index}`;
 }
 
 /** What a row's ▶ / ■ do. */

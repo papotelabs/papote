@@ -1,10 +1,14 @@
 // The Runner tab (`shell.tab` `runner`, wiki: Runner plugin, The Runner tab), build steps 5 to 7:
-// the scripts on the left, each with its state and ▶ or ■; the selected script on the right, its
-// head (Start / Stop / Restart, Edit, Delete), **Needs your OK** with **Allow**, the form of **New
-// script** and **Edit**, the empty states, in Run the live or last run's log (runLog.ts), with a
-// failed run's banner and its last error lines, and in History its past runs with their stored
-// logs (historyPane.ts). Marked `actsForPerson` in the manifest, so the core acts for the person
-// while serving its calls. Bundled into dist/views/tab.js.
+// the scripts on the left (scriptList.ts), each with its state and ▶ or ■; the selected script on
+// the right, its head (Start / Stop / Restart, Edit, Delete), **Needs your OK** with **Allow**, the
+// form of **New script** and **Edit**, the empty states, in Run the live or last run's log
+// (runLog.ts), with a failed run's banner and its last error lines, and in History its past runs
+// with their stored logs (historyPane.ts). Marked `actsForPerson` in the manifest, so the core
+// acts for the person while serving its calls. Bundled into dist/views/tab.js.
+//
+// Several scripts can be selected: the right side then says how many, with Start, Restart, Stop
+// and Delete for all of them (summary.ts). A right-click on a row opens the view's own menu
+// (menu.ts), for that script or for the selection it is in.
 //
 // The logs come from the backend's `run.log` events, which this view hands to the log shown (a
 // view keeps its own place in each stored log, so several windows never show a line twice).
@@ -16,57 +20,55 @@
 // places, the log's kept while the same run is shown.
 
 import {
-  ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send, setProp, virtualRows,
-  type ElementNode, type VirtualRows,
+  ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send,
+  type ElementNode, type SelectPayload,
 } from "@papote/plugin/view";
-import { body, deleteDialog, detail, loggedRun, type DetailActions, type DetailState, type Note, type ScriptView } from "./detail.ts";
+import { deleteDialog, detail, loggedRun, type DetailActions, type DetailState, type Note, type ScriptView } from "./detail.ts";
 import { ScriptForm, type Draft } from "./form.ts";
 import { layoutOf, type Layout } from "./layout.ts";
 import { message, reasonOf, why } from "./errors.ts";
-import { HistoryPane } from "./historyPane.ts";
-import { FEED, HISTORY_CHANGED, RETRY_MS, RUN_ENDED, asTail, type TailLine } from "./logModel.ts";
-import { asListing, find, keyOf, pickOf, pollDelay, type Entry, type Listing, type Run } from "./model.ts";
+import { FEED, HISTORY_CHANGED, RUN_ENDED } from "./logModel.ts";
+import { scriptMenu, type BulkActions, type MenuActions } from "./menu.ts";
+import { asListing, find, keyOf, pickOf, pollDelay, type Entry, type Listing } from "./model.ts";
 import { Place } from "./place.ts";
-import { rowKey, scriptRow } from "./rows.ts";
-import { RunLog } from "./runLog.ts";
+import { nameKey } from "./rows.ts";
+import { RunPane } from "./runPane.ts";
+import { ScriptList, type ListHooks } from "./scriptList.ts";
+import { afterSelect, entriesOf, keysOf, planOf, targetsOf, type Named } from "./selection.ts";
 import { strings, type Key, type Strings } from "./strings.ts";
+import { summary } from "./summary.ts";
 
 let w: Strings = strings("en");
 let compact = false;
 let query: Record<string, unknown> = {};
 let listing: Listing | null = null;
 let loadError: string | null = null;
-/** The selected script's name, as the file writes it. */
+/** The selected script's name, as the file writes it: the one the right side shows. */
 let selected: string | null = null;
+/** The rows selected in the list, by key: the selected script's, or several (selection.ts). */
+let marked: string[] = [];
 let form: { form: ScriptForm; id: number } | null = null;
 let formCount = 0;
 let scriptView: ScriptView = "run";
 let note: { name: string; note: Note } | null = null;
-/** Why the last action failed. */
+/** Why the last action failed, a line a script. */
 let banner: string | null = null;
 /** What the address named that is not there. */
 let addressNote: string | null = null;
-let deleting: Entry | null = null;
+/** The scripts Delete asks about. */
+let deleting: Entry[] | null = null;
+/** The right-click menu open: the rows it acts on (none: the list's own menu) and where. */
+let menu: { keys: string[]; at: { x: number; y: number }; id: number } | null = null;
+let menuCount = 0;
 const busy = new Set<string>();
+const isBusy = (name: string): boolean => busy.has(keyOf(name));
 
 /** What is drawn now; the whole tree is built again when the layout changes. */
 let layoutKey = "";
-let list: { node: ElementNode<"ui-list">; rows: VirtualRows; sig: string; selected: string } | null = null;
+let scripts: ScriptList | null = null;
 let right: Place | null = null;
-/** Under the head: the run's log, or what Run or History holds instead. */
-let bodyPlace: Place | null = null;
+/** Above the tab: Delete's confirmation, or the menu. */
 let dialog: Place | null = null;
-/** The log shown in `bodyPlace`, if any. */
-let runLog: RunLog | null = null;
-/** History, when `bodyPlace` shows it; the run whose log it opens. */
-let historyPane: HistoryPane | null = null;
-let historyChosen: string | null = null;
-let logProblem: string | null = null;
-/**
- * The last error lines of each failed run shown, by run id: asked once, or why they could not
- * be read (asked again [`RETRY_MS`] later, as the log is).
- */
-const tails = new Map<string, TailLine[] | "asked" | { problem: string }>();
 
 function current(): Entry | undefined {
   return listing && selected !== null ? find(listing, selected) : undefined;
@@ -107,11 +109,13 @@ function applyAddress(): void {
   if (pick.kind === "script") {
     if (selected === null || keyOf(selected) !== keyOf(pick.name)) form = null;
     selected = pick.name;
+    // A selection of several that holds the script stays; any other gives way to it.
+    if (!marked.includes(nameKey(pick.name))) marked = [nameKey(pick.name)];
     // A past run named by the address opens in History.
     const run = typeof query.run === "string" ? query.run : null;
     if (run !== null && find(listing, pick.name)?.run?.id !== run) {
       scriptView = "history";
-      historyChosen = run;
+      pane.chosen = run;
     }
   } else if (pick.kind === "no-script") addressNote = w.t("address.noScript", { name: pick.name });
   else if (pick.kind === "no-run") addressNote = w.t("address.noRun", { id: pick.id });
@@ -121,66 +125,106 @@ function applyAddress(): void {
 /** A selection whose script is gone goes; at a regular width, the first script is shown. */
 function keepSelection(): void {
   if (!listing) return;
+  const rows = keysOf(listing);
+  marked = marked.filter((k) => rows.includes(k));
   if (selected !== null && !find(listing, selected)) selected = null;
-  if (selected === null && !compact) selected = listing.scripts.find((e) => e.name !== null)?.name ?? null;
+  if (selected !== null || compact) return;
+  selected = listing.scripts.find((e) => e.name !== null)?.name ?? null;
+  if (selected !== null && marked.length === 0) marked = [nameKey(selected)];
 }
 
 // ---- actions ---------------------------------------------------------------------------------
 
-/** Runs `work` for the script `name`, its buttons disabled meanwhile; a failure shows `failed`. */
-async function act(name: string, failed: Key, work: () => Promise<void>): Promise<void> {
-  busy.add(keyOf(name));
+/** A refusal that is the file's, not the script's: the next script would meet it too. */
+const FILE_REASONS: ReadonlySet<string | null> = new Set(["changed", "unreadable"]);
+
+/**
+ * Runs `work` for each script of `items`, one after the other, their buttons disabled meanwhile;
+ * a failure shows `failed` with the script's name.
+ */
+async function act<T extends { name: string }>(items: readonly T[], failed: Key, work: (item: T) => Promise<void>): Promise<void> {
+  for (const { name } of items) busy.add(keyOf(name));
   banner = null;
   render();
-  try {
-    await work();
-  } catch (e) {
-    // The list is read again below, so what changed (a new version of the file, a script gone) shows.
-    banner = w.t(failed, { name, reason: why(e, w) });
-    // A script that needs its OK is shown with its Allow, not left in the list.
-    if (reasonOf(e) === "needs-ok") select(name);
-  } finally {
-    busy.delete(keyOf(name));
+  const problems: string[] = [];
+  for (const item of items) {
+    try {
+      await work(item);
+    } catch (e) {
+      // The list is read again below, so what changed (a new version of the file, a script gone) shows.
+      problems.push(w.t(failed, { name: item.name, reason: why(e, w) }));
+      banner = problems.join("\n");
+      // A script that needs its OK is shown with its Allow, not left in the list.
+      if (items.length === 1 && reasonOf(e) === "needs-ok") select(item.name);
+      if (FILE_REASONS.has(reasonOf(e))) break;
+    }
   }
+  for (const { name } of items) busy.delete(keyOf(name));
   await load();
 }
 
 function select(name: string | null): void {
   form = null;
   selected = name;
+  marked = name === null ? [] : [nameKey(name)];
   scriptView = "run";
-  historyChosen = null;
+  pane.chosen = null;
   addressNote = null;
   navigate({ query: name === null ? {} : { script: name } });
   render();
 }
 
+/** The list's selection changed: a click that leaves one row selected shows its script. */
+function onSelect(p: SelectPayload): void {
+  if (!listing) return;
+  marked = afterSelect(p, keysOf(listing));
+  const only = marked.length === 1 ? entriesOf(listing, marked)[0] : undefined;
+  // At the compact size the script takes the list's place, so only a plain click opens it there.
+  if (p.via === "click" && only?.name && !(compact && (p.mods.ctrl || p.mods.shift))) select(only.name);
+  else render();
+}
+
+function askDelete(entries: Entry[]): void {
+  if (entries.length === 0) return;
+  deleting = entries;
+  render();
+}
+
+const startOne = async ({ name }: { name: string }): Promise<void> => { await call("start", { name }); };
+const stopOne = async ({ run }: { run: string }): Promise<void> => { await call("stop", { run }); };
+const restartOne = async ({ name }: { name: string }): Promise<void> => {
+  await call("restart", { name });
+  if (note && keyOf(note.name) === keyOf(name) && note.note.kind === "saved-running") note = null;
+};
+
+/** The person's OK of a script as the list showed it: the backend refuses a digest that is no longer the file's. */
+const allowOne = async ({ name, digest }: { name: string; digest: string }): Promise<void> => { await call("allow", { name, digest }); };
+
 const actions: DetailActions = {
-  start: (name) => void act(name, "failed.start", async () => { await call("start", { name }); }),
-  stop: (run, name) => void act(name, "failed.stop", async () => { await call("stop", { run }); }),
-  restart: (name) => void act(name, "failed.restart", async () => {
-    await call("restart", { name });
-    if (note && keyOf(note.name) === keyOf(name) && note.note.kind === "saved-running") note = null;
-  }),
-  allow: (script) => void act(script.name, "failed.allow", async () => {
-    await call("allow", { name: script.name, digest: script.digest });
+  start: (name) => void act([{ name }], "failed.start", startOne),
+  stop: (run, name) => void act([{ name, run }], "failed.stop", stopOne),
+  restart: (name) => void act([{ name }], "failed.restart", restartOne),
+  allow: (script) => void act([script], "failed.allow", async () => {
+    await allowOne(script);
     note = { name: script.name, note: { kind: "allowed" } };
   }),
   edit: (e) => openForm(e),
-  askDelete: (e) => {
-    deleting = e;
-    render();
-  },
+  askDelete: (e) => askDelete([e]),
   cancelDelete: () => {
     deleting = null;
     render();
   },
-  confirmDelete: (name) => {
+  confirmDelete: () => {
+    const gone = (deleting ?? []).filter((e): e is Named => e.name !== null);
     deleting = null;
-    const version = listing?.version;
-    void act(name, "failed.delete", async () => {
-      await call("delete", version ? { name, version } : { name });
-      select(null);
+    let version = listing?.version;
+    let left = false;
+    void act(gone, "failed.delete", async ({ name }) => {
+      const answer = await call<{ version?: unknown } | null>("delete", version ? { name, version } : { name });
+      // The file's new version, which the next script of several is deleted from.
+      if (typeof answer?.version === "string") version = answer.version;
+      if (!left) select(null);
+      left = true;
     });
   },
   view: (v) => {
@@ -191,31 +235,66 @@ const actions: DetailActions = {
     note = null;
     render();
   },
-  find: (query) => runLog?.find(query),
+  find: (query) => pane.find(query),
 };
 
-/** Reads the last error lines of the failed run `run` once; the banner shows them when they come. */
-function askTail(run: Run): void {
-  if (run.state !== "failed" || tails.has(run.id)) return;
-  tails.set(run.id, "asked");
-  void call<unknown>("tail", { run: run.id })
-    .then((v) => tails.set(run.id, asTail(v) ?? []))
-    .catch((e: unknown) => {
-      tails.set(run.id, { problem: message(e) });
-      // Forgotten after a while, so the next drawing of the run asks again.
-      setTimeout(() => {
-        if (!Array.isArray(tails.get(run.id))) tails.delete(run.id);
-        render();
-      }, RETRY_MS);
-    })
-    .then(() => render());
+/** Under the head: the run's log, or what Run or History holds instead. */
+const pane = new RunPane({ words: () => w, compact: () => compact, actions, redraw: render });
+
+/** What acts on several scripts: the selection's buttons and the menu's entries. */
+const bulk: BulkActions = {
+  start: (entries) => void act(entries, "failed.start", startOne),
+  stop: (entries) => void act(entries.map((e) => ({ name: e.name, run: e.run.id })), "failed.stop", stopOne),
+  restart: (entries) => void act(entries, "failed.restart", restartOne),
+  allow: (entries) => void act(entries, "failed.allow", allowOne),
+  remove: (entries) => askDelete(entries),
+};
+
+const menuActions: MenuActions = {
+  ...bulk,
+  open: (name) => select(name),
+  edit: (e) => {
+    select(e.name);
+    openForm(e);
+  },
+  newScript: () => openForm(null),
+  close: () => {
+    menu = null;
+    render();
+  },
+};
+
+/** What a menu or a key acts on becomes the selection, so the rows drawn selected are the ones acted on. */
+function targets(key: string | undefined, via: "mouse" | "key"): string[] {
+  const keys = targetsOf(marked, key, via);
+  if (keys.length > 0) marked = keys;
+  return keys;
 }
 
-function setLogProblem(problem: string | null): void {
-  if (problem === logProblem) return;
-  logProblem = problem;
-  render();
-}
+const listHooks: ListHooks = {
+  listing: () => listing,
+  busy: (key) => busy.has(key),
+  rows: actions,
+  newScript: () => openForm(null),
+  select: onSelect,
+  activate: (key) => {
+    const name = listing ? entriesOf(listing, [key])[0]?.name : null;
+    if (name) select(name);
+  },
+  menu: (key, at, via) => {
+    menu = { keys: targets(key, via), at, id: ++menuCount };
+    render();
+  },
+  selectAll: () => {
+    if (listing) marked = keysOf(listing);
+    render();
+  },
+  remove: (key) => {
+    const keys = targets(key, "key");
+    if (listing) askDelete(planOf(entriesOf(listing, keys), isBusy).remove);
+    render();
+  },
+};
 
 /** A form for `editing` (null: a new script), holding `start` when it replaces one already open. */
 function makeForm(editing: Entry | null, start?: Draft): ScriptForm {
@@ -260,32 +339,40 @@ async function save(args: Record<string, unknown>): Promise<void> {
 // ---- drawing ---------------------------------------------------------------------------------
 
 function render(): void {
-  const layout = layoutOf({ listing, loadError, compact, formOpen: form !== null, selected: selected !== null });
+  // Several scripts selected are shown as the list's selection, never as one script.
+  const layout = layoutOf({ listing, loadError, compact, formOpen: form !== null, selected: selected !== null && marked.length < 2 });
   // A whole-tab state is built again when what it says changes (another reason, another error).
   const key = JSON.stringify([layout.kind, layout.kind === "split" ? layout.panes : layout.text, w.locale]);
   if (key !== layoutKey) build(layout, key);
-  updateList();
+  scripts?.update(busy, marked);
   updateRight();
-  dialog?.set(deleting ? `delete:${deleting.name}` : "", () => (deleting && listing ? deleteDialog(deleting, listing.path, actions, w) : null));
+  // The list alone (the compact size) has no right side to say why an action failed: it says it.
+  const lone = right ? null : banner;
+  scripts?.note.set(lone ?? "", () => (lone ? callout(lone, "danger", () => { banner = null; render(); }) : null));
+  const [l, gone, open] = [listing, deleting, menu];
+  if (l && gone) dialog?.set(`delete:${gone.map((e) => e.name).join("\n")}`, () => deleteDialog(gone, l.path, actions, w));
+  else if (l && open) dialog?.set(`menu:${open.id}`, () => scriptMenu(entriesOf(l, open.keys), open.at, isBusy, menuActions, w));
+  else dialog?.set("", () => null);
 }
 
 /** Builds the tab's whole tree for `layout`. A form already drawn is made again with what it holds. */
 function build(layout: Layout, key: string): void {
   const hadRoot = layoutKey !== "";
   layoutKey = key;
-  list = null;
+  scripts = null;
   right = null;
-  bodyPlace = null;
-  runLog?.dispose();
-  runLog = null;
-  historyPane?.dispose();
-  historyPane = null;
+  pane.attach(null);
   if (form) form = { form: makeForm(form.form.editing, form.form.values()), id: ++formCount };
   const dialogNode = el("ui-stack", { gap: 0 }, []);
   dialog = new Place(dialogNode);
   const body = layout.kind === "split" ? split(layout.panes) : layout.node(w, () => openForm(null), () => void load());
   // Both straight under the root: a `ui-scroll` or `ui-splitter` fills the tab only there.
   send(...(hadRoot ? [remove(ROOT_ID, 1), remove(ROOT_ID, 0)] : []), insert(ROOT_ID, 0, body), insert(ROOT_ID, 1, dialogNode));
+}
+
+function leftPane(): ElementNode {
+  scripts = new ScriptList(listHooks, w);
+  return scripts.node;
 }
 
 function split(panes: "both" | "list" | "detail"): ElementNode {
@@ -295,7 +382,7 @@ function split(panes: "both" | "list" | "detail"): ElementNode {
   const head = el("ui-row", {}, []);
   const under = el("ui-stack", { gap: 0 }, []);
   right = new Place(head);
-  bodyPlace = new Place(under);
+  pane.attach(new Place(under));
   const rightNode = el("ui-stack", { gap: 0 }, [head, under]);
   // A splitter's region scrolls by itself.
   if (panes === "both") return el("ui-splitter", { label: w.t("splitter"), value: 32, min: 20, max: 60 }, [leftPane(), rightNode]);
@@ -304,57 +391,21 @@ function split(panes: "both" | "list" | "detail"): ElementNode {
   return el("ui-scroll", { label: w.t("title") }, [back, rightNode]);
 }
 
-function leftPane(): ElementNode {
-  const rows = virtualRows({ insert, remove }, () => listing?.scripts.length ?? 0, (i) => {
-    const e = listing?.scripts[i];
-    return e ? scriptRow(e, i, w, Date.now(), e.name !== null && busy.has(keyOf(e.name)), actions) : null;
-  }, { margin: 10 });
-  const node = el("ui-list", { count: listing?.scripts.length ?? 0, label: w.t("scriptList"), density: "regular", typeahead: true }, [], {
-    range: ({ from, to }) => send(...rows.range(from, to)),
-    select: ({ key, via }) => {
-      if (via === "click") pickRow(key);
-    },
-    activate: ({ key }) => pickRow(key),
-  });
-  rows.attach(node);
-  list = { node, rows, sig: "", selected: "" };
-  return el("ui-stack", { gap: 2, pad: 3 }, [
-    el("ui-row", { justify: "between", align: "center", gap: 2 }, [
-      el("ui-heading", { level: 2 }, [w.t("scripts")]),
-      el("ui-button", { size: "small", icon: "plus" }, [w.t("newScript")], { press: () => openForm(null) }),
-    ]),
-    node,
-    el("ui-text", { size: "small", emphasis: "low" }, [w.t("keptIn", { path: listing?.path ?? "" })]),
-  ]);
+/** A message with a button that closes it, a line of `text` a line of its own. */
+function callout(text: string, tone: "danger" | "warning", close: () => void): ElementNode {
+  const lines = text.split("\n");
+  const said = lines.length === 1 ? [text] : [el("ui-stack", { gap: 1 }, lines.map((line) => el("ui-text", {}, [line])))];
+  return el("ui-callout", { tone, dismissible: true, dismissLabel: w.t("dismiss") }, said, { dismiss: close });
 }
 
-function pickRow(key: string): void {
-  const e = listing?.scripts.find((x, i) => rowKey(x, i) === key);
-  if (e?.name) select(e.name);
-}
-
-function updateList(): void {
-  if (!list || !listing) return;
-  const l = listing;
-  // What the rows show: they are drawn again only when it changes. A running time is a `ui-time`, kept by the shell; only today's date is here, for the times of day that name another day.
-  const sig = JSON.stringify([new Date().toDateString(), [...busy], l.scripts]);
-  const i = selected === null ? -1 : l.scripts.findIndex((e) => e.name !== null && keyOf(e.name) === keyOf(selected as string));
-  const sel = i >= 0 ? rowKey(l.scripts[i] as Entry, i) : "";
-  const records = [];
-  if (sig !== list.sig) {
-    list.sig = sig;
-    records.push(setProp(list.node, "count", l.scripts.length), ...list.rows.refresh());
-  }
-  if (sel !== list.selected) {
-    list.selected = sel;
-    records.push(setProp(list.node, "selected", sel === "" ? [] : [sel]));
-  }
-  if (records.length > 0) send(...records);
-}
-
-/** A message over the right side, with a button that closes it. */
-function messageBox(text: string, tone: "danger" | "warning", close: () => void): ElementNode {
-  return el("ui-stack", { padInline: 4, padBlock: 2 }, [el("ui-callout", { tone, dismissible: true, dismissLabel: w.t("dismiss") }, [text], { dismiss: close })]);
+/** What the right side says above the script or the selection: a failed action, a bad address, a failed read. */
+function notes(): ElementNode[] {
+  const boxed = (node: ElementNode) => el("ui-stack", { padInline: 4, padBlock: 2 }, [node]);
+  const parts: ElementNode[] = [];
+  if (banner) parts.push(boxed(callout(banner, "danger", () => { banner = null; render(); })));
+  if (addressNote) parts.push(boxed(callout(addressNote, "warning", () => { addressNote = null; render(); })));
+  if (loadError) parts.push(boxed(el("ui-text", { size: "small", tone: "warning" }, [w.t("failed.reload", { reason: loadError })])));
+  return parts;
 }
 
 function updateRight(): void {
@@ -363,74 +414,25 @@ function updateRight(): void {
   if (form) {
     const open = form;
     right.set(`form:${open.id}`, () => open.form.node);
-    showBody(null);
+    pane.show(null);
+    return;
+  }
+  const now = Date.now();
+  const said = [new Date(now).toDateString(), banner, addressNote, loadError];
+  const several = marked.length > 1 ? entriesOf(l, marked) : [];
+  if (several.length > 1) {
+    right.set(JSON.stringify(["many", several, [...busy], said]), () => el("ui-stack", { gap: 0 }, [...notes(), summary(several, isBusy, bulk, w, now)]));
+    pane.show(null);
     return;
   }
   const e = current();
-  const now = Date.now();
   const shownNote = note && e?.name && keyOf(note.name) === keyOf(e.name) ? note.note : null;
-  const isBusy = e?.name ? busy.has(keyOf(e.name)) : false;
   const run = e ? loggedRun({ entry: e, view: scriptView }) : null;
-  if (run) askTail(run);
-  const tail = run ? tails.get(run.id) : undefined;
   const s: DetailState | null = e
-    ? {
-        entry: e, path: l.path, view: scriptView, busy: isBusy, note: shownNote, runsProblem: l.runsProblem,
-        tail: Array.isArray(tail) ? tail : null, tailProblem: typeof tail === "object" && !Array.isArray(tail) ? tail.problem : null, logProblem,
-      }
+    ? { entry: e, path: l.path, view: scriptView, busy: e.name ? isBusy(e.name) : false, note: shownNote, runsProblem: l.runsProblem, ...pane.tailOf(run), logProblem: pane.logProblem }
     : null;
-  const sig = JSON.stringify([new Date(now).toDateString(), s, banner, addressNote, loadError]);
-  right.set(sig, () => {
-    const parts: ElementNode[] = [];
-    if (banner) parts.push(messageBox(banner, "danger", () => { banner = null; render(); }));
-    if (addressNote) parts.push(messageBox(addressNote, "warning", () => { addressNote = null; render(); }));
-    if (loadError) parts.push(el("ui-stack", { padInline: 4, padBlock: 2 }, [el("ui-text", { size: "small", tone: "warning" }, [w.t("failed.reload", { reason: loadError })])]));
-    if (s) parts.push(detail(s, actions, w, now));
-    return el("ui-stack", { gap: 0 }, parts);
-  });
-  showBody(s);
-}
-
-/** Leaves what `bodyPlace` showed: its log or its History. */
-function leaveBody(): void {
-  runLog?.dispose();
-  runLog = null;
-  historyPane?.dispose();
-  historyPane = null;
-}
-
-/** Under the head: the log of the run shown (kept while it is the same run), History, or what Run holds instead. */
-function showBody(s: DetailState | null): void {
-  if (!bodyPlace) return;
-  const run = s ? loggedRun(s) : null;
-  const e = s?.entry;
-  if (s && run && e) {
-    bodyPlace.set(`log:${run.id}`, () => {
-      leaveBody();
-      logProblem = null;
-      runLog = new RunLog({ run: run.id, name: e.name ?? "", cwd: e.valid ? e.cwd : null, compact, past: false }, w, { problem: setLogProblem });
-      return runLog.node;
-    });
-    return;
-  }
-  if (s?.view === "history" && e?.name) {
-    const name = e.name;
-    bodyPlace.set(`history:${keyOf(name)}`, () => {
-      leaveBody();
-      historyPane = new HistoryPane({ name, cwd: e.valid ? e.cwd : null, compact, chosen: historyChosen }, w, {
-        toRun: () => actions.view("run"),
-        opened: (id) => {
-          historyChosen = id;
-          navigate({ query: id === null ? { script: name } : { script: name, run: id } });
-        },
-      });
-      void historyPane.load();
-      return historyPane.node;
-    });
-    return;
-  }
-  leaveBody();
-  bodyPlace.set(s ? JSON.stringify(["body", s.entry, s.view, s.busy]) : "", () => (s ? el("ui-stack", { pad: 4 }, [body(s, actions, w)]) : null));
+  right.set(JSON.stringify([s, said]), () => el("ui-stack", { gap: 0 }, [...notes(), ...(s ? [detail(s, actions, w, now)] : [])]));
+  pane.show(s);
 }
 
 // ---- the shell -------------------------------------------------------------------------------
@@ -469,22 +471,16 @@ onViewEvent("scripts.changed", () => {
 });
 
 // Lines reach the log while the tab is hidden too: the worker keeps its place in each log.
-onViewEvent(FEED, (data) => {
-  runLog?.feed(data);
-  historyPane?.feed(data);
-});
+onViewEvent(FEED, (data) => pane.feed(data));
 
 onViewEvent(RUN_ENDED, (data) => {
-  runLog?.ended(data);
-  historyPane?.ended(data);
+  pane.ended(data);
   void load();
 });
 
-onViewEvent(HISTORY_CHANGED, () => {
-  void historyPane?.load();
-});
+onViewEvent(HISTORY_CHANGED, () => pane.reloadHistory());
 
 onDispose(() => {
   poll.stop();
-  leaveBody();
+  pane.leave();
 });
