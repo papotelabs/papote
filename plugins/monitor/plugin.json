@@ -5,7 +5,7 @@
   "description": "Watches papote-server and what it starts: processes, memory and disk, with alerts.",
   "category": "Tools",
   "icon": "activity",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "api": 1,
   "power": true,
   "publisher": {
