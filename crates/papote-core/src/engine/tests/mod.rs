@@ -63,6 +63,7 @@ mod read_page_settings;
 mod refused;
 mod request_restart;
 mod restart;
+mod restart_plugin_tool;
 mod run_gate;
 mod search_plugins;
 mod secret_reveal;

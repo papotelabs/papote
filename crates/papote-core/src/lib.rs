@@ -58,6 +58,7 @@ pub mod provider_pick;
 pub mod providers;
 pub mod release_repositories;
 pub mod request_restart;
+pub mod restart_plugin;
 pub mod search_plugins;
 pub mod secret_store;
 pub mod secret_text;

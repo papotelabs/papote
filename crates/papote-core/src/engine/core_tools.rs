@@ -27,6 +27,7 @@ use crate::plugin::PluginError;
 use crate::plugin::added::PluginGrant;
 use crate::plugin::secrets::{SecretReadError, SecretSource};
 use crate::request_restart::{self, REQUEST_RESTART, parse_request_restart};
+use crate::restart_plugin::RESTART_PLUGIN;
 use crate::search_plugins::SEARCH_PLUGINS;
 use crate::settings_tool::{self, GET_SETTINGS, SET_SETTINGS};
 use crate::show_secret::{
@@ -107,7 +108,7 @@ impl Engine {
             },
             GET_SETTINGS | SET_SETTINGS | LIST_PERMISSIONS | REQUEST_PERMISSION | LIST_AGENTS
             | CALL_AGENT | SHOW_SECRET | GUIDE | SEARCH_PLUGINS | ADD_PLUGIN_SOURCE
-            | RELOAD_PLUGIN_SOURCE => match &run.conv.workspace {
+            | RELOAD_PLUGIN_SOURCE | RESTART_PLUGIN => match &run.conv.workspace {
                 None => failed(format!("unknown tool: {name}")),
                 Some(ws) => self.workspace_tool(run, ws, id, name, input, added).await,
             },
@@ -149,6 +150,8 @@ impl Engine {
             // Always the gate's card, whatever the approval mode.
             ADD_PLUGIN_SOURCE => self.add_plugin_source_tool(run, ws, id, input).await,
             RELOAD_PLUGIN_SOURCE => self.reload_plugin_source_tool(ws, input).await,
+            // Held on the gate's card when the turn's level asks; else restarted at once.
+            RESTART_PLUGIN => self.restart_plugin_tool(run, ws, id, input).await,
             _ => failed(format!("unknown tool: {name}")),
         }
     }

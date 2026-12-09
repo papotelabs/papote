@@ -60,6 +60,9 @@ impl Engine {
             crate::add_plugin_source::ADD_PLUGIN_SOURCE => {
                 self.apply_add_plugin_source_call(run, input).await
             }
+            crate::restart_plugin::RESTART_PLUGIN => {
+                self.apply_restart_plugin_call(run, input).await
+            }
             crate::call_agent::CALL_AGENT => match crate::call_agent::parse_call(input) {
                 Ok(plan) => ToolStep::Agent(Box::new(plan)),
                 Err(e) => ToolStep::error(e),

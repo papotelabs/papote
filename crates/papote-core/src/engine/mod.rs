@@ -61,6 +61,7 @@ mod propose;
 mod queue;
 mod recover;
 mod refused;
+mod restart_plugin;
 mod run;
 mod run_gate;
 mod search_plugins;

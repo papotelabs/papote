@@ -97,6 +97,7 @@ Exact schemas, results, errors: [[Core tools and cards]]. Every name is written 
 | `search_plugins` | Lists the plugins the person could add, installed or offered by a source (**Built 2026-12-04**) | `query?` | none | No |
 | `add_plugin_source` | Adds a plugin folder of this workspace (default `.papote/plugin`) as a local folder source, so its plugin can be proposed (**built 2026-12-08**; [[Core tools and cards#`papote.add_plugin_source` and `papote.reload_plugin_source`]]). Workspace only; follows `propose_plugin` in an agent's tool rules | `path?`, `name?` | `confirmation`, always | Yes |
 | `reload_plugin_source` | Reads that folder source again after the agent changed or rebuilt its plugin (**built 2026-12-08**) | `source?` | none | No |
+| `restart_plugin` | Restarts the process of one plugin added to this workspace, as its **Reload** button does: after a file permission, or for a failed or stuck plugin (**built 2026-12-09**; [[Core tools and cards#`papote.restart_plugin`]]). Workspace only; the act `tool:papote.restart_plugin`, small | `plugin` | `confirmation` when the approval level asks (only *Ask every command* of the shipped levels) | Yes, when it asks |
 | `link_mcp` | Proposes linking an outside MCP server (**built 2026-12-08**; [[External MCP servers#`papote.link_mcp`]]). Offered only in a workspace, and only where the engine has the link ports | `url`, `name`, `reason`, `id?`, `auth?`, `tools?` | `link-mcp` | Yes |
 | `tag` | Add/remove conversation tags | `add`, `remove` | none | No |
 | `rename` | New title | `title` | none | No |

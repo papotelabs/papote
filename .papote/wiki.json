@@ -888,6 +888,18 @@
         {
           "kind": "file",
           "path": "shell/src/ui/cards/LessonsCard.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/restart_plugin.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/restart_plugin.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/tools.rs"
         }
       ],
       "page": "wiki/backend/core-tools-and-cards.md"

@@ -33,6 +33,7 @@ use crate::provider::ToolSpec;
 use crate::request_restart::{
     REQUEST_RESTART, REQUEST_RESTART_DESCRIPTION, request_restart_schema,
 };
+use crate::restart_plugin::{RESTART_PLUGIN, RESTART_PLUGIN_DESCRIPTION, restart_plugin_schema};
 use crate::search_plugins::{SEARCH_PLUGINS, SEARCH_PLUGINS_DESCRIPTION, search_plugins_schema};
 use crate::settings_tool::{
     GET_SETTINGS, GET_SETTINGS_DESCRIPTION, SET_SETTINGS, SET_SETTINGS_DESCRIPTION,
@@ -93,6 +94,11 @@ pub fn core_tools() -> Vec<ToolSpec> {
             RELOAD_PLUGIN_SOURCE_DESCRIPTION,
             reload_plugin_source_schema(),
         ),
+        tool(
+            RESTART_PLUGIN,
+            RESTART_PLUGIN_DESCRIPTION,
+            restart_plugin_schema(),
+        ),
         tool(LINK_MCP, LINK_MCP_DESCRIPTION, link_mcp_schema()),
         tool(TAG, TAG_DESCRIPTION, tag_schema()),
         tool(RENAME, RENAME_DESCRIPTION, rename_schema()),
@@ -144,8 +150,8 @@ pub fn request_restart_tool() -> ToolSpec {
 
 /// The core's tools that need a workspace, so are not offered to a conversation outside any:
 /// secrets belong to a plugin or a workspace, there is no other agent to call, no plugin
-/// guide, the add-plugin and link-mcp cards add to a workspace, and a plugin source is added
-/// from, or read again in, a workspace's folder.
+/// guide, the add-plugin and link-mcp cards add to a workspace, a plugin source is added
+/// from, or read again in, a workspace's folder, and a plugin's process runs in a workspace.
 pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     SHOW_SECRET,
     CALL_AGENT,
@@ -154,6 +160,7 @@ pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     SEARCH_PLUGINS,
     ADD_PLUGIN_SOURCE,
     RELOAD_PLUGIN_SOURCE,
+    RESTART_PLUGIN,
     LINK_MCP,
     GET_SETTINGS,
     SET_SETTINGS,
@@ -226,8 +233,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            21,
-            "the ten, window_console, search_plugins, the two plugin source tools, link_mcp, the two settings tools, the two permission tools, list_agents and delete_workspace: {inside:?}"
+            22,
+            "the ten, window_console, search_plugins, the two plugin source tools, restart_plugin, link_mcp, the two settings tools, the two permission tools, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);

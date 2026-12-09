@@ -73,7 +73,7 @@ The words this wiki uses, as they mean in Papote, each with a link to the page t
 
 **Core** — Two meanings: the **core backend** (the Rust program), and the `papote-core` crate inside it. Context says which. [[Backend design]]
 
-**Core tools** — The tools Papote serves itself, among them: `ask`, `confirm`, `notify`, `show_secret`, `call_agent`, `guide`, `search_plugins`, `propose_plugin`, `add_plugin_source` and `reload_plugin_source` (workspace only), `tag`, `rename`, `close`, `create_workspace` (outside a workspace only), and, being built, `delete_workspace`. [[Agent protocol]], [[Core tools and cards]]
+**Core tools** — The tools Papote serves itself, among them: `ask`, `confirm`, `notify`, `show_secret`, `call_agent`, `guide`, `search_plugins`, `propose_plugin`, `add_plugin_source`, `reload_plugin_source` and `restart_plugin` (workspace only), `tag`, `rename`, `close`, `create_workspace` (outside a workspace only), and, being built, `delete_workspace`. [[Agent protocol]], [[Core tools and cards]]
 
 **Crate** — A Rust package. Papote's are in `crates/`. [[Backend design]], [[Backend class diagram]]
 
