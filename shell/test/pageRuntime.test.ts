@@ -3,7 +3,7 @@
 // told of its context and surroundings, cleaned up at dispose, and failed (with the reason the slot
 // shows beside Reload) when it throws, rejects, or an error of its own reaches the window.
 
-import type { PageContext, PageModule } from "@papote/plugin";
+import type { PageContext, PageModule } from "@papote/plugin/page";
 import { describe, expect, it, vi } from "vitest";
 import { PageRuntime, type PageDeps, type WindowError } from "../src/plugins/pageRuntime";
 

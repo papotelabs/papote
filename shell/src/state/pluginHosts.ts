@@ -4,7 +4,7 @@
 // it declared hooks; it is ended, with its subscriptions, tokens and commands, when the plugin
 // leaves the active set (switched off, removed, its hooks changed, another workspace shown).
 
-import type { PapoteHost } from "@papote/plugin";
+import type { PapoteHost } from "@papote/plugin/page";
 import { createEffect, createMemo, createRoot, createSignal, on } from "solid-js";
 import { commandKey, keysOf } from "../keys/keymap";
 import { makeHost, type HostDeps, type MadeHost } from "../plugins/hostApi";

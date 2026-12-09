@@ -3,7 +3,7 @@
 // plugin declared, writers only with "write", every subscription, token and command ended with the
 // plugin, and a plugin callback that throws logged with its name, never thrown into the shell.
 
-import type { PapoteCommandInfo, PapoteHost } from "@papote/plugin";
+import type { PapoteCommandInfo, PapoteHost } from "@papote/plugin/page";
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeHost, type HostDeps } from "../src/plugins/hostApi";

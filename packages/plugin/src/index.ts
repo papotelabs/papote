@@ -1,6 +1,6 @@
 // `@papote/plugin`: the plugin contract shared by Papote's shell and plugins. The worker↔shell
 // messages, the `ui-*` components, and the backend contract's types (generated from the Rust).
-// The view toolkit is `@papote/plugin/view`.
+// The view toolkit is `@papote/plugin/view`; a power plugin's page-runtime types (they use the DOM) are `@papote/plugin/page`.
 
 export * from "./protocol.js";
 export * from "./components.js";
@@ -28,4 +28,3 @@ export * from "./frame.js";
 export * from "./links.js";
 export type * from "./list.js";
 export type * from "./contract.js";
-export type * from "./page.js";

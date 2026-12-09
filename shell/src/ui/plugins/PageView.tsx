@@ -5,7 +5,7 @@
 // `power`, and never in safe mode.
 
 import { Match, Show, Switch, createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
-import type { PageFrameOptions } from "@papote/plugin";
+import type { PageFrameOptions } from "@papote/plugin/page";
 import { cx } from "../lib/native";
 import { frameGrantOf, planFrame } from "../../plugins/frameOrigin";
 import { PageRuntime } from "../../plugins/pageRuntime";

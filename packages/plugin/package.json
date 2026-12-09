@@ -18,6 +18,10 @@
       "types": "./dist/packages/plugin/src/backend/index.d.ts",
       "default": "./dist/packages/plugin/src/backend/index.js"
     },
+    "./page": {
+      "types": "./dist/packages/plugin/src/page.d.ts",
+      "default": "./dist/packages/plugin/src/page.js"
+    },
     "./view": {
       "types": "./dist/packages/plugin/src/view/index.d.ts",
       "default": "./dist/packages/plugin/src/view/index.js"

@@ -5,13 +5,13 @@
 // its fallback; views placed per place; style sheets added and removed; modules started and ended
 // with the plugin. In safe mode none of it loads.
 
-import type { PapoteHost } from "@papote/plugin";
+import type { PapoteHost } from "@papote/plugin/page";
 import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { createComponent, createSignal, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { PageContext } from "@papote/plugin";
+import type { PageContext } from "@papote/plugin/page";
 import type { PageDeps } from "../src/plugins/pageRuntime";
 import type { RuntimeDeps } from "../src/plugins/runtime";
 import { FakeWorker } from "./fakes";

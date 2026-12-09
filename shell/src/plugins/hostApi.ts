@@ -22,7 +22,7 @@ import type {
   PapoteUnsubscribe,
   PapoteWorkspace,
   PapoteWorkspaces,
-} from "@papote/plugin";
+} from "@papote/plugin/page";
 import { isRecord } from "../api/patch";
 import { reasonOf } from "./runtimeErrors";
 

@@ -5,7 +5,7 @@ Write Papote plugins in TypeScript. Dependency-free. Plugin backends are Rust We
 | Import | For | Offers |
 |---|---|---|
 | `@papote/plugin/view` | a view (a tab, a card, a status item), run by the shell in a Web Worker | nodes and mutation records of the `ui-*` components, `call` to the backend, `init`, events, the backend's view events (`onViewEvent`), ping/pong, `dispose` |
-| `@papote/plugin` | views, a power plugin's page code (types), and Papote's shell | the contract's types and constants: the worker↔shell messages, the component list, the backend types generated from Papote's Rust (`StatusValue`, `PluginCard`, `Tone`, the manifest's entries) |
+| `@papote/plugin` | views and Papote's shell | the contract's types and constants: the worker↔shell messages, the component list, the backend types generated from Papote's Rust (`StatusValue`, `PluginCard`, `Tone`, the manifest's entries) |
 
 It is a workspace package of the Papote repository, not published yet: a plugin in `plugins/` depends on it with `"@papote/plugin": "workspace:*"`. The plugin `plugins/demo` uses its views (`@papote/plugin/view`); its backend is a Rust WebAssembly component.
 
@@ -151,7 +151,7 @@ A `src` that is not granted is drawn as "This frame was not shown. …", and the
 
 ## A page view (power plugins only)
 
-A power plugin's view entry with `"runtime": "page"` runs in Papote's own window instead of a worker, with every web API, and draws with the DOM itself. The manifest reader refuses it without `"power": true`; the shell runs it only when the plugin's grant records `power`, and never in safe mode. The types are in `@papote/plugin` (`packages/plugin/src/page.ts`, type-only exports): the module is a `PageModule`.
+A power plugin's view entry with `"runtime": "page"` runs in Papote's own window instead of a worker, with every web API, and draws with the DOM itself. The manifest reader refuses it without `"power": true`; the shell runs it only when the plugin's grant records `power`, and never in safe mode. The types are in `@papote/plugin` (`@papote/plugin/page`, `packages/plugin/src/page.ts`, type-only exports): the module is a `PageModule`.
 
 ```json
 { "id": "board", "title": "Board", "view": "views/board.js", "runtime": "page" }
@@ -217,7 +217,7 @@ The manifest side (`runtime`, `shadow`, `ui`, `frames`) and what Papote guards f
 
 - `WorkerMessage`, `ShellMessage` (`init`, `event`, `result`, `notice`, `ping`, `error`, `dispose`), `InitMessage`, `NoticeMessage`, `MutationRecord`, `WireNode`, `VIEW_API`, `ROOT_ID`, `TabContext`, `CardContext`, `StatusContext`: the worker↔shell messages, Papote's one definition (the shell imports it from here).
 - `COMPONENTS`, `componentSpec(tag)`, `ComponentProps`, `ComponentEvents`, `Tag`, `TONES`: the `ui-*` components with their props and events, as data (what the shell checks) and as types (a test holds the two equal).
-- `FrameProps`, `FRAME_HEIGHT`: `ui-frame`. `PageModule`, `PageContext`, `PageCleanup`, `PageEvent`, `PageEventPayloads`, `PageEnvironment`, `PageToast`, `PageNavigate`, `PageFrameOptions`, `PapoteHost` and its namespaces, `UiModule`: a power plugin's page code (types only).
+- `FrameProps`, `FRAME_HEIGHT`: `ui-frame`. From `@papote/plugin/page`: `PageModule`, `PageContext`, `PageCleanup`, `PageEvent`, `PageEventPayloads`, `PageEnvironment`, `PageToast`, `PageNavigate`, `PageFrameOptions`, `PapoteHost` and its namespaces, `UiModule`: a power plugin's page code (types only).
 - `StatusValue`, `PluginCard`, `Tone`, `TabEntry`, `StatusEntry`, `CardEntry`, `PluginPermissions`, `Side`, `When`: generated from Papote's Rust by ts-rs (the repository's `bindings/`), re-exported, never copied by hand.
 
 ## Build and test

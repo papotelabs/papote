@@ -5,7 +5,7 @@
 // anew). A throw or a rejection is told in the console and by a toast signed with the plugin's
 // name; it never breaks the shell. Mounted once, in App.
 
-import type { PapoteHost } from "@papote/plugin";
+import type { PapoteHost } from "@papote/plugin/page";
 import { For, createEffect, createMemo, onCleanup, untrack } from "solid-js";
 import { isRecord } from "../../api/patch";
 import { reasonOf } from "../../plugins/runtimeErrors";

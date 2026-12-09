@@ -6,7 +6,7 @@
 // slot shows the same failure line, with Reload, as a worker view's.
 // Everything the browser provides comes through `PageDeps`, so tests drive it with fakes.
 
-import type { PageContext, PageEnvironment, PageEvent, PageEventPayloads, PageFrameOptions, PageModule, PageNavigate, PageToast, PapoteHost } from "@papote/plugin";
+import type { PageContext, PageEnvironment, PageEvent, PageEventPayloads, PageFrameOptions, PageModule, PageNavigate, PageToast, PapoteHost } from "@papote/plugin/page";
 import { createSignal, type Accessor } from "solid-js";
 import { isRecord } from "../api/patch";
 import { parseNavigate, resolveNavigate } from "./navigate";
