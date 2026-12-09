@@ -17,13 +17,13 @@ use crate::store::Store;
 use crate::tools::dotted_name;
 use serde_json::{Value, json};
 
-fn call(agent: &str, task: &str, mode: &str) -> Value {
+pub(super) fn call(agent: &str, task: &str, mode: &str) -> Value {
     json!({ "agent": agent, "task": task, "mode": mode })
 }
 
 /// `with_agents` plus `helper`, an agent with every tool, and a conversation of the Assistant
 /// (`asks`: in the default approval mode, else set to never ask).
-fn world_with_helper(asks: bool) -> World {
+pub(super) fn world_with_helper(asks: bool) -> World {
     let (mut w, files) = with_agents();
     files.0.lock().unwrap().push(file(
         ".papote/agents/helper.md",
@@ -44,7 +44,7 @@ fn turns(w: &World) -> Vec<Turn> {
     block_on(w.store.turns(&w.conv)).unwrap()
 }
 
-fn nested(w: &World) -> Vec<Turn> {
+pub(super) fn nested(w: &World) -> Vec<Turn> {
     turns(w).into_iter().filter(Turn::is_nested).collect()
 }
 

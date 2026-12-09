@@ -11,6 +11,9 @@
 //!
 //! `nested` and `handoff` are held on the gate's card as the conversation's approval mode
 //! says (every mode but **Never ask**); `new` runs nothing, so it asks nothing.
+//!
+//! The called agent may get its own model and effort, never its own approval level: a nested
+//! run and a handoff keep the caller's, and `new` gives it to the conversation it prepares.
 
 use crate::confirm::{ConfirmSource, ConfirmWhy, ConfirmationData};
 use crate::ids::RunId;
@@ -30,8 +33,9 @@ whole) and at most your tools; you wait, and its last message is this call's res
 `Outcome: completed` or `Outcome: stopped`. mode `handoff`: it takes this conversation over in the \
 same turn, sees everything so far and goes on with `task`; you stop once this call returns. mode \
 `new`: a new conversation with it, holding `task` unsent for the person to read and send; nothing \
-runs. The person may be asked first, as the conversation's approval mode says. A called agent \
-cannot hand off; calls nest at most 3 deep.";
+runs. The person may be asked first, as the conversation's approval mode says. In every mode \
+the called agent keeps your approval level. A called agent cannot hand off; calls nest at most \
+3 deep.";
 
 /// Most characters of `task`.
 pub const TASK_MAX: usize = 20_000;

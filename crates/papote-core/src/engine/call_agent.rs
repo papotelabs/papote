@@ -1,6 +1,7 @@
 //! `papote.call_agent` in the engine (wiki: Core tools and cards › `papote.call_agent`).
 //!
-//! - **`new`** creates the conversation at once, the task waiting in it as its next message.
+//! - **`new`** creates the conversation at once, the task waiting in it as its next message
+//!   ([`super::call_new`]).
 //! - **`handoff`** switches the conversation's agent as the chip would (the new agent's model
 //!   and effort, except what the person set), then the loop starts over on the same turn with
 //!   the new agent ([`super::drive::Driven::HandedOff`]).
@@ -11,6 +12,9 @@
 //!   its caller's call gets the cut-off result.
 //!
 //! `nested` and `handoff` wait on the gate's card first unless the conversation never asks.
+//!
+//! In every mode the called agent brings its own model and effort and never an approval level:
+//! it gets its caller's, neither stricter nor more lenient, whatever its default names.
 
 use super::drive::Run;
 use super::signal::Flag;
@@ -23,7 +27,7 @@ use crate::confirm;
 use crate::conversation::{ConversationState, Turn, TurnParent, TurnStatus, usd_to_micros};
 use crate::ids::{ConversationId, MessageId, RunId, ToolCallId};
 use crate::message::{Block, Message, MessageStatus, Role};
-use crate::notify::{self, NotificationData};
+use crate::notify;
 use crate::permission_items::State;
 use crate::store::ChangeSet;
 use serde_json::Value;
@@ -180,36 +184,6 @@ impl Engine {
         Ok(depth)
     }
 
-    /// `new`: the conversation, with the called agent and the task as its next message, unsent.
-    async fn prepare_conversation(
-        &self,
-        run: &Run,
-        plan: &CallPlan,
-    ) -> Result<(String, NotificationData), EngineError> {
-        let slug = run.conv.workspace.clone().ok_or_else(|| {
-            EngineError::Invalid("a conversation outside any workspace has no agents".into())
-        })?;
-        let patch = ChoicePatch {
-            agent: Some(plan.agent.clone()),
-            ..Default::default()
-        };
-        let mut conv = self.create_conversation(Some(&slug), &patch).await?;
-        conv.title = super::send::title_from(&plan.task);
-        conv.next_message = Some(plan.task.clone());
-        conv.updated_at = self.ports.clock.now();
-        self.commit(ChangeSet {
-            conversations: vec![conv.clone()],
-            ..Default::default()
-        })
-        .await?;
-        self.publish_conversation(&conv);
-        let link = format!("/w/{slug}?c={}", conv.id);
-        Ok((
-            call_agent::prepared_text(&plan.agent, &conv.title, &link),
-            call_agent::prepared_notification(&plan.agent, &conv.title, &link),
-        ))
-    }
-
     /// Runs a checked (and, where asked, confirmed) `nested` or `handoff` call.
     pub(super) fn run_agent_call<'a>(
         &'a self,
@@ -232,6 +206,7 @@ impl Engine {
 
     /// The conversation's agent becomes `plan.agent`, with its model and effort as a switch
     /// in the chip gives them; a change the person made during this turn is kept under it.
+    /// The approval level stays the conversation's: the new agent's default sets none here.
     /// The turn records the agent it leaves ([`Turn::handed_from`]): the rest of the turn is
     /// bounded by its tools ([`Engine::turn_agent`]).
     async fn hand_over(&self, run: &mut Run, plan: &CallPlan) -> Result<AgentEnd, EngineError> {
@@ -393,7 +368,8 @@ impl Engine {
         Ok(turn)
     }
 
-    /// The called agent's PAME: the caller's, switched to it as the chip would switch.
+    /// The called agent's PAME: the caller's, switched to it as the chip would switch. Its
+    /// approval level is the caller's ([`Run::choice`]), never the one its default names.
     async fn nested_choice(
         &self,
         run: &Run,

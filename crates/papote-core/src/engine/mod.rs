@@ -13,6 +13,7 @@ mod bell;
 mod call_agent;
 mod call_answer;
 mod call_card;
+mod call_new;
 mod call_start;
 mod choose;
 mod command;
