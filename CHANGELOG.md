@@ -6,6 +6,29 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-09
+
+### Added
+
+- A conversation is titled as soon as you send its first message (its first line), then a model writes a better title beside the turn. Two new settings, Auto title and the model that writes it, are in Settings.
+- Compacting a conversation now writes its title anew, and the conversation shows a veil while it compacts.
+- A lesson from the Teacher can be sent back to discuss: nothing is written, the Teacher answers your reply and proposes the lesson again, revised.
+- The editor has a strip that shows where the file changed.
+- The Runner's script list and the Git plugin's changes list have a right-click menu and a selection, and the Runner's run pane is split in two.
+
+### Changed
+
+- A long tool call from a Claude Code agent is no longer dropped after five minutes of silence: Papote sends a progress beat while it runs, and hands over the result of a call that finished after Claude Code stopped waiting.
+- The Git plugin's changes list and other plugin panes use the height left down to the bottom of the pane.
+- The workflows mockups moved to the Mockups tab.
+- The Assistant keeps each task it hands to an agent to one feature or a short fix list.
+- Plugin page types are imported from `@papote/plugin/page`, so the plugin checks no longer need DOM types.
+- The 16 bundled plugins are rebuilt for Papote 0.1.9: Browser 0.1.7, Claude 0.1.7, Dashboard 0.1.9, Diagrams 0.1.7, Docker 0.0.8, Files 0.13.4, Git 0.2.4, Mockups 0.1.7, Monitor 0.1.6, Runner 0.1.5, Rust 0.0.8, Screenshot 1.0.7, Security 0.0.8, Terminal 0.1.6, TypeScript 0.0.8 and Wiki 0.3.7.
+
+### Fixed
+
+- A conversation renamed just after its turn ended no longer fails as busy: the rename waits for Papote to finish the turn, then applies.
+
 ## [0.1.8] - 2026-12-09
 
 ### Added
