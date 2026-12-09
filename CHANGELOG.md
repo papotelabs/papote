@@ -6,6 +6,28 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-09
+
+### Added
+
+- A new built-in agent, the agent writer, helps you write an agent's file, and the Teacher's lessons can now target agent files. Papote's rules and its own agents (Assistant, Home, Teacher) are now Markdown files, and the project's agents live in `.papote/agents`.
+- Agents have a new core tool, `papote.restart_plugin`, to restart one plugin of their workspace, as the plugin's Reload button does: after a permission that applies only at start, or for a plugin that failed or is stuck. It follows the approval level and asks only at "Ask every".
+- Agents of a workspace are now told how permissions work (kinds, approval levels, grants and the tools to ask for them), so they ask for the right thing.
+- Messages sent while an agent is working are listed above the composer, so you see what is waiting.
+
+### Changed
+
+- An agent started by another agent now runs at the approval level of the agent that called it, so a call cannot be used to get around the level you chose.
+- When a permission request is refused, the answer says what to do next: ask for the grant, raise the level, or stop. A refusal of a later step no longer marks a call that succeeded as failed.
+- The Browser plugin starts its engine on a temporary profile that is removed when it closes: a session leaves no cookies or history behind, and two sessions never fight over the same profile.
+- Papote watches a plugin's frame for it going away or failing to load, and the page's content security policy is tighter.
+- The 16 bundled plugins are rebuilt for Papote 0.1.8: Browser 0.1.6, Claude 0.1.6, Dashboard 0.1.8, Diagrams 0.1.6, Docker 0.0.7, Files 0.13.3, Git 0.2.3, Mockups 0.1.6, Monitor 0.1.5, Runner 0.1.4, Rust 0.0.7, Screenshot 1.0.6, Security 0.0.7, Terminal 0.1.5, TypeScript 0.0.7 and Wiki 0.3.6.
+
+### Fixed
+
+- The Terminal plugin no longer passes the host's internal field to its core, which it refused.
+- Tool results no longer show a nested-run frame in the conversation.
+
 ## [0.1.7] - 2026-12-08
 
 ### Fixed
