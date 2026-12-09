@@ -38,7 +38,7 @@ async fn plugin_faults_reach_the_shell_as_their_codes() {
             call("rogue", "echo", json!({ "a": [1, "é"] })),
         )
         .await;
-    assert_eq!(ok["result"]["value"], json!({ "a": [1, "é"] }));
+    assert_eq!(ok["result"]["value"], json!({ "a": [1, "é"] }), "{ok}");
     let none = c
         .call("plugin.call", call("rogue", "no_result", json!({})))
         .await;
@@ -180,7 +180,10 @@ async fn a_turn_survives_bad_tool_names_and_a_crashing_tool() {
     let plugins = c.resub("workspace/default/plugins").await;
     let crashy = &plugins["snapshot"]["plugins"]["crashy"];
     assert_eq!(crashy["state"], "failed", "{crashy}");
-    assert!(crashy["error"].as_str().unwrap().contains("about to crash"));
+    assert!(
+        crashy["error"].as_str().unwrap().contains("about to crash"),
+        "{crashy}"
+    );
 }
 
 #[tokio::test]
@@ -220,7 +223,7 @@ async fn stop_cuts_a_tool_that_never_answers() {
     let slept = c
         .call("plugin.call", call("teller", "sleep", json!({ "ms": 1 })))
         .await;
-    assert_eq!(slept["result"]["value"]["slept"], 1);
+    assert_eq!(slept["result"]["value"]["slept"], 1, "{slept}");
 }
 
 /// Wiki row 112 over the socket: a broken folder named `demo` beside a valid plugin whose id
