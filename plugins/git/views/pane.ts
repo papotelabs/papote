@@ -1,38 +1,24 @@
 // The Changes pane (wiki: Git plugin › The tab and the panes), in the Git tab's rail (`bar:
-// tab:git`): the branch, a commit box (message, Amend, Commit, Push), then a virtual `ui-tree` of
-// the groups Conflicts, Staged, Changes and Untracked, each with its folders and files. A file's
-// row has its status letter and counts, and Stage or Unstage; a folder's and a group's row stage
-// or unstage what is beneath. A click or Enter on a file opens its diff in the tab. One write
-// runs at a time (stage, unstage, commit, push): the buttons are off meanwhile, and the answer is
-// said under the commit box. At most `maxStatusFiles` files are listed; above it the pane says
-// how many there are and offers a filter. A pane does not know its workspace's address, so a file
-// opens through `navigate` with a `papote:git/…` link. It reads the repository when it starts, on
-// Refresh, after a write, and when another of Git's views read something new (the notice
-// `changes`) or a branch moved (`branch`); it watches no file itself.
+// tab:git`): the branch, a commit box (message, Amend, Commit, Push), then the tree of the changed
+// files (changeList.ts): its rows, its selection of several files and its right-click menu. One
+// write runs at a time (stage, unstage, commit, push): the buttons are off meanwhile, and the
+// answer is said under the commit box. At most `maxStatusFiles` files are listed; above it the
+// pane says how many there are and offers a filter. A pane does not know its workspace's address,
+// so a file opens through `navigate` with a `papote:git/…` link. It reads the repository when it
+// starts, on Refresh, after a write, and when another of Git's views read something new (the
+// notice `changes`) or a branch moved (`branch`); it watches no file itself.
 
-import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onInit, remove, send, setProp, virtualRows, type ElementNode, type MutationRecord, type Tone, type VirtualRows } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type Tone } from "@papote/plugin/view";
 import type { Changes, ChangesOk, EditRefusal } from "../shared/types.ts";
-import { fileKey, groupTarget, treeRows, type TreeRow } from "./changeTree.ts";
+import { ChangeList } from "./changeList.ts";
+import { fileKey } from "./changeTree.ts";
 import { Backend, type EditTarget } from "./data.ts";
-import { changesOf, diffHref, letterTone, pickChange, routePlace, type Place } from "./model.ts";
-import { branchLine, letterBadge, readOnNotices, stateNotice } from "./parts.ts";
+import { changesOf, pickChange, routePlace, type Place } from "./model.ts";
+import { branchLine, readOnNotices, stateNotice } from "./parts.ts";
 import { words, type Words } from "./strings.ts";
 
 /** How long the filter waits after a key before it reads the repository again. */
 const FILTER_DELAY_MS = 250;
-
-/** The catalogue key of a row's Stage or Unstage button label. */
-function actionKey(kind: TreeRow["kind"], stage: boolean) {
-  if (kind === "file") return stage ? "stageFile" : "unstageFile";
-  return stage ? "stageIn" : "unstageIn";
-}
-
-/** The icon prop of a row: a file's, or a folder's open or closed; a group has none. */
-function rowIcon(r: TreeRow): { icon?: string } {
-  if (r.kind === "file") return { icon: "file" };
-  if (r.kind === "folder") return { icon: r.expanded ? "folder-open" : "folder" };
-  return {};
-}
 
 /** What the last write said, under the commit box; `publish`: offer to publish the branch. */
 interface Note {
@@ -44,8 +30,6 @@ interface Note {
 /** The nodes of the pane while it shows a repository: updated where they stand, so focus and scroll stay. */
 interface Ui {
   head: ElementNode<"ui-stack">;
-  list: ElementNode<"ui-tree">;
-  rows: VirtualRows;
   area: ElementNode<"ui-text-area">;
   amend: ElementNode<"ui-checkbox">;
   commitButton: ElementNode<"ui-button">;
@@ -76,9 +60,8 @@ class ChangesPane {
   reading = 0;
   private filterShown = false;
   private typing: ReturnType<typeof setTimeout> | null = null;
-  /** The tree's visible rows; the keys of the groups and folders the person closed. */
-  private rows: TreeRow[] = [];
-  private readonly collapsed = new Set<string>();
+  /** The tree of the changed files, with its selection and its menu. */
+  private readonly list: ChangeList;
   private message = "";
   private amend = false;
   /** The box is to be emptied (a commit worked): the next draw sets the field back. */
@@ -89,6 +72,13 @@ class ChangesPane {
   constructor(locale: string) {
     this.w = words(locale);
     this.backend = new Backend(this.w.t("answerUnreadable"));
+    this.list = new ChangeList({
+      words: () => this.w,
+      busy: () => this.busy,
+      filtered: () => this.filter.trim() !== "",
+      edit: (stage, target) => void this.stageOrUnstage(stage, target),
+      reload: () => void this.load(),
+    });
   }
 
   setLocale(locale: string): void {
@@ -119,7 +109,8 @@ class ChangesPane {
     const out: MutationRecord[] = [];
     if (this.root) out.push(remove(ROOT_ID, 0));
     this.filterShown = this.needsFilter();
-    this.filterBox = el("ui-stack", { gap: 0 }, this.filterShown ? [this.filterField()] : []);
+    // The tree's menu is drawn by the shell above the view: its box, last here, takes no room.
+    this.filterBox = el("ui-stack", { gap: 0 }, [...(this.filterShown ? [this.filterField()] : []), this.list.overlay()]);
     this.body = el("ui-stack", { gap: 1 }, this.draw());
     this.root = el("ui-stack", { gap: 2, pad: 2 }, [this.filterBox, this.body]);
     out.push(insert(ROOT_ID, 0, this.root));
@@ -137,7 +128,8 @@ class ChangesPane {
     if (this.ui !== null && this.changes?.state === "ok") out.push(...this.refresh(this.ui, this.changes));
     else {
       this.body = el("ui-stack", { gap: 1 }, this.draw());
-      out.push(remove(this.root, 1), insert(this.root, 1, this.body));
+      // A menu left open by a tree that is gone closes.
+      out.push(remove(this.root, 1), insert(this.root, 1, this.body), ...this.list.update(null, null));
     }
     send(...out);
   }
@@ -167,33 +159,29 @@ class ChangesPane {
   private draw(): ElementNode[] {
     const w = this.w;
     this.ui = null;
+    this.list.leave();
     if (this.changes === null) {
       if (this.error === null) return [el("ui-spinner", { label: w.t("loading") })];
       return [el("ui-error-state", { title: w.t("loadFailed", { reason: this.error }), retryLabel: w.t("tryAgain") }, [], { retry: () => void this.load() })];
     }
     if (this.changes.state !== "ok") return [...stateNotice(w, this.changes), el("ui-row", {}, [el("ui-button", { size: "small", icon: "refresh-cw" }, [w.t("refresh")], { press: () => void this.load() })])];
     const changes = this.changes;
-    this.rows = this.treeOf(changes);
     const head = this.head(changes);
-    const list = this.drawTree(changes);
+    const tree = this.list.draw(changes, this.selectedKey(changes));
     const box = this.commitBox(changes);
-    this.ui = { head, ...list, ...box };
-    return [head, box.box, list.list];
+    this.ui = { head, ...box };
+    return [head, box.box, tree];
   }
 
   /** Updates the nodes in place: the head, the tree's rows and the box's buttons and notes. */
   private refresh(ui: Ui, changes: ChangesOk): MutationRecord[] {
     if (!this.body) return [];
-    this.rows = this.treeOf(changes);
-    const selected = this.selectedKey(changes);
     const head = this.head(changes);
     const pushSlot = this.pushSlot(changes);
     const feedback = this.feedback();
     const out = [
       ...replace(this.body, 0, head),
-      setProp(ui.list, "count", this.rows.length),
-      setProp(ui.list, "selected", selected === null ? [] : [selected]),
-      ...ui.rows.refresh(),
+      ...this.list.update(changes, this.selectedKey(changes)),
       setProp(ui.commitButton, "disabled", !this.canCommit(changes)),
       setProp(ui.amend, "disabled", this.busy),
       ...replace(ui.options, 1, pushSlot),
@@ -349,117 +337,11 @@ class ChangesPane {
     });
   }
 
-  // The tree ---------------------------------------------------------------------------------
-
-  private treeOf(changes: ChangesOk): TreeRow[] {
-    const w = this.w;
-    const labels = { conflict: w.t("group.conflict"), staged: w.t("group.staged"), unstaged: w.t("group.unstaged"), untracked: w.t("group.untracked") };
-    return treeRows(changes, this.collapsed, labels, w.locale);
-  }
-
-  /** The row to mark: the file the work area shows, in the change it shows. */
+  /** The row of the file the work area shows, in the change it shows: the tree selects it when the work area moves to it. */
   private selectedKey(changes: ChangesOk): string | null {
     if (this.place === null || this.place.path === "") return null;
     const found = pickChange(changesOf(changes, this.place.path), this.place.side);
     return found === null ? null : fileKey(found.side, this.place.path);
-  }
-
-  /** A virtual `ui-tree`, as the Files Explorer's and the Wiki's: a click opens a file or opens and closes a folder. */
-  private drawTree(changes: ChangesOk): { list: ElementNode<"ui-tree">; rows: VirtualRows } {
-    const selected = this.selectedKey(changes);
-    const rows = virtualRows({ insert, remove }, () => this.rows.length, (i) => this.rowNode(i), { margin: 20 });
-    const list = el(
-      "ui-tree",
-      { count: this.rows.length, label: this.w.t("treeLabel"), density: "compact", typeahead: true, ...(selected !== null ? { selected: [selected] } : {}) },
-      [],
-      {
-        range: ({ from, to }) => send(...rows.range(from, to)),
-        toggle: ({ key, expanded }) => this.setOpen(key, expanded),
-        // A click acts at once, as the links did; the arrows only move, Enter acts.
-        select: ({ key, via }) => {
-          if (via === "click") this.go(key);
-        },
-        activate: ({ key }) => this.go(key),
-      },
-    );
-    rows.attach(list);
-    return { list, rows };
-  }
-
-  private rowNode(index: number): ElementNode<"ui-list-item"> | null {
-    const r = this.rows[index];
-    if (!r) return null;
-    const props = {
-      index,
-      key: r.key,
-      depth: r.depth,
-      label: r.label,
-      ...rowIcon(r),
-      ...(r.kind !== "file" ? { expandable: true, expanded: r.expanded } : {}),
-    };
-    return el("ui-list-item", props, this.trailing(r));
-  }
-
-  /** What follows a row's name: a group's count, a file's rename, counts and letter; then Stage or Unstage. */
-  private trailing(r: TreeRow): ElementNode[] {
-    const out: ElementNode[] = [];
-    if (r.kind === "group") out.push(el("ui-text", { emphasis: "low", size: "small" }, [new Intl.NumberFormat(this.w.locale).format(r.paths.length)]));
-    if (r.change !== undefined) out.push(...this.changeParts(r.change, r.side));
-    const action = this.action(r);
-    if (action !== null) out.push(action);
-    return out;
-  }
-
-  /** A changed file's rename, counts and status letter. */
-  private changeParts(change: NonNullable<TreeRow["change"]>, side: TreeRow["side"]): ElementNode[] {
-    const w = this.w;
-    const out: ElementNode[] = [];
-    if (change.from !== undefined) out.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("renamedFrom", { from: change.from })]));
-    if (change.binary) out.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("binary")]));
-    else if (change.submodule) out.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("submodule")]));
-    else out.push(...this.countParts(change));
-    out.push(letterBadge(change.letter, letterTone(change.letter, side)));
-    return out;
-  }
-
-  /** The lines added and removed, each shown only when above zero. */
-  private countParts(change: NonNullable<TreeRow["change"]>): ElementNode[] {
-    const w = this.w;
-    const out: ElementNode[] = [];
-    if (change.added !== undefined && change.added > 0) out.push(el("ui-text", { tone: "success", size: "small" }, [w.t("added", { count: change.added })]));
-    if (change.removed !== undefined && change.removed > 0) out.push(el("ui-text", { tone: "danger", size: "small" }, [w.t("removed", { count: change.removed })]));
-    return out;
-  }
-
-  /** Stage (Unstage in the Staged group) for a file, a folder or a group; none for the Conflicts group. */
-  private action(r: TreeRow): ElementNode<"ui-icon-button"> | null {
-    const w = this.w;
-    const stage = r.side !== "staged";
-    // In Conflicts, staging marks a file resolved: only one file at a time, never a folder's or the group's.
-    if (r.side === "conflict" && r.kind !== "file") return null;
-    const name = r.label;
-    const label = w.t(actionKey(r.kind, stage), { name });
-    return el("ui-icon-button", { icon: stage ? "plus" : "minus", label, size: "small", disabled: this.busy }, [], { press: () => void this.stageOrUnstage(stage, this.targetOf(r)) });
-  }
-
-  private targetOf(r: TreeRow): EditTarget {
-    const changes = this.changes;
-    if (r.kind === "group" && changes?.state === "ok") return groupTarget(changes, r.side, this.filter.trim() !== "");
-    return { paths: r.paths };
-  }
-
-  /** A row pressed: a file opens its diff in the work area; a group or a folder opens or closes. */
-  private go(key: string): void {
-    const r = this.rows.find((row) => row.key === key);
-    if (!r) return;
-    if (r.kind === "file") navigate(diffHref(r.paths[0] ?? "", r.side));
-    else this.setOpen(key, !r.expanded);
-  }
-
-  private setOpen(key: string, open: boolean): void {
-    if (open) this.collapsed.delete(key);
-    else this.collapsed.add(key);
-    this.render();
   }
 }
 

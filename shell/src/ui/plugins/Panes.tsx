@@ -56,8 +56,18 @@ const TAB_PANE_HEAD = cx(
   "flex min-block-[2.6rem] flex-none items-center gap-2 border-be border-border ps-3 pe-2",
   "[&_h2]:text-xs [&_h2]:font-bold [&_h2]:text-muted",
 );
-/** A pane's body: its view fills it and draws its own padding. */
-const PANE_VIEW = "min-block-0 p-0 [&>.remote-view]:min-block-0 [&>.remote-view]:flex-1";
+/**
+ * A pane's body: its view fills it and draws its own padding. A view that holds a widget sized by
+ * its container (`fills`: a list or tree, as Git's Changes) lays out as a plugin tab's does
+ * (viewLook.ts's TAB_PAGE): each stack on the way to it grows, and the list takes the height left
+ * down to the pane's bottom, scrolling itself, instead of stopping at its 24rem default.
+ */
+const PANE_VIEW = cx(
+  "min-block-0 p-0 [&>.remote-view]:min-block-0 [&>.remote-view]:flex-1",
+  "[&>.remote-view]:fills:flex [&>.remote-view]:fills:flex-col",
+  "[&>.remote-view>.remote-root]:fills:flex [&>.remote-view>.remote-root]:fills:min-block-0 [&>.remote-view>.remote-root]:fills:flex-[1_1_0] [&>.remote-view>.remote-root]:fills:flex-col",
+  "[&_.ui-stack]:fills:min-block-0 [&_.ui-stack]:fills:flex-[1_1_auto] [&_.ui-virtual-list]:[--list-min:4.5rem]",
+);
 
 /**
  * A pane's badge, `{ text, tone }` from its handler; null while unknown, empty or failed. Asked when

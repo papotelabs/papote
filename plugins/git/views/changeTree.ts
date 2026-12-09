@@ -2,7 +2,8 @@
 // (the non-empty ones), the folders under each, and the files, flattened to the rows a virtual
 // `ui-tree` serves. A folder stays open until it is collapsed: the pane keeps the collapsed keys,
 // so a new answer of the backend does not close what the person opened. Each row names the paths
-// the Stage and Unstage buttons act on.
+// the Stage and Unstage buttons act on. Only a file's row is ever selected (selection.ts): a group
+// or a folder stands for the files beneath it.
 
 import { nameOf } from "@papote/plugin/view";
 import type { ChangeRow, ChangesOk, DiffSideName } from "../shared/types.ts";
@@ -90,6 +91,41 @@ export function treeRows(changes: ChangesOk, collapsed: ReadonlySet<string>, lab
   return out;
 }
 
+/** The keys of the files beneath a row, shown or not: a file's own, a group's or a folder's every file. */
+export function filesUnder(row: TreeRow): string[] {
+  return row.kind === "file" ? [row.key] : row.paths.map((path) => fileKey(row.side, path));
+}
+
+/** The keys of the rows that must be open for every file beneath `row` to show: its group and each folder above one of its files. */
+export function keysToShow(row: TreeRow): string[] {
+  const keys = new Set([groupKey(row.side)]);
+  for (const path of row.paths) {
+    const names = path.split("/");
+    names.pop();
+    let dir = "";
+    for (const name of names) {
+      dir = dir === "" ? name : `${dir}/${name}`;
+      keys.add(folderKey(row.side, dir));
+    }
+  }
+  return [...keys];
+}
+
+/** Whether a read holds every change there is: no filter, nothing cut off, and no conflict that `all` would mark resolved. */
+function isComplete(changes: ChangesOk, filtered: boolean): boolean {
+  return !filtered && !changes.truncated && changes.more !== true && changes.conflicts.length === 0;
+}
+
+/**
+ * What Stage all changes acts on: Changes and Untracked together, everything (`all: true`) when
+ * the list is complete, else their paths; never a conflict. Null when there is nothing to stage.
+ */
+export function everyChange(changes: ChangesOk, filtered: boolean): EditTarget | null {
+  const rows = [...changes.unstaged, ...changes.untracked];
+  if (rows.length === 0) return null;
+  return isComplete(changes, filtered) ? { all: true } : { paths: rows.map((r) => r.path) };
+}
+
 /**
  * What a group's Stage all or Unstage all acts on: everything (`all: true`) when the group is
  * all there is to act on and the list is complete (no filter, nothing cut off), else its paths.
@@ -98,7 +134,7 @@ export function treeRows(changes: ChangesOk, collapsed: ReadonlySet<string>, lab
  */
 export function groupTarget(changes: ChangesOk, side: DiffSideName, filtered: boolean): EditTarget {
   const rows = groupsOf(changes).find((g) => g.side === side)?.rows ?? [];
-  const complete = !filtered && !changes.truncated && changes.more !== true && changes.conflicts.length === 0;
+  const complete = isComplete(changes, filtered);
   const alone = (other: ChangeRow[]): boolean => complete && other.length === 0;
   if (side === "staged" && complete) return { all: true };
   if (side === "unstaged" && alone(changes.untracked)) return { all: true };

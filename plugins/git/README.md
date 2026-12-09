@@ -34,7 +34,7 @@ view, the **blame gutter** in Files' editor, and the **branch switcher** in the 
   lines (two `--numstat`s). At most `maxStatusFiles` files are listed; above it the pane says how
   many there are and shows a filter (words of the path, read again by the backend). Above the
   list: the branch, Refresh, the filter, the counts, the **commit box** and **Push**. The list is
-  a virtual `ui-tree` (`views/pane.ts`, rows in `changeTree.ts`): a row per non-empty group (with
+  a virtual `ui-tree` (`views/changeList.ts`, rows in `changeTree.ts`): a row per non-empty group (with
   its count), per folder and per file, folders open until closed (kept across reads). A file's
   row shows its name, the renamed-from path, the counts and the status letter, and ends in an
   icon button: **Stage** (Changes, Untracked, and Conflicts, where it marks the file resolved) or
@@ -51,6 +51,44 @@ view, the **blame gutter** in Files' editor, and the **branch switcher** in the 
     tone with the backend's sentence, except `no-identity` (set Commit author name and email) and
     `credentials` (set the Git token), said in words of the settings. The pane then reads the
     repository again; the backend's `changes` notice makes the tab and the branch switcher do too.
+  - **Selecting several files** (`views/changeList.ts`, logic in `selection.ts`): the tree is
+    `multiselect`, so the shell does the gestures and the view decides what stays selected. Only a
+    file's row is ever selected; a group or a folder stands for the files beneath it.
+    - A click selects one file and opens its diff. **Ctrl+click** (⌘ on macOS) takes a file into
+      or out of the selection; **Shift+click** selects the files from the anchor (the row last
+      clicked without Shift) to the row, **Ctrl+Shift+click** adds them. The diff shown is the
+      last file clicked, with a modifier too, unless the click took it out of the selection.
+    - On a **group or a folder**: a plain click opens or closes it and leaves the selection as it
+      is. Ctrl+click selects every file beneath it, opening it and the folders in it so that they
+      show, or takes them all out when all were selected. Shift+click selects the range and every
+      file beneath it. A closed folder inside a range is passed over.
+    - Keyboard: **Shift+↑ ↓** extend from the anchor (onto a folder, only the files between: an
+      arrow opens nothing), Ctrl+Space toggles the focused row, **Ctrl+A** selects every file
+      shown, **Escape** falls back to the focused row (nothing, on a group or a folder).
+    - What is selected is what shows: a file hidden by closing its folder, or gone after a read,
+      leaves the selection. The anchor is kept by its row's key, not the shell's index, so a
+      folder opened above it or a new read does not move it. When the work area moves to another
+      file, that file becomes the selection unless the selection holds it already.
+  - **The right-click menu** (`views/menu.ts`; also the Menu key and Shift+F10): a `ui-menu` of
+    the view's own at the point of the tree's `contextmenu`. It acts on the row, or on the whole
+    selection when the row is in it; a right-click outside the selection selects that row first.
+    By the keyboard it acts on the selection, or on the focused row when nothing is selected.
+    - Entries: **Open diff** (what Enter opens; **Resolve conflicts** on a conflicted file),
+      **Open in editor**, **Blame**, then **Stage** and **Unstage**. One that does not apply is
+      greyed, not hidden: the first three need exactly one file (the editor and the blame, one
+      that is not deleted; the blame, one that is tracked); Stage needs a file under Changes or
+      Untracked, Unstage one under Staged, and both wait while a write runs. On several files,
+      or on a group or a folder (the files beneath it), they say their count: "Stage 3 files".
+    - A conflicted file is staged (marked resolved) only as the one file the menu is of, never
+      among several nor through its folder or group, as the rows' buttons have it. A group's
+      menu sends what its button sends (`all: true` when it can).
+    - Off the rows, the list's own menu: **Select all**, **Stage all changes** (Changes and
+      Untracked: `all: true` when the list is complete and has no conflict, else their paths),
+      **Unstage all**, **Refresh**.
+    - Not in the menu: **Discard changes** (the backend has no handler for it yet) and **Copy
+      path** (a `ui-menu-item` cannot write the clipboard: the shell copies only on a press of a
+      `ui-copy-button`, and Git has no `clipboard.write` grant). "Reveal in Files" is Open in
+      editor: Files' tab opens on the file.
   - Discard comes later.
 - **The address:** `/w/<ws>/git/<path>?side=staged|unstaged|untracked|conflict`. A click or Enter
   on a file row `navigate`s to its `papote:git/…` link (a pane cannot know its workspace's
@@ -396,7 +434,8 @@ binary probe), `edit.rs` (stage, unstage, commit, push), `network.rs` (the remot
 push may reach, the Git token), `hardening.rs` (the options and config keys that keep git from
 running a program or changing the connection),
 `limits.rs`, `host.rs` (what the component needs from the runner); `tests/`. `views/`: `tab.ts` and
-`gitTab.ts` (the tab), `pane.ts` (Changes), `explore.ts` (History, Blame, Conflict), `branch.ts`, `branchView.ts` and `branchModel.ts` (the
+`gitTab.ts` (the tab), `pane.ts` (Changes), `changeList.ts`, `changeTree.ts`, `selection.ts` and `menu.ts` (its tree: the rows,
+the selection of several files, the right-click menu), `explore.ts` (History, Blame, Conflict), `branch.ts`, `branchView.ts` and `branchModel.ts` (the
 branch switcher), `parts.ts`, `model.ts`, `data.ts`, `strings.ts`; `shared/types.ts` and
 `shared/branches.ts` (the handlers' answers and their checks), `shared/guards.ts` (the checks
 and the refusal both share); `test/`.
