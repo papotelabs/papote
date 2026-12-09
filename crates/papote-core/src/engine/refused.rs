@@ -1,9 +1,10 @@
 //! The `permission-refused` card in the turn (wiki: Core tools and cards › `permission-refused`).
 //!
 //! - **Raised** by the loop when a plugin tool call returns and the [`RefusalDesk`] kept
-//!   refusals for it: the call's result becomes the `isError` text, and one card is shown per
-//!   plugin, resource and target in the turn (a repeat raises none; Activity has the line).
-//!   The turn does not wait.
+//!   refusals for it: one card is shown per plugin, resource and target in the turn (a repeat
+//!   raises none; Activity has the line). A call that failed has the refusals as its `isError`
+//!   text; one that succeeded dealt with them itself and keeps its result, with their text on
+//!   the lines after it. The turn does not wait.
 //! - **Answered** apart from the loop, which may still be running: the card alone is saved.
 //!   **Allow once** lends the target for the rest of the card's turn, to that turn's calls only
 //!   ([`super::lending`]); **Always allow** writes the grant through the gateway;
@@ -66,9 +67,11 @@ impl Engine {
         self.permits.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// The refusals the call of `tool` in `run` hit, as cards to show with its result and the
-    /// result's text; cards already shown in this turn for the same plugin, resource and
-    /// target are not shown again. `None` when nothing was refused.
+    /// The refusals the call of `tool` in `run` hit, as the text that tells the model of them
+    /// (a line each: the result of a call that failed, lines after the result of a plugin's
+    /// call that succeeded) and the cards to show with the result; cards already shown in this
+    /// turn for the same plugin, resource and target are not shown again. `None` when nothing
+    /// was refused.
     pub(super) async fn refused_cards(
         &self,
         run: &Run,
@@ -79,7 +82,10 @@ impl Engine {
         if refused.is_empty() {
             return Ok(None);
         }
-        let text: Vec<String> = refused.iter().map(Refusal::tool_result).collect();
+        let mut text: Vec<String> = Vec::with_capacity(refused.len());
+        for refusal in &refused {
+            text.push(self.refusal_line(run, refusal).await);
+        }
         let shown: Vec<Refusal> = self
             .ports
             .store

@@ -12,6 +12,7 @@
 use crate::confirm::{ACTION_MAX, ConfirmSource, ConfirmWhy, ConfirmationData};
 use crate::permission_items::{
     Act, ApprovalLevel, Decision, Item, Kind, Permissions as ItemLists, RiskSizes, Size,
+    locked_rules,
 };
 use crate::plugin::grant_items::GrantOrigin;
 use crate::plugin::names::{CORE_ID, GrantOwner};
@@ -30,18 +31,23 @@ pub const REASON_MAX: usize = 500;
 pub const LIST_PERMISSIONS_DESCRIPTION: &str = "What a plugin's code may reach in this \
 workspace: its Granted items with their size and where each came from, and its Blocked items \
 (refused at once); and this conversation's approval level with its rules, which says what you \
-may do without asking. `plugin` is a plugin id, or `papote` for Papote's own permissions (the \
-programs and hosts `papote.run_trimmed` may reach); absent: every plugin added here and Papote's.";
+may do without asking: the first rule that matches an act answers it (allow, ask on a card, \
+deny), the two `lockedRulesFirst` before any of the level's, `everythingElse` last. `plugin` is \
+a plugin id, or `papote` for Papote's own permissions (the programs and hosts \
+`papote.run_trimmed` may reach); absent: every plugin added here and Papote's.";
 
 /// Description of `papote.request_permission`.
 pub const REQUEST_PERMISSION_DESCRIPTION: &str = "Asks for an item to be added to a plugin's \
-Granted list before you call a tool that needs it, or for a glob (`network:https://*.docker.io`) \
-that one access would not ask for. `item` is `kind:target` (`network:https://quay.io`, \
-`program:git`, `files.write:${workspace}/out`); `reason` says why, and is shown to the person. \
-Your approval level decides: it may add the item, ask the person on a card, or refuse. It is \
-refused when the plugin is not added here, when the item is already granted, and, with no card, \
-when the person blocked it. One item per call. A file item applies once the plugin reloads. \
-What a tool needs while it runs is asked for by the tool itself: call this only to ask ahead.";
+Granted list: before you call a tool that needs it, when a result says the plugin lacks it (a \
+source read again, a refusal), or for a glob (`network:https://*.docker.io`) that one access \
+would not ask for. `item` is `kind:target` (`network:https://quay.io`, `program:git`, \
+`files.write:${workspace}/out`); `reason` says why, and is shown to the person. Your approval \
+level decides: it may add the item at once, ask the person on a card, or refuse. It is refused \
+when the plugin is not added here, when the item is already granted, and, with no card, when \
+the person blocked it: only then, or when your level refuses, is it for the person to add in \
+the plugin's settings. One item per call. A file item applies once the plugin restarts \
+(papote__restart_plugin). What a tool reaches while it runs is asked for by Papote itself: do \
+not ask ahead for what already works.";
 
 /// The `inputSchema` of `papote.list_permissions`.
 pub fn list_permissions_schema() -> Value {
@@ -304,7 +310,14 @@ pub fn listing(
         .collect::<Result<_, serde_json::Error>>()
         .map_err(unwritable)?;
     let level = serde_json::to_value(level).map_err(unwritable)?;
-    let all = json!({ "permissions": owners, "approvalLevel": level });
+    // The two rows no level stores, since none can change them: without them a level that
+    // allows `plugin.grant:*` would read as adding a large item with no card.
+    let locked = serde_json::to_value(locked_rules()).map_err(unwritable)?;
+    let all = json!({
+        "permissions": owners,
+        "lockedRulesFirst": locked,
+        "approvalLevel": level,
+    });
     serde_json::to_string_pretty(&all).map_err(unwritable)
 }
 
@@ -316,7 +329,9 @@ pub fn granted_text(request: &PermissionRequest, changed: bool, asked: bool) -> 
         format!("Already granted: {} for {}.", request.item, request.plugin)
     };
     if request.item.kind().is_files() {
-        text.push_str(" A file item applies once the plugin reloads.");
+        text.push_str(
+            " A file item applies once the plugin restarts: call papote__restart_plugin.",
+        );
     }
     if !asked {
         text.push_str(" (Not asked: your approval level lets this through.)");

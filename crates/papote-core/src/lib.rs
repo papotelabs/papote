@@ -46,6 +46,7 @@ pub mod notification;
 pub mod notify;
 pub mod outside;
 pub mod permission_items;
+pub mod permission_outcome;
 pub mod permission_tools;
 pub mod plugin;
 pub(crate) mod present;

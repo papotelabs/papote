@@ -10,10 +10,13 @@
 //! included: a local folder's plugins can then be added to any workspace, and a power plugin
 //! runs as the person. The card is built from what the engine read (the folder, its
 //! `plugin.json`), never from the agent's words but the source's name. Reloading shows no card:
-//! nothing new is granted, what a manifest asks for beyond its grants is only reported.
+//! nothing new is granted, what a manifest asks for beyond its grants is only reported, each
+//! item with the agent's next step ([`crate::permission_outcome`]).
 
 use crate::card_text::{code_span, cut};
 use crate::confirm::{ConfirmSource, ConfirmWhy, ConfirmationData};
+use crate::ids::WorkspaceSlug;
+use crate::permission_outcome::{Gap, gaps_text};
 use crate::plugin::folder_sources::FolderRead;
 use crate::plugin::granted_roots::is_network_path;
 use crate::plugin::manifest::Manifest;
@@ -22,6 +25,7 @@ use crate::plugin::permissions::HostOs;
 use crate::plugin::sources::{check_name, is_reserved_label};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::path::{Component, Path};
 
 /// Dotted name of the add tool.
@@ -48,8 +52,12 @@ papote__reload_plugin_source.";
 pub const RELOAD_PLUGIN_SOURCE_DESCRIPTION: &str = "Read a local folder source of this \
 workspace again after you changed or rebuilt its plugin, as the source's Reload button does. \
 `source`: the source id papote__add_plugin_source answered (default: the source reading the \
-workspace's `.papote/plugin`). Answers each plugin read with its version, and what it now asks \
-for beyond what the person granted: they confirm that in the plugin's settings.";
+workspace's `.papote/plugin`). Answers each plugin read with its version, and each item it now \
+asks for beyond its grant in this workspace with your next step: what \
+papote__request_permission would do with it at your approval level (add it at once, or ask the \
+person on a card), or that only the person can add it (your level refuses, or they blocked \
+it). Nothing is granted by the reload itself: until an item is granted the plugin runs without \
+it.";
 
 /// Most characters of the folder on the card's one-line `action`, so it stays within
 /// [`crate::confirm::ACTION_MAX`] with the words around it.
@@ -355,9 +363,22 @@ pub fn added(id: &str, plan: &AddPlan, read: &FolderRead) -> (String, bool) {
     (text, offered.is_none())
 }
 
-/// The result of the source `id` read again: each plugin with its version and what it asks for
-/// beyond its grants; an error when a plugin folder was refused.
-pub fn reloaded(id: &str, read: &FolderRead) -> (String, bool) {
+/// The result of the source `id` read again from a conversation of the workspace `here`: each
+/// plugin with its version, then what it asks for beyond its grants; an error when a plugin
+/// folder was refused.
+///
+/// `gaps` holds, by plugin id, the items a plugin asks for that its grant in `here` lacks, each
+/// with what `papote.request_permission` would come to at the conversation's level
+/// ([`crate::permission_outcome`]): the result says that next step item by item, so the agent
+/// asks rather than send the person to the plugin's settings. What only the person's page can
+/// confirm there (an optional item, a tool folder) and what is missing in other workspaces,
+/// which no call from this one can grant, are said as such.
+pub fn reloaded(
+    id: &str,
+    read: &FolderRead,
+    here: &WorkspaceSlug,
+    gaps: &BTreeMap<String, Vec<Gap>>,
+) -> (String, bool) {
     let mut text = match read.plugins.as_slice() {
         [] => format!("Read the source {id} again: no plugin was read."),
         plugins => {
@@ -368,21 +389,36 @@ pub fn reloaded(id: &str, read: &FolderRead) -> (String, bool) {
             format!("Read the source {id} again: {}.", list.join(", "))
         }
     };
-    for p in read.plugins.iter().filter(|p| !p.ungranted.is_empty()) {
-        let workspaces: Vec<String> = p
+    for p in &read.plugins {
+        let plugin = p.plugin.as_str();
+        let listed = gaps.get(plugin).and_then(|g| gaps_text(plugin, g));
+        if let Some(lines) = &listed {
+            text.push('\n');
+            text.push_str(lines);
+        } else if p.ungranted.iter().any(|u| u.workspace == *here) {
+            text.push_str(&format!(
+                "\n{plugin} asks for more than it is granted in this workspace (an optional \
+                 item, or a tool folder of a program): the person confirms that in the \
+                 plugin's settings; until then it runs with what was granted."
+            ));
+        }
+        let elsewhere: Vec<String> = p
             .ungranted
             .iter()
+            .filter(|u| u.workspace != *here)
             .map(|u| u.workspace.to_string())
             .collect();
-        text.push_str(&format!(
-            " {} now asks for more than it is granted in {}: the person confirms the new \
-             permissions in the plugin's settings; until then it runs with what was granted.",
-            p.plugin,
-            match workspaces.as_slice() {
-                [one] => format!("the workspace {one}"),
-                many => format!("the workspaces {}", many.join(", ")),
-            }
-        ));
+        if !elsewhere.is_empty() {
+            text.push_str(&format!(
+                "\n{plugin} asks for more than it is granted in {}: nothing you call here \
+                 grants it there; a conversation of that workspace asks for it, or the person \
+                 confirms it in the plugin's settings there.",
+                match elsewhere.as_slice() {
+                    [one] => format!("the workspace {one}"),
+                    many => format!("the workspaces {}", many.join(", ")),
+                }
+            ));
+        }
     }
     push_refused(&mut text, &read.refused);
     (text, !read.refused.is_empty())

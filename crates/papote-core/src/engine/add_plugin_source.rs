@@ -2,7 +2,8 @@
 //! ([`crate::add_plugin_source`]): the folder and its `plugin.json` read through
 //! [`FolderSources`], each refusal an error result before any card. Adding is always held on the
 //! gate's `confirmation` card, whatever the approval mode; once confirmed, every check is made
-//! again and the source is added. Reloading shows no card.
+//! again and the source is added. Reloading shows no card and grants nothing: its result says,
+//! item by item, how what a plugin now asks for is granted ([`Engine::grant_gaps`]).
 
 use super::Engine;
 use super::drive::Run;
@@ -19,6 +20,7 @@ use crate::ids::{ToolCallId, WorkspaceSlug};
 use crate::plugin::folder_sources::{FolderSources, FoundPath, SourceEntry};
 use crate::plugin::granted_roots::is_network_path;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -83,8 +85,13 @@ impl Engine {
     /// `papote.reload_plugin_source` in the workspace `ws`: the source named, or the one
     /// reading the workspace's `.papote/plugin`, read again. Refused: an unknown source, one
     /// that is not a local folder, is off, or reads a folder outside the workspace's.
+    ///
+    /// Nothing is granted. For each plugin read that is added to `ws`, the result lists what
+    /// its manifest asks for now beyond its grant there, each item with what
+    /// `papote.request_permission` would come to at `run`'s level ([`Engine::grant_gaps`]).
     pub(super) async fn reload_plugin_source_tool(
         &self,
+        run: &Run,
         ws: &WorkspaceSlug,
         input: &Value,
     ) -> ToolStep {
@@ -94,7 +101,14 @@ impl Engine {
         };
         match self.folder_sources.reload(&id).await {
             Ok(read) => {
-                let (content, is_error) = crate::add_plugin_source::reloaded(&id, &read);
+                let mut gaps = BTreeMap::new();
+                for p in &read.plugins {
+                    let found = self.grant_gaps(run, ws, p.plugin.as_str()).await;
+                    if !found.is_empty() {
+                        gaps.insert(p.plugin.to_string(), found);
+                    }
+                }
+                let (content, is_error) = crate::add_plugin_source::reloaded(&id, &read, ws, &gaps);
                 ToolStep::Done { content, is_error }
             }
             Err(e) => ToolStep::error(format!("The source {id} was not read again: {e}")),

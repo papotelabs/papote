@@ -58,7 +58,16 @@ impl Engine {
                 AddPluginData::of(&plan, &args.reason, &place, &run.sizes)
             }
             Err(ChangeError::Refused(ChangeRefusal::AlreadyAdded(_))) => {
-                return ToolStep::ok("Already added.");
+                // Proposed again after its manifest changed, most likely: adding it again
+                // grants nothing, so say how what it now asks for is granted.
+                let mut text = "Already added.".to_owned();
+                if let Some(ws) = &run.conv.workspace
+                    && let Some(note) = self.gaps_note(run, ws, &args.id).await
+                {
+                    text.push('\n');
+                    text.push_str(&note);
+                }
+                return ToolStep::ok(text);
             }
             // Not found, or a refused folder (whose key is never a plugin id): a source may
             // offer it.

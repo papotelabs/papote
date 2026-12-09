@@ -2,6 +2,10 @@
 //! Permissions and approval levels › 7). The request is the act `plugin.grant:<plugin>:<item>`,
 //! judged by the turn's level like step ③ of an access: Allow adds it, Ask holds the call on the
 //! gate's card (the confirmed card runs [`Engine::apply_permission_call`]), Deny refuses it.
+//!
+//! What a request comes to is worked out by [`crate::permission_outcome::outcome`], the function
+//! the results that report a missing grant word their next step from ([`Engine::grant_gaps`],
+//! [`Engine::refusal_line`]).
 
 use super::Engine;
 use super::drive::Run;
@@ -9,23 +13,36 @@ use super::tools::ToolStep;
 use crate::card::CardBody;
 use crate::confirm;
 use crate::ids::{ToolCallId, WorkspaceSlug};
-use crate::permission_items::{Item, Kind, State};
-use crate::permission_tools::{self as tools, Listed, OwnerLists, PermissionRequest, Standing};
+use crate::permission_items::{Item, Kind};
+use crate::permission_outcome::{
+    Gap, Outcome, gaps, gaps_text, outcome, refusal_result, settings_place,
+};
+use crate::permission_tools::{self as tools, Listed, OwnerLists, PermissionRequest};
 use crate::plugin::grant_items::GrantOrigin;
 use crate::plugin::names::CORE_ID;
-use crate::plugin::refused::Addition;
+use crate::plugin::refused::{Addition, Refusal};
 use serde_json::Value;
 
-/// What `papote.request_permission` refuses before any card, for an item that stands as
-/// `standing` against `owner`'s lists.
-fn refusal_of(standing: Standing, request: &PermissionRequest) -> Option<String> {
-    match standing {
-        Standing::Granted => Some(format!(
+/// What `papote.request_permission` answers a request that `outcome` refuses with no card: the
+/// item is granted already, the person blocked it, or the level denies adding it. The last two
+/// say who alone can act, and where. `None` for a request that goes on.
+fn refusal_of(outcome: Outcome, request: &PermissionRequest) -> Option<String> {
+    let settings = settings_place(&request.plugin);
+    match outcome {
+        Outcome::Granted => Some(format!(
             "already granted: {} is in {}'s Granted list",
             request.item, request.plugin
         )),
-        Standing::Blocked => Some(format!("blocked by the person: {}", request.item)),
-        Standing::Open => None,
+        Outcome::Blocked => Some(format!(
+            "blocked by the person: {}. Only they can unblock it, in {settings}.",
+            request.item
+        )),
+        Outcome::Refused => Some(format!(
+            "refused by the agent's approval level: it may not add {} to {}. Only the person \
+             can add it, in {settings}.",
+            request.item, request.plugin
+        )),
+        Outcome::AtOnce | Outcome::Card => None,
     }
 }
 
@@ -116,23 +133,41 @@ impl Engine {
         }
     }
 
-    /// The request of a `papote.request_permission` call, checked against the owner's lists as
-    /// they are now; the call's error result when it is malformed, already granted or blocked.
-    async fn open_request(
+    /// The Granted and Blocked items of `owner` (a plugin added to `ws`, or `papote`), as the
+    /// plain lists an access, a request and [`Engine::grant_gaps`] are judged against.
+    async fn item_lists(
         &self,
         ws: &WorkspaceSlug,
+        owner: &str,
+    ) -> Result<(Vec<Item>, Vec<Item>), String> {
+        let (granted, blocked) = self.lists_of(ws, owner).await?;
+        Ok((granted.into_iter().map(|l| l.item).collect(), blocked))
+    }
+
+    /// The request of a `papote.request_permission` call and what comes of it as the owner's
+    /// lists and the turn's level stand now; the call's error result when it is malformed or
+    /// its plugin is not added here.
+    async fn judged_request(
+        &self,
+        run: &Run,
+        ws: &WorkspaceSlug,
         input: &Value,
-    ) -> Result<PermissionRequest, ToolStep> {
+    ) -> Result<(PermissionRequest, Outcome), ToolStep> {
         let request = tools::parse_request(input).map_err(ToolStep::error)?;
         let (granted, blocked) = self
-            .lists_of(ws, &request.plugin)
+            .item_lists(ws, &request.plugin)
             .await
             .map_err(ToolStep::error)?;
-        let granted: Vec<Item> = granted.into_iter().map(|l| l.item).collect();
-        match refusal_of(tools::standing(&request.item, &granted, &blocked), &request) {
-            Some(why) => Err(ToolStep::error(why)),
-            None => Ok(request),
-        }
+        let outcome = outcome(
+            &request.plugin,
+            &request.item,
+            &granted,
+            &blocked,
+            &run.level,
+            &run.sizes,
+        )
+        .map_err(|e| ToolStep::error(format!("invalid params: {e}")))?;
+        Ok((request, outcome))
     }
 
     /// `papote.request_permission`: judged as `plugin.grant:<plugin>:<item>` by the turn's level.
@@ -143,51 +178,47 @@ impl Engine {
         id: &ToolCallId,
         input: &Value,
     ) -> ToolStep {
-        let request = match self.open_request(ws, input).await {
-            Ok(r) => r,
+        let (request, outcome) = match self.judged_request(run, ws, input).await {
+            Ok(judged) => judged,
             Err(refused) => return refused,
         };
-        let wrapped = match Item::grant(&request.plugin, &request.item) {
-            Ok(w) => w,
-            Err(e) => return ToolStep::error(format!("invalid params: {e}")),
-        };
-        let size = run.sizes.size_of(&request.item);
-        match run.level.decide_item(&wrapped, size).state {
-            State::Deny => ToolStep::error(format!(
-                "refused by the agent's approval level: it may not add {} to {}",
-                request.item, request.plugin
-            )),
-            State::Allow => {
-                let origin = GrantOrigin::Level {
-                    level: run.choice.approval_mode.to_string(),
-                    conversation: Some(run.conv.id.to_string()),
-                };
-                self.apply_permission(ws, &request, origin, false).await
-            }
-            State::Ask => {
-                let data = tools::confirmation(&request, size);
-                let text = confirm::fallback(&data);
-                let card = self.new_card(
-                    &run.turn,
-                    Some(id.clone()),
-                    CardBody::Confirmation(data),
-                    text,
-                );
-                ToolStep::Show(Box::new(card))
-            }
+        if let Some(why) = refusal_of(outcome, &request) {
+            return ToolStep::error(why);
         }
+        if outcome == Outcome::AtOnce {
+            let origin = GrantOrigin::Level {
+                level: run.choice.approval_mode.to_string(),
+                conversation: Some(run.conv.id.to_string()),
+            };
+            return self.apply_permission(ws, &request, origin, false).await;
+        }
+        let data = tools::confirmation(&request, run.sizes.size_of(&request.item));
+        let text = confirm::fallback(&data);
+        let card = self.new_card(
+            &run.turn,
+            Some(id.clone()),
+            CardBody::Confirmation(data),
+            text,
+        );
+        ToolStep::Show(Box::new(card))
     }
 
     /// Runs a `papote.request_permission` call the person confirmed on the gate's card: the
-    /// lists are read again, since they may have changed while the card waited.
+    /// lists are read again, since they may have changed while the card waited. The level has
+    /// no more say: it asked, and the person answered.
     pub(super) async fn apply_permission_call(&self, run: &Run, input: &Value) -> ToolStep {
         let Some(ws) = &run.conv.workspace else {
             return ToolStep::error(format!("unknown tool: {}", tools::REQUEST_PERMISSION));
         };
-        let request = match self.open_request(ws, input).await {
-            Ok(r) => r,
+        let (request, outcome) = match self.judged_request(run, ws, input).await {
+            Ok(judged) => judged,
             Err(refused) => return refused,
         };
+        if let (Outcome::Granted | Outcome::Blocked, Some(why)) =
+            (outcome, refusal_of(outcome, &request))
+        {
+            return ToolStep::error(why);
+        }
         self.apply_permission(ws, &request, GrantOrigin::Person, true)
             .await
     }
@@ -225,6 +256,81 @@ impl Engine {
                 "cannot add {} to {}: {e}",
                 request.item, request.plugin
             )),
+        }
+    }
+}
+
+/// What a plugin asks for that its grant in the conversation's workspace lacks, and what asking
+/// for it would come to at the turn's level: the note a result ends with after a source is read
+/// again, a plugin is restarted or one already added is proposed, and the line of a tool's
+/// refusal. So the agent reads its next step in the result: `papote.request_permission`, which
+/// adds the item or shows the card, or the person, when the level refuses or they blocked the
+/// item. A note never fails its call: with the lists unreadable or the manifest not found,
+/// nothing is said.
+impl Engine {
+    /// What asking to add `item` to `owner` (a plugin added to `ws`, or `papote`) would come to
+    /// now, at `run`'s level; `None` when its lists cannot be read or no such request can be
+    /// made.
+    async fn outcome_of(
+        &self,
+        run: &Run,
+        ws: &WorkspaceSlug,
+        owner: &str,
+        item: &Item,
+    ) -> Option<Outcome> {
+        let (granted, blocked) = self.item_lists(ws, owner).await.ok()?;
+        outcome(owner, item, &granted, &blocked, &run.level, &run.sizes).ok()
+    }
+
+    /// The items `plugin`'s manifest requests, as found now, that its grant in `ws` does not
+    /// cover, each with what asking for it would come to at `run`'s level. An `optional` item
+    /// is left out: the add card offered it and the person may have left it unticked, which is
+    /// not something to ask them again. Empty when the plugin is not found or not added there.
+    pub(super) async fn grant_gaps(&self, run: &Run, ws: &WorkspaceSlug, plugin: &str) -> Vec<Gap> {
+        let requested: Vec<Item> = match self.ports.plugins.found().get(plugin) {
+            Some(manifest) => manifest
+                .requests
+                .iter()
+                .filter(|r| !r.optional)
+                .map(|r| r.item.clone())
+                .collect(),
+            None => return Vec::new(),
+        };
+        if requested.is_empty() {
+            return Vec::new();
+        }
+        let Ok((granted, blocked)) = self.item_lists(ws, plugin).await else {
+            return Vec::new();
+        };
+        gaps(
+            plugin, &requested, &granted, &blocked, &run.level, &run.sizes,
+        )
+    }
+
+    /// [`Engine::grant_gaps`] as the lines a result ends with; `None` when the grant covers
+    /// what the manifest asks.
+    pub(super) async fn gaps_note(
+        &self,
+        run: &Run,
+        ws: &WorkspaceSlug,
+        plugin: &str,
+    ) -> Option<String> {
+        gaps_text(plugin, &self.grant_gaps(run, ws, plugin).await)
+    }
+
+    /// The line a tool's result has for `refusal`, raised after the call: what the level would
+    /// do with a request for the item, where that changes what the agent does next
+    /// ([`refusal_result`]); else the refusal's own line. A file has no item of its own here.
+    pub(super) async fn refusal_line(&self, run: &Run, refusal: &Refusal) -> String {
+        let (Some(ws), Some(item)) = (&run.conv.workspace, refusal.item()) else {
+            return refusal.tool_result();
+        };
+        match self
+            .outcome_of(run, ws, refusal.plugin.as_str(), &item)
+            .await
+        {
+            Some(outcome) => refusal_result(refusal, &item, outcome),
+            None => refusal.tool_result(),
         }
     }
 }

@@ -461,3 +461,21 @@ fn never_ask_with_a_program_not_found_is_a_clear_error_and_no_card() {
     );
     assert!(refusal_cards(&w).is_empty());
 }
+
+/// A plugin that probes an optional program and deals with its absence itself keeps its
+/// result: the program not found is the error only of a call that failed.
+#[test]
+fn never_ask_with_a_program_not_found_keeps_the_result_of_a_call_that_succeeded() {
+    let w = refusing_world();
+    never_asks(&w);
+    w.plugins
+        .report_next(vec![refused(&w, ActivityInterface::Process, "docker")]);
+    w.plugins.push(Ok(fetched()));
+    w.provider
+        .push_tool_call("toolu_1", "demo__fetch", json!({}));
+    w.provider.push_text("Done.");
+    w.send("Fetch it.");
+
+    assert_eq!(results(&w), [("Fetched.".to_owned(), false)]);
+    assert!(refusal_cards(&w).is_empty(), "no card");
+}

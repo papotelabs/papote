@@ -39,7 +39,7 @@ impl Engine {
         };
         match self.judge(run, RESTART_PLUGIN_ACT).state {
             State::Deny => ToolStep::error(denied(&plugin)),
-            State::Allow => self.restart_plugin(ws, &plugin, before, false).await,
+            State::Allow => self.restart_plugin(run, ws, &plugin, before, false).await,
             State::Ask => {
                 let data = confirmation(&plugin, before);
                 let text = confirm::fallback(&data);
@@ -61,7 +61,7 @@ impl Engine {
             return ToolStep::error(format!("unknown tool: {RESTART_PLUGIN}"));
         };
         match self.restart_target(ws, input).await {
-            Ok((plugin, before)) => self.restart_plugin(ws, &plugin, before, true).await,
+            Ok((plugin, before)) => self.restart_plugin(run, ws, &plugin, before, true).await,
             Err(e) => ToolStep::error(e),
         }
     }
@@ -103,9 +103,12 @@ impl Engine {
     }
 
     /// Restarts `plugin` through the gateway and words the result: that it started again, or
-    /// the start failure **Reload** would report.
+    /// the start failure **Reload** would report. A restart grants nothing: when the plugin's
+    /// manifest asks for more than its grant here, the result ends with each such item and
+    /// how it is granted at `run`'s level ([`Engine::gaps_note`]).
     async fn restart_plugin(
         &self,
+        run: &Run,
         ws: &WorkspaceSlug,
         plugin: &PluginId,
         before: Option<PluginState>,
@@ -114,7 +117,12 @@ impl Engine {
         match self.gateway.restart(ws, plugin.as_str()).await {
             Ok(()) => {
                 let after = self.plugin_state(ws, plugin);
-                ToolStep::ok(restarted(plugin, before, after, asked))
+                let mut text = restarted(plugin, before, after, asked);
+                if let Some(note) = self.gaps_note(run, ws, plugin.as_str()).await {
+                    text.push('\n');
+                    text.push_str(&note);
+                }
+                ToolStep::ok(text)
             }
             Err(e) => ToolStep::error(not_started(plugin, before, &e.to_string())),
         }

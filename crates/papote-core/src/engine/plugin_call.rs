@@ -101,9 +101,10 @@ fn is_lendable_program(refusal: &Refusal, owner: &GrantOwner) -> bool {
 impl Engine {
     /// Calls a plugin's tool. A failure is the call's error result; a card in the result is
     /// returned as a record that waits for nobody (`status: null`), saved with the result.
-    /// When the sandbox refused the call something a grant would cure, the result is that
-    /// refusal's error text and a `permission-refused` card is returned for each new target
-    /// ([`Engine::refused_cards`]); its images are then dropped unsaved.
+    /// When the sandbox refused the call something a grant would cure, a `permission-refused`
+    /// card is returned for each new target ([`Engine::refused_cards`]). A call that failed
+    /// then has that refusal's text as its error result. One that succeeded dealt with the
+    /// refusal itself: it keeps its result and images, with the refusal's text after it.
     pub(super) async fn call_plugin(
         &self,
         run: &Run,
@@ -273,8 +274,10 @@ impl Engine {
         }
     }
 
-    /// The call's end from the round that stands: a card that holds the turn, else the refusal
-    /// cards, else the programs not found, else the result with its images kept.
+    /// The call's end from the round that stands: a card that holds the turn, else, when the
+    /// call failed, the refusals as its error text (or the programs not found), else the
+    /// result with its images kept and a line after it for each refusal. The
+    /// `permission-refused` cards are raised whether the call failed or not.
     async fn end_call(
         &self,
         call: &PluginCall<'_>,
@@ -297,13 +300,20 @@ impl Engine {
         let (mut ended, returned) = self.plugin_result(run, id, plugin, tool, round.outcome);
         let dotted = format!("{plugin}.{tool}");
         let refused = round.refused;
+        // A call that succeeded dealt with what it was refused, or found absent, itself (a
+        // probe of an optional program): its result stands. Only a call that failed has the
+        // reason as its result.
+        let mut refusal_lines = None;
         if let Some((text, refusal_cards)) = self.refused_cards(run, id, &dotted, refused).await? {
+            // The cards either way: the person may still allow what was refused.
             ended.cards.extend(refusal_cards);
-            ended.content = text;
-            ended.is_error = true;
-            return Ok(ended);
+            if ended.is_error {
+                ended.content = text;
+                return Ok(ended);
+            }
+            refusal_lines = Some(text);
         }
-        if !missing.is_empty() {
+        if ended.is_error && !missing.is_empty() {
             let lines: Vec<String> = missing
                 .iter()
                 .map(|p| format!("program not found: {p} (it is not on this machine)"))
@@ -314,8 +324,10 @@ impl Engine {
         }
         let (images, notes) = self.keep_tool_images(&run.conv.id, returned).await?;
         ended.images = images;
-        for note in notes {
-            super::tool_images::push_line(&mut ended.content, &note);
+        // The refusals last, after the result and what is said of its images, so the model
+        // knows the result was made without them.
+        for note in notes.iter().chain(&refusal_lines) {
+            super::tool_images::push_line(&mut ended.content, note);
         }
         Ok(ended)
     }

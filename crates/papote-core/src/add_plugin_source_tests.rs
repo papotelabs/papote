@@ -4,6 +4,8 @@
 use super::*;
 use crate::confirm::{ConfirmSource, ConfirmWhy};
 use crate::ids::WorkspaceSlug;
+use crate::permission_items::{Item, Size};
+use crate::permission_outcome::Outcome;
 use crate::plugin::manifest::parse;
 use crate::plugin::permissions::Permissions;
 use crate::plugin::reload::{PluginReload, UngrantedPermissions};
@@ -286,51 +288,127 @@ fn added_is_an_error_when_its_plugin_was_not_read() {
     );
 }
 
+fn slug(text: &str) -> WorkspaceSlug {
+    WorkspaceSlug::parse(text).unwrap()
+}
+
+fn ungranted_in(workspace: &str) -> UngrantedPermissions {
+    UngrantedPermissions {
+        workspace: slug(workspace),
+        permissions: Permissions::default(),
+        requests: Vec::new(),
+    }
+}
+
+fn gap(item: &str, size: Size, outcome: Outcome) -> Gap {
+    Gap {
+        item: Item::parse(item).unwrap(),
+        size,
+        outcome,
+    }
+}
+
+/// What the Assistant was told before: "the person confirms the new permissions in the plugin's
+/// settings". Each item now comes with the agent's own next step, and only what the agent
+/// cannot add sends it to the person.
 #[test]
-fn reloaded_lists_each_plugin_and_what_it_asks_beyond_its_grant() {
+fn reloaded_says_for_each_item_missing_here_what_a_request_would_do() {
     let mut asking = reload("deploy", "2.0.0");
-    asking.ungranted = vec![
-        UngrantedPermissions {
-            workspace: WorkspaceSlug::parse("site").unwrap(),
-            permissions: Permissions::default(),
-            requests: Vec::new(),
-        },
-        UngrantedPermissions {
-            workspace: WorkspaceSlug::parse("blog").unwrap(),
-            permissions: Permissions::default(),
-            requests: Vec::new(),
-        },
-    ];
+    asking.ungranted = vec![ungranted_in("site")];
     let read = FolderRead {
         plugins: vec![reload("site-tools", "0.2.0"), asking],
         refused: Vec::new(),
     };
-    let (text, is_error) = reloaded("mine", &read);
+    let gaps = BTreeMap::from([(
+        "deploy".to_owned(),
+        vec![
+            gap("embed:http://localhost:8766", Size::Small, Outcome::AtOnce),
+            gap("program:bash", Size::Large, Outcome::Card),
+            gap("network:https://x.example", Size::Small, Outcome::Blocked),
+            gap("program:cargo", Size::Medium, Outcome::Refused),
+        ],
+    )]);
+    let (text, is_error) = reloaded("mine", &read, &slug("site"), &gaps);
     assert!(!is_error);
-    assert!(
-        text.starts_with("Read the source mine again: site-tools 0.2.0, deploy 2.0.0."),
-        "{text}"
+    assert_eq!(
+        text,
+        "Read the source mine again: site-tools 0.2.0, deploy 2.0.0.\n\
+         deploy asks for more than it is granted in this workspace, and runs without it until \
+         then:\n\
+         - embed:http://localhost:8766 (small): papote__request_permission adds it at once at \
+         your approval level.\n\
+         - program:bash (large): papote__request_permission asks the person on a card.\n\
+         - network:https://x.example (small): blocked by the person; only they can unblock it, \
+         in the plugin's settings.\n\
+         - program:cargo (medium): your approval level refuses to add it; only the person can, \
+         in the plugin's settings."
     );
-    assert!(
-        text.contains("deploy now asks for more than it is granted in the workspaces site, blog"),
-        "{text}"
+    assert!(!text.contains("confirms"), "{text}");
+}
+
+#[test]
+fn reloaded_with_every_grant_covering_says_nothing_of_permissions() {
+    let read = FolderRead {
+        plugins: vec![reload("site-tools", "0.2.0")],
+        refused: Vec::new(),
+    };
+    assert_eq!(
+        reloaded("mine", &read, &slug("site"), &BTreeMap::new()),
+        (
+            "Read the source mine again: site-tools 0.2.0.".into(),
+            false
+        )
     );
 }
 
 #[test]
-fn reloaded_names_a_single_workspace() {
+fn reloaded_names_the_other_workspaces_where_it_asks_for_more() {
     let mut asking = reload("deploy", "2.0.0");
-    asking.ungranted = vec![UngrantedPermissions {
-        workspace: WorkspaceSlug::parse("site").unwrap(),
-        permissions: Permissions::default(),
-        requests: Vec::new(),
-    }];
+    asking.ungranted = vec![ungranted_in("blog"), ungranted_in("shop")];
+    let read = FolderRead {
+        plugins: vec![asking.clone()],
+        refused: Vec::new(),
+    };
+    let (text, is_error) = reloaded("mine", &read, &slug("site"), &BTreeMap::new());
+    assert!(!is_error);
+    assert!(
+        text.contains(
+            "\ndeploy asks for more than it is granted in the workspaces blog, shop: nothing \
+             you call here grants it there"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("in this workspace"), "{text}");
+
+    asking.ungranted.truncate(1);
     let read = FolderRead {
         plugins: vec![asking],
         refused: Vec::new(),
     };
-    let (text, _) = reloaded("mine", &read);
-    assert!(text.contains("granted in the workspace site:"), "{text}");
+    let (text, _) = reloaded("mine", &read, &slug("site"), &BTreeMap::new());
+    assert!(text.contains("granted in the workspace blog:"), "{text}");
+}
+
+/// What the grant here lacks that no request adds (an optional item the person left unticked,
+/// a tool folder of a program) is still the person's to confirm on the plugin's page.
+#[test]
+fn reloaded_leaves_to_the_person_what_no_request_adds_here() {
+    let mut asking = reload("deploy", "2.0.0");
+    asking.ungranted = vec![ungranted_in("site")];
+    let read = FolderRead {
+        plugins: vec![asking],
+        refused: Vec::new(),
+    };
+    let (text, _) = reloaded("mine", &read, &slug("site"), &BTreeMap::new());
+    assert!(
+        text.ends_with(
+            "\ndeploy asks for more than it is granted in this workspace (an optional item, or \
+             a tool folder of a program): the person confirms that in the plugin's settings; \
+             until then it runs with what was granted."
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("papote__request_permission"), "{text}");
 }
 
 #[test]
@@ -340,10 +418,20 @@ fn reloaded_is_an_error_when_a_folder_was_refused() {
         refused: vec!["a: bad".into(), "b: worse".into()],
     };
     assert_eq!(
-        reloaded("mine", &read),
+        reloaded("mine", &read, &slug("site"), &BTreeMap::new()),
         (
             "Read the source mine again: no plugin was read. Refused:\n- a: bad\n- b: worse".into(),
             true
         )
+    );
+}
+
+#[test]
+fn the_reload_description_names_the_request_tool_and_not_the_settings_page_first() {
+    let d = RELOAD_PLUGIN_SOURCE_DESCRIPTION;
+    assert!(d.contains("papote__request_permission"), "{d}");
+    assert!(
+        !d.contains("they confirm that in the plugin's settings"),
+        "{d}"
     );
 }

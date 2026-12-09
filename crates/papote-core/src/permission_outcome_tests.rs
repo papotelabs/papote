@@ -1,0 +1,249 @@
+//! What a request would come to, per level and size, and the words results say it with.
+
+use super::*;
+use crate::permission_items::{Preset, Rule, SizeCondition};
+use crate::plugin::names::GrantOwner;
+use crate::plugin::refused::RefusedResource;
+
+fn item(text: &str) -> Item {
+    Item::parse(text).unwrap_or_else(|e| panic!("{text}: {e}"))
+}
+
+/// Papote's *Never ask* with its `plugin.grant:*` row set to `state`: the only way a level adds
+/// or refuses a permission by itself, since the four shipped levels all ask.
+fn custom(state: State) -> ApprovalLevel {
+    let mut level = ApprovalLevel::preset(Preset::NeverAsk);
+    level.id = "custom".into();
+    level.rules = vec![Rule {
+        item: item("plugin.grant:*"),
+        size: SizeCondition::Any,
+        state,
+        once_a_turn: false,
+    }];
+    level
+}
+
+fn at(level: &ApprovalLevel, text: &str, granted: &[&str], blocked: &[&str]) -> Outcome {
+    let granted: Vec<Item> = granted.iter().map(|t| item(t)).collect();
+    let blocked: Vec<Item> = blocked.iter().map(|t| item(t)).collect();
+    outcome(
+        "demo",
+        &item(text),
+        &granted,
+        &blocked,
+        level,
+        &RiskSizes::shipped(),
+    )
+    .unwrap()
+}
+
+const SMALL: &str = "embed:http://localhost:8766";
+const MEDIUM: &str = "program:cargo";
+const LARGE: &str = "program:bash";
+
+/// What the permissions text tells every agent of the shipped levels: each asks on a card
+/// before adding an item of any size, and none adds or refuses one by itself.
+#[test]
+fn the_four_shipped_levels_ask_on_a_card_for_every_size() {
+    for preset in Preset::ALL {
+        let level = ApprovalLevel::preset(preset);
+        for text in [SMALL, MEDIUM, LARGE] {
+            assert_eq!(
+                at(&level, text, &[], &[]),
+                Outcome::Card,
+                "{preset:?} {text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_level_of_the_persons_adds_or_refuses_small_and_medium_and_large_always_asks() {
+    let allows = custom(State::Allow);
+    assert_eq!(at(&allows, SMALL, &[], &[]), Outcome::AtOnce);
+    assert_eq!(at(&allows, MEDIUM, &[], &[]), Outcome::AtOnce);
+    // The locked row: no rule lets a large item through, or refuses it, without the person.
+    assert_eq!(at(&allows, LARGE, &[], &[]), Outcome::Card);
+    assert_eq!(
+        at(&allows, "embed:http://localhost:*", &[], &[]),
+        Outcome::Card
+    );
+    let denies = custom(State::Deny);
+    assert_eq!(at(&denies, SMALL, &[], &[]), Outcome::Refused);
+    assert_eq!(at(&denies, MEDIUM, &[], &[]), Outcome::Refused);
+    assert_eq!(at(&denies, LARGE, &[], &[]), Outcome::Card);
+}
+
+#[test]
+fn the_lists_answer_before_the_level() {
+    let allows = custom(State::Allow);
+    assert_eq!(at(&allows, SMALL, &[SMALL], &[]), Outcome::Granted);
+    assert_eq!(at(&allows, SMALL, &[], &[SMALL]), Outcome::Blocked);
+    assert_eq!(at(&allows, SMALL, &[], &["embed:*"]), Outcome::Blocked);
+    // A value beats a blocked glob.
+    assert_eq!(at(&allows, SMALL, &[SMALL], &["embed:*"]), Outcome::Granted);
+    let denies = custom(State::Deny);
+    assert_eq!(at(&denies, SMALL, &[SMALL], &[]), Outcome::Granted);
+}
+
+#[test]
+fn a_request_that_cannot_be_made_is_an_error() {
+    let level = custom(State::Allow);
+    let sizes = RiskSizes::shipped();
+    let wrapped = item("plugin.grant:demo:program:git");
+    assert!(outcome("demo", &wrapped, &[], &[], &level, &sizes).is_err());
+    assert!(outcome("Not An Id", &item(SMALL), &[], &[], &level, &sizes).is_err());
+}
+
+#[test]
+fn each_outcome_names_the_tool_or_who_alone_can_act() {
+    let said = |o: Outcome| o.next_step("demo");
+    assert_eq!(
+        said(Outcome::AtOnce),
+        "papote__request_permission adds it at once at your approval level"
+    );
+    assert_eq!(
+        said(Outcome::Card),
+        "papote__request_permission asks the person on a card"
+    );
+    assert_eq!(
+        said(Outcome::Refused),
+        "your approval level refuses to add it; only the person can, in the plugin's settings"
+    );
+    assert_eq!(
+        said(Outcome::Blocked),
+        "blocked by the person; only they can unblock it, in the plugin's settings"
+    );
+    // Papote's own permissions are the workspace's, not a plugin's.
+    assert!(
+        Outcome::Blocked
+            .next_step("papote")
+            .ends_with("in Settings › This workspace › Permissions")
+    );
+    // Only the two outcomes the agent cannot act on send it to the person's settings.
+    for o in [Outcome::AtOnce, Outcome::Card, Outcome::Granted] {
+        assert!(!said(o).to_lowercase().contains("settings"), "{o:?}");
+    }
+}
+
+#[test]
+fn the_gaps_are_what_the_manifest_asks_that_the_lists_do_not_grant() {
+    let requested = [
+        item(SMALL),
+        item(MEDIUM),
+        item(LARGE),
+        item("network:https://x.example"),
+    ];
+    let found = gaps(
+        "demo",
+        &requested,
+        &[item(MEDIUM)],
+        &[item("network:https://x.example")],
+        &custom(State::Allow),
+        &RiskSizes::shipped(),
+    );
+    let seen: Vec<(String, Size, Outcome)> = found
+        .iter()
+        .map(|g| (g.item.to_string(), g.size, g.outcome))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (SMALL.to_owned(), Size::Small, Outcome::AtOnce),
+            (LARGE.to_owned(), Size::Large, Outcome::Card),
+            (
+                "network:https://x.example".to_owned(),
+                Size::Small,
+                Outcome::Blocked
+            ),
+        ]
+    );
+    let text = gaps_text("demo", &found).unwrap();
+    assert_eq!(
+        text,
+        "demo asks for more than it is granted in this workspace, and runs without it until \
+         then:\n\
+         - embed:http://localhost:8766 (small): papote__request_permission adds it at once at \
+         your approval level.\n\
+         - program:bash (large): papote__request_permission asks the person on a card.\n\
+         - network:https://x.example (small): blocked by the person; only they can unblock it, \
+         in the plugin's settings."
+    );
+    assert_eq!(gaps_text("demo", &[]), None);
+}
+
+#[test]
+fn a_file_gap_says_when_it_applies_and_a_long_list_is_counted() {
+    let level = ApprovalLevel::preset(Preset::OnlyMostImportant);
+    let sizes = RiskSizes::shipped();
+    let files = gaps(
+        "demo",
+        &[item("files.write:${workspace}/out")],
+        &[],
+        &[],
+        &level,
+        &sizes,
+    );
+    let text = gaps_text("demo", &files).unwrap();
+    assert!(
+        text.ends_with("\nA file item applies once the plugin restarts: papote__restart_plugin."),
+        "{text}"
+    );
+    // A blocked file item cannot be added, so nothing is said of a restart.
+    let blocked = gaps(
+        "demo",
+        &[item("files.write:${workspace}/out")],
+        &[],
+        &[item("files.write:${workspace}/out")],
+        &level,
+        &sizes,
+    );
+    assert!(!gaps_text("demo", &blocked).unwrap().contains("restarts"));
+
+    let many: Vec<Item> = (0..MAX_GAPS + 3)
+        .map(|i| item(&format!("network:https://h{i}.example")))
+        .collect();
+    let text = gaps_text("demo", &gaps("demo", &many, &[], &[], &level, &sizes)).unwrap();
+    assert_eq!(
+        text.lines().filter(|l| l.starts_with("- ")).count(),
+        MAX_GAPS
+    );
+    assert!(
+        text.contains(
+            "\n…and 3 more, not listed: compare its manifest with papote__list_permissions."
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_refusal_after_the_call_says_what_the_level_would_do() {
+    let refusal = Refusal {
+        plugin: GrantOwner::parse("demo").unwrap(),
+        resource: RefusedResource::Program,
+        target: "docker".into(),
+        access: None,
+    };
+    let docker = refusal.item().unwrap();
+    // The level asks: the card already shown is its answer, and the line is unchanged.
+    assert_eq!(
+        refusal_result(&refusal, &docker, Outcome::Card),
+        refusal.tool_result()
+    );
+    assert_eq!(
+        refusal_result(&refusal, &docker, Outcome::AtOnce),
+        "refused by the sandbox: program docker. The person has been asked on a card, and you \
+         need not wait for it: papote__request_permission { \"plugin\": \"demo\", \"item\": \
+         \"program:docker\" } adds it at once at your approval level; then retry."
+    );
+    let refused = refusal_result(&refusal, &docker, Outcome::Refused);
+    assert!(
+        refused.starts_with("refused by the sandbox: program docker."),
+        "{refused}"
+    );
+    assert!(
+        refused.contains("your approval level refuses to add it yourself"),
+        "{refused}"
+    );
+    assert!(!refused.contains("papote__request_permission"), "{refused}");
+}

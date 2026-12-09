@@ -412,6 +412,14 @@ fn the_list_shows_granted_with_size_and_origin_blocked_and_the_level() {
             .is_some_and(|r| !r.is_empty()),
         "{text}"
     );
+    // The two rows no level stores, which answer before its rules: without them a level that
+    // allows `plugin.grant:*` would read as adding a large item with no card.
+    let locked = &v["lockedRulesFirst"];
+    assert_eq!(locked[0]["item"], "plugin.grant:*");
+    assert_eq!(locked[0]["size"], "large");
+    assert_eq!(locked[0]["state"], "ask");
+    assert_eq!(locked[1]["item"], "workspace.delete:*");
+    assert_eq!(locked[1]["state"], "ask");
     let (missing, is_error) = result_of(&w, "toolu_2");
     assert!(is_error && missing.contains("not added"), "{missing}");
 }

@@ -75,7 +75,9 @@ impl Engine {
         match verdict.state {
             State::Deny => {
                 question.answer(GrantAnswer::Refused(format!(
-                    "refused by the agent's approval level: {grant}"
+                    "refused by the agent's approval level: {grant}. Only the person can add \
+                     {act} to {plugin}, in {}.",
+                    crate::permission_outcome::settings_place(plugin.as_str())
                 )));
                 None
             }
