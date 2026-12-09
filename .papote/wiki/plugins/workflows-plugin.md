@@ -2,7 +2,7 @@
 
 **The Workflows plugin keeps named workflows for the workspace, starts them by hand, on a schedule or on an event, and keeps a record of each step of every run.** It is for the person who repeats the same chain of work (run the tests, ask an agent to fix what failed, tell me) and for the agents that must start such a chain or answer a question it paused on. It lends the Workflows tab, a Dashboard panel, agent tools and an authoring agent. Its id is `workflows`.
 
-**Status, 2026-12-08: designed 2026-12-08, not built.** Nothing below exists in the code yet; where a sentence names code, it says whether it was *verified* in the repository. Like the [[Runner plugin]], the work lives in the core and the plugin stays a thin WebAssembly component. The pictures of the tab are three mockup pages in `.papote/design/papote/dev/` ([Mockups](#mockups)).
+**Status, 2026-12-08: designed 2026-12-08, not built.** Nothing below exists in the code yet; where a sentence names code, it says whether it was *verified* in the repository. Like the [[Runner plugin]], the work lives in the core and the plugin stays a thin WebAssembly component. The pictures of the tab are three mockups in the Mockups tab's `workflows` folder ([Mockups](#mockups)).
 
 ## What it does
 
@@ -255,7 +255,7 @@ A new `HostCapability::Workflow` and `Workflow.person` (`workflow`, `workflow.pe
 
 ## Mockups
 
-The pictures of the tab are three mockup pages in `.papote/design/papote/dev/`, beside the Runner's: [papote/dev#dev-workflows](../../../.papote/design/papote/dev/dev-workflows.html) (the list and the Steps of "Nightly triage"), [papote/dev#dev-workflows-run](../../../.papote/design/papote/dev/dev-workflows-run.html) (Runs, a run paused at a pause step and answered in place) and [papote/dev#dev-workflows-approval](../../../.papote/design/papote/dev/dev-workflows-approval.html) (a workflow edited by a git pull, Needs your OK, a held schedule, "missed 09:00 (Papote closed)"). Where they and this page differ, this page is the specification.
+The pictures of the tab are three `ui` mockups in the Mockups tab's `workflows` folder: [Workflow steps](mockup:workflows/Workflow%20steps) (the list and the Steps of "Nightly triage"), [Run waiting at a pause](mockup:workflows/Run%20waiting%20at%20a%20pause) (Runs, a run paused at a pause step, answered in place) and [Edited workflow needs your OK](mockup:workflows/Edited%20workflow%20needs%20your%20OK) (a workflow edited by a git pull, Needs your OK, a held schedule, "missed 09:00 (Papote closed)"). Where they and this page differ, this page is the specification.
 
 ## Not built
 

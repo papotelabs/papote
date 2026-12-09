@@ -3398,15 +3398,15 @@
         },
         {
           "kind": "file",
-          "path": ".papote/design/papote/dev/dev-workflows.html"
+          "path": ".papote/mockups/workflows/Workflow steps.ui.json"
         },
         {
           "kind": "file",
-          "path": ".papote/design/papote/dev/dev-workflows-run.html"
+          "path": ".papote/mockups/workflows/Run waiting at a pause.ui.json"
         },
         {
           "kind": "file",
-          "path": ".papote/design/papote/dev/dev-workflows-approval.html"
+          "path": ".papote/mockups/workflows/Edited workflow needs your OK.ui.json"
         }
       ],
       "page": "wiki/plugins/workflows-plugin.md"
