@@ -10,15 +10,12 @@ import type { Listing, MockupRecord, MockupSummary } from "../shared/types.ts";
 import { Backend } from "./data.ts";
 import { moveDialog, newDialog, type MoveForm, type NewForm } from "./forms.ts";
 import { liveElement } from "./live.ts";
-import { KIND_ICONS, findMockup, folderHref, menuContextOf, mockupHref, mockupPath, mockupTree, routeOf, type Folder, type MockupsRoute } from "./model.ts";
+import { KIND_ICONS, MOCKUP_MENU, findMockup, folderHref, menuContextOf, mockupHref, mockupPath, mockupTree, routeOf, type Folder, type MockupsRoute } from "./model.ts";
 import { words, type Words } from "./strings.ts";
 
 type Mode = "live" | "picture" | "source";
 type Notice = { text: string; tone: "success" | "danger" };
 type Opened = { id: string; record: MockupRecord | null; error: string | null };
-
-/** The menu place this plugin offers on a mockup (plugin.json `offer.mockup`). */
-const MOCKUP_MENU = "mockups.mockup";
 
 /** The language a source is shown in as code: never a fence another plugin draws. */
 const CODE_LANG: Readonly<Record<Kind, string>> = { ui: "json", wireframe: "text", html: "html" };

@@ -13,6 +13,11 @@ export class FakeShell extends CommonFakeShell {
     this.initView("shell.tab", { tab: "mockups", path, query: {} }, "wide");
   }
 
+  /** Starts the Mockups pane (views/pane.ts), the work area showing the tab at `path`. */
+  initPane(path: string[] = []): void {
+    this.initView("shell.pane", { pane: "mockups", tab: "mockups", route: { tab: "mockups", path, query: {} } }, "compact");
+  }
+
   /** The tab's address changed. */
   go(path: string[]): void {
     this.sendContext({ tab: "mockups", path, query: {} });

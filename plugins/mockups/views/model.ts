@@ -32,6 +32,9 @@ export function mockupHref(id: string): string {
   return workspaceLink([TAB, ...mockupPath(id)]);
 }
 
+/** The menu of a mockup, drawn by the shell: the place `offer.mockup` of plugin.json gives. */
+export const MOCKUP_MENU = "mockups.mockup";
+
 /**
  * What the menu of a mockup (`offer.mockup` in plugin.json) is given: its fields for the prepared
  * prompts, `link` its `mockup:` link already encoded, so a prompt can ask for a link that works.

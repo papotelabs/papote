@@ -31,7 +31,7 @@ import {
 } from "@papote/plugin/view";
 import type { Listing, MockupSummary } from "../shared/types.ts";
 import { Backend } from "./data.ts";
-import { KIND_ICONS, TAB, folderHref, matches, mockupHref, mockupTree, routeOf } from "./model.ts";
+import { KIND_ICONS, MOCKUP_MENU, TAB, folderHref, matches, menuContextOf, mockupHref, mockupTree, routeOf } from "./model.ts";
 import { words, type Words } from "./strings.ts";
 
 const MAX_RESULTS = 50;
@@ -47,6 +47,8 @@ interface RowValue {
   icon: string;
   /** Mockups under it: All mockups and the folders. */
   count?: number;
+  /** A mockup's facts for its right-click menu, as the tab gives them; a folder has none. */
+  menuContext?: Record<string, string>;
 }
 
 class MockupsPane {
@@ -143,7 +145,7 @@ class MockupsPane {
           const key = FOLDER_KEY + sub.path;
           return { key, value: { label: sub.name, icon: this.tree.isOpen(key) ? "folder-open" : "folder", count: countFolderItems(sub) } };
         },
-        (m) => ({ key: MOCKUP_KEY + m.id, value: { label: m.name, icon: KIND_ICONS[m.kind] } }),
+        (m) => ({ key: MOCKUP_KEY + m.id, value: { label: m.name, icon: KIND_ICONS[m.kind], menuContext: menuContextOf(m) } }),
       ),
     ];
     this.tree.invalidate();
@@ -176,13 +178,17 @@ class MockupsPane {
     return this.current.folder === "" ? ALL_KEY : FOLDER_KEY + this.current.folder;
   }
 
-  /** A virtual `ui-tree`: a click opens a mockup, All mockups, or opens and closes a folder. */
+  /**
+   * A virtual `ui-tree`: a click opens a mockup, All mockups, or opens and closes a folder. A
+   * right-click, the Menu key or Shift+F10 on a mockup opens the menu the tab gives it (the shell
+   * draws it and selects the row first, which opens nothing: only a click does).
+   */
   private drawTree(): { list: ElementNode<"ui-tree">; rows: VirtualRows } {
     const selected = this.selectedKey();
     const rows = virtualRows({ insert, remove }, () => this.rows.length, (i) => this.rowNode(i), { margin: 20 });
     const list = el(
       "ui-tree",
-      { count: this.rows.length, label: this.w.t("mockupsTree"), density: "compact", typeahead: true, ...(selected !== null ? { selected: [selected] } : {}) },
+      { count: this.rows.length, label: this.w.t("mockupsTree"), density: "compact", typeahead: true, menu: MOCKUP_MENU, ...(selected !== null ? { selected: [selected] } : {}) },
       [],
       {
         range: ({ from, to }) => send(...rows.range(from, to)),
@@ -203,7 +209,7 @@ class MockupsPane {
     if (!r) return null;
     return el(
       "ui-list-item",
-      { index, key: r.key, depth: r.depth, label: r.value.label, icon: r.value.icon, ...(r.expandable ? { expandable: true, expanded: r.expanded } : {}) },
+      { index, key: r.key, depth: r.depth, label: r.value.label, icon: r.value.icon, ...(r.expandable ? { expandable: true, expanded: r.expanded } : {}), ...(r.value.menuContext ? { menuContext: r.value.menuContext } : {}) },
       r.value.count !== undefined ? [el("ui-text", { emphasis: "low", size: "small" }, [new Intl.NumberFormat(this.w.locale).format(r.value.count)])] : [],
     );
   }
