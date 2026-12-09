@@ -25,6 +25,7 @@ mod process_owners;
 mod repository_manifests;
 mod required_by;
 mod served_slots;
+mod shipped_manifests;
 mod shutdown;
 mod slot_lists;
 mod store_page;

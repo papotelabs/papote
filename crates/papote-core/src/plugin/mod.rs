@@ -49,6 +49,8 @@ pub mod permissions;
 pub mod permissions_view;
 pub mod plugin_notice;
 pub mod plugin_text;
+pub mod power_frames;
+pub mod power_page;
 pub mod power_ui;
 pub mod prepared;
 pub mod program_check;

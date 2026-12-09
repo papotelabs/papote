@@ -6,11 +6,8 @@ use crate::conversation::{Conversation, Turn, TurnStatus, Workspace};
 use crate::ids::{CardId, ConversationId, IdGen, MessageId, RunId, WorkspaceSlug};
 use crate::message::Message;
 use crate::plugin::added::PluginGrant;
-use crate::plugin::event::PluginEvent;
-use crate::plugin::links_changed::LinksChanged;
 use crate::store::{ChangeSet, DeletedConversation, Store, StoreError};
 use crate::time::{Clock, Timestamp};
-use crate::view::{EventSink, PatchOp, Topic};
 use async_trait::async_trait;
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -25,10 +22,13 @@ mod attachments;
 mod presets;
 #[path = "fakes_provider.rs"]
 mod provider;
+#[path = "fakes_sink.rs"]
+mod sink;
 #[path = "fakes_workspaces.rs"]
 mod workspaces;
 
 pub use provider::{FAKE_PRICE, Script, ScriptedProvider};
+pub use sink::RecordingSink;
 pub use workspaces::FakeWorkspaceFolders;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -86,107 +86,6 @@ pub struct CountingIds(AtomicU64);
 impl IdGen for CountingIds {
     fn ulid(&self) -> String {
         format!("{:026}", self.0.fetch_add(1, Ordering::SeqCst) + 1)
-    }
-}
-
-/// Records every published op and every plugin event, in order.
-#[derive(Debug, Default)]
-pub struct RecordingSink {
-    ops: Mutex<Vec<(Topic, PatchOp)>>,
-    events: Mutex<Vec<PluginEvent>>,
-    activities: Mutex<Vec<crate::plugin::activity::Activity>>,
-    links_changed: Mutex<Vec<LinksChanged>>,
-    bell: Mutex<Vec<crate::notification::Notification>>,
-    reads: Mutex<Vec<crate::notification::NotificationsRead>>,
-    settles: Mutex<Vec<crate::notification::NotificationsSettled>>,
-    notices: Mutex<Vec<crate::view::Notice>>,
-}
-
-impl RecordingSink {
-    /// The `linksChanged` relayed so far.
-    pub fn links_changed(&self) -> Vec<LinksChanged> {
-        lock(&self.links_changed).clone()
-    }
-
-    /// The bell's notifications sent so far.
-    pub fn notifications(&self) -> Vec<crate::notification::Notification> {
-        lock(&self.bell).clone()
-    }
-
-    /// The read changes sent so far.
-    pub fn reads(&self) -> Vec<crate::notification::NotificationsRead> {
-        lock(&self.reads).clone()
-    }
-
-    /// The settled cards sent so far.
-    pub fn settles(&self) -> Vec<crate::notification::NotificationsSettled> {
-        lock(&self.settles).clone()
-    }
-
-    /// The notices sent so far.
-    pub fn notices(&self) -> Vec<crate::view::Notice> {
-        lock(&self.notices).clone()
-    }
-
-    /// Everything published so far.
-    pub fn ops(&self) -> Vec<(Topic, PatchOp)> {
-        lock(&self.ops).clone()
-    }
-
-    /// The plugin events relayed so far.
-    pub fn events(&self) -> Vec<PluginEvent> {
-        lock(&self.events).clone()
-    }
-
-    /// The plugin activities reported so far.
-    pub fn activities(&self) -> Vec<crate::plugin::activity::Activity> {
-        lock(&self.activities).clone()
-    }
-
-    /// The text appended to `topic`, joined.
-    pub fn appended(&self, topic: &Topic) -> String {
-        lock(&self.ops)
-            .iter()
-            .filter(|(t, _)| t == topic)
-            .filter_map(|(_, op)| match op {
-                PatchOp::Append { text, .. } => Some(text.as_str()),
-                PatchOp::Set { .. } => None,
-            })
-            .collect()
-    }
-}
-
-impl EventSink for RecordingSink {
-    fn publish(&self, topic: &Topic, ops: Vec<PatchOp>) {
-        lock(&self.ops).extend(ops.into_iter().map(|op| (topic.clone(), op)));
-    }
-
-    fn plugin_event(&self, event: PluginEvent) {
-        lock(&self.events).push(event);
-    }
-
-    fn plugin_activity(&self, activity: crate::plugin::activity::Activity) {
-        lock(&self.activities).push(activity);
-    }
-
-    fn links_changed(&self, event: LinksChanged) {
-        lock(&self.links_changed).push(event);
-    }
-
-    fn notification(&self, notification: crate::notification::Notification) {
-        lock(&self.bell).push(notification);
-    }
-
-    fn notifications_read(&self, read: crate::notification::NotificationsRead) {
-        lock(&self.reads).push(read);
-    }
-
-    fn notifications_settled(&self, settled: crate::notification::NotificationsSettled) {
-        lock(&self.settles).push(settled);
-    }
-
-    fn notice(&self, notice: crate::view::Notice) {
-        lock(&self.notices).push(notice);
     }
 }
 

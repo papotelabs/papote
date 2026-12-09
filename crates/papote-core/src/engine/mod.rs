@@ -80,6 +80,7 @@ mod tool_images;
 mod tools;
 mod turn_failed;
 pub mod turn_watch;
+mod views;
 mod working_folder;
 mod workspace_hold;
 mod workspaces;
@@ -98,8 +99,7 @@ pub use secret_reveal::{RevealError, Revealed};
 use crate::attachment::ImageLimits;
 use crate::card::{CORE_OWNER, Card, CardBody, CardStatus};
 use crate::conversation::{Conversation, Turn, Workspace};
-use crate::feedback::{Feedback, feedback_key};
-use crate::ids::{CardId, ConversationId, IdGen, MessageId, RunId, ToolCallId, WorkspaceSlug};
+use crate::ids::{CardId, ConversationId, IdGen, RunId, ToolCallId, WorkspaceSlug};
 use crate::not_found::NotFoundReason;
 use crate::path;
 use crate::plugin::PluginHost;
@@ -109,7 +109,7 @@ use crate::plugin::secrets::{NoSecretStore, SecretSource};
 use crate::providers::ProviderSet;
 use crate::store::{ChangeSet, Store};
 use crate::time::{Clock, Timestamp};
-use crate::view::{ConversationSnapshot, EventSink, PatchOp, Topic, WorkspaceSnapshot};
+use crate::view::{EventSink, PatchOp, Topic};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -339,50 +339,6 @@ impl Engine {
         Ok(self.ports.store.workspaces().await?)
     }
 
-    /// The snapshot of `conversation/<id>`.
-    pub async fn conversation_snapshot(
-        &self,
-        id: &ConversationId,
-    ) -> Result<ConversationSnapshot, EngineError> {
-        let conversation = self.conversation(id).await?;
-        let messages = self.ports.store.messages(id).await?;
-        let cards = self.ports.store.cards(id).await?;
-        let turns = self.ports.store.turns(id).await?;
-        let feedback = self.ports.store.feedback(id).await?;
-        Ok(ConversationSnapshot {
-            feedback: feedback.into_iter().map(|f| (f.key(), f)).collect(),
-            conversation,
-            messages: messages.into_iter().map(|m| (m.id.clone(), m)).collect(),
-            cards: cards.into_iter().map(|k| (k.id.clone(), k)).collect(),
-            turns: turns.into_iter().map(|r| (r.id.clone(), r)).collect(),
-        })
-    }
-
-    /// The snapshot of `workspace/<slug>`.
-    pub async fn workspace_snapshot(
-        &self,
-        slug: &WorkspaceSlug,
-    ) -> Result<WorkspaceSnapshot, EngineError> {
-        let workspace = self.workspace(slug).await?;
-        let conversations = self.ports.store.conversations(slug).await?;
-        let agent_defaults = self.ports.store.agent_defaults(slug).await?;
-        let general_agent_default = self.ports.store.general_agent_default(slug).await?;
-        let prepared = self.ports.store.prepared_presets(slug).await?;
-        Ok(WorkspaceSnapshot {
-            workspace,
-            conversations: conversations
-                .into_iter()
-                .map(|c| (c.id.clone(), Some(c)))
-                .collect(),
-            agent_defaults: agent_defaults
-                .into_iter()
-                .map(|(agent, d)| (agent, Some(d)))
-                .collect(),
-            general_agent_default,
-            prepared: prepared.into_iter().map(|(id, c)| (id, Some(c))).collect(),
-        })
-    }
-
     /// `Ok` when the workspace exists; [`EngineError::NotFound`] (`unknown-workspace`) when not.
     /// For the readers that keep nothing of the workspace themselves, such as Activity.
     pub async fn check_workspace(&self, slug: &WorkspaceSlug) -> Result<(), EngineError> {
@@ -458,50 +414,6 @@ impl Engine {
             status: Some(CardStatus::Pending),
             outcome: None,
         }
-    }
-
-    /// Publishes a header on its own topic, on `conversations` (every one), and on its
-    /// workspace's topic when it has one.
-    fn publish_conversation(&self, conv: &Conversation) {
-        self.ports.sink.publish(
-            &Topic::Conversation(conv.id.clone()),
-            vec![PatchOp::set(path!["conversation"], conv)],
-        );
-        let in_list = || PatchOp::set(path!["conversations", conv.id.to_string()], conv);
-        self.ports
-            .sink
-            .publish(&Topic::Conversations, vec![in_list()]);
-        if let Some(slug) = &conv.workspace {
-            self.ports
-                .sink
-                .publish(&Topic::Workspace(slug.clone()), vec![in_list()]);
-        }
-    }
-
-    /// Publishes a rating whole, at `["feedback", key]`.
-    fn publish_feedback(&self, f: &Feedback) {
-        self.ports.sink.publish(
-            &Topic::Conversation(f.conversation_id.clone()),
-            vec![PatchOp::set(path!["feedback", f.key()], f)],
-        );
-    }
-
-    /// Publishes that a rating is gone: `null` at `["feedback", key]`.
-    fn publish_feedback_removed(&self, conv: &ConversationId, message: Option<&MessageId>) {
-        self.ports.sink.publish(
-            &Topic::Conversation(conv.clone()),
-            vec![PatchOp::set(
-                path!["feedback", feedback_key(message)],
-                &serde_json::Value::Null,
-            )],
-        );
-    }
-
-    fn publish_card(&self, card: &Card) {
-        self.ports.sink.publish(
-            &Topic::Conversation(card.conversation_id.clone()),
-            vec![PatchOp::set(path!["cards", card.id.to_string()], card)],
-        );
     }
 }
 

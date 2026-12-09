@@ -1,9 +1,7 @@
-//! Every plugin Papote ships is written in the current manifest form: `permissions` a list of
+//! Here rather than beside the parser: papote-core does no IO, and reading the plugins folder is
+//! IO. Every plugin Papote ships is written in the current manifest form: `permissions` a list of
 //! items, `tools` a map with sizes, no `confirm`. None needs the reader's conversion (which
 //! warns), and the sizes are the ones the older `confirm` marks gave.
-
-// A broken setup panics: that is a failing test.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use papote_core::permission_items::Size;
 use papote_core::plugin::manifest::parse;

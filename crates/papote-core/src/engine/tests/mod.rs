@@ -1,7 +1,9 @@
 //! Engine tests over the fakes: a scripted provider, a memory store, a fixed clock.
 
 mod activity_settings;
+mod add_plugin_source_card;
 mod add_plugin_source_tool;
+mod add_plugin_source_world;
 mod agent_defaults;
 mod agent_switch;
 mod agent_writer;
@@ -65,6 +67,7 @@ mod read_page_settings;
 mod refusal_steps;
 mod refused;
 mod refused_kept;
+mod reload_plugin_source_tool;
 mod request_restart;
 mod restart;
 mod restart_plugin_tool;

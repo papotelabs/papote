@@ -9,13 +9,17 @@
 //! version gains of it is a power change ([`super::install_powers::PowerChanges::ui_added`]),
 //! never applied by an automatic update.
 
-use super::contribute::{Contributions, is_core_slot};
+use super::contribute::Contributions;
 use super::names::{check_entry_id, check_relative_path, check_view_path};
-use super::permissions::check_origin;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
+
+pub(super) use super::power_frames::check_frames;
+pub use super::power_frames::{FRAME_FEATURES, FrameEntry, POWER_FRAME_FEATURES, embed_covers};
+pub(super) use super::power_page::{
+    check_lent_runtime, check_page_views, lent_runtime, lent_shadow,
+};
 
 /// Where a view's module runs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -251,45 +255,6 @@ impl UiSection {
     }
 }
 
-/// What a plugin's views may let a `ui-frame` of `origin` use: a key of the manifest's `frames`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[ts(export)]
-pub struct FrameEntry {
-    /// The permission policy features (`fullscreen`, `clipboard-write`) the frame may be
-    /// allowed: those of [`FRAME_FEATURES`], and for a power plugin those of
-    /// [`POWER_FRAME_FEATURES`] too.
-    #[serde(default)]
-    pub allow: Vec<String>,
-}
-
-/// The `ui-frame` features any plugin may allow.
-pub const FRAME_FEATURES: [&str; 7] = [
-    "fullscreen",
-    "clipboard-read",
-    "clipboard-write",
-    "picture-in-picture",
-    "autoplay",
-    "encrypted-media",
-    "web-share",
-];
-
-/// The `ui-frame` features only a power plugin may allow: they reach the person's devices,
-/// where they are, or their screen.
-pub const POWER_FRAME_FEATURES: [&str; 11] = [
-    "camera",
-    "microphone",
-    "geolocation",
-    "display-capture",
-    "midi",
-    "usb",
-    "serial",
-    "hid",
-    "bluetooth",
-    "screen-wake-lock",
-    "xr-spatial-tracking",
-];
-
 /// What a plugin claims of Papote's interface, for the add card and the store page, each list
 /// in manifest order. [`super::manifest::Manifest::ui_claims`] makes it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -454,188 +419,6 @@ fn is_component(target: &str) -> bool {
                 .chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     })
-}
-
-/// Checks `frames`: each key an origin, each feature known; for a plugin that is not a power
-/// plugin, each origin granted by `permissions.embed` and only the features of
-/// [`FRAME_FEATURES`].
-pub(super) fn check_frames(
-    frames: &BTreeMap<String, FrameEntry>,
-    embed: &[String],
-    power: bool,
-) -> Result<(), String> {
-    for (origin, entry) in frames {
-        check_origin(origin).map_err(|_| {
-            format!("frames: {origin:?} must be an origin like https://grafana.example.com")
-        })?;
-        if !power && !embed.iter().any(|e| embed_covers(e, origin)) {
-            return Err(format!(
-                "frames: {origin:?} is not granted by permissions.embed"
-            ));
-        }
-        for feature in &entry.allow {
-            let basic = FRAME_FEATURES.contains(&feature.as_str());
-            if !basic && !POWER_FRAME_FEATURES.contains(&feature.as_str()) {
-                return Err(format!(
-                    "frames: {origin:?}: {feature:?} is not a known feature"
-                ));
-            }
-            if !basic && !power {
-                return Err(format!(
-                    "frames: {origin:?}: {feature:?} needs a power plugin"
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Whether the `permissions.embed` entry `entry` grants `origin`, as the shell matches them:
-/// the same origin, or `entry` ending in `:*` and `origin` on the same scheme and host, with
-/// any port or none.
-pub fn embed_covers(entry: &str, origin: &str) -> bool {
-    if entry == origin {
-        return true;
-    }
-    let Some(base) = entry.strip_suffix(":*") else {
-        return false;
-    };
-    match origin.strip_prefix(base) {
-        Some("") => true,
-        Some(rest) => rest
-            .strip_prefix(':')
-            .is_some_and(|port| port == "*" || port.parse::<u16>().is_ok()),
-        None => false,
-    }
-}
-
-/// Refuses a page view in the contributions of a plugin that is not a power plugin, naming the
-/// first one.
-pub(super) fn check_page_views(contribute: &Contributions, power: bool) -> Result<(), String> {
-    match contribute.first_page_view() {
-        Some((slot, i)) if !power => Err(format!(
-            "contribute[{slot:?}][{i}]: \"runtime\": \"page\" runs in Papote's window with every \
-             web API, so only a power plugin may have one: add \"power\": true"
-        )),
-        _ => Ok(()),
-    }
-}
-
-/// The `runtime` and `shadow` of an entry lent to another plugin's slot, kept as JSON: each of
-/// its type, `shadow: false` only for a page view, and `runtime` only with a `view`.
-pub(super) fn check_lent_runtime(entry: &Value) -> Result<(), String> {
-    let runtime = lent_runtime(entry)?;
-    let shadow = match entry.get("shadow") {
-        None => true,
-        Some(Value::Bool(b)) => *b,
-        Some(_) => return Err("`shadow` must be a boolean".into()),
-    };
-    if entry.get("runtime").is_some() && entry.get("view").is_none() {
-        return Err("\"runtime\" is for an entry with a \"view\"".into());
-    }
-    check_runtime(runtime, shadow)
-}
-
-/// The `runtime` of a lent entry: absent is a worker; anything but `"worker"` or `"page"` is an
-/// error.
-pub(super) fn lent_runtime(entry: &Value) -> Result<ViewRuntime, String> {
-    match entry.get("runtime") {
-        None => Ok(ViewRuntime::Worker),
-        Some(Value::String(s)) if s == "worker" => Ok(ViewRuntime::Worker),
-        Some(Value::String(s)) if s == "page" => Ok(ViewRuntime::Page),
-        Some(_) => Err("`runtime` must be \"worker\" or \"page\"".into()),
-    }
-}
-
-/// The `shadow` of a lent entry as read: true unless it says `false`.
-pub(super) fn lent_shadow(entry: &Value) -> bool {
-    entry.get("shadow").and_then(Value::as_bool).unwrap_or(true)
-}
-
-impl Contributions {
-    /// `<slot>:<id>` of every entry whose view runs in the page (`"runtime": "page"`): a card is
-    /// named by its kind, an entry lent to another plugin's slot by its `id`, else its index.
-    pub fn page_views(&self) -> Vec<String> {
-        self.page_entries()
-            .into_iter()
-            .map(|(slot, name, _)| format!("{slot}:{name}"))
-            .collect()
-    }
-
-    /// The slot and index of the first entry whose view runs in the page.
-    pub fn first_page_view(&self) -> Option<(String, usize)> {
-        self.page_entries()
-            .into_iter()
-            .next()
-            .map(|(slot, _, i)| (slot, i))
-    }
-
-    /// Every page-runtime entry: its slot, its name and its index in the slot's list.
-    fn page_entries(&self) -> Vec<(String, String, usize)> {
-        fn typed<T>(
-            out: &mut Vec<(String, String, usize)>,
-            slot: &str,
-            list: &[T],
-            runtime: impl Fn(&T) -> ViewRuntime,
-            name: impl Fn(&T) -> &str,
-        ) {
-            for (i, e) in list.iter().enumerate() {
-                if runtime(e) == ViewRuntime::Page {
-                    out.push((slot.to_owned(), name(e).to_owned(), i));
-                }
-            }
-        }
-        let mut out = Vec::new();
-        typed(&mut out, "shell.tab", &self.tabs, |t| t.runtime, |t| &t.id);
-        typed(
-            &mut out,
-            "shell.status",
-            &self.status,
-            |s| s.runtime,
-            |s| &s.id,
-        );
-        typed(
-            &mut out,
-            "conversation.card",
-            &self.cards,
-            |c| c.runtime,
-            |c| &c.kind,
-        );
-        typed(
-            &mut out,
-            "shell.pane",
-            &self.panes,
-            |p| p.runtime,
-            |p| &p.id,
-        );
-        typed(
-            &mut out,
-            "shell.viewer",
-            &self.viewers,
-            |v| v.runtime,
-            |v| &v.id,
-        );
-        typed(
-            &mut out,
-            "shell.widget",
-            &self.widgets,
-            |w| w.runtime,
-            |w| &w.id,
-        );
-        let lent = self.other.iter().filter(|(slot, _)| !is_core_slot(slot));
-        for (slot, list) in lent {
-            for (i, e) in list.iter().enumerate() {
-                if lent_runtime(e) == Ok(ViewRuntime::Page) {
-                    let name = match e.get("id").and_then(Value::as_str) {
-                        Some(id) => id.to_owned(),
-                        None => i.to_string(),
-                    };
-                    out.push((slot.clone(), name, i));
-                }
-            }
-        }
-        out
-    }
 }
 
 #[cfg(test)]
