@@ -2,6 +2,7 @@
 //! plugin, rebuilt at every step from the store and the plugins found.
 
 use super::{World, world};
+use crate::agents::PERMISSIONS;
 use crate::engine::DEFAULT_SYSTEM_PROMPT;
 use crate::fakes::block_on;
 use crate::instructions::{
@@ -54,8 +55,9 @@ fn a_workspace_without_plugins_gets_the_rules_then_the_workspace() {
     assert_eq!(
         system_of_next_turn(&w),
         format!(
-            "{DEFAULT_SYSTEM_PROMPT}\n\n## Workspace\nYou are working in the workspace \"Dev\". \
-             It has no folder.\nNo plugins are added to it: you have only Papote's own tools.
+            "{DEFAULT_SYSTEM_PROMPT}\n\n{PERMISSIONS}\n\n## Workspace\nYou are working in the \
+             workspace \"Dev\". It has no folder.\nNo plugins are added to it: you have only \
+             Papote's own tools.
 
 {PROPOSABLE_HEADING}
 {PLUGINS_FIRST_RULE}
@@ -65,6 +67,41 @@ fn a_workspace_without_plugins_gets_the_rules_then_the_workspace() {
 {assistant}"
         )
     );
+}
+
+/// Every agent of a workspace is told how permissions work, right after Papote's rules: the
+/// Assistant, and an agent a plugin lends, whose own file says nothing of them. Outside any
+/// workspace there is no plugin, and nothing is said.
+#[test]
+fn the_assistant_and_a_plugins_agent_both_read_how_permissions_work() {
+    let (mut w, _) = super::agents::with_agents();
+    let prefix = format!("{DEFAULT_SYSTEM_PROMPT}\n\n{PERMISSIONS}\n\n## Workspace\n");
+
+    let system = system_of_next_turn(&w);
+    assert!(system.starts_with(&prefix), "{system}");
+    assert!(system.ends_with(assistant()), "{system}");
+
+    super::agents::start_with(&mut w, "git.engineer");
+    let lent = system_of_next_turn(&w);
+    assert!(lent.starts_with(&prefix), "{lent}");
+    assert!(
+        lent.ends_with("## Your own instructions\nCommit with care."),
+        "{lent}"
+    );
+    for said in [
+        "papote__request_permission",
+        "papote__list_permissions",
+        "Never work around a refusal",
+    ] {
+        assert!(lent.contains(said), "{said}");
+    }
+
+    w.conv = block_on(w.engine.create_conversation(None, &Default::default()))
+        .unwrap()
+        .id;
+    let home = system_of_next_turn(&w);
+    assert!(home.starts_with(DEFAULT_SYSTEM_PROMPT), "{home}");
+    assert!(!home.contains("## Permissions"), "{home}");
 }
 
 #[test]

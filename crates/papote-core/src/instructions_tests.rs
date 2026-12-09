@@ -2,6 +2,7 @@ use super::{
     DESCRIPTION_MAX, Layers, NONE_INSTALLED_LEFT, PLUGINS_FIRST_RULE, PROPOSABLE_HEADING,
     PROPOSABLE_MAX, PluginLine, ProposableLine, WorkspaceLayer,
 };
+use crate::agents::PERMISSIONS;
 use crate::plugin::plugin_text::mark_note_within;
 
 fn plugin(id: &str, name: Option<&str>, note: Option<&str>, has_guide: bool) -> PluginLine {
@@ -91,10 +92,43 @@ fn the_workspace_layer_names_it_its_folder_and_its_plugins() {
     };
     assert_eq!(
         layers.render(),
-        "Rules.\n\n## Workspace\nYou are working in the workspace \"Dev\". Its folder is \
-         C:\\dev.\nPlugins added to it, whose tools are prefixed with their id: Files \
-         (`files`), `gone`, `git`."
+        format!(
+            "Rules.\n\n{PERMISSIONS}\n\n## Workspace\nYou are working in the workspace \"Dev\". \
+             Its folder is C:\\dev.\nPlugins added to it, whose tools are prefixed with their \
+             id: Files (`files`), `gone`, `git`."
+        )
     );
+}
+
+/// How permissions work is told to every agent of a workspace, whatever its own instructions
+/// are (the Assistant, a workspace's agent, one a plugin lends), right after the rules; and to
+/// none outside a workspace, where there is no plugin to grant anything to.
+#[test]
+fn in_a_workspace_the_permissions_follow_the_rules_for_every_agent() {
+    for agent in [
+        None,
+        Some("You write Rust."),
+        Some("You are the Assistant."),
+    ] {
+        let text = Layers {
+            rules: "Rules.".into(),
+            workspace: Some(workspace(Vec::new())),
+            agent: agent.map(str::to_owned),
+        }
+        .render();
+        assert!(
+            text.starts_with(&format!("Rules.\n\n{PERMISSIONS}\n\n## Workspace\n")),
+            "{text}"
+        );
+        assert_eq!(text.matches("## Permissions").count(), 1, "{text}");
+    }
+    let outside = Layers {
+        rules: "Rules.".into(),
+        workspace: None,
+        agent: Some("You are the Assistant, on Home.".into()),
+    }
+    .render();
+    assert!(!outside.contains("## Permissions"), "{outside}");
 }
 
 #[test]

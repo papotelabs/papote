@@ -2,7 +2,9 @@
 //! Agent protocol › How instructions are built):
 //!
 //! 1. **Papote's rules** for talking to the person (the engine's configured prompt, today
-//!    `DEFAULT_SYSTEM_PROMPT`), plus the outside-workspace note when there is no workspace;
+//!    `DEFAULT_SYSTEM_PROMPT`), then, in a workspace, how permissions work
+//!    ([`crate::agents::PERMISSIONS`]: every agent of a workspace reads it, a plugin's agents
+//!    included; outside any workspace there is no plugin and none of the tools it names);
 //! 2. **the workspace**: its name, folder and the plugins added to it, then the installed
 //!    plugins the agent can propose with the rule to search for one (`papote.search_plugins`)
 //!    and propose it before working around it;
@@ -140,6 +142,8 @@ impl Layers {
     pub fn render(&self) -> String {
         let mut parts = vec![self.rules.trim_end().to_owned()];
         if let Some(ws) = &self.workspace {
+            // Fixed text, before anything of the workspace: the same prefix in every workspace.
+            parts.push(crate::agents::PERMISSIONS.to_owned());
             parts.push(ws.render_workspace());
             if let Some(proposable) = ws.render_proposable() {
                 parts.push(proposable);

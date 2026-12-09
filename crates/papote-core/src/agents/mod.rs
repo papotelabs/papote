@@ -1,11 +1,12 @@
 //! What Papote ships for its agents to read, as Markdown files people read and edit directly:
 //! its own agents beside this module (`assistant.md`, `home.md`, `agent-writer.md`,
-//! `teacher.md`), each a complete agent file (wiki: Agent protocol › The agent file), and its
-//! rules for every agent (`../rules.md`).
+//! `teacher.md`), each a complete agent file (wiki: Agent protocol › The agent file), its
+//! rules for every agent (`../rules.md`) and, for every agent of a workspace, how permissions
+//! work (`../permissions.md`).
 //!
 //! The files are compiled in ([`ASSISTANT_FILE`], [`HOME_FILE`], [`AGENT_WRITER_FILE`],
-//! [`TEACHER_FILE`], [`RULES`]) and read with the parser every agent file goes through
-//! ([`crate::agent_file::parse`]). Nothing an agent is told is built in code: the description
+//! [`TEACHER_FILE`], [`RULES`], [`PERMISSIONS`]) and the agent files are read with the parser
+//! every agent file goes through ([`crate::agent_file::parse`]). Nothing an agent is told is built in code: the description
 //! Settings › Agents shows, the instructions, the Teacher's tier and the text an override starts
 //! from are these files, verbatim.
 //!
@@ -48,6 +49,14 @@ pub const TEACHER_FILE: &str = include_str!("teacher.md");
 /// Papote's rules for every agent, layer 1 of the instructions
 /// ([`crate::instructions::Layers`]): the text of `rules.md`, trimmed.
 pub const RULES: &str = include_str!("../rules.md").trim_ascii();
+
+/// How permissions, approval levels and grants fit together, for every agent of a workspace:
+/// the text of `permissions.md`, trimmed, written right after [`RULES`] in a workspace's
+/// conversations ([`crate::instructions::Layers::render`]). Not sent outside a workspace, where
+/// there is no plugin and none of the tools it names. Every claim in it is held by code
+/// ([`crate::permission_items`], [`crate::permission_outcome`]); the tests below keep the kinds,
+/// the levels and the tools it names true.
+pub const PERMISSIONS: &str = include_str!("../permissions.md").trim_ascii();
 
 /// The agent writer's name, the one a conversation stores and `papote.call_agent` takes: its
 /// file's `name` (`agent-writer`) under the core's own id
@@ -349,5 +358,94 @@ mod tests {
         assert!(RULES.starts_with("You are working with one person."));
         assert_eq!(RULES, RULES.trim());
         assert!(!RULES.starts_with("---"), "not an agent file");
+    }
+
+    /// The permissions text names what the code has: each kind a plugin may be granted and
+    /// `tool`, Papote's four levels by their names, and the tools it sends the agent to, each a
+    /// tool a workspace's conversation is offered.
+    #[test]
+    fn the_permissions_text_names_the_kinds_the_levels_and_the_tools() {
+        use crate::permission_items::{Kind, Preset};
+        assert!(PERMISSIONS.starts_with("## Permissions\n"));
+        assert_eq!(PERMISSIONS, PERMISSIONS.trim());
+        for kind in [
+            Kind::Program,
+            Kind::FilesRead,
+            Kind::FilesWrite,
+            Kind::FilesCache,
+            Kind::Network,
+            Kind::Page,
+            Kind::Embed,
+            Kind::Secret,
+            Kind::Capability,
+            Kind::Tool,
+        ] {
+            assert!(PERMISSIONS.contains(&format!("`{kind}`")), "{kind}");
+        }
+        for preset in Preset::ALL {
+            assert!(PERMISSIONS.contains(preset.name()), "{}", preset.name());
+        }
+        let offered: Vec<String> = crate::tools::core_tools_for(true)
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        for tool in [
+            crate::permission_tools::LIST_PERMISSIONS,
+            crate::permission_tools::REQUEST_PERMISSION,
+            crate::restart_plugin::RESTART_PLUGIN,
+            crate::add_plugin_source::RELOAD_PLUGIN_SOURCE,
+        ] {
+            let wire = crate::tools::wire_name(tool);
+            assert!(PERMISSIONS.contains(&wire), "{wire}");
+            assert!(offered.contains(&wire), "{wire} is offered in a workspace");
+        }
+        for said in [
+            "\"power\": true",
+            "Never work around a refusal",
+            "When another agent called you",
+            "only when the request was refused by your level or the item is blocked",
+        ] {
+            assert!(PERMISSIONS.contains(said), "{said}");
+        }
+    }
+
+    /// The sizes the permissions text gives are the shipped table's: a row or a kind's size
+    /// changed without the text fails here.
+    #[test]
+    fn the_permissions_text_gives_the_sizes_the_shipped_table_rates() {
+        use crate::permission_items::{Item, RiskSizes, Size};
+        let sizes = RiskSizes::shipped();
+        for (item, size) in [
+            ("program:cargo", Size::Medium),
+            ("program:bash", Size::Large),
+            ("program:python", Size::Large),
+            ("program:docker", Size::Large),
+            ("program:kubectl", Size::Large),
+            ("program:ssh", Size::Large),
+            ("program:sudo", Size::Large),
+            ("program:*", Size::Large),
+            ("files.read:${workspace}", Size::Small),
+            ("files.cache:${cache}/x", Size::Small),
+            ("files.write:${workspace}/out", Size::Medium),
+            ("files.write:${data}/x", Size::Medium),
+            ("files.write:${cache}/x", Size::Medium),
+            ("files.write:${home}/x", Size::Large),
+            ("network:https://quay.io", Size::Small),
+            ("network:https://*.docker.io", Size::Large),
+            ("page:https://github.com", Size::Small),
+            ("page:*", Size::Large),
+            ("embed:http://localhost:8766", Size::Small),
+            ("embed:http://localhost:*", Size::Large),
+            ("secret:git/token", Size::Medium),
+            ("capability:terminal", Size::Large),
+            ("capability:run", Size::Large),
+            ("capability:browser", Size::Large),
+            ("capability:clipboard.write", Size::Small),
+            ("capability:capture.window", Size::Small),
+            ("tool:git.push", Size::Small),
+        ] {
+            let parsed = Item::parse(item).unwrap_or_else(|e| panic!("{item}: {e}"));
+            assert_eq!(sizes.size_of(&parsed), size, "{item}");
+        }
     }
 }
