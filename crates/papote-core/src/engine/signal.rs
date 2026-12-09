@@ -253,6 +253,28 @@ pub(super) struct RunSignals {
     pub queued: Pulse,
     /// The PAME changes made while the loop runs (`conversation.choose`).
     choice: Mutex<ChoiceSlot>,
+    /// The title a model wrote for the conversation while the loop runs
+    /// ([`super::auto_title`]).
+    title: Mutex<TitleSlot>,
+}
+
+/// A title written for a conversation whose title is still `placeholder`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct TitleOffer {
+    /// The title the first message gave: the offer stands only while the conversation has it.
+    pub placeholder: String,
+    /// The title to give instead.
+    pub title: String,
+}
+
+/// What the auto title handed the loop. The offer is kept (not taken) by each save of the
+/// loop, as a PAME change is: a nested run and its caller both carry it. The cost is taken
+/// once, by the save that counts it.
+#[derive(Debug, Default)]
+struct TitleSlot {
+    closed: bool,
+    offer: Option<TitleOffer>,
+    cost_micros: u64,
 }
 
 /// The latest PAME change made while the loop runs. Kept (not taken) by each save of the
@@ -272,7 +294,37 @@ impl RunSignals {
             ended: Flag::default(),
             queued: Pulse::default(),
             choice: Mutex::default(),
+            title: Mutex::default(),
         }
+    }
+
+    /// Hands the loop a title for its conversation (`None`: the call gave none) and what the
+    /// call cost, for its next save. `false` once the loop is done saving: the caller waits
+    /// for it to let go and saves on its own.
+    pub fn offer_title(&self, offer: Option<TitleOffer>, cost_micros: u64) -> bool {
+        let mut slot = lock(&self.title);
+        if slot.closed {
+            return false;
+        }
+        if offer.is_some() {
+            slot.offer = offer;
+        }
+        slot.cost_micros = slot.cost_micros.saturating_add(cost_micros);
+        true
+    }
+
+    /// The title offered while the loop runs, if any, and the cost not counted yet, which
+    /// this call takes.
+    pub fn take_title(&self) -> (Option<TitleOffer>, u64) {
+        let mut slot = lock(&self.title);
+        (slot.offer.clone(), std::mem::take(&mut slot.cost_micros))
+    }
+
+    /// Closes the slot and returns what [`RunSignals::take_title`] would, for the loop's last
+    /// save.
+    pub fn close_title(&self) -> (Option<TitleOffer>, u64) {
+        lock(&self.title).closed = true;
+        self.take_title()
     }
 
     /// The latest change made while the loop runs, if any.

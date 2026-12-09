@@ -11,7 +11,7 @@ import type { Conversation } from "@bindings/Conversation";
 import { For, Show, createEffect, createSignal, createUniqueId } from "solid-js";
 import { messageOf, moveConversation, setConversationState, workspaces } from "../../state/client";
 import { deleteWithUndo } from "../../state/conversationDelete";
-import { compacting, compactWithToast } from "../../state/conversationCompact";
+import { compacting, runCompaction } from "../../state/conversationCompact";
 import { exportWithToast } from "../../state/conversationExportToast";
 import { choices } from "../../state/choices";
 import { canMove, conversationOffers } from "../../state/conversationMenu";
@@ -57,7 +57,7 @@ export function ConversationMenu(props: {
         {
           fullView: () => { navigate(conversationsHref(c.id)); },
           move: () => { setView("move"); },
-          compact: () => { void compactWithToast(c.id); },
+          compact: () => { void runCompaction(c.id); },
           compactWith: () => { setView("compact"); },
           learn: () => { openLearn([c]); },
           exportFile: () => { void exportWithToast(c.id); },
@@ -171,7 +171,7 @@ export function SharedItems(props: {
         detail={offers().compactWhy ?? dmt("item.compact.detail")}
         disabled={offers().compactWhy !== null || compacting(id())}
         data-action="compact"
-        onSelect={() => { void compactWithToast(id()); }}
+        onSelect={() => { void runCompaction(id()); }}
       />
       <MenuItem
         icon="shrink"
@@ -269,7 +269,7 @@ export function CompactPopover(props: {
     const model = value.slice(slash + 1);
     props.onClose();
     // Its own model: the provider's own compaction is tried first, as with Compact.
-    void compactWithToast(props.conversation.id, value === own() ? undefined : { provider, model });
+    void runCompaction(props.conversation.id, value === own() ? undefined : { provider, model });
   };
   return (
     <Popover

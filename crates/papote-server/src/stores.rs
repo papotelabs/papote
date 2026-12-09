@@ -53,7 +53,8 @@ pub struct Stores {
     pub dev_loop: bool,
     /// The Papote-wide settings of this computer (Settings › General). [`Stores::sqlite`]
     /// gives the defaults in memory with no home folder, so nothing defaults to the person's
-    /// own; the binary sets the data folder's `general.json`.
+    /// own, and with the auto title off, so no model call runs beside a turn unasked (a test
+    /// turns it on with `general.set`); the binary sets the data folder's `general.json`.
     pub general: Arc<general::General>,
     /// Where git is looked for when `papote.create_workspace` clones. Not a store either;
     /// [`Stores::sqlite`] gives this process's `PATH`.
@@ -86,7 +87,13 @@ impl Stores {
             sources: None,
             experimental: Arc::default(),
             dev_loop: false,
-            general: Arc::new(general::General::in_memory(Default::default(), None)),
+            general: Arc::new(general::General::in_memory(
+                papote_core::general::GeneralSettings {
+                    auto_title: Some(false),
+                    ..Default::default()
+                },
+                None,
+            )),
             git: Default::default(),
             screencasts: Arc::new(NoScreencasts),
             owners: ProcessOwners::new(Arc::new(crate::system::SystemClock)),

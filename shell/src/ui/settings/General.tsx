@@ -1,7 +1,8 @@
 // Settings › General (`/settings/general`): Papote itself, its version and how it updates (wiki:
 // Updates and distribution › Where it shows; mockup settings-general). Instance-wide like
 // Marketplace: the workspace only picks the frame around the page. While Updates is off (Settings ›
-// Experimental) the Papote card and Advanced give way to one line linking there.
+// Experimental) the Papote card and Advanced give way to one line linking there. New workspaces and
+// Auto title (`general.get` / `general.set`) close the page whatever that flag says.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Show } from "solid-js";
@@ -9,6 +10,7 @@ import { connection } from "../../state/client";
 import { updatesOn } from "../../state/experimental";
 import { xp } from "../../state/experimentalStrings";
 import { updates } from "../../state/updateClient";
+import { AutoTitle } from "./AutoTitle";
 import { ExperimentalNote } from "./ExperimentalNote";
 import { GeneralAdvanced } from "./GeneralAdvanced";
 import { LogSettings } from "./LogSettings";
@@ -37,6 +39,7 @@ export function General(props: { snapshot: WorkspaceSnapshot }) {
       </Show>
       {/* Not tied to the Updates flag. */}
       <NewWorkspaces />
+      <AutoTitle />
     </div>
   );
 }

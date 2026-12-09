@@ -26,7 +26,7 @@ import { cx } from "../lib/native";
 import { menuTriggers } from "../lib/contextMenu";
 import { createRowDrag } from "../lib/rowDrag";
 import { AllTabs } from "./AllTabs";
-import { TAB, TAB_ICON, TAB_LABEL, TAB_LABEL_SIZER } from "./topbarLook";
+import { TAB, TAB_ICON, TAB_LABEL, TAB_LABEL_SIZER, TAB_XP } from "./topbarLook";
 
 /**
  * The strip and its "All tabs" button, the bar's full height. At compact width a row of its own
@@ -157,6 +157,12 @@ export function HeaderTabs(props: { slug: string }) {
                   <span>{t.tab.title}</span>
                   <span class={TAB_LABEL_SIZER} aria-hidden="true">{t.tab.title}</span>
                 </span>
+                {/* Its manifest says `experimental`: a small flask, named for screen readers. */}
+                <Show when={t.plugin.experimental === true}>
+                  <span class={TAB_XP} data-experimental="" title={tabt("experimental")} role="img" aria-label={tabt("experimental")}>
+                    <LucideIcon name="flask-conical" />
+                  </span>
+                </Show>
               </a>
             );
           }}

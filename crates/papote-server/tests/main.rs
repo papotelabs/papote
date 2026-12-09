@@ -16,6 +16,7 @@ mod added_plugins_ws;
 mod agent_defaults_ws;
 mod agents_ws;
 mod attachments_ws;
+mod auto_title_ws;
 mod auto_update_ws;
 mod builtin_source_ws;
 mod choose_ws;

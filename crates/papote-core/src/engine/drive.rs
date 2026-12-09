@@ -77,7 +77,7 @@ impl Engine {
         // Every answer the loop streamed has ended by now, or the loop failed: none is kept.
         self.forget_streaming(conv_id);
         // Still held: a change made after the loop's last save is saved here.
-        let settled = self.settle_choice(&signals, conv_id).await;
+        let settled = self.settle_handed(&signals, conv_id).await;
         driven.and(settled)
     }
 

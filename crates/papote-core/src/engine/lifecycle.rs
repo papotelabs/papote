@@ -279,7 +279,8 @@ impl Engine {
         }
     }
 
-    /// Drops what the engine keeps in memory for a purged conversation: its notices, the hosts
+    /// Drops what the engine keeps in memory for a purged conversation: its notices, a title
+    /// still to be written, the hosts
     /// lent to its page, whether its working folder is known, the programs never-ask lent it,
     /// the notes for its next step and any plugin's question still held on one of its cards.
     /// (What **Allow once** lent its turns went when each turn ended, or at the purge for a turn
@@ -289,6 +290,7 @@ impl Engine {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .remove(id);
+        self.forget_title_jobs(id);
         self.origins.forget(id);
         self.folders_known
             .lock()

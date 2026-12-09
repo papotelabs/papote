@@ -1,14 +1,16 @@
 //! Papote-wide settings of this computer ([`papote_core::general`]), as the server keeps them:
 //! `general.json` in its data folder, written beside and renamed over as `experimental.json`
-//! is, and the value in memory that `general.get` and `papote.create_workspace` read.
+//! is, and the value in memory that `general.get`, `papote.create_workspace` and the engine's
+//! auto title read.
 
 use papote_core::general::{
-    self, DEFAULT_FOLDER_NAME, FILE_NAME, GeneralSettings, GeneralSettingsView,
+    self, DEFAULT_FOLDER_NAME, FILE_NAME, GeneralSetParams, GeneralSettings, GeneralSettingsView,
+    GeneralSource,
 };
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
-/// The settings of this server, shared by its methods and its workspace folders.
+/// The settings of this server, shared by its methods, its workspace folders and its engine.
 #[derive(Debug)]
 pub struct General {
     /// The file; `None` keeps them in memory only (tests, a server without a data folder).
@@ -50,20 +52,21 @@ impl General {
         (this, warning)
     }
 
-    /// The settings now, with their defaults.
-    pub fn view(&self) -> GeneralSettingsView {
-        let saved = self
-            .settings
+    /// The settings as saved now.
+    pub fn settings(&self) -> GeneralSettings {
+        self.settings
             .read()
             .map(|s| s.clone())
-            .unwrap_or_else(|poisoned| poisoned.into_inner().clone());
-        GeneralSettingsView {
-            new_workspaces_folder: saved.new_workspaces_folder,
-            default_new_workspaces_folder: self
-                .home
-                .as_ref()
-                .map(|h| h.join(DEFAULT_FOLDER_NAME).display().to_string()),
-        }
+            .unwrap_or_else(|poisoned| poisoned.into_inner().clone())
+    }
+
+    /// The settings now, with their defaults.
+    pub fn view(&self) -> GeneralSettingsView {
+        let default_folder = self
+            .home
+            .as_ref()
+            .map(|h| h.join(DEFAULT_FOLDER_NAME).display().to_string());
+        self.settings().view(default_folder)
     }
 
     /// Saves `settings`: written to the file first, then kept. Answers the views before and
@@ -74,6 +77,25 @@ impl General {
         settings: GeneralSettings,
     ) -> Result<(GeneralSettingsView, GeneralSettingsView), String> {
         let _saving = self.saving.lock().await;
+        self.write_and_keep(settings).await
+    }
+
+    /// Saves the settings with `patch` applied ([`GeneralSettings::patched`]), as
+    /// [`General::set`] does. The settings patched are read under the same lock, so two
+    /// patches at once both stand.
+    pub async fn patch(
+        &self,
+        patch: &GeneralSetParams,
+    ) -> Result<(GeneralSettingsView, GeneralSettingsView), String> {
+        let _saving = self.saving.lock().await;
+        self.write_and_keep(self.settings().patched(patch)).await
+    }
+
+    /// Writes then keeps `settings`; the caller holds `saving`.
+    async fn write_and_keep(
+        &self,
+        settings: GeneralSettings,
+    ) -> Result<(GeneralSettingsView, GeneralSettingsView), String> {
         let before = self.view();
         if let Some(path) = self.path.clone() {
             let text = general::to_text(&settings);
@@ -86,6 +108,14 @@ impl General {
             Err(poisoned) => *poisoned.into_inner() = settings,
         }
         Ok((before, self.view()))
+    }
+}
+
+/// The engine reads the auto title's settings here at each use: a change counts from the next
+/// conversation.
+impl GeneralSource for General {
+    fn general(&self) -> GeneralSettings {
+        self.settings()
     }
 }
 
@@ -136,6 +166,7 @@ mod tests {
         let (before, view) = general
             .set(GeneralSettings {
                 new_workspaces_folder: Some(folder.clone()),
+                ..Default::default()
             })
             .await
             .unwrap();
@@ -144,8 +175,20 @@ mod tests {
         let (again, warning) = General::load(tmp.path());
         assert_eq!(
             (again.view().new_workspaces_folder, warning),
-            (Some(folder), None)
+            (Some(folder.clone()), None)
         );
+
+        // A patch keeps what it does not name, and the engine reads the same value.
+        let off = GeneralSetParams {
+            auto_title: Some(Some(false)),
+            ..Default::default()
+        };
+        let (before, view) = again.patch(&off).await.unwrap();
+        assert!(before.auto_title && !view.auto_title);
+        assert_eq!(view.new_workspaces_folder.as_deref(), Some(folder.as_str()));
+        assert!(!again.general().auto_title_on());
+        let (reread, _) = General::load(tmp.path());
+        assert_eq!(reread.view(), view);
 
         std::fs::write(tmp.path().join(FILE_NAME), "{ newWorkspacesFolder").unwrap();
         let (damaged, warning) = General::load(tmp.path());
@@ -161,6 +204,7 @@ mod tests {
                 let general = general.clone();
                 let settings = GeneralSettings {
                     new_workspaces_folder: Some(format!("/f{i}")),
+                    ..Default::default()
                 };
                 tokio::spawn(async move { general.set(settings).await.unwrap() })
             })

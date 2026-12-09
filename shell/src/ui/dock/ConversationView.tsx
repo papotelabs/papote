@@ -13,7 +13,7 @@ import { chooseFor, choices } from "../../state/choices";
 import { kindOf, liveSession } from "../../state/outside";
 import { knownConversation, useConversation, workspaces } from "../../state/client";
 import { resultsByCall } from "../../state/command";
-import { formatCost, timeline } from "../../state/format";
+import { formatCost, formatTokens, timeline } from "../../state/format";
 import { titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
 import { AskerContext } from "../cards/askerContext";
@@ -36,6 +36,8 @@ import { MessageView } from "./MessageView";
 import type { ToolsView } from "./ToolGroup";
 import { layoutTools, type Unit, type UnitKind } from "../../state/toolGroups";
 import { CompactedHere } from "./CompactedHere";
+import { Veiled } from "./CompactingVeil";
+import { compacting } from "../../state/conversationCompact";
 import { CostEstimate, RunLines } from "./ProviderNotes";
 import { QueuedMessages } from "./QueuedMessages";
 import { presentMessages, queuedOf, recordedIds } from "../../state/queued";
@@ -271,7 +273,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         onBack={props.onBack}
         ref={setHead}
       >
-        <StateChip state={conv().state} />
+        <StateChip state={conv().state} compacting={compacting(conv().id)} />
         <StopButton conversation={conv()} onError={setActionError} />
         <ConversationMenu
           conversation={conv()}
@@ -287,6 +289,11 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         {(m) => <p class={cx(FORM_ERROR, L.STOP_ERROR)} role="alert" data-stop-error>{m()}</p>}
       </Show>
       <AskerContext.Provider value={asker}>
+      {/* The messages and the composer, under the veil while the conversation is compacted; the head above stays out of it. */}
+      <Veiled
+        conversation={conv().id}
+        tokens={conv().contextTokens}
+        messages={
       <Replaceable id="conversation.transcript">
       <div class={L.MESSAGES} ref={list} role="region" aria-label="Messages" tabindex="0">
         <Show when={items().length === 0}>
@@ -346,9 +353,13 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         </LinkScopeProvider>
       </div>
       </Replaceable>
+        }
+        composer={
       <Replaceable id="conversation.composer">
         <Composer conversation={conv()} onBack={props.onBack} />
       </Replaceable>
+        }
+      />
       </AskerContext.Provider>
     </section>
   );
@@ -428,14 +439,6 @@ function ContextSize(props: { tokens: number; window: number | undefined }) {
       )}
     </Show>
   );
-}
-
-/** 950, 12.3k, 184k, 1.2M. */
-function formatTokens(n: number): string {
-  if (n < 1000) return String(n);
-  if (n < 10_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
-  if (n < 1_000_000) return `${Math.round(n / 1000)}k`;
-  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
 }
 
 /** "<1%", "8%", "100%": whole percents, never 0% for a context that holds something. */

@@ -1,8 +1,11 @@
-// Settings › General's "New workspaces go in" (wiki: Updates and distribution › Settings › General):
-// `general.get` read when the card first shows and after a reconnect, `general.changed` (to every
-// window, the sender included) followed live. The pure parts (what Save sends, what the field shows)
-// are apart from the store so the tests reach them. The server checks the path; its words show.
+// Settings › General's "New workspaces go in" and "Auto title" (wiki: Updates and distribution ›
+// Settings › General): `general.get` read when a card first shows and after a reconnect,
+// `general.changed` (to every window, the sender included) followed live. The pure parts (what Save
+// sends, what the field shows; state/autoTitle.ts for the auto title's) are apart from the store so
+// the tests reach them. The server checks what is set; its words show.
 
+import type { AgentModel } from "@bindings/AgentModel";
+import type { GeneralSetParams } from "@bindings/GeneralSetParams";
 import type { GeneralSettingsView } from "@bindings/GeneralSettingsView";
 import { createSignal, untrack } from "solid-js";
 import { connection, messageOf } from "./client";
@@ -86,12 +89,36 @@ export async function loadGeneral(): Promise<void> {
   );
 }
 
-/** `general.set` through the connection. The view comes back as `general.changed` too. */
-export async function setNewWorkspacesFolder(newWorkspacesFolder: string | null): Promise<GeneralSettingsView> {
-  const view = await connection.request("general.set", { newWorkspacesFolder });
+/**
+ * `general.set` through the connection, with the fields to change alone (the others keep their
+ * value). The view comes back as `general.changed` too. A refusal rejects and nothing changes.
+ */
+async function setGeneral(patch: GeneralSetParams): Promise<GeneralSettingsView> {
+  const view = await connection.request("general.set", patch);
   generalAnswer.supersede();
   setLoad({ status: "ready", view });
   return view;
+}
+
+/** "New workspaces go in"; `null` puts the default folder back. */
+export function setNewWorkspacesFolder(newWorkspacesFolder: string | null): Promise<GeneralSettingsView> {
+  return setGeneral({ newWorkspacesFolder });
+}
+
+/** Whether a model names new conversations, or null until the settings are read. */
+export const autoTitle = (): boolean | null => generalView()?.autoTitle ?? null;
+
+/** The model that writes the title, or null until the settings are read. */
+export const autoTitleModel = (): AgentModel | null => generalView()?.autoTitleModel ?? null;
+
+/** Turns the auto title on or off; `null` puts the default back (on). */
+export function setAutoTitle(on: boolean | null): Promise<GeneralSettingsView> {
+  return setGeneral({ autoTitle: on });
+}
+
+/** The model that writes the title: a tier or an exact model; `null` puts the default back (the `fast` tier). */
+export function setAutoTitleModel(model: AgentModel | null): Promise<GeneralSettingsView> {
+  return setGeneral({ autoTitleModel: model });
 }
 
 let started = false;

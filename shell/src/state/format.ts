@@ -29,6 +29,20 @@ export function formatCost(micros: number): string {
   return `$${dollars.toFixed(2)}`;
 }
 
+/** A count of tokens, short: 950, 12.3k, 184k, 1.2M. */
+export function formatTokens(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 10_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  if (n < 1_000_000) return `${Math.round(n / 1000)}k`;
+  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+}
+
+/** A time spent as a counting clock, minutes and seconds: `0:07`, `0:23`, `1:05`, `12:00`. */
+export function formatClock(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 /** `now`, `5 min`, `2 h`, then a date: as the conversation list shows times. */
 export function formatWhen(ms: number, now: number = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));

@@ -1,6 +1,9 @@
 //! The person's **Compact** on Papote's own loop: the refusals, the summary call and its
 //! record, compacting again, another model, and the failures that leave the conversation as
 //! it was.
+//!
+//! The title a compaction then asks for (`compact_title.rs`) has no script here: its call
+//! fails, which never fails a compaction, and the title stays.
 
 use super::agents::{start_with, with_agents};
 use super::{World, world};
@@ -151,20 +154,22 @@ fn compacting_again_needs_something_said_since_and_covers_the_previous_summary()
     let w = talked();
     push_summary(&w, "S1", 0);
     compact(&w, None).unwrap();
+    let calls = w.provider.requests().len();
 
     assert!(conflict(compact(&w, None)).contains("since the last compaction"));
     assert_eq!(w.conversation().compactions.len(), 1);
-    assert_eq!(w.provider.requests().len(), 3, "no call when refused");
+    assert_eq!(w.provider.requests().len(), calls, "no call when refused");
 
     w.provider.push_text("Three.");
     w.send("Third question");
+    let calls = w.provider.requests().len();
     push_summary(&w, "S2", 0);
     let conv = compact(&w, None).unwrap();
 
     assert_eq!(conv.compactions.len(), 2);
     assert_eq!(conv.compactions[1].summary.as_deref(), Some("S2"));
     assert_eq!(conv.compactions[1].up_to, w.messages().last().unwrap().id);
-    let prompt = prompt_of(&w, 4);
+    let prompt = prompt_of(&w, calls);
     assert!(
         prompt.contains(SUMMARY_HEAD) && prompt.contains("S1"),
         "{prompt}"
@@ -257,10 +262,12 @@ fn the_person_may_pick_another_model_to_summarise_with() {
     assert_eq!(c.model, "other/fake-small");
     assert_eq!(c.by, CompactedBy::Papote);
     assert_eq!(other.requests()[0].model, "fake-small");
-    assert_eq!(
-        w.provider.requests().len(),
-        2,
-        "the conversation's provider not called"
+    assert!(
+        w.provider
+            .requests()
+            .iter()
+            .all(|r| r.system != SUMMARY_SYSTEM),
+        "the conversation's provider not asked for the summary"
     );
 }
 

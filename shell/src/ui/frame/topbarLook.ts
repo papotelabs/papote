@@ -28,6 +28,9 @@ export const TAB_LABEL_SIZER = "invisible h-0 overflow-hidden font-semibold sele
 /** A tab's icon: no colour of its own, so it takes its tab's text colour (muted, then text on hover and when open). */
 export const TAB_ICON = "inline-flex items-center justify-center text-[0.85rem] [&_svg]:block-[1.05rem] [&_svg]:inline-[1.05rem]";
 
+/** The small flask after an experimental plugin's tab label: the theme's red, smaller than the tab's icon. */
+export const TAB_XP = "inline-flex items-center justify-center text-bad-text [&_svg]:block-[0.75rem] [&_svg]:inline-[0.75rem]";
+
 /**
  * The bar: one row. Above the whole frame (z 30), its popovers too. From regular width its
  * controls are at most 1.75rem high, so with its 0.375rem padding it is about 40px. At compact

@@ -33,11 +33,27 @@ pub(in crate::engine) struct Run {
 }
 
 impl Run {
-    /// Puts the latest PAME change into `conv` before it is saved, so the loop never writes
-    /// back the old one. A nested run's `conv` carries it too: the caller takes its `conv` back.
+    /// Puts what was handed to the loop while it runs into `conv` before it is saved: the
+    /// latest PAME change, so the loop never writes back the old one, and an auto title
+    /// ([`Run::sync_title`]). A nested run's `conv` carries them too: the caller takes its
+    /// `conv` back.
     pub fn sync_choice(&mut self) {
         if let Some(next) = self.signals.latest_choice() {
             self.conv.set_choice(next);
+        }
+        self.sync_title();
+    }
+
+    /// Puts the title a model wrote meanwhile into `conv`, while it still has the title its
+    /// first message gave (a `papote.rename` since wins), and counts the call's cost in the
+    /// conversation. Before a save that [`Run::sync_choice`] does not precede.
+    pub fn sync_title(&mut self) {
+        let (offer, cost) = self.signals.take_title();
+        self.conv.cost_micros = self.conv.cost_micros.saturating_add(cost);
+        if let Some(offer) = offer
+            && self.conv.title == offer.placeholder
+        {
+            self.conv.title = offer.title;
         }
     }
 

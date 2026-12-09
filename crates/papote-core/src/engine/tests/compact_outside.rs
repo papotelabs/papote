@@ -87,7 +87,13 @@ fn the_agents_own_compaction_comes_first_and_keeps_the_session() {
     assert_eq!(c.up_to, w.messages().last().unwrap().id);
     assert_eq!(conv.cost_micros, before.cost_micros + 3_000);
     assert_eq!(conv.outside_session, before.outside_session, "session kept");
-    assert_eq!(w.agent.requests().len(), 1, "no summary segment");
+    assert!(
+        w.agent
+            .requests()
+            .iter()
+            .all(|r| r.system != SUMMARY_SYSTEM),
+        "no summary segment"
+    );
 }
 
 #[test]

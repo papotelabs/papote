@@ -9,6 +9,7 @@ const EN = {
   "menu.left": "Move left",
   "menu.right": "Move right",
   "menu.hide": "Hide tab",
+  "experimental": "Experimental plugin: it may change or break.",
   "all.button": "All tabs",
   "all.buttonHidden": "All tabs: {title} is open, hidden from the strip",
   "all.list": "All tabs",

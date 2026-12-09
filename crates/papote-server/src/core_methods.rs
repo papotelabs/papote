@@ -22,6 +22,10 @@ use papote_core::ids::RunId;
 use serde_json::Value;
 use std::time::Duration;
 
+/// How long a title's model call may take before it is dropped (which cancels it at the
+/// provider, or ends an outside agent's process).
+const AUTO_TITLE_TIMEOUT: Duration = Duration::from_secs(90);
+
 impl App {
     /// The `conversation.*` and `card.*` methods; `None` for another method.
     pub(crate) async fn call_conversation_method(
@@ -283,10 +287,32 @@ impl App {
     }
 
     pub(crate) fn spawn_turn(&self, turn: RunId) {
+        self.spawn_auto_title(turn.clone());
         let engine = self.engine.clone();
         tokio::spawn(async move {
             if let Err(e) = engine.drive(&turn).await {
                 eprintln!("papote-server: turn {turn} stopped on an error: {e}");
+            }
+        });
+    }
+
+    /// Has a model write the title of the conversation `turn` starts, in a task of its own:
+    /// the turn neither waits on it nor fails with it. Nothing is asked for a turn that gave
+    /// no title or with the setting off ([`papote_core::engine::Engine::auto_title`]). A
+    /// failure, or no answer within [`AUTO_TITLE_TIMEOUT`], is logged and the conversation
+    /// keeps the title its first message gave.
+    fn spawn_auto_title(&self, turn: RunId) {
+        let engine = self.engine.clone();
+        tokio::spawn(async move {
+            match tokio::time::timeout(AUTO_TITLE_TIMEOUT, engine.auto_title(&turn)).await {
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) => eprintln!(
+                    "papote-server: no title written for the conversation of turn {turn}: {e}"
+                ),
+                Err(_) => eprintln!(
+                    "papote-server: no title written for the conversation of turn {turn}: the \
+                     model did not answer in time"
+                ),
             }
         });
     }

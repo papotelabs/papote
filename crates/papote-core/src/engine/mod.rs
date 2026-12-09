@@ -9,6 +9,7 @@ mod agent_defaults;
 mod agents;
 mod answer;
 mod attachments;
+mod auto_title;
 mod bell;
 mod call_agent;
 mod call_answer;
@@ -21,6 +22,7 @@ mod command_grant;
 mod command_run;
 mod command_words;
 mod compact;
+mod compact_title;
 mod core_tools;
 mod create_workspace;
 mod delete_workspace;
@@ -72,6 +74,7 @@ mod settings;
 mod settings_claude;
 mod settings_command;
 mod shutdown;
+mod side_call;
 mod signal;
 mod stop;
 mod streaming;
@@ -237,6 +240,10 @@ pub struct Engine {
     /// What became of the person's queued messages: read, handed over or taken back
     /// ([`queue`]).
     queue: signal::QueueDesk,
+    /// The Papote-wide settings, read at each use ([`Engine::with_general_source`]).
+    general: Arc<dyn crate::general::GeneralSource>,
+    /// The first turns whose conversation waits for a model's title ([`auto_title`]).
+    title_jobs: auto_title::TitleJobs,
 }
 
 impl Engine {
@@ -285,6 +292,8 @@ impl Engine {
             workspace_locks: Mutex::default(),
             links: Default::default(),
             queue: Default::default(),
+            general: Arc::new(crate::general::GeneralSettings::default()),
+            title_jobs: Default::default(),
         }
     }
 

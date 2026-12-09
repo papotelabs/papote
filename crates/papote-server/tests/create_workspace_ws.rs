@@ -81,10 +81,15 @@ async fn the_new_workspaces_folder_is_read_set_checked_and_announced() {
     let mut c = Client::connect(s.port).await;
     c.hello().await;
     let got = c.call("general.get", json!({})).await;
-    // `Stores::sqlite` knows no home folder: no default.
+    // `Stores::sqlite` knows no home folder: no default; and it has the auto title off.
     assert_eq!(
         got["result"],
-        json!({ "newWorkspacesFolder": null, "defaultNewWorkspacesFolder": null })
+        json!({
+            "newWorkspacesFolder": null,
+            "defaultNewWorkspacesFolder": null,
+            "autoTitle": false,
+            "autoTitleModel": { "kind": "tier", "tier": "fast" },
+        })
     );
 
     let tmp = tempfile::tempdir().unwrap();

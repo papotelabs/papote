@@ -86,6 +86,8 @@ export const WS_UNIT = cx(
 export const WS_ACTIONS = "flex flex-wrap items-center gap-2 [&_p]:m-0";
 /** The status bar's text, as it shows there. */
 export const WS_SB = "inline-flex items-center gap-[0.35rem] rounded-sm border border-border bg-surface-2 px-[0.5rem] py-[0.1rem] text-xs whitespace-nowrap text-text";
+/** A select of long names (a provider and its model) at a row's end: a set width, never wider than the row. */
+export const WS_SELECT_WIDE = "inline-[18rem] max-inline-full";
 /** The folder's path, as wide as the card. */
 export const WS_FOLDER_FIELD = cx(
   "flex flex-col gap-1",

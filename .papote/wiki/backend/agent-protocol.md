@@ -155,8 +155,19 @@ flowchart TD
 ### What the model sees afterwards
 `compacted_view` builds it from the latest compaction that has a summary: the summary as one message (it starts "[Papote] This conversation was compacted."), then every message after the last one it covers. The instructions are rebuilt at every step ([[Agent protocol#How instructions are built]]), never summarised. A nested run's messages are not the agent's history and are not summarised. Compacting again covers the previous summary plus the messages since. After a Papote summary an outside agent's session is dropped, so its next segment starts afresh from the summary.
 
+### The title afterwards
+A compaction that succeeded also **retitles** the conversation (core built 2026-12-09, `crates/papote-core/src/engine/compact_title.rs`): a model writes a new title, which replaces the one the conversation has, the person's own included.
+- **Same setting, model and rules as the auto title** ([[Conversations and agents#Auto title]]): `autoTitle` off means no call, the demo provider is never asked, the model is `autoTitleModel`, the call is one side call with no tools at effort `low` (256 output tokens at most; on Claude Code a segment of its own capped at $0.05), and the answer is held to the rules of `papote.rename`.
+- **What the model reads:** the first 2,000 characters of the compaction's summary; when Claude Code compacted its own session (no summary), the newest 8,000 characters of a transcript of the view. Its instructions tell it never to follow what that text asks.
+- **One save.** The call runs while the compaction still holds the conversation: the record and the title are saved in one commit and published in one header, and `conversation.compact` answers the conversation under its new title. The compaction therefore lasts one small call longer.
+- **Never the compaction's failure.** A call that fails, or an answer that is no title, is logged; the compaction is saved and the title stays.
+- **Cost:** the title's call counts in the conversation, not in the compaction record's `costMicros`.
+- A first-message title not asked for yet is dropped; one still being written replaces only the first line, so it gives way.
+- Tests: `engine/tests/compact_title.rs`.
+
 ### What the person sees
 - Every message stays; only the model's view shrinks.
+- The conversation's title changes when a model wrote a new one ([[Agent protocol#The title afterwards]]).
 - A **"Compacted here"** divider after the last message covered (`shell/src/ui/dock/CompactedHere.tsx`), with the model, the tokens before and the cost; a Papote summary opens below the line. It is not editable; there is no undo.
 
 ### What is saved, cost and failure

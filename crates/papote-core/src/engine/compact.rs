@@ -6,21 +6,26 @@
 //! compaction is tried first ([`OutsideAgent::compact_session`]): its session shrinks and
 //! Papote's record is untouched. Otherwise, or when it cannot, or when the person picked
 //! another model, Papote summarises: a model call on a transcript of the view (the previous
-//! summary, then the messages since), with no tools. The summary then stands for the messages
-//! up to the last one ([`compacted_view`]), and an outside agent's session is dropped so its
-//! next segment starts afresh from it.
+//! summary, then the messages since), with no tools ([`super::side_call`]). The summary then
+//! stands for the messages up to the last one ([`compacted_view`]), and an outside agent's
+//! session is dropped so its next segment starts afresh from it.
+//!
+//! **The title.** A compaction that succeeded also retitles the conversation: a model writes
+//! a title from the summary, or from the newest of the record when the agent compacted its
+//! own session ([`super::compact_title`]). No title is no failure of the compaction.
 //!
 //! Its cost counts in the conversation. The conversation is held while it runs: a message
 //! sent meanwhile is refused as busy.
 
 use super::outside_prompt::transcript_within;
+use super::side_call::SideCall;
 use super::{Engine, EngineError};
 use crate::conversation::{CompactedBy, Compaction, Conversation, ConversationState};
 use crate::ids::{ConversationId, MessageId, RunId};
 use crate::link::LinkId;
 use crate::message::{Block, Message, MessageStatus, Role};
-use crate::outside::{CompactRequest, SegmentEvent, SegmentRequest, SessionStart, ToolAnswer};
-use crate::provider::{ModelRequest, Provider, ProviderEvent, Usage};
+use crate::outside::CompactRequest;
+use crate::provider::Provider;
 use crate::store::ChangeSet;
 
 /// The most characters of transcript the summariser reads; the newest are kept.
@@ -53,7 +58,8 @@ pub struct Summariser {
 impl Engine {
     /// Compacts conversation `id` on the person's turn, with `with` when the person picked a
     /// model, else the conversation's (and its provider's own compaction first). Returns the
-    /// conversation, its new compaction last in `compactions`. `Conflict` while a turn runs or
+    /// conversation, its new compaction last in `compactions`, under a new title when a model
+    /// wrote one ([`Engine::title_after_compaction`]). `Conflict` while a turn runs or
     /// waits on a card, once it has ended, or when nothing was said since the last compaction;
     /// `Busy` while another action holds it; a provider's failure as `Provider`.
     pub async fn compact(
@@ -128,7 +134,18 @@ impl Engine {
                 }
             }
         };
-        conv.cost_micros = conv.cost_micros.saturating_add(record.cost_micros);
+        // Still held: the record and the new title are saved and published together.
+        let (title, title_cost) = self.title_after_compaction(&conv, &record, &history).await;
+        if let Some(title) = title {
+            conv.title = title;
+            // A first message's title not asked for yet would be the older of the two. One
+            // being written gives way by itself: it replaces only the first line.
+            self.forget_title_jobs(id);
+        }
+        conv.cost_micros = conv
+            .cost_micros
+            .saturating_add(record.cost_micros)
+            .saturating_add(title_cost);
         conv.compactions.push(record);
         conv.updated_at = self.ports.clock.now();
         self.commit(ChangeSet {
@@ -196,7 +213,7 @@ impl Engine {
     /// their results as an outside server's words, not a plugin's. Compaction runs outside a
     /// turn, so there is no snapshot to ask: the link store is read. Empty without a
     /// workspace or link ports; a store that fails is logged and reads as none.
-    async fn links_on_in(&self, conv: &Conversation) -> Vec<LinkId> {
+    pub(super) async fn links_on_in(&self, conv: &Conversation) -> Vec<LinkId> {
         let (Some(ports), Some(ws)) = (self.link_ports(), &conv.workspace) else {
             return Vec::new();
         };
@@ -230,95 +247,29 @@ impl Engine {
             "{text}\n\nSummarise the conversation above as your instructions say. Do not \
              continue it."
         );
-        let (summary, cost) = match provider.outside() {
-            Some(agent) => {
-                let request = SegmentRequest {
-                    run: RunId::generate(self.ports.ids.as_ref()),
-                    conversation: conv.id.clone(),
-                    model: model.to_owned(),
-                    effort: None,
-                    system: SUMMARY_SYSTEM.to_owned(),
-                    prompt,
-                    images: Vec::new(),
-                    session: SessionStart::New(agent.new_session_id()),
-                    working_folder: None,
-                    tools: Vec::new(),
-                    budget_micros: SUMMARY_BUDGET_MICROS,
-                    limits: self.segment_limits(conv).await?,
-                };
-                let mut stream = agent.start(request).await?;
-                let mut text = String::new();
-                let mut ran = model.to_owned();
-                let mut cost = 0u64;
-                while let Some(event) = stream.next_event().await {
-                    match event? {
-                        SegmentEvent::Started { model, .. } => ran = model,
-                        // Only the last step's answer is the summary.
-                        SegmentEvent::StepStarted => text.clear(),
-                        SegmentEvent::Model(ProviderEvent::TextDelta(d)) => text.push_str(&d),
-                        SegmentEvent::Model(ProviderEvent::Usage(u)) => {
-                            cost = cost.saturating_add(provider.price(&ran).cost_micros(&u));
-                        }
-                        SegmentEvent::ToolRequest(r) => {
-                            r.reply
-                                .send(ToolAnswer::text("no tools while compacting", true));
-                        }
-                        SegmentEvent::BudgetReached => {
-                            return Err(failed("the summary went over its cost allowance"));
-                        }
-                        SegmentEvent::SessionLost => {
-                            return Err(failed("the summariser lost its session"));
-                        }
-                        SegmentEvent::Finished => break,
-                        _ => {}
-                    }
-                }
-                (text, cost)
-            }
-            None => {
-                let request = ModelRequest {
-                    model: model.to_owned(),
-                    system: SUMMARY_SYSTEM.to_owned(),
-                    messages: vec![Message {
-                        id: MessageId::generate(self.ports.ids.as_ref()),
-                        conversation_id: conv.id.clone(),
-                        turn_id: view
-                            .last()
-                            .map(|m| m.turn_id.clone())
-                            .unwrap_or_else(|| RunId::generate(self.ports.ids.as_ref())),
-                        role: Role::User,
-                        status: MessageStatus::Complete,
-                        created_at: self.ports.clock.now(),
-                        blocks: vec![Block::Text { text: prompt }],
-                    }],
-                    tools: Vec::new(),
-                    max_tokens: self.config.max_tokens,
-                    effort: None,
-                    attachments: Default::default(),
-                };
-                let mut stream = provider.stream(&request).await?;
-                let mut text = String::new();
-                let mut usage = Usage::default();
-                while let Some(event) = stream.next_event().await {
-                    match event? {
-                        ProviderEvent::TextDelta(d) => text.push_str(&d),
-                        ProviderEvent::Usage(u) => usage = u,
-                        _ => {}
-                    }
-                }
-                (text, provider.price(model).cost_micros(&usage))
-            }
+        let call = SideCall {
+            model: model.to_owned(),
+            effort: None,
+            system: SUMMARY_SYSTEM,
+            prompt,
+            max_tokens: self.config.max_tokens,
+            budget_micros: SUMMARY_BUDGET_MICROS,
+            turn: match view.last() {
+                Some(last) => last.turn_id.clone(),
+                None => RunId::generate(self.ports.ids.as_ref()),
+            },
+            what: "the summary",
+            no_tools: "no tools while compacting",
         };
+        let (summary, cost) = self.side_call(conv, provider, call).await?;
         let summary = summary.trim().to_owned();
         if summary.is_empty() {
-            return Err(failed("the summariser gave an empty summary"));
+            return Err(EngineError::Provider(
+                "the summariser gave an empty summary".to_owned(),
+            ));
         }
         Ok((summary, cost))
     }
-}
-
-fn failed(message: &str) -> EngineError {
-    EngineError::Provider(message.to_owned())
 }
 
 /// The last complete message with something in it: where a compaction made now ends.

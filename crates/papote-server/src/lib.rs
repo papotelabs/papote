@@ -330,6 +330,8 @@ pub fn app(
     // The `link-mcp` card makes links as `mcp.add` does, over the same ports.
     .with_link_ports(links.methods.admin.ports().clone())
     .with_flag_source(stores.experimental.clone())
+    // The auto title reads Settings › General at each first message.
+    .with_general_source(stores.general.clone())
     .with_plugin_offers(Arc::new(plugin_offers::SourceOffers {
         sources: stores.sources.clone(),
         installed: stores.installed.clone(),

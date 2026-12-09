@@ -1,15 +1,19 @@
 //! `general.get` and `general.set`: the Papote-wide settings of this computer
 //! ([`papote_core::general`], Settings › General). No workspace.
 //!
-//! A change is written before it is answered, then every window hears `general.changed` with
-//! the whole [`GeneralSettingsView`], the window that made it included. Codes: `-32602` for a
-//! folder that is not an absolute local path or names a file; `-32603` when the file cannot be
-//! written (nothing changed).
+//! `general.set` is a patch ([`GeneralSetParams`]): a field absent is left as it is, `null`
+//! puts its default back. A change is written before it is answered, then every window hears
+//! `general.changed` with the whole [`papote_core::general::GeneralSettingsView`], the window
+//! that made it included. Codes: `-32602` for a folder that is not an absolute local path or
+//! names a file, and for an exact title model no provider offers now; `-32603` when the file
+//! cannot be written (nothing changed).
 
 use crate::methods::App;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
-use papote_core::general::GeneralSettings;
+use papote_core::agent_file::AgentModel;
+use papote_core::general::GeneralSetParams;
 use papote_core::plugin::granted_roots::is_network_path;
+use papote_core::tiers::check_tier;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -20,17 +24,6 @@ use ts_rs::TS;
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct GeneralGetParams {}
-
-/// `general.set` params: the whole settings. Answers the
-/// [`papote_core::general::GeneralSettingsView`] after the change.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[ts(export)]
-pub struct GeneralSetParams {
-    /// "New workspaces go in": an absolute local folder, made when first needed; `null` puts
-    /// the default back (the home folder and `Papote`).
-    pub new_workspaces_folder: Option<String>,
-}
 
 impl App {
     /// `general.*` methods; `None` for another method.
@@ -53,22 +46,40 @@ impl App {
     }
 
     async fn general_set(&self, params: Value) -> Result<Value, RpcError> {
-        let p: GeneralSetParams = parse_params(params)?;
-        let folder = match p.new_workspaces_folder {
-            Some(text) => Some(checked_root(&text).await?),
-            None => None,
-        };
+        let mut p: GeneralSetParams = parse_params(params)?;
+        if let Some(Some(text)) = &p.new_workspaces_folder {
+            p.new_workspaces_folder = Some(Some(checked_root(text).await?));
+        }
+        if let Some(Some(model)) = &p.auto_title_model {
+            self.check_title_model(model)?;
+        }
         let (before, after) = self
             .general
-            .set(GeneralSettings {
-                new_workspaces_folder: folder,
-            })
+            .patch(&p)
             .await
             .map_err(|e| RpcError::new(codes::INTERNAL, e))?;
         if before != after {
             self.hub.general_changed(&after);
         }
         to_json(after)
+    }
+
+    /// An exact title model must be one an offered provider has, unless it is the one saved
+    /// already (kept while its provider is away, as a tier's choice is). A tier always passes:
+    /// it is mapped when a title is written.
+    fn check_title_model(&self, model: &AgentModel) -> Result<(), RpcError> {
+        let AgentModel::Exact {
+            provider,
+            model: id,
+        } = model
+        else {
+            return Ok(());
+        };
+        if self.general.settings().auto_title_model.as_ref() == Some(model) {
+            return Ok(());
+        }
+        check_tier(&self.engine.provider_set().options(), provider, Some(id))
+            .map_err(|e| RpcError::new(codes::INVALID_PARAMS, format!("autoTitleModel: {e}")))
     }
 }
 

@@ -17,6 +17,7 @@ import { STATE_ITEM } from "./dockMenus";
 import { messageOf, sendMessage, setConversationState } from "../../state/client";
 import { admitImages, attachmentCache, draftImages } from "../../state/attach";
 import type { Source } from "../../state/draftImages";
+import { compacting } from "../../state/conversationCompact";
 import { cvt } from "../../state/conversationStrings";
 import { draftAfterSend, draftOf, setDraft } from "../../state/drafts";
 import { sendMode } from "../../state/queued";
@@ -114,10 +115,13 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
   };
   /** Send starts a turn on the person's turn, and queues the message while a turn runs or waits on a card. */
   const mode = () => sendMode(props.conversation.state);
+  /** A compaction holds the conversation: the server refuses a message, Done and End as busy until it ends. In a conversation's pane the whole form is inert meanwhile (CompactingVeil.tsx). */
+  const held = () => compacting(id());
   // Text or at least one ready image; never while an image is still uploading or refused.
   const canSend = () =>
     mode() !== null &&
     !busy() &&
+    !held() &&
     refused() === null &&
     !draftImages.uploading(id()) &&
     (text().trim() !== "" || draftImages.ready(id()).length > 0);
@@ -205,6 +209,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
   };
 
   const hint = () => {
+    if (held()) return cvt("composer.compacting");
     switch (props.conversation.state) {
       case "working":
         return cvt("composer.working", { agent: asker() });
@@ -273,8 +278,8 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
               <Button
                 emphasis="low"
                 icon={STATE_ITEM[offer.action].icon}
-                disabled={offer.why !== null || stateBusy()}
-                title={offer.why ?? STATE_TITLE[offer.action]}
+                disabled={offer.why !== null || stateBusy() || held()}
+                title={offer.why ?? (held() ? cvt("composer.compactingTitle") : STATE_TITLE[offer.action])}
                 data-action={`state-${offer.action}`}
                 onPress={() => { void setState(offer.to); }}
               >
@@ -286,8 +291,9 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
             tone="primary"
             type="submit"
             disabled={!canSend()}
-            title={mode() === "queue" ? cvt("composer.queueTitle", { agent: asker() }) : undefined}
+            title={held() ? cvt("composer.compactingTitle") : mode() === "queue" ? cvt("composer.queueTitle", { agent: asker() }) : undefined}
             data-action="send"
+            data-held={held() ? "compacting" : undefined}
             data-send-mode={mode() ?? undefined}
           >
             Send ↵

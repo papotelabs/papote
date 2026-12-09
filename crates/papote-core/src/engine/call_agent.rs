@@ -222,6 +222,7 @@ impl Engine {
         let next = options.apply(&run.conv.choice(), &full)?;
         run.conv.set_choice(next);
         run.hand_over_latest(|latest| options.apply(latest, &full));
+        run.sync_title();
         run.conv.updated_at = self.ports.clock.now();
         run.turn.handed_from.push(from.clone());
         self.commit(ChangeSet {
@@ -354,6 +355,7 @@ impl Engine {
         let card = self.agent_call_card(&run.turn, id, plan, &turn);
         run.conv.message_count = run.conv.message_count.saturating_add(1);
         run.conv.updated_at = now;
+        run.sync_title();
         self.commit(ChangeSet {
             turns: vec![turn.clone()],
             messages: vec![task.clone()],

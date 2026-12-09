@@ -282,9 +282,21 @@ impl Engine {
         Ok(())
     }
 
-    /// Called by the loop, still holding the conversation, once it is done saving: closes the
-    /// slot and saves a change the loop's saves did not carry.
-    pub(super) async fn settle_choice(
+    /// Called by the loop, still holding the conversation, once it is done saving: saves what
+    /// was handed to it after its last save, a PAME change then a title a model wrote
+    /// ([`Engine::settle_title`]). Both are tried; the first failure is returned.
+    pub(super) async fn settle_handed(
+        &self,
+        signals: &RunSignals,
+        id: &ConversationId,
+    ) -> Result<(), EngineError> {
+        let choice = self.settle_choice(signals, id).await;
+        let title = self.settle_title(signals, id).await;
+        choice.and(title)
+    }
+
+    /// Closes the slot and saves a change the loop's saves did not carry.
+    async fn settle_choice(
         &self,
         signals: &RunSignals,
         id: &ConversationId,

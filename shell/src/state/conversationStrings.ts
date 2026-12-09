@@ -35,6 +35,8 @@ const EN = {
   "composer.working": "While {agent} works, what you send waits in the queue; {agent} reads it at its next step.",
   "composer.needsYou": "Answer the card above to let {agent} go on; what you send meanwhile waits in the queue.",
   "composer.queueTitle": "Queue this message: {agent} reads it at its next step",
+  "composer.compacting": "The conversation is being compacted: send your message once it is done.",
+  "composer.compactingTitle": "Wait until the conversation is compacted",
   "queued.label": "Queued",
   "queued.leftLabel": "Not sent",
   "queued.list": "Queued messages",
@@ -53,15 +55,27 @@ const EN = {
   "delete.undo": "Undo",
   "restore.expired": "The conversation can no longer be restored: the time to undo has passed.",
   "restore.failed": "The conversation could not be restored: {message}",
+  /** The veil over a conversation being compacted (ui/dock/CompactingVeil.tsx): its title. */
   "compact.running": "Compacting the conversation…",
-  "compact.done": "Conversation compacted: the next message starts from its summary.",
+  /** The state chip of a conversation being compacted (the list's row, the header). */
+  "compact.chip": "Compacting…",
+  /** Under the veil's title: `{elapsed}` is a counting clock (0:23), `{tokens}` the context's size (182k). */
+  "compact.detail": "{elapsed} · usually under a minute",
+  "compact.detailTokens": "~{tokens} tokens into a summary · {elapsed} · usually under a minute",
+  /** The veil lifted: one line above the composer, `{elapsed}` as above. */
+  "compact.lifted": "Compacting the conversation… · {elapsed}",
+  "compact.lift": "Hide veil to read",
+  "compact.cover": "Show veil",
   "compact.failed": "The conversation could not be compacted: {message}",
 } as const;
 
 export type ConversationStringKey = keyof typeof EN;
 
+const words = catalogue(EN);
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
-export const cvt = catalogue(EN).t;
+export const cvt = words.t;
+/** The text of `key` cut around its `{slot}`: what goes before and after an element drawn there. */
+export const cvtAround = words.around;
 
 /** A conversation's title, or "Untitled conversation" when it has none. */
 export function titleOrUntitled(title: string): string {

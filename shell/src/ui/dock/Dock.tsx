@@ -12,7 +12,8 @@ import { clt, listFootText, needsYouText, resultText } from "../../state/convers
 import { CONVERSATION_SORTS, chooseConversationSort, conversationOrders, conversationSort, moveConversations, shownGroups } from "../../state/conversationOrder";
 import { choices } from "../../state/choices";
 import { STATE_LABEL, formatCost, formatWhen } from "../../state/format";
-import { titleOrUntitled } from "../../state/conversationStrings";
+import { compacting } from "../../state/conversationCompact";
+import { cvt, titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
 import { setPhoneConvo, setStartingNew, startingNew } from "../../state/layout";
 import { conversationHref, conversationParam, conversationsHref, followLink, navigate } from "../../state/router";
@@ -76,13 +77,18 @@ export function Dock(props: { workspace: Workspace | null; list: ListSource }) {
   );
 }
 
-/** A conversation's state: its mark and its words (`st-l`; a narrow place may keep the mark alone). */
-export function StateChip(props: { state: Conversation["state"] }) {
-  const label = () => STATE_LABEL[props.state];
+/**
+ * A conversation's state: its mark and its words (`st-l`; a narrow place may keep the mark alone).
+ * `compacting`: a compaction of it runs (state/conversationCompact.ts), so the chip says
+ * "Compacting…" in Working's look, its mark turning; `data-state` keeps the conversation's state.
+ */
+export function StateChip(props: { state: Conversation["state"]; compacting?: boolean }) {
+  const look = (): Conversation["state"] => (props.compacting ? "working" : props.state);
+  const text = () => (props.compacting ? cvt("compact.chip") : STATE_LABEL[props.state].text);
   return (
-    <span class={L.ST[props.state]} data-state={props.state} title={label().text}>
-      <span class={L.ST_MARK[props.state]} aria-hidden="true">{label().mark}</span>
-      <span class="st-l"> {label().text}</span>
+    <span class={L.ST[look()]} data-state={props.state} data-compacting={props.compacting ? "" : undefined} title={text()}>
+      <span class={L.ST_MARK[look()]} aria-hidden="true">{STATE_LABEL[look()].mark}</span>
+      <span class="st-l"> {text()}</span>
     </span>
   );
 }
@@ -252,7 +258,7 @@ function RowContent(props: { conversation: Conversation }) {
         <span class={L.CROW_META}>{agentLabel(c().agent, choices.options?.agents)}<span> · {c().model}</span><TagList tags={c().tags} /></span>
       </span>
       <span class={L.CROW_SIDE}>
-        <StateChip state={c().state} />
+        <StateChip state={c().state} compacting={compacting(c().id)} />
         <span class={L.COST}>{formatCost(c().costMicros)}<CostEstimate conversation={c()} /></span>
       </span>
     </span>

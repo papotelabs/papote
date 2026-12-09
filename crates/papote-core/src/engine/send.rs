@@ -199,13 +199,21 @@ impl Engine {
         conv.state = ConversationState::Working;
         conv.next_message = None;
         conv.updated_at = now;
+        // The first message gives the title; a model may write a better one from its text
+        // ([`Engine::auto_title`]), never from images alone.
+        let mut titled_from = None;
         if conv.title.is_empty() {
-            conv.title = first_title(&changes.messages);
+            let text = first_text(&changes.messages);
+            conv.title = text.map_or_else(|| IMAGE_TITLE.to_owned(), title_from);
+            titled_from = text.map(str::to_owned);
         }
         changes.conversations = vec![conv.clone()];
         changes.turns = vec![turn.clone()];
         let messages = changes.messages.clone();
         self.commit(changes).await?;
+        if let Some(text) = titled_from {
+            self.note_title_job(&turn.id, conv, &text);
+        }
         self.publish_unqueued(queued);
         for msg in &messages {
             self.publish_message(msg);
@@ -273,18 +281,14 @@ pub(super) fn title_from(text: &str) -> String {
     title
 }
 
-/// The title a turn's first messages give an untitled conversation: the first text among
-/// them, else [`IMAGE_TITLE`] for images alone.
-fn first_title(messages: &[Message]) -> String {
-    let text = messages
+/// The text a turn's first messages give an untitled conversation its title from
+/// ([`title_from`]): the first among them; `None` for images alone ([`IMAGE_TITLE`]).
+fn first_text(messages: &[Message]) -> Option<&str> {
+    messages
         .iter()
         .flat_map(|m| &m.blocks)
         .find_map(|b| match b {
             Block::Text { text } if !text.trim().is_empty() => Some(text.trim()),
             _ => None,
-        });
-    match text {
-        Some(text) => title_from(text),
-        None => IMAGE_TITLE.to_owned(),
-    }
+        })
 }

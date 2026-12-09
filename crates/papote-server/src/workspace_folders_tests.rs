@@ -8,6 +8,7 @@ fn folders(root: &Path, git: GitSearch) -> DiskWorkspaceFolders {
     let general = General::in_memory(
         GeneralSettings {
             new_workspaces_folder: Some(root.display().to_string()),
+            ..Default::default()
         },
         None,
     );

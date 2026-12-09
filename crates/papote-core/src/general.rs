@@ -1,12 +1,16 @@
 //! Papote-wide settings of this computer that belong to no workspace (Settings › General):
-//! today "New workspaces go in", the folder where `papote.create_workspace` makes a new or
-//! cloned workspace's folder (`<it>/<slug>`) when no path is given.
+//! "New workspaces go in", the folder where `papote.create_workspace` makes a new or cloned
+//! workspace's folder (`<it>/<slug>`) when no path is given; and the auto title, whether a new
+//! conversation's first message is given a short title by a model and which model writes it
+//! ([`crate::engine::Engine::auto_title`]); a compaction retitles by the same two
+//! ([`crate::engine::Engine::compact`]).
 //!
 //! The server keeps them in `general.json` in its data folder ([`FILE_NAME`]), as the
 //! experimental flags are kept, and answers `general.get` / `general.set`; every window hears
 //! `general.changed` ([`GENERAL_CHANGED`]) with the whole [`GeneralSettingsView`]. Pure: the
 //! file and the home folder are the server's.
 
+use crate::agent_file::{AgentModel, Tier};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -20,6 +24,10 @@ pub const GENERAL_CHANGED: &str = "general.changed";
 /// The folder under the person's home folder that new workspaces go in by default.
 pub const DEFAULT_FOLDER_NAME: &str = "Papote";
 
+/// The model that writes a conversation's title unless the person picked another: the `fast`
+/// tier, mapped on the conversation's provider.
+pub const DEFAULT_TITLE_MODEL: AgentModel = AgentModel::Tier { tier: Tier::Fast };
+
 /// The settings as stored. A field absent or `null` is its default; a field this build does not
 /// know is ignored, so a newer build's file still reads.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -29,11 +37,92 @@ pub struct GeneralSettings {
     /// "New workspaces go in": an absolute folder; `null` for the default (the person's home
     /// folder and `Papote`).
     pub new_workspaces_folder: Option<String>,
+    /// Whether a new conversation's first message is given a title by a model, and a
+    /// compacted conversation a new one; `null` for the default (on).
+    pub auto_title: Option<bool>,
+    /// The model that writes that title, a tier or an exact `provider/model`; `null` for the
+    /// default ([`DEFAULT_TITLE_MODEL`]).
+    pub auto_title_model: Option<AgentModel>,
+}
+
+impl GeneralSettings {
+    /// Whether the auto title is on: as saved, else on.
+    pub fn auto_title_on(&self) -> bool {
+        self.auto_title.unwrap_or(true)
+    }
+
+    /// The model that writes titles: as saved, else [`DEFAULT_TITLE_MODEL`].
+    pub fn title_model(&self) -> AgentModel {
+        self.auto_title_model.clone().unwrap_or(DEFAULT_TITLE_MODEL)
+    }
+
+    /// These settings with `patch` applied: a field absent from it is kept, `null` puts its
+    /// default back.
+    pub fn patched(&self, patch: &GeneralSetParams) -> Self {
+        let mut next = self.clone();
+        if let Some(folder) = &patch.new_workspaces_folder {
+            next.new_workspaces_folder.clone_from(folder);
+        }
+        if let Some(on) = patch.auto_title {
+            next.auto_title = on;
+        }
+        if let Some(model) = &patch.auto_title_model {
+            next.auto_title_model.clone_from(model);
+        }
+        next
+    }
+
+    /// What the shell is shown: the folder as saved beside `default_folder`, the default it
+    /// falls back on, and the auto title in force.
+    pub fn view(&self, default_folder: Option<String>) -> GeneralSettingsView {
+        GeneralSettingsView {
+            new_workspaces_folder: self.new_workspaces_folder.clone(),
+            default_new_workspaces_folder: default_folder,
+            auto_title: self.auto_title_on(),
+            auto_title_model: self.title_model(),
+        }
+    }
+}
+
+/// `general.set` params, a patch: a field absent is left as it is, `null` puts its default
+/// back, a value sets it. Answers the [`GeneralSettingsView`] after the change.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct GeneralSetParams {
+    /// "New workspaces go in": an absolute local folder, made when first needed; `null` puts
+    /// the default back (the home folder and `Papote`).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::present"
+    )]
+    #[ts(optional, as = "Option<Option<String>>")]
+    pub new_workspaces_folder: Option<Option<String>>,
+    /// Whether a new conversation's first message is given a title by a model, and a
+    /// compacted conversation a new one; `null` puts the default back (on).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::present"
+    )]
+    #[ts(optional, as = "Option<Option<bool>>")]
+    pub auto_title: Option<Option<bool>>,
+    /// The model that writes that title: a tier, mapped on the conversation's provider, or an
+    /// exact `provider/model`, which must be offered now; `null` puts the default back (the
+    /// `fast` tier).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::present"
+    )]
+    #[ts(optional, as = "Option<Option<AgentModel>>")]
+    pub auto_title_model: Option<Option<AgentModel>>,
 }
 
 /// What `general.get` and `general.set` answer and `general.changed` carries: the settings
-/// saved, and the defaults they fall back on, so the shell can show both.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// in force, and for the folder the default it falls back on, so the shell can show both.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct GeneralSettingsView {
@@ -42,6 +131,18 @@ pub struct GeneralSettingsView {
     /// The default of "New workspaces go in" on this computer (home folder and `Papote`);
     /// `null` when the home folder is not known.
     pub default_new_workspaces_folder: Option<String>,
+    /// Whether a new conversation's first message is given a title by a model, and a
+    /// compacted conversation a new one: as saved, else on.
+    pub auto_title: bool,
+    /// The model that writes that title: as saved, else the `fast` tier.
+    pub auto_title_model: AgentModel,
+}
+
+impl Default for GeneralSettingsView {
+    /// The view of the defaults, the home folder unknown.
+    fn default() -> Self {
+        GeneralSettings::default().view(None)
+    }
 }
 
 impl GeneralSettingsView {
@@ -50,6 +151,21 @@ impl GeneralSettingsView {
         self.new_workspaces_folder
             .as_deref()
             .or(self.default_new_workspaces_folder.as_deref())
+    }
+}
+
+/// Where the engine reads the settings as they stand now, at each use, so a change in
+/// Settings › General counts from the next conversation. The server's holder implements it;
+/// the core does no file IO.
+pub trait GeneralSource: Send + Sync {
+    /// The settings now.
+    fn general(&self) -> GeneralSettings;
+}
+
+/// Fixed settings: the engine's default (the defaults) and tests.
+impl GeneralSource for GeneralSettings {
+    fn general(&self) -> GeneralSettings {
+        self.clone()
     }
 }
 
@@ -65,41 +181,5 @@ pub fn to_text(settings: &GeneralSettings) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_file_reads_back_and_unknown_fields_are_ignored() {
-        let s = GeneralSettings {
-            new_workspaces_folder: Some("/w".into()),
-        };
-        assert_eq!(parse(&to_text(&s)), Ok(s));
-        assert_eq!(parse("{}"), Ok(GeneralSettings::default()));
-        assert_eq!(
-            parse(r#"{"newWorkspacesFolder":null,"later":1}"#),
-            Ok(GeneralSettings::default())
-        );
-        assert!(
-            parse("{ newWorkspacesFolder")
-                .unwrap_err()
-                .contains(FILE_NAME)
-        );
-        // Saved by Notepad, with a byte order mark.
-        let marked = concat!("\u{feff}", r#"{"newWorkspacesFolder":"/w"}"#);
-        assert_eq!(
-            parse(marked).unwrap().new_workspaces_folder.as_deref(),
-            Some("/w")
-        );
-    }
-
-    #[test]
-    fn the_folder_in_force_is_the_saved_one_else_the_default() {
-        let mut view = GeneralSettingsView {
-            new_workspaces_folder: None,
-            default_new_workspaces_folder: Some("/home/me/Papote".into()),
-        };
-        assert_eq!(view.new_workspaces_folder_now(), Some("/home/me/Papote"));
-        view.new_workspaces_folder = Some("/w".into());
-        assert_eq!(view.new_workspaces_folder_now(), Some("/w"));
-    }
-}
+#[path = "general_tests.rs"]
+mod tests;
