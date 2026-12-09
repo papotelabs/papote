@@ -98,7 +98,7 @@ test("no compile step sees a key; the export sees the TUF keys' paths only, the 
 });
 
 test("cleanEnv drops every key variable, whatever its case, and keeps the rest", () => {
-  const out = cleanEnv({ Path: "x", TAURI_SIGNING_PRIVATE_KEY_PATH: "k", Papote_Tuf_Key: "k", PAPOTE_UPDATE_PUBKEY: "p", PAPOTE_BUNDLE_REQUIRE_KEYS: "1", HOME: "h" });
+  const out = cleanEnv({ Path: "x", TAURI_SIGNING_PRIVATE_KEY_PATH: "k", Papote_Tuf_Key: "k", PAPOTE_UPDATE_PUBKEY: "p", PAPOTE_BUNDLE_REQUIRE_KEYS: "1", RUSTUP_TOOLCHAIN: "1.88.0", HOME: "h" });
   assert.deepEqual(out, { Path: "x", HOME: "h" });
 });
 

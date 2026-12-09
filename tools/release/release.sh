@@ -11,6 +11,8 @@
 # It asks for the update key's password once, hidden. The password stays in this script's own
 # environment for the build only. It is never written or printed, and it is cleared right after.
 set -euo pipefail
+# rust-toolchain.toml pins the Rust the release is built with: an inherited override would replace it.
+unset RUSTUP_TOOLCHAIN
 cd "$(dirname "$0")/../.."
 
 server_setup=0

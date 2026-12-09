@@ -45,8 +45,11 @@ function configuredPubkey() {
   return key;
 }
 
-/** Variables no child gets unless its step needs them: keys, their paths and folder, the password. */
-const KEY_VARIABLE = /^(TAURI_SIGNING_|PAPOTE_TUF_)|^(PAPOTE_RELEASE_KEYS|PAPOTE_UPDATE_PUBKEY|PAPOTE_RELEASE_URL|PAPOTE_BUNDLE_REQUIRE_KEYS)$/;
+/**
+ * Variables no child gets unless its step needs them: keys, their paths and folder, the password;
+ * and `RUSTUP_TOOLCHAIN`, which would override the toolchain `rust-toolchain.toml` pins.
+ */
+const KEY_VARIABLE = /^(TAURI_SIGNING_|PAPOTE_TUF_)|^(PAPOTE_RELEASE_KEYS|PAPOTE_UPDATE_PUBKEY|PAPOTE_RELEASE_URL|PAPOTE_BUNDLE_REQUIRE_KEYS|RUSTUP_TOOLCHAIN)$/;
 
 /** The environment of a child: `env` without any key, key path or password, nor what would mislead it. @param {NodeJS.ProcessEnv} env */
 export function cleanEnv(env) {
