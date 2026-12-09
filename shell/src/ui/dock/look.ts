@@ -227,6 +227,17 @@ export const MSG_MD_LOOK: MdLook = {
 export const MSG_THINKING_TEXT = "m-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-muted";
 /** The block of text that streams in ends with it. */
 export const CARET = "inline-block inline-[0.5em] block-[1em] ms-[1px] rounded-[1px] bg-accent align-[-0.15em] animate-caret motion-reduce:animate-none";
+/**
+ * The person's queued messages, after the turn's content (QueuedMessages.tsx): each bubble the
+ * person's, faded and dashed until the agent reads it, with its label and Cancel under it.
+ */
+export const QUEUED = "flex flex-col items-end gap-2";
+export const QUEUED_ITEM = "flex max-inline-[94%] flex-col items-end gap-1 @max-[26rem]/dock:max-inline-[88%]";
+export const QUEUED_BUBBLE =
+  "rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm border border-dashed border-accent bg-surface-2 px-3 py-2 text-sm";
+export const QUEUED_TOOLS = "flex items-center gap-2";
+export const QUEUED_LABEL = "text-xs text-muted";
+export const QUEUED_NOTE = "m-0 self-stretch text-end text-xs text-muted";
 export const CUT = "text-xs text-bad-text";
 export const CUT_STOPPED = "text-xs text-muted";
 export const SYSLINE = "self-center rounded-pill bg-surface-2 px-[0.6rem] py-[0.15rem] text-center text-xs text-muted";

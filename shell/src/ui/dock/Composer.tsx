@@ -1,5 +1,6 @@
-// The composer at the foot of a conversation. The backend takes a message only on "your turn";
-// the draft is kept per conversation while the panel shows another. The agent, provider, model and
+// The composer at the foot of a conversation. On "your turn" a message starts a turn; while a turn
+// runs or waits on a card it is queued in it (state/queued.ts, drawn by QueuedMessages), and ■ Stop
+// stays in the header. The draft is kept per conversation while the panel shows another. The agent, provider, model and
 // effort are not here: they are the header's agent chip (AgentChip). On the demo provider a strip
 // above the box says no model is called (ProviderNotes). An ended conversation (ended by the
 // person or by the agent's `papote.close`) takes no message: in the composer's place a line says
@@ -18,6 +19,7 @@ import { admitImages, attachmentCache, draftImages } from "../../state/attach";
 import type { Source } from "../../state/draftImages";
 import { cvt } from "../../state/conversationStrings";
 import { draftAfterSend, draftOf, setDraft } from "../../state/drafts";
+import { sendMode } from "../../state/queued";
 import { dropNote, takeComposerFocus } from "../../state/preparedNotes";
 import { PreparedNote } from "./PreparedNote";
 import { NextMessage } from "./NextMessage";
@@ -110,9 +112,11 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
     const a = admitImages(props.conversation);
     return a.ok ? null : a.reason;
   };
+  /** Send starts a turn on the person's turn, and queues the message while a turn runs or waits on a card. */
+  const mode = () => sendMode(props.conversation.state);
   // Text or at least one ready image; never while an image is still uploading or refused.
   const canSend = () =>
-    open() &&
+    mode() !== null &&
     !busy() &&
     refused() === null &&
     !draftImages.uploading(id()) &&
@@ -278,7 +282,16 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
               </Button>
             )}
           </For>
-          <Button tone="primary" type="submit" disabled={!canSend()} data-action="send">Send ↵</Button>
+          <Button
+            tone="primary"
+            type="submit"
+            disabled={!canSend()}
+            title={mode() === "queue" ? cvt("composer.queueTitle", { agent: asker() }) : undefined}
+            data-action="send"
+            data-send-mode={mode() ?? undefined}
+          >
+            Send ↵
+          </Button>
         </div>
       </div>
       <Show when={drop.dragging()}><p class={I.DROP_HINT} aria-hidden="true">{WORDS.dropHint}</p></Show>

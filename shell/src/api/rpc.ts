@@ -44,6 +44,8 @@ import type { SettingsChangeCoreGrantParams } from "@bindings/SettingsChangeCore
 import type { SettingsCoreGrantParams } from "@bindings/SettingsCoreGrantParams";
 import type { ConversationSendParams } from "@bindings/ConversationSendParams";
 import type { ConversationSendResult } from "@bindings/ConversationSendResult";
+import type { ConversationSendQueuedParams } from "@bindings/ConversationSendQueuedParams";
+import type { ConversationUnqueueParams } from "@bindings/ConversationUnqueueParams";
 import type { ConversationStopParams } from "@bindings/ConversationStopParams";
 import type { ConversationStopResult } from "@bindings/ConversationStopResult";
 import type { FsListParams } from "@bindings/FsListParams";
@@ -186,7 +188,12 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   /** Answers `{}`; `-32002` (WorkspaceDeleteRefusalData) while a conversation of it runs, `-32003` while a plugin change runs. */
   "workspace.delete": { params: WorkspaceDeleteParams; result: unknown };
   "conversation.create": { params: ConversationCreateParams; result: ConversationCreateResult };
+  /** `{ turn }` on the person's turn; `{ queued }` (the message's id, already patched in) while a turn runs or waits on a card. */
   "conversation.send": { params: ConversationSendParams; result: ConversationSendResult };
+  /** Takes back a queued message (patched `null`, its images unsent again); `-32002` once read or handed to the agent. Answers `null`. */
+  "conversation.unqueue": { params: ConversationUnqueueParams; result: unknown };
+  /** On the person's turn, a turn from the queued messages left; `-32002` when none is or a turn runs. */
+  "conversation.sendQueued": { params: ConversationSendQueuedParams; result: ConversationSendResult };
   "conversation.stop": { params: ConversationStopParams; result: ConversationStopResult };
   /** One image for the next message, base64; `-32602` for a refused type, size, pixels or header. */
   "attachment.add": { params: AttachmentAddParams; result: AttachmentAddResult };

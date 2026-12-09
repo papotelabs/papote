@@ -43,6 +43,16 @@ export interface DraftImagePorts {
   errorText(error: unknown): string;
 }
 
+/** An image already uploaded that comes back into a draft: a queued message's, taken back. */
+export interface RestoredImage {
+  attachment: AttachmentId;
+  mime: ImageMime;
+  width: number;
+  height: number;
+  /** Its `data:` URL when the shell holds it; null draws a blank tile until `showImage`. */
+  src: string | null;
+}
+
 /** Whether images may be attached now: yes, or no with the words that say why. */
 export type Admit = { ok: true } | { ok: false; reason: string };
 
@@ -140,6 +150,26 @@ export function createDraftImages(ports: DraftImagePorts) {
     await Promise.all(taken.map((t) => upload(conversation, t.key, t.blob, t.mime)));
   }
 
+  /**
+   * Puts images already on the server back into the draft, ready, in order (a queued message
+   * taken back). Past the limit per message, the rest are let go on the server and said. Answers
+   * the keys given to those kept, in order, for `showImage` once their bytes are read.
+   */
+  function restore(conversation: string, images: readonly RestoredImage[]): string[] {
+    if (images.length === 0) return [];
+    ensure(conversation);
+    const room = Math.max(0, LIMITS.perMessage - imagesOf(conversation).filter((i) => i.state !== "failed").length);
+    const kept = images.slice(0, room).map((img) => ({ ...img, key: `img-${++next}` }));
+    for (const extra of images.slice(room)) void ports.remove(extra.attachment).catch(() => undefined);
+    if (images.length > room) setNotice(conversation, WORDS.tooMany);
+    setDrafts(conversation, "images", produce((list) => {
+      for (const k of kept) {
+        list.push({ key: k.key, state: "ready", src: k.src, mime: k.mime, width: k.width, height: k.height, attachment: k.attachment, error: null });
+      }
+    }));
+    return kept.map((k) => k.key);
+  }
+
   /** The ✕: takes the image out of the draft, and off the server once it is there. */
   function remove(conversation: string, key: string): void {
     const image = imagesOf(conversation).find((i) => i.key === key);
@@ -154,6 +184,11 @@ export function createDraftImages(ports: DraftImagePorts) {
     noticeOf: (conversation: string): string | null => drafts[conversation]?.notice ?? null,
     setNotice,
     attach,
+    restore,
+    /** Draws a restored image's thumbnail once its bytes are read (`attachment.get`). */
+    showImage: (conversation: string, key: string, src: string) => {
+      if (has(conversation, key)) patch(conversation, key, { src });
+    },
     remove,
     /** Whether an image is still uploading: Send waits for it. */
     uploading: (conversation: string) => imagesOf(conversation).some((i) => i.state === "uploading"),

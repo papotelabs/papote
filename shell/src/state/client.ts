@@ -8,6 +8,7 @@ import type { CardAnswer } from "@bindings/CardAnswer";
 import type { ChoicePatch } from "@bindings/ChoicePatch";
 import type { Conversation } from "@bindings/Conversation";
 import type { ConversationExportResult } from "@bindings/ConversationExportResult";
+import type { ConversationSendResult } from "@bindings/ConversationSendResult";
 import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
 import type { ConversationsSnapshot } from "@bindings/ConversationsSnapshot";
 import type { SettingsPatch } from "@bindings/SettingsPatch";
@@ -220,9 +221,29 @@ export async function exportConversation(conversation: string): Promise<Conversa
   return connection.request("conversation.export", { conversation });
 }
 
-/** The message, with the images uploaded for it (`attachment.add`), in their order. */
-export async function sendMessage(conversation: string, text: string, attachments: readonly string[] = []): Promise<void> {
-  await connection.request("conversation.send", attachments.length > 0 ? { conversation, text, attachments: [...attachments] } : { conversation, text });
+/**
+ * The message, with the images uploaded for it (`attachment.add`), in their order. On the person's
+ * turn it starts a turn (`{ turn }`); while a turn runs or waits on a card it is queued in it
+ * (`{ queued }`: its id, already patched into the conversation). Rejects as `conversation.send`.
+ */
+export async function sendMessage(conversation: string, text: string, attachments: readonly string[] = []): Promise<ConversationSendResult> {
+  return connection.request("conversation.send", attachments.length > 0 ? { conversation, text, attachments: [...attachments] } : { conversation, text });
+}
+
+/**
+ * Takes back a queued message: it leaves the conversation as a patch, and its images are unsent
+ * attachments of it again. Rejects `-32002` once the agent read it or was handed it.
+ */
+export async function unqueueMessage(conversation: string, message: string): Promise<void> {
+  await connection.request("conversation.unqueue", { conversation, message });
+}
+
+/**
+ * Starts a turn from the queued messages left on the person's turn (after a restart). Rejects
+ * `-32002` when none is left or a turn is under way.
+ */
+export async function sendQueuedMessages(conversation: string): Promise<void> {
+  await connection.request("conversation.sendQueued", { conversation });
 }
 
 /** Stops the conversation's turn; its effect comes as patches. Retries briefly while busy. */

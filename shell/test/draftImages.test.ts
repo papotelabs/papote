@@ -265,6 +265,29 @@ describe("removing", () => {
   });
 });
 
+describe("images restored from a queued message taken back", () => {
+  const image = (id: string) => ({ attachment: id, mime: "image/png" as const, width: 10, height: 5, src: null });
+
+  it("come back ready, after those already there, and draw once their bytes are read", async () => {
+    const { draft } = harness();
+    await draft.attach("c1", [png()], "paste", OK);
+    const keys = draft.restore("c1", [image("a_q1"), image("a_q2")]);
+    expect(draft.imagesOf("c1").map((i) => i.attachment)).toEqual(["a_1", "a_q1", "a_q2"]);
+    expect(draft.ready("c1").map((i) => i.attachment)).toEqual(["a_1", "a_q1", "a_q2"]);
+    draft.showImage("c1", keys[0] ?? "", "data:image/png;base64,AA");
+    expect(draft.imagesOf("c1")[1]?.src).toBe("data:image/png;base64,AA");
+  });
+
+  it("past the limit per message, let the rest go on the server and say so", () => {
+    const { draft, removed } = harness();
+    const many = Array.from({ length: LIMITS.perMessage + 2 }, (_, i) => image(`a_q${i}`));
+    const keys = draft.restore("c1", many);
+    expect(keys).toHaveLength(LIMITS.perMessage);
+    expect(removed).toEqual([`a_q${LIMITS.perMessage}`, `a_q${LIMITS.perMessage + 1}`]);
+    expect(draft.noticeOf("c1")).toBe(WORDS.tooMany);
+  });
+});
+
 describe("a deleted conversation's draft images", () => {
   it("are let go with drop, their data URLs with them", async () => {
     const { draft } = harness();

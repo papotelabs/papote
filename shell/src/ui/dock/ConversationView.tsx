@@ -37,6 +37,8 @@ import type { ToolsView } from "./ToolGroup";
 import { layoutTools, type Unit, type UnitKind } from "../../state/toolGroups";
 import { CompactedHere } from "./CompactedHere";
 import { CostEstimate, RunLines } from "./ProviderNotes";
+import { QueuedMessages } from "./QueuedMessages";
+import { presentMessages, queuedOf, recordedIds } from "../../state/queued";
 import { StopButton } from "./StopButton";
 import { TagList } from "./TagList";
 import { WaitLine, type TurnView } from "./TurnLines";
@@ -120,13 +122,17 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
     if (slug === null) return null;
     return props.frame?.slug === slug ? props.frame : workspaces.list.find((w) => w.slug === slug) ?? null;
   });
-  // Object.keys tracks only which keys exist: streamed text does not recompute the order.
-  const items = createMemo(() => timeline(Object.keys(props.snapshot.messages), Object.keys(props.snapshot.cards)));
+  // Which keys exist and each one's status, never its text: streamed text does not recompute the
+  // order. A message gone (`null`: read or taken back from the queue) or still queued is not in it.
+  const recorded = createMemo(() => recordedIds(props.snapshot.messages));
+  const items = createMemo(() => timeline(recorded(), Object.keys(props.snapshot.cards)));
+  /** The person's queued messages, drawn after the turn's content until the agent reads them. */
+  const queued = createMemo(() => queuedOf(props.snapshot.messages));
   /** Whether a change of the chip would make the next turn reread messages in full. */
-  const hasMessages = createMemo(() => Object.keys(props.snapshot.messages).length > 0);
+  const hasMessages = createMemo(() => recorded().length > 0);
   // The results of tool calls, by call: reads each message's role, and the blocks of tool messages
   // only, so text streaming into the agent's message does not recompute it.
-  const results = createMemo(() => resultsByCall(Object.values(props.snapshot.messages)));
+  const results = createMemo(() => resultsByCall(presentMessages(props.snapshot.messages)));
   const resultOf = (call: string) => results().get(call);
   const turn = createTurnView(() => props.snapshot, items, (call) => results().has(call));
   // Tool calls in a row, folded into one group, across replies and around their text. Reads each
@@ -335,6 +341,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
               </div>
             )}
           </Show>
+          <QueuedMessages conversation={conv()} queued={queued()} agent={asker()} />
          </FenceWorkspaceContext.Provider>
         </LinkScopeProvider>
       </div>
