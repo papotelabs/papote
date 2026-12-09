@@ -1,6 +1,6 @@
 //! The person's changes to a conversation's life: done, ended, reopened, deleted with Undo.
 
-use super::{World, ask_input, world};
+use super::{World, ask_input, both, world};
 use crate::conversation::{ConversationState, TurnStatus};
 use crate::engine::EngineError;
 use crate::engine::lifecycle::DEFAULT_UNDO_WINDOW_MS;
@@ -356,6 +356,34 @@ fn no_rename_while_a_turn_runs_or_a_card_waits() {
     conflict(rename(&w, "Nope"));
     let w = waiting_world();
     conflict(rename(&w, "Nope"));
+}
+
+#[test]
+fn a_rename_as_the_turn_ends_waits_for_the_loop_to_let_go() {
+    let w = world();
+    w.provider.push_text("Done.");
+    let run = w.send("Hi.");
+    assert_eq!(w.conversation().state, YourTurn);
+    let first_line = w.conversation().title;
+    // The loop saved and published the turn's end but still holds the conversation (the
+    // bell, what was handed to it): the person renames in that instant.
+    let held = block_on(w.engine.hold_for_run(&w.conv, &run)).unwrap();
+    let letting_go = async {
+        assert_eq!(w.conversation().title, first_line, "the rename waits");
+        drop(held);
+    };
+    let (renamed, ()) = both(
+        w.engine.rename_conversation(&w.conv, "Fix the runner"),
+        letting_go,
+    );
+    assert_eq!(renamed.unwrap().title, "Fix the runner");
+    assert_eq!(w.conversation().title, "Fix the runner");
+
+    // A loop whose turn still runs: refused at once, not waited for.
+    let next = block_on(w.engine.send(&w.conv, "Again.")).unwrap();
+    let _held = block_on(w.engine.hold_for_run(&w.conv, &next)).unwrap();
+    conflict(rename(&w, "Nope"));
+    assert_eq!(w.conversation().title, "Fix the runner");
 }
 
 #[test]

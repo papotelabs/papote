@@ -105,9 +105,10 @@ impl Engine {
     /// ([`parse_title`]): trimmed, one line of 1 to 60 characters, not quoted, no final full
     /// stop. Works inside a workspace or outside any. The new header is published like any
     /// other change (`conversation`, `conversations`, and the workspace's topic). The same
-    /// title changes nothing. Holds the conversation like [`Engine::set_state`]. Errors:
-    /// `Invalid` for a refused title; `NotFound` for an unknown conversation; `Conflict` while
-    /// a turn runs or waits on a card (its run would write the old title back).
+    /// title changes nothing. Holds the conversation, waiting for a holder that is about to
+    /// let go ([`Engine::hold_for_rename`]). Errors: `Invalid` for a refused title; `NotFound`
+    /// for an unknown conversation; `Conflict` while a turn runs or waits on a card (its run
+    /// would write the old title back).
     pub async fn rename_conversation(
         &self,
         id: &ConversationId,
@@ -115,16 +116,21 @@ impl Engine {
     ) -> Result<Conversation, EngineError> {
         let title = parse_title(&serde_json::json!({ "title": title }))
             .map_err(|e| EngineError::Invalid(e.trim_start_matches("invalid params: ").into()))?;
-        let _hold = self.hold(id)?;
+        let conflict = || {
+            EngineError::Conflict(
+                "a turn is running or waiting on a card; stop it before renaming the conversation"
+                    .into(),
+            )
+        };
+        let Some(_hold) = self.hold_for_rename(id).await? else {
+            return Err(conflict());
+        };
         let mut conv = self.conversation(id).await?;
         if matches!(
             conv.state,
             ConversationState::Working | ConversationState::NeedsYou
         ) {
-            return Err(EngineError::Conflict(
-                "a turn is running or waiting on a card; stop it before renaming the conversation"
-                    .into(),
-            ));
+            return Err(conflict());
         }
         if conv.title == title {
             return Ok(conv);
@@ -138,6 +144,34 @@ impl Engine {
         .await?;
         self.publish_conversation(&conv);
         Ok(conv)
+    }
+
+    /// Holds conversation `id` for a rename. The loop that drove a turn publishes
+    /// `your-turn` once it saved the turn's end, then still holds the conversation a moment
+    /// (the bell, what was handed to it): the person may rename as soon as that shows, so the
+    /// rename waits for the loop to let go rather than fail `Busy`, as it waits for a short
+    /// action. `None` while the loop's turn has not ended (saved `working` or `needs-you`).
+    async fn hold_for_rename(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<super::hold::Hold<'_>>, EngineError> {
+        loop {
+            let signals = match self.hold_when_free(id, None).await {
+                Ok(hold) => return Ok(Some(hold)),
+                Err(Some(signals)) => signals,
+                Err(None) => {
+                    return Err(EngineError::Conflict(super::shutdown::STOPPING.into()));
+                }
+            };
+            let conv = self.conversation(id).await?;
+            if matches!(
+                conv.state,
+                ConversationState::Working | ConversationState::NeedsYou
+            ) {
+                return Ok(None);
+            }
+            signals.ended.wait().await;
+        }
     }
 
     /// Deletes conversation `id`, undoable for [`Engine::undo_window_ms`]: hidden from now on,
