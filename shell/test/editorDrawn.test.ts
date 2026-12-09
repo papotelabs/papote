@@ -2,9 +2,11 @@
 // The editor's extension points and the diff, drawn (review S10, 2026-12-07): a gutter line's
 // marks past the three drawn are named in the last one's title, the definition list opens for
 // several places, and a view's `next-hunk` moves the diff's cursor without taking the focus from
-// where the person types. Mounts `CodeEditor` (with `extensionView`) and `DiffView`.
+// where the person types. Also the change map along the scroll bar (ChangeStrip.tsx), from the
+// change marks. Mounts `CodeEditor` (with `extensionView`) and `DiffView`.
 
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { markStyle } from "../src/editor/ChangeStrip";
 import { CodeEditor } from "../src/editor/CodeEditor";
 import { DiffView } from "../src/editor/DiffView";
 import { languageActionsOf } from "../src/editor/extensionView";
@@ -53,6 +55,67 @@ describe("the extension gutter", () => {
     await flush();
     const items = Array.from(document.querySelectorAll(".cm-ext-def"));
     expect(items.map((b) => b.textContent)).toEqual(["maina.rs:1", "b.rsb.rs:4"]);
+  });
+});
+
+describe("the change map along the scroll bar", () => {
+  const SLOT = "files.editor.changes";
+  const git = (items: unknown[]) => [{ slot: SLOT, plugin: "git", priority: 0, items }];
+  const kinds = (host: HTMLElement) => Array.from(host.querySelectorAll("[data-change-map] > [data-change]")).map((el) => el.getAttribute("data-change"));
+
+  it("draws a mark per run of changed lines, follows a newer answer, and goes with the marks", async () => {
+    // TEXT has 4 lines (the last one empty).
+    const bySlot: Record<string, unknown[]> = { [SLOT]: git([{ kind: "added", from: 1, to: 2 }, { kind: "removed", from: 3, to: 3 }]) };
+    const m = editor(bySlot, [SLOT]);
+    await flush();
+    expect(kinds(m.host)).toEqual(["added", "removed"]);
+    const strip = m.host.querySelector("[data-change-map]");
+    expect(strip?.getAttribute("aria-hidden")).toBe("true");
+    // The find bar's marks come after it, so they keep to their half of the track (look.ts's FSCROLL).
+    m.command("find.open", { query: "run" });
+    await flush();
+    expect(m.host.querySelector("[data-change-map] ~ [data-find-bar]")).not.toBeNull();
+
+    bySlot[SLOT] = git([{ kind: "modified", from: 2, to: 2 }]);
+    m.command("extend.refresh");
+    await flush();
+    expect(kinds(m.host)).toEqual(["modified"]);
+
+    // Git's `changeBars` off: no contribution, no marks, no strip.
+    bySlot[SLOT] = [];
+    m.command("extend.refresh");
+    await flush();
+    expect(m.host.querySelector("[data-change-map]")).toBeNull();
+  });
+
+  it("moves with the file's line count", async () => {
+    const m = editor({ [SLOT]: git([{ kind: "modified", from: 2, to: 2 }]) }, [SLOT]);
+    await flush();
+    const mark = () => m.host.querySelector<HTMLElement>("[data-change-map] > [data-change]");
+    const before = mark();
+    expect(before?.style.getPropertyValue("block-size")).toBe("25%");
+    // Four more lines above it: the same mark, half as tall, further down.
+    viewIn(m.host).dispatch({ changes: { from: 0, insert: "\n\n\n\n" } });
+    expect(mark()).toBe(before);
+    expect(before?.style.getPropertyValue("block-size")).toBe("12.5%");
+  });
+
+  it("places a bar from its first line and a tick on its edge, both inside the track", () => {
+    expect(markStyle({ kind: "added", at: 0.25, size: 0.5 })).toEqual({ "inset-block-start": "min(25%, calc(100% - 2px))", "block-size": "50%" });
+    expect(markStyle({ kind: "removed", at: 1, size: 0 })).toEqual({ "inset-block-start": "clamp(0px, calc(100% - 1px), calc(100% - 2px))" });
+  });
+
+  it("draws none in window mode", async () => {
+    const doc = `drawn${String(++ids)}`;
+    keepTrack(doc);
+    const m = mountPart(CodeEditor, "ui-code-editor", { doc, path: "big.log", source: "ed", extensions: [SLOT] }, {
+      "ed.open": () => ({ version: "v1", size: 1, lines: 300, eol: "\n", encoding: "utf-8", mode: "window" }),
+      "ed.read": (args) => ({ version: "v1", from: Number(args.from), to: Number(args.from) + 99, text: Array.from({ length: 100 }, () => "line").join("\n") }),
+      "ed.extend": () => ({ results: git([{ kind: "added", from: 1, to: 2 }]) }),
+    });
+    await flush();
+    expect(viewsIn(m.host)).toHaveLength(1);
+    expect(m.host.querySelector("[data-change-map]")).toBeNull();
   });
 });
 

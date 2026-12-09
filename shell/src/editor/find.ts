@@ -191,10 +191,7 @@ export interface FindEngine {
 export const MAX_RULER_MARKS = 1000;
 
 /** At most {@link MAX_RULER_MARKS} of `places`, evenly. */
-export function thinned(places: readonly number[]): number[] {
+export function thinned<T>(places: readonly T[]): T[] {
   const step = Math.max(1, Math.ceil(places.length / MAX_RULER_MARKS));
-  if (step === 1) return [...places];
-  const out: number[] = [];
-  for (let i = 0; i < places.length; i += step) out.push(places[i] ?? 0);
-  return out;
+  return step === 1 ? [...places] : places.filter((_, i) => i % step === 0);
 }

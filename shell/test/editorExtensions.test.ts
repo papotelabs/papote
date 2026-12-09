@@ -4,10 +4,12 @@
 // a drawn view.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { changeMapOf, placeChanges, sameMap } from "../src/editor/changeMap";
 import { EditorDocument, type Call } from "../src/editor/document";
 import { extensionClientOf, type ExtensionConfig } from "../src/editor/extensionClient";
 import { changesByLine, contributionsOf, diagnosticsAt, diagnosticsByLine } from "../src/editor/extensionField";
 import { definitionsOf, referencesOf, hoversOf, marksOf, contributorOf, slotNameOf } from "../src/editor/extensionItems";
+import { MAX_RULER_MARKS } from "../src/editor/find";
 import { loadDocument, saveDocument } from "../src/editor/session";
 import { Text } from "@codemirror/state";
 
@@ -113,6 +115,67 @@ describe("reading what contributors answered", () => {
     expect(lines.get(0)).toEqual({ bar: "added", removedBelow: false, removedAbove: true, title: null });
     expect(lines.get(12)).toEqual({ bar: "modified", removedBelow: true, removedAbove: false, title: "Changed" });
     expect(lines.size).toBe(2);
+  });
+
+  it("maps change ranges along the scroll bar: line / lines, touching runs joined, by kind then place", () => {
+    expect(placeChanges([
+      { kind: "modified", first: 50, last: 50 },
+      { kind: "added", first: 21, last: 30 },
+      { kind: "added", first: 11, last: 20 },
+      { kind: "added", first: 1, last: 1 },
+      { kind: "removed", first: 100, last: 100 },
+      { kind: "removed", first: 0, last: 0 },
+      { kind: "removed", first: 100, last: 100 },
+      { kind: "removed", first: 99, last: 99 },
+    ], 100)).toEqual([
+      { kind: "added", at: 0, size: 0.01 },
+      { kind: "added", at: 0.1, size: 0.2 },
+      { kind: "modified", at: 0.49, size: 0.01 },
+      { kind: "removed", at: 0, size: 0 },
+      { kind: "removed", at: 0.99, size: 0 },
+      { kind: "removed", at: 1, size: 0 },
+    ]);
+    // A modified run over an added one stays apart (drawn over it); nothing lands off the track.
+    expect(placeChanges([{ kind: "added", first: 1, last: 10 }, { kind: "modified", first: 5, last: 5 }], 10)).toEqual([
+      { kind: "added", at: 0, size: 1 },
+      { kind: "modified", at: 0.4, size: 0.1 },
+    ]);
+    expect(placeChanges([{ kind: "added", first: 5, last: 99 }, { kind: "removed", first: 42, last: 42 }], 10)).toEqual([
+      { kind: "added", at: 0.4, size: 0.6 },
+      { kind: "removed", at: 1, size: 0 },
+    ]);
+    expect(placeChanges([{ kind: "modified", first: 1, last: 1 }], 0)).toEqual([{ kind: "modified", at: 0, size: 1 }]);
+    expect(placeChanges([], 100)).toEqual([]);
+    // A runaway contributor: no more marks than the find bar draws.
+    const many = Array.from({ length: 3000 }, (_, i) => ({ kind: "added" as const, first: i * 3 + 1, last: i * 3 + 1 }));
+    expect(placeChanges(many, 10_000)).toHaveLength(MAX_RULER_MARKS);
+  });
+
+  it("makes the map from the change marks by their ends, wedges on their edge, and none without marks", () => {
+    const by = contributorOf({ slot: "files.editor.changes", plugin: "git" }, true);
+    if (!by) throw new Error("no contributor");
+    const doc = Text.of(TEXT.split("\n"));
+    const placed = marksOf(by, [
+      { kind: "added", from: 2, to: 3 },
+      { kind: "modified", from: 1, to: 1 },
+      { kind: "removed", from: 4, to: 4 },
+      { kind: "removed", from: 0, to: 0 },
+    ], { doc, toBuffer: null });
+    const map = changeMapOf([placed], doc);
+    expect(map).toEqual([
+      { kind: "added", at: 0.25, size: 0.5 },
+      { kind: "modified", at: 0, size: 0.25 },
+      { kind: "removed", at: 0, size: 0 },
+      { kind: "removed", at: 1, size: 0 },
+    ]);
+    expect(sameMap(map, changeMapOf([placed], doc))).toBe(true);
+    expect(sameMap(map, map.slice(1))).toBe(false);
+    expect(changeMapOf([marksOf(by, [], { doc, toBuffer: null })], doc)).toEqual([]);
+    expect(changeMapOf([], doc)).toEqual([]);
+    // A whole file added is one mark, whatever its length.
+    const big = Text.of(Array.from({ length: 100_000 }, (_, i) => `line ${String(i)}`));
+    const whole = marksOf(by, [{ kind: "added", from: 1, to: 100_000 }], { doc: big, toBuffer: null });
+    expect(changeMapOf([whole], big)).toEqual([{ kind: "added", at: 0, size: 1 }]);
   });
 
   it("merges definitions by priority, one per place", () => {

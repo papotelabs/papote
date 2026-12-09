@@ -27,10 +27,13 @@ import { createEffect, createSignal, createUniqueId, on, onCleanup, onMount, Sho
 import type { SetStoreFunction } from "solid-js/store";
 import { widgetCompartment, type EditorDocument } from "./document";
 import { createBufferFind } from "./bufferFind";
+import { changeMapMoved, changeMapOf, sameMap, type MapMark } from "./changeMap";
+import { ChangeStrip } from "./ChangeStrip";
 import { editorMenu } from "./editMenu";
 import { contextMenu, SEPARATOR, type MenuEntry } from "../ui/lib/contextMenu";
 import { findEntries, languageEntries, menuPos, proposalEntries, proposalOf } from "./editorMenus";
 import { extensionClientOf } from "./extensionClient";
+import { contributionsOf } from "./extensionField";
 import { extensionMarks } from "./extensionMarks";
 import { extensionLook, extensionView, languageActionsOf } from "./extensionView";
 import { findMarks, seedOf, type FindEngine, type FindModel } from "./find";
@@ -109,6 +112,9 @@ export function EditorSurface(props: SurfaceProps) {
   /** Window mode: the file lines on screen, for the file's scroll bar. */
   const [screen, setScreen] = createSignal<OnScreen>({ first: 1, last: 1, top: 0 });
   const windowed = () => props.doc.info.mode === "window";
+  /** Buffer mode: where the change marks are in the whole file, for the strip along the scroll bar. */
+  const [changeMap, setChangeMap] = createSignal<MapMark[]>([], { equals: sameMap });
+  const mapChanges = (state: EditorState) => { if (!windowed()) setChangeMap(changeMapOf(contributionsOf(state), state.doc)); };
   /** The find bar's engine while it is open: F3 asks it. */
   let engine: FindEngine | null = null;
   const language = new Compartment();
@@ -178,6 +184,7 @@ export function EditorSurface(props: SurfaceProps) {
       setSelTick((n) => n + 1);
     }
     if (u.viewportChanged || u.geometryChanged) sendScroll(u.view);
+    if (changeMapMoved(u)) mapChanges(u.state);
     if (props.place !== null && (u.selectionSet || u.viewportChanged || u.geometryChanged || u.docChanged)) setLayoutTick((n) => n + 1);
   };
 
@@ -269,6 +276,7 @@ export function EditorSurface(props: SurfaceProps) {
       if (windowed() && frame === null) frame = requestAnimationFrame(onFrame);
     };
     v.scrollDOM.addEventListener("scroll", onScroll, { passive: true });
+    mapChanges(v.state); // The marks the document already holds (it outlives its node).
     setView(v);
     props.onView(v);
     if (windowed()) frame = requestAnimationFrame(onFrame);
@@ -353,6 +361,8 @@ export function EditorSurface(props: SurfaceProps) {
           />
         </div>
       </Show>
+      {/* Before the find bar: its marks leave the track's start half to this strip (look.ts's FSCROLL). */}
+      <ChangeStrip marks={changeMap()} />
       <Show when={props.find.open ? view() : null} keyed>
         {(v) => findBar(v)}
       </Show>

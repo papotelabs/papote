@@ -90,8 +90,20 @@ export const FB_PROGRESS_BAR = "block block-full bg-pending-border";
 
 /* ---------- The matches on the scrollbar track, while the bar is open ---------- */
 
-export const FSCROLL = "pointer-events-none absolute z-14 inset-y-0 end-0 inline-[0.6rem]";
+/** The track's end edge; its end half only while the change map (CMAP, drawn before it) has the start half. */
+export const FSCROLL = "pointer-events-none absolute z-14 inset-y-0 end-0 inline-[0.6rem] [[data-change-map]~&]:inline-[0.3rem]";
 export const FSCROLL_MARK = "absolute inset-x-px block-[3px] rounded-[1px] bg-pending-border";
 export const FSCROLL_CURRENT = "absolute inset-x-px block-[4px] rounded-[1px] bg-pending-text";
 /** Window mode: down the track's start edge, how far the scan went. */
 export const FSCROLL_SCANNED = "absolute inset-bs-0 start-0 inline-[2px] bg-pending-border";
+
+/* ---------- The change map on the scrollbar track: where the changed lines are in the file ---------- */
+
+/** The start half of the track the find bar's marks are drawn on (FSCROLL); it lets every click and drag through. */
+export const CMAP = "pointer-events-none absolute z-14 inset-y-0 end-[0.3rem] inline-[0.3rem]";
+/** A run of changed lines, in the colour of its bar in the change gutter; never thinner than 2px. */
+const CMAP_BAR = "absolute start-0 end-px min-block-[2px] rounded-[1px]";
+export const CMAP_ADDED = cx(CMAP_BAR, "bg-ok-text");
+export const CMAP_MODIFIED = cx(CMAP_BAR, "bg-accent");
+/** Where lines were removed: a tick, in the colour of the gutter's wedge. */
+export const CMAP_REMOVED = "absolute start-0 end-px block-[2px] rounded-[1px] bg-bad-text";
