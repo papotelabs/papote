@@ -19,6 +19,8 @@ pub mod detect;
 mod files;
 mod input;
 mod mcp;
+mod mcp_beat;
+mod mcp_late;
 mod memory;
 mod output;
 mod parse;

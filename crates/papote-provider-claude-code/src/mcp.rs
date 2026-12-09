@@ -1,16 +1,25 @@
-//! Papote's tools for Claude Code: a loopback MCP server, streamable HTTP with JSON replies
-//! only (wiki: Claude Code provider › The endpoint). One listener on `127.0.0.1`, a port the
-//! OS chooses, started on the first segment; one route per live segment, `/mcp/<run id>`,
-//! with its own credential. A call is matched to the stream by
-//! `_meta["claudecode/toolUseId"]` and handed to the engine, which runs it through its gates.
+//! Papote's tools for Claude Code: a loopback MCP server, streamable HTTP (wiki: Claude Code
+//! provider › The endpoint). One listener on `127.0.0.1`, a port the OS chooses, started on
+//! the first segment; one route per live segment, `/mcp/<run id>`, with its own credential. A
+//! call is matched to the stream by `_meta["claudecode/toolUseId"]` and handed to the engine,
+//! which runs it through its gates.
+//!
+//! Replies are JSON, but for a `tools/call` still running after one beat whose client takes
+//! progress: that one is answered as a stream of progress events, then its response
+//! ([`crate::mcp_beat`]), so the client never reads a long call as a dead one. A result that
+//! comes after the client gave its call up is handed over with the next one
+//! ([`crate::mcp_late`]).
 
+use crate::mcp_beat::{BEAT, Beating, Running};
+use crate::mcp_late::Late;
 use crate::segment::Item;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
+use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Incoming;
-use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HOST, ORIGIN};
+use hyper::header::{ACCEPT, AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, HOST, ORIGIN};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use papote_core::ids::ToolCallId;
@@ -24,6 +33,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
+
+/// A reply's body: whole (JSON, or empty) or a stream of events.
+type Answer = UnsyncBoxBody<Bytes, Infallible>;
 
 /// The largest request body read.
 const MAX_BODY: usize = 4 * 1024 * 1024;
@@ -92,6 +104,8 @@ pub(crate) struct Route {
     in_flight: AtomicUsize,
     /// Set once the segment is over, so held calls can end.
     ended: watch::Sender<bool>,
+    /// The results that came after their call was given up, for the next answered call.
+    late: Arc<Late>,
 }
 
 impl Route {
@@ -105,15 +119,24 @@ impl Route {
 pub(crate) struct Endpoint {
     port: u16,
     routes: Mutex<HashMap<String, Arc<Route>>>,
+    /// How long a call runs before its answer becomes a stream, and the time between two
+    /// progress events of it ([`BEAT`]; shorter in tests).
+    beat: Duration,
 }
 
 impl Endpoint {
     /// Binds `127.0.0.1` on a port the OS chooses and serves until the process ends.
     pub async fn start() -> std::io::Result<Arc<Self>> {
+        Self::start_with(BEAT).await
+    }
+
+    /// [`Endpoint::start`] with its own beat.
+    pub async fn start_with(beat: Duration) -> std::io::Result<Arc<Self>> {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
         let endpoint = Arc::new(Self {
             port: listener.local_addr()?.port(),
             routes: Mutex::default(),
+            beat,
         });
         let serving = endpoint.clone();
         tokio::spawn(async move {
@@ -160,6 +183,7 @@ impl Endpoint {
             seen: Arc::default(),
             in_flight: AtomicUsize::new(0),
             ended: watch::channel(false).0,
+            late: Arc::default(),
         });
         lock(&self.routes).insert(run.to_owned(), route.clone());
         route
@@ -174,7 +198,7 @@ impl Endpoint {
         route.ended.send_replace(true);
     }
 
-    async fn handle(&self, req: Request<Incoming>) -> Response<Full<Bytes>> {
+    async fn handle(&self, req: Request<Incoming>) -> Response<Answer> {
         // A browser page sends an `Origin`; `claude` does not.
         if req.headers().contains_key(ORIGIN) {
             return status(StatusCode::FORBIDDEN);
@@ -202,11 +226,18 @@ impl Endpoint {
         if req.method() != Method::POST {
             return status(StatusCode::METHOD_NOT_ALLOWED);
         }
+        // The client reads a reply to a POST as JSON or as server-sent events (the MCP spec
+        // has it say so); one that names no event stream gets JSON only.
+        let streams = req
+            .headers()
+            .get_all(ACCEPT)
+            .iter()
+            .any(|v| v.to_str().is_ok_and(|v| v.contains("text/event-stream")));
         let body = match Limited::new(req.into_body(), MAX_BODY).collect().await {
             Ok(b) => b.to_bytes(),
             Err(_) => return status(StatusCode::PAYLOAD_TOO_LARGE),
         };
-        let Ok(message) = serde_json::from_slice::<Value>(&body) else {
+        let Ok(mut message) = serde_json::from_slice::<Value>(&body) else {
             return reply(&json!({"jsonrpc": "2.0", "id": null,
                 "error": {"code": -32700, "message": "parse error"}}));
         };
@@ -214,7 +245,10 @@ impl Endpoint {
         let Some(id) = message.get("id").cloned() else {
             return status(StatusCode::ACCEPTED);
         };
-        let params = &message["params"];
+        let params = message
+            .get_mut("params")
+            .map(Value::take)
+            .unwrap_or_default();
         let result = match message["method"].as_str().unwrap_or_default() {
             "initialize" => Ok(json!({
                 "protocolVersion": negotiate(params["protocolVersion"].as_str()),
@@ -225,13 +259,37 @@ impl Endpoint {
             "tools/list" => Ok(json!({"tools": route.tools.iter().map(|t| json!({
                 "name": t.name, "description": t.description, "inputSchema": t.input_schema,
             })).collect::<Vec<_>>()})),
-            "tools/call" => Ok(call(&route, params).await),
+            "tools/call" => return self.answer_call(route, id, params, streams).await,
             _ => Err(json!({"code": -32601, "message": "method not found"})),
         };
         reply(&match result {
             Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
             Err(error) => json!({"jsonrpc": "2.0", "id": id, "error": error}),
         })
+    }
+
+    /// Answers a `tools/call`: in JSON when its result comes within one beat, or when the
+    /// client takes no progress (no `_meta.progressToken`, or no event stream accepted); else
+    /// as a stream that sends a progress event per beat until the result ([`Beating`]).
+    async fn answer_call(
+        &self,
+        route: Arc<Route>,
+        id: Value,
+        params: Value,
+        streams: bool,
+    ) -> Response<Answer> {
+        let since = tokio::time::Instant::now();
+        let token = params["_meta"]["progressToken"].clone();
+        let name = params["name"].as_str().unwrap_or_default().to_owned();
+        let mut running: Running = Box::pin(async move { call(&route, &params).await });
+        let whole = |result: Value| reply(&json!({"jsonrpc": "2.0", "id": id, "result": result}));
+        if !streams || !(token.is_string() || token.is_number()) {
+            return whole(running.await);
+        }
+        match tokio::time::timeout(self.beat, &mut running).await {
+            Ok(result) => whole(result),
+            Err(_) => stream(Beating::new(running, self.beat, since, id, token, name)),
+        }
     }
 }
 
@@ -252,7 +310,12 @@ pub(crate) async fn call(route: &Route, params: &Value) -> Value {
     let (tx, rx) = oneshot::channel();
     let request = ToolRequest {
         call_id: ToolCallId(id.to_owned()),
-        reply: Box::new(Reply(tx)),
+        reply: Box::new(Reply {
+            to: tx,
+            late: route.late.clone(),
+            name: name.to_owned(),
+            call: id.to_owned(),
+        }),
     };
     let mut ended = route.ended.subscribe();
     let in_flight = InFlight::new(&route.in_flight);
@@ -263,7 +326,15 @@ pub(crate) async fn call(route: &Route, params: &Value) -> Value {
     };
     drop(in_flight);
     match answered {
-        Some(answer) => call_result(answer),
+        Some(mut answer) => {
+            if let Some(note) = route.late.note() {
+                answer.content = format!(
+                    "{note}\n\n[Papote] The result of this call ({name}):\n{}",
+                    answer.content
+                );
+            }
+            call_result(answer)
+        }
         None => {
             let _ = ended.wait_for(|over| *over).await;
             tool_error("the run ended before this call's result was sent".into())
@@ -289,12 +360,22 @@ impl Drop for InFlight<'_> {
     }
 }
 
-struct Reply(oneshot::Sender<ToolAnswer>);
+/// Where a call's result goes: to the call waiting on the endpoint, else to the late results.
+struct Reply {
+    to: oneshot::Sender<ToolAnswer>,
+    late: Arc<Late>,
+    /// The tool's wire name and the call's id, to name a late result.
+    name: String,
+    call: String,
+}
 
 impl ToolReply for Reply {
     fn send(self: Box<Self>, answer: ToolAnswer) {
-        // The segment may be gone: nothing to answer then.
-        let _ = self.0.send(answer);
+        // No one waits: the client gave the call up, or the segment is gone. Kept for the
+        // segment's next answered call; forgotten with the route when there is none.
+        if let Err(answer) = self.to.send(answer) {
+            self.late.keep(&self.name, &self.call, &answer);
+        }
     }
 }
 
@@ -325,16 +406,28 @@ fn same(a: &str, b: &str) -> bool {
             == 0
 }
 
-fn status(code: StatusCode) -> Response<Full<Bytes>> {
-    let mut r = Response::new(Full::new(Bytes::new()));
+fn status(code: StatusCode) -> Response<Answer> {
+    let mut r = Response::new(Full::new(Bytes::new()).boxed_unsync());
     *r.status_mut() = code;
     r
 }
 
-fn reply(body: &Value) -> Response<Full<Bytes>> {
-    let mut r = Response::new(Full::new(Bytes::from(body.to_string())));
+fn reply(body: &Value) -> Response<Answer> {
+    let mut r = Response::new(Full::new(Bytes::from(body.to_string())).boxed_unsync());
     if let Ok(v) = "application/json".parse() {
         r.headers_mut().insert(CONTENT_TYPE, v);
+    }
+    r
+}
+
+/// A reply that is a stream of server-sent events, never cached.
+fn stream(body: Beating) -> Response<Answer> {
+    let mut r = Response::new(UnsyncBoxBody::new(body));
+    if let Ok(v) = "text/event-stream".parse() {
+        r.headers_mut().insert(CONTENT_TYPE, v);
+    }
+    if let Ok(v) = "no-cache".parse() {
+        r.headers_mut().insert(CACHE_CONTROL, v);
     }
     r
 }

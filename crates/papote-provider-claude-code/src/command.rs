@@ -48,16 +48,23 @@ const ALLOWED: &[&str] = &[
 /// on a long call (a nested `papote.call_agent`, a build) with "The operation timed out." while
 /// Papote still runs it, and every later call waits behind it and times out too. Papote's own
 /// limits (Stop, the per-turn cap, a tool's own timeout) end a call before this does.
+///
+/// It is the value of two limits: `MCP_TOOL_TIMEOUT`, the whole time a call may take, and
+/// `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, the time a call may stay silent (five minutes when
+/// unset: "sent no response or progress for 300s; aborting"). The endpoint also sends progress
+/// while a call runs ([`crate::mcp_beat`]), which a `claude` that does not read the second
+/// variable still counts.
 pub(crate) const MCP_TOOL_TIMEOUT_MS: &str = "86400000";
 
 /// Set on every segment: no `CLAUDE.md` memory (a second line behind `--setting-sources ""`),
 /// no memory files written, no background work that keeps `-p` alive after the answer, and
-/// Papote's tool calls waited on as long as they run ([`MCP_TOOL_TIMEOUT_MS`]).
+/// Papote's tool calls waited on as long as they run, silent or not ([`MCP_TOOL_TIMEOUT_MS`]).
 pub(crate) const SET: &[(&str, &str)] = &[
     ("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1"),
     ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),
     ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
     ("MCP_TOOL_TIMEOUT", MCP_TOOL_TIMEOUT_MS),
+    ("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", MCP_TOOL_TIMEOUT_MS),
 ];
 
 /// The allowlisted variables of `vars` (the sidecar's environment): those of [`ALLOWED`] and
@@ -278,6 +285,11 @@ mod tests {
             spec.env_var("MCP_TOOL_TIMEOUT"),
             Some(MCP_TOOL_TIMEOUT_MS.as_ref()),
             "a long Papote call is waited on, not dropped"
+        );
+        assert_eq!(
+            spec.env_var("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"),
+            Some(MCP_TOOL_TIMEOUT_MS.as_ref()),
+            "nor is a call that stays silent for five minutes"
         );
         assert_eq!(spec.memory_limit_bytes(), Some(4096 * 1024 * 1024));
     }
