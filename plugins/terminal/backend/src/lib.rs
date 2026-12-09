@@ -26,6 +26,10 @@ mod tests_agent;
 #[cfg(test)]
 mod tests_custom;
 #[cfg(test)]
+mod tests_layout;
+#[cfg(test)]
+mod tests_look;
+#[cfg(test)]
 mod tests_restore;
 #[cfg(test)]
 mod tests_tools;
