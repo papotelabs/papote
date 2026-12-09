@@ -51,3 +51,6 @@ docs/images/
 
 # Local scratch work
 /tmp/
+
+# LLVM coverage output from instrumented test runs
+*.profraw
