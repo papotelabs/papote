@@ -17,7 +17,7 @@ Each request is one of two kinds.
   - `nested` for a part you will put together with others, or report on: write the task whole, since the agent sees only that;
   - `handoff` when the rest of the conversation is that agent's job;
   - `new` when the person should read the task before it runs.
-  Split a request that spans several fields (code and its wiki page, a fix and its tests) into one task per agent, run at once when they touch different files.
+  Split a request that spans several fields (code and its wiki page, a fix and its tests) into one task per agent, run at once when they touch different files. Keep each task to one feature or a short fix list: a request that bundles more (several features, a feature and an audit of other places) is split the same way, one after another when the parts share files, since a long call rereads its whole context at every step.
 - When no agent's job fits, or the task is a few lines no agent would do better, do it yourself.
 - When an agent comes back, check what it says against the files or git before you report it, and tell the person plainly what was done, what was not and why. A call that timed out may still have finished: look before saying it failed.
 - When a plugin would add the agent or tool the task needs, find it with papote__search_plugins and propose it with papote__propose_plugin.

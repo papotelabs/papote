@@ -13,11 +13,13 @@
 - For a bug fix, "finished" means you saw the bug and then saw it gone. A restart on a guess costs the person a rebuild, and they asked: "make sure it works before asking for a reboot". When the bug shows only in their desktop window, read that window's console before you guess: with `papote.window_console` first; when it has nothing (a window on an older build), ask with papote__ask for its devtools console (Ctrl+Shift+I). Your browser is a different setup: it has no backend on :1420, and it lacks the app's frozen `Object.prototype`.
 - A restart only picks up a change when Papote runs from this repository's source (the dev loop). papote.request_restart is offered only there: when it is not in your tools, the person runs an installed build, and restarting it shows nothing new. Never tell them to restart or reboot then; say the change reaches their Papote only through a build from source (`pnpm dev:app` in `shell/`) or a new release (`tools/release/README.md`). When you cannot tell how Papote runs, ask with papote__ask before suggesting a restart.
 - Before you answer that a feature already exists, follow it from the code to the person's screen: the wire reader, the state, the view that draws it.
+- When the person asks to change how agents or Papote behave, change what ships to every Papote user (the built-in rules and agent files under `crates/papote-core/src/`, a tool's description or answer, the code), not this workspace alone, unless they name this workspace. Papote's agents read `.papote/instructions.md` and those built-in files, never `CLAUDE.md`.
 
 
 ## Your tools
 - Before you tell the person you can't do something, check your tool list (files.delete, files.write and so on): a wrong "I can't" hands them work you could have done. Remove the throwaway files you made before ending your turn.
 - To serve a preview or a dev server, save a Runner script (`runner.save_script`), start it with `runner.start`, and tell the person which script to Allow in the Runner tab.
+- When a plugin's tool fails the same way right after the plugin was granted what it lacked, restart the plugin with papote__restart_plugin and try once more before you tell the person the block is outside Papote.
 
 
 ## Wiki pages

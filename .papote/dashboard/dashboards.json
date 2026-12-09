@@ -41,27 +41,34 @@
           "row": 4,
           "title": "Status",
           "width": 2
-        },
+        }
+      ]
+    },
+    {
+      "icon": "hard-drive",
+      "id": "d_01M9E0HGJ5D2ZHMTFVFGXA2FJK",
+      "name": "status",
+      "panels": [
         {
           "column": 1,
           "config": {},
           "height": 3,
-          "id": "p_01M9BV8P4E3A2GYV0N3QQ5ZXJ8",
+          "id": "p_01M9E0JVZE4ZEW8RZPG047FYP7",
+          "panel": "status",
+          "plugin": "claude",
+          "row": 1,
+          "title": "Status",
+          "width": 2
+        },
+        {
+          "column": 3,
+          "config": {},
+          "height": 3,
+          "id": "p_01M9E0K0EFFC6GV1T0SAJ40VAK",
           "panel": "health",
           "plugin": "monitor",
-          "row": 7,
+          "row": 1,
           "title": "Papote's health",
-          "width": 4
-        },
-        {
-          "column": 1,
-          "config": {},
-          "height": 3,
-          "id": "p_01M9BV9592N8NAVWDZHGX1GN8Z",
-          "panel": "runs",
-          "plugin": "runner",
-          "row": 10,
-          "title": "Runs",
           "width": 2
         }
       ]
