@@ -4,6 +4,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the current version only,
 characters (wiki: Plugin manifest › Store page). The notes of the earlier versions are kept here,
 newest first, as they were published.
 
+## 0.13.5
+
+Rebuilt for Papote 0.1.10.
+
 ## 0.13.4
 
 Rebuilt for Papote 0.1.9.

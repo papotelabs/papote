@@ -15,13 +15,14 @@
       { "tone": "ink", "points": [[5, 10], [5, 6.5], [12, 5.5]] }
     ]
   },
-  "version": "0.2.4",
+  "version": "0.2.5",
   "api": 1,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
+  "releaseNotes": "Compare two refs as a pull request shows them, no new permission: a read-only view of the Git tab, opened by address (`papote:git?view=compare&base=…&head=…`), lists the files changed from the merge base to `head`, with their additions and removals, and shows each file's diff. A ref the repository lacks is never fetched: the view says to fetch it first. Rebuilt for Papote 0.1.10.",
   "keywords": [
     "git",
     "diff",

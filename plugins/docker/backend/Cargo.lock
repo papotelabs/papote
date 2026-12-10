@@ -91,7 +91,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "papote-plugin-docker"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "papote-plugin-sdk",
  "serde",
@@ -100,7 +100,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-sdk"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "serde_json",
  "wasip2",
