@@ -5,13 +5,16 @@
 //! and 16); a call without one acts for no one.
 
 use crate::callers::Caller;
+use crate::client_progress::ProgressWait;
 use crate::host::{Host, lock};
 use crate::lifecycle::InUse;
+use crate::workspace_meta::{WORKSPACE_META, tool_meta};
 use papote_core::history::STOPPED;
 #[cfg(test)]
 use papote_core::ids::ConversationId;
 use papote_core::ids::WorkspaceSlug;
 use papote_core::not_found::NotFoundReason;
+use papote_core::plugin::handler_progress::ProgressSink;
 use papote_core::plugin::mcp::{ToolOutcome, tool_outcome};
 use papote_core::plugin::names::{PluginId, check_handler, tool_wire_name};
 use papote_core::plugin::view_ref::ViewRef;
@@ -40,15 +43,20 @@ const HOST_META_PREFIX: &str = "papote/";
 const TITLE_MAX_CHARS: usize = 200;
 
 /// The params of MCP `tools/call`: the bare tool name and its arguments, and `_meta` with the
-/// working folder and the calling conversation when there are any.
+/// workspace (`workspace`: its slug and name; [`crate::workspace_meta`]), and the working folder
+/// and the calling conversation when there are any.
 fn tool_params(
     tool: &str,
     input: &Value,
     folder: Option<&Path>,
     conversation: Option<ConversationRef<'_>>,
+    workspace: Option<(&WorkspaceSlug, &str)>,
 ) -> Value {
     let mut params = json!({ "name": tool, "arguments": input });
     let mut meta = serde_json::Map::new();
+    if let Some((ws, name)) = workspace {
+        meta.insert(WORKSPACE_META.into(), tool_meta(ws, name));
+    }
     if let Some(folder) = folder {
         meta.insert(
             WORKING_FOLDER_META.into(),
@@ -95,8 +103,10 @@ fn handler_params(mut args: Value, caller: Option<&Caller>) -> Value {
     args
 }
 
-/// A `plugin.call` from a view, naming the view the shell says made it (`None`: it named none).
-pub(crate) struct ViewCall<'a>(pub Option<&'a ViewRef>);
+/// A `plugin.call` from a view, naming the view the shell says made it (`None`: it named none),
+/// and where its progress reports go when it asked for progress (`None`: it did not, and gets
+/// no token nor more time).
+pub(crate) struct ViewCall<'a>(pub Option<&'a ViewRef>, pub Option<ProgressSink>);
 
 impl Host {
     /// MCP `tools/call` of the bare `tool` of `plugin`, for `caller`. `folder` is the
@@ -132,7 +142,9 @@ impl Host {
             Some(folder) => Some(folder.to_path_buf()),
             None => lock(&self.inner.folders).get(ws).cloned(),
         };
-        let params = tool_params(tool, input, folder.as_deref(), conversation);
+        let name = self.inner.workspace_name(ws).await;
+        let workspace = Some((ws, name.as_str()));
+        let params = tool_params(tool, input, folder.as_deref(), conversation, workspace);
         let locked_before = slot.locked_reads.load(Ordering::SeqCst);
         let timeout = self.inner.timeouts.tool;
         // Dropped by the engine only when the person stops the turn.
@@ -160,7 +172,10 @@ impl Host {
 
     /// `handler` on `plugin`'s backend with `args` (an object, or `null` for `{}`), made by the
     /// core (`from` is `None`) or by a view's `plugin.call`. A view the plugin's manifest does
-    /// not declare is refused before the process is started.
+    /// not declare is refused before the process is started. A view's call that asked for
+    /// progress (a sink in its [`ViewCall`]) carries `params._meta.progressToken`, and each
+    /// progress report moves its timeout on, within the host's cap ([`crate::client_progress`]);
+    /// no other call does.
     pub(crate) async fn handler_call(
         &self,
         from: Option<ViewCall<'_>>,
@@ -191,16 +206,32 @@ impl Host {
             _ => return Err(PluginError::Invalid("`args` must be an object".into())),
         };
         let slot = self.inner.slot(ws, plugin)?;
-        let caller = from
-            .map(|ViewCall(view)| Caller::of_view(&slot.manifest.contribute, view))
-            .transpose()
-            .map_err(|why| PluginError::Invalid(format!("plugin {plugin}: {why}")))?;
+        let (caller, progress) = match from {
+            Some(ViewCall(view, sink)) => {
+                let caller = Caller::of_view(&slot.manifest.contribute, view)
+                    .map_err(|why| PluginError::Invalid(format!("plugin {plugin}: {why}")))?;
+                (Some(caller), sink)
+            }
+            None => (None, None),
+        };
         let args = handler_params(args, caller.as_ref());
         let _in_use = InUse::of(&slot);
         let client = self.inner.ensure_running(&slot).await?;
-        match caller {
-            Some(caller) => client.call_for(caller, handler, args, timeout, None).await,
-            None => client.call(handler, args, timeout).await,
+        // Only a view's call that asked for progress carries a token: a plugin that reads its
+        // params strictly would refuse a `_meta` it did not expect. The core's own calls (a
+        // status item, a slot's contributor, a link) keep their fixed timeout, which their
+        // callers' budgets count on.
+        match (caller, progress) {
+            (caller, Some(sink)) => {
+                let wait = ProgressWait {
+                    window: timeout,
+                    cap: self.inner.timeouts.handler_progress_cap,
+                    sink: Some(sink),
+                };
+                client.call_with_progress(caller, handler, args, wait).await
+            }
+            (Some(caller), None) => client.call_for(caller, handler, args, timeout, None).await,
+            (None, None) => client.call(handler, args, timeout).await,
         }
     }
 }
@@ -213,17 +244,27 @@ mod tests {
     #[test]
     fn a_tool_call_carries_the_working_folder_in_meta() {
         let folder = PathBuf::from("ws").join(".papote").join("work");
-        let params = tool_params("roll", &json!({ "n": 2 }), Some(&folder), None);
+        let params = tool_params("roll", &json!({ "n": 2 }), Some(&folder), None, None);
         assert_eq!(params["name"], "roll");
         assert_eq!(params["arguments"], json!({ "n": 2 }));
         assert_eq!(
             params["_meta"],
             json!({ "papote/workingFolder": folder.display().to_string() })
         );
-        // Without a folder or a conversation, no `_meta` at all.
+        // Without a folder, a conversation or a workspace, no `_meta` at all.
         assert_eq!(
-            tool_params("roll", &json!({}), None, None),
+            tool_params("roll", &json!({}), None, None, None),
             json!({ "name": "roll", "arguments": {} })
+        );
+    }
+
+    #[test]
+    fn a_tool_call_carries_its_workspace_in_meta() {
+        let ws = WorkspaceSlug::parse("dev").unwrap_or_else(|e| panic!("{e}"));
+        let params = tool_params("roll", &json!({}), None, None, Some((&ws, "Dev work")));
+        assert_eq!(
+            params["_meta"],
+            json!({ "papote/workspace": { "slug": "dev", "name": "Dev work" } })
         );
     }
 
@@ -267,7 +308,7 @@ mod tests {
             (&long, "é".repeat(200)),
         ] {
             let conv = ConversationRef { id: &id, title };
-            let params = tool_params("roll", &json!({}), None, Some(conv));
+            let params = tool_params("roll", &json!({}), None, Some(conv), None);
             assert_eq!(
                 params["_meta"]["papote/conversation"],
                 json!({ "id": id.as_str(), "title": want })

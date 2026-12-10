@@ -1,13 +1,16 @@
 //! The stdout side of a plugin process (`crate::client`): one JSON-RPC message per line.
-//! Responses go to the waiting call, notifications to the host, and the process's own
+//! Responses go to the waiting call, notifications to the host (a handler call's
+//! `notifications/progress` to that call, [`crate::client_progress`]), and the process's own
 //! requests to the core to [`Requests`], each answered in a task this reader owns, so none
 //! outlives it.
 
 use crate::client::{Event, MAX_LINE, Pending};
+use crate::client_progress::Progresses;
 use crate::host::lock;
 use crate::requests::{Refusal, Requests};
 use crate::rpc_codes::{NO_METHOD, REFUSED};
 use papote_core::plugin::PluginError;
+use papote_core::plugin::handler_progress::PROGRESS_NOTIFICATION;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt};
 use tokio::sync::mpsc;
@@ -51,6 +54,7 @@ fn error_of(refusal: Refusal) -> Value {
 pub(crate) async fn read_stdout<R: AsyncBufRead + Unpin>(
     mut reader: R,
     pending: Pending,
+    progresses: Progresses,
     out: mpsc::UnboundedSender<String>,
     events: mpsc::UnboundedSender<Event>,
     requests: Option<Requests>,
@@ -81,6 +85,13 @@ pub(crate) async fn read_stdout<R: AsyncBufRead + Unpin>(
                 if let Some(tx) = waiting {
                     let _ = tx.send(response(&msg));
                 }
+            }
+            // A handler call's progress goes to the call waiting on its token, not to the host.
+            (Some(PROGRESS_NOTIFICATION), None) => {
+                crate::client_progress::deliver(
+                    &progresses,
+                    msg.get("params").unwrap_or(&json!({})),
+                );
             }
             (Some(method), None) => {
                 let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));

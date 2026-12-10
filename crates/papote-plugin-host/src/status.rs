@@ -7,7 +7,8 @@
 //! `linksChanged` `{ schemes?, links? }`, are checked ([`PluginEvent::from_plugin`],
 //! [`LinksChanged::from_plugin`]) and relayed through the sink; a malformed one is logged and
 //! dropped. A `notice` `{ title, body? }` goes to the bell and a toast, at most one every few
-//! seconds and the same title once in ten minutes ([`plugin_notice`]).
+//! seconds and the same title once in ten minutes ([`plugin_notice`]). A `notify`
+//! `{ title, body?, action? }` is a bell entry as `papote.notify` raises ([`crate::notify_person`]).
 //!
 //! `status.changed`, `view.event` and `linksChanged` reach every watcher of the workspace, so
 //! each is limited per plugin and workspace ([`crate::push_rate`]): the excess is dropped and
@@ -23,6 +24,7 @@ use papote_core::plugin::activity::{ACTIVITY, Activity};
 use papote_core::plugin::event::{PluginEvent, VIEW_EVENT};
 use papote_core::plugin::links_changed::{LINKS_CHANGED, LinksChanged};
 use papote_core::plugin::manifest::BackendKind;
+use papote_core::plugin::plugin_asks::PLUGIN_NOTIFY;
 use papote_core::plugin::plugin_notice::{self, PLUGIN_NOTICE};
 use papote_core::plugin::view::{StatusValue, paths};
 use papote_core::view::PatchOp;
@@ -138,6 +140,7 @@ pub(crate) fn on_notification(host: &Inner, slot: &Slot, method: &str, params: V
             Err(e) => log(slot, format_args!("{LINKS_CHANGED} dropped: {e}")),
         },
         PLUGIN_NOTICE => notice_raised(host, slot, params),
+        PLUGIN_NOTIFY => crate::notify_person::notify(host, slot, params),
         // Only a runner reports activity (the component cannot: the runner drops it); a
         // native plugin's would be its own word.
         ACTIVITY if slot.manifest.backend.as_ref().map(|b| b.kind()) == Some(BackendKind::Wasm) => {
@@ -204,7 +207,7 @@ fn notice_raised(host: &Inner, slot: &Slot, params: Value) {
 /// Logs `text` about `slot`'s plugin on the server's stderr, within its [`Push::Log`] rate and
 /// cut to one short line ([`crate::stderr::shown`]): a plugin's words, or a reason that quotes
 /// them, never flood the log (its stderr pipe is bounded the same way).
-fn log(slot: &Slot, text: std::fmt::Arguments<'_>) {
+pub(crate) fn log(slot: &Slot, text: std::fmt::Arguments<'_>) {
     let verdict = lock(&slot.state).pushes.take(Push::Log, Instant::now());
     if let Some(line) = log_line(&slot.manifest.id, verdict, text) {
         eprintln!("{line}");

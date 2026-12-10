@@ -9,6 +9,8 @@ use papote_core::plugin::claude_status::{
 };
 use papote_core::provider_list::ClaudeCheck;
 use papote_core::time::Timestamp;
+use serde_json::json;
+use std::sync::atomic::Ordering;
 
 /// Answers a fixed status, `plan` set only after a refresh, and counts the refreshes.
 #[derive(Default)]
@@ -40,6 +42,10 @@ fn runner_with(claude: ClaudeSource) -> Result<PlainRequests, String> {
             PluginId::parse("claude")?,
         ),
         run: crate::requests_run::RunAccess::refusing(
+            WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,
+            PluginId::parse("claude")?,
+        ),
+        conversation: crate::requests_conversation::ConversationAccess::refusing(
             WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,
             PluginId::parse("claude")?,
         ),
@@ -110,12 +116,22 @@ async fn bad_params_and_an_unavailable_source_are_refused() -> Result<(), String
 }
 
 #[tokio::test]
-async fn a_native_plugin_is_not_answered() {
+async fn a_native_plugin_is_not_answered() -> Result<(), String> {
+    let ws = WorkspaceSlug::parse("main").map_err(|e| e.to_string())?;
     let requests = plain_requests(native(
         Arc::new(|| Some(json!({}))),
         Arc::new(|_, _| Box::pin(async { Ok(json!({})) })),
         Arc::new(|| Box::pin(async { Ok(json!({})) })),
+        NativeSecrets::none(ws.clone(), PluginId::parse("native")?),
+        crate::requests_conversation::ConversationAccess::refusing(ws, PluginId::parse("native")?),
     ));
     let answer = requests(CLAUDE_STATUS.into(), json!({})).await;
     assert!(matches!(answer, Err((NO_METHOD, _))));
+    // `secret.read` is answered a native plugin too: here it declares none.
+    let read = requests(SECRET_READ.into(), json!({ "id": "token" })).await;
+    assert!(
+        matches!(&read, Err((REFUSED, m)) if m.contains("not declared")),
+        "{read:?}"
+    );
+    Ok(())
 }

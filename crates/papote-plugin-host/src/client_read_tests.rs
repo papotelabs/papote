@@ -45,6 +45,7 @@ async fn a_flood_of_requests_is_refused_past_the_cap() {
     let reader = tokio::spawn(read_stdout(
         BufReader::new(host),
         Pending::default(),
+        Progresses::default(),
         out,
         events,
         Some(never_answered(&live)),
@@ -72,6 +73,7 @@ async fn the_requests_under_way_end_with_the_reader() {
     let reader = tokio::spawn(read_stdout(
         BufReader::new(host),
         Pending::default(),
+        Progresses::default(),
         out,
         events,
         Some(never_answered(&live)),
@@ -97,6 +99,7 @@ async fn the_requests_under_way_end_with_the_reader() {
     let reader = tokio::spawn(read_stdout(
         BufReader::new(host),
         Pending::default(),
+        Progresses::default(),
         out,
         events,
         Some(never_answered(&live)),

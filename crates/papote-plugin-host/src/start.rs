@@ -41,8 +41,8 @@ pub(crate) struct Process {
     pub component: Option<PathBuf>,
     /// The component hash its grant recorded when it was added.
     pub recorded_sha256: Option<String>,
-    /// What answers the process's requests: its settings and slots, and a runner's secrets,
-    /// `claude.status` and `browser.*`.
+    /// What answers the process's requests: its settings, slots and secrets (a native
+    /// plugin's own `secret.read` included), and a runner's `claude.status` and `browser.*`.
     pub requests: Option<Requests>,
     /// Who each message to the process is for, read by `requests` ([`crate::callers`]).
     pub callers: Callers,
@@ -77,7 +77,7 @@ impl Inner {
                 first: None,
                 component: None,
                 recorded_sha256: None,
-                requests: Some(self.native_requests(slot)),
+                requests: Some(self.native_requests(slot, &callers)),
                 callers,
             });
         }
@@ -130,6 +130,7 @@ impl Inner {
             },
             terminal: self.terminal_access(ws, plugin, callers),
             run: self.run_access(ws, plugin, callers),
+            conversation: self.conversation_access(ws, plugin, callers),
             ws: ws.clone(),
             plugin: plugin.clone(),
             declared: slot.declared.clone(),
@@ -137,6 +138,8 @@ impl Inner {
             settings: self.settings_now(slot),
             slots: self.slot_calls(slot),
         });
+        let confirm = self.confirm_access(ws, plugin, &slot.manifest.name, callers);
+        let base = crate::requests_confirm::with_confirms(base, confirm, true);
         crate::requests_grant::with_grants(
             base,
             crate::requests_grant::GrantAccess {
@@ -394,7 +397,9 @@ impl Inner {
         ));
         let started = async {
             let settings = self.settings_of(&slot.ws, &slot.manifest).settings.values;
-            let params = initialize_params(&self.version, &settings);
+            let mut params = initialize_params(&self.version, &settings);
+            // Its workspace and own folders, beside the settings.
+            crate::workspace_meta::extend(&mut params, self.initialize_meta(slot).await);
             client
                 .call("initialize", params, self.timeouts.start)
                 .await?;

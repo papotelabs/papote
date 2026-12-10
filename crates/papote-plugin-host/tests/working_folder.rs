@@ -98,15 +98,17 @@ async fn without_a_folder_no_meta_is_set() {
     host.tools(&ws()).await;
     let seen = meta_seen(&host, None).await;
     assert_eq!(seen.get("papote/workingFolder"), None);
-    // A call no conversation made has no `_meta` at all.
+    // A call no conversation made has neither folder nor conversation: only its workspace,
+    // named by its slug in a host that knows no names.
     let placer = PluginId::parse("placer").unwrap();
     let out = host
         .call_tool(&ws(), &placer, "where", &json!({}))
         .await
         .unwrap();
+    let slug = ws().to_string();
     assert_eq!(
         serde_json::from_str::<Value>(&out.content).unwrap(),
-        Value::Null
+        json!({ "papote/workspace": { "slug": slug, "name": slug } })
     );
 }
 

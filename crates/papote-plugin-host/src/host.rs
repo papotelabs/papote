@@ -10,10 +10,12 @@ use papote_core::ids::WorkspaceSlug;
 use papote_core::not_found::NotFoundReason;
 use papote_core::plugin::PluginError;
 use papote_core::plugin::added::PluginGrant;
+use papote_core::plugin::confirm_ask::ConfirmDesk;
+use papote_core::plugin::conversation_tags::{NoConversations, PluginConversations};
 use papote_core::plugin::grant_desk::GrantDesk;
 use papote_core::plugin::live_grant::Allowances;
 use papote_core::plugin::manifest::Manifest;
-use papote_core::plugin::settings::SettingApproval;
+use papote_core::plugin::settings::{LocalSetting, SettingApproval};
 use papote_core::plugin::view::{PluginState, StatusValue, paths};
 use papote_core::provider::ToolSpec;
 use papote_core::view::{EventSink, PatchOp, Topic};
@@ -30,8 +32,12 @@ pub struct Timeouts {
     pub start: Duration,
     /// One `tools/call`.
     pub tool: Duration,
-    /// One handler call (status, view calls).
+    /// One handler call (status, view calls). For a view's call, the longest silence: each
+    /// progress report it sends starts it again ([`crate::client_progress`]).
     pub handler: Duration,
+    /// The longest a view's handler call may run however much progress it reports
+    /// ([`papote_core::plugin::handler_progress::HANDLER_PROGRESS_CAP`], 10 minutes).
+    pub handler_progress_cap: Duration,
 }
 
 impl Default for Timeouts {
@@ -40,6 +46,7 @@ impl Default for Timeouts {
             start: Duration::from_secs(20),
             tool: Duration::from_secs(120),
             handler: Duration::from_secs(15),
+            handler_progress_cap: papote_core::plugin::handler_progress::HANDLER_PROGRESS_CAP,
         }
     }
 }
@@ -86,6 +93,9 @@ pub(crate) struct SlotState {
     pub copy: Option<Weak<crate::devcopy::DevCopy>>,
     /// How often it may send a `notice` ([`papote_core::plugin::plugin_notice`]).
     pub notices: papote_core::plugin::plugin_notice::NoticeGate,
+    /// When it sent its `notify`s of the last minute, well-formed or not, so at most five a
+    /// minute reach the core and Activity ([`crate::notify_person`]).
+    pub notifies: Vec<std::time::Instant>,
     /// How often it may push `view.event`, `status.changed` and `linksChanged`
     /// ([`crate::push_rate`]).
     pub pushes: crate::push_rate::PushRates,
@@ -116,6 +126,9 @@ pub(crate) struct Inner {
     pub settings: Mutex<HashMap<(WorkspaceSlug, String), crate::settings::Cached>>,
     /// The person's approvals of `sensitive` values, per workspace.
     pub approvals: Mutex<HashMap<WorkspaceSlug, Vec<SettingApproval>>>,
+    /// The settings kept on this computer (absolute folders), per workspace, as the store
+    /// holds them; a removed plugin's entries are forgotten with it.
+    pub local_settings: Mutex<HashMap<WorkspaceSlug, Vec<LocalSetting>>>,
     /// Held while a settings file is written, so two saves never interleave.
     pub writing: Mutex<()>,
     /// Held while settings are read again and compared, so a change is told once.
@@ -132,6 +145,12 @@ pub(crate) struct Inner {
     /// Where its processes are registered and `processes.owners` is read
     /// ([`Host::set_process_owners`]); a detached registry until the server binds its own.
     pub owners: crate::process_owners::Owners,
+    /// Where `conversation.*` and the workspace's name are asked ([`Host::set_conversations`]);
+    /// none until the server binds the engine.
+    pub conversations: RwLock<Arc<dyn PluginConversations>>,
+    /// Where a plugin's own `confirm.ask` waits for the person ([`Host::set_confirm_desk`]);
+    /// a desk nobody pumps (every ask refused) until the engine shares its own.
+    pub confirms: RwLock<Arc<ConfirmDesk>>,
 }
 
 /// The plugin host. Cheap to clone. Implements the core's
@@ -181,6 +200,7 @@ impl Host {
             lent: Mutex::default(),
             settings: Mutex::default(),
             approvals: Mutex::default(),
+            local_settings: Mutex::default(),
             writing: Mutex::default(),
             rereading: Mutex::default(),
             me: me.clone(),
@@ -188,6 +208,8 @@ impl Host {
             closing: Default::default(),
             grants: RwLock::default(),
             owners: RwLock::default(),
+            conversations: RwLock::new(Arc::new(NoConversations)),
+            confirms: RwLock::default(),
         });
         crate::settings_watch::start(Arc::downgrade(&inner));
         if let Some(root) = inner.dev_root() {
@@ -208,12 +230,64 @@ impl Host {
     pub fn set_grant_desk(&self, desk: Arc<GrantDesk>) {
         *self.inner.grants.write().unwrap_or_else(|p| p.into_inner()) = desk;
     }
+
+    /// Shares `desk` with the engine: a plugin's own `confirm.ask` during a conversation's tool
+    /// call raises a card in that conversation ([`ConfirmDesk`]). Without it every ask is
+    /// refused.
+    pub fn set_confirm_desk(&self, desk: Arc<ConfirmDesk>) {
+        *self
+            .inner
+            .confirms
+            .write()
+            .unwrap_or_else(|p| p.into_inner()) = desk;
+    }
+
+    /// Binds what answers a plugin's `conversation.*` requests and names its workspace in
+    /// `_meta["papote/workspace"]`: the engine, in the server. Until then the requests are
+    /// refused and the name is the slug.
+    pub fn set_conversations(&self, conversations: Arc<dyn PluginConversations>) {
+        *self
+            .inner
+            .conversations
+            .write()
+            .unwrap_or_else(|p| p.into_inner()) = conversations;
+    }
+
+    /// The slots in `ws` of the plugins found there that have a backend.
+    pub(crate) fn backends(&self, ws: &WorkspaceSlug) -> Vec<Arc<Slot>> {
+        self.inner
+            .catalog()
+            .entries
+            .iter()
+            .filter_map(|e| e.manifest.as_ref().ok())
+            .filter(|m| m.backend.is_some())
+            .filter_map(|m| self.inner.slot(ws, m.id.as_str()).ok())
+            .collect()
+    }
 }
 
 impl Inner {
     /// The desk where a plugin's not-listed access waits for the agent's approval level.
     pub(crate) fn grant_desk(&self) -> Arc<GrantDesk> {
         read(&self.grants).clone()
+    }
+
+    /// The desk where a plugin's own `confirm.ask` waits for the person.
+    pub(crate) fn confirm_desk(&self) -> Arc<ConfirmDesk> {
+        read(&self.confirms).clone()
+    }
+
+    /// What answers `conversation.*` now ([`Host::set_conversations`]).
+    pub(crate) fn conversations(&self) -> Arc<dyn PluginConversations> {
+        read(&self.conversations).clone()
+    }
+
+    /// The name of workspace `ws` as the core knows it, else its slug.
+    pub(crate) async fn workspace_name(&self, ws: &WorkspaceSlug) -> String {
+        self.conversations()
+            .workspace_name(ws)
+            .await
+            .unwrap_or_else(|| ws.to_string())
     }
 
     /// The plugins found, as they stand now: a copy of the list (the entries are shared), so
@@ -322,6 +396,7 @@ fn new_slot(ws: &WorkspaceSlug, entry: &Entry, manifest: &Manifest) -> Slot {
             busy: crate::lifecycle::Busy::default(),
             copy: None,
             notices: Default::default(),
+            notifies: Vec::new(),
             pushes: Default::default(),
         }),
         declared: Declared::default(),

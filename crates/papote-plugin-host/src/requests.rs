@@ -2,9 +2,10 @@
 //! - [`SETTINGS_GET`] `{}`, from any plugin (a native one directly, a wasm one through its
 //!   runner's `papote:plugin/settings`): its resolved settings, the object `initialize` carried
 //!   (wiki: Plugin manifest, Stored values);
-//! - [`SECRET_READ`], from a wasm plugin's runner only: a declared secret's value, read from the
-//!   core's secret source and logged (wiki: Plugin sandbox › `papote:secrets`: "it asks the
-//!   core, one request per use, which the core answers from the secret store and logs").
+//! - [`SECRET_READ`], from any plugin (a wasm one through its runner, a native one itself): a
+//!   declared secret's value, read from the core's secret source and logged (wiki: Plugin
+//!   sandbox › `papote:secrets`; Secrets: "a native backend gets its declared secrets at call
+//!   time"), by one set of rules ([`crate::requests_secret`]);
 //!
 //! - [`SLOT_CALL`], from any plugin: the contributors of a slot it offers, called through the
 //!   core (wiki: Plugin runtime, Calling the contributors of a slot; decision 26), answered by
@@ -40,20 +41,24 @@ use papote_core::plugin::browser::BROWSER_PREFIX;
 use papote_core::plugin::claude_status::{CLAUDE_STATUS, refresh_param};
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::run::RUN_PREFIX;
-use papote_core::plugin::secrets::{SECRET_READ, SecretReadError, SecretRefusal, check_declared};
+use papote_core::plugin::secrets::SECRET_READ;
 use papote_core::plugin::settings::SETTINGS_GET;
 use papote_core::plugin::slot_call::SLOT_CALL;
 use papote_core::plugin::slot_list::SLOT_LIST;
 use papote_core::plugin::terminal::TERMINAL_PREFIX;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, Weak};
 
+use crate::callers::Callers;
 use crate::host::{Inner, Slot};
 use crate::process_owners::OwnersNow;
+use crate::requests_conversation::ConversationAccess;
+use crate::requests_secret::NativeSecrets;
 use crate::sandbox::{ClaudeSource, Secrets};
+use papote_core::plugin::conversation_tags::CONVERSATION_PREFIX;
 use papote_core::process_owners::PROCESSES_OWNERS;
 
 use crate::rpc_codes::{INVALID_PARAMS, NO_METHOD, REFUSED};
@@ -186,10 +191,22 @@ impl Inner {
         )
     }
 
-    /// What answers the requests of `slot`'s process when it is a native plugin's.
-    pub(crate) fn native_requests(&self, slot: &Slot) -> Requests {
+    /// What answers the requests of `slot`'s process when it is a native plugin's, whose
+    /// messages' callers are `callers`.
+    pub(crate) fn native_requests(&self, slot: &Slot, callers: &Callers) -> Requests {
         let owners = crate::process_owners::owners_now(self.me.clone());
-        native(self.settings_now(slot), self.slot_calls(slot), owners)
+        let secrets = self.native_secrets(slot);
+        let conversation = self.conversation_access(&slot.ws, &slot.manifest.id, callers);
+        let (ws, m) = (&slot.ws, &slot.manifest);
+        let confirm = self.confirm_access(ws, &m.id, &m.name, callers);
+        let requests = native(
+            self.settings_now(slot),
+            self.slot_calls(slot),
+            owners,
+            secrets,
+            conversation,
+        );
+        crate::requests_confirm::with_confirms(requests, confirm, false)
     }
 }
 
@@ -197,15 +214,30 @@ fn answer_settings(settings: &SettingsNow) -> Answer {
     settings().ok_or_else(|| (REFUSED, "the core is stopping".into()))
 }
 
-/// The requests a native plugin may make: [`SETTINGS_GET`], [`SLOT_CALL`], [`SLOT_LIST`] and
-/// [`PROCESSES_OWNERS`] (power plugins only: a runner is answered `-32601` for it).
-pub(crate) fn native(settings: SettingsNow, slots: SlotCalls, owners: OwnersNow) -> Requests {
+/// The requests a native plugin may make: [`SETTINGS_GET`], [`SLOT_CALL`], [`SLOT_LIST`],
+/// [`SECRET_READ`] (its own declared secrets, logged by the host), the `conversation.*` family
+/// ([`CONVERSATION_PREFIX`], naming the message it serves itself) and [`PROCESSES_OWNERS`]
+/// (power plugins only: a runner is answered `-32601` for it).
+pub(crate) fn native(
+    settings: SettingsNow,
+    slots: SlotCalls,
+    owners: OwnersNow,
+    secrets: NativeSecrets,
+    conversation: ConversationAccess,
+) -> Requests {
     Arc::new(move |method, params| {
         if is_slot_request(&method) {
             return plain(slots(&method, params));
         }
+        if method.starts_with(CONVERSATION_PREFIX) {
+            let access = conversation.clone();
+            return plain(crate::requests_conversation::native(access, method, params));
+        }
         if method == PROCESSES_OWNERS {
             return plain(owners());
+        }
+        if method == SECRET_READ {
+            return plain(crate::requests_secret::native_read(secrets.clone(), params));
         }
         let answer = if method == SETTINGS_GET {
             answer_settings(&settings)
@@ -228,6 +260,8 @@ pub(crate) struct RunnerSources {
     pub terminal: crate::requests_terminal::TerminalAccess,
     /// Where `run.*` is answered, its grant check and the callers it acts for.
     pub run: crate::requests_run::RunAccess,
+    /// Where `conversation.*` is answered, and the callers it acts for.
+    pub conversation: ConversationAccess,
     /// Its workspace.
     pub ws: WorkspaceSlug,
     /// Its plugin.
@@ -252,6 +286,7 @@ pub(crate) fn runner(sources: RunnerSources) -> Requests {
         browser,
         terminal,
         run,
+        conversation,
         ws,
         plugin,
         declared,
@@ -262,6 +297,12 @@ pub(crate) fn runner(sources: RunnerSources) -> Requests {
     Arc::new(move |method, params| {
         if is_slot_request(&method) {
             return plain(slots(&method, params));
+        }
+        if method.starts_with(CONVERSATION_PREFIX) {
+            let access = conversation.clone();
+            return plain(crate::requests_conversation::relayed(
+                access, method, params,
+            ));
         }
         if method == CLAUDE_STATUS {
             return plain(claude_status(claude.clone(), params));
@@ -291,10 +332,8 @@ pub(crate) fn runner(sources: RunnerSources) -> Requests {
             if method != SECRET_READ {
                 return Err((NO_METHOD, format!("the core answers no {method:?}")));
             }
-            let Some(id) = params.get("id").and_then(Value::as_str) else {
-                return Err((INVALID_PARAMS, "secret.read needs an id".into()));
-            };
-            read(&secrets, &ws, &plugin, &declared, id, &locked).await
+            let id = crate::requests_secret::id_param(&params)?;
+            crate::requests_secret::read(&secrets, &ws, &plugin, &declared, id, &locked).await
         })
     })
 }
@@ -306,40 +345,6 @@ async fn claude_status(claude: ClaudeSource, params: Value) -> Answer {
     serde_json::to_value(status).map_err(|e| (REFUSED, e.to_string()))
 }
 
-async fn read(
-    secrets: &Secrets,
-    ws: &WorkspaceSlug,
-    plugin: &PluginId,
-    declared: &[String],
-    id: &str,
-    locked: &AtomicU64,
-) -> Answer {
-    let refused = |e: SecretRefusal| {
-        eprintln!("papote-server: plugin {plugin} in {ws}: secret {id:?} refused: {e}");
-        Err((REFUSED, e.to_string()))
-    };
-    if let Err(e) = check_declared(id, declared) {
-        return refused(e);
-    }
-    match secrets.0.read(ws, plugin, id).await {
-        Ok(Some(value)) => {
-            // Every read is logged; never the value.
-            eprintln!("papote-server: plugin {plugin} in {ws} read its secret {id:?}");
-            Ok(json!({ "value": value }))
-        }
-        Ok(None) => refused(SecretRefusal::NotSet(id.to_owned())),
-        // Locked is not "not set": the plugin and the person are told to unlock.
-        Err(SecretReadError::Locked) => {
-            locked.fetch_add(1, Ordering::SeqCst);
-            refused(SecretRefusal::Locked(id.to_owned()))
-        }
-        Err(SecretReadError::Unavailable(why)) => refused(SecretRefusal::Unavailable {
-            id: id.to_owned(),
-            why,
-        }),
-    }
-}
-
 #[cfg(test)]
 #[path = "requests_claude_tests.rs"]
 mod claude_tests;
@@ -348,7 +353,9 @@ mod claude_tests;
 mod tests {
     use super::*;
     use async_trait::async_trait;
-    use papote_core::plugin::secrets::SecretSource;
+    use papote_core::plugin::secrets::{SecretReadError, SecretSource};
+    use serde_json::json;
+    use std::sync::atomic::Ordering;
 
     struct OneSecret;
 
@@ -380,6 +387,10 @@ mod tests {
                 PluginId::parse("github")?,
             ),
             run: crate::requests_run::RunAccess::refusing(
+                WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,
+                PluginId::parse("github")?,
+            ),
+            conversation: crate::requests_conversation::ConversationAccess::refusing(
                 WorkspaceSlug::parse("main").map_err(|e| e.to_string())?,
                 PluginId::parse("github")?,
             ),

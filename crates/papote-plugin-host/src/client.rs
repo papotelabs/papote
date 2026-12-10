@@ -6,6 +6,7 @@
 //! when the [`Client`] is dropped. The reader is in [`crate::client_read`].
 
 use crate::callers::{Caller, Callers};
+use crate::client_progress::{Expired, ProgressWait, Progresses};
 use crate::client_read::read_stdout;
 use crate::host::lock;
 use crate::requests::Requests;
@@ -49,6 +50,8 @@ pub(crate) type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, P
 pub struct Client {
     out: mpsc::UnboundedSender<String>,
     pending: Pending,
+    /// The calls sent with [`Client::call_with_progress`], by token, while they are waited for.
+    progresses: Progresses,
     /// Who each message sent with [`Client::call_for`] is for, while it is waited for.
     callers: Callers,
     next: AtomicU64,
@@ -94,6 +97,7 @@ impl Client {
             let _ = out.send(first);
         }
         let pending: Pending = Arc::default();
+        let progresses: Progresses = Arc::default();
         let tail = Arc::new(StderrTail::new(label.clone()));
         let (kill, killed) = oneshot::channel();
 
@@ -112,6 +116,7 @@ impl Client {
         let reader = tokio::spawn(read_stdout(
             BufReader::new(stdout),
             pending.clone(),
+            progresses.clone(),
             out.clone(),
             events.clone(),
             requests,
@@ -129,6 +134,7 @@ impl Client {
         Ok(Arc::new(Client {
             out,
             pending,
+            progresses,
             callers,
             next: AtomicU64::new(1),
             kill: Mutex::new(Some(kill)),
@@ -145,7 +151,8 @@ impl Client {
         params: Value,
         timeout: Duration,
     ) -> Result<Value, PluginError> {
-        self.request(method, params, timeout, None, None).await
+        self.request(method, params, timeout, None, None, None)
+            .await
     }
 
     /// As [`Client::call`], for a request the plugin should drop when the core stops waiting:
@@ -159,7 +166,7 @@ impl Client {
         timeout: Duration,
         reason: &str,
     ) -> Result<Value, PluginError> {
-        self.request(method, params, timeout, Some(reason), None)
+        self.request(method, params, timeout, Some(reason), None, None)
             .await
     }
 
@@ -173,7 +180,21 @@ impl Client {
         timeout: Duration,
         cancel: Option<&str>,
     ) -> Result<Value, PluginError> {
-        self.request(method, params, timeout, cancel, Some(caller))
+        self.request(method, params, timeout, cancel, Some(caller), None)
+            .await
+    }
+
+    /// A handler call that may report progress ([`crate::client_progress`]), for `caller` when
+    /// it has one, never cancelled: `params._meta.progressToken` is the message's id, and the
+    /// call times out after `wait.window` without an answer or a report, or after `wait.cap`.
+    pub(crate) async fn call_with_progress(
+        &self,
+        caller: Option<Caller>,
+        method: &str,
+        params: Value,
+        wait: ProgressWait,
+    ) -> Result<Value, PluginError> {
+        self.request(method, params, wait.window, None, caller, Some(wait))
             .await
     }
 
@@ -184,10 +205,19 @@ impl Client {
         timeout: Duration,
         cancel: Option<&str>,
         caller: Option<Caller>,
+        progress: Option<ProgressWait>,
     ) -> Result<Value, PluginError> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         // Before the message is sent, so a request the process makes serving it finds it.
         let _caller = caller.map(|caller| self.callers.enter(id, caller));
+        // Before it is sent too, so its first report is not taken for an unknown token's.
+        let reports = progress
+            .as_ref()
+            .map(|_| crate::client_progress::register(&self.progresses, id));
+        let params = match progress {
+            Some(_) => crate::client_progress::with_token(params, id),
+            None => params,
+        };
         let (tx, rx) = oneshot::channel();
         lock(&self.pending).insert(id, tx);
         let line = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
@@ -205,27 +235,43 @@ impl Client {
             done: false,
         };
         let mut rx = rx;
-        let answer = answered_within(&self.callers, id, timeout, &mut rx).await;
+        let answer = match (&progress, reports) {
+            (Some(wait), Some((_registered, mut reports))) => {
+                crate::client_progress::answered_with_progress(
+                    &self.callers,
+                    id,
+                    &mut rx,
+                    &mut reports,
+                    wait,
+                )
+                .await
+            }
+            _ => answered_within(&self.callers, id, timeout, &mut rx)
+                .await
+                .ok_or(Expired::Silent),
+        };
         match answer {
-            Some(Ok(answer)) => {
+            Ok(Ok(answer)) => {
                 waiting.answered();
                 answer
             }
-            Some(Err(_)) => {
+            Ok(Err(_)) => {
                 waiting.answered();
                 Err(PluginError::Unavailable(format!(
                     "{} has exited",
                     self.label
                 )))
             }
-            None => {
+            Err(expired) => {
                 if waiting.cancel.is_some() {
                     waiting.cancel = Some(format!("no answer within {} s", timeout.as_secs()));
                 }
                 drop(waiting);
-                Err(PluginError::Timeout(format!(
-                    "{method} got no answer within {} s",
-                    timeout.as_secs()
+                Err(PluginError::Timeout(timed_out(
+                    method,
+                    timeout,
+                    progress.as_ref(),
+                    expired,
                 )))
             }
         }
@@ -263,6 +309,27 @@ impl Client {
 impl Drop for Client {
     fn drop(&mut self) {
         self.kill();
+    }
+}
+
+/// The timeout's words: a call without progress got no answer within `timeout`; one with
+/// progress had no answer nor report within it, or ran into its cap.
+fn timed_out(
+    method: &str,
+    timeout: Duration,
+    progress: Option<&ProgressWait>,
+    expired: Expired,
+) -> String {
+    match (progress, expired) {
+        (None, _) => format!("{method} got no answer within {} s", timeout.as_secs()),
+        (Some(wait), Expired::Silent) => format!(
+            "{method} got no answer nor progress within {} s",
+            wait.window.as_secs()
+        ),
+        (Some(wait), Expired::Capped) => format!(
+            "{method} got no answer within {} s, the most a call reporting progress may run",
+            wait.cap.as_secs()
+        ),
     }
 }
 

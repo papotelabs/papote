@@ -15,10 +15,14 @@ fn host() -> Host {
 }
 
 fn native_of(host: &Host) -> crate::requests::PlainRequests {
+    let ws = WorkspaceSlug::parse("main").expect("a slug");
+    let plugin = papote_core::plugin::names::PluginId::parse("native").expect("an id");
     crate::requests::plain_requests(native(
         Arc::new(|| Some(json!({}))),
         Arc::new(|_, _| Box::pin(async { Ok(json!({})) })),
         owners_now(Arc::downgrade(&host.inner)),
+        crate::requests_secret::NativeSecrets::none(ws.clone(), plugin.clone()),
+        crate::requests_conversation::ConversationAccess::refusing(ws, plugin),
     ))
 }
 

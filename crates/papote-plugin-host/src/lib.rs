@@ -22,7 +22,10 @@
 //!   itself, given in `HTTPS_PROXY`, `HTTP_PROXY` and `ALL_PROXY` (advisory) and withdrawn when
 //!   the process stops or the plugin is removed ([`Sandbox::proxy`]); a runner's `secret.read`
 //!   requests are answered from [`Sandbox::secrets`] and its `activity` reports logged and
-//!   handed to the sink. A process idle for the workspace's delay is stopped
+//!   handed to the sink; a native plugin's own `secret.read` is answered by the same rules and
+//!   each read logged by the host ([`requests_secret`]). A running process is sent
+//!   `secret.changed` when one of its declared secrets is set or cleared ([`secret_changed`]).
+//!   A process idle for the workspace's delay is stopped
 //!   ([`lifecycle`]: the rule), unless `backend.keepAlive`; it starts again on its next call.
 //! - **Protocol:** JSON-RPC 2.0, one message per line on stdio. MCP `initialize`, then
 //!   `notifications/initialized`, `tools/list` and `tools/call`; handlers are plain methods
@@ -52,6 +55,7 @@ mod callers;
 mod calls;
 pub mod catalog;
 mod client;
+mod client_progress;
 mod client_read;
 mod compile;
 mod devcopy;
@@ -65,16 +69,20 @@ mod lifecycle;
 mod local_folders;
 mod named_files;
 mod native_env;
+mod notify_person;
 mod per_plugin;
 pub mod process_owners;
 mod push_rate;
 mod reload;
 mod requests;
 mod requests_browser;
+mod requests_confirm;
+mod requests_conversation;
 mod requests_grant;
 mod requests_run;
 mod requests_run_reason;
 mod requests_run_start;
+mod requests_secret;
 mod requests_terminal;
 mod requests_terminal_control;
 mod requests_terminal_create;
@@ -84,6 +92,7 @@ mod roots;
 mod rpc_codes;
 pub mod run_link;
 pub mod sandbox;
+mod secret_changed;
 mod settings;
 mod settings_file;
 mod settings_watch;
@@ -104,6 +113,7 @@ mod tool_pages;
 mod versioned_params;
 mod versions;
 mod workspace_facts;
+mod workspace_meta;
 
 pub use api::MAX_VIEW;
 pub use assets::{MAX_IMAGE, MAX_SVG};

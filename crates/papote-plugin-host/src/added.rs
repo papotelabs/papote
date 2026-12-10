@@ -131,9 +131,9 @@ impl Host {
         }
     }
 
-    /// Forgets what the host kept of the `gone` plugins in `ws`: what **Allow once** lent them
-    /// and their settings as last read. Added again, a plugin starts with no loan, and its
-    /// settings are read anew.
+    /// Forgets what the host kept of the `gone` plugins in `ws`: what **Allow once** lent them,
+    /// their settings as last read and those kept on this computer. Added again, a plugin
+    /// starts with no loan, and its settings are read anew.
     fn forget_state_of(&self, ws: &WorkspaceSlug, gone: &[PluginId]) {
         if gone.is_empty() {
             return;
@@ -148,6 +148,11 @@ impl Host {
         let mut settings = lock(&self.inner.settings);
         for key in &keys {
             settings.remove(key);
+        }
+        drop(settings);
+        // As the store drops their rows: added again, they start without a chosen folder.
+        if let Some(local) = lock(&self.inner.local_settings).get_mut(ws) {
+            local.retain(|l| !gone.iter().any(|p| p.as_str() == l.plugin));
         }
     }
 

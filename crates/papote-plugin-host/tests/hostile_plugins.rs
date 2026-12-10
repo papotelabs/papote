@@ -53,6 +53,7 @@ fn quick() -> Timeouts {
         start: Duration::from_secs(10),
         tool: Duration::from_secs(10),
         handler: Duration::from_secs(2),
+        ..Timeouts::default()
     }
 }
 

@@ -16,10 +16,10 @@ use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::PluginError;
 use papote_core::plugin::manifest::Manifest;
 use papote_core::plugin::settings::edit::set_value;
-use papote_core::plugin::settings::resolve::{changed, resolve};
+use papote_core::plugin::settings::resolve::{changed, resolve_with};
 use papote_core::plugin::settings::{
-    PluginSettings, ReadOnlyReason, SETTINGS_CHANGED, SettingApproval, SettingsError, SettingsPage,
-    SettingsRefusal,
+    LocalSetting, PluginSettings, ReadOnlyReason, SETTINGS_CHANGED, SettingApproval, SettingsError,
+    SettingsPage, SettingsRefusal,
 };
 use papote_core::plugin::view::paths;
 use papote_core::view::{PatchOp, Topic};
@@ -90,16 +90,18 @@ impl Inner {
     }
 
     /// Reads and resolves the settings of `m` in `ws`; `before` is what was held, kept while the
-    /// folder is gone.
+    /// folder is gone. The settings kept on this computer (absolute folders) apply in every
+    /// case, the folder's absence included: they never come from it.
     fn read_settings(&self, ws: &WorkspaceSlug, m: &Manifest, before: Option<&Cached>) -> Cached {
         let folder = lock(&self.folders).get(ws).cloned();
         let plugin = m.id.as_str();
         let seen = look(folder.as_deref(), plugin);
+        let local = self.local(ws, plugin);
         match &seen {
             Seen::NoFolder => Cached {
                 settings: PluginSettings {
                     read_only: Some(ReadOnlyReason::NoFolder),
-                    ..PluginSettings::defaults(plugin, &m.settings)
+                    ..resolve_with(plugin, &m.settings, None, &BTreeMap::new(), &local)
                 },
                 text: None,
                 seen,
@@ -107,7 +109,10 @@ impl Inner {
             Seen::FolderGone => {
                 let (text, held) = match before {
                     Some(b) => (b.text.clone(), b.settings.clone()),
-                    None => (None, PluginSettings::defaults(plugin, &m.settings)),
+                    None => (
+                        None,
+                        resolve_with(plugin, &m.settings, None, &BTreeMap::new(), &local),
+                    ),
                 };
                 Cached {
                     settings: PluginSettings {
@@ -122,11 +127,12 @@ impl Inner {
                 let approved = self.approved(ws, plugin);
                 let (text, settings) = match read(folder.as_deref(), plugin, &seen) {
                     Ok(text) => {
-                        let s = resolve(plugin, &m.settings, text.as_deref(), &approved);
+                        let s =
+                            resolve_with(plugin, &m.settings, text.as_deref(), &approved, &local);
                         (text, s)
                     }
                     Err(why) => {
-                        let mut s = PluginSettings::defaults(plugin, &m.settings);
+                        let mut s = resolve_with(plugin, &m.settings, None, &approved, &local);
                         s.file_error = Some(why);
                         (None, s)
                     }
@@ -148,6 +154,17 @@ impl Inner {
             .flatten()
             .filter(|a| a.plugin == plugin)
             .map(|a| (a.key.clone(), a.hash.clone()))
+            .collect()
+    }
+
+    /// The values of `plugin` in `ws` kept on this computer, by key.
+    fn local(&self, ws: &WorkspaceSlug, plugin: &str) -> BTreeMap<String, Value> {
+        lock(&self.local_settings)
+            .get(ws)
+            .into_iter()
+            .flatten()
+            .filter(|l| l.plugin == plugin)
+            .map(|l| (l.key.clone(), l.value.clone()))
             .collect()
     }
 
@@ -229,20 +246,42 @@ impl Inner {
     pub(crate) fn apply_approvals(&self, ws: &WorkspaceSlug, list: Vec<SettingApproval>) {
         let _rereading = lock(&self.rereading);
         lock(&self.approvals).insert(ws.clone(), list);
+        self.resolve_cached(ws);
+    }
+
+    /// Records the settings of `ws` kept on this computer and resolves its cached settings
+    /// again with them.
+    pub(crate) fn apply_local_settings(&self, ws: &WorkspaceSlug, list: Vec<LocalSetting>) {
+        let _rereading = lock(&self.rereading);
+        lock(&self.local_settings).insert(ws.clone(), list);
+        self.resolve_cached(ws);
+    }
+
+    /// Resolves the cached settings of every plugin added to `ws` again from the text last
+    /// read, with the approvals and local settings held now, and tells what changed. A file
+    /// that was not read whole stays so (its error kept, none of its values); a page that was
+    /// read-only stays read-only. The caller holds `rereading`.
+    fn resolve_cached(&self, ws: &WorkspaceSlug) {
         for m in self.added_manifests(ws) {
             let key = (ws.clone(), m.id.to_string());
             let Some(before) = lock(&self.settings).get(&key).cloned() else {
                 continue;
             };
-            if matches!(before.seen, Seen::NoFolder | Seen::FolderGone) {
-                continue;
-            }
             let plugin = m.id.as_str();
+            let (approved, local) = (self.approved(ws, plugin), self.local(ws, plugin));
+            let resolved = resolve_with(
+                plugin,
+                &m.settings,
+                before.text.as_deref(),
+                &approved,
+                &local,
+            );
             let mut now = before.clone();
-            if before.settings.file_error.is_none() {
-                let approved = self.approved(ws, plugin);
-                now.settings = resolve(plugin, &m.settings, before.text.as_deref(), &approved);
-            }
+            now.settings = PluginSettings {
+                file_error: before.settings.file_error.clone(),
+                read_only: before.settings.read_only,
+                ..resolved
+            };
             self.replace_settings(ws, &m, Some(before), now);
         }
     }
@@ -336,3 +375,7 @@ mod settings_tests;
 #[cfg(test)]
 #[path = "settings_link_tests.rs"]
 mod settings_link_tests;
+
+#[cfg(test)]
+#[path = "settings_local_tests.rs"]
+mod settings_local_tests;

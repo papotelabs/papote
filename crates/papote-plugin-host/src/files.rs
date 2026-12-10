@@ -30,6 +30,34 @@ pub(crate) fn read_capped(path: &Path, max: u64) -> Result<Vec<u8>, ReadError> {
     Ok(bytes)
 }
 
+/// The text of the plugin's file at `path` under its folder `dir`, refused when it leads
+/// outside that folder (a link included) or is over `max` bytes. `what` names it in errors.
+/// Blocking.
+pub(crate) fn read_text(
+    dir: &Path,
+    path: &str,
+    what: &str,
+    max: u64,
+) -> Result<String, papote_core::plugin::PluginError> {
+    use papote_core::plugin::PluginError;
+    let unavailable = |e: io::Error| PluginError::Unavailable(format!("{what} {path}: {e}"));
+    let root = dir.canonicalize().map_err(unavailable)?;
+    let file = dir.join(path).canonicalize().map_err(unavailable)?;
+    if !file.starts_with(&root) {
+        return Err(PluginError::Invalid(format!(
+            "{what} {path:?} leads outside the plugin folder"
+        )));
+    }
+    let bytes = read_capped(&file, max).map_err(|e| match e {
+        ReadError::Io(e) => unavailable(e),
+        ReadError::TooLarge(_) => {
+            PluginError::Invalid(format!("{what} {path:?} is over {max} bytes"))
+        }
+    })?;
+    String::from_utf8(bytes)
+        .map_err(|_| PluginError::Invalid(format!("{what} {path:?} is not UTF-8 text")))
+}
+
 /// The SHA-256 of the file at `path`, lowercase hex, streamed (never the whole file in
 /// memory). Blocking.
 pub(crate) fn sha256_file(path: &Path) -> io::Result<String> {

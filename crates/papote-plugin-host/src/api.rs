@@ -7,8 +7,8 @@ use crate::assets::{agent_names, agent_texts, read as read_image};
 use crate::calls::ViewCall;
 use crate::catalog::Entry;
 use crate::compile::component_of;
-use crate::files::{ReadError, read_capped, sha256_file};
-use crate::host::{Host, Slot, lock};
+use crate::files::{read_text, sha256_file};
+use crate::host::{Host, lock};
 use crate::lifecycle::reset;
 use crate::sandbox::{locate, path_exts};
 use papote_core::ids::{ConversationId, WorkspaceSlug};
@@ -16,13 +16,14 @@ use papote_core::not_found::NotFoundReason;
 use papote_core::plugin::added::{Found, PluginGrant};
 use papote_core::plugin::details::{PluginDetails, details};
 use papote_core::plugin::granted_roots::GrantedRoot;
+use papote_core::plugin::handler_progress::ProgressSink;
 use papote_core::plugin::install_package::InstalledNow;
 use papote_core::plugin::live_grant::Allowances;
 use papote_core::plugin::manifest::Manifest;
 use papote_core::plugin::mcp::ToolOutcome;
 use papote_core::plugin::names::{PluginId, check_relative_path, check_view_path};
 use papote_core::plugin::power_ui::check_style_path;
-use papote_core::plugin::settings::{SettingApproval, SettingsError, SettingsPage};
+use papote_core::plugin::settings::{LocalSetting, SettingApproval, SettingsError, SettingsPage};
 use papote_core::plugin::unusable::HostPlace;
 use papote_core::plugin::view::{PluginState, PluginsSnapshot, StatusValue};
 use papote_core::plugin::view_ref::ViewRef;
@@ -53,52 +54,19 @@ impl Host {
             .clone();
         Ok((entry, manifest))
     }
-
-    fn backends(&self, ws: &WorkspaceSlug) -> Vec<Arc<Slot>> {
-        self.inner
-            .catalog()
-            .entries
-            .iter()
-            .filter_map(|e| e.manifest.as_ref().ok())
-            .filter(|m| m.backend.is_some())
-            .filter_map(|m| self.inner.slot(ws, m.id.as_str()).ok())
-            .collect()
-    }
 }
 
 /// Largest guide handed to the model (`papote.guide`).
 pub const MAX_GUIDE: u64 = 256 * 1024;
 
-/// The text of the plugin's file at `path`, refused when it leads outside the plugin's folder
-/// (a link included) or is over `max` bytes. `what` names it in errors.
-fn read_text(
-    dir: &std::path::Path,
-    path: &str,
-    what: &str,
-    max: u64,
-) -> Result<String, PluginError> {
-    let unavailable = |e: std::io::Error| PluginError::Unavailable(format!("{what} {path}: {e}"));
-    let root = dir.canonicalize().map_err(unavailable)?;
-    let file = dir.join(path).canonicalize().map_err(unavailable)?;
-    if !file.starts_with(&root) {
-        return Err(PluginError::Invalid(format!(
-            "{what} {path:?} leads outside the plugin folder"
-        )));
-    }
-    let bytes = read_capped(&file, max).map_err(|e| match e {
-        ReadError::Io(e) => unavailable(e),
-        ReadError::TooLarge(_) => {
-            PluginError::Invalid(format!("{what} {path:?} is over {max} bytes"))
-        }
-    })?;
-    String::from_utf8(bytes)
-        .map_err(|_| PluginError::Invalid(format!("{what} {path:?} is not UTF-8 text")))
-}
-
 #[async_trait::async_trait]
 impl PluginHost for Host {
     async fn shutdown(&self) {
         self.inner.shutdown().await;
+    }
+
+    fn secret_changed(&self, plugin: &PluginId, id: &str, set: bool) {
+        self.inner.secret_changed(plugin, id, set);
     }
 
     /// Idle plugins are started in parallel, each in its own task. Those whose tool list is
@@ -220,7 +188,20 @@ impl PluginHost for Host {
         handler: &str,
         args: Value,
     ) -> Result<Value, PluginError> {
-        let from = Some(ViewCall(view));
+        let from = Some(ViewCall(view, None));
+        self.handler_call(from, ws, plugin, handler, args).await
+    }
+
+    async fn call_view_with_progress(
+        &self,
+        ws: &WorkspaceSlug,
+        plugin: &str,
+        view: Option<&ViewRef>,
+        handler: &str,
+        args: Value,
+        progress: ProgressSink,
+    ) -> Result<Value, PluginError> {
+        let from = Some(ViewCall(view, Some(progress)));
         self.handler_call(from, ws, plugin, handler, args).await
     }
 
@@ -494,5 +475,9 @@ impl PluginHost for Host {
 
     fn set_setting_approvals(&self, ws: &WorkspaceSlug, approvals: Vec<SettingApproval>) {
         self.inner.apply_approvals(ws, approvals);
+    }
+
+    fn set_local_settings(&self, ws: &WorkspaceSlug, values: Vec<LocalSetting>) {
+        self.inner.apply_local_settings(ws, values);
     }
 }
