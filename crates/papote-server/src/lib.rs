@@ -25,6 +25,7 @@ mod error_data;
 pub mod experimental;
 mod experimental_methods;
 mod feedback_methods;
+mod folder_probe;
 mod folder_sources;
 mod folder_trash;
 mod fs_methods;
@@ -50,6 +51,9 @@ mod notifications;
 pub mod os_signals;
 mod outbox;
 pub mod output_retention;
+mod plugin_asks_methods;
+mod plugin_call_progress;
+mod plugin_conversations;
 mod plugin_life_rpc;
 pub mod plugin_loading;
 mod plugin_methods;
@@ -90,6 +94,7 @@ mod stores;
 mod stream_lanes;
 pub mod system;
 mod updates_methods;
+mod view_state_methods;
 mod window_console_methods;
 mod workspace_folder;
 pub mod workspace_folders;
@@ -271,13 +276,24 @@ pub fn app(
     // turns: the agent's approval level answers, and the person when it asks.
     let grant_desk = Arc::new(papote_core::plugin::grant_desk::GrantDesk::default());
     host.set_grant_desk(grant_desk.clone());
+    // A plugin's own `confirm.ask` waits here for the turn whose call it serves: always a card.
+    let confirm_desk = Arc::new(papote_core::plugin::confirm_ask::ConfirmDesk::default());
+    host.set_confirm_desk(confirm_desk.clone());
     // Who owns each process, for a power plugin (the Monitor): the plugins' own processes are
     // registered by the host, the conversations' described from the store.
     let owners = stores.owners.clone();
     let read = process_owners::described(owners.clone(), stores.store.clone());
     host.set_process_owners(owners, read);
+    // A plugin's `conversation.*` and its workspace's name are the engine's, bound below.
+    let late_conversations = Arc::new(plugin_conversations::LateConversations::default());
+    host.set_conversations(late_conversations.clone());
     let host: Arc<dyn PluginHost> = Arc::new(host);
-    let settings = SettingsService::new(stores.store.clone(), host.clone(), stores.approvals);
+    let settings = SettingsService::new(stores.store.clone(), host.clone(), stores.approvals)
+        .with_folders(stores.local_settings, Arc::new(folder_probe::DiskFolders));
+    let view_state = papote_core::plugin::view_state::ViewStateService::new(
+        stores.store.clone(),
+        stores.view_states,
+    );
     let secrets = Arc::new(SecretService::new(
         stores.secrets,
         host.clone(),
@@ -314,6 +330,7 @@ pub fn app(
     )
     .with_refusal_desk(refusals)
     .with_grant_desk(grant_desk)
+    .with_confirm_desk(confirm_desk)
     .with_levels(stores.levels.clone())
     .with_origin_desk(origins)
     .with_browser(pages)
@@ -356,6 +373,7 @@ pub fn app(
     let gateway = engine.plugin_gateway();
     let keymap = Keymap::new(stores.keys);
     let engine = Arc::new(engine);
+    late_conversations.bind(&engine);
     agent_files::start(Arc::downgrade(&engine), Arc::downgrade(&hub));
     let app = Arc::new(App {
         clock,
@@ -366,6 +384,7 @@ pub fn app(
         activity_writer,
         keymap,
         settings,
+        view_state,
         providers,
         notifications: bell,
         secrets,

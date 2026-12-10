@@ -1,8 +1,11 @@
 //! The `secrets.*` methods: the secret store for the shell (wiki: Secrets), through the core's
 //! [`SecretService`]. The shell sees the store's state and the **names** of the secrets that
-//! hold a value, never a value, except in one answer: `secrets.reveal`, when the person
-//! presses **Show** or **Copy** on a `secret` card, to that window only. Every change is
-//! published on the topic `secrets`, so every window follows.
+//! hold a value, never a value, except in two answers, to the pressing window only:
+//! `secrets.reveal`, when the person presses **Show** or **Copy** on a `secret` card, and
+//! `secrets.revealSetting`, when they press **Show** on a secret setting of a plugin's settings
+//! page (as built 2026-12-10). Each logs the access in Activity, never the value. Every change
+//! is published on the topic `secrets`, so every window follows; `secrets.set` and
+//! `secrets.clear` also send the plugin's running processes `secret.changed`.
 //!
 //! | Method | Params | Result |
 //! |---|---|---|
@@ -15,9 +18,13 @@
 //! | `secrets.set` | [`SecretsSetParams`] | [`PluginSecrets`] |
 //! | `secrets.clear` | [`SecretsClearParams`] | [`PluginSecrets`] |
 //! | `secrets.reveal` | [`SecretsRevealParams`] | [`SecretsRevealResult`] |
+//! | `secrets.revealSetting` | [`SecretsRevealSettingParams`] | [`SecretsRevealResult`] |
 //!
 //! A refusal is `-32002` with [`SecretsRefusalData`]; an unknown plugin or card `-32001`; a
-//! value or a secret id the manifest does not declare `-32602`.
+//! value or a secret id the manifest does not declare `-32602`. `secrets.revealSetting` is
+//! gated as a card's press: a plugin not added to the workspace, or whose recorded grant does
+//! not declare the id, and a secret with no value are `-32002` `unavailable`; a locked store
+//! `-32002` `locked`.
 
 use crate::error_data::{NotFoundData, data};
 use crate::methods::App;
@@ -114,8 +121,25 @@ pub struct SecretsRevealParams {
     pub action: RevealAction,
 }
 
-/// `secrets.reveal` result: the value, for this window, now. The shell hides it after 30 s
-/// (Show) or clears the clipboard after 30 s if unchanged (Copy), and keeps it nowhere.
+/// `secrets.revealSetting` params: the person pressed **Show** on a `"type": "secret"` setting
+/// of a plugin's settings page in a workspace. Only the shell sends it, from the person's
+/// press; no agent tool reaches it.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SecretsRevealSettingParams {
+    /// The workspace whose plugin settings page it is; the plugin must be added there.
+    pub workspace: WorkspaceSlug,
+    /// The plugin's id.
+    pub plugin: String,
+    /// The secret's id: the setting's key, declared in its recorded grant's
+    /// `permissions.secrets`.
+    pub id: String,
+}
+
+/// `secrets.reveal` and `secrets.revealSetting` result: the value, for this window, now. The
+/// shell hides it after 30 s (Show) or clears the clipboard after 30 s if unchanged (Copy), and
+/// keeps it nowhere.
 #[derive(Clone, Serialize, TS)]
 #[ts(export)]
 pub struct SecretsRevealResult {
@@ -236,6 +260,7 @@ impl App {
             "secrets.set" => self.set_secret(params).await,
             "secrets.clear" => self.clear_secret(params).await,
             "secrets.reveal" => self.reveal(params).await,
+            "secrets.revealSetting" => self.reveal_setting(params).await,
             _ => return None,
         })
     }
@@ -292,4 +317,33 @@ impl App {
             value: revealed.value,
         })
     }
+
+    /// Reads a secret setting's value for the window that pressed **Show** on the plugin's
+    /// settings page, and logs the access (never the value) in the workspace's Activity.
+    async fn reveal_setting(&self, params: Value) -> Result<Value, RpcError> {
+        let p: SecretsRevealSettingParams = parse_params(params)?;
+        // A plugin id that cannot be one names no secret: refused as an unknown secret is.
+        let plugin = PluginId::parse(&p.plugin).map_err(|_| {
+            RevealError::Unavailable(papote_core::show_secret::UNKNOWN_REFERENCE.into())
+        })?;
+        let revealed = self
+            .engine
+            .reveal_setting(&p.workspace, &plugin, &p.id)
+            .await?;
+        self.activity.record(Activity::one(
+            revealed.workspace.clone(),
+            &revealed.plugin,
+            ActivityInterface::Secrets,
+            revealed.id.clone(),
+            ActivityOutcome::Allowed,
+            0,
+            Some(SHOWN_IN_SETTINGS.to_owned()),
+        ));
+        to_json(&SecretsRevealResult {
+            value: revealed.value,
+        })
+    }
 }
+
+/// The Activity reason of a secret setting shown on its plugin's settings page.
+pub const SHOWN_IN_SETTINGS: &str = "shown in Settings";

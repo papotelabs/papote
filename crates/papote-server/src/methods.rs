@@ -43,6 +43,8 @@ pub struct App {
     /// Plugin settings, for the `plugin.settings*` methods: the files in the workspace folders
     /// (through the host) and the approvals in the person's store.
     pub settings: papote_core::plugin::settings::service::SettingsService,
+    /// The plugins' view state, for the `plugin.state.*` methods: kept in the person's store.
+    pub view_state: papote_core::plugin::view_state::ViewStateService,
     /// Settings › Providers & models: the provider list, Detect and the default, for the
     /// `providers.*` methods. It owns the engine's replaceable provider set.
     pub providers: Arc<crate::provider_admin::ProviderAdmin>,
@@ -156,6 +158,8 @@ impl App {
             }
             // Its output goes to this connection's outbox; `pty.attach` answers first itself.
             m if m.starts_with("pty.") => self.call_pty_method(conn, outbox, req).await,
+            // Its progress goes to this connection's outbox, before its answer.
+            "plugin.call" => Some(self.plugin_call(outbox, req).await),
             other => Some(self.call_simple(conn, other, req).await),
         }
     }
@@ -173,6 +177,12 @@ impl App {
         let namespace = method.split_once('.').map_or(method, |(ns, _)| ns);
         let routed = match namespace {
             "unsub" if method == "unsub" => Some(self.unsub(conn, p)),
+            "conversation" if method == papote_core::plugin::plugin_asks::PROPOSE => {
+                Some(self.conversation_propose(p).await)
+            }
+            "plugin" if method == crate::plugin_asks_methods::PLUGIN_NOTIFY_METHOD => {
+                Some(self.plugin_notify(p).await)
+            }
             "conversation" | "card" => self.call_conversation_method(method, p).await,
             "settings" => self.call_core_settings_method(method, p).await,
             "workspace" => self.call_workspace_method(method, p).await,
@@ -193,6 +203,9 @@ impl App {
             "general" => self.call_general_method(method, p).await,
             "plugin" if method.starts_with("plugin.settings") => {
                 self.call_settings_method(method, p).await
+            }
+            "plugin" if method.starts_with("plugin.state.") => {
+                self.call_view_state_method(method, p).await
             }
             "plugin" | "link" => self.call_plugin_method(method, conn, p).await,
             _ => None,

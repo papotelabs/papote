@@ -8,7 +8,8 @@ use papote_core::link::LinkStore;
 use papote_core::notification::NotificationStore;
 use papote_core::plugin::activity_store::ActivityStore;
 use papote_core::plugin::browser::screencast::{NoScreencasts, Screencasts};
-use papote_core::plugin::settings::SettingApprovalStore;
+use papote_core::plugin::settings::{LocalSettingStore, SettingApprovalStore};
+use papote_core::plugin::view_state::ViewStateStore;
 use papote_core::process_owners::ProcessOwners;
 use papote_core::secret_store::SecretStore;
 use papote_core::store::Store;
@@ -25,6 +26,10 @@ pub struct Stores {
     pub keys: Arc<dyn KeyBindingStore>,
     /// The person's approvals of `sensitive` plugin settings read from a workspace's file.
     pub approvals: Arc<dyn SettingApprovalStore>,
+    /// The plugin settings kept on this computer (absolute folders), never in a workspace.
+    pub local_settings: Arc<dyn LocalSettingStore>,
+    /// The plugins' view state (`plugin.state.*`), never in a workspace folder.
+    pub view_states: Arc<dyn ViewStateStore>,
     /// The saved output of the core's command tool (`out_<n>`).
     pub outputs: Arc<dyn OutputStore>,
     /// The core's own grant per workspace, owner `papote`.
@@ -77,6 +82,8 @@ impl Stores {
             activity: store.clone(),
             keys: store.clone(),
             approvals: store.clone(),
+            local_settings: store.clone(),
+            view_states: store.clone(),
             outputs: store.clone(),
             core_grants: store.clone(),
             levels: store.clone(),

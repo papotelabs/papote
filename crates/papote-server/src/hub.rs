@@ -358,6 +358,16 @@ impl EventSink for Hub {
         );
     }
 
+    /// Sends `turn.ended` to the connections watching `workspace/<slug>`: a turn of one of its
+    /// conversations ended, for the views of the workspace. Not a patch; lost with nobody
+    /// watching (the conversation's header and turns carry the end).
+    fn turn_ended(&self, ended: papote_core::turn_ended::TurnEnded) {
+        self.tell(
+            &Topic::Workspace(ended.workspace.clone()),
+            notification(papote_core::turn_ended::TURN_ENDED, &ended),
+        );
+    }
+
     /// Sends `notification` to every connection: a new entry of the bell, already saved.
     fn notification(&self, entry: Notification) {
         self.tell_all(notification(NOTIFICATION, &entry));

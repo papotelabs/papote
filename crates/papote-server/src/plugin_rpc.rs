@@ -36,6 +36,14 @@ pub struct PluginCallParams {
     #[serde(default)]
     #[ts(optional, type = "Record<string, unknown>")]
     pub args: Option<Value>,
+    /// `true`: the view hears the handler's progress. The host puts a token in the call's
+    /// `params._meta.progressToken`, each report the handler sends gives it a full handler
+    /// timeout from then (within 10 minutes in all), and reaches this connection as
+    /// `plugin.callProgress` naming this request, before the answer. Absent or `false`: no
+    /// token, the fixed handler timeout, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub progress: Option<bool>,
 }
 
 /// `plugin.call` result: what the handler returned.

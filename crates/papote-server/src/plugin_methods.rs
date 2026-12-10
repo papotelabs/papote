@@ -28,7 +28,7 @@ use crate::error_data::{
     NotFoundData, PluginErrorData, PluginUnavailableData, UnavailableReason, bounded_plugin_data,
     data,
 };
-use crate::hub::ConnId;
+use crate::hub::{ConnId, Outbox};
 use crate::methods::App;
 use crate::plugin_life_rpc::{
     PluginChangePermissionsParams, PluginChangePermissionsResult, PluginDetectProgramsParams,
@@ -43,7 +43,7 @@ use crate::plugin_rpc::{
     PluginRunCommandParams, PluginRunMenuItemParams, PluginRunResult, PluginSearchParams,
     PluginViewParams, PluginViewResult,
 };
-use crate::rpc::{RpcError, codes, parse_params, to_json};
+use crate::rpc::{Request, RpcError, codes, parse_params, to_json};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use papote_core::ids::WorkspaceSlug;
@@ -128,7 +128,6 @@ impl App {
         params: Value,
     ) -> Option<Result<Value, RpcError>> {
         let result = match method {
-            "plugin.call" => self.plugin_call(params).await,
             "plugin.runCommand" => self.plugin_run_command(params).await,
             "plugin.runMenuItem" => self.plugin_run_menu_item(params).await,
             "plugin.search" => self.plugin_search(params).await,
@@ -309,13 +308,26 @@ impl App {
         })
     }
 
-    async fn plugin_call(&self, params: Value) -> Result<Value, RpcError> {
-        let p: PluginCallParams = parse_params(params)?;
+    /// `plugin.call`, from [`App::call`]: asked with `progress`, its handler's progress reaches
+    /// this connection as `plugin.callProgress` naming the request
+    /// ([`crate::plugin_call_progress`]).
+    pub(crate) async fn plugin_call(
+        &self,
+        outbox: &Outbox,
+        req: &Request,
+    ) -> Result<Value, RpcError> {
+        let p: PluginCallParams = parse_params(req.params.clone())?;
         let args = p.args.unwrap_or_else(|| json!({}));
-        let value = self
-            .plugins
-            .call(&p.workspace, &p.plugin, p.view.as_ref(), &p.handler, args)
-            .await?;
+        let (ws, plugin, view, handler) = (&p.workspace, &p.plugin, p.view.as_ref(), &p.handler);
+        let value = if p.progress == Some(true) {
+            let sink = crate::plugin_call_progress::sink(outbox.clone(), req.id.clone());
+            let call = self
+                .plugins
+                .call_with_progress(ws, plugin, view, handler, args, sink);
+            call.await?
+        } else {
+            self.plugins.call(ws, plugin, view, handler, args).await?
+        };
         to_json(&PluginCallResult { value })
     }
 
