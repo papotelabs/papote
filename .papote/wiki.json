@@ -843,6 +843,10 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/plugin/contribute_parse.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/tab_places.rs"
         }
       ],
       "page": "wiki/plugin-system/plugin-manifest.md"
@@ -940,6 +944,14 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/find_place.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/showFollow.ts"
         }
       ],
       "page": "wiki/backend/core-tools-and-cards.md"
@@ -1025,6 +1037,14 @@
         {
           "kind": "file",
           "path": "shell/src/ui/plugins/RemoteView.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/componentSpecs.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/NodeAnchor.tsx"
         }
       ],
       "page": "wiki/plugin-system/remote-rendering.md"
@@ -3662,7 +3682,7 @@
     {
       "id": "5cd61c43-df6c-41df-83aa-fc9054eb7536",
       "name": "Show links",
-      "description": "Design (2026-12-10, not built) of `show:` links: an agent answers \"where is the button to do x\" with a chip that opens the page and rings the element, from anchors the shell and plugin tabs mark and a catalogue tool, `papote.find_place`, that gives the agent ready links.",
+      "description": "`show:` links, built in Papote 0.1.10: an agent answers \"where is the button to do x\" with a chip that opens the page and rings the element, from anchors the shell and plugin tabs mark and a catalogue tool, `papote.find_place`, that gives the agent ready links. No bundled plugin declares tab places yet.",
       "dir": "Interface",
       "sources": [
         {
@@ -3728,6 +3748,62 @@
         {
           "kind": "file",
           "path": ".papote/wiki/backend/core-tools-and-cards.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/show_link.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/find_place.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/find_place_plugins.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/places.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/places.json"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/find_place.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/tab_places.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/showLink.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/showFollow.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/bellLinks.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/links/LinkChip.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/NodeAnchor.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/test/places.test.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/componentSpecs.ts"
         }
       ],
       "page": "wiki/interface/show-links.md"

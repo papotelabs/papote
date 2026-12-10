@@ -85,7 +85,7 @@ Each item is to finish (an unfinished feature), to decide (a choice for the pers
 | Aim and UI practices | [[Design principles]], [[UI component guidelines]] |
 | Window, tabs, panes, Home | [[App shell and workspace]], [[Boot screen]] |
 | Addresses of the UI | [[URL format]] |
-| `show:` links and the places catalogue (design) | [[Show links]] |
+| `show:` links and the places catalogue (built 0.1.10) | [[Show links]] |
 | Conversations, images, agent calls | [[Conversations and agents]], [[Prepared conversations]], [[Learning from conversations]] |
 | How an agent reaches the person | [[Agent–user interaction]] |
 | Changing a workspace while using it | [[Customisation]] |

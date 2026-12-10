@@ -150,11 +150,13 @@ A tab's context changes when the address under it does (a link, Back, Forward, i
 | Code | Refused |
 |---|---|
 | `bad-tag` | An unknown tag |
-| `bad-prop` | A prop the tag does not have |
+| `bad-prop` | A prop the tag does not have, or a shared `anchor` that is not 1 to 64 letters, digits, `_` or `-` |
 | `bad-node` | A missing parent or index, a child the parent does not take (see `only`, `within` and `most` in `COMPONENTS`), more than 20,000 nodes in the view, a tree deeper than 64 |
 | `bad-record` | A record that is not a mutation |
 | `bad-command` | A `command` to a node that is not a widget, or a name the widget does not take |
 | `bad-navigate` | A `navigate` that breaks the rules below |
+
+**The shared `anchor` prop** (built 2026-12-10): every tag takes `anchor` besides its own props, listed once in `SHARED_PROPS` (`packages/plugin/src/componentSpecs.ts`) and checked by `shell/src/plugins/tree.ts`. The shell marks the first element the node draws `data-anchor="<plugin>.<anchor>"` (`shell/src/ui/plugins/NodeAnchor.tsx`), so a `show:` link from `papote.find_place` rings it; a rich widget or a `ui-frame` is marked on its host. `ui-popover` and `ui-menu` keep their own `anchor` (the node they open at), and an overlay is not marked. Which anchors are offered is the tab's `places` in the manifest ([[Show links#Plugin tabs]]).
 
 ### `command`, `navigate`, `config`, `announce`, `toast`
 - **`command`** `{ "t": "command", "node", "name", "args" }`: a command to a rich widget (`ui-code-editor`, `ui-diff`, `ui-log`, `ui-slot`), typed in the SDK by `WidgetCommands`; `view.command(node, name, args)`. A `focus` command, and the focus part of a `select`, moves the focus only under the focus rule of [[Remote rendering#Menus, keys and focus]]; the selection is set either way (`shell/src/editor/reveal.ts` `selectForView`, `shell/src/terminal/TerminalWidget.tsx`). One sent before the widget is drawn waits for it (32 per node); the queue of a node that is removed from the tree before it is drawn is dropped (after each `mutations` batch), not kept. See [[Code editor widget]], [[Diff widget]], [[Log widget]].
