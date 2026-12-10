@@ -46,10 +46,18 @@ export const SETTINGS_EVENT = "settings";
 const isText = (v: unknown): v is string => typeof v === "string";
 const isTextOrNull = (v: unknown): v is string | null => v === null || v === undefined || typeof v === "string";
 
+/** A detection; `email` and `orgName` may be missing, from a core older than the account. */
 export function isCli(v: unknown): v is ClaudeCli {
   return isObject(v) && typeof v.found === "boolean" && typeof v.signedIn === "boolean"
     && isTextOrNull(v.path) && isTextOrNull(v.version) && isTextOrNull(v.signInMethod)
-    && isTextOrNull(v.subscription) && isTextOrNull(v.problem);
+    && isTextOrNull(v.subscription) && isTextOrNull(v.email) && isTextOrNull(v.orgName)
+    && isTextOrNull(v.problem);
+}
+
+/** A checked detection, the account an older core leaves out made `null`; undefined when it is not one. */
+export function cliOf(v: unknown): ClaudeCli | undefined {
+  if (!isCli(v)) return undefined;
+  return { ...v, email: v.email ?? null, orgName: v.orgName ?? null };
 }
 
 export function isWindow(v: unknown): v is PlanWindow {

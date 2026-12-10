@@ -3,7 +3,7 @@
 // state, and the checks of what the backend answers.
 
 import { describe, expect, it } from "vitest";
-import { isCli, isStatusRead, refreshMinutesOf, type PlanUsage } from "../shared/types.ts";
+import { cliOf, isCli, isStatusRead, refreshMinutesOf, type PlanUsage } from "../shared/types.ts";
 import {
   cliState, columnsOf, meterFigure, meterName, meterReset, meters, overallText, planName, troubled, untilText,
 } from "../views/model.ts";
@@ -171,7 +171,7 @@ describe("the panel's service filter", () => {
 });
 
 describe("Claude Code's state and the checks", () => {
-  const cli = { found: true, path: "c", version: "2.1.319", signedIn: true, signInMethod: "claude.ai", subscription: "max", problem: null, configDir: null, detectedAt: 1 };
+  const cli = { found: true, path: "c", version: "2.1.319", signedIn: true, signInMethod: "claude.ai", subscription: "max", email: "a@b.c", orgName: "Acme", problem: null, configDir: null, detectedAt: 1 };
 
   it("tells not installed, not signed in, a problem and ready apart", () => {
     expect(cliState(cli)).toBe("ready");
@@ -185,6 +185,11 @@ describe("Claude Code's state and the checks", () => {
   it("checks what the backend answers before it is drawn", () => {
     expect(isCli(cli)).toBe(true);
     expect(isCli({ found: "yes" })).toBe(false);
+    expect(isCli({ ...cli, email: 3 })).toBe(false);
+    const { email: _email, orgName: _org, ...older } = cli;
+    expect(cliOf(older)).toEqual({ ...cli, email: null, orgName: null });
+    expect(cliOf(cli)).toEqual(cli);
+    expect(cliOf({ found: "yes" })).toBeUndefined();
     expect(isStatusRead({ readAt: 1, status: { indicator: "none", description: "", url: "https://x", updatedAt: null, components: [], incidents: [] } })).toBe(true);
     expect(isStatusRead({ readAt: 1, status: { indicator: "none", components: [{}] } })).toBe(false);
     expect(refreshMinutesOf({ refreshMinutes: 12 })).toBe(12);

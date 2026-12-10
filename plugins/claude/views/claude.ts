@@ -68,6 +68,12 @@ function cliBadges(c: ClaudeCli, state: ReturnType<typeof cliState>): ElementNod
   return badges;
 }
 
+/** The account signed in, its organization after it when said. Only drawn: never sent or logged. */
+function account(c: ClaudeCli): string {
+  if (!c.email) return s.t("unknown");
+  return c.orgName ? s.t("accountOrg", { email: c.email, org: c.orgName }) : c.email;
+}
+
 function cliFacts(c: ClaudeCli): ElementNode {
   const fact = (label: string, value: string, mono = false) => el("ui-kv-item", { label, ...(mono ? { mono } : {}) }, [value]);
   const facts = [
@@ -77,6 +83,7 @@ function cliFacts(c: ClaudeCli): ElementNode {
   if (c.signedIn) {
     facts.push(fact(s.t("factPlan"), planName(c.subscription) ?? s.t("unknown")));
     if (c.signInMethod) facts.push(fact(s.t("factMethod"), c.signInMethod));
+    facts.push(fact(s.t("factAccount"), account(c)));
   }
   if (typeof c.detectedAt === "number") facts.push(fact(s.t("factDetected"), s.ago(c.detectedAt, now())));
   return el("ui-kv", { label: s.t("cliHeading") }, facts);

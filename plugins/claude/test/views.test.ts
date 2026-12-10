@@ -8,7 +8,7 @@ const NOW = Date.now();
 const sec = (ms: number) => Math.floor((NOW + ms) / 1000);
 
 const CLI = { found: true, path: "C:\\Users\\me\\.local\\bin\\claude.exe", version: "2.1.319", signedIn: true,
-  signInMethod: "claude.ai", subscription: "max", problem: null, configDir: null, detectedAt: NOW - 60_000 };
+  signInMethod: "claude.ai", subscription: "max", email: "a@b.c", orgName: "Acme", problem: null, configDir: null, detectedAt: NOW - 60_000 };
 const PLAN = { status: "allowed", limitType: null, resetsAt: null, usingOverage: false, reportedAt: NOW - 180_000,
   fiveHour: { utilization: 0.34, resetsAt: sec(2 * 3600_000 + 600_000) }, sevenDay: { utilization: 0.41, resetsAt: sec(66 * 3600_000) } };
 const STATUS = (components: { name: string; status: string }[], indicator = "none", description = "All Systems Operational") => ({
@@ -98,6 +98,30 @@ describe("the Claude tab", () => {
     expect(shell.one("ui-empty").props.title).toBe("No Claude Code turn yet: the quota shows after your first one.");
   });
 
+  it("shows the account signed in, its organization after it when said", async () => {
+    await start("claude", backend());
+    const facts = () => shell.all("ui-kv-item").map((n) => String(n.props.label));
+    const account = () => shell.textOf(shell.one("ui-kv-item", { label: "Account" }));
+    expect(facts()).toEqual(["Version", "Program", "Plan", "Signed in with", "Account", "Detected"]);
+    expect(account()).toBe("a@b.c · Acme");
+
+    await start("claude", backend({ "cli.inspect": () => ({ cli: { ...CLI, orgName: null } }) }));
+    expect(account()).toBe("a@b.c");
+
+    await start("claude", backend({ "cli.inspect": () => ({ cli: { ...CLI, email: null, orgName: null } }) }));
+    expect(account()).toBe("Not said");
+  });
+
+  it("shows no account when not signed in, and tolerates a core that leaves the account out", async () => {
+    await start("claude", backend({ "cli.inspect": () => ({ cli: { ...CLI, signedIn: false, email: null, orgName: null } }) }));
+    expect(shell.all("ui-kv-item").some((n) => n.props.label === "Account")).toBe(false);
+
+    const { email: _email, orgName: _org, ...older } = CLI;
+    await start("claude", backend({ "cli.inspect": () => ({ cli: older }) }));
+    expect(errors()).toBe("");
+    expect(shell.textOf(shell.one("ui-kv-item", { label: "Account" }))).toBe("Not said");
+  });
+
   it("says Claude Code is not found", async () => {
     await start("claude", backend({ "cli.inspect": () => ({ cli: { ...CLI, found: false, path: null, version: null, signedIn: false } }) }));
     expect(shell.text()).toContain("Not found");
@@ -178,6 +202,8 @@ describe("the Status panel", () => {
     expect(t).not.toContain("Claude API");
     expect(shell.all("ui-meter").map((m) => `${String(m.props.label)} ${String(m.props.text)}`)).toEqual(["Five hours 34% used", "Seven days 41% used"]);
     expect(shell.all("ui-link").some((l) => l.props.href === "papote:claude")).toBe(true);
+    // The panel may be on screen while sharing: the account is the tab's only.
+    expect(t).not.toContain("a@b.c");
   });
 
   it("at two columns: only the services that are not operational, and the plan's name", async () => {

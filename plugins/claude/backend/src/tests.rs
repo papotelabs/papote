@@ -28,7 +28,8 @@ const SUMMARY: &str = r#"{
 }"#;
 
 const CLAUDE: &str = r#"{ "cli": { "found": true, "path": "C:\\c\\claude.exe", "version": "2.1.319", "signedIn": true,
-  "signInMethod": "claude.ai", "subscription": "max", "problem": null, "configDir": null, "detectedAt": 1 },
+  "signInMethod": "claude.ai", "subscription": "max", "email": "a@b.c", "orgName": "Acme", "problem": null,
+  "configDir": null, "detectedAt": 1 },
   "plan": { "reportedAt": 5, "status": "allowed", "limitType": null, "resetsAt": null,
   "fiveHour": { "utilization": 0.5, "resetsAt": 100 }, "sevenDay": null, "usingOverage": false } }"#;
 
@@ -179,6 +180,9 @@ fn cli_and_quota_come_from_claude_status() {
     let mut s = started(&host);
     let cli = ask(&mut s, "cli.inspect", json!({}));
     assert_eq!(cli["result"]["cli"]["version"], "2.1.319");
+    // The account passes through untouched, for the views to draw.
+    assert_eq!(cli["result"]["cli"]["email"], "a@b.c");
+    assert_eq!(cli["result"]["cli"]["orgName"], "Acme");
     assert_eq!(cli["result"].get("plan"), None);
     let quota = ask(&mut s, "quota.read", Value::Null);
     assert_eq!(quota["result"]["plan"]["fiveHour"]["utilization"], 0.5);

@@ -27,6 +27,8 @@ const EN = {
   factProgram: "Program",
   factPlan: "Plan",
   factMethod: "Signed in with",
+  factAccount: "Account",
+  accountOrg: "{email} · {org}",
   factDetected: "Detected",
   unknown: "Not said",
   cliSub: "As Papote's Claude Code provider detected it. Another program is set in {providers}.",

@@ -3,7 +3,7 @@
 // service and the sign-in help. Only `ui-*` components; the words come from strings.ts.
 
 import { ask, call, el, workspaceLink, type ElementNode } from "@papote/plugin/view";
-import { isCli, isPlan, isStatusRead, type ClaudeCli, type PlanUsage, type Service, type StatusRead } from "../shared/types.ts";
+import { cliOf, isPlan, isStatusRead, type ClaudeCli, type PlanUsage, type Service, type StatusRead } from "../shared/types.ts";
 import { meterFigure, meterName, meterReset, overallLook, overallText, serviceLook, type Meter } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
@@ -28,7 +28,7 @@ const field = (v: unknown, key: string): unknown => (typeof v === "object" && v 
 
 /** Claude Code's state; `refresh` runs the provider's Detect first (about 10 s). */
 export const readCli = (refresh = false): Promise<Source<ClaudeCli>> =>
-  read("cli.inspect", refresh ? { refresh: true } : {}, (v) => { const c = field(v, "cli"); return isCli(c) ? c : undefined; });
+  read("cli.inspect", refresh ? { refresh: true } : {}, (v) => cliOf(field(v, "cli")));
 
 /** A report's `plan`: null when none, undefined when it is not a plan. */
 function planOf(p: unknown): PlanUsage | null | undefined {
