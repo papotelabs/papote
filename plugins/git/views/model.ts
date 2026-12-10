@@ -14,18 +14,29 @@ export const SIDES: readonly DiffSideName[] = ["conflict", "staged", "unstaged",
 export const WHITESPACE = ["all", "ignore-change", "ignore-all", "ignore-cr-at-eol"] as const;
 export type WhitespaceName = (typeof WHITESPACE)[number];
 
-/** How a file is shown, when the address says (`?view=`): its diff, its blame; a conflict opens as the resolver. */
-export type PlaceView = "diff" | "blame";
+/**
+ * How a file is shown, when the address says (`?view=`): its diff, its blame (a conflict opens as
+ * the resolver); or `compare`, the comparison of two refs (`&base=<ref>&head=<ref>`), its list of
+ * files without a path, one file's diff with one.
+ */
+export type PlaceView = "diff" | "blame" | "compare";
 
 /** What the tab's address asks for. */
 export interface Place {
   path: string;
   side: DiffSideName | null;
   view?: PlaceView | null;
+  /** The comparison's refs (`?view=compare&base=…&head=…`), as the address gives them; "" when missing. */
+  base?: string;
+  head?: string;
 }
 
 function viewOf(v: unknown): PlaceView | null {
-  return v === "diff" || v === "blame" ? v : null;
+  return v === "diff" || v === "blame" || v === "compare" ? v : null;
+}
+
+function text(v: unknown): string {
+  return typeof v === "string" ? v : "";
 }
 
 function strings(v: unknown): string[] {
@@ -43,13 +54,24 @@ function sideOf(v: unknown): DiffSideName | null {
 /** The tab's context (`{ tab, path, query }`) read as a place. */
 export function readPlace(context: Record<string, unknown>): Place {
   const query = queryOf(context.query);
-  return { path: strings(context.path).join("/"), side: sideOf(query.side), view: viewOf(query.view) };
+  const place: Place = { path: strings(context.path).join("/"), side: sideOf(query.side), view: viewOf(query.view) };
+  if (place.view === "compare") return { ...place, side: null, base: text(query.base), head: text(query.head) };
+  return place;
 }
 
-/** A pane's context: the work area's route, a place when it shows the Git tab. */
+/** A pane's context: the work area's route, a place when it shows the Git tab (not a comparison, whose files are not changes). */
 export function routePlace(context: Record<string, unknown>): Place | null {
   const route = queryOf(context.route);
-  return route.tab === "git" ? { path: strings(route.path).join("/"), side: sideOf(queryOf(route.query).side) } : null;
+  if (route.tab !== "git" || viewOf(queryOf(route.query).view) === "compare") return null;
+  return { path: strings(route.path).join("/"), side: sideOf(queryOf(route.query).side) };
+}
+
+/**
+ * The comparison of `base` and `head` as a pull request shows it: its list of files
+ * (`/w/<ws>/git?view=compare&base=…&head=…`), or one file's diff (`/w/<ws>/git/<path>?view=compare&…`).
+ */
+export function compareHref(base: string, head: string, path = ""): string {
+  return workspaceLink(["git", ...(path === "" ? [] : path.split("/"))], { view: "compare", base, head });
 }
 
 /** The link a row opens: its file's diff on that side, in the Git tab. */

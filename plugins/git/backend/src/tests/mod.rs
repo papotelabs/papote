@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod branch_tests;
+mod compare_tests;
 mod config_tests;
 mod decoration_tests;
 mod edit_tests;

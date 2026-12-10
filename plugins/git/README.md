@@ -232,6 +232,52 @@ handler (`backend/src/explore.rs`, tests `src/tests/explore_tests.rs`, `test/exp
 - **Not built:** the history of one file in the tab (the handler takes `path`), the blame of an
   older revision, a commit's own page, and `oursLabel`/`theirsLabel` (the markers name the sides).
 
+## Compare two refs, as a pull request shows them
+
+A read-only view of the Git tab (`views/compare.ts`, drawn by `gitTab.ts`; `backend/src/compare.rs`;
+tests `src/tests/compare_tests.rs`, `test/compare.test.ts`) that another plugin opens with
+`navigate({ route })`, since a plugin cannot call Git's handlers. Its routes follow the tab's own
+(`?view=` on the overview or on a file's path), so a file named `compare` never collides:
+
+| Route | Shows |
+|---|---|
+| `/w/<ws>/git?view=compare&base=<ref>&head=<ref>` | the files changed between `base...head`: from the merge base of the two to `head`, as a pull request's diff (never from `base`'s tip), each with its letter, `+added −removed`, `binary` and where a rename came from; each row a link to the next route |
+| `/w/<ws>/git/<path>?view=compare&base=<ref>&head=<ref>` | that file's diff in `ui-diff`, from the merge base to `head`: Unified or Split, the whitespace option, binary, submodule, whitespace-only and over `maxDiffKB` (with **Load the diff**) said instead of drawn; **All files** goes back |
+
+From a view, `navigate({ route: workspaceLink(["git"], { view: "compare", base, head }) })`
+(`papote:git?view=compare&base=…&head=…`) needs no workspace slug. Both values are percent-encoded
+in the query (`feature%2Fx`).
+
+- **The refs.** A ref is what `git check-ref-format --allow-onelevel` takes (a branch, a tag,
+  `origin/x`, `refs/pull/12/head`, a commit hash or a prefix of one, `HEAD`), at most 256 bytes, and
+  never starting with `-`; no revision syntax (`~ ^ : @{ ..`). It is resolved with `git rev-parse
+  --verify --quiet --end-of-options <ref>^{commit}`; a name no ref has is taken as the one
+  remote-tracking branch of that name, if exactly one remote has it (`x` → `origin/x`, said in the
+  view). Every later command (`merge-base`, `diff`, `cat-file`) names commits by their full hash only,
+  so no argument the address gives reaches git as an option.
+- **Never fetched.** A ref the repository does not have answers `missing-ref`, naming it, with
+  "fetch it first" (Fetch in the branch switcher, or `git fetch` in a terminal). The view reads again
+  on Refresh and after a fetch (the `branch` notice).
+- `compare { base, head }` → `{ state: "ok", base, head, mergeBase, files, total, listed, max,
+  truncated, more, added, removed }`; `base` and `head` are `{ ref, commit, short, via? }`, `files`
+  `[{ path, from?, letter, added, removed, binary? }]`, at most `maxStatusFiles` of them (`truncated`
+  says when more), and `more` says git's output went over the runner's cap. The view draws the first
+  1,000 rows. Or `{ state, message, which? }`: `bad-ref` and `missing-ref` (with `which`: `base` or
+  `head`), `no-merge-base` (two unrelated histories), and the repository's states
+  (`not-repository`, `outside`, `bare`, `git-missing`, `timeout`, `failed`).
+- `compare.file { base, head, path, from?, whitespace? }` (`base` the merge base and `head` as full
+  hashes from `compare`'s answer, so a moved branch cannot change what one answer pairs) →
+  `{ path, from?, base, head, a, b, added, removed, binary, submodule, tooLarge, maxDiffKB, whitespace,
+  noChange }`; a side is `{ ref: "commit", commit, path, size }`, or `{ ref: "empty", … }` where the
+  file is not.
+- `ui-diff` reads a side through `side.open` and `side.read` with `{ path, ref: "commit", commit }`
+  (a full hash; anything else is refused), from `git cat-file blob <commit>:<path>`, up to 2 MiB.
+- **Time.** Both handlers share the handler's 12 s like every view call (`HANDLER_MS`): `compare` is
+  at most two `rev-parse` (four when a remote branch stands in), one `for-each-ref`, `merge-base` and
+  two `diff`s.
+- **Not built:** a commit list of the range, comments, choosing the refs in the tab, and opening the
+  file at `head` in Files' editor (the working folder may be on another branch).
+
 ## The branch switcher's backend (G1b)
 
 Git's first writes (decision 11 of the wiki's [[Git plugin]] page); the chip that calls them is
@@ -425,7 +471,7 @@ blame a range.
 ## Files
 
 `backend/src/`: `plugin.rs` (the protocol, on papote-plugin-sdk), `tools.rs` (schemas, argument checks, dispatch),
-`explore.rs` (the History, Blame and Conflict handlers),
+`explore.rs` (the History, Blame and Conflict handlers), `compare.rs` (the comparison of two refs),
 `handlers.rs` (the tab's handlers, their time), `gutter.rs` (the blame markers of Files' editor), `branches.rs`, `switch.rs` and `fetch.rs` (the branch switcher), `changes.rs` (the Changes pane), `sides.rs` (the diff
 view and its sides),
 `git.rs` (running git, finding the repository), `status.rs`, `diff.rs`, `history.rs` (log and
@@ -435,7 +481,7 @@ push may reach, the Git token), `hardening.rs` (the options and config keys that
 running a program or changing the connection),
 `limits.rs`, `host.rs` (what the component needs from the runner); `tests/`. `views/`: `tab.ts` and
 `gitTab.ts` (the tab), `pane.ts` (Changes), `changeList.ts`, `changeTree.ts`, `selection.ts` and `menu.ts` (its tree: the rows,
-the selection of several files, the right-click menu), `explore.ts` (History, Blame, Conflict), `branch.ts`, `branchView.ts` and `branchModel.ts` (the
+the selection of several files, the right-click menu), `explore.ts` (History, Blame, Conflict), `compare.ts` (the comparison of two refs), `branch.ts`, `branchView.ts` and `branchModel.ts` (the
 branch switcher), `parts.ts`, `model.ts`, `data.ts`, `strings.ts`; `shared/types.ts` and
-`shared/branches.ts` (the handlers' answers and their checks), `shared/guards.ts` (the checks
+`shared/branches.ts` and `shared/compare.ts` (the handlers' answers and their checks), `shared/guards.ts` (the checks
 and the refusal both share); `test/`.

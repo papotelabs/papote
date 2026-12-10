@@ -247,20 +247,22 @@ pub fn read_side(git: &mut Git, side: Ref, path: &str) -> Result<SideText, Strin
             }
             git.host().read(&name).ok_or_else(|| format!("{path} could not be read"))?
         }
-        Ref::Head | Ref::Index => {
-            let object = side.object(path).unwrap_or_default();
-            let output = git.run(&["cat-file", "blob", &object], None)?;
-            if output.exit_code != Some(0) {
-                return Err(crate::git::failure("cat-file", &output));
-            }
-            let size = output.stdout.len() as u64 + output.dropped;
-            if size > SIDE_MAX {
-                return Ok(SideText { version: format!("size-{size}"), size, text: None, binary: false, too_large: true });
-            }
-            output.stdout
-        }
+        Ref::Head | Ref::Index => return read_object(git, &side.object(path).unwrap_or_default()),
     };
     Ok(side_text(&bytes))
+}
+
+/// Reads a blob git names (`HEAD:src/a.rs`, `:src/a.rs`, `<commit>:src/a.rs`), as [`read_side`] does.
+pub fn read_object(git: &mut Git, object: &str) -> Result<SideText, String> {
+    let output = git.run(&["cat-file", "blob", object], None)?;
+    if output.exit_code != Some(0) {
+        return Err(crate::git::failure("cat-file", &output));
+    }
+    let size = output.stdout.len() as u64 + output.dropped;
+    if size > SIDE_MAX {
+        return Ok(SideText { version: format!("size-{size}"), size, text: None, binary: false, too_large: true });
+    }
+    Ok(side_text(&output.stdout))
 }
 
 /// A side's bytes as text: binary when a NUL is in its first 8000 bytes, as git decides.

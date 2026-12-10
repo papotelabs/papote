@@ -13,6 +13,7 @@
 pub mod blame;
 pub mod branches;
 pub mod changes;
+pub mod compare;
 pub mod decorations;
 pub mod diff;
 pub mod edit;

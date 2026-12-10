@@ -74,6 +74,10 @@ export class FakeBackend {
   conflicts = new Map<string, unknown>();
   /** The `skip` of each `history` call. */
   skips: number[] = [];
+  /** What `compare` answers, by `base...head`, and `compare.file`, by path; the arguments of each call. */
+  compares = new Map<string, unknown>();
+  compareFiles = new Map<string, unknown>();
+  compareCalls: Record<string, unknown>[] = [];
   /** The answers to give the next calls of a write (`stage`, `unstage`, `commit`, `push`), in order. */
   queued: Record<string, unknown[]> = {};
 
@@ -103,6 +107,16 @@ export class FakeBackend {
       },
       blame: (args) => this.blames.get(String(args.path)) ?? { state: "untracked", message: "not in git" },
       conflict: (args) => this.conflicts.get(String(args.path)) ?? { state: "not-conflicted", message: "no conflict" },
+      compare: (args) => {
+        this.compareCalls.push({ handler: "compare", ...args });
+        return this.compares.get(`${String(args.base)}...${String(args.head)}`) ?? { state: "missing-ref", which: "head", message: `${String(args.head)} is not in this repository: fetch it first` };
+      },
+      "compare.file": (args) => {
+        this.compareCalls.push({ handler: "compare.file", ...args });
+        const found = this.compareFiles.get(String(args.path));
+        if (!found) throw new Error(`no file ${String(args.path)}`);
+        return { ...(found as Record<string, unknown>), whitespace: typeof args.whitespace === "string" ? args.whitespace : "all" };
+      },
       changes: (args) => {
         this.filters.push(typeof args.filter === "string" ? args.filter : "");
         return this.changes;

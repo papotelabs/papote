@@ -3,6 +3,7 @@
 // sentence, shown as it is.
 
 import { ask, type Outcome } from "@papote/plugin/view";
+import { asCompare, asCompareFile, type Compare, type CompareFile } from "../shared/compare.ts";
 import {
   asBlame,
   asChanges,
@@ -77,6 +78,19 @@ export class Backend {
   /** `resolve`: writes the text the person chose over the conflicted file; it stages nothing. */
   resolve(path: string, text: string): Promise<Outcome<Resolved | EditRefusal>> {
     return ask("resolve", { path, text }, asResolved, this.unreadable);
+  }
+
+  /** `compare`: the files changed from the merge base of `base` and `head` to `head`. */
+  compare(base: string, head: string): Promise<Outcome<Compare>> {
+    return ask("compare", { base, head }, asCompare, this.unreadable);
+  }
+
+  /** `compare.file`: one file's sides between two full hashes (the merge base and the head). */
+  compareFile(base: string, head: string, path: string, from: string | undefined, whitespace: string | null): Promise<Outcome<CompareFile>> {
+    const args: Record<string, unknown> = { base, head, path };
+    if (from !== undefined) args.from = from;
+    if (whitespace !== null) args.whitespace = whitespace;
+    return ask("compare.file", args, asCompareFile, this.unreadable);
   }
 
   file(path: string, side: DiffSideName, from: string | undefined, whitespace: string | null): Promise<Outcome<FileDiff>> {

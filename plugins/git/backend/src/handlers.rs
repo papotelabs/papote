@@ -4,7 +4,8 @@
 //! Files' editor (`gutter.rs`), all read-only; and the branch switcher's (slice G1b, [`WRITES`]):
 //! `branches` (`branches.rs`), the writes `branch.switch`, `branch.create`, `branch.track`
 //! (`switch.rs`) and `fetch` (`fetch.rs`), and slice G2's writes [`EDITS`]: `stage`, `unstage`,
-//! `commit` and `push` (`edit.rs`). A handler has 15 s in all (wiki:
+//! `commit` and `push` (`edit.rs`); and the read-only comparison of two refs, `compare` and
+//! `compare.file` (`compare.rs`), whose sides `side.open` reads as `ref: "commit"`. A handler has 15 s in all (wiki:
 //! Plugin runtime), so the git commands of one call share [`HANDLER_MS`]: each gets what is left,
 //! at most `timeoutReadS`. A repository Git cannot read is an answer, not an error, for
 //! `changes` (the pane draws the edge state) and `badge` (no badge).
@@ -15,6 +16,7 @@ use papote_plugin_sdk::Args;
 
 use crate::branches;
 use crate::changes;
+use crate::compare;
 use crate::decorations;
 use crate::edit;
 use crate::explore;
@@ -30,7 +32,7 @@ use crate::switch;
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 21] = [
+pub const NAMES: [&str; 23] = [
     "changes",
     "badge",
     "file",
@@ -52,6 +54,8 @@ pub const NAMES: [&str; 21] = [
     "blame",
     "conflict",
     "resolve",
+    "compare",
+    "compare.file",
 ];
 /// The handlers that write: each answers `{ ok, … }`, and on success the branch list as `list`.
 pub const WRITES: [&str; 4] = ["branch.switch", "branch.create", "branch.track", "fetch"];
@@ -108,7 +112,7 @@ pub fn refused(method: &str, refusal: Refusal) -> Result<Value, String> {
         "changes" => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
         "badge" => Ok(json!({ "text": "" })),
         gutter::NAME | decorations::NAME | linechanges::NAME => Ok(json!({ "items": [] })),
-        "branches" => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
+        "branches" | "compare" => Ok(json!({ "state": refusal.kind.name(), "message": refusal.message })),
         _ if WRITES.contains(&method) || EDITS.contains(&method) => Ok(switch::refusal(refusal.kind.name(), refusal.message)),
         _ => Err(refusal.message),
     }
@@ -142,10 +146,10 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
         }
         "side.open" | "side.read" => {
             let path = path_arg(params, "path")?.ok_or("path is required")?;
-            let side = string(params, "ref")?.and_then(Ref::parse).ok_or("ref must be head, index, worktree or empty")?;
-            let key = format!("{}:{path}", side.name());
+            let side = SideOf::parse(params)?;
+            let key = format!("{}:{path}", side.key());
             if method == "side.open" {
-                let text = sides::read_side(git, side, &path)?;
+                let text = side.read(git, &path)?;
                 let answer = sides::open_answer(&text);
                 keep(state, key, text);
                 return Ok(answer);
@@ -155,7 +159,7 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             if let Some(cached) = state.sides.iter().find(|c| c.key == key && c.side.version == version) {
                 return Ok(sides::read_answer(&cached.side, from, to));
             }
-            let text = sides::read_side(git, side, &path)?;
+            let text = side.read(git, &path)?;
             if text.version != version {
                 return Err(format!("changed: {path} changed since it was opened"));
             }
@@ -194,6 +198,26 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             let args = Args::new(params);
             args.only(&["path", "text"])?;
             explore::resolve(git, &repo_path(args.string("path")?)?, args.string("text")?)
+        }
+        "compare" => {
+            let args = Args::new(params);
+            args.only(&["base", "head"])?;
+            match compare::compare(git, limits, args.string("base")?, args.string("head")?) {
+                Ok(answer) => Ok(answer),
+                Err(message) => refused(method, git.refusal(message)),
+            }
+        }
+        "compare.file" => {
+            let args = Args::new(params);
+            args.only(&["base", "head", "path", "from", "whitespace"])?;
+            let file = compare::FileArgs {
+                base: compare::commit_id(args.string("base")?)?,
+                head: compare::commit_id(args.string("head")?)?,
+                path: repo_path(args.string("path")?)?,
+                from: args.opt_string("from")?.map(repo_path).transpose()?,
+                whitespace: whitespace(params, limits.whitespace)?,
+            };
+            compare::file(git, limits, &file)
         }
         _ if WRITES.contains(&method) => Ok(write(git, &repo, workspace, limits, method, params)?),
         _ if EDITS.contains(&method) => edit_write(git, &repo, workspace, limits, method, params),
@@ -264,6 +288,36 @@ fn write(git: &mut Git, repo: &Repo, workspace: &str, limits: &Limits, method: &
         with_list(git, workspace, limits, &mut answer);
     }
     Ok(answer)
+}
+
+/// The side `side.open` and `side.read` read: one of the Changes diff's (`ref`: head, index,
+/// worktree, empty), or a commit's of the comparison (`ref: "commit"` with its full hash `commit`).
+enum SideOf {
+    Change(Ref),
+    Commit(String),
+}
+
+impl SideOf {
+    fn parse(params: &Value) -> Result<Self, String> {
+        match string(params, "ref")? {
+            Some("commit") => Ok(Self::Commit(compare::commit_id(string(params, "commit")?.ok_or("commit is required with ref commit")?)?)),
+            other => other.and_then(Ref::parse).map(Self::Change).ok_or_else(|| "ref must be head, index, worktree, empty or commit".to_owned()),
+        }
+    }
+
+    fn key(&self) -> String {
+        match self {
+            Self::Change(side) => side.name().to_owned(),
+            Self::Commit(commit) => format!("commit-{commit}"),
+        }
+    }
+
+    fn read(&self, git: &mut Git, path: &str) -> Result<SideText, String> {
+        match self {
+            Self::Change(side) => sides::read_side(git, *side, path),
+            Self::Commit(commit) => sides::read_object(git, &format!("{commit}:{path}")),
+        }
+    }
 }
 
 fn keep(state: &mut State, key: String, side: SideText) {

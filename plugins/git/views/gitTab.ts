@@ -5,11 +5,13 @@
 // the whitespace option (the `whitespace` setting until the person picks one), Open in editor
 // (Files' tab on that file) and Refresh. Binary, submodule, too large (`maxDiffKB`, with Load the
 // diff) and whitespace-only are said in place of the diff. The overview's history, a file's
-// blame and a conflict are `explore.ts`'s sections; the pane does the writes.
+// blame and a conflict are `explore.ts`'s sections, the comparison of two refs (`?view=compare`)
+// `compare.ts`'s; the pane does the writes.
 
 import { ROOT_ID, el, insert, navigate, remove, send, setProp, type DiffLayout, type ElementNode, type MutationRecord, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
 import type { Changes, ChangesOk, DiffSideName, FileDiff } from "../shared/types.ts";
 import { Backend, type Outcome } from "./data.ts";
+import { CompareSection } from "./compare.ts";
 import { BlameSection, ConflictSection, HistorySection, type SectionHost } from "./explore.ts";
 import { WHITESPACE, changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, viewHref, type Place } from "./model.ts";
 import { branchLine, letterBadge, letterMeaning, stateNotice } from "./parts.ts";
@@ -37,6 +39,7 @@ export class GitTab {
   private readonly history: HistorySection;
   private readonly blame: BlameSection;
   private readonly conflict: ConflictSection;
+  private readonly compare: CompareSection;
 
   constructor(locale: string, size: ViewSize) {
     this.w = words(locale);
@@ -46,6 +49,7 @@ export class GitTab {
     this.history = new HistorySection(host);
     this.blame = new BlameSection(host);
     this.conflict = new ConflictSection(host);
+    this.compare = new CompareSection({ ...host, size: () => this.size });
   }
 
   setLocale(locale: string): void {
@@ -57,10 +61,12 @@ export class GitTab {
   setSize(size: ViewSize): void {
     this.size = size;
     if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(size)));
+    this.compare.resized();
   }
 
   setPlace(place: Place): boolean {
-    const moved = place.path !== this.place.path || place.side !== this.place.side || (place.view ?? null) !== (this.place.view ?? null);
+    const moved =
+      place.path !== this.place.path || place.side !== this.place.side || (place.view ?? null) !== (this.place.view ?? null) || place.base !== this.place.base || place.head !== this.place.head;
     this.place = place;
     return moved;
   }
@@ -81,7 +87,8 @@ export class GitTab {
   }
 
   /** What the work area shows: the overview with the history, a file's blame, its conflict, or its diff. */
-  private mode(): "overview" | "blame" | "conflict" | "diff" {
+  private mode(): "overview" | "blame" | "conflict" | "diff" | "compare" {
+    if (this.place.view === "compare") return "compare";
     if (this.place.path === "") return "overview";
     if (this.place.view === "blame") return "blame";
     return this.current()?.side === "conflict" && this.place.view !== "diff" ? "conflict" : "diff";
@@ -94,6 +101,8 @@ export class GitTab {
     this.file = null;
     if (this.changes?.state !== "ok") {
       // Nothing to read: render says why.
+    } else if (mode === "compare") {
+      await this.compare.load(this.place);
     } else if (mode === "overview") {
       await this.history.load();
     } else if (mode === "blame") {
@@ -133,6 +142,7 @@ export class GitTab {
     if (this.changes.state !== "ok") return [el("ui-heading", { level: 1 }, [w.t("overviewTitle")]), ...stateNotice(w, this.changes), el("ui-row", {}, [this.refreshButton()])];
     const notes: ElementNode[] = [];
     if (this.loadError !== null) notes.push(el("ui-text", { tone: "danger", size: "small" }, [w.t("loadFailed", { reason: this.loadError })]));
+    if (this.mode() === "compare") return [...notes, ...this.compare.draw()];
     if (this.changes.operation) notes.push(el("ui-text", { tone: "warning" }, [w.t("operation", { operation: this.changes.operation })]));
     if (this.place.path === "") return [...this.overview(this.changes), ...notes];
     return [...notes, ...this.fileView(this.changes)];

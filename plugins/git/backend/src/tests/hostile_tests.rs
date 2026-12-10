@@ -449,6 +449,12 @@ fn handlers_with_the_wrong_shapes_answer_without_panicking() {
         ("branch.switch", json!({ "branch": 5 })),
         ("branch.create", json!({})),
         ("branch.track", json!({ "ref": ["a"] })),
+        ("compare", json!({ "base": 5, "head": "main" })),
+        ("compare", json!({ "base": "__proto__", "head": "constructor" })),
+        ("compare", json!("x")),
+        ("compare.file", json!({ "base": "main", "head": "main", "path": "a.txt" })),
+        ("compare.file", json!({ "base": [], "head": {}, "path": 5 })),
+        ("side.open", json!({ "path": "a.txt", "ref": "commit", "commit": "--output=x" })),
     ] {
         let _ = handler(&mut p, method, params);
     }
