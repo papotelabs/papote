@@ -26,7 +26,7 @@ mod tests;
 #[cfg(test)]
 mod words_tests;
 
-pub use cover::Precision;
+pub use cover::{Precision, host_glob_covers, network_exceptions};
 pub use item::{Act, Item, ItemError, Kind};
 pub use level::{
     ApprovalLevel, LevelOverride, Matched, NeverUsed, Preset, Rule, SizeCondition, State,

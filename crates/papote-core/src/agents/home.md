@@ -8,6 +8,7 @@ tools:
   - papote.confirm
   - papote.notify
   - papote.window_console
+  - papote.find_place
   - papote.tag
   - papote.rename
   - papote.close

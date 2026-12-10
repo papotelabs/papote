@@ -318,6 +318,10 @@ impl Engine {
             tool: Some(dotted),
             host: None,
             first_use,
+            plugin: None,
+            target: None,
+            warnings: Vec::new(),
+            type_to_confirm: None,
         };
         let text = fallback(&data);
         Ok(Some(self.new_card(

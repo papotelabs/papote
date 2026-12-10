@@ -77,16 +77,7 @@ impl Engine {
         if !declared_in(&added, &plugin, &id) {
             return Err(unknown());
         }
-        let value = match self.secrets.read(&workspace, &plugin, &id).await {
-            Ok(Some(value)) => SecretText::new(value),
-            Ok(None) => return Err(RevealError::Unavailable(NOT_SET.into())),
-            Err(SecretReadError::Locked) => return Err(RevealError::Locked),
-            Err(SecretReadError::Unavailable(why)) => {
-                return Err(RevealError::Unavailable(format!(
-                    "the secret could not be read: {why}"
-                )));
-            }
-        };
+        let value = self.read_for_person(&workspace, &plugin, &id).await?;
         let before = match &card.outcome {
             Some(CardOutcome::Secret(outcome)) => *outcome,
             _ => SecretOutcome::default(),
@@ -110,5 +101,48 @@ impl Engine {
             plugin,
             id,
         })
+    }
+
+    /// The person asked to see `plugin`'s secret setting `id` on the plugin's settings page in
+    /// `workspace` (`secrets.revealSetting`): the value, read now, for that answer only. Gated
+    /// as a card's press: `plugin` must be added to `workspace` and its recorded grant declare
+    /// `id` (else [`UNKNOWN_REFERENCE`]); the store reads a secret the manifest no longer
+    /// declares as not set ([`NOT_SET`]); a locked store is [`RevealError::Locked`]. Nothing is
+    /// recorded here; the server logs the access in Activity.
+    pub async fn reveal_setting(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &PluginId,
+        id: &str,
+    ) -> Result<Revealed, RevealError> {
+        let added = self.ports.store.added_plugins(workspace).await?;
+        if !declared_in(&added, plugin, id) {
+            return Err(RevealError::Unavailable(UNKNOWN_REFERENCE.into()));
+        }
+        let value = self.read_for_person(workspace, plugin, id).await?;
+        Ok(Revealed {
+            value,
+            workspace: workspace.clone(),
+            plugin: plugin.clone(),
+            id: id.to_owned(),
+        })
+    }
+
+    /// The value of a declared secret, read for the person: not set, locked and a failing store
+    /// each say so.
+    async fn read_for_person(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &PluginId,
+        id: &str,
+    ) -> Result<SecretText, RevealError> {
+        match self.secrets.read(workspace, plugin, id).await {
+            Ok(Some(value)) => Ok(SecretText::new(value)),
+            Ok(None) => Err(RevealError::Unavailable(NOT_SET.into())),
+            Err(SecretReadError::Locked) => Err(RevealError::Locked),
+            Err(SecretReadError::Unavailable(why)) => Err(RevealError::Unavailable(format!(
+                "the secret could not be read: {why}"
+            ))),
+        }
     }
 }

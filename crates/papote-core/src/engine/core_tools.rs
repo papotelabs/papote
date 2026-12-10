@@ -1,6 +1,7 @@
 //! The core's tools that do not wait on the person, plus `papote.confirm`'s card: the
 //! dispatch of every core tool of this kind, `papote.window_console` (reads the window's
-//! console, offered always), `papote.show_secret` (a card that waits for nobody),
+//! console, offered always), `papote.find_place` (ready `show:` links, offered always),
+//! `papote.show_secret` (a card that waits for nobody),
 //! `papote.guide` (a plugin's guide), the workspace's settings, and the housekeeping on the
 //! conversation (`papote.tag`, `papote.rename`, `papote.close`). The notifications
 //! (`papote.notify`, `papote.request_restart`, a button's press) are in `notify_tools`.
@@ -15,6 +16,7 @@ use crate::card::CardBody;
 use crate::confirm::{self, CONFIRM, parse_confirm};
 use crate::create_workspace::CREATE_WORKSPACE;
 use crate::delete_workspace::DELETE_WORKSPACE;
+use crate::find_place::FIND_PLACE;
 use crate::housekeeping::{
     CLOSE, CLOSE_RESULT, GUIDE, NO_GUIDE, RENAME, TAG, UNKNOWN_PLUGIN, apply_tags, parse_close,
     parse_guide, parse_title, renamed,
@@ -41,6 +43,7 @@ use std::sync::Arc;
 /// The core's tools whose call needs the plugins added to the workspace, read once per batch.
 pub(super) const NEEDS_ADDED: &[&str] = &[
     crate::propose::PROPOSE_PLUGIN,
+    FIND_PLACE,
     SEARCH_PLUGINS,
     show_secret::SHOW_SECRET,
     notify::NOTIFY,
@@ -101,6 +104,8 @@ impl Engine {
                 Ok(query) => done(render(&self.window_console.windows(), &query)),
                 Err(e) => failed(e),
             },
+            // In and outside a workspace; outside one, only the shell's places.
+            FIND_PLACE => self.find_place_tool(run, input, added),
             // Unknown outside the dev loop: it was not offered.
             REQUEST_RESTART if self.dev_loop => match parse_request_restart(input) {
                 Ok(data) => self.show_notification(run, id, data, request_restart::ASKED),

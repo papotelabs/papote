@@ -76,6 +76,7 @@ fn answer(w: &World, choice: ConfirmChoice, reason: Option<&str>) {
     let answer = CardAnswer::Confirmation {
         choice,
         reason: reason.map(str::to_owned),
+        typed: None,
     };
     let run = block_on(w.engine.answer_card(&card.id, &answer))
         .unwrap()

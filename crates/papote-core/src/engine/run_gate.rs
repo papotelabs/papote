@@ -95,6 +95,10 @@ impl Engine {
             tool: Some(hold.tool().to_owned()),
             host: None,
             first_use: false,
+            plugin: None,
+            target: None,
+            warnings: Vec::new(),
+            type_to_confirm: None,
         };
         let text = fallback(&data);
         self.new_card(

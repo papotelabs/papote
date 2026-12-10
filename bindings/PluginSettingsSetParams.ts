@@ -19,6 +19,13 @@ plugin: string,
 key: string, 
 /**
  * Its new value, checked against the schema; equal to the default, it removes the
- * override. A `sensitive` value saved here applies at once.
+ * override. A `sensitive` value saved here applies at once. For an absolute folder
+ * setting (`"pathScope": "absolute"`), the folder: absolute, existing, not a root, the home
+ * folder or Papote's data; kept on this computer, never in the settings file.
  */
-value: unknown, };
+value: unknown, 
+/**
+ * For an absolute folder setting: the person accepted the item a `needs-grant` refusal
+ * named, on a card; it is granted, then the value is saved. Ignored for other settings.
+ */
+grant?: boolean, };

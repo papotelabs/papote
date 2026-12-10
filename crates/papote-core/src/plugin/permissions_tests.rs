@@ -76,8 +76,9 @@ fn grants() {
     assert!(bad(|p| p.network.push("ftp://x".into())));
     assert!(bad(|p| p.network.push("tcp://db".into())));
     assert!(bad(|p| p.embed.push("localhost".into())));
+    // Uppercase is a secret id now (`githubToken`); a leading digit is not.
     assert!(bad(|p| p.secrets.push(SecretDecl {
-        id: "Key".into(),
+        id: "1key".into(),
         label: "k".into(),
         description: String::new()
     })));
@@ -158,6 +159,39 @@ fn hostile_network_grants_are_refused() {
 }
 
 #[test]
+fn a_wildcard_network_entry_is_a_leading_label_over_a_domain() {
+    for good in [
+        "https://*.githubusercontent.com",
+        "https://*.blob.core.windows.net",
+        "http://*.example.org:8080",
+    ] {
+        assert_eq!(check_network(good), Ok(()), "{good}");
+    }
+    for (bad, says) in [
+        ("*", "a wildcard entry is"),
+        ("https://*", "whole first label"),
+        ("https://*:443", "whole first label"),
+        ("https://a*.example.com", "whole first label"),
+        ("https://*.*.example.com", "whole first label"),
+        ("https://*.com", "two labels"),
+        ("https://*.co.uk", "public suffix"),
+        ("https://*.github.io", "public suffix"),
+        ("https://*.10.0.0", "address"),
+        ("https://*.Example.com", "not a label"),
+        ("https://*.example.com/x", "not a label"),
+        ("https://*.example.com:0", "not a port"),
+        ("https://*.example.com:*", "not a port"),
+        ("tcp://*.example.com:22", "tcp:// takes no wildcard"),
+        ("ws://*.example.com", "a wildcard entry is"),
+    ] {
+        let fault = check_network(bad).unwrap_err();
+        assert!(fault.contains(says), "{bad}: {fault}");
+    }
+    // The core's every-port form stays for loopback hosts only.
+    assert!(check_core_network("https://*.example.com:*").is_err());
+}
+
+#[test]
 fn secrets_need_a_label_and_are_declared_once() {
     let secret = |id: &str, label: &str| SecretDecl {
         id: id.into(),
@@ -185,6 +219,68 @@ fn secrets_need_a_label_and_are_declared_once() {
         check(vec![secret("key", "Key"), secret("token", "Token")]),
         Ok(())
     );
+}
+
+#[test]
+fn a_secret_id_may_be_camel_case_but_not_twice_by_case() {
+    let secret = |id: &str| SecretDecl {
+        id: id.into(),
+        label: "Label".into(),
+        description: String::new(),
+    };
+    let check = |ids: &[&str]| {
+        Permissions {
+            secrets: ids.iter().map(|id| secret(id)).collect(),
+            ..Default::default()
+        }
+        .validate()
+    };
+    for good in ["githubToken", "token", "app-key", "API_KEY", "a", "a__b"] {
+        assert_eq!(check(&[good]), Ok(()), "{good}");
+    }
+    let long = "a".repeat(65);
+    for bad in [
+        "",
+        "1token",
+        "-x",
+        "_x",
+        "a.b",
+        "a/b",
+        "tök",
+        "a b",
+        long.as_str(),
+    ] {
+        let fault = check(&[bad]).unwrap_err();
+        assert!(
+            fault.contains("must be a letter, then letters"),
+            "{bad:?}: {fault}"
+        );
+    }
+    let twice = check(&["abc", "ABC"]).unwrap_err();
+    assert!(twice.contains("differ only by case"), "{twice}");
+    assert!(
+        twice.contains("\"abc\"") && twice.contains("\"ABC\""),
+        "{twice}"
+    );
+    // A camelCase secret setting names its secret: the manifest is read.
+    let manifest = serde_json::json!({
+        "id": "gh", "name": "GH", "version": "1.0.0", "api": 1,
+        "permissions": { "secrets": [
+            { "id": "githubToken", "label": "GitHub token", "description": "To call the API." }
+        ] },
+        "settings": { "githubToken": { "type": "secret", "title": "GitHub token" } }
+    });
+    let read = crate::plugin::manifest::parse(&manifest.to_string());
+    assert!(read.is_ok(), "{read:?}");
+    // The list form too, and its duplicate by case.
+    let listed = |items: serde_json::Value| {
+        let m = serde_json::json!({ "id": "gh", "name": "GH", "version": "1.0.0", "api": 1,
+            "permissions": items });
+        crate::plugin::manifest::parse(&m.to_string())
+    };
+    assert!(listed(serde_json::json!(["secret:githubToken"])).is_ok());
+    let fault = listed(serde_json::json!(["secret:abc", "secret:ABC"])).unwrap_err();
+    assert!(fault.to_string().contains("differ only by case"), "{fault}");
 }
 
 #[test]

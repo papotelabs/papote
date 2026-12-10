@@ -429,7 +429,7 @@ impl Engine {
         })
         .await?;
         self.publish_conversation(&run.conv);
-        self.turn_over(&run.turn.id);
+        self.turn_ended(&run.conv, &run.turn);
         if run.conv.state == ConversationState::Ended {
             self.close_page(&run.conv.id).await;
         }

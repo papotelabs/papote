@@ -50,6 +50,7 @@ pub(super) fn answer(w: &World, choice: ConfirmChoice, reason: Option<&str>) {
     let answer = CardAnswer::Confirmation {
         choice,
         reason: reason.map(str::to_owned),
+        typed: None,
     };
     let run = block_on(w.engine.answer_card(&card.id, &answer))
         .unwrap()
@@ -306,6 +307,7 @@ fn a_marked_tool_asks_every_time_even_once_allowed_and_offers_no_always_allow() 
     let always = CardAnswer::Confirmation {
         choice: ConfirmChoice::AlwaysAllow,
         reason: None,
+        typed: None,
     };
     assert!(block_on(w.engine.answer_card(&card.id, &always)).is_err());
 }

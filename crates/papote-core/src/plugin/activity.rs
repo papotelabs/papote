@@ -123,6 +123,18 @@ pub enum ActivityInterface {
     /// A call of an MCP link's tool (an outside server): `target` is the dotted tool name,
     /// `reason` holds the call's duration and its error, if any.
     Mcp,
+    /// Not a use of the machine: a plugin changed the tags of the conversation it served
+    /// (`conversation.tags.set`, [`super::conversation_tags`]). `target` is the conversation's
+    /// id, `reason` what was added and removed, or why it was refused.
+    Conversation,
+    /// Not a use of the machine: a plugin asked the person for a go-ahead (`confirm.ask`,
+    /// [`super::confirm_ask`]), and what they answered. `target` is what it acts on (its
+    /// `target`, else its `action`), `reason` the action and the decision; never the details.
+    Confirm,
+    /// Not a use of the machine: a plugin told the person something (`notify`, from its
+    /// backend or a view, [`super::plugin_asks`]). `target` is the title, `reason` why it was
+    /// refused or dropped.
+    Notify,
 }
 
 /// How a use ended.

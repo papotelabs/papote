@@ -12,6 +12,7 @@ use crate::plugin::slots::{
     WidgetEntry, WorkingFolderEntry, check_bar, check_fence_langs, check_match, check_menu_action,
     check_opt_icon, check_place, check_scheme, check_scope, check_title, check_widget_props,
 };
+use crate::plugin::tab_places::{check_places, check_unique_anchors};
 use crate::plugin::when::check_when;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -40,7 +41,10 @@ fn parse_slot(
 ) -> Result<(), String> {
     let s = slot.as_str();
     match s {
-        "shell.tab" => out.tabs = typed(s, list, check_tab, |t| &t.id)?,
+        "shell.tab" => {
+            out.tabs = typed(s, list, check_tab, |t| &t.id)?;
+            check_unique_anchors(&out.tabs)?;
+        }
         "shell.status" => out.status = typed(s, list, check_status, |st| &st.id)?,
         "conversation.card" => out.cards = typed(s, list, check_card, |c| &c.kind)?,
         "shell.pane" => out.panes = typed(s, list, check_pane, |p| &p.id)?,
@@ -81,6 +85,7 @@ fn check_tab(t: &TabEntry) -> Result<(), String> {
     check_runtime(t.runtime, t.shadow)?;
     check_title(&t.title)?;
     check_opt_icon(t.icon.as_ref())?;
+    check_places(&t.places)?;
     check_when(t.when.as_ref(), false)
 }
 

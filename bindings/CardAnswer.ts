@@ -101,7 +101,13 @@ choice: ConfirmChoice,
  * The person's reason for a decline (optional, at most 1,000 characters; ignored on
  * **Confirm**).
  */
-reason?: string, } | { "kind": "notification", } | { "kind": "lessons", 
+reason?: string, 
+/**
+ * What the person typed, for a card with `typeToConfirm`: a **Confirm** whose `typed`
+ * is not exactly that text is refused (`-32602`) and the card stays pending. Ignored
+ * on any other card and on **Decline**.
+ */
+typed?: string, } | { "kind": "notification", } | { "kind": "lessons", 
 /**
  * One per lesson.
  */

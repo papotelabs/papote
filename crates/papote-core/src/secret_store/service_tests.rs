@@ -103,6 +103,14 @@ async fn only_declared_secrets_are_set_and_only_names_are_published_async() {
     let page = w.service.clear("github", "token").await.unwrap();
     assert_eq!(page.secrets[0].set, Some(false));
     assert_eq!(w.service.read(&ws(), &gh(), "token").await, Ok(None));
+    // The host was told of the set and the clear, by name; the refused sets told nothing.
+    assert_eq!(
+        w.plugins.secrets_changed(),
+        vec![
+            (gh(), "token".to_owned(), true),
+            (gh(), "token".to_owned(), false)
+        ]
+    );
 }
 
 #[test]

@@ -44,6 +44,11 @@ impl Engine {
             self.press_notification(first, answer).await?;
             return Ok(None);
         }
+        // A plugin's own question: its call is still open in a running turn.
+        if super::plugin_confirm::is_plugin_confirm(&first) {
+            self.answer_plugin_confirm(id, answer).await?;
+            return Ok(None);
+        }
         let conv_id = first.conversation_id;
         let _hold = self.hold(&conv_id)?;
         let mut card = self.ports.store.card(id).await?.ok_or_else(not_found)?;
@@ -92,7 +97,7 @@ impl Engine {
             (CardBody::Question(data), CardAnswer::Question { answers }) => {
                 question_outcome(data, answers)
             }
-            (CardBody::Confirmation(data), CardAnswer::Confirmation { choice, reason }) => {
+            (CardBody::Confirmation(data), CardAnswer::Confirmation { choice, reason, .. }) => {
                 let outcome =
                     outcome_of(*choice, reason.as_deref()).map_err(EngineError::Invalid)?;
                 self.answer_origin(conv, data, outcome.decision).await?;
@@ -258,6 +263,7 @@ impl Engine {
         self.tell_settled(&card).await;
         if !resumes {
             self.turn_over(&turn.id);
+            self.tell_turn_ended(&conv, &turn);
         }
         Ok(match callers.last() {
             Some(top) => Some(top.id.clone()),

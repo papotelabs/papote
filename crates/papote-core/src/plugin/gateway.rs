@@ -304,6 +304,24 @@ impl PluginGateway {
             .await?)
     }
 
+    /// [`PluginGateway::call`] whose progress reports reach `progress`
+    /// ([`PluginHost::call_view_with_progress`]).
+    pub async fn call_with_progress(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+        view: Option<&super::view_ref::ViewRef>,
+        handler: &str,
+        args: Value,
+        progress: super::handler_progress::ProgressSink,
+    ) -> Result<Value, GatewayError> {
+        self.check(workspace).await?;
+        Ok(self
+            .host
+            .call_view_with_progress(workspace, plugin, view, handler, args, progress)
+            .await?)
+    }
+
     /// Asks a handler status item for its value again (also patched on the topic).
     pub async fn refresh_status(
         &self,

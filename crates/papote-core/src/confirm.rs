@@ -50,7 +50,8 @@ pub enum ConfirmWhy {
     FirstUse,
 }
 
-/// Who raised a `confirmation` card: the agent's `papote.confirm`, or the core's gate.
+/// Who raised a `confirmation` card: the agent's `papote.confirm`, the core's gate, or a
+/// plugin's own `confirm.ask` during one of its tool calls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export)]
@@ -60,6 +61,21 @@ pub enum ConfirmSource {
     /// The core's gate: before a tool call or a command the conversation's approval level
     /// asks for, a plugin's tool as well as a core one ([`ConfirmWhy`] says why).
     Gate,
+    /// A plugin's `confirm.ask` while it serves a conversation's tool call
+    /// ([`crate::plugin::confirm_ask`]): always shown to the person, whatever the approval
+    /// level; no rule and no agent answers it. The card names the plugin (`plugin`).
+    Plugin,
+}
+
+/// The plugin that raised a `confirmation` card of `source: "plugin"`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct ConfirmPlugin {
+    /// Its id, as in the workspace's plugin list.
+    pub id: String,
+    /// Its name, from its manifest.
+    pub name: String,
 }
 
 /// `confirmation` data, fixed once shown.
@@ -93,6 +109,45 @@ pub struct ConfirmationData {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub first_use: bool,
+    /// From a plugin's `confirm.ask` (`source: "plugin"`): the plugin asking. Absent on every
+    /// other card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub plugin: Option<ConfirmPlugin>,
+    /// From a plugin's `confirm.ask`: what the action acts on, one line (a repository, an
+    /// environment, a pull request). Absent when the plugin named none, and on other cards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub target: Option<String>,
+    /// From a plugin's `confirm.ask`: up to five warnings, one line each, shown above the
+    /// details. Absent (empty) on every other card.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<String>>")]
+    pub warnings: Vec<String>,
+    /// From a plugin's `confirm.ask`: the text the person must type exactly before
+    /// **Confirm** is taken (`card.answer`'s `typed`; the server checks it). Absent when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub type_to_confirm: Option<String>,
+}
+
+impl ConfirmationData {
+    /// A card of `source` with the fields every source sets, none of a plugin's own.
+    pub fn of(source: ConfirmSource, action: String, details: String, why: ConfirmWhy) -> Self {
+        Self {
+            source,
+            action,
+            details,
+            why,
+            tool: None,
+            host: None,
+            first_use: false,
+            plugin: None,
+            target: None,
+            warnings: Vec::new(),
+            type_to_confirm: None,
+        }
+    }
 }
 
 /// The person's button on a `confirmation` card (`card.answer`).
@@ -187,15 +242,12 @@ pub fn parse_confirm(input: &Value) -> Result<ConfirmationData, String> {
             "invalid params: why must be outside-workspace, hard-to-undo or grants-reach".into(),
         );
     }
-    Ok(ConfirmationData {
-        source: ConfirmSource::Agent,
+    Ok(ConfirmationData::of(
+        ConfirmSource::Agent,
         action,
         details,
         why,
-        tool: None,
-        host: None,
-        first_use: false,
-    })
+    ))
 }
 
 /// The card's plain text: `Confirmation: <action> (<why>)`.
@@ -290,13 +342,13 @@ mod tests {
     #[test]
     fn a_gate_card_may_say_changes_workspace() {
         let data = ConfirmationData {
-            source: ConfirmSource::Gate,
-            action: "Dashboard: write the note of panel p_1".into(),
-            details: "d".into(),
-            why: ConfirmWhy::ChangesWorkspace,
             tool: Some("dashboard.write_note".into()),
-            host: None,
-            first_use: false,
+            ..ConfirmationData::of(
+                ConfirmSource::Gate,
+                "Dashboard: write the note of panel p_1".into(),
+                "d".into(),
+                ConfirmWhy::ChangesWorkspace,
+            )
         };
         assert_eq!(
             serde_json::to_value(&data).unwrap()["why"],

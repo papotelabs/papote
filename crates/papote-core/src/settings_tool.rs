@@ -240,6 +240,10 @@ pub fn confirmation(now: &WorkspaceSettings, patch: &SettingsPatch) -> Confirmat
         tool: Some(SET_SETTINGS.into()),
         host: None,
         first_use: false,
+        plugin: None,
+        target: None,
+        warnings: Vec::new(),
+        type_to_confirm: None,
     }
 }
 

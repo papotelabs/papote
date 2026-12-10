@@ -17,6 +17,7 @@ pub struct RecordingSink {
     reads: Mutex<Vec<crate::notification::NotificationsRead>>,
     settles: Mutex<Vec<crate::notification::NotificationsSettled>>,
     notices: Mutex<Vec<crate::view::Notice>>,
+    turns_ended: Mutex<Vec<crate::turn_ended::TurnEnded>>,
 }
 
 impl RecordingSink {
@@ -43,6 +44,11 @@ impl RecordingSink {
     /// The notices sent so far.
     pub fn notices(&self) -> Vec<crate::view::Notice> {
         lock(&self.notices).clone()
+    }
+
+    /// The `turn.ended` events sent so far.
+    pub fn turns_ended(&self) -> Vec<crate::turn_ended::TurnEnded> {
+        lock(&self.turns_ended).clone()
     }
 
     /// Everything published so far.
@@ -104,5 +110,9 @@ impl EventSink for RecordingSink {
 
     fn notice(&self, notice: crate::view::Notice) {
         lock(&self.notices).push(notice);
+    }
+
+    fn turn_ended(&self, ended: crate::turn_ended::TurnEnded) {
+        lock(&self.turns_ended).push(ended);
     }
 }

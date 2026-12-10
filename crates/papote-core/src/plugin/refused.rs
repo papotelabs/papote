@@ -107,9 +107,8 @@ impl Refusal {
             ActivityInterface::Filesystem => {
                 (RefusedResource::File, target.clone(), activity.access)
             }
-            ActivityInterface::Proxy | ActivityInterface::Grant | ActivityInterface::Mcp => {
-                return None;
-            }
+            // Proxy, Grant, Mcp, Conversation, Confirm: nothing a grant could cure.
+            _ => return None,
         };
         let refusal = Self {
             plugin: activity.plugin.clone(),

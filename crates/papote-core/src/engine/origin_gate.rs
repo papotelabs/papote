@@ -74,6 +74,10 @@ impl Engine {
             tool: Some(format!("{plugin}.{tool}")),
             host: Some(hold.host),
             first_use: false,
+            plugin: None,
+            target: None,
+            warnings: Vec::new(),
+            type_to_confirm: None,
         };
         let text = fallback(&data);
         self.new_card(

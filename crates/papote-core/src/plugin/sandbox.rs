@@ -15,11 +15,12 @@
 
 use super::added::PluginGrant;
 use super::names::PluginId;
-use super::permissions::{HostOs, check_core_network, check_network, check_path, parse_program};
+use super::permissions::{HostOs, check_path, parse_program};
 use super::root_paths::{reaches_app_data, within};
 use super::sandbox_roots::{Roots, resolve};
 use crate::ids::WorkspaceSlug;
 pub use homes::program_homes;
+pub use network_read::{network_entries, network_entry};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -155,16 +156,21 @@ pub enum NetworkScheme {
 /// and only in the core's command grant. Port 0 is no real port, so no entry can mean it.
 pub const ANY_PORT: u16 = 0;
 
-/// One allowed `host:port`.
+/// One allowed `host:port`, or every host under a domain (`*.githubusercontent.com`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NetworkEntry {
     /// How it is reached.
     pub scheme: NetworkScheme,
-    /// The name as granted, lowercase.
+    /// The name as granted, lowercase: a host, or `*.<domain>` ([`super::host_pattern`]).
     pub host: String,
     /// 443 for `https://` and 80 for `http://` unless written; always written for `tcp://`.
     pub port: u16,
+    /// For a `*.` entry, the host globs of the Blocked items that win over it (as precise or
+    /// more, same scheme, covering its port): a host one of them names is not granted by this
+    /// entry, as `decide` would answer. Empty for an exact entry.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub except: Vec<String>,
 }
 
 /// A program the plugin may run, by the name it was granted under.
@@ -431,47 +437,6 @@ pub fn overlap(
     }
 }
 
-/// The `permissions.network` entries of `grant`, read, each once: what its runner checks, and
-/// what the proxy credential of its programs, or of a native plugin, is scoped to.
-pub fn network_entries(grant: &PluginGrant) -> Result<Vec<NetworkEntry>, GrantError> {
-    let mut network: Vec<NetworkEntry> = Vec::new();
-    for text in &grant.permissions.network {
-        // A plugin's entry never has the every-port form of the core's grant.
-        check_network(text).map_err(GrantError::Network)?;
-        let entry = network_entry(text)?;
-        if !network.contains(&entry) {
-            network.push(entry);
-        }
-    }
-    Ok(network)
-}
-
-/// Reads one entry of the core's own command grant: a `permissions.network` entry, or
-/// `scheme://localhost:*` / `scheme://127.0.0.1:*`, read with port [`ANY_PORT`].
-pub fn network_entry(text: &str) -> Result<NetworkEntry, GrantError> {
-    check_core_network(text).map_err(GrantError::Network)?;
-    let (scheme, rest, default_port) = if let Some(rest) = text.strip_prefix("https://") {
-        (NetworkScheme::Https, rest, Some(443))
-    } else if let Some(rest) = text.strip_prefix("http://") {
-        (NetworkScheme::Http, rest, Some(80))
-    } else if let Some(rest) = text.strip_prefix("tcp://") {
-        (NetworkScheme::Tcp, rest, None)
-    } else {
-        return Err(GrantError::Network(text.to_owned()));
-    };
-    let (host, port) = match rest.rsplit_once(':') {
-        Some((host, "*")) => (host, Some(ANY_PORT)),
-        Some((host, port)) => (host, port.parse::<u16>().ok()),
-        None => (rest, default_port),
-    };
-    let port = port.ok_or_else(|| GrantError::Network(text.to_owned()))?;
-    Ok(NetworkEntry {
-        scheme,
-        host: host.to_owned(),
-        port,
-    })
-}
-
 /// The granted programs, with the paths the grant recorded: every `always` entry, then each
 /// `detect` entry with a recorded path (a detected program is granted when the workspace uses
 /// it, which the recorded path shows).
@@ -497,3 +462,5 @@ pub(super) fn programs(grant: &PluginGrant) -> Result<Vec<GrantedProgram>, Grant
 
 #[path = "sandbox_homes.rs"]
 mod homes;
+#[path = "sandbox_network.rs"]
+mod network_read;

@@ -28,6 +28,12 @@ pub fn set_value(
             "{key:?} is a secret: it is set in the secret store, never in the settings file"
         )));
     }
+    if super::folder::is_absolute(schema) {
+        return Err(SettingsError::Invalid(format!(
+            "{key:?} is a folder of this computer: it is kept in Papote's own store, never in \
+             the settings file"
+        )));
+    }
     if let Some(v) = &value {
         schema
             .check(v)

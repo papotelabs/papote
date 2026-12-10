@@ -13,18 +13,27 @@
 //! read from the file that fails its schema is ignored (its default applies) without touching
 //! the others; a file that is not a JSON object is ignored whole and never rewritten; a
 //! `sensitive` value read from the file applies only once approved (by the hash of the value),
-//! and a cloned file cannot widen a grant: grants live in the person's store.
+//! and a cloned file cannot widen a grant: grants live in the person's store. An absolute folder
+//! setting ([`folder`]) is never read from the file: it is kept on this computer ([`local`]) and
+//! saved only once its grant is given.
 
 pub mod edit;
+pub mod folder;
+pub mod local;
 pub mod path_format;
 pub mod resolve;
 pub mod schema;
 pub mod service;
+mod service_folder;
 
+#[cfg(test)]
+mod folder_tests;
 #[cfg(test)]
 mod path_format_tests;
 #[cfg(test)]
 mod schema_tests;
+#[cfg(test)]
+mod service_folder_tests;
 #[cfg(test)]
 mod service_tests;
 #[cfg(test)]
@@ -38,6 +47,8 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use ts_rs::TS;
 
+pub use folder::{PathAccess, PathScope};
+pub use local::{LocalSetting, LocalSettingStore};
 pub use path_format::PathMode;
 pub use schema::{SettingSchema, SettingType};
 
@@ -119,7 +130,8 @@ pub struct PluginSettings {
     /// absent.
     #[ts(type = "Record<string, unknown>")]
     pub values: BTreeMap<String, Value>,
-    /// The settings whose value comes from the file (an override in effect), by key.
+    /// The settings whose value comes from the file (an override in effect), then the absolute
+    /// folder settings whose value comes from this computer's store, by key.
     pub overridden: Vec<String>,
     /// Why the whole file is ignored (not JSON, not an object, too large); `null` when it is
     /// read, or absent.
@@ -227,6 +239,20 @@ pub enum SettingsError {
         /// For the person.
         message: String,
     },
+    /// An absolute folder setting whose folder the plugin's grant does not reach yet: nothing
+    /// is saved until the person accepts `item` on a card and the shell sends the value again
+    /// with `grant: true`.
+    #[error("{message}")]
+    NeedsGrant {
+        /// The item to grant, `files.read:<folder>` or `files.write:<folder>`, as the Granted
+        /// list writes it.
+        item: String,
+        /// For the person.
+        message: String,
+    },
+    /// Another change of the workspace's plugins is under way; try again.
+    #[error("busy: another change of this workspace's plugins is in progress")]
+    Busy,
     /// Reading or writing the file failed.
     #[error("settings file: {0}")]
     Io(String),
@@ -248,6 +274,12 @@ pub enum SettingsRefusal {
     FolderGone,
     /// The value to approve is no longer the file's.
     Changed,
+    /// An absolute folder whose grant the person has not given yet
+    /// ([`SettingsError::NeedsGrant`]): `data.item` names it, `data.size` its size.
+    NeedsGrant,
+    /// An absolute folder that the plugin's Blocked list covers: the person unblocks it on the
+    /// plugin's page first.
+    Blocked,
 }
 
 impl SettingsError {

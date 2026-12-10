@@ -10,8 +10,8 @@
 use super::item::{Item, Kind};
 use super::legacy::{items_of, permissions_of};
 use crate::plugin::host::HostCapability;
-use crate::plugin::permissions::{HostOs, Permissions, SecretDecl, parse_program};
-use crate::secret_store::valid_secret_id;
+use crate::plugin::names::{SECRET_ID_RULE, check_secret_id};
+use crate::plugin::permissions::{HostOs, Permissions, SecretDecl, check_network, parse_program};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -71,7 +71,8 @@ fn parse_item(text: &str) -> Result<Item, String> {
 ///
 /// # Errors
 /// The first fault, as a sentence naming the entry: an unknown kind, a kind a plugin cannot
-/// request, a glob where the kind takes none, `..` in a file root, a duplicate, a `version` or
+/// request, a glob where the kind takes none, a network glob other than a `*.` wildcard host
+/// ([`crate::plugin::host_pattern`]), `..` in a file root, a duplicate, a `version` or
 /// `optional` on what is not a program, a bad version, a secret of another plugin, and
 /// `capability:run.person` without `capability:run`.
 pub fn read(plugin: &str, list: &[Value]) -> Result<Vec<Request>, String> {
@@ -113,6 +114,10 @@ fn read_request(plugin: &str, value: &Value, before: &[Request]) -> Result<Reque
     }
     if item.kind() == Kind::Secret {
         item = own_secret(plugin, &item)?;
+    }
+    if item.kind() == Kind::Network && item.is_glob() {
+        // The one network glob a plugin may ask for: `http(s)://*.<domain>[:port]`, large.
+        check_network(item.target()).map_err(|e| format!("{item}: {e}"))?;
     }
     check_fields_fit(&entry, &item)?;
     if let Some(version) = &entry.version {
@@ -189,9 +194,9 @@ fn own_secret(plugin: &str, item: &Item) -> Result<Item, String> {
         Some(_) => return Err(format!("{item} is another plugin's secret")),
         None => target,
     };
-    if !valid_secret_id(id) {
+    if check_secret_id(id).is_err() {
         return Err(format!(
-            "{item}: {id:?} is not a secret id: letters, digits, `.`, `_` and `-`"
+            "{item}: {id:?} is not a secret id: {SECRET_ID_RULE}"
         ));
     }
     Item::with_kind(Kind::Secret, &format!("{plugin}/{id}"), HostOs::current())
@@ -245,9 +250,9 @@ pub fn requests_of(plugin: &str, permissions: &Permissions) -> Vec<Request> {
     out
 }
 
-/// The older block that says `requests`, as far as it can: a glob it cannot say (`network:*`,
-/// a host with a wildcard) is left out of it, but not out of the requests. `homes` is the
-/// manifest's `programs.homes`.
+/// The older block that says `requests`, as far as it can: a glob it cannot say (a file glob
+/// other than `/**`, a program glob) is left out of it, but not out of the requests; a `*.`
+/// wildcard host is in it. `homes` is the manifest's `programs.homes`.
 pub fn block_of(
     plugin: &str,
     requests: &[Request],
@@ -417,14 +422,46 @@ mod tests {
         let requests = read(
             "tools",
             &list(json!([
+                "files.read:${workspace}/**/*.md",
                 "network:https://*.docker.io",
                 "network:https://ghcr.io"
             ])),
         )
         .unwrap();
         let block = block_of("tools", &requests, None);
-        assert_eq!(block.network, ["https://ghcr.io"]);
-        assert_eq!(requests.len(), 2);
+        assert!(block.files.read.is_empty());
+        assert_eq!(block.network, ["https://*.docker.io", "https://ghcr.io"]);
+        assert_eq!(requests.len(), 3);
+    }
+
+    #[test]
+    fn a_network_glob_is_a_leading_wildcard_label_over_a_domain() {
+        let ok = read(
+            "tools",
+            &list(json!([
+                "network:https://*.githubusercontent.com",
+                "network:https://*.blob.core.windows.net",
+                "network:http://*.Example.co.uk:8080"
+            ])),
+        )
+        .unwrap();
+        assert_eq!(
+            ok[2].item.to_string(),
+            "network:http://*.example.co.uk:8080"
+        );
+        for (bad, says) in [
+            ("network:*", "a wildcard entry is"),
+            ("network:https://*", "whole first label"),
+            ("network:https://a*.example.com", "whole first label"),
+            ("network:https://*.com", "two labels"),
+            ("network:https://*.co.uk", "public suffix"),
+            ("network:https://*.github.io", "public suffix"),
+            ("network:tcp://*.example.com:22", "tcp:// takes no wildcard"),
+            ("network:https://*.example.com:*", "not a port"),
+        ] {
+            let fault = fault(json!([bad]));
+            assert!(fault.contains(says), "{bad}: {fault}");
+        }
     }
 
     #[test]

@@ -42,6 +42,28 @@ impl Run {
             self.conv.set_choice(next);
         }
         self.sync_title();
+        self.sync_tags();
+    }
+
+    /// Puts the tag changes plugins made meanwhile into `conv` ([`super::plugin_tags`]),
+    /// adds past the cap left out (the tags may have changed since they were judged). Whether
+    /// the tags changed.
+    pub fn sync_tags(&mut self) -> bool {
+        let pending = self.signals.take_tags();
+        let before = self.conv.tags.clone();
+        crate::plugin::conversation_tags::apply_ops(&mut self.conv.tags, &pending);
+        self.conv.tags != before
+    }
+
+    /// [`Run::sync_tags`], the conversation's `updated_at` set to `now()` when they changed:
+    /// once a plugin's call ended, the tags it gave (`conversation.tags.set`) are saved and
+    /// published with its result, as the header's change.
+    pub fn sync_tags_at(&mut self, now: impl FnOnce() -> crate::time::Timestamp) -> bool {
+        let tagged = self.sync_tags();
+        if tagged {
+            self.conv.updated_at = now();
+        }
+        tagged
     }
 
     /// Puts the title a model wrote meanwhile into `conv`, while it still has the title its

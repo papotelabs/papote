@@ -139,6 +139,25 @@ pub trait PluginHost: Send + Sync {
         self.call_handler(workspace, plugin, handler, args).await
     }
 
+    /// [`PluginHost::call_view`] for a view that asked for progress (`plugin.call`
+    /// `progress: true`), whose progress reaches `progress`: a host that speaks MCP puts
+    /// `params._meta.progressToken` in the call, lets each `notifications/progress` for it move
+    /// the handler timeout on (within [`super::handler_progress::HANDLER_PROGRESS_CAP`]) and
+    /// hands the reports to `progress`, at most 4 a second, all before the call returns. The
+    /// default reports nothing.
+    async fn call_view_with_progress(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+        view: Option<&view_ref::ViewRef>,
+        handler: &str,
+        args: Value,
+        progress: super::handler_progress::ProgressSink,
+    ) -> Result<Value, PluginError> {
+        let _ = progress;
+        self.call_view(workspace, plugin, view, handler, args).await
+    }
+
     /// Asks a handler status item for its value again; the value is also published on the
     /// `workspace/<slug>/plugins` topic.
     async fn refresh_status(
@@ -280,6 +299,12 @@ pub trait PluginHost: Send + Sync {
     ) {
     }
 
+    /// `plugin`'s secret `id` was given a value (`set`) or cleared, through the secret store:
+    /// each running process of `plugin` whose recorded grant in its workspace declares `id`
+    /// is sent [`super::secrets::SECRET_CHANGED`], never the value. Nothing starts; a process
+    /// not running reads the secret at its next call. The default ignores it.
+    fn secret_changed(&self, _plugin: &PluginId, _id: &str, _set: bool) {}
+
     /// Sets the folder of `workspace` (`Workspace::folder`), which `${workspace}` of a wasm
     /// plugin's grant resolves to; `None`: it has none. The core tells the host once at start
     /// for every workspace, and after each change. A change restarts the workspace's wasm
@@ -386,5 +411,14 @@ pub trait PluginHost: Send + Sync {
         _workspace: &WorkspaceSlug,
         _approvals: Vec<settings::SettingApproval>,
     ) {
+    }
+
+    /// Sets the settings of `workspace` kept on this computer ([`settings::local`]: the
+    /// absolute folder settings), which the store holds and
+    /// [`settings::service::SettingsService`] gives at start and after each change. The
+    /// workspace's settings are resolved again with them; a running plugin is told what
+    /// changed. The host forgets a plugin's entries when it is removed from the workspace, as the
+    /// store does. The default ignores them.
+    fn set_local_settings(&self, _workspace: &WorkspaceSlug, _values: Vec<settings::LocalSetting>) {
     }
 }

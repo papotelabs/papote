@@ -10,7 +10,9 @@ use rusqlite::params;
 
 /// The tables holding rows kept for a workspace, besides `workspaces` and `conversations`;
 /// each names it in a `workspace` column. Every one goes with the workspace.
-const ROWS_OF_A_WORKSPACE: [&str; 10] = [
+const ROWS_OF_A_WORKSPACE: [&str; 12] = [
+    "plugin_view_state",
+    "plugin_local_settings",
     "level_overrides",
     "workspace_mcp_links",
     "workspace_plugins",

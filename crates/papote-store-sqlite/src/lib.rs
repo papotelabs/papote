@@ -14,6 +14,7 @@ mod key_bindings;
 mod levels;
 mod links;
 mod notifications;
+mod plugin_rows;
 mod prepared_presets;
 mod provider_default;
 mod schema;
@@ -324,6 +325,9 @@ impl Store for SqliteStore {
                 )
                 .map_err(backend)?;
             }
+            // A plugin removed takes its view state and local settings with it, in the same
+            // transaction: added again, it starts without them.
+            plugin_rows::drop_unlisted(&tx, &slug)?;
             tx.commit().map_err(backend)
         })
         .await

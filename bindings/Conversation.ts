@@ -5,6 +5,7 @@ import type { ConversationId } from "./ConversationId";
 import type { ConversationState } from "./ConversationState";
 import type { Effort } from "./Effort";
 import type { OutsideSession } from "./OutsideSession";
+import type { PluginId } from "./PluginId";
 import type { Timestamp } from "./Timestamp";
 import type { WorkingFolder } from "./WorkingFolder";
 import type { WorkspaceSlug } from "./WorkspaceSlug";
@@ -131,6 +132,12 @@ ownWorkingFolder?: boolean,
  * its root if the filler is later removed. Absent: it works in the workspace folder.
  */
 workingFolder?: WorkingFolder, 
+/**
+ * The plugin that proposed it (`conversation.propose`, from its backend or a view), with
+ * the task unsent in its composer: the shell says so. Absent for any other conversation;
+ * rows written before it existed load none.
+ */
+proposedBy?: PluginId, 
 /**
  * When it was created.
  */

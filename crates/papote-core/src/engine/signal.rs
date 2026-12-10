@@ -256,6 +256,17 @@ pub(super) struct RunSignals {
     /// The title a model wrote for the conversation while the loop runs
     /// ([`super::auto_title`]).
     title: Mutex<TitleSlot>,
+    /// The tag changes plugins made while the loop runs ([`super::plugin_tags`]).
+    tags: Mutex<TagSlot>,
+}
+
+/// What plugins changed of the conversation's tags while the loop runs, in order, not yet put
+/// in the loop's record. Taken by the loop's next save ([`RunSignals::take_tags`]); closed once
+/// the loop is done saving.
+#[derive(Debug, Default)]
+struct TagSlot {
+    closed: bool,
+    pending: Vec<crate::plugin::conversation_tags::TagOp>,
 }
 
 /// A title written for a conversation whose title is still `placeholder`.
@@ -295,7 +306,31 @@ impl RunSignals {
             queued: Pulse::default(),
             choice: Mutex::default(),
             title: Mutex::default(),
+            tags: Mutex::default(),
         }
+    }
+
+    /// Runs `change` on the tag changes pending for the loop, under the slot's lock, so two
+    /// requests at once are judged one after the other. `None` once the loop is done saving:
+    /// the caller waits for it to let go and saves on its own.
+    pub fn change_tags<R>(
+        &self,
+        change: impl FnOnce(&mut Vec<crate::plugin::conversation_tags::TagOp>) -> R,
+    ) -> Option<R> {
+        let mut slot = lock(&self.tags);
+        (!slot.closed).then(|| change(&mut slot.pending))
+    }
+
+    /// The tag changes pending, which this call takes.
+    pub fn take_tags(&self) -> Vec<crate::plugin::conversation_tags::TagOp> {
+        std::mem::take(&mut lock(&self.tags).pending)
+    }
+
+    /// Closes the slot and returns what [`RunSignals::take_tags`] would, for the loop's last
+    /// save.
+    pub fn close_tags(&self) -> Vec<crate::plugin::conversation_tags::TagOp> {
+        lock(&self.tags).closed = true;
+        self.take_tags()
     }
 
     /// Hands the loop a title for its conversation (`None`: the call gave none) and what the

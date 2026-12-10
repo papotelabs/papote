@@ -2,8 +2,9 @@
 import type { SecretText } from "./SecretText";
 
 /**
- * `secrets.reveal` result: the value, for this window, now. The shell hides it after 30 s
- * (Show) or clears the clipboard after 30 s if unchanged (Copy), and keeps it nowhere.
+ * `secrets.reveal` and `secrets.revealSetting` result: the value, for this window, now. The
+ * shell hides it after 30 s (Show) or clears the clipboard after 30 s if unchanged (Copy), and
+ * keeps it nowhere.
  */
 export type SecretsRevealResult = { 
 /**

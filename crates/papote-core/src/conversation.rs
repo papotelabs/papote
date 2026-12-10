@@ -163,6 +163,12 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(as = "Option<WorkingFolder>", optional)]
     pub working_folder: Option<Box<WorkingFolder>>,
+    /// The plugin that proposed it (`conversation.propose`, from its backend or a view), with
+    /// the task unsent in its composer: the shell says so. Absent for any other conversation;
+    /// rows written before it existed load none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub proposed_by: Option<crate::plugin::names::PluginId>,
     /// When it was created.
     pub created_at: Timestamp,
     /// When it last changed.

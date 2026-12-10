@@ -4,12 +4,12 @@
 //! A plugin's grant is a list of items, [`items_of`] reads the old block as items, and
 //! [`permissions_of`] writes the items as the old block, which is still the shape the runner's
 //! start configuration, the RPCs and the cards read. The block cannot say everything an item
-//! can: a glob other than a folder's `/**` has no place in it, so it is left out (and so not
-//! enforced by what reads the block: it fails closed).
+//! can: a glob other than a folder's `/**` or a `*.` wildcard host has no place in it, so it is
+//! left out (and so not enforced by what reads the block: it fails closed).
 
 use super::item::{Item, Kind};
 use crate::plugin::host::HostCapability;
-use crate::plugin::permissions::{Permissions, SecretDecl, ToolHome, parse_program};
+use crate::plugin::permissions::{Permissions, SecretDecl, ToolHome, check_network, parse_program};
 use crate::plugin::refused::ALLOWED_SECRET;
 use std::collections::BTreeMap;
 
@@ -71,7 +71,7 @@ pub fn items_of(plugin: &str, permissions: &Permissions) -> Vec<Item> {
 /// (a secret declared with the description [`ALLOWED_SECRET`]).
 ///
 /// A glob the block cannot say is left out: a folder's `/**` is the folder; a network entry is
-/// `http`, `https` or `tcp` and one host.
+/// `http`, `https` or `tcp` and one host, or `http(s)://*.<domain>[:port]`.
 pub fn permissions_of(plugin: &str, items: &[Item], baseline: &Permissions) -> Permissions {
     let mut out = Permissions::default();
     for item in items {
@@ -94,7 +94,8 @@ fn add_item(out: &mut Permissions, item: &Item, plugin: &str, baseline: &Permiss
             let tcp_or_web = ["http://", "https://", "tcp://"]
                 .iter()
                 .any(|p| target.starts_with(p));
-            if tcp_or_web && !item.is_glob() {
+            // The one glob the block says: a `*.` wildcard host, which the runner enforces.
+            if tcp_or_web && (!item.is_glob() || check_network(target).is_ok()) {
                 push_new(&mut out.network, target);
             }
         }
@@ -264,7 +265,10 @@ mod tests {
         let p = rich();
         let mut items = items_of("tools", &p);
         for text in [
-            "network:https://*.github.com",
+            "network:https://*",
+            "network:https://a*.github.com",
+            "network:https://*.com",
+            "network:tcp://*.github.com:22",
             "network:*",
             "program:py*",
             "files.write:${workspace}/*/x",
@@ -275,7 +279,7 @@ mod tests {
             items.push(Item::parse(text).unwrap());
         }
         let out = permissions_of("tools", &items, &p);
-        assert_eq!(out.network, p.network, "no glob host");
+        assert_eq!(out.network, p.network, "no glob host but a `*.` one");
         assert_eq!(out.programs.always, ["git>=2.40", "docker"]);
         assert_eq!(out.programs.detect, ["cargo"]);
         assert_eq!(out.files.write, ["${workspace}/out"]);
@@ -288,6 +292,24 @@ mod tests {
             1,
             "another plugin's secret is not this one's"
         );
+    }
+
+    #[test]
+    fn a_wildcard_host_is_written_in_the_block_and_read_back() {
+        let p = Permissions::default();
+        let items = [
+            Item::parse("network:https://*.GitHubUserContent.com:443").unwrap(),
+            Item::parse("network:http://*.example.org:8080").unwrap(),
+        ];
+        let out = permissions_of("tools", &items, &p);
+        assert_eq!(
+            out.network,
+            [
+                "https://*.githubusercontent.com",
+                "http://*.example.org:8080"
+            ]
+        );
+        assert_eq!(items_of("tools", &out), items);
     }
 
     #[test]

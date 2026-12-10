@@ -285,6 +285,10 @@ pub fn confirmation(plan: &AddPlan) -> ConfirmationData {
         tool: Some(ADD_PLUGIN_SOURCE.into()),
         host: None,
         first_use: false,
+        plugin: None,
+        target: None,
+        warnings: Vec::new(),
+        type_to_confirm: None,
     }
 }
 

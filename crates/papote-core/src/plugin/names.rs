@@ -164,6 +164,28 @@ pub fn check_entry_id(id: &str) -> Result<(), String> {
     bare("id", id, MAX_NAME)
 }
 
+/// The grammar of a declared secret's id, as the manifest reader says it when it refuses one.
+pub const SECRET_ID_RULE: &str =
+    "a letter, then letters (either case), digits, '-' or '_', at most 64 characters";
+
+/// A declared secret's id (`permissions.secrets`): an ASCII letter, then ASCII letters of either
+/// case, digits, `-` or `_`, 1 to [`MAX_NAME`] characters. Uppercase is allowed so that a
+/// `"type": "secret"` setting, whose key must equal the id, can be camelCase as the other
+/// setting keys are (`githubToken`); two ids of one plugin that differ only by case are
+/// refused by the manifest reader. Every such id is one a `secret:<plugin>/<id>` reference and
+/// the store's key can name ([`crate::secret_store::valid_secret_id`] is wider).
+pub fn check_secret_id(id: &str) -> Result<(), String> {
+    let mut chars = id.chars();
+    let ok = id.len() <= MAX_NAME
+        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("secret id {id:?} must be {SECRET_ID_RULE}"))
+    }
+}
+
 /// A card kind: lowercase letters, digits, `-`, `_`, `.` (the wiki's example is `wiki.page`).
 pub fn check_card_kind(kind: &str) -> Result<(), String> {
     let ok = (1..=MAX_NAME).contains(&kind.len())

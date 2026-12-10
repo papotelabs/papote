@@ -16,6 +16,7 @@ use crate::permission_items::{
 };
 use crate::plugin::grant_items::GrantOrigin;
 use crate::plugin::names::{CORE_ID, GrantOwner};
+use crate::plugin::permissions::check_network;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -174,6 +175,9 @@ pub fn parse_request(input: &Value) -> Result<PermissionRequest, String> {
             "invalid params: item: a plugin's secret is written secret:{}/<name>",
             i.plugin
         ));
+    } else if item.kind() == Kind::Network && item.is_glob() {
+        // What a manifest may ask for, and so what the runner and the proxy enforce.
+        check_network(item.target()).map_err(|e| format!("invalid params: item: {item}: {e}"))?;
     }
     let reason = i.reason.trim();
     if reason.is_empty() {
@@ -253,6 +257,10 @@ pub fn confirmation(request: &PermissionRequest, size: Size) -> ConfirmationData
         tool: Some(REQUEST_PERMISSION.to_owned()),
         host: None,
         first_use: false,
+        plugin: None,
+        target: None,
+        warnings: Vec::new(),
+        type_to_confirm: None,
     }
 }
 
@@ -380,6 +388,24 @@ mod tests {
                 .contains("not something")
         );
         assert!(req("Bad Id", "program:git").is_err());
+    }
+
+    #[test]
+    fn a_network_glob_for_a_plugin_is_a_leading_wildcard_label_as_in_a_manifest() {
+        assert!(req("gh", "network:https://*.githubusercontent.com").is_ok());
+        assert!(req("gh", "network:https://*.blob.core.windows.net").is_ok());
+        for (bad, says) in [
+            ("network:*", "a wildcard entry is"),
+            ("network:https://*", "whole first label"),
+            ("network:https://*.com", "two labels"),
+            ("network:https://*.co.uk", "public suffix"),
+            ("network:tcp://*.example.com:22", "tcp:// takes no wildcard"),
+        ] {
+            let fault = req("gh", bad).unwrap_err();
+            assert!(fault.contains(says), "{bad}: {fault}");
+        }
+        // An exact host is read as before.
+        assert!(req("gh", "network:https://api.github.com").is_ok());
     }
 
     #[test]

@@ -145,6 +145,7 @@ impl Engine {
             learning_from: Vec::new(),
             own_working_folder: false,
             working_folder: None,
+            proposed_by: None,
             created_at: now,
             updated_at: now,
         }
@@ -283,8 +284,9 @@ impl Engine {
     }
 
     /// Called by the loop, still holding the conversation, once it is done saving: saves what
-    /// was handed to it after its last save, a PAME change then a title a model wrote
-    /// ([`Engine::settle_title`]). Both are tried; the first failure is returned.
+    /// was handed to it after its last save, a PAME change, a title a model wrote
+    /// ([`Engine::settle_title`]), then plugins' tags ([`Engine::settle_tags`]). All are tried;
+    /// the first failure is returned.
     pub(super) async fn settle_handed(
         &self,
         signals: &RunSignals,
@@ -292,7 +294,8 @@ impl Engine {
     ) -> Result<(), EngineError> {
         let choice = self.settle_choice(signals, id).await;
         let title = self.settle_title(signals, id).await;
-        choice.and(title)
+        let tags = self.settle_tags(signals, id).await;
+        choice.and(title).and(tags)
     }
 
     /// Closes the slot and saves a change the loop's saves did not carry.

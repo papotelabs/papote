@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn a_glob_is_granted_in_the_list_though_the_block_cannot_say_it() {
         let mut g = grant(Permissions::default());
-        assert!(g.grant_item(item("network:https://*.docker.io")));
+        assert!(g.grant_item(item("network:https://*docker.io")));
         assert!(g.permissions.network.is_empty());
         assert_eq!(
             g.decide(&act("network:https://hub.docker.io")),
@@ -304,6 +304,38 @@ mod tests {
             Decision::Granted,
             "an older writer does not drop what the block cannot say"
         );
+    }
+
+    #[test]
+    fn a_wildcard_host_reaches_the_runner_without_what_is_blocked_inside_it() {
+        use crate::plugin::network::{Reach, granting};
+        use crate::plugin::sandbox::{NetworkScheme, network_entries};
+        let mut g = grant(Permissions::default());
+        assert!(g.grant_item(item("network:https://*.githubusercontent.com")));
+        assert_eq!(g.permissions.network, ["https://*.githubusercontent.com"]);
+        g.block_item(item("network:https://evil.githubusercontent.com"));
+        g.block_item(item("network:https://*.raw.githubusercontent.com"));
+        // Less precise than the wildcard, or another scheme: no exception.
+        g.block_item(item("network:*"));
+        g.block_item(item("network:http://other.githubusercontent.com"));
+        let entries = network_entries(&g).unwrap();
+        assert_eq!(
+            entries[0].except,
+            ["evil.githubusercontent.com", "*.raw.githubusercontent.com"]
+        );
+        let https = Reach::Request(NetworkScheme::Https);
+        for (host, decided) in [
+            ("a.githubusercontent.com", Decision::Granted),
+            ("other.githubusercontent.com", Decision::Granted),
+            ("evil.githubusercontent.com", Decision::Blocked),
+            ("x.raw.githubusercontent.com", Decision::Blocked),
+            ("githubusercontent.com", Decision::Blocked),
+        ] {
+            let act = act(&format!("network:https://{host}"));
+            assert_eq!(g.decide(&act), decided, "{host}");
+            let reached = granting(&entries, https, host, 443).is_some();
+            assert_eq!(reached, decided == Decision::Granted, "{host}");
+        }
     }
 
     #[test]

@@ -5,7 +5,7 @@
 //! `network` entries. The add card lists it.
 
 use super::host::{HostCapability, check_host_list};
-use super::names::check_entry_id;
+use super::names::check_secret_id;
 use super::root_paths::{PATH_VARIABLES, variable_of};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -140,7 +140,8 @@ impl ToolHome {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct SecretDecl {
-    /// Bare id; referred to as `secret:<plugin>/<id>`.
+    /// Bare id ([`check_secret_id`]: camelCase allowed, unique by case within the plugin);
+    /// referred to as `secret:<plugin>/<id>`, and the key of its `"type": "secret"` setting.
     pub id: String,
     /// Shown on the add card.
     pub label: String,
@@ -329,8 +330,12 @@ fn check_host(text: &str, port_required: bool) -> bool {
 }
 
 /// Checks one network entry: `https://host[:port]`, `http://host[:port]` or `tcp://host:port`,
-/// as a plugin's `permissions.network` and the core's command grant hold them.
+/// as a plugin's `permissions.network` and the core's command grant hold them; one with a `*`
+/// is a wildcard `http(s)://*.<domain>[:port]` ([`super::host_pattern`]).
 pub fn check_network(grant: &str) -> Result<(), String> {
+    if let Some(checked) = super::host_pattern::check_wildcard_entry(grant) {
+        return checked;
+    }
     let ok = if let Some(rest) = grant.strip_prefix("https://") {
         check_host(rest, false)
     } else if let Some(rest) = grant.strip_prefix("http://") {
@@ -435,16 +440,25 @@ impl ProgramPermissions {
     }
 }
 
-/// Each secret: an entry id, a label, and declared once.
+/// Each secret: a secret id ([`check_secret_id`]), a label, and declared once,
+/// two ids differing only by case counting as one (`token` and `Token` would read alike to the
+/// person on the add card and the settings page).
 fn check_secrets(secrets: &[SecretDecl]) -> Result<(), String> {
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = std::collections::BTreeMap::new();
     for s in secrets {
-        check_entry_id(&s.id).map_err(|e| format!("permissions.secrets: {e}"))?;
+        check_secret_id(&s.id).map_err(|e| format!("permissions.secrets: {e}"))?;
         if s.label.trim().is_empty() {
             return Err(format!("permissions.secrets: {:?} needs a label", s.id));
         }
-        if !seen.insert(s.id.as_str()) {
-            return Err(format!("permissions.secrets: {:?} is declared twice", s.id));
+        if let Some(first) = seen.insert(s.id.to_ascii_lowercase(), s.id.as_str()) {
+            return Err(if first == s.id {
+                format!("permissions.secrets: {:?} is declared twice", s.id)
+            } else {
+                format!(
+                    "permissions.secrets: {first:?} and {:?} differ only by case; declare one",
+                    s.id
+                )
+            });
         }
     }
     Ok(())

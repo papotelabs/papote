@@ -89,7 +89,8 @@ fn check(route: &HandlerRoute, manifest: &Manifest) -> Result<(), String> {
 }
 
 /// A path segment: not empty, `.` or `..`, within [`MAX_SEGMENT`], and no control character.
-fn check_segment(segment: &str) -> Result<(), String> {
+/// Shared with a tab place's `path` ([`super::tab_places`]).
+pub(crate) fn check_segment(segment: &str) -> Result<(), String> {
     if segment.is_empty() || segment == "." || segment == ".." {
         return Err(format!("path segment {segment:?} is empty, '.' or '..'"));
     }
@@ -105,8 +106,8 @@ fn check_segment(segment: &str) -> Result<(), String> {
 }
 
 /// A query pair: a well-formed key not the shell's, and a value within [`MAX_QUERY_VALUE`]
-/// with no control character.
-fn check_query(key: &str, value: &str) -> Result<(), String> {
+/// with no control character. Shared with a tab place's `query` ([`super::tab_places`]).
+pub(crate) fn check_query(key: &str, value: &str) -> Result<(), String> {
     check_key(key)?;
     if value.chars().count() > MAX_QUERY_VALUE {
         return Err(format!(
@@ -141,8 +142,9 @@ fn unsafe_char(c: char) -> bool {
     c.is_control() || is_bidi_control(c)
 }
 
-/// `/w/<ws>/<tab>/<segments>?<query>`, each piece encoded as `encodeURIComponent` does.
-fn address(route: &HandlerRoute, workspace: &WorkspaceSlug) -> String {
+/// `/w/<ws>/<tab>/<segments>?<query>`, each piece encoded as `encodeURIComponent` does. Also the
+/// route of a plugin's place in `papote.find_place` ([`crate::find_place_plugins`]).
+pub(crate) fn address(route: &HandlerRoute, workspace: &WorkspaceSlug) -> String {
     let mut out = format!("/w/{workspace}/{}", route.tab);
     for segment in &route.path {
         out.push('/');

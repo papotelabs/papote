@@ -7,9 +7,10 @@
 //! recorded for a write that failed: it would replace the key's earlier approval, and let the
 //! same value, brought later by a hand edit or a `git pull`, apply unasked.
 
+use super::folder::{FolderProbe, is_absolute};
 use super::{
-    SettingApproval, SettingApprovalStore, SettingIssueKind, SettingsError, SettingsPage,
-    SettingsRefusal, value_hash,
+    LocalSettingStore, SettingApproval, SettingApprovalStore, SettingIssueKind, SettingsError,
+    SettingsPage, SettingsRefusal, value_hash,
 };
 use crate::ids::WorkspaceSlug;
 use crate::not_found::NotFoundReason;
@@ -21,9 +22,19 @@ use std::sync::Arc;
 /// Plugin settings for the server. Cheap to clone.
 #[derive(Clone)]
 pub struct SettingsService {
-    store: Arc<dyn Store>,
-    host: Arc<dyn PluginHost>,
+    pub(super) store: Arc<dyn Store>,
+    pub(super) host: Arc<dyn PluginHost>,
     approvals: Arc<dyn SettingApprovalStore>,
+    /// Where absolute folder settings are kept, and how their folder is checked on disk
+    /// ([`SettingsService::with_folders`]); `None`: such a setting cannot be saved.
+    pub(super) folders: Option<FolderPorts>,
+}
+
+/// What absolute folder settings need beyond the file: this computer's store and the disk.
+#[derive(Clone)]
+pub(super) struct FolderPorts {
+    pub(super) local: Arc<dyn LocalSettingStore>,
+    pub(super) probe: Arc<dyn FolderProbe>,
 }
 
 impl SettingsService {
@@ -37,15 +48,32 @@ impl SettingsService {
             store,
             host,
             approvals,
+            folders: None,
         }
     }
 
-    /// Tells the host every workspace's approvals. Called once at start, before plugins run, so
-    /// an approved value applies from the first start.
+    /// Lets absolute folder settings be saved: kept in `local`, checked on disk with `probe`
+    /// ([`super::folder`]).
+    #[must_use]
+    pub fn with_folders(
+        mut self,
+        local: Arc<dyn LocalSettingStore>,
+        probe: Arc<dyn FolderProbe>,
+    ) -> Self {
+        self.folders = Some(FolderPorts { local, probe });
+        self
+    }
+
+    /// Tells the host every workspace's approvals and local settings. Called once at start,
+    /// before plugins run, so an approved value or a chosen folder applies from the first start.
     pub async fn load(&self) -> Result<(), SettingsError> {
         for ws in self.store.workspaces().await? {
             let list = self.approvals.setting_approvals(&ws.slug).await?;
             self.host.set_setting_approvals(&ws.slug, list);
+            if let Some(f) = &self.folders {
+                let local = f.local.local_settings(&ws.slug).await?;
+                self.host.set_local_settings(&ws.slug, local);
+            }
         }
         Ok(())
     }
@@ -63,6 +91,9 @@ impl SettingsService {
     /// `plugin.settings.set`: saves `value` for `key` (`None`: back to its default). A
     /// `sensitive` value saved here is approved once written; between the write and the
     /// approval the host holds it back, as it would a hand edit, for that moment only.
+    ///
+    /// An absolute folder setting is only cleared here (`None`); a folder is saved with
+    /// [`SettingsService::set_granting`], which asks for its grant.
     pub async fn set(
         &self,
         workspace: &WorkspaceSlug,
@@ -76,6 +107,15 @@ impl SettingsService {
             .schema
             .get(key)
             .ok_or_else(|| SettingsError::Invalid(format!("no setting {key:?}")))?;
+        if is_absolute(schema) {
+            return match value {
+                None => self.clear_folder(workspace, plugin, key).await,
+                Some(_) => Err(SettingsError::Invalid(format!(
+                    "{key:?} is a folder outside the workspace: only the person chooses it, on \
+                     the settings page"
+                ))),
+            };
+        }
         let approve = value.clone().filter(|_| schema.sensitive);
         let written = self
             .host
@@ -134,7 +174,7 @@ impl SettingsService {
         Ok(())
     }
 
-    async fn check(&self, workspace: &WorkspaceSlug) -> Result<(), SettingsError> {
+    pub(super) async fn check(&self, workspace: &WorkspaceSlug) -> Result<(), SettingsError> {
         match self.store.workspace(workspace).await? {
             Some(_) => Ok(()),
             None => Err(PluginError::not_found(

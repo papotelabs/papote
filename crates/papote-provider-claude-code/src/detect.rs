@@ -157,6 +157,8 @@ where
     };
     found.sign_in = Some(signed_in(&status).ok_or(ClaudeProblem::NotSignedIn)?);
     found.subscription = subscription(&status);
+    found.email = text_field(&status, "email");
+    found.org_name = text_field(&status, "orgName");
     Ok(())
 }
 
@@ -185,8 +187,14 @@ pub(crate) fn signed_in(json: &[u8]) -> Option<String> {
 
 /// The plan name, `subscriptionType` of `claude auth status` (`max`), when it says one.
 pub(crate) fn subscription(json: &[u8]) -> Option<String> {
+    text_field(json, "subscriptionType")
+}
+
+/// The text field `key` of `claude auth status`'s JSON (`email`, `orgName`), when it is a
+/// string that is not blank. Read only once signed in, so a signed-out answer says nothing.
+pub(crate) fn text_field(json: &[u8], key: &str) -> Option<String> {
     let v: Value = serde_json::from_slice(json).ok()?;
-    v["subscriptionType"]
+    v[key]
         .as_str()
         .filter(|s| !s.trim().is_empty())
         .map(str::to_owned)
@@ -195,6 +203,16 @@ pub(crate) fn subscription(json: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::ExitStatus;
+
+    /// An exit status of 0, as a run that succeeded reports it.
+    fn exited_ok() -> ExitStatus {
+        #[cfg(unix)]
+        use std::os::unix::process::ExitStatusExt;
+        #[cfg(windows)]
+        use std::os::windows::process::ExitStatusExt;
+        ExitStatus::from_raw(0)
+    }
 
     #[test]
     fn versions_compare_by_number() {
@@ -213,6 +231,58 @@ mod tests {
         assert_eq!(subscription(seen).as_deref(), Some("max"));
         assert_eq!(subscription(br#"{"loggedIn": true}"#), None);
         assert_eq!(subscription(b"Not logged in"), None);
+    }
+
+    #[test]
+    fn the_status_json_names_the_account() {
+        let seen = br#"{"loggedIn": true, "authMethod": "claude.ai", "email": "a@b.c", "orgName": "Acme"}"#;
+        assert_eq!(text_field(seen, "email").as_deref(), Some("a@b.c"));
+        assert_eq!(text_field(seen, "orgName").as_deref(), Some("Acme"));
+        let bare = br#"{"loggedIn": true, "authMethod": "claude.ai"}"#;
+        assert_eq!(text_field(bare, "email"), None);
+        assert_eq!(text_field(bare, "orgName"), None);
+        let blank = br#"{"loggedIn": true, "email": " ", "orgName": "", "subscriptionType": null}"#;
+        assert_eq!(text_field(blank, "email"), None);
+        assert_eq!(text_field(blank, "orgName"), None);
+        assert_eq!(subscription(blank), None);
+        assert_eq!(text_field(br#"{"email": 7}"#, "email"), None);
+        assert_eq!(text_field(b"Not logged in", "email"), None);
+    }
+
+    #[tokio::test]
+    async fn the_account_is_kept_only_when_signed_in() {
+        let answer = |status: &'static [u8]| {
+            move |args: &'static [&'static str]| {
+                let stdout = if args == ["--version"] {
+                    b"2.1.400 (Claude Code)".to_vec()
+                } else {
+                    status.to_vec()
+                };
+                async move {
+                    Ok::<_, ProcessError>(Finished {
+                        status: Some(exited_ok()),
+                        stdout,
+                        stderr: Vec::new(),
+                        dropped: (0, 0),
+                        cut: false,
+                    })
+                }
+            }
+        };
+        let mut found = ClaudeCheck::default();
+        let account: &[u8] = br#"{"loggedIn": true, "authMethod": "claude.ai", "email": "a@b.c", "orgName": "Acme", "subscriptionType": "max"}"#;
+        assert_eq!(steps(&mut found, answer(account)).await, Ok(()));
+        assert_eq!(found.email.as_deref(), Some("a@b.c"));
+        assert_eq!(found.org_name.as_deref(), Some("Acme"));
+        assert_eq!(found.subscription.as_deref(), Some("max"));
+
+        let mut found = ClaudeCheck::default();
+        let signed_out: &[u8] = br#"{"loggedIn": false, "email": "a@b.c", "orgName": "Acme"}"#;
+        assert_eq!(
+            steps(&mut found, answer(signed_out)).await,
+            Err(ClaudeProblem::NotSignedIn)
+        );
+        assert_eq!((found.email, found.org_name), (None, None));
     }
 
     #[test]

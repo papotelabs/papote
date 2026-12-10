@@ -39,8 +39,8 @@ pub struct ClaudeStatus {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ClaudeCli {
-    /// A `claude` was found; when not, `path`, `version`, `signInMethod` and `subscription`
-    /// are `null`.
+    /// A `claude` was found; when not, `path`, `version`, `signInMethod`, `subscription`,
+    /// `email` and `orgName` are `null`.
     pub found: bool,
     /// The `claude` the provider runs.
     pub path: Option<String>,
@@ -52,6 +52,11 @@ pub struct ClaudeCli {
     pub sign_in_method: Option<String>,
     /// Its `subscriptionType` (`max`), when signed in and said.
     pub subscription: Option<String>,
+    /// The account signed in, its `email`, when signed in and said; `null` otherwise. The
+    /// person's own address, for their screen: a plugin must not send or log it.
+    pub email: Option<String>,
+    /// The account's organization, its `orgName`, when signed in and said; `null` otherwise.
+    pub org_name: Option<String>,
     /// Why it is not usable, in a few words (`not signed in`); `null` when nothing is wrong.
     pub problem: Option<String>,
     /// The sidecar's `CLAUDE_CONFIG_DIR`, which the provider's runs inherit; `null` when unset.
@@ -71,6 +76,8 @@ impl ClaudeCli {
             signed_in: check.sign_in.is_some(),
             sign_in_method: check.sign_in.clone(),
             subscription: check.subscription.clone(),
+            email: check.email.clone(),
+            org_name: check.org_name.clone(),
             problem: check.problem.as_ref().map(ToString::to_string),
             config_dir: check.config_dir.as_deref().map(text),
             detected_at,

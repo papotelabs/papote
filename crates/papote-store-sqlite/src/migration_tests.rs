@@ -38,6 +38,7 @@ fn conv(n: u32, workspace: Option<&str>) -> Conversation {
         learning_from: Vec::new(),
         own_working_folder: false,
         working_folder: None,
+        proposed_by: None,
         created_at: Timestamp(1),
         updated_at: Timestamp(2),
     }

@@ -220,13 +220,14 @@ fn check_action(a: ActionInput) -> Result<NotifyAction, String> {
 }
 
 /// A link the button may open: an in-app route (`/` then anything but `/` or `\`, as a status
-/// item's link) or a `show:` link, without control characters, at most [`LINK_MAX`].
+/// item's link) or a well-formed `show:` link ([`crate::show_link::parse_show`]), without control
+/// characters, at most [`LINK_MAX`].
 pub fn is_papote_link(link: &str) -> bool {
+    if link.starts_with(crate::show_link::SHOW_PREFIX) {
+        return crate::show_link::parse_show(link).is_ok();
+    }
     if link.is_empty() || link.chars().count() > LINK_MAX || link.chars().any(char::is_control) {
         return false;
-    }
-    if let Some(rest) = link.strip_prefix("show:") {
-        return !rest.trim().is_empty();
     }
     let mut chars = link.chars();
     chars.next() == Some('/') && chars.next().is_some_and(|c| c != '/' && c != '\\')
@@ -355,7 +356,12 @@ mod tests {
 
     #[test]
     fn links_and_commands() {
-        for ok in ["/w/dev", "/settings/plugins/git?ws=dev", "show:#/files"] {
+        for ok in [
+            "/w/dev",
+            "/settings/plugins/git?ws=dev",
+            "show:/settings/agents?ws=dev#approval-levels",
+            "show:/conversations",
+        ] {
             assert!(is_papote_link(ok), "{ok}");
         }
         for bad in [
@@ -366,6 +372,9 @@ mod tests {
             "https://x.example",
             "/a\tb",
             "show:",
+            "show:x",
+            "show:#/files",
+            "show:/settings#a#b",
         ] {
             assert!(!is_papote_link(bad), "{bad}");
         }

@@ -41,8 +41,9 @@ pub(crate) fn check_route(
 }
 
 /// `%XX` escapes read as bytes (a malformed escape stays as written; bytes that are not UTF-8
-/// become U+FFFD, which no check here cares about).
-fn percent_decode(segment: &str) -> String {
+/// become U+FFFD, which no check here cares about). Shared with the `show:` link check
+/// ([`crate::show_link`]).
+pub(crate) fn percent_decode(segment: &str) -> String {
     let bytes = segment.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

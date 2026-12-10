@@ -147,6 +147,10 @@ pub fn confirmation(plugin: &PluginId, before: Option<PluginState>) -> Confirmat
         tool: Some(RESTART_PLUGIN.to_owned()),
         host: None,
         first_use: false,
+        plugin: None,
+        target: None,
+        warnings: Vec::new(),
+        type_to_confirm: None,
     }
 }
 

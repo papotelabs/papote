@@ -11,10 +11,14 @@
 //! | `http://host` | `host:80`: a `wasi:http` request in clear, and through the proxy likewise |
 //! | `tcp://host:port` | `wasi:sockets` for plugin code, SOCKS5 through the proxy for programs |
 //!
-//! A port written in an `https://` or `http://` grant replaces the default one.
+//! A port written in an `https://` or `http://` grant replaces the default one. A host written
+//! `*.<domain>` covers every host one or more labels under the domain, never the domain itself
+//! ([`super::host_pattern`]), save the hosts its [`NetworkEntry::except`] names.
 
+use super::host_pattern::host_matches;
 use super::permissions::is_loopback_name;
 use super::sandbox::{ANY_PORT, NetworkEntry, NetworkScheme};
+use crate::permission_items::host_glob_covers;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// How the plugin reaches a target: the same `host:port` is granted by different entries
@@ -33,6 +37,8 @@ pub enum Reach {
 /// The entry of `entries` that grants `host:port` reached by `reach`, if any. The host is
 /// compared without letter case and without a trailing dot (`Example.org.` is
 /// `example.org`); an address written as text (`127.0.0.1`) matches only a grant that names it.
+/// A `*.<domain>` entry grants the hosts under the domain that none of its `except` globs name,
+/// on its own scheme and port only, as an exact entry does.
 pub fn granting<'a>(
     entries: &'a [NetworkEntry],
     reach: Reach,
@@ -49,7 +55,12 @@ pub fn granting<'a>(
         let host_of_entry = normalize(&e.host);
         // Every port only for an entry of the core's grant naming the local machine.
         let port_ok = e.port == port || (e.port == ANY_PORT && is_loopback_name(&host_of_entry));
-        scheme_ok && port_ok && host_of_entry == host
+        let host_ok = host_matches(&host_of_entry, &host)
+            && !e
+                .except
+                .iter()
+                .any(|blocked| host_glob_covers(&normalize(blocked), &host));
+        scheme_ok && port_ok && host_ok
     })
 }
 
@@ -191,7 +202,63 @@ mod tests {
             scheme,
             host: host.into(),
             port,
+            except: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_wildcard_grant_covers_hosts_one_label_or_more_under_its_domain_on_its_port() {
+        let g = vec![
+            entry(NetworkScheme::Https, "*.githubusercontent.com", 443),
+            entry(NetworkScheme::Http, "*.example.org", 8080),
+        ];
+        let https = Reach::Request(NetworkScheme::Https);
+        for host in [
+            "a.githubusercontent.com",
+            "x.actions.githubusercontent.com",
+            "Pipelines.Actions.GitHubUserContent.com.",
+        ] {
+            assert!(granting(&g, https, host, 443).is_some(), "{host}");
+            assert!(
+                granting(&g, Reach::HttpProxy, host, 443).is_some(),
+                "{host}"
+            );
+        }
+        for host in [
+            "githubusercontent.com",
+            "evilgithubusercontent.com",
+            "githubusercontent.com.evil.net",
+            "a.githubusercontent.com.evil.net",
+        ] {
+            assert!(granting(&g, https, host, 443).is_none(), "{host}");
+            assert!(
+                granting(&g, Reach::HttpProxy, host, 443).is_none(),
+                "{host}"
+            );
+        }
+        // Scheme and port as for an exact entry.
+        assert!(granting(&g, https, "a.githubusercontent.com", 8443).is_none());
+        let http = Reach::Request(NetworkScheme::Http);
+        assert!(granting(&g, http, "a.githubusercontent.com", 443).is_none());
+        assert!(granting(&g, Reach::Socket, "a.githubusercontent.com", 443).is_none());
+        assert!(granting(&g, http, "api.example.org", 8080).is_some());
+        assert!(granting(&g, http, "api.example.org", 80).is_none());
+        assert!(granting(&g, https, "api.example.org", 8080).is_none());
+    }
+
+    #[test]
+    fn a_wildcard_grant_leaves_out_what_its_exceptions_name() {
+        let mut wide = entry(NetworkScheme::Https, "*.githubusercontent.com", 443);
+        wide.except = vec![
+            "evil.githubusercontent.com".into(),
+            "*.raw.githubusercontent.com".into(),
+        ];
+        let g = vec![wide];
+        let https = Reach::Request(NetworkScheme::Https);
+        assert!(granting(&g, https, "a.githubusercontent.com", 443).is_some());
+        assert!(granting(&g, https, "evil.githubusercontent.com", 443).is_none());
+        assert!(granting(&g, https, "x.raw.githubusercontent.com", 443).is_none());
+        assert!(granting(&g, https, "x.evil.githubusercontent.com", 443).is_some());
     }
 
     fn grants() -> Vec<NetworkEntry> {

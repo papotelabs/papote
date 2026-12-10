@@ -20,7 +20,8 @@ file: string,
  */
 values: Record<string, unknown>, 
 /**
- * The settings whose value comes from the file (an override in effect), by key.
+ * The settings whose value comes from the file (an override in effect), then the absolute
+ * folder settings whose value comes from this computer's store, by key.
  */
 overridden: Array<string>, 
 /**

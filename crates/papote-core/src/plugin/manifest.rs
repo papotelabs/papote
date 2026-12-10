@@ -428,6 +428,7 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
     let offer = offer::parse(raw.offer).map_err(invalid)?;
     let contribute = contribute::parse(raw.contribute, &mut warnings).map_err(invalid)?;
     prepared::check_place_facts(&id, &offer, &contribute).map_err(invalid)?;
+    super::tab_places::check_marks_fit(&id, &contribute.tabs).map_err(invalid)?;
     check_contribute_needs(&contribute, &permissions, raw.backend.is_some(), &settings)
         .map_err(invalid)?;
     check_page_views(&contribute, raw.power).map_err(invalid)?;

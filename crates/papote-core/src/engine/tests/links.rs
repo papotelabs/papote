@@ -96,6 +96,7 @@ impl Linked {
         let answer = CardAnswer::Confirmation {
             choice,
             reason: None,
+            typed: None,
         };
         let run = block_on(self.engine.answer_card(&card.id, &answer))
             .unwrap()

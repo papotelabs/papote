@@ -189,6 +189,8 @@ fn the_cli_line_is_the_check_in_the_answers_words() -> Result<(), String> {
         sign_in: Some("claude.ai".into()),
         problem: None,
         subscription: Some("max".into()),
+        email: Some("a@b.c".into()),
+        org_name: Some("Acme".into()),
         config_dir: Some(PathBuf::from("/x/.claude")),
     };
     let cli = ClaudeCli::from_check(&check, Some(Timestamp(42)));
@@ -197,12 +199,14 @@ fn the_cli_line_is_the_check_in_the_answers_words() -> Result<(), String> {
         v,
         json!({
             "found": true, "path": "/bin/claude", "version": "2.1.319", "signedIn": true,
-            "signInMethod": "claude.ai", "subscription": "max", "problem": null,
-            "configDir": "/x/.claude", "detectedAt": 42,
+            "signInMethod": "claude.ai", "subscription": "max", "email": "a@b.c",
+            "orgName": "Acme", "problem": null, "configDir": "/x/.claude", "detectedAt": 42,
         })
     );
     let none = ClaudeCli::from_check(&ClaudeCheck::not_found(), None);
     assert!(!none.found && !none.signed_in && none.path.is_none());
+    let v = serde_json::to_value(&none).map_err(|e| e.to_string())?;
+    assert_eq!((&v["email"], &v["orgName"]), (&Value::Null, &Value::Null));
     Ok(())
 }
 

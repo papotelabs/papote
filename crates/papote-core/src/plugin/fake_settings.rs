@@ -1,11 +1,13 @@
 //! The settings side of [`FakePlugins`]: schemas set by the test, files held in memory, resolved
-//! with the core's own [`resolve`] and written with [`set_value`], as the real host does.
+//! with the core's own [`resolve_with`] and written with [`set_value`], as the real host does.
 
 use super::fake::FakePlugins;
 use super::settings::edit::set_value;
-use super::settings::resolve::resolve;
+use super::settings::folder::FolderProbe;
+use super::settings::resolve::resolve_with;
 use super::settings::{
-    SettingApproval, SettingApprovalStore, SettingSchema, SettingsError, SettingsPage,
+    LocalSetting, LocalSettingStore, SettingApproval, SettingApprovalStore, SettingSchema,
+    SettingsError, SettingsPage,
 };
 use super::{PluginError, unknown};
 use crate::ids::WorkspaceSlug;
@@ -21,6 +23,7 @@ pub struct FakeSettings {
     schemas: Mutex<BTreeMap<String, BTreeMap<String, SettingSchema>>>,
     files: Mutex<BTreeMap<(WorkspaceSlug, String), String>>,
     approvals: Mutex<BTreeMap<WorkspaceSlug, Vec<SettingApproval>>>,
+    local: Mutex<BTreeMap<WorkspaceSlug, Vec<LocalSetting>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -74,12 +77,30 @@ impl FakePlugins {
             .filter(|a| a.plugin == plugin)
             .map(|a| (a.key, a.hash))
             .collect();
+        let local: BTreeMap<String, Value> = self
+            .local_settings_given(workspace)
+            .into_iter()
+            .filter(|l| l.plugin == plugin)
+            .map(|l| (l.key, l.value))
+            .collect();
         let text = self.settings_file(workspace, plugin);
         Ok(SettingsPage {
             plugin: plugin.to_owned(),
-            settings: resolve(plugin, &schema, text.as_deref(), &approved),
+            settings: resolve_with(plugin, &schema, text.as_deref(), &approved, &local),
             schema,
         })
+    }
+
+    /// The local settings last given for `workspace`.
+    pub fn local_settings_given(&self, workspace: &WorkspaceSlug) -> Vec<LocalSetting> {
+        lock(&self.settings.local)
+            .get(workspace)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn fake_set_local(&self, workspace: &WorkspaceSlug, list: Vec<LocalSetting>) {
+        lock(&self.settings.local).insert(workspace.clone(), list);
     }
 
     pub(crate) fn fake_write_setting(
@@ -130,5 +151,68 @@ impl SettingApprovalStore for MemoryApprovals {
     ) -> Result<(), StoreError> {
         lock(&self.0).insert((workspace.clone(), a.plugin, a.key), a.hash);
         Ok(())
+    }
+}
+
+/// The settings kept on this computer, in memory: a [`LocalSettingStore`] for tests.
+#[derive(Debug, Default)]
+pub struct MemoryLocalSettings(Mutex<BTreeMap<(WorkspaceSlug, String, String), Value>>);
+
+#[async_trait]
+impl LocalSettingStore for MemoryLocalSettings {
+    async fn local_settings(
+        &self,
+        workspace: &WorkspaceSlug,
+    ) -> Result<Vec<LocalSetting>, StoreError> {
+        Ok(lock(&self.0)
+            .iter()
+            .filter(|((w, _, _), _)| w == workspace)
+            .map(|((_, plugin, key), value)| LocalSetting {
+                plugin: plugin.clone(),
+                key: key.clone(),
+                value: value.clone(),
+            })
+            .collect())
+    }
+
+    async fn set_local_setting(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &str,
+        key: &str,
+        value: Option<Value>,
+    ) -> Result<(), StoreError> {
+        let at = (workspace.clone(), plugin.to_owned(), key.to_owned());
+        let mut map = lock(&self.0);
+        match value {
+            Some(v) => map.insert(at, v),
+            None => map.remove(&at),
+        };
+        Ok(())
+    }
+}
+
+/// A disk of folders for tests: each path given exists as a folder, answered as it is; any
+/// other is missing.
+#[derive(Debug, Default)]
+pub struct FakeFolders(pub Mutex<std::collections::BTreeSet<String>>);
+
+impl FakeFolders {
+    /// A disk holding these folders.
+    pub fn with(folders: &[&str]) -> Self {
+        Self(Mutex::new(
+            folders.iter().map(|f| (*f).to_owned()).collect(),
+        ))
+    }
+}
+
+#[async_trait]
+impl FolderProbe for FakeFolders {
+    async fn folder(&self, path: &str) -> Result<String, String> {
+        if lock(&self.0).contains(path) {
+            Ok(path.to_owned())
+        } else {
+            Err(format!("{path} does not exist"))
+        }
     }
 }

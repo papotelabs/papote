@@ -35,7 +35,7 @@ use crate::view::EventSink;
 use std::sync::{Arc, MutexGuard};
 
 /// Holds a card while it is answered, so two answers to it cannot cross; released on drop.
-struct Answering<'a> {
+pub(super) struct Answering<'a> {
     engine: &'a Engine,
     card: CardId,
 }
@@ -329,7 +329,7 @@ impl Engine {
         Ok(())
     }
 
-    async fn card(&self, id: &CardId) -> Result<Card, EngineError> {
+    pub(super) async fn card(&self, id: &CardId) -> Result<Card, EngineError> {
         self.ports.store.card(id).await?.ok_or_else(|| {
             EngineError::not_found(
                 crate::not_found::NotFoundReason::UnknownCard,
@@ -348,7 +348,7 @@ impl Engine {
         Ok(())
     }
 
-    fn answering(&self, id: &CardId) -> Result<Answering<'_>, EngineError> {
+    pub(super) fn answering(&self, id: &CardId) -> Result<Answering<'_>, EngineError> {
         if !self.permits().answering.insert(id.clone()) {
             return Err(EngineError::Busy);
         }

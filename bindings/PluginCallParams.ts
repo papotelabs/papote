@@ -28,4 +28,12 @@ handler: string,
 /**
  * Its params: an object, `{}` when absent.
  */
-args?: Record<string, unknown>, };
+args?: Record<string, unknown>, 
+/**
+ * `true`: the view hears the handler's progress. The host puts a token in the call's
+ * `params._meta.progressToken`, each report the handler sends gives it a full handler
+ * timeout from then (within 10 minutes in all), and reaches this connection as
+ * `plugin.callProgress` naming this request, before the answer. Absent or `false`: no
+ * token, the fixed handler timeout, as before.
+ */
+progress?: boolean, };

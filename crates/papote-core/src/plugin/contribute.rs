@@ -17,6 +17,7 @@ use super::slots::{
     CommandEntry, FenceEntry, LinkEntry, MenuEntry, PaneEntry, SearchEntry, VIEWERS_SUBMENU,
     ViewerEntry, WidgetEntry, WorkingFolderEntry,
 };
+pub use super::tab_places::TabPlace;
 pub use super::when::{ContextFact, When};
 pub use parse_map::parse;
 use serde::{Deserialize, Serialize};
@@ -57,6 +58,12 @@ pub struct TabEntry {
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     #[ts(as = "Option<bool>", optional)]
     pub shadow: bool,
+    /// The elements of its view a person asks about, which `papote.find_place` offers as
+    /// `show:` links (wiki: Show links, Plugin tabs); at most 32, anchors unique among the
+    /// plugin's places.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<TabPlace>>", optional)]
+    pub places: Vec<TabPlace>,
 }
 
 /// Which end of the status bar.

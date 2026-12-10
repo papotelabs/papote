@@ -3,6 +3,7 @@
 //! is malformed or its `default` fails its own schema, so a plugin can never start with a default
 //! the core would refuse from the form.
 
+use super::folder::{self, PathAccess, PathScope};
 use super::is_setting_key;
 use super::path_format::{self, PathMode};
 use crate::plugin::permissions::Permissions;
@@ -110,6 +111,17 @@ pub struct SettingSchema {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub path_extensions: Option<Vec<String>>,
+    /// With `format: "path"`: where the value lies; absent means `workspace` (relative to the
+    /// workspace folder, in the settings file). `absolute`: a folder of this computer, kept in
+    /// Papote's own store and granted on a card ([`super::folder`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub path_scope: Option<PathScope>,
+    /// With `pathScope: "absolute"` (and required there): the grant saving it needs,
+    /// `files.read` or `files.write` on the folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub path_access: Option<PathAccess>,
     /// Shown after a number field and never converted: the value is in this unit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -210,6 +222,7 @@ fn check_schema(schema: &SettingSchema, item: bool) -> Result<(), String> {
     check_items(schema)?;
     check_values(schema, item)?;
     path_format::check_keywords(schema)?;
+    folder::check_keywords(schema, item)?;
     check_choices(schema)
 }
 

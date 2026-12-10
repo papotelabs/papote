@@ -55,11 +55,13 @@ async fn lab() -> Lab {
             scheme: NetworkScheme::Http,
             host: "localhost".into(),
             port: echo.port(),
+            except: Vec::new(),
         },
         NetworkEntry {
             scheme: NetworkScheme::Tcp,
             host: "localhost".into(),
             port: echo.port(),
+            except: Vec::new(),
         },
     ];
     let access = proxy.handle().access(&ws(), &plugin(), network).unwrap();
@@ -305,6 +307,7 @@ async fn a_granted_name_resolving_to_an_internal_address_is_refused() {
         scheme: NetworkScheme::Http,
         host: NAME.into(),
         port: echo.port(),
+        except: Vec::new(),
     }];
     let access = proxy.handle().access(&ws(), &plugin(), network).unwrap();
     let Ok(resolved) = tokio::net::lookup_host((NAME, echo.port())).await else {
@@ -331,6 +334,70 @@ async fn a_granted_name_resolving_to_an_internal_address_is_refused() {
     assert_eq!(seen[0].outcome, ActivityOutcome::Refused);
     let why = seen[0].reason.clone().unwrap_or_default();
     assert!(why.contains("loopback"), "{why}");
+}
+
+/// A `*.` entry lets through a host under its domain and refuses a sibling domain and a name
+/// that only contains the domain. Admission is seen with a name under `localhost`: past the
+/// allowlist, the private-address rule refuses it with "loopback", not "not in the grant".
+#[tokio::test]
+async fn a_wildcard_entry_admits_hosts_under_its_domain_and_refuses_lookalikes() {
+    let echo = echo_server().await;
+    let seen: Arc<Mutex<Vec<Activity>>> = Arc::default();
+    let sink = seen.clone();
+    let report: Report = Arc::new(move |a| sink.lock().unwrap().push(a));
+    let proxy = Proxy::start(report).await.unwrap();
+    let wildcard = |host: &str, port: u16| NetworkEntry {
+        scheme: NetworkScheme::Https,
+        host: host.into(),
+        port,
+        except: Vec::new(),
+    };
+    let network = vec![
+        wildcard("*.githubusercontent.com", 443),
+        wildcard("*.localhost", echo.port()),
+    ];
+    let access = proxy.handle().access(&ws(), &plugin(), network).unwrap();
+    let lab = Lab {
+        proxy,
+        seen,
+        credential: access.credential,
+        echo,
+    };
+    let auth = basic(&lab.credential);
+    let refused = [
+        "evilgithubusercontent.com:443",
+        "githubusercontent.com.evil.net:443",
+        "githubusercontent.com:443",
+        "x.actions.githubusercontent.com:8443",
+    ];
+    for target in refused {
+        let (_, status) = ask(&lab, &format!("CONNECT {target} HTTP/1.1\r\n{auth}\r\n")).await;
+        assert!(status.contains("403"), "{target}: {status}");
+    }
+    let seen = activities(&lab, refused.len()).await;
+    for (activity, target) in seen.iter().zip(refused) {
+        assert_eq!(activity.target, target);
+        let why = activity.reason.clone().unwrap_or_default();
+        assert!(
+            why.contains("is not in the network grant"),
+            "{target}: {why}"
+        );
+    }
+    if tokio::net::lookup_host((NAME, echo.port())).await.is_err() {
+        eprintln!("this resolver does not answer {NAME} (RFC 6761): admission not checked");
+        return;
+    }
+    let target = format!("{NAME}:{}", echo.port());
+    let (_, status) = ask(&lab, &format!("CONNECT {target} HTTP/1.1\r\n{auth}\r\n")).await;
+    assert!(status.contains("403"), "{status}");
+    let seen = activities(&lab, refused.len() + 1).await;
+    let last = &seen[refused.len()];
+    assert_eq!(last.target, target);
+    let why = last.reason.clone().unwrap_or_default();
+    assert!(
+        why.contains("loopback"),
+        "admitted, then refused by address: {why}"
+    );
 }
 
 /// A name under `localhost`, which is not `localhost` to a grant.

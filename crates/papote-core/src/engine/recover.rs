@@ -26,6 +26,11 @@ impl Engine {
             .await?;
         let count = turns.len();
         for mut turn in turns {
+            // A plugin's own question died with its call: its card expires.
+            let ids = [turn.id.clone()];
+            let mut cards = self
+                .expired_plugin_confirms(&turn.conversation_id, &ids)
+                .await?;
             // A nested run cut off ends here: its top turn gets the card, and on Resume the
             // call that started it gets the cut-off result, as any call cut off mid-run.
             if turn.is_nested() {
@@ -34,13 +39,14 @@ impl Engine {
                 let card = self
                     .settle_call_card(&turn, AgentCallEnd::Interrupted)
                     .await?;
+                cards.extend(card);
                 self.commit(ChangeSet {
                     turns: vec![turn],
-                    cards: card.iter().cloned().collect(),
+                    cards: cards.clone(),
                     ..Default::default()
                 })
                 .await?;
-                if let Some(card) = &card {
+                for card in &cards {
                     self.publish_card(card);
                 }
                 continue;
@@ -71,10 +77,11 @@ impl Engine {
             let card = self.new_card(&turn, None, CardBody::TurnFailed(data), fallback);
             conv.state = ConversationState::NeedsYou;
             conv.updated_at = self.ports.clock.now();
+            cards.push(card);
             self.commit(ChangeSet {
                 messages: cut.clone(),
                 turns: vec![turn],
-                cards: vec![card.clone()],
+                cards: cards.clone(),
                 conversations: vec![conv.clone()],
                 ..Default::default()
             })
@@ -82,7 +89,9 @@ impl Engine {
             for m in &cut {
                 self.publish_message(m);
             }
-            self.publish_card(&card);
+            for card in &cards {
+                self.publish_card(card);
+            }
             self.publish_conversation(&conv);
         }
         Ok(count)

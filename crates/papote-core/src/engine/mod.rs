@@ -30,6 +30,7 @@ mod drive;
 mod error;
 mod export;
 mod feedback;
+mod find_place;
 mod gate;
 mod grant_hold;
 mod hold;
@@ -58,7 +59,10 @@ mod outside_prompt;
 mod outside_queue;
 mod pause;
 mod permission_tools;
+mod plugin_asks;
 mod plugin_call;
+mod plugin_confirm;
+mod plugin_tags;
 mod presets;
 mod propose;
 mod queue;
@@ -167,6 +171,9 @@ pub struct Engine {
     /// Where a plugin's not-listed access waits during a tool call for this turn's approval
     /// level ([`Engine::grant_desk`], [`grant_hold`]).
     grants: Arc<crate::plugin::grant_desk::GrantDesk>,
+    /// Where a plugin's own `confirm.ask` waits during its tool call for the person
+    /// ([`Engine::confirm_desk`], [`plugin_confirm`]).
+    confirms: Arc<crate::plugin::confirm_ask::ConfirmDesk>,
     /// The approval levels the person has ([`Engine::with_levels`]), read when a turn starts.
     levels: Arc<dyn crate::approval_levels::LevelStore>,
     /// Where the plugin host holds an agent's `open` for the person, and what **Allow once**
@@ -244,6 +251,9 @@ pub struct Engine {
     general: Arc<dyn crate::general::GeneralSource>,
     /// The first turns whose conversation waits for a model's title ([`auto_title`]).
     title_jobs: auto_title::TitleJobs,
+    /// How often each plugin proposed a conversation or notified, for their limits
+    /// ([`plugin_asks`]). In memory.
+    asks: plugin_asks::AskRates,
 }
 
 impl Engine {
@@ -265,6 +275,7 @@ impl Engine {
             busy: Mutex::new(HashMap::new()),
             refusals: Arc::default(),
             grants: Arc::default(),
+            confirms: Arc::default(),
             levels: Arc::new(crate::approval_levels::NoLevels),
             origins: Arc::default(),
             browser: Arc::new(crate::plugin::browser::NoBrowser),
@@ -294,6 +305,7 @@ impl Engine {
             queue: Default::default(),
             general: Arc::new(crate::general::GeneralSettings::default()),
             title_jobs: Default::default(),
+            asks: Default::default(),
         }
     }
 

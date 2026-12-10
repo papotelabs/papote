@@ -311,7 +311,7 @@ impl PluginGateway {
     /// change fixed at instantiation (a file root) applies at once; a plugin not running starts
     /// with the new grant anyway and is left alone. Returns whether it was restarted: a start
     /// failure shows on the topic, and the grant is recorded either way.
-    pub(super) async fn restart_if_running(&self, workspace: &WorkspaceSlug, plugin: &str) -> bool {
+    pub async fn restart_if_running(&self, workspace: &WorkspaceSlug, plugin: &str) -> bool {
         let running = self
             .host
             .snapshot(workspace)

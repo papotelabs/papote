@@ -159,8 +159,8 @@ fn adding_a_plugin_grants_the_items_it_requests() {
         "{granted:?}"
     );
     assert!(granted.contains(&"program:cargo".to_owned()));
-    // The glob the older block cannot say is granted all the same.
-    assert!(grant.permissions.network.is_empty());
+    // A `*.` wildcard host is in the older block too, which the runner reads.
+    assert_eq!(grant.permissions.network, ["https://*.docker.io"]);
 }
 
 #[test]

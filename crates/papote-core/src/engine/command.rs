@@ -359,6 +359,10 @@ impl Engine {
             tool: Some(RUN_TRIMMED.to_owned()),
             host: None,
             first_use: false,
+            plugin: None,
+            target: None,
+            warnings: Vec::new(),
+            type_to_confirm: None,
         };
         let fallback = crate::confirm::fallback(&data);
         self.new_card(

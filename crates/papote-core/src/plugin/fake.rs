@@ -66,6 +66,7 @@ pub struct FakePlugins {
     snapshot: Mutex<PluginsSnapshot>,
     agent_files: Mutex<BTreeMap<String, Vec<crate::agent_file::AgentText>>>,
     source_folders: Mutex<BTreeMap<String, PathBuf>>,
+    secrets_changed: Mutex<Vec<(PluginId, String, bool)>>,
     pub(crate) settings: super::fake_settings::FakeSettings,
     pub(crate) callers: super::fake_callers::FakeCallers,
 }
@@ -81,10 +82,21 @@ fn not_found<T>(reason: NotFoundReason, what: String) -> Result<T, PluginError> 
     Err(PluginError::not_found(reason, what))
 }
 
+impl FakePlugins {
+    /// Each [`PluginHost::secret_changed`] told so far: plugin, secret id, set.
+    pub fn secrets_changed(&self) -> Vec<(PluginId, String, bool)> {
+        lock(&self.secrets_changed).clone()
+    }
+}
+
 #[async_trait]
 impl PluginHost for FakePlugins {
     async fn tools(&self, _workspace: &WorkspaceSlug) -> Vec<ToolSpec> {
         lock(&self.tools).clone()
+    }
+
+    fn secret_changed(&self, plugin: &PluginId, id: &str, set: bool) {
+        lock(&self.secrets_changed).push((plugin.clone(), id.to_owned(), set));
     }
 
     async fn call_tool(
@@ -130,6 +142,7 @@ impl PluginHost for FakePlugins {
         lock(&self.tool_folders).push(working_folder.map(std::path::Path::to_path_buf));
         self.callers.tool(conversation, plugin, tool);
         self.callers.ask(workspace, conversation, plugin).await;
+        self.callers.confirm(workspace, conversation, plugin).await;
         self.call_tool(workspace, plugin, tool, input).await
     }
 
@@ -401,5 +414,13 @@ impl PluginHost for FakePlugins {
         approvals: Vec<super::settings::SettingApproval>,
     ) {
         self.fake_set_approvals(workspace, approvals);
+    }
+
+    fn set_local_settings(
+        &self,
+        workspace: &WorkspaceSlug,
+        values: Vec<super::settings::LocalSetting>,
+    ) {
+        self.fake_set_local(workspace, values);
     }
 }

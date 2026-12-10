@@ -280,9 +280,11 @@ impl Engine {
                     self.wait_on(run, *card).await?;
                     return Ok(Err(CallEnd::Suspend));
                 }
+                let tagged = run.sync_tags_at(|| self.ports.clock.now());
                 CallResult {
                     failure: ended.failure,
                     images: ended.images,
+                    header_changed: tagged,
                     ..CallResult::new(ended.content, ended.is_error, ended.cards)
                 }
             }

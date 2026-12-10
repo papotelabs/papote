@@ -36,8 +36,14 @@ pub struct ClaudeCheck {
     /// failed); its words have no path. `None` when nothing is wrong, or none was found.
     pub problem: Option<ClaudeProblem>,
     /// The plan name, `subscriptionType` of `claude auth status` (`max`), when signed in and
-    /// said. Unverified against a real CLI: the only evidence is a test fixture.
+    /// said (checked against `claude` 2.1 on 2026-12-10).
     pub subscription: Option<String>,
+    /// The account signed in, `email` of `claude auth status`, when signed in and said;
+    /// `None` when blank. Shown to the person only, never logged.
+    pub email: Option<String>,
+    /// The account's organization, `orgName` of `claude auth status`, when signed in and said;
+    /// `None` when blank.
+    pub org_name: Option<String>,
     /// `CLAUDE_CONFIG_DIR` of the sidecar's environment, which the provider's runs inherit;
     /// `None` when unset or blank. A plugin signing in compares it with the folder it writes.
     pub config_dir: Option<PathBuf>,

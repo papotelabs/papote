@@ -1,4 +1,9 @@
-//! A sandboxed plugin's secrets (wiki: Secrets; Plugin sandbox › `papote:secrets`).
+//! A plugin's secrets (wiki: Secrets; Plugin sandbox › `papote:secrets`).
+//!
+//! As built (2026-12-10): a native (power) plugin's backend sends [`SECRET_READ`] itself and
+//! gets the same answers and refusals as a runner, each read logged in Activity by the host;
+//! every running plugin process is sent [`SECRET_CHANGED`] when one of its declared secrets is
+//! set or cleared.
 //!
 //! A plugin declares its secrets in `permissions.secrets`. Its runner resolves a reference
 //! `secret:<plugin id>/<secret id>` written as a `wasi:http` header value or a program's `env`
@@ -15,9 +20,30 @@ use super::names::PluginId;
 use crate::ids::WorkspaceSlug;
 use async_trait::async_trait;
 
-/// The request a runner sends the core for one secret's value: params `{ "id": <secret id> }`,
-/// result `{ "value": <text> }`.
+/// The request a plugin's process sends the core for one secret's value: params
+/// `{ "id": <secret id> }`, result `{ "value": <text> }`. A wasm plugin's runner sends it for
+/// its component; a native (power) plugin's backend sends it itself, at the call that needs
+/// the value, and should not keep it. Either way the host answers it with the same rules
+/// (`papote-plugin-host/src/requests_secret.rs`).
 pub const SECRET_READ: &str = "secret.read";
+
+/// The notification the core sends a running plugin process when one of its declared secrets
+/// was given a value or cleared through `secrets.set` / `secrets.clear`: params
+/// [`SecretChangedParams`], never the value. A process not running gets nothing: it reads the
+/// secret at its next call. A wasm plugin's runner hands it to the component as it does every
+/// core message but `grant.update`.
+pub const SECRET_CHANGED: &str = "secret.changed";
+
+/// `secret.changed`'s params: which secret, and whether it holds a value now.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SecretChangedParams {
+    /// The secret's id, as declared in `permissions.secrets`.
+    pub id: String,
+    /// `true` after `secrets.set`, `false` after `secrets.clear`.
+    pub set: bool,
+}
 
 /// The prefix of a secret reference.
 pub const REFERENCE_PREFIX: &str = "secret:";
@@ -152,6 +178,19 @@ mod tests {
             Ok(Some("token".into()))
         );
         assert_eq!(check_reference("Bearer x", &git, &declared), Ok(None));
+        // A camelCase id (a `"type": "secret"` setting's key) is referred to as written.
+        let camel = vec!["githubToken".to_owned()];
+        assert_eq!(
+            check_reference("secret:github/githubToken", &git, &camel),
+            Ok(Some("githubToken".into()))
+        );
+        assert_eq!(
+            check_reference("secret:github/githubtoken", &git, &camel),
+            Err(SecretRefusal::Undeclared("githubtoken".into()))
+        );
+        let key = crate::secret_store::SecretKey::parse("secret:github/githubToken");
+        assert_eq!(key.as_ref().map(|k| k.id()), Some("githubToken"));
+        assert!(crate::show_secret::parse_reference("secret:github/githubToken").is_ok());
         assert_eq!(
             check_reference("secret:gitlab/token", &git, &declared),
             Err(SecretRefusal::OtherPlugin("gitlab/token".into()))

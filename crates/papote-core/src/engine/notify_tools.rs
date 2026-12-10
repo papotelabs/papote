@@ -93,7 +93,20 @@ impl Engine {
         else {
             return false;
         };
-        let Some(when) = &entry.when else {
+        self.when_holds(plugin, entry.when.as_ref(), workspace)
+    }
+
+    /// Whether a contribution of `plugin` whose condition is `when` shows now in `workspace`, as
+    /// far as the core can judge it: `workspaceHas` and `setting` read from the plugin's view in
+    /// the workspace, as the shell reads them; `file` and `context` are facts of the shell only
+    /// and pass here. No `when` holds; a `when` outside any workspace does not.
+    pub(super) fn when_holds(
+        &self,
+        plugin: &str,
+        when: Option<&crate::plugin::when::When>,
+        workspace: Option<&WorkspaceSlug>,
+    ) -> bool {
+        let Some(when) = when else {
             return true;
         };
         let Some(workspace) = workspace else {

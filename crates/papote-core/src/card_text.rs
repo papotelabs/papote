@@ -90,11 +90,23 @@ pub fn visible(text: &str) -> String {
 
 /// `data` as the person may see it: its `action` and `details` [`visible`], then cut to
 /// [`ACTION_MAX`] and [`DETAILS_MAX`] (an escape is longer than the character it shows), so no
-/// card stored and published to every window is larger. The engine applies it to every
-/// `confirmation` card it raises, whichever gate built it.
+/// card stored and published to every window is larger. A plugin's own fields (`target`,
+/// `warnings`, `typeToConfirm`) are made visible and cut to their bounds too
+/// ([`crate::plugin::confirm_ask`]). The engine applies it to every `confirmation` card it
+/// raises, whichever gate built it.
 pub fn shown(mut data: ConfirmationData) -> ConfirmationData {
+    use crate::plugin::confirm_ask::{TARGET_MAX, TYPE_TO_CONFIRM_MAX, WARNING_MAX, WARNINGS_MAX};
     data.action = cut(&visible(&data.action), ACTION_MAX);
     data.details = cut(&visible(&data.details), DETAILS_MAX);
+    data.target = data.target.map(|t| cut(&visible(&t), TARGET_MAX));
+    data.warnings.truncate(WARNINGS_MAX);
+    for warning in &mut data.warnings {
+        *warning = cut(&visible(warning), WARNING_MAX);
+    }
+    // Checked visible when asked, so this changes nothing the person must type.
+    data.type_to_confirm = data
+        .type_to_confirm
+        .map(|t| cut(&visible(&t), TYPE_TO_CONFIRM_MAX));
     data
 }
 
@@ -150,15 +162,12 @@ mod tests {
     #[test]
     fn a_cards_details_are_cut_to_their_bound() {
         use crate::confirm::{ConfirmSource, ConfirmWhy};
-        let data = ConfirmationData {
-            source: ConfirmSource::Agent,
-            action: "Do it".into(),
-            details: "x".repeat(5 * DETAILS_MAX),
-            why: ConfirmWhy::HardToUndo,
-            tool: None,
-            host: None,
-            first_use: false,
-        };
+        let data = ConfirmationData::of(
+            ConfirmSource::Agent,
+            "Do it".into(),
+            "x".repeat(5 * DETAILS_MAX),
+            ConfirmWhy::HardToUndo,
+        );
         assert_eq!(shown(data).details.chars().count(), DETAILS_MAX);
     }
 }

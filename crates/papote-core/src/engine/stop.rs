@@ -168,7 +168,7 @@ impl Engine {
         self.commit(ChangeSet {
             messages: messages.clone(),
             cards: cards.clone(),
-            turns: vec![turn],
+            turns: vec![turn.clone()],
             conversations: vec![conv.clone()],
             ..Default::default()
         })
@@ -180,6 +180,7 @@ impl Engine {
             self.publish_card(k);
         }
         self.publish_conversation(&conv);
+        self.tell_turn_ended(&conv, &turn);
         for k in &cards {
             self.tell_settled(k).await;
         }

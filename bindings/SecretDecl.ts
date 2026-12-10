@@ -5,7 +5,8 @@
  */
 export type SecretDecl = { 
 /**
- * Bare id; referred to as `secret:<plugin>/<id>`.
+ * Bare id ([`check_secret_id`]: camelCase allowed, unique by case within the plugin);
+ * referred to as `secret:<plugin>/<id>`, and the key of its `"type": "secret"` setting.
  */
 id: string, 
 /**

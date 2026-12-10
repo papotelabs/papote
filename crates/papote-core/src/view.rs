@@ -214,6 +214,13 @@ pub trait EventSink: Send + Sync {
         let _ = notice;
     }
 
+    /// A turn of a workspace's conversation ended ([`crate::turn_ended`]). Not a patch: the
+    /// server sends it as `turn.ended` to the connections watching `workspace/<slug>`. The
+    /// default drops it.
+    fn turn_ended(&self, ended: crate::turn_ended::TurnEnded) {
+        let _ = ended;
+    }
+
     /// A new entry of the person's bell, already saved
     /// ([`crate::notification::Notifications::raise`]). The server sends it as the
     /// notification [`crate::notification::NOTIFICATION`] to **every** connection, whatever

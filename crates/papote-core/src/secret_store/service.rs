@@ -220,6 +220,7 @@ impl SecretService {
         let key = self.declared_key(plugin, id)?;
         self.store.put(&key, Some(value)).await?;
         self.changed().await;
+        self.tell_plugin(plugin, id, true);
         self.plugin_secrets(plugin).await
     }
 
@@ -228,7 +229,16 @@ impl SecretService {
         let key = self.declared_key(plugin, id)?;
         self.store.put(&key, None).await?;
         self.changed().await;
+        self.tell_plugin(plugin, id, false);
         self.plugin_secrets(plugin).await
+    }
+
+    /// Tells `plugin`'s running processes that its secret `id` changed (`secret.changed`), after
+    /// the store took the change, so a read that follows the notification finds it.
+    fn tell_plugin(&self, plugin: &str, id: &str, set: bool) {
+        if let Ok(plugin) = PluginId::parse(plugin) {
+            self.plugins.secret_changed(&plugin, id, set);
+        }
     }
 
     fn declared_key(&self, plugin: &str, id: &str) -> Result<SecretKey, SecretsError> {

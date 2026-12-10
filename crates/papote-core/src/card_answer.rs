@@ -240,6 +240,12 @@ pub enum CardAnswer {
         #[serde(default)]
         #[ts(optional)]
         reason: Option<String>,
+        /// What the person typed, for a card with `typeToConfirm`: a **Confirm** whose `typed`
+        /// is not exactly that text is refused (`-32602`) and the card stays pending. Ignored
+        /// on any other card and on **Decline**.
+        #[serde(default)]
+        #[ts(optional)]
+        typed: Option<String>,
     },
     /// The person pressed a `notification` card's button: the shell ran its link or command
     /// and records it. The card waits for nobody; this only sets its outcome.

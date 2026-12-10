@@ -128,6 +128,10 @@ pub fn confirmation(plan: &CallPlan) -> ConfirmationData {
         tool: Some(CALL_AGENT.into()),
         host: None,
         first_use: false,
+        plugin: None,
+        target: None,
+        warnings: Vec::new(),
+        type_to_confirm: None,
     }
 }
 

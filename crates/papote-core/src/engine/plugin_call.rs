@@ -14,6 +14,7 @@ use crate::plugin::refused::{Refusal, RefusedResource};
 use crate::plugin::run::RunHold;
 use crate::plugin::terminal::CreateHold;
 use crate::plugin::{ConversationRef, PluginError};
+use futures_util::future::Either;
 use serde_json::Value;
 use std::path::Path;
 
@@ -198,6 +199,8 @@ impl Engine {
         // this turn's approval level, which may ask the person (step ③,
         // [`super::grant_hold`]).
         let pump = self.grants.pump(&run.conv.id, plugin);
+        // And what the plugin asks the person itself, always shown ([`super::plugin_confirm`]).
+        let confirms = self.confirms.pump(&run.conv.id, plugin);
         let tool_call = self.ports.plugins.call_tool_titled(
             call.caller,
             call.folder,
@@ -207,11 +210,16 @@ impl Engine {
             call.input,
         );
         let serve = self.serve_grants(run, id, plugin, tool, &pump);
-        futures_util::pin_mut!(tool_call, serve);
-        let outcome = match futures_util::future::select(tool_call, serve).await {
-            futures_util::future::Either::Left((outcome, _)) => outcome,
-            futures_util::future::Either::Right((never, _)) => match never {},
+        let asks = self.serve_confirms(run, id, &confirms);
+        futures_util::pin_mut!(tool_call, serve, asks);
+        let beside = futures_util::future::select(serve, asks);
+        let outcome = match futures_util::future::select(tool_call, beside).await {
+            Either::Left((outcome, _)) => outcome,
+            Either::Right((Either::Left((never, _)) | Either::Right((never, _)), _)) => {
+                match never {}
+            }
         };
+        self.close_plugin_confirms(run, id).await;
         CallRound {
             outcome,
             gated: (creates.take(), runs.take()),

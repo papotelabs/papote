@@ -143,11 +143,11 @@ fn a_glob_an_update_adds_is_an_added_permission() {
         json!([
             "network:https://a.example",
             "network:https://*.docker.io",
-            "network:*"
+            "files.read:${workspace}/src/**/*.rs"
         ]),
     );
-    // The block the cards draw cannot say a glob: it sees nothing added.
-    assert_eq!(new.permissions.network, old.permissions.network);
+    // The block the cards draw cannot say a file glob: it sees only the wildcard host added.
+    assert!(new.permissions.files.read.is_empty());
     let record = installed("1.0.0", None);
     let p = plan_install(
         &new,
@@ -156,10 +156,14 @@ fn a_glob_an_update_adds_is_an_added_permission() {
         Some(&old),
         &scope(&f, &local),
     );
-    assert_eq!(p.permissions.added, Default::default());
+    assert_eq!(p.permissions.added.network, ["https://*.docker.io"]);
+    assert!(p.permissions.added.files.read.is_empty());
     assert_eq!(
         p.permissions.added_items,
-        ["network:*", "network:https://*.docker.io"]
+        [
+            "files.read:${workspace}/src/**/*.rs",
+            "network:https://*.docker.io"
+        ]
     );
     assert_eq!(
         p.permissions.removed_items,

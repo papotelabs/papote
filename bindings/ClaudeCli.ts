@@ -6,8 +6,8 @@ import type { Timestamp } from "./Timestamp";
  */
 export type ClaudeCli = { 
 /**
- * A `claude` was found; when not, `path`, `version`, `signInMethod` and `subscription`
- * are `null`.
+ * A `claude` was found; when not, `path`, `version`, `signInMethod`, `subscription`,
+ * `email` and `orgName` are `null`.
  */
 found: boolean, 
 /**
@@ -30,6 +30,15 @@ signInMethod: string | null,
  * Its `subscriptionType` (`max`), when signed in and said.
  */
 subscription: string | null, 
+/**
+ * The account signed in, its `email`, when signed in and said; `null` otherwise. The
+ * person's own address, for their screen: a plugin must not send or log it.
+ */
+email: string | null, 
+/**
+ * The account's organization, its `orgName`, when signed in and said; `null` otherwise.
+ */
+orgName: string | null, 
 /**
  * Why it is not usable, in a few words (`not signed in`); `null` when nothing is wrong.
  */

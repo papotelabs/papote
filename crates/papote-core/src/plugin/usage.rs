@@ -122,6 +122,12 @@ pub fn tally<'a>(entries: impl IntoIterator<Item = &'a ActivityEntry>) -> Vec<Pl
                 ActivityInterface::Grant => {}
                 // An outside server's call is no host use of a plugin: no total of its own yet.
                 ActivityInterface::Mcp => {}
+                // A tag on a conversation is no use of the machine either.
+                ActivityInterface::Conversation => {}
+                // Nor is a question to the person.
+                ActivityInterface::Confirm => {}
+                // Nor is a word to the person.
+                ActivityInterface::Notify => {}
                 ActivityInterface::Http | ActivityInterface::Sockets => {
                     usage.network.add(a.count, a.bytes)
                 }

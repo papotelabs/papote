@@ -18,6 +18,7 @@ use crate::create_workspace::{
 use crate::delete_workspace::{
     DELETE_WORKSPACE, DELETE_WORKSPACE_DESCRIPTION, delete_workspace_schema,
 };
+use crate::find_place::{FIND_PLACE, FIND_PLACE_DESCRIPTION, find_place_schema};
 use crate::housekeeping::{
     CLOSE, CLOSE_DESCRIPTION, GUIDE, GUIDE_DESCRIPTION, RENAME, RENAME_DESCRIPTION, TAG,
     TAG_DESCRIPTION, close_schema, guide_schema, rename_schema, tag_schema,
@@ -72,6 +73,7 @@ pub fn core_tools() -> Vec<ToolSpec> {
             WINDOW_CONSOLE_DESCRIPTION,
             window_console_schema(),
         ),
+        tool(FIND_PLACE, FIND_PLACE_DESCRIPTION, find_place_schema()),
         tool(SHOW_SECRET, SHOW_SECRET_DESCRIPTION, show_secret_schema()),
         tool(GUIDE, GUIDE_DESCRIPTION, guide_schema()),
         tool(
@@ -223,6 +225,7 @@ mod tests {
                 "papote__confirm",
                 "papote__notify",
                 "papote__window_console",
+                "papote__find_place",
                 "papote__tag",
                 "papote__rename",
                 "papote__close",
@@ -233,8 +236,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            22,
-            "the ten, window_console, search_plugins, the two plugin source tools, restart_plugin, link_mcp, the two settings tools, the two permission tools, list_agents and delete_workspace: {inside:?}"
+            23,
+            "the ten, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, the two settings tools, the two permission tools, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);
@@ -249,6 +252,6 @@ mod tests {
             assert!(!inside.contains(&wire_name(name)), "{name}");
         }
         // Every core tool is offered on one side or the other.
-        assert_eq!(inside.len() + outside.len(), core_tools().len() + 8);
+        assert_eq!(inside.len() + outside.len(), core_tools().len() + 9);
     }
 }

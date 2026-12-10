@@ -121,6 +121,38 @@ fn files_cover(pattern: &str, other: &str) -> bool {
     cov[0][0]
 }
 
+/// The host globs of the `blocked` network items that win over the granted network item
+/// `granted` for some host it covers: as precise or more (Blocked wins a tie), of its scheme,
+/// with a port pattern that covers its port. What reads only Granted entries (the runner, the
+/// proxy) refuses a host one of them names, and so answers as [`super::Permissions::decide`]
+/// does. `None` when `granted` is no network origin.
+pub fn network_exceptions(granted: &Item, blocked: &[Item]) -> Option<Vec<String>> {
+    if granted.kind() != Kind::Network {
+        return None;
+    }
+    let origin = parse_origin(granted.target()).ok()?;
+    let port = origin.effective_port();
+    let precision = granted.precision();
+    let hosts = blocked
+        .iter()
+        .filter(|b| b.kind() == Kind::Network && b.precision() >= precision)
+        .filter_map(|b| {
+            if b.target() == "*" {
+                return Some("*".to_owned());
+            }
+            let o = parse_origin(b.target()).ok()?;
+            (o.scheme == origin.scheme && text_covers(&o.effective_port(), &port)).then_some(o.host)
+        })
+        .collect();
+    Some(hosts)
+}
+
+/// Whether the host glob `pattern` (`*` any run of characters), one of
+/// [`network_exceptions`], names `host`.
+pub fn host_glob_covers(pattern: &str, host: &str) -> bool {
+    text_covers(pattern, host)
+}
+
 fn origin_cover(pattern: &str, other: &str) -> bool {
     if pattern == "*" {
         return true;

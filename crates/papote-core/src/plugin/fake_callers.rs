@@ -3,6 +3,7 @@
 //! the guard that counts a cancelled call.
 
 use super::activity::Activity;
+use super::confirm_ask::{ConfirmAskAnswer, ConfirmAskParams, ConfirmDesk, PluginConfirmAsk};
 use super::fake::FakePlugins;
 use super::grant_desk::{GrantAnswer, GrantAsk, GrantDesk};
 use super::names::PluginId;
@@ -54,12 +55,21 @@ struct Asking {
     answers: Arc<Mutex<Vec<GrantAnswer>>>,
 }
 
+/// A plugin's own `confirm.ask` during each tool call ([`FakePlugins::set_confirm_asking`]).
+#[derive(Clone)]
+struct Confirming {
+    desk: Arc<ConfirmDesk>,
+    params: ConfirmAskParams,
+    answers: Arc<Mutex<Vec<ConfirmAskAnswer>>>,
+}
+
 /// The conversations the tool calls were made for, in order.
 #[derive(Default)]
 pub(crate) struct FakeCallers {
     tools: Mutex<Vec<ConversationId>>,
     during: Mutex<Option<DuringCall>>,
     asking: Mutex<Option<Asking>>,
+    confirming: Mutex<Option<Confirming>>,
 }
 
 impl std::fmt::Debug for FakeCallers {
@@ -120,6 +130,40 @@ impl FakeCallers {
             .unwrap_or_else(|p| p.into_inner())
             .push(answer);
     }
+
+    /// The plugin's own `confirm.ask` during the call it serves for `conversation`, when one is
+    /// set: it waits for the person's answer and keeps it.
+    pub(crate) async fn confirm(
+        &self,
+        workspace: &WorkspaceSlug,
+        conversation: &ConversationId,
+        plugin: &PluginId,
+    ) {
+        let confirming = self
+            .confirming
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        let Some(confirming) = confirming else {
+            return;
+        };
+        let question = PluginConfirmAsk {
+            workspace: workspace.clone(),
+            plugin: plugin.clone(),
+            plugin_name: format!("The {plugin} plugin"),
+            conversation: conversation.clone(),
+            params: confirming.params.clone(),
+        };
+        let answer = match confirming.desk.ask(question) {
+            Ok(asked) => asked.await,
+            Err(e) => ConfirmAskAnswer::declined(&e.to_string()),
+        };
+        confirming
+            .answers
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .push(answer);
+    }
 }
 
 impl FakePlugins {
@@ -136,6 +180,26 @@ impl FakePlugins {
             .asking
             .lock()
             .unwrap_or_else(|p| p.into_inner()) = Some(Asking { desk, act, answers });
+    }
+
+    /// During each tool call made for a conversation from now on, the plugin asks the person
+    /// `params` through `desk` (`confirm.ask`), waits for the answer and pushes it to
+    /// `answers`.
+    pub fn set_confirm_asking(
+        &self,
+        desk: Arc<ConfirmDesk>,
+        params: ConfirmAskParams,
+        answers: Arc<Mutex<Vec<ConfirmAskAnswer>>>,
+    ) {
+        *self
+            .callers
+            .confirming
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = Some(Confirming {
+            desk,
+            params,
+            answers,
+        });
     }
 
     /// Runs `hook` during each tool call made for a conversation from now on.

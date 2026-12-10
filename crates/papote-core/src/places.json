@@ -1,0 +1,301 @@
+[
+  {
+    "id": "shell.settings-general.papote",
+    "title": "Papote's updates",
+    "description": "Papote's version and its updates.",
+    "where": "Settings › General",
+    "route": "/settings/general",
+    "anchor": "papote"
+  },
+  {
+    "id": "shell.settings-general.logs",
+    "title": "Logs",
+    "description": "The output panes of Runner, Git, Tests and other plugins: how many of each log's newest lines Papote keeps in memory.",
+    "where": "Settings › General",
+    "route": "/settings/general",
+    "anchor": "logs"
+  },
+  {
+    "id": "shell.settings-this-workspace.workspace-avatar",
+    "title": "Workspace avatar",
+    "description": "The workspace's picture or colours, shown in the header and the workspace list.",
+    "where": "Settings › This workspace",
+    "route": "/settings/this-workspace?ws={ws}",
+    "anchor": "workspace-avatar"
+  },
+  {
+    "id": "shell.settings-this-workspace.per-turn-cap",
+    "title": "Per-turn cap",
+    "description": "Stops a runaway turn early, whatever the monthly budget says: past its limit the turn pauses on a card.",
+    "where": "Settings › This workspace",
+    "route": "/settings/this-workspace?ws={ws}",
+    "anchor": "per-turn-cap"
+  },
+  {
+    "id": "shell.settings-this-workspace.idle-stop",
+    "title": "Idle stop",
+    "description": "Plugins that sit idle: how many minutes a plugin's process may stay idle before it is stopped.",
+    "where": "Settings › This workspace",
+    "route": "/settings/this-workspace?ws={ws}",
+    "anchor": "idle-stop"
+  },
+  {
+    "id": "shell.settings-this-workspace.activity-retention",
+    "title": "Activity retention",
+    "description": "How long the log of what this workspace's plugins reached (network, programs, secrets, files) is kept.",
+    "where": "Settings › This workspace",
+    "route": "/settings/this-workspace?ws={ws}",
+    "anchor": "activity-retention"
+  },
+  {
+    "id": "shell.settings-this-workspace.command-settings",
+    "title": "Command limits",
+    "description": "The command tool's limits: its run timeout and how long saved output is kept.",
+    "where": "Settings › This workspace",
+    "route": "/settings/this-workspace?ws={ws}",
+    "anchor": "command-settings"
+  },
+  {
+    "id": "shell.settings-this-workspace.claude-settings",
+    "title": "Claude Code settings",
+    "description": "How long Claude Code may take to start or stay silent, how many of its processes run at once, and how much memory one may hold.",
+    "where": "Settings › This workspace",
+    "route": "/settings/this-workspace?ws={ws}",
+    "anchor": "claude-settings"
+  },
+  {
+    "id": "shell.settings-this-workspace.workspace-folder",
+    "title": "Workspace folder",
+    "description": "The folder on this computer the workspace works in.",
+    "where": "Settings › This workspace",
+    "route": "/settings/this-workspace?ws={ws}",
+    "anchor": "workspace-folder"
+  },
+  {
+    "id": "shell.settings-this-workspace.core-grant",
+    "title": "Papote's permissions",
+    "description": "The programs and network hosts Papote's own command tool may use in this workspace, granted and blocked; grant, block or remove one.",
+    "where": "Settings › This workspace",
+    "route": "/settings/this-workspace?ws={ws}",
+    "anchor": "core-grant"
+  },
+  {
+    "id": "shell.settings-providers.providers",
+    "title": "Providers found",
+    "description": "The AI providers found on this computer, Detect to look again, and the default provider and model for new conversations.",
+    "where": "Settings › Providers & models",
+    "route": "/settings/providers",
+    "anchor": "providers"
+  },
+  {
+    "id": "shell.settings-providers.tiers",
+    "title": "Model tiers",
+    "description": "Which model each tier uses, for agents that ask for a tier rather than a model.",
+    "where": "Settings › Providers & models",
+    "route": "/settings/providers",
+    "anchor": "tiers"
+  },
+  {
+    "id": "shell.settings-agents.approval-levels",
+    "title": "Approval levels",
+    "description": "What agents may do without asking: each level's rules, Allow, Ask or Deny, and making or changing a level.",
+    "where": "Settings › Agents",
+    "route": "/settings/agents?ws={ws}",
+    "anchor": "approval-levels"
+  },
+  {
+    "id": "shell.settings-agents.risk-sizes",
+    "title": "Risk sizes",
+    "description": "How large each kind of permission or program counts (small, medium, large), which the approval levels judge by.",
+    "where": "Settings › Agents",
+    "route": "/settings/agents?ws={ws}",
+    "anchor": "risk-sizes"
+  },
+  {
+    "id": "shell.settings-secrets.secret-store",
+    "title": "Secret store",
+    "description": "Where secrets (API keys, tokens) are kept and whether the store is unlocked.",
+    "where": "Settings › Secrets",
+    "route": "/settings/secrets",
+    "anchor": "secret-store"
+  },
+  {
+    "id": "shell.settings-secrets.secret-key",
+    "title": "What unlocks the store",
+    "description": "The key or password that unlocks the secret store.",
+    "where": "Settings › Secrets",
+    "route": "/settings/secrets",
+    "anchor": "secret-key"
+  },
+  {
+    "id": "shell.settings-secrets.secrets-kept",
+    "title": "Secrets kept",
+    "description": "The secrets saved for plugins; remove one.",
+    "where": "Settings › Secrets",
+    "route": "/settings/secrets",
+    "anchor": "secrets-kept"
+  },
+  {
+    "id": "shell.settings-notifications.notifications-kinds",
+    "title": "Notification kinds",
+    "description": "Which kinds of notification reach the person, and how.",
+    "where": "Settings › Notifications",
+    "route": "/settings/notifications",
+    "anchor": "notifications-kinds"
+  },
+  {
+    "id": "shell.settings-notifications.notifications-dnd",
+    "title": "Do not disturb",
+    "description": "Pause notifications so nothing interrupts.",
+    "where": "Settings › Notifications",
+    "route": "/settings/notifications",
+    "anchor": "notifications-dnd"
+  },
+  {
+    "id": "shell.settings-notifications.notifications-sounds",
+    "title": "Notification sounds",
+    "description": "The sound a notification plays, or none.",
+    "where": "Settings › Notifications",
+    "route": "/settings/notifications",
+    "anchor": "notifications-sounds"
+  },
+  {
+    "id": "shell.settings-appearance.appearance-theme",
+    "title": "Theme",
+    "description": "Papote's colour theme on this computer.",
+    "where": "Settings › Appearance",
+    "route": "/settings/appearance",
+    "anchor": "appearance-theme"
+  },
+  {
+    "id": "shell.settings-appearance.appearance-motion",
+    "title": "Panel motion",
+    "description": "How panels move when they open and close.",
+    "where": "Settings › Appearance",
+    "route": "/settings/appearance",
+    "anchor": "appearance-motion"
+  },
+  {
+    "id": "shell.settings-experimental.experimental-flags",
+    "title": "Experimental features",
+    "description": "Features not finished, each off until turned on: remote marketplace, updates, experimental plugins.",
+    "where": "Settings › Experimental",
+    "route": "/settings/experimental",
+    "anchor": "experimental-flags"
+  },
+  {
+    "id": "shell.settings-marketplace.sources",
+    "title": "Plugin sources",
+    "description": "The marketplace sources plugins come from, inside the collapsed Advanced section: add, edit or remove a source.",
+    "where": "Settings › Marketplace › Advanced",
+    "route": "/settings/marketplace?ws={ws}",
+    "anchor": "sources"
+  },
+  {
+    "id": "shell.settings-marketplace.mk-grid",
+    "title": "Marketplace plugins",
+    "description": "The plugins to add to the workspace, searched and filtered; open one to add, update or remove it.",
+    "where": "Settings › Marketplace",
+    "route": "/settings/marketplace?ws={ws}",
+    "anchor": "mk-grid"
+  },
+  {
+    "id": "shell.settings-marketplace-install",
+    "title": "Install a plugin from a folder or a zip",
+    "description": "Install a plugin that is not in a marketplace, from a folder or a zip file on this computer.",
+    "where": "Settings › Marketplace › Install from a file",
+    "route": "/settings/marketplace/install/file"
+  },
+  {
+    "id": "shell.settings-mcp",
+    "title": "MCP servers",
+    "description": "The links to outside MCP servers, each turned on or off for this workspace.",
+    "where": "Settings › MCP servers",
+    "route": "/settings/mcp?ws={ws}"
+  },
+  {
+    "id": "shell.settings-mcp-add",
+    "title": "Add an MCP server",
+    "description": "The form that links a new outside MCP server.",
+    "where": "Settings › MCP servers › Add",
+    "route": "/settings/mcp/add?ws={ws}"
+  },
+  {
+    "id": "shell.settings-keyboard-shortcuts",
+    "title": "Keyboard shortcuts",
+    "description": "Every command's keys, Papote's and the plugins'.",
+    "where": "Settings › Keyboard shortcuts",
+    "route": "/settings/keyboard-shortcuts?ws={ws}"
+  },
+  {
+    "id": "shell.settings-prepared-conversations",
+    "title": "Prepared conversations",
+    "description": "The workspace's prepared conversations (presets): make, edit or turn one off.",
+    "where": "Settings › Prepared conversations",
+    "route": "/settings/prepared-conversations?ws={ws}"
+  },
+  {
+    "id": "shell.workspace.workspace-switcher",
+    "title": "Workspace switcher",
+    "description": "The workspace's name in the header: the ▾ beside it switches workspace or makes a new one; a right-click on the name opens the workspace menu (Rename, Delete, Copy link).",
+    "where": "Header",
+    "route": "/w/{ws}",
+    "anchor": "workspace-switcher"
+  },
+  {
+    "id": "shell.workspace.bell",
+    "title": "Notifications bell",
+    "description": "The bell in the header: the notifications received, newest first.",
+    "where": "Header",
+    "route": "/w/{ws}",
+    "anchor": "bell"
+  },
+  {
+    "id": "shell.workspace.conversations-panel",
+    "title": "Conversations panel",
+    "description": "The workspace's conversations: open one, or start a new conversation.",
+    "where": "Workspace › Conversations",
+    "route": "/w/{ws}",
+    "anchor": "conversations-panel"
+  },
+  {
+    "id": "shell.workspace.cv-new",
+    "title": "Start a conversation",
+    "description": "The form that starts a new conversation with an agent; shown when no conversation is open.",
+    "where": "Workspace › Conversations",
+    "route": "/w/{ws}",
+    "anchor": "cv-new"
+  },
+  {
+    "id": "shell.workspace.composer-input",
+    "title": "Message box",
+    "description": "Where a message to the agent is written; shown only while a conversation is open: open one first.",
+    "where": "Workspace › Conversation",
+    "route": "/w/{ws}",
+    "anchor": "composer-input"
+  },
+  {
+    "id": "shell.workspace.pane-activity",
+    "title": "Activity pane",
+    "description": "What plugins and agents did in this workspace: programs run, hosts reached, refusals.",
+    "where": "Workspace › Activity",
+    "route": "/w/{ws}?rpane=activity",
+    "anchor": "pane-activity"
+  },
+  {
+    "id": "shell.home.home-prompt",
+    "title": "Home prompt",
+    "description": "Ask Papote's Assistant anything, outside any workspace; it can make a workspace for the request.",
+    "where": "Home",
+    "route": "/",
+    "anchor": "home-prompt"
+  },
+  {
+    "id": "shell.conversations.conversations-full",
+    "title": "All conversations",
+    "description": "Every conversation of every workspace, those outside any workspace first.",
+    "where": "All conversations",
+    "route": "/conversations",
+    "anchor": "conversations-full"
+  }
+]

@@ -303,6 +303,25 @@ pub(crate) const MIGRATIONS: &[&str] = &[
          body TEXT NOT NULL,
          PRIMARY KEY (conversation_id, target)
      ) WITHOUT ROWID;",
+    // 26: what the person keeps of a plugin per workspace, never in the workspace folder (which
+    // may be in git). `plugin_view_state`: its views' state (`plugin.state.*`: filters, a manual
+    // order, the active sub-view), `value` the compact JSON. `plugin_local_settings`: its
+    // settings kept on this computer (an absolute folder), `value` the JSON. Both go with the
+    // workspace, and a plugin's rows go when it leaves the workspace's added list.
+    "CREATE TABLE plugin_view_state (
+         workspace TEXT NOT NULL,
+         plugin TEXT NOT NULL,
+         key TEXT NOT NULL,
+         value TEXT NOT NULL,
+         PRIMARY KEY (workspace, plugin, key)
+     ) WITHOUT ROWID;
+     CREATE TABLE plugin_local_settings (
+         workspace TEXT NOT NULL,
+         plugin TEXT NOT NULL,
+         key TEXT NOT NULL,
+         value TEXT NOT NULL,
+         PRIMARY KEY (workspace, plugin, key)
+     ) WITHOUT ROWID;",
 ];
 
 /// The data version this build writes: the number of [`MIGRATIONS`].

@@ -99,10 +99,20 @@ fn check_extensions(mode: Option<PathMode>, exts: &[String]) -> Result<(), Strin
 
 /// Whether `value` (already of the schema's type) holds acceptable paths: each relative to the
 /// workspace folder, `/`-separated, without `.` or `..` segments, a folder optionally ending in
-/// `/`, and with one of `pathExtensions` when given. No-op for a setting that is not a path.
+/// `/`, and with one of `pathExtensions` when given; for `"pathScope": "absolute"`, an absolute
+/// folder of this OS ([`super::folder::check_absolute`]). No-op for a setting that is not a path.
 pub(super) fn check_value(schema: &SettingSchema, value: &Value) -> Result<(), String> {
     if schema.format.as_deref() != Some(PATH_FORMAT) {
         return Ok(());
+    }
+    if super::folder::is_absolute(schema) {
+        // One string (the keywords allow nothing else): an absolute folder of this computer.
+        return match value.as_str() {
+            Some(s) => {
+                super::folder::check_absolute(s, crate::plugin::permissions::HostOs::current())
+            }
+            None => Ok(()),
+        };
     }
     match value {
         Value::String(s) => check_path(schema, s),
