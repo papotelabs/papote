@@ -43,22 +43,26 @@ export function ringSelector(target: LinkTarget | undefined): string | null {
 }
 
 /**
- * Rings what `selector` finds in the work area (or under `root`, an element's id) once it is drawn,
- * inside its drawings too (their shadow roots: ui/lib/diagrams/drawingRoot.ts), opening the
- * collapsed sections (`<details>`) around it; a selector that does not parse rings nothing.
+ * Rings what `selector` finds in the work area (or under `root`, an element's id; null: the whole
+ * document) once it is drawn, within RING_WAIT_MS, inside its drawings too (their shadow roots:
+ * ui/lib/diagrams/drawingRoot.ts), opening the collapsed sections (`<details>`) around it. An
+ * element still ringed is left as it is, so two callers ringing it (a `show:` link and Settings'
+ * own fragment) ring it once. `onMissing` hears that nothing was found in time; a selector that
+ * does not parse finds nothing.
  */
-export function ring(selector: string, root = "work-area"): void {
+export function ring(selector: string, root: string | null = "work-area", onMissing?: () => void): void {
   const find = (): Element | null => {
     try {
-      return queryWithDrawings(document.getElementById(root) ?? document.body, selector);
+      return queryWithDrawings((root === null ? null : document.getElementById(root)) ?? document.body, selector);
     } catch {
       return null;
     }
   };
   const mark = (el: Element) => {
-    for (let d = el.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
     // Every element a page holds (HTML, SVG, MathML) has a dataset; one of another namespace is only scrolled to.
     const data = el instanceof HTMLElement || el instanceof SVGElement || el instanceof MathMLElement ? el.dataset : null;
+    if (data?.linkRing !== undefined) return;
+    for (let d = el.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
     if (data) data.linkRing = "";
     el.scrollIntoView({ block: "center", behavior: "smooth" });
     if (data) setTimeout(() => { delete data.linkRing; }, RING_MS);
@@ -68,14 +72,20 @@ export function ring(selector: string, root = "work-area"): void {
     mark(now);
     return;
   }
+  let found = false;
   const observer = new MutationObserver(() => {
     const el = find();
     if (!el) return;
+    found = true;
     observer.disconnect();
     mark(el);
   });
-  observer.observe(document.body, { childList: true, subtree: true });
-  setTimeout(() => { observer.disconnect(); }, RING_WAIT_MS);
+  // An anchor set on an element already drawn (a view's prop changed) counts as drawn.
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-anchor", "id"] });
+  setTimeout(() => {
+    observer.disconnect();
+    if (!found) onMissing?.();
+  }, RING_WAIT_MS);
 }
 
 const owner = {};

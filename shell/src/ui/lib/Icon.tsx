@@ -15,6 +15,7 @@ import { STATUS_ICONS } from "./statusIcons";
 import { FILE_ICONS } from "./fileIcons";
 import { FORM_ICONS } from "./formIcons";
 import { LOG_ICONS } from "./logIcons";
+import { LINK_ICONS } from "./linkIcons";
 
 const ICONS: Record<string, () => JSX.Element> = {
   dices: () => (
@@ -175,7 +176,7 @@ const ICONS: Record<string, () => JSX.Element> = {
       <path d="M4 12h16" /><path d="M4 6h16" /><path d="M4 18h16" />
     </>
   ),
-  ...ZOOM_ICONS, ...STATUS_ICONS, ...FILE_ICONS, ...ROLE_ICON_DRAWINGS, ...PLUGIN_ICON_DRAWINGS, ...FORM_ICONS, ...LOG_ICONS, // own files, for this file's length
+  ...ZOOM_ICONS, ...STATUS_ICONS, ...FILE_ICONS, ...ROLE_ICON_DRAWINGS, ...PLUGIN_ICON_DRAWINGS, ...FORM_ICONS, ...LOG_ICONS, ...LINK_ICONS, // own files, for this file's length
   "arrow-right": () => (
     <>
       <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />

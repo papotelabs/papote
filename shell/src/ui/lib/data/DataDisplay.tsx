@@ -3,7 +3,7 @@
 // for plugin views and the shell alike. None keeps state but a findings group's fold; the
 // findings list sends only `onOpen`.
 
-import { For, Show, createMemo, splitProps, type JSX } from "solid-js";
+import { For, Show, children, createMemo, splitProps, type JSX } from "solid-js";
 import { fileIconOf, type Finding, type FindingGroup, type Severity, type Tone, type Trend } from "@papote/plugin";
 import { Icon } from "../Icon";
 import { TONE_TEXT } from "../look";
@@ -50,24 +50,59 @@ export function Stat(props: { label: string; value: string; delta?: string; tren
   );
 }
 
-/** A card: the head (`title`, `subtitle`, `actions`) over the `children` body; a named region. */
-export function Card(props: { title: string; subtitle?: string; icon?: string; level: 2 | 3 | 4 | 5 | 6; actions?: JSX.Element; children?: JSX.Element }) {
-  return (
-    <section class={CARD.card} aria-label={props.title}>
-      <header class={CARD.head}>
-        <div class={CARD.titles}>
-          <Heading level={props.level}>
-            <span class={CARD.title}>
-              <Show when={props.icon}>{(name) => <Icon name={name()} />}</Show>
-              {props.title}
-            </span>
-          </Heading>
-          <Show when={props.subtitle}>{(s) => <p class={CARD.subtitle}>{s()}</p>}</Show>
-        </div>
-        <Show when={props.actions}>{(a) => <div class={CARD.actions}>{a()}</div>}</Show>
-      </header>
+/**
+ * A card, a bordered box: the head (`title`, `subtitle`, `actions`, or the caller's own `header`
+ * instead of the titles) over the `children` body. Named by its `title`, else `label`, it is a
+ * region (`<section>`); with neither, a plain box. Without a title, a header or actions it has
+ * no head.
+ */
+export function Card(props: {
+  title?: string;
+  subtitle?: string;
+  icon?: string;
+  level: 2 | 3 | 4 | 5 | 6;
+  label?: string;
+  header?: JSX.Element;
+  actions?: JSX.Element;
+  children?: JSX.Element;
+}) {
+  // Resolved once: the caller's JSX is made once per change, not once per read.
+  const header = children(() => props.header);
+  const hasHeader = () => header.toArray().length > 0;
+  const name = () => props.title || props.label || undefined;
+  const titles = () => !hasHeader() && Boolean(props.title);
+  const head = () => hasHeader() || titles() || props.actions !== undefined;
+  const inside = () => (
+    <>
+      <Show when={head()}>
+        <header class={CARD.head}>
+          <Show when={hasHeader()} fallback={<Show when={titles()}><CardTitles {...props} /></Show>}>
+            <div class={CARD.header}>{header()}</div>
+          </Show>
+          <Show when={props.actions}>{(a) => <div class={CARD.actions}>{a()}</div>}</Show>
+        </header>
+      </Show>
       <div class={CARD.body}>{props.children}</div>
-    </section>
+    </>
+  );
+  return (
+    <Show when={name()} fallback={<div class={CARD.card}>{inside()}</div>}>
+      {(n) => <section class={CARD.card} aria-label={n()}>{inside()}</section>}
+    </Show>
+  );
+}
+
+function CardTitles(props: { title?: string; subtitle?: string; icon?: string; level: 2 | 3 | 4 | 5 | 6 }) {
+  return (
+    <div class={CARD.titles}>
+      <Heading level={props.level}>
+        <span class={CARD.title}>
+          <Show when={props.icon}>{(name) => <Icon name={name()} />}</Show>
+          {props.title}
+        </span>
+      </Heading>
+      <Show when={props.subtitle}>{(s) => <p class={CARD.subtitle}>{s()}</p>}</Show>
+    </div>
   );
 }
 

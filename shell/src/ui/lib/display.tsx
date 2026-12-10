@@ -4,7 +4,7 @@
 // sends anything: each is drawn from its props. The empty state and the avatar are the brand's own
 // (ui/brand), so a plugin's look like the core's.
 
-import { For, Show, createContext, createEffect, createSignal, onCleanup, onMount, splitProps, useContext, type Accessor, type JSX } from "solid-js";
+import { For, Show, createSignal, onCleanup, onMount, splitProps, type JSX } from "solid-js";
 import type { Gap, Size, TableSort, Tone } from "@papote/plugin";
 import { TABLE_PLUS } from "./data/dataLook";
 import { ariaSortOf, nextSort, rowWindow } from "./data/dataModel";
@@ -12,13 +12,17 @@ import { gapStepOf, type DrawnColumn, type GridPlace } from "../../plugins/compo
 import { NameAvatar } from "../brand/Avatar";
 import { EmptyState } from "../brand/EmptyState";
 import { Icon } from "./Icon";
-import { GAP, MIRROR_RTL } from "./look";
-import { lib } from "./libStrings";
+import { GAP } from "./look";
 import { AVATAR_LABELLED, AVATAR_SIZE_OF, GRID, panelLook, GRID_CELL, GRID_CELL_FIT, GRID_CELL_FOLD, GRID_CELL_FIXED, GRID_FIXED_ROWS, GRID_GAP_VAR, PROGRESS, PROGRESS_FILL, PROGRESS_UNKNOWN, SCROLL, TABLE } from "./displayLook";
 import { GRID_CELL_PICKED } from "./gridEditLook";
+import type { DropSide, ReorderTarget } from "./listOrder";
 import type { BarSegment } from "./meters/meterModel";
 import { BAR_ANCHOR, BAR_MARK, BAR_SEGMENTED, SEGMENT_FILL } from "./meters/meterLook";
-import { classes, cx, inControl, toneAttr, type Native } from "./native";
+import { classes, cx, toneAttr, type Native } from "./native";
+import { createRowDrag } from "./rowDrag";
+import { RowStopContext, hideClass, type RowStop } from "./tableRow";
+
+export { TableCell, TableGrip, TableLead, TableRow, TableSpanCell, hideClass } from "./tableRow";
 
 /**
  * `columns` equal columns, `gap` apart (2 by default); one column under the `regular` width of its
@@ -92,24 +96,22 @@ export function Scroll(props: Native<HTMLElement> & { label: string; children?: 
 }
 
 /**
- * What a table tells its rows when they are selectable: which row holds the tab stop (one for the
- * whole table, the arrows move along the rows), and how many rows are selectable and selected.
+ * A table's rows that move by drag: `target` says where `key` dropped on the `side` half of row
+ * `over` would go (null: nowhere, the line is not drawn), `drop` moves it there. Rows that move
+ * carry `data-reorder` and their key in `data-key`.
  */
-interface RowStop {
-  /** The row last focused, while it is drawn. */
-  focused: Accessor<HTMLElement | undefined>;
-  setFocused: (row: HTMLElement | undefined) => void;
-  count: (what: "selectable" | "selected", by: 1 | -1) => void;
+export interface TableReorder {
+  target: (key: string, over: string, side: DropSide) => ReorderTarget | null;
+  drop: (key: string, to: ReorderTarget) => void;
 }
-
-const RowStopContext = createContext<RowStop>();
 
 /**
  * A table under `columns`; its children are the rows ({@link TableRow}). Wider than its box, it
  * scrolls sideways there, and only then is that box a focusable region (named as the table), so the
- * keyboard can scroll it without a second stop and name on every table. With selectable rows it is
- * a `grid` (where `aria-selected` on a row is read) with one tab stop: the row last focused, else
- * the selected one, else the table, which hands the focus to its first row.
+ * keyboard can scroll it without a second stop and name on every table. With rows that take focus
+ * it is a `grid` (where `aria-selected` on a row is read) with one tab stop: the row last focused,
+ * else the selected one, else the table, which hands the focus to its first row. With `reorder`,
+ * a row is dragged (rowDrag.ts) to where `reorder` says.
  */
 export function Table(props: Native<HTMLDivElement> & {
   label: string;
@@ -120,9 +122,17 @@ export function Table(props: Native<HTMLDivElement> & {
   onSort?: (sort: TableSort) => void;
   /** A long table: only the rows `[from, to)` near the window are drawn, `rows` makes them. */
   virtual?: { count: number; rows: (from: number, to: number) => JSX.Element };
+  reorder?: TableReorder;
   children?: JSX.Element;
 }) {
-  const [own, rest] = splitProps(props, ["label", "columns", "sort", "onSort", "virtual", "children", "class"]);
+  const [own, rest] = splitProps(props, ["label", "columns", "sort", "onSort", "virtual", "reorder", "children", "class"]);
+  const drag = createRowDrag({
+    enabled: () => own.reorder !== undefined,
+    moving: (key) => [key],
+    target: (keys, over, side) => (keys[0] === undefined ? null : own.reorder?.target(keys[0], over, side) ?? null),
+    drop: (keys, to) => { if (keys[0] !== undefined) own.reorder?.drop(keys[0], to); },
+    item: "tr[data-reorder]",
+  });
   const [wide, setWide] = createSignal(false);
   const [top, setTop] = createSignal(0);
   const [height, setHeight] = createSignal(0);
@@ -134,6 +144,7 @@ export function Table(props: Native<HTMLDivElement> & {
     focused: focusedRow,
     setFocused: setFocusedRow,
     count: (what, by) => { (what === "selectable" ? setSelectableRows : setSelectedRows)((n) => n + by); },
+    takeClick: () => drag.takeClick(),
   };
   const grid = () => selectableRows() > 0;
   // No row holds the tab stop yet (none focused, none selected): the table does.
@@ -166,6 +177,7 @@ export function Table(props: Native<HTMLDivElement> & {
       aria-label={wide() || own.virtual ? own.label : undefined}
       tabindex={wide() || own.virtual ? "0" : undefined}
       onScroll={(e) => { if (own.virtual) setTop(e.currentTarget.scrollTop); }}
+      {...drag.handlers}
     >
       <table
         ref={table}
@@ -207,106 +219,6 @@ export function Table(props: Native<HTMLDivElement> & {
         </tbody>
       </table>
     </div>
-  );
-}
-
-/** The class that hides a column below a size class of the table's own box. */
-export function hideClass(below: "regular" | "wide" | undefined): string | undefined {
-  if (below === "regular") return TABLE_PLUS.hideRegular;
-  return below === "wide" ? TABLE_PLUS.hideWide : undefined;
-}
-
-/**
- * A row. `kind` `total` or `group`: the totals row, or a band heading the rows after it.
- * `selectable`: a row the pointer and keys select (`selected` says whether it is: `aria-selected`).
- */
-export function TableRow(props: Native<HTMLTableRowElement> & {
-  kind?: "total" | "group";
-  selectable?: boolean;
-  selected?: boolean;
-  /** A click or Space on a selectable row. */
-  onPress?: () => void;
-  /** A double-click or Enter on a selectable row. */
-  onActivate?: () => void;
-  /** → on a closed tree row (`true`) or ← on an open one (`false`). */
-  onFold?: (open: boolean) => void;
-  expanded?: boolean | null;
-  children?: JSX.Element;
-}) {
-  const [own, rest] = splitProps(props, ["kind", "selectable", "selected", "onPress", "onActivate", "onFold", "expanded", "children", "class"]);
-  const stop = useContext(RowStopContext);
-  let self: HTMLTableRowElement | undefined;
-  createEffect(() => {
-    if (!stop || own.selectable !== true) return;
-    stop.count("selectable", 1);
-    onCleanup(() => { stop.count("selectable", -1); });
-  });
-  createEffect(() => {
-    if (!stop || own.selectable !== true || own.selected !== true) return;
-    stop.count("selected", 1);
-    onCleanup(() => { stop.count("selected", -1); });
-  });
-  onCleanup(() => { if (stop && self !== undefined && stop.focused() === self) stop.setFocused(undefined); });
-  /** One tab stop per table: this row when it was focused last, else when it is selected. */
-  const tabStop = () => {
-    if (own.selectable !== true) return undefined;
-    if (!stop) return 0;
-    const focused = stop.focused();
-    if (focused !== undefined) return focused === self ? 0 : -1;
-    return own.selected === true ? 0 : -1;
-  };
-  const step = (row: HTMLElement, next: boolean) => {
-    const rows = [...(row.parentElement?.querySelectorAll<HTMLElement>("tr[tabindex]") ?? [])];
-    rows[rows.indexOf(row) + (next ? 1 : -1)]?.focus();
-  };
-  const onKeyDown = (e: KeyboardEvent & { currentTarget: HTMLTableRowElement }) => {
-    if (!own.selectable || inControl(e) || e.altKey || e.ctrlKey || e.metaKey) return;
-    const fold = own.expanded == null ? null : !own.expanded;
-    const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
-    const folds = (e.key === "ArrowRight" && fold === true) || (e.key === "ArrowLeft" && fold === false);
-    if (e.key !== " " && e.key !== "Enter" && !arrow && !folds) return;
-    e.preventDefault();
-    if (e.key === " ") own.onPress?.();
-    else if (e.key === "Enter") own.onActivate?.();
-    else if (arrow) step(e.currentTarget, e.key === "ArrowDown");
-    else if (fold !== null) own.onFold?.(fold);
-  };
-  return (
-    <tr
-      {...rest}
-      class={classes(cx(TABLE_PLUS.row, own.kind && TABLE_PLUS[own.kind], own.selectable && TABLE_PLUS.selectable), own.class)}
-      role={own.selectable ? "row" : undefined}
-      ref={(el) => { self = el; }}
-      tabindex={tabStop()}
-      aria-selected={own.selectable ? own.selected === true : undefined}
-      onClick={(e) => { if (own.selectable && !inControl(e)) own.onPress?.(); }}
-      onDblClick={(e) => { if (own.selectable && !inControl(e)) own.onActivate?.(); }}
-      onKeyDown={onKeyDown}
-      onFocus={(e) => { if (own.selectable === true && e.target === e.currentTarget) stop?.setFocused(e.currentTarget); }}
-    >
-      {own.children}
-    </tr>
-  );
-}
-
-export function TableCell(props: { align: "start" | "end"; hide?: "regular" | "wide"; children?: JSX.Element }) {
-  return <td class={cx(TABLE.td, TABLE[props.align], hideClass(props.hide))}>{props.children}</td>;
-}
-
-/**
- * The lead of a tree row's first cell: a guide for each level of `depth`, then a chevron
- * (`expanded` true or false) that calls `onToggle`, or an empty space of its width (a leaf).
- */
-export function TableLead(props: { depth: number; expanded: boolean | null; onToggle: () => void }) {
-  return (
-    <span class={TABLE_PLUS.lead}>
-      <For each={Array.from({ length: props.depth }, (_, i) => i)}>{() => <span class={TABLE_PLUS.guide} aria-hidden="true" />}</For>
-      <Show when={props.expanded !== null} fallback={<span class={TABLE_PLUS.spacer} aria-hidden="true" />}>
-        <button type="button" class={TABLE_PLUS.chevron} aria-expanded={props.expanded === true} aria-label={lib(props.expanded === true ? "table.collapse" : "table.expand")} onClick={(e) => { e.stopPropagation(); props.onToggle(); }}>
-          <Icon name={props.expanded === true ? "chevron-down" : "chevron-right"} class={props.expanded === true ? undefined : MIRROR_RTL} />
-        </button>
-      </Show>
-    </span>
   );
 }
 

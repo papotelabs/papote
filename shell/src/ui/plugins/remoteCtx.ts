@@ -7,7 +7,7 @@
 import { createStore } from "solid-js/store";
 import { createContext, onCleanup, type Accessor, type JSX } from "solid-js";
 import type { ClosePayload } from "@papote/plugin";
-import { textOf } from "../../plugins/components";
+import { ANCHOR_PATTERN, componentSpec, isSharedProp, textOf } from "../../plugins/components";
 import { normalizePlace } from "../../plugins/contributions";
 import { matchKeys, modsOf, onMac } from "../../plugins/keys";
 import { menuContextOf, openShellMenu } from "../../state/shellMenu";
@@ -100,6 +100,18 @@ export function scopeOf(ctx: Ctx, value: unknown): string | undefined {
   const scope = textOf(value);
   const prefix = `${ctx.plugin}.`;
   return scope.startsWith(prefix) && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(scope.slice(prefix.length)) ? scope : undefined;
+}
+
+/**
+ * A node's shared `anchor` prop as the element's `data-anchor`: `<plugin>.<anchor>`, the view's
+ * own plugin first, so a view never marks a place under another's name (wiki: Show links);
+ * undefined for none, one the contract refuses (`ANCHOR_PATTERN`), or a tag whose own `anchor`
+ * means something else (`ui-popover`, `ui-menu`).
+ */
+export function anchorOf(plugin: string, tag: string, value: unknown): string | undefined {
+  const spec = componentSpec(tag);
+  if (!spec || !isSharedProp(spec, "anchor")) return undefined;
+  return typeof value === "string" && ANCHOR_PATTERN.test(value) ? `${plugin}.${value}` : undefined;
 }
 
 /** A boolean prop: `true` (or the text `"true"`). */

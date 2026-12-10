@@ -51,20 +51,26 @@ export const Stat: Part = (props) => (
   />
 );
 
+/** A card's children that are its head's, not its body. */
+const CARD_HEAD = new Set(["ui-card-actions", "ui-card-header"]);
+
 export const Card: Part = (props) => {
   const actions = () => elementsOf(props.ctx, props.node.children, "ui-card-actions");
+  const header = () => elementsOf(props.ctx, props.node.children, "ui-card-header")[0];
   const body = () => props.node.children.filter((id) => {
     const n = props.ctx.rt.tree.nodes[id];
-    return !(n?.kind === "element" && n.tag === "ui-card-actions");
+    return !(n?.kind === "element" && CARD_HEAD.has(n.tag));
   });
   const level = () => Math.min(6, Math.max(2, (Number(props.node.props.level) || 2) + props.ctx.headingOffset)) as 2 | 3 | 4 | 5 | 6;
   return (
     <div data-node={props.node.id} class="contents">
       <LibCard
-        title={textOf(props.node.props.title)}
+        title={textOf(props.node.props.title) || undefined}
         subtitle={textOf(props.node.props.subtitle) || undefined}
         icon={textOf(props.node.props.icon) || undefined}
+        label={textOf(props.node.props.label) || undefined}
         level={level()}
+        header={<Show when={header()}>{(h) => <RemoteChildren ids={h().children} ctx={props.ctx} />}</Show>}
         actions={actions().length > 0 ? <For each={actions()}>{(a) => <RemoteChildren ids={a.children} ctx={props.ctx} />}</For> : undefined}
       >
         <RemoteChildren ids={body()} ctx={props.ctx} />

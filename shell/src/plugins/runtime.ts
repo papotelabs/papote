@@ -8,9 +8,14 @@ import { Announcer } from "./announce";
 import { ViewLimits } from "./limits";
 import { resolveNavigate } from "./navigate";
 import { callError, reasonOf } from "./runtimeErrors";
-import { VIEW_API, parseWorkerMessage, type NavigateMessage, type RefusalCode, type ShellMessage, type ThemeInfo, type ToastMessage, type ViewSize } from "./protocol";
+import { VIEW_API, parseWorkerMessage, type CallProgress, type NavigateMessage, type RefusalCode, type ShellMessage, type ToastMessage } from "./protocol";
+import { ConfigRefusal, NOT_HOSTED, plainCopy, sameTheme } from "./runtimeShared";
+import type { ViewEnvironment, ViewSetup, ViewState } from "./runtimeTypes";
 import { SuggestionStore } from "./suggestions";
 import { ViewTree } from "./tree";
+import { ViewActRefusal, ViewActs, type ViewActDeps } from "./viewActs";
+import { ViewAsks, type ViewAskDeps } from "./viewAsks";
+import { answerState, type ViewStateDeps } from "./viewState";
 import { PONG_TIMEOUT_MS, Watchdog } from "./watchdog";
 
 /** What the runtime needs of a worker; the browser's `Worker` fits. */
@@ -26,8 +31,8 @@ export interface RuntimeDeps {
   load: () => Promise<string>;
   /** Starts a worker running `source`. */
   spawn: (source: string) => WorkerLike;
-  /** Relays a `call` to the plugin's backend (`plugin.call`), answering its `value`. */
-  call: (handler: string, args: Record<string, unknown>) => Promise<unknown>;
+  /** Relays a `call` to the plugin's backend (`plugin.call`), answering its `value`; with `onProgress`, asks for its progress reports. */
+  call: (handler: string, args: Record<string, unknown>, onProgress?: (report: CallProgress) => void) => Promise<unknown>;
   /** A repeating timer (the watchdog). */
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
@@ -43,6 +48,12 @@ export interface RuntimeDeps {
    * with a {@link ConfigRefusal} (none: refused, `no-host`).
    */
   config?: (config: Record<string, unknown>) => Promise<void>;
+  /** What `open-external` and `copy-text` need: the plugin's grant (none: no grant, so no copy). */
+  acts?: ViewActDeps;
+  /** `propose`, `notify` and `watch-turns`, bound to the view's workspace and plugin (none: refused, `no-workspace`). */
+  asks?: ViewAskDeps | null;
+  /** `state-get` and `state-set`, bound to the view's workspace and plugin (none: refused, `no-workspace`). */
+  viewState?: ViewStateDeps | null;
   /** Runs `fn` once after `ms` (the dispose grace). */
   later?: (fn: () => void, ms: number) => void;
   now?: () => number;
@@ -59,28 +70,7 @@ const COMMAND_TAGS: ReadonlySet<string> = new Set(["ui-code-editor", "ui-diff", 
 /** Commands kept per node while its widget is not drawn yet. */
 const MAX_WAITING_COMMANDS = 32;
 
-/** What a repeated `init` may change: the slot's size class, the theme, the locale. */
-export interface ViewEnvironment {
-  size: ViewSize;
-  theme: ThemeInfo;
-  locale: string;
-}
-
-export interface ViewSetup {
-  /** The slot drawn: `shell.tab`, `shell.status`, `conversation.card`. */
-  slot: string;
-  /** What the slot's owner passes (a card's `data`…). */
-  context: Record<string, unknown>;
-  theme?: ThemeInfo;
-  locale?: string;
-  size?: ViewSize;
-}
-
-export type ViewState =
-  | { kind: "loading" }
-  /** Running; `drawn` once the first mutations came. */
-  | { kind: "running"; drawn: boolean }
-  | { kind: "failed"; reason: string };
+export type { ViewEnvironment, ViewSetup, ViewState } from "./runtimeTypes";
 
 export { HIDDEN_PING_MS, PING_MS, PONG_TIMEOUT_MS } from "./watchdog";
 /** How long a disposed worker has to clean up before it is stopped. */
@@ -113,6 +103,10 @@ export class ViewRuntime {
   private readonly waitingCommands = new Map<string, { name: string; args: Record<string, unknown> }[]>();
   /** What the view says to a screen reader (`announce`), paced; RemoteView reads it into its live regions. */
   readonly announcer: Announcer;
+  /** The view's `open-external` and `copy-text`, allowed by the person's presses it was told. */
+  private readonly acts: ViewActs;
+  /** Its asks of the person (`propose`, `notify`) and its turn-end watch. */
+  private readonly asks: ViewAsks;
 
   constructor(deps: RuntimeDeps, private readonly setup: ViewSetup) {
     this.deps = {
@@ -125,8 +119,13 @@ export class ViewRuntime {
       navigate: () => undefined,
       workspace: null,
       config: () => Promise.reject(new ConfigRefusal("no-host", NOT_HOSTED)),
+      acts: { grant: () => undefined },
+      asks: null,
+      viewState: null,
       ...deps,
     };
+    this.acts = new ViewActs(this.deps.acts);
+    this.asks = new ViewAsks(this.deps.asks, this.acts, this.deps.workspace, (m) => { this.post(m); });
     this.announcer = new Announcer({ now: this.deps.now, later: this.deps.later });
     const { setTimer, clearTimer, now } = this.deps;
     const timedOut = () => { this.fail(`The view stopped answering for ${PONG_TIMEOUT_MS / 1000} s.`); };
@@ -284,10 +283,7 @@ export class ViewRuntime {
   /** The view goes away: `dispose`, a short grace, then the worker is stopped. */
   dispose(): void {
     if (this.ended) return;
-    this.ended = true;
-    this.watchdog.stop();
-    this.deps.endToasts();
-    this.announcer.stop();
+    this.end();
     const worker = this.worker;
     if (!worker) return;
     worker.onmessage = null;
@@ -303,16 +299,22 @@ export class ViewRuntime {
   /** Stops the worker at once and shows why, in the view's slot. */
   fail(reason: string): void {
     if (this.ended) return;
-    this.ended = true;
-    this.watchdog.stop();
-    this.deps.endToasts();
-    this.announcer.stop();
+    this.end();
     if (this.worker) {
       this.worker.onmessage = null;
       this.worker.onerror = null;
       this.worker.terminate();
     }
     this.setState({ kind: "failed", reason });
+  }
+
+  /** What ends with the view, however it ends: the watchdog, its toasts, its voice, its turn-end watch. */
+  private end(): void {
+    this.ended = true;
+    this.watchdog.stop();
+    this.deps.endToasts();
+    this.announcer.stop();
+    this.asks.end();
   }
 
   private receive(data: unknown): void {
@@ -338,14 +340,11 @@ export class ViewRuntime {
         this.applyMutations(message.records);
         return;
       case "call":
-        void this.relay(message.id, message.handler, message.args);
+        void this.relay(message.id, message.handler, message.args, message.progress === true);
         return;
-      case "toast": {
-        const id = message.id;
-        const act = id !== undefined && message.action ? () => { this.post({ t: "toast-action", id }); } : null;
-        this.deps.toast(message, act);
+      case "toast":
+        this.deps.toast(message, this.acts.toastAct(message, (id) => { this.post({ t: "toast-action", id }); }));
         return;
-      }
       case "navigate":
       case "navigate-refused":
         this.navigate(message);
@@ -354,7 +353,24 @@ export class ViewRuntime {
         this.command(message.node, message.name, message.args);
         return;
       case "config":
-        void this.relayConfig(message.id, message.config);
+        void this.answer(message.id, () => this.deps.config(message.config));
+        return;
+      case "open-external":
+        void this.answer(message.id, () => this.acts.openExternal(message.url));
+        return;
+      case "copy-text":
+        void this.answer(message.id, () => this.acts.copyText(message.text));
+        return;
+      case "propose":
+      case "notify":
+        void this.answer(message.id, () => this.asks.answer(message));
+        return;
+      case "watch-turns":
+        this.asks.watch(message.on);
+        return;
+      case "state-get":
+      case "state-set":
+        void this.answer(message.id, () => answerState(message, this.deps.viewState));
         return;
       case "announce":
         this.announcer.say(message.text, message.assertive === true);
@@ -421,24 +437,25 @@ export class ViewRuntime {
     this.post({ t: "error", code, node, message });
   }
 
-  private async relay(id: number, handler: string, args: Record<string, unknown>): Promise<void> {
+  private async relay(id: number, handler: string, args: Record<string, unknown>, progress: boolean): Promise<void> {
     let answer: ShellMessage;
     try {
-      answer = { t: "result", id, ok: true, value: await this.deps.call(handler, args) };
+      const onProgress = progress ? (report: CallProgress) => { this.post({ t: "call-progress", id, ...report }); } : undefined;
+      answer = { t: "result", id, ok: true, value: await this.deps.call(handler, args, onProgress) };
     } catch (error) {
       answer = { t: "result", id, ok: false, error: callError(error) };
     }
     this.post(answer);
   }
 
-  /** Answers a `config` as a `call` is answered: a `result` of its id. */
-  private async relayConfig(id: number, config: Record<string, unknown>): Promise<void> {
+  /** Answers a `config`, an `open-external`, a `copy-text`, a `propose` or a `notify` as a `call` is answered: a `result` of its id. */
+  private async answer(id: number, work: () => Promise<unknown>): Promise<void> {
     let answer: ShellMessage;
     try {
-      await this.deps.config(config);
-      answer = { t: "result", id, ok: true, value: null };
+      answer = { t: "result", id, ok: true, value: (await work()) ?? null };
     } catch (error) {
-      answer = { t: "result", id, ok: false, error: error instanceof ConfigRefusal ? { code: error.code, message: error.message } : callError(error) };
+      const refused = error instanceof ConfigRefusal || error instanceof ViewActRefusal;
+      answer = { t: "result", id, ok: false, error: refused ? { code: error.code, message: error.message } : callError(error) };
     }
     this.post(answer);
   }
@@ -452,11 +469,14 @@ export class ViewRuntime {
       theme: this.env.theme,
       locale: this.env.locale,
       size: this.env.size,
+      ...(this.setup.workspace ? { workspace: { ...this.setup.workspace } } : {}),
+      ...(this.setup.plugin ? { plugin: this.setup.plugin } : {}),
     };
   }
 
   private post(message: ShellMessage): void {
     if (this.ended || !this.worker) return;
+    if (message.t === "event" || message.t === "toast-action") this.acts.note();
     try {
       this.worker.postMessage(message);
     } catch (error) {
@@ -464,37 +484,6 @@ export class ViewRuntime {
       this.fail(`The view could not be messaged: ${reasonOf(error)}`);
     }
   }
-
 }
 
-/**
- * A plain copy of data that may be a reactive store proxy: `postMessage` cannot clone a proxy,
- * and the context is compared by its JSON already.
- */
-export function plainCopy<T>(value: T): T {
-  const json: unknown = JSON.stringify(value);
-  return typeof json === "string" ? (JSON.parse(json) as T) : value;
-}
-
-/** What a view not hosted by another plugin's view is told when it writes its settings back. */
-export const NOT_HOSTED = "This view is not hosted by a view that keeps its settings.";
-
-/** Why a hosted view's settings were not saved: `no-host`, `timeout` or `refused` (the host's reason). */
-export class ConfigRefusal extends Error {
-  override name = "ConfigRefusal";
-  constructor(
-    readonly code: "no-host" | "timeout" | "refused",
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-/** Same mode and the same tokens, whatever their order. */
-export function sameTheme(a: ThemeInfo, b: ThemeInfo): boolean {
-  if (a.mode !== b.mode) return false;
-  const keys = Object.keys(a.tokens);
-  return keys.length === Object.keys(b.tokens).length && keys.every((k) => b.tokens[k] === a.tokens[k]);
-}
-
-export { callError };
+export { ConfigRefusal, NOT_HOSTED, callError, plainCopy, sameTheme };

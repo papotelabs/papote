@@ -9,6 +9,9 @@
 // reason) or expired. A right-click on the waiting card offers Copy text first, then Confirm and
 // Decline… (which opens the reason) (cardMenus.ts): the Menu key or Shift+F10 focuses the first
 // item, so an habitual Enter there must not answer the card.
+// A plugin's own `confirm.ask` (`source: "plugin"`, PluginConfirmParts.tsx) heads the card with
+// "<plugin> asks", shows its target and warnings, never offers an Always allow, and with
+// `typeToConfirm` keeps Confirm off until the person typed that text exactly.
 
 import type { Card } from "@bindings/Card";
 import { Match, Show, Switch, createSignal, createUniqueId } from "solid-js";
@@ -44,8 +47,10 @@ import { Button, Glyph, TextField } from "../lib";
 import { SEPARATOR, contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
 import { cardCopyEntries, confirmationEntries } from "./cardMenus";
+import { PluginAsks, PluginFacts, TypeToConfirm, pluginNameOf, typedMatches, untilTyped } from "./PluginConfirmParts";
 
 type ConfirmationRecord = Extract<Card, { kind: "confirmation" }>;
+
 
 /** `workspaceName` is the workspace the conversation sits in, for the host card's "always allowed in …" line. */
 export function ConfirmationCard(props: { card: ConfirmationRecord; workspaceName?: string }) {
@@ -65,7 +70,11 @@ export function ConfirmationCard(props: { card: ConfirmationRecord; workspaceNam
         <Pending card={props.card} workspaceName={props.workspaceName ?? "this workspace"} />
       </Match>
       <Match when={props.card.status === "expired"}>
-        <Settled tone="no"><span>Expired: the turn ended before an answer · <b>{data().action}</b> was not done</span></Settled>
+        <Settled tone="no">
+          <span>
+            {data().source === "plugin" ? cvt("card.pluginExpired") : "Expired: the turn ended before an answer"} · <b>{data().action}</b> was not done
+          </span>
+        </Settled>
       </Match>
       <Match when={props.card.status === "declined" || outcome()?.decision === "declined"}>
         <Settled tone="no">
@@ -91,11 +100,15 @@ export function ConfirmationCard(props: { card: ConfirmationRecord; workspaceNam
 
 function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
   const data = () => props.card.data;
-  const host = () => data().host;
+  /** A plugin's own `confirm.ask`: Confirm or Decline only, never an Always allow (the server refuses it). */
+  const plugin = () => data().source === "plugin";
+  const host = () => (plugin() ? undefined : data().host);
   /** A plugin tool's first call in the workspace: Allow once, Always allow <tool>, Decline…. */
-  const firstUse = () => data().firstUse === true && !host();
+  const firstUse = () => data().firstUse === true && !host() && !plugin();
   const held = () => toolName(data().tool ?? "");
   const asker = useAskerName();
+  /** Who reads a decline's reason: the plugin on its card, the agent on any other. */
+  const told = () => (plugin() ? pluginNameOf(data()) : asker());
   const tone = () => confirmTone(data().why, host() !== undefined);
   const note = () => confirmNote(data().why, host() !== undefined, asker());
   const careful = () => tone() === "careful";
@@ -104,7 +117,18 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
     if (host()) return cvt("card.hostOnce");
     return firstUse() ? "Allow once" : "Confirm";
   };
+  // A refusal (`-32602`: the typed text did not match, an Always allow on a plugin's card) leaves
+  // the card pending: the server's words show under its buttons and the person may answer again.
   const answer = createAnswer(() => props.card, (err) => cardAnswerErrorText(err, messageOf));
+  /** `typeToConfirm`: Confirm stays off until the field holds it exactly; the answer carries it. */
+  const want = () => data().typeToConfirm;
+  const [typed, setTyped] = createSignal("");
+  const typedOk = () => typedMatches(want(), typed());
+  const confirm = () => {
+    if (!typedOk()) return;
+    const w = want();
+    void answer.send(w !== undefined && w !== "" ? { kind: "confirmation", choice: "confirm", typed: typed() } : { kind: "confirmation", choice: "confirm" });
+  };
   const [declining, setDeclining] = createSignal(false);
   const [reason, setReason] = createSignal("");
   const reasonId = createUniqueId();
@@ -129,13 +153,13 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
           ...confirmationEntries(
             { answered: props.card.status !== "pending", busy: answer.busy() },
             {
-              confirm: () => void answer.send({ kind: "confirmation", choice: "confirm" }),
+              confirm,
               alwaysAllow: () => void answer.send({ kind: "confirmation", choice: "always-allow" }),
               decline: () => { if (!declining()) openDecline(); else reasonInput?.focus(); },
             },
             host(),
             firstUse() ? held() : undefined,
-          ),
+          ).map(untilTyped(typedOk())),
         ]);
       }}
       class={CONFIRM_TONE[tone()]}
@@ -144,13 +168,20 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
       data-why={data().why}
       data-tone={tone()}
     >
+      <Show when={plugin()}>
+        <PluginAsks data={data()} agent={asker()} />
+      </Show>
       <div class={CONFIRM_TITLE} id={titleId}>
         {host() ? cvt("card.hostTitle", { agent: asker(), host: host() ?? "" }) : data().action}
       </div>
-      <p class={cx(LINE_MUTED, "m-0")}>
-        {cvt("card.askedBy", { agent: asker() })}
-        <Show when={quietLine()}>{(line) => <> · {line()}</>}</Show>
-      </p>
+      <Show when={plugin()} fallback={
+        <p class={cx(LINE_MUTED, "m-0")}>
+          {cvt("card.askedBy", { agent: asker() })}
+          <Show when={quietLine()}>{(line) => <> · {line()}</>}</Show>
+        </p>
+      }>
+        <PluginFacts data={data()} />
+      </Show>
       <Show when={note()}>
         {(n) => (
           <div class={careful() ? CONFIRM_NOTE_TONE.careful : CONFIRM_NOTE_TONE.notable} data-note="">
@@ -162,12 +193,18 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
       <Show when={careful() && data().details.trim()}>
         <div class={CONFIRM_DETAILS}><MarkdownView text={data().details} plugin="papote" look="notes" /></div>
       </Show>
+      <Show when={want()}>
+        {(w) => (
+          <TypeToConfirm want={w()} value={typed()} disabled={answer.busy()} onInput={setTyped} onEnter={confirm} />
+        )}
+      </Show>
       <div class={ACTIONS}>
         <Button
           tone="primary"
-          disabled={answer.busy()}
+          disabled={answer.busy() || !typedOk()}
+          title={typedOk() ? undefined : cvt("card.typeFirst")}
           data-action="confirm"
-          onPress={() => void answer.send({ kind: "confirmation", choice: "confirm" })}
+          onPress={confirm}
         >
           {confirmLabel()}
         </Button>
@@ -206,7 +243,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
         <TextField
           ref={reasonInput}
           aria-label="Reason, optional"
-          placeholder={cvt("card.reasonPlaceholder", { agent: asker() })}
+          placeholder={cvt("card.reasonPlaceholder", { agent: told() })}
           maxLength={1000}
           value={reason()}
           onInput={(v) => setReason(v)}
@@ -227,9 +264,11 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
 function WhyAsked(props: { card: ConfirmationRecord; workspaceName: string; agent: string; detailsShown: boolean }) {
   const data = () => props.card.data;
   const gate = () => data().source === "gate";
-  const host = () => data().host;
+  const host = () => (data().source === "plugin" ? undefined : data().host);
   const held = () => toolName(data().tool ?? "");
+  const plugin = () => data().source === "plugin";
   const reason = () => {
+    if (plugin()) return cvt("card.pluginWho", { plugin: pluginNameOf(data()) });
     if (host()) return cvt("card.hostWho");
     if (!gate()) return cvt("card.agentAsks", { agent: props.agent });
     return held() === "papote.run_trimmed" ? cvt("card.approvalMode") : cvt("card.gateHolds");
@@ -244,6 +283,9 @@ function WhyAsked(props: { card: ConfirmationRecord; workspaceName: string; agen
         </Show>
         <Show when={gate() && !host()}>
           <p>{cvt("card.declineNote", { agent: props.agent })}</p>
+        </Show>
+        <Show when={plugin()}>
+          <p>{cvt("card.pluginDecline", { plugin: pluginNameOf(data()) })}</p>
         </Show>
         <Show when={held()}>{(tool) => <p class="font-mono text-text">{tool()}</p>}</Show>
         <Show when={!props.detailsShown && data().details.trim()}>

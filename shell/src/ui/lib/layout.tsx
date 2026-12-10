@@ -106,11 +106,12 @@ export function Code(props: { children?: JSX.Element }) {
  * `class` places it in its parent (a grid cell, a margin), as Native's does; `title`, a tooltip.
  * A `<strong>`, not a `<span>`: a badge's word is a state ("Not added") that is read, and the
  * browser's accessibility tree drops the text of a bare span standing alone in a row. The icon is
- * decorative (`aria-hidden`).
+ * decorative (`aria-hidden`), and so is `mark`, a dot in the badge's tone before the rest.
  */
-export function Badge(props: { icon?: string; tone?: Tone; class?: string; title?: string; children?: JSX.Element }) {
+export function Badge(props: { icon?: string; tone?: Tone; mark?: boolean; class?: string; title?: string; children?: JSX.Element }) {
   return (
-    <strong class={classes(cx(BADGE, TONE_FILL[toneAttr(props.tone)]), props.class)} data-tone={toneAttr(props.tone)} title={props.title}>
+    <strong class={classes(cx(BADGE, TONE_FILL[toneAttr(props.tone)]), props.class)} data-tone={toneAttr(props.tone)} data-mark={props.mark === true ? "" : undefined} title={props.title}>
+      <Show when={props.mark === true}><i class={BADGE_MARK} aria-hidden="true" /></Show>
       <Icon name={props.icon ?? null} />
       {props.children}
     </strong>
@@ -129,6 +130,8 @@ export function Spinner(props: { label?: string }) {
   );
 }
 
+/** A badge's dot: the text's colour (the tone's), so it reads as the state's light. */
+const BADGE_MARK = "ui-badge-mark inline-block flex-none inline-[0.45rem] block-[0.45rem] rounded-full bg-current";
 const BADGE = "ui-badge inline-flex items-center gap-1 rounded-pill px-[0.45rem] py-[0.05rem] text-xs font-semibold whitespace-nowrap [&_.ui-icon]:inline-[0.9rem] [&_.ui-icon]:block-[0.9rem]";
 
 export interface ChipProps extends Native<HTMLElement> {

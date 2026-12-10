@@ -8,6 +8,7 @@ import type { SettingIssue } from "@bindings/SettingIssue";
 import type { SettingSchema } from "@bindings/SettingSchema";
 import { Match, Show, Switch } from "solid-js";
 import { escapeHidden } from "../../state/escapeHidden";
+import { isMachineFolder } from "../../state/folderSetting";
 import { fieldKindOf, optionsOf, type Draft } from "../../state/pluginSettings";
 import { settingAnchor } from "../../state/settingsAnchor";
 import { Button, Select, SwitchControl, TextField } from "../lib";
@@ -16,7 +17,7 @@ import { settingEntries } from "./settingsMenus";
 import { NMAIN, NMETA } from "../look";
 import { PS_BLOCK, PS_CONTROL, PS_ISSUE, SETROW_STACK, WS_FIELD_ERROR, WS_UNIT } from "./look";
 import { st } from "./pluginSettingsStrings";
-import { PathList, SettingPath, StringList, type ListBrowse } from "./SettingLists";
+import { PathList, SettingFolder, SettingPath, StringList, type ListBrowse } from "./SettingLists";
 
 export interface SettingRowProps {
   setting: string;
@@ -52,6 +53,8 @@ const asList = (d: Draft) => (Array.isArray(d) ? d : []);
 
 export function SettingRow(props: SettingRowProps) {
   const kind = () => fieldKindOf(props.schema);
+  /** A folder of this computer, kept in Papote (state/folderSetting.ts). */
+  const machine = () => isMachineFolder(props.schema);
   const id = () => `ps-${props.setting}`;
   const title = () => props.schema.title ?? props.setting;
   /** The default as the hint words it: a select's option title, anything else the value as text. */
@@ -78,6 +81,7 @@ export function SettingRow(props: SettingRowProps) {
       <span class={NMETA} id={`${id()}-hint`}>
         <Show when={props.schema.description}>{(d) => <>{d()} </>}</Show>
         {props.schema.default === undefined ? st("field.noDefault") : st("field.default", { value: defaultText() })}
+        <Show when={machine()}> {st("field.machine", { file: props.file })}</Show>
       </span>
       <Show when={props.issue}>
         {(issue) => (
@@ -150,6 +154,17 @@ export function SettingRow(props: SettingRowProps) {
           value={asText(props.draft)}
           disabled={props.disabled}
           onInput={(v) => { props.onDraft(v); }}
+        />
+      </Match>
+      <Match when={kind() === "path" && machine()}>
+        <SettingFolder
+          setting={props.setting}
+          label={title()}
+          value={asText(props.draft)}
+          writable={props.schema.pathAccess === "write"}
+          disabled={props.disabled}
+          error={props.error}
+          onChange={(v) => { props.onDraft(v); }}
         />
       </Match>
       <Match when={kind() === "path"}>

@@ -3,7 +3,9 @@
 // serves them; the values follow the plugins topic (`settings` of the plugin's view), so a hand
 // edit or a `git pull` shows at once. The person edits drafts; Save sends one `plugin.settings.set`
 // per changed setting, and the core's refusal shows on that field. Reset to default and Approve
-// act at once. The title's picker (WorkspaceScope) shows the same plugin's settings in another
+// act at once. A folder of this computer (`pathScope: "absolute"`, kept in Papote, not the file) stays
+// editable when the file cannot be written, and its Save asks for the grant it needs
+// (state/folderSetting.ts, FolderGrantDialog). The title's picker (WorkspaceScope) shows the same plugin's settings in another
 // workspace, only `?ws=` changed. Below the form, for a plugin added here: What it lends, What it
 // may touch (`#plugin-grants`, where a refusal card links), Who uses it and See its log
 // (PluginLends, PluginGrants, PluginUsers). Not drawn yet: "Switch parts on and off", revoking one
@@ -11,10 +13,11 @@
 
 import type { SettingsPage } from "@bindings/SettingsPage";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { RpcFailure, codes } from "../../api/rpc";
 import { messageOf } from "../../state/client";
+import { isMachineFolder, saveSetting, settingsRefusalOf, type FolderGrantAsk } from "../../state/folderSetting";
 import { pluginBrowser } from "../../state/fs";
 import { usePluginDetails } from "../../state/pluginDetails";
 import { approvePluginSetting, loadPluginSettings, resetPluginSetting, savePluginSetting, usePlugins } from "../../state/plugins";
@@ -23,6 +26,7 @@ import { followLink, storeHref } from "../../state/router";
 import { Button, Glyph } from "../lib";
 import { LOADING_LINE, NOTICE, NOTICE_BAD } from "../look";
 import { Advanced } from "./Advanced";
+import { FolderGrantDialog } from "./FolderGrantDialog";
 import { BADGE_NON, CARD, NOTE_LINE, PAGE_HEAD, PAGE_TITLE, SETTINGS_MAIN, WS_ACTIONS } from "./look";
 import { settingsCount, st } from "./pluginSettingsStrings";
 import { PluginGrants } from "./PluginGrants";
@@ -48,6 +52,17 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
   const [saving, setSaving] = createSignal(false);
   const [said, setSaid] = createSignal<string | null>(null);
   const [formError, setFormError] = createSignal<string | null>(null);
+  /** The grant a machine folder's save waits on (FolderGrantDialog), and what answers it. */
+  const [grantAsk, setGrantAsk] = createSignal<{ ask: FolderGrantAsk; answer: (yes: boolean) => void } | null>(null);
+  /** Bumped after a grant, so What it may touch reads its lists again. */
+  const [granted, setGranted] = createSignal(0);
+  const confirmGrant = (ask: FolderGrantAsk) => new Promise<boolean>((answer) => { setGrantAsk({ ask, answer }); });
+  const answerGrant = (yes: boolean) => {
+    const waiting = grantAsk();
+    setGrantAsk(null);
+    waiting?.answer(yes);
+  };
+  onCleanup(() => { answerGrant(false); });
   let ticket = 0;
 
   const fetchPage = () => {
@@ -61,6 +76,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
   };
   // Another plugin or workspace: what was typed or said was about the previous one.
   createEffect(on([slug, () => props.plugin], () => {
+    answerGrant(false);
     setDrafts(reconcile({}));
     setErrors(reconcile({}));
     setSaid(null);
@@ -76,7 +92,11 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
   const advanced = () => keys().filter((k) => page()?.schema[k]?.advanced === true);
   const unknown = () => (settings()?.issues ?? []).filter((i) => i.kind === "unknown");
   const browser = createMemo(() => pluginBrowser(slug(), props.plugin));
-  const locked = () => saving() || (settings()?.readOnly ?? null) !== null;
+  const readOnly = () => (settings()?.readOnly ?? null) !== null;
+  const machine = (key: string) => { const schema = page()?.schema[key]; return schema !== undefined && isMachineFolder(schema); };
+  /** A field is off while a save runs, and while the file cannot be written unless it is kept in Papote. */
+  const lockedFor = (key: string) => saving() || (readOnly() && !machine(key));
+  const saveOff = () => saving() || (readOnly() && !keys().some(machine));
 
   /** Takes the page a call answered, unless the person moved on to another one meanwhile. */
   const answered = (mine: number, p: SettingsPage) => { if (mine === ticket) setLoad({ status: "ready", page: p }); };
@@ -99,21 +119,38 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
     return { changes, bad };
   };
 
+  /** A refusal that is the field's own: a value the schema refuses, a machine folder whose item is blocked. */
+  const fieldErrorOf = (error: unknown, value: unknown): string | null => {
+    if (error instanceof RpcFailure && error.code === codes.invalidParams) return error.message;
+    if (settingsRefusalOf(error)?.reason === "blocked") return st("field.blocked", { folder: String(value), plugin: name() });
+    return null;
+  };
+
   /** Sends the changes one by one; true when a field was refused or the save stopped on an error. */
   const sendChanges = async (changes: [string, unknown][], mine: number): Promise<boolean> => {
     const [s, plugin] = [slug(), props.plugin];
     let failed = false;
     for (const [key, value] of changes) {
+      const schema = page()?.schema[key];
+      if (!schema) continue;
       try {
-        answered(mine, await savePluginSetting(s, plugin, key, value));
+        const done = await saveSetting(schema, (grant) => savePluginSetting(s, plugin, key, value, grant), confirmGrant);
         if (mine !== ticket) break;
+        if (done.status === "declined") {
+          failed = true;
+          setErrors(key, st("grant.declined"));
+          continue;
+        }
+        answered(mine, done.page);
+        if (done.granted) setGranted((n) => n + 1);
         setDrafts(key, undefined);
         setErrors(key, undefined);
       } catch (error) {
         if (mine !== ticket) break;
         failed = true;
-        // A value the schema refuses is that field's; anything else stops the save.
-        if (error instanceof RpcFailure && error.code === codes.invalidParams) setErrors(key, error.message);
+        // A refusal of the field is shown on it; anything else stops the save.
+        const own = fieldErrorOf(error, value);
+        if (own !== null) setErrors(key, own);
         else {
           setFormError(messageOf(error));
           break;
@@ -168,6 +205,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
           when={fieldKindOf(schema()) !== "secret"}
           fallback={
             <SecretSetting
+              workspace={slug()}
               plugin={props.plugin}
               pluginName={name()}
               setting={key}
@@ -184,7 +222,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
           overridden={settings()?.overridden.includes(key) ?? false}
           issue={settings()?.issues.find((i) => i.key === key && i.kind !== "unknown")}
           error={errors[key]}
-          disabled={locked()}
+          disabled={lockedFor(key)}
           file={settings()?.file ?? ""}
           browse={{ browser: browser(), folder: ws().folder ?? null }}
           onDraft={(d) => { setDrafts(key, d); setErrors(key, undefined); setSaid(null); }}
@@ -256,7 +294,7 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
                 </Show>
               </Advanced>
               <div class={WS_ACTIONS}>
-                <Button type="submit" tone="primary" size="large" disabled={locked()} data-action="save-plugin-settings">
+                <Button type="submit" tone="primary" size="large" disabled={saveOff()} data-action="save-plugin-settings">
                   {saving() ? st("page.saving") : st("page.save")}
                 </Button>
                 <Show when={formError()}>{(m) => <p class="text-xs text-bad-text" role="alert" data-save-error="">{m()}</p>}</Show>
@@ -266,11 +304,12 @@ export function PluginSettingsPage(props: { plugin: string; snapshot: WorkspaceS
           )}
         </Match>
       </Switch>
+      <FolderGrantDialog ask={grantAsk()?.ask ?? null} plugin={name()} workspace={ws().name} onAnswer={answerGrant} />
       <Show when={view()?.added}>
         {(grant) => (
           <>
             <PluginLends details={details.state()} name={name()} workspaceName={ws().name} onRetry={details.retry} />
-            <PluginGrants plugin={props.plugin} name={name()} grant={grant()} workspace={slug()} workspaceName={ws().name} />
+            <PluginGrants plugin={props.plugin} name={name()} grant={grant()} workspace={slug()} workspaceName={ws().name} refresh={granted()} />
             <PluginUsers plugin={props.plugin} name={name()} workspace={slug()} workspaceName={ws().name} requiredBy={view()?.requiredBy ?? []} />
             <PluginLog plugin={props.plugin} name={name()} workspace={slug()} workspaceName={ws().name} />
           </>

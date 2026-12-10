@@ -5,7 +5,7 @@ import type { NotificationParams } from "@bindings/NotificationParams";
 import { describe, expect, it, vi } from "vitest";
 import { SEPARATOR, isSubmenu, tidy, type MenuAction, type MenuEntry, type MenuSubmenu } from "../src/ui/lib/contextMenu";
 import {
-  activityRowEntries, allTabsEntries, bellEntryEntries, bellHeadEntries, entryOpenOf, failedPluginEntries, railEntries, rowOpenOf, statusEntries, toastEntries,
+  activityRowEntries, allTabsEntries, bellEntryEntries, bellHeadEntries, entryOpenOf, failedPluginEntries, railEntries, rowLabelOf, rowOpenOf, statusEntries, toastEntries,
 } from "../src/ui/frame/frameMenus";
 
 const noop = () => undefined;
@@ -53,7 +53,16 @@ describe("entryOpenOf", () => {
   });
   it("leads a notice to its workspace's Activity, even with a conversation", () => {
     const open = entryOpenOf(entry({ kind: "notice", workspace: "diet", conversation: "c_1" }));
-    expect(open).toEqual({ kind: "activity", href: "/w/diet?rpane=activity" });
+    expect(open).toEqual({ kind: "activity", href: "/w/diet?rpane=activity", label: "See Activity" });
+  });
+  it("follows a plugin's notification's link (no conversation), labelled as its button", () => {
+    const route = entry({ kind: "notify", workspace: "dev", title: "Runner: Build finished", action: { label: "Open runs", link: "/w/dev/runner/runs" } });
+    expect(entryOpenOf(route)).toEqual({ kind: "link", href: "/w/dev/runner/runs", label: "Open runs" });
+    const show = entry({ kind: "notify", workspace: "dev", action: { label: "Show", link: "show:/w/dev/runner#runs-list" } });
+    expect(entryOpenOf(show)).toEqual({ kind: "link", href: "show:/w/dev/runner#runs-list", label: "Show" });
+    // A command or an address Papote cannot open is no link to follow from the row.
+    expect(entryOpenOf(entry({ kind: "notify", workspace: "dev", action: { label: "Run", command: "runner.start" } }))).toBeNull();
+    expect(entryOpenOf(entry({ kind: "notify", workspace: "dev", action: { label: "Web", link: "https://example.com" } }))).toBeNull();
   });
   it("has nowhere to go without a conversation or a workspace", () => {
     expect(entryOpenOf(entry({ kind: "notice" }))).toBeNull();
@@ -68,7 +77,19 @@ describe("rowOpenOf", () => {
     expect(rowOpenOf(notify)?.href).toContain("c_1");
   });
   it("leads a plain notice's row to Activity, as its button", () => {
-    expect(rowOpenOf(entry({ kind: "notice", workspace: "diet" }))).toEqual({ kind: "activity", href: "/w/diet?rpane=activity" });
+    expect(rowOpenOf(entry({ kind: "notice", workspace: "diet" }))).toEqual({ kind: "activity", href: "/w/diet?rpane=activity", label: "See Activity" });
+  });
+  it("names a plugin's notification's row by its button, and offers its link in the menu", () => {
+    const n = entry({ kind: "notify", workspace: "dev", title: "Runner: Build finished", action: { label: "Open runs", link: "/w/dev/runner/runs" } });
+    const o = rowOpenOf(n);
+    if (o === null) throw new Error("no opening");
+    expect(rowLabelOf(o, n.title)).toBe("Open runs: Runner: Build finished");
+    const open = vi.fn();
+    const entries = bellEntryEntries(n, { open, markRead: noop });
+    expect(ids(entries)).toEqual(["entry-link", "|", "entry-mark-read"]);
+    expect(action(entries, "entry-link").label).toBe("Open runs");
+    action(entries, "entry-link").run();
+    expect(open).toHaveBeenCalledWith("/w/dev/runner/runs");
   });
   it("leaves a notice whose buttons do something else, and an entry with nowhere to go, unpressable", () => {
     expect(rowOpenOf(entry({ kind: "notice", workspace: "diet", secretStoreLocked: true }))).toBeNull();

@@ -3,6 +3,7 @@
 // when no added plugin opens it; marked when the owner says it is gone or refused. The cache
 // is filled by useLinkResolution: by whoever draws the text in a batch (LinkedText, a message,
 // Markdown), and by the chip itself for the one it draws, so no chip stays pending unasked.
+// A `show:` link is the shell's own: drawn at once, never asked (ShowChip, wiki: Show links).
 
 import type { LinkFailure } from "@bindings/LinkFailure";
 import type { ResolvedLink } from "@bindings/ResolvedLink";
@@ -10,6 +11,10 @@ import { Match, Show, Switch, type JSX } from "solid-js";
 import { failedHref, linkCache, noOwnerText, openFailed, openResolved } from "../../state/links";
 import { linkScheme } from "../../state/linkText";
 import { statusLinkRoute } from "../../state/statusLink";
+import { currentSearch } from "../../state/router";
+import { followShow, showHref } from "../../state/showFollow";
+import { parseShow, showLabel, type ShowLink } from "../../state/showLink";
+import { sl } from "../../state/showLinkStrings";
 import { useLinkResolution, useLinkScope } from "./linkContext";
 import { Icon } from "../lib/Icon";
 import { cx } from "../lib/native";
@@ -31,11 +36,48 @@ const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey
 /** What the person reads while resolving, and for a link that did not: its own label, else the link. */
 const shown = (link: string, label: string | null) => label ?? link;
 
+type ChipProps = { link: string; label: string | null; children?: JSX.Element; onFollow?: () => void };
+
 /**
  * `children`, when given (a view's `ui-link`), are drawn instead of the label or the owner's title.
  * `onFollow` hears a resolved chip followed, after the shell opened it (a `ui-markdown`'s `link`).
+ * A valid `show:` link is the shell's own (ShowChip); any other is its owner's to resolve.
  */
-export function LinkChip(props: { link: string; label: string | null; children?: JSX.Element; onFollow?: () => void }) {
+export function LinkChip(props: ChipProps) {
+  return (
+    <Show when={parseShow(props.link)} fallback={<OwnedChip link={props.link} label={props.label} onFollow={props.onFollow}>{props.children}</OwnedChip>}>
+      {(show) => <ShowChip link={props.link} show={show()} label={props.label} onFollow={props.onFollow}>{props.children}</ShowChip>}
+    </Show>
+  );
+}
+
+/**
+ * A `show:` link (wiki: Show links): a button-styled link to its route, `c` kept, the anchor as
+ * fragment, so a modified click and Copy link act as a link's; a plain press opens it and rings
+ * the anchor (state/showFollow.ts). Nothing is pending and no owner is asked: it is never dashed.
+ */
+function ShowChip(props: { link: string; show: ShowLink; label: string | null; children?: JSX.Element; onFollow?: (() => void) | undefined }) {
+  return (
+    <a
+      class={cx(CHIP, LIVE)}
+      href={showHref(props.show, currentSearch())}
+      data-link={props.link}
+      data-link-state="show"
+      title={sl("chip.title", { link: props.link })}
+      onClick={(e) => {
+        if (!plainClick(e)) return;
+        e.preventDefault();
+        followShow(props.show);
+        props.onFollow?.();
+      }}
+    >
+      <Icon name="map-pin" class={CHIP_ICON} />
+      <span class={TITLE}>{props.children ?? props.label ?? showLabel(props.show)}</span>
+    </a>
+  );
+}
+
+function OwnedChip(props: ChipProps) {
   const scope = useLinkScope();
   // A chip a view draws (`ui-link`) has no text around it to ask for it; asking twice is free.
   useLinkResolution(() => [props.link]);

@@ -110,10 +110,10 @@ export function Pager(props: PagerProps) {
 }
 
 /** Read by assistive software alone: the reorder keys' hint (the list's description) and what a move did. */
-export function MoveAnnouncer(props: { id: string; said: string }) {
+export function MoveAnnouncer(props: { id: string; said: string; hint?: string }) {
   return (
     <>
-      <p hidden id={props.id}>{lt("move.hint")}</p>
+      <p hidden id={props.id}>{props.hint ?? lt("move.hint")}</p>
       <p class="sr-only" role="status" aria-live="polite">
         <Show when={props.said}>{props.said}</Show>
       </p>

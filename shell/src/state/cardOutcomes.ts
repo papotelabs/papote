@@ -11,6 +11,7 @@ import type { NotifyAction } from "@bindings/NotifyAction";
 import { RpcFailure, codes } from "../api/rpc";
 import { cvt } from "./conversationStrings";
 import { dl } from "./devLoopStrings";
+import { parseShow, type ShowLink } from "./showLink";
 import { statusLinkRoute } from "./statusLink";
 
 /** The `confirmation` card's outcome, or null for any other kind's. */
@@ -104,6 +105,8 @@ export function cardAnswerErrorText(err: unknown, fallback: (err: unknown) => st
 /** What a notification's button does, as the shell can do it. */
 export type NotifyTarget =
   | { kind: "route"; route: string; label: string }
+  /** A `show:` link: its route, and the element rung there (state/showFollow.ts). */
+  | { kind: "show"; show: ShowLink; label: string }
   | { kind: "command"; command: string; label: string }
   /** An action of the app itself (`papote.request_restart`'s Rebuild and restart). */
   | { kind: "app"; app: AppAction; label: string }
@@ -112,8 +115,8 @@ export type NotifyTarget =
 /**
  * A notification's button: an in-app route it opens, a command it runs, an action of the app,
  * or why it cannot be followed here. An app action this shell does not know (a newer core) is
- * refused. A `show:` link has no handler in the shell yet; anything else is refused as a
- * status link is (statusLinkRoute).
+ * refused. A `show:` link goes to its route and rings its anchor (wiki: Show links), one that
+ * breaks its rules is refused; anything else is refused as a status link is (statusLinkRoute).
  */
 export function notifyTarget(action: NotifyAction): NotifyTarget {
   if ("command" in action) return { kind: "command", command: action.command, label: action.label };
@@ -123,8 +126,7 @@ export function notifyTarget(action: NotifyAction): NotifyTarget {
   }
   const route = statusLinkRoute(action.link);
   if (route !== null) return { kind: "route", route, label: action.label };
-  if (action.link.startsWith("show:")) {
-    return { kind: "unsupported", label: action.label, why: "Papote cannot follow show: links yet." };
-  }
+  const show = parseShow(action.link);
+  if (show !== null) return { kind: "show", show, label: action.label };
   return { kind: "unsupported", label: action.label, why: "This link is not an address Papote can open." };
 }

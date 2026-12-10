@@ -17,6 +17,8 @@ export interface ViewToast {
   tone: Tone;
   /** The action's label (**Undo**); null: none. */
   action: string | null;
+  /** The `https:` address the action opens, shown by its host and on hover; absent: it opens none. */
+  href?: string;
   /** The plugin's name, said to a screen reader and on hover. */
   from: string;
 }
@@ -50,7 +52,8 @@ export type Toast =
 export interface ViewToastRequest {
   text: string;
   tone?: Tone;
-  action?: { label: string };
+  /** `open`: the address the action opens (the caller opens it in `run`; kept to show it). */
+  action?: { label: string; open?: string };
   timeoutMs?: number;
 }
 
@@ -205,7 +208,8 @@ export function createToastList(limit: number = TOAST_LIMIT, timers: ToastTimers
     const id = next++;
     const l: Live = { owner, key, run: action ? run : null, left, since: 0, timer: null, fixed: options.fixed === true, holds: new Set() };
     live.set(id, l);
-    add({ id, kind: "view", view: { text: request.text, tone: request.tone ?? "neutral", action, from } });
+    const href = action !== null ? request.action?.open : undefined;
+    add({ id, kind: "view", view: { text: request.text, tone: request.tone ?? "neutral", action, from, ...(href !== undefined ? { href } : {}) } });
     if (live.has(id)) arm(id, l);
     return id;
   };

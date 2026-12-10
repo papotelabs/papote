@@ -343,6 +343,7 @@ export class PageRuntime {
       get locale() { return rt.env.locale; },
       get size() { return rt.env.size; },
       workspace: this.deps.workspace ?? "",
+      ...(this.setup.workspace ? { workspaceName: this.setup.workspace.name } : {}),
       plugin: this.deps.plugin,
       call: (handler, args = {}) => this.deps.call(handler, args),
       toast: (toast) => { this.toast(toast); },

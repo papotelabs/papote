@@ -69,24 +69,32 @@ export function settingEntries(f: { key: string; overridden: boolean; disabled: 
   ];
 }
 
-/** The row's own buttons: Unlock… when locked, none while editing, else Set… / Replace… and Clear. */
-function secretOwnEntries(
-  f: { locked: boolean; isSet: boolean; busy: boolean; known: boolean | null; editing: boolean },
-  ops: { unlock: () => void; open: () => void; clear: () => void },
-): MenuEntry[] {
+/** A secret setting's facts, for its menu; `shown` whether its value is on the page now. */
+interface SecretSettingFacts { reference: string; locked: boolean; isSet: boolean; busy: boolean; known: boolean | null; editing: boolean; shown?: boolean }
+/** Its buttons' actions; Show and Hide where the row offers them. */
+interface SecretSettingOps { unlock: () => void; open: () => void; clear: () => void; show?: () => void; hide?: () => void }
+
+/** Show, or Hide while the value is shown, when the row offers them and the value is set. */
+function revealEntries(f: SecretSettingFacts, ops: SecretSettingOps): MenuEntry[] {
+  if (!f.isSet) return [];
+  if (f.shown === true && ops.hide) return [{ id: "secret.hide", label: secx("setting.hide"), icon: "eye-off", run: ops.hide }];
+  if (ops.show) return [{ id: "secret.show", label: secx("setting.show"), icon: "eye", disabled: f.busy || f.known === false, run: ops.show }];
+  return [];
+}
+
+/** The row's own buttons: Unlock… when locked, none while editing, else Show, Set… / Replace… and Clear. */
+function secretOwnEntries(f: SecretSettingFacts, ops: SecretSettingOps): MenuEntry[] {
   if (f.locked) return [{ id: "secret.unlock", label: secx("setting.unlock"), icon: "lock", run: ops.unlock }];
   if (f.editing) return [];
   return [
+    ...revealEntries(f, ops),
     { id: f.isSet ? "secret.replace" : "secret.set", label: secx(f.isSet ? "setting.replace" : "setting.setButton"), icon: "pencil", disabled: f.busy || f.known === false, run: ops.open },
     ...when(f.isSet, { id: "secret.clear", label: secx("setting.clear"), icon: "trash-2", danger: true, disabled: f.busy, run: ops.clear }),
   ];
 }
 
-/** A secret setting's row, as its buttons: Unlock…, or Set… / Replace…, Clear | Copy reference. */
-export function secretSettingEntries(
-  f: { reference: string; locked: boolean; isSet: boolean; busy: boolean; known: boolean | null; editing: boolean },
-  ops: { unlock: () => void; open: () => void; clear: () => void },
-): MenuEntry[] {
+/** A secret setting's row, as its buttons: Unlock…, or Show / Hide, Set… / Replace…, Clear | Copy reference. */
+export function secretSettingEntries(f: SecretSettingFacts, ops: SecretSettingOps): MenuEntry[] {
   return [...secretOwnEntries(f, ops), SEPARATOR, { id: "secret.copy-ref", label: smt("secret.copyRef"), icon: "copy", run: () => { void copyText(f.reference); } }];
 }
 

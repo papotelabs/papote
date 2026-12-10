@@ -45,6 +45,8 @@ export function PluginGrants(props: {
   grant: PluginGrant;
   workspace: string;
   workspaceName: string;
+  /** Changed by the page after it granted something (a machine folder setting): the lists are read again. */
+  refresh?: number;
 }) {
   const [load, setLoad] = createSignal<Load>({ status: "loading" });
   const [busy, setBusy] = createSignal(false);
@@ -63,7 +65,7 @@ export function PluginGrants(props: {
   };
   // Read when shown, and again when the grant on the topic changes (a card, a request, another window).
   const key = () => JSON.stringify([props.grant.items, props.grant.permissions]);
-  createEffect(on([() => props.workspace, () => props.plugin, key], () => { read(); }));
+  createEffect(on([() => props.workspace, () => props.plugin, key, () => props.refresh], () => { read(); }));
   // The origin line names the level that added an item.
   createEffect(on(() => props.plugin, () => { void loadLevels(); }));
   onCleanup(() => { asked += 1; });

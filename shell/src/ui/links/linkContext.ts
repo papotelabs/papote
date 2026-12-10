@@ -4,6 +4,7 @@
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { createContext, createEffect, onCleanup, useContext, type Accessor } from "solid-js";
 import { linkCache } from "../../state/links";
+import { isShowScheme } from "../../state/showLink";
 
 /** Where links drawn below resolve: the workspace, the conversation that wrote them, its plugins. */
 export interface LinkScope {
@@ -25,9 +26,11 @@ export function useLinkResolution(links: Accessor<readonly string[]>, cache: Pic
   createEffect(() => {
     const ws = scope.workspace();
     if (ws === null) return;
+    // A `show:` link is the shell's own (state/showLink.ts): no owner is asked for it.
+    const asked = links().filter((l) => !isShowScheme(l));
     // Held while drawn here, so the cache does not drop them as idle.
-    onCleanup(cache.retain(ws, links()));
-    const missing = links().filter((l) => cache.get(ws, l) === undefined);
+    onCleanup(cache.retain(ws, asked));
+    const missing = asked.filter((l) => cache.get(ws, l) === undefined);
     if (missing.length > 0) void cache.resolve(ws, missing, scope.conversation());
   });
 }

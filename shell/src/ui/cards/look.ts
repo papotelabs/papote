@@ -88,6 +88,23 @@ export const REASON_FORM = cx(
   "flex flex-wrap items-center gap-2 [&_.ui-text-field]:flex-[1_1_12rem] [&_.ui-text-field]:px-[0.5rem] [&_.ui-text-field]:py-[0.3rem]",
   "[&_.ui-text-field]:text-xs",
 );
+/** A plugin's card (`source: "plugin"`): who asks, above the title, so it never reads as Papote's own. */
+export const CONFIRM_PLUGIN_HEAD = "m-0 flex flex-wrap items-center gap-x-2 gap-y-[0.15rem] text-xs [&>b]:text-text [&>b]:[unicode-bidi:isolate]";
+/** What the plugin's action acts on: prominent, monospace, isolated, wrapping anywhere. */
+export const CONFIRM_TARGET = cx(
+  "m-0 flex flex-wrap items-baseline gap-2 rounded-sm border border-border-strong bg-surface-2 px-[0.5rem] py-[0.35rem]",
+  "[&>code]:font-mono [&>code]:text-sm [&>code]:font-semibold [&>code]:text-text [&>code]:[overflow-wrap:anywhere] [&>code]:[unicode-bidi:isolate]",
+);
+/** The plugin's warnings: one line each, in the careful note's pending box. */
+export const CONFIRM_WARNINGS = cx(
+  "m-0 flex list-none flex-col gap-[0.25rem] rounded-sm bg-pending-bg px-[0.5rem] py-[0.35rem] text-xs leading-[1.45] text-pending-text",
+  "[&_li]:flex [&_li]:items-start [&_li]:gap-[0.4rem] [&_li>span]:[overflow-wrap:anywhere] [&_li>span]:[unicode-bidi:isolate] [&_.ui-glyph]:mbs-[0.15rem] [&_.ui-glyph]:flex-none",
+);
+/** Type-to-confirm: its label (the text to type in mono) over the field. */
+export const TYPE_CONFIRM = cx(
+  "flex flex-col gap-[0.25rem] text-xs [&_b]:font-mono [&_b]:text-text [&_b]:[unicode-bidi:isolate] [&_b]:[overflow-wrap:anywhere]",
+  "[&_.ui-text-field]:px-[0.5rem] [&_.ui-text-field]:py-[0.3rem] [&_.ui-text-field]:font-mono [&_.ui-text-field]:text-xs",
+);
 
 /** The notification card: one small line. */
 export const KLINE = cx(

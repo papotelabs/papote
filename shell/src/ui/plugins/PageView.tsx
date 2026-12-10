@@ -11,6 +11,8 @@ import { frameGrantOf, planFrame } from "../../plugins/frameOrigin";
 import { PageRuntime } from "../../plugins/pageRuntime";
 import type { NavigateMessage } from "../../plugins/protocol";
 import type { ViewEnvironment } from "../../plugins/runtime";
+import { viewWorkspaceOf } from "../../plugins/viewWorkspace";
+import { workspaces } from "../../state/client";
 import { currentLocale } from "../../state/locale";
 import { pageViewMounted } from "../../state/pageViews";
 import { pluginHost } from "../../state/pluginHosts";
@@ -107,7 +109,8 @@ export function PageView(props: PageViewProps) {
         ...(props.original ? { original: props.original } : {}),
         ...(emit ? { emit } : {}),
       };
-      return new PageRuntime(deps, { slot: props.slot, context: props.context, shadow: props.shadow, path: props.path, hostClass: HOST, ...environment() });
+      const workspace = viewWorkspaceOf(props.workspace, workspaces.list);
+      return new PageRuntime(deps, { slot: props.slot, context: props.context, shadow: props.shadow, path: props.path, hostClass: HOST, ...environment(), plugin: props.plugin, ...(workspace ? { workspace } : {}) });
     });
   });
   // The module is imported and mounted here, and disposed when a reload replaces the runtime or the slot goes.

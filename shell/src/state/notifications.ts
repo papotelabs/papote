@@ -17,6 +17,8 @@ import { dndEnd, followPrefsAcrossWindows, notificationPrefs } from "./notificat
 import { reactionTo, seenToMark } from "./notificationRules";
 import { conversationParam, framedWorkspace, navigate } from "./router";
 import { keepTab } from "./routes";
+import { followShow } from "./showFollow";
+import { parseShow } from "./showLink";
 import { sounds, unlockSoundsOnGesture } from "./sounds";
 import { toasts } from "./toasts";
 
@@ -52,10 +54,14 @@ function workspaceName(slug: string | undefined): string | null {
 /**
  * Opens what the entry is about, marks it read, and takes its toast away. In the workspace whose
  * panel the page holds (a tab, or a Settings page framed on it), in place: its bare address
- * would show the first tab.
+ * would show the first tab. A plugin's notification follows its link as its button does: its route
+ * (`navigate` keeps the open conversation within the workspace), or its `show:` link, whose anchor
+ * is rung.
  */
 export function openEntry(n: NotificationParams, href: string | null = entryHref(n)): void {
-  if (href !== null) navigate(keepTab(href, window.location, framedWorkspace()));
+  const show = href === null ? null : parseShow(href);
+  if (show !== null) followShow(show);
+  else if (href !== null) navigate(keepTab(href, window.location, framedWorkspace()));
   void bell.markRead([n.id]);
   toasts.dismissEntry(n.id);
 }

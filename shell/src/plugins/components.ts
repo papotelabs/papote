@@ -4,7 +4,7 @@
 
 import { MAX_GRID_COLUMNS, MAX_GRID_ROW, MAX_GRID_ROWS, MAX_TABLE_COLUMNS, TONES, type Gap, type Justify, type TabMark, type Tone } from "@papote/plugin";
 
-export { COMPONENTS, componentSpec, type ComponentSpec } from "@papote/plugin";
+export { ANCHOR_PATTERN, COMPONENTS, componentSpec, isSharedProp, sharedPropFault, takesProp, type ComponentSpec } from "@papote/plugin";
 
 /** A tone prop as a known tone, `neutral` for anything else. */
 export function toneOf(value: unknown): Tone {

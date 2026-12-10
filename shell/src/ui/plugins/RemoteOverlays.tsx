@@ -1,16 +1,20 @@
-// The bridge for `ui-menu` (of `ui-menu-item`s and `ui-divider`s) and `ui-popover`, drawn by
-// ui/lib/Menu.tsx above the view, placed by their anchor node (or a menu's `at`, which counts
-// from the view's top-left corner). Closing is shown at once and told to the view.
+// The bridge for `ui-menu` (of `ui-menu-item`s, `ui-divider`s and `ui-menu-heading`s, its
+// headings and submenus laid out by RemoteMenu.tsx) and `ui-popover`, drawn by ui/lib/Menu.tsx
+// above the view, placed by their anchor node (or a menu's `at`, which counts from the view's
+// top-left corner). Closing is shown at once and told to the view.
 
-import { For, Match, Switch } from "solid-js";
+import { Match, Switch } from "solid-js";
 import { isRecord } from "../../api/patch";
 import { compactWidthOf, popoverWidthOf, textOf } from "../../plugins/components";
 import { placementOf } from "../../plugins/placement";
 import { Menu as LibMenu, MenuDivider, MenuItem, Popover as LibPopover } from "../lib/Menu";
+import { useMenuItemAct } from "./menuItemAct";
+import { RemoteMenuEntries, type MenuSub } from "./RemoteMenu";
 import { closeOverlay, flag, type Ctx, type Part } from "./remoteCtx";
 import { RemoteChildren } from "./RemoteNodes";
 
-function MenuEntry(props: { id: string; ctx: Ctx }) {
+/** One entry of a menu or submenu; `sub`: its level's submenu state (RemoteMenu.tsx). */
+function MenuEntry(props: { id: string; ctx: Ctx; sub?: MenuSub }) {
   const node = () => {
     const n = props.ctx.rt.tree.nodes[props.id];
     return n?.kind === "element" ? n : null;
@@ -24,16 +28,32 @@ function MenuEntry(props: { id: string; ctx: Ctx }) {
         {(item) => {
           const p = () => item().props;
           const checked = () => p().checked;
+          // `open` and `copyText`: menuItemAct.ts.
+          const act = useMenuItemAct(item, props.ctx);
+          // An accessor, not a condition in the prop: MenuItem's key handler reads it untracked.
+          const submenu = () => (props.sub?.has() === true ? { open: props.sub.open() } : undefined);
           return (
             <MenuItem
               label={textOf(p().label)}
               icon={textOf(p().icon) || undefined}
               keys={textOf(p().keys) || undefined}
               danger={flag(p().danger)}
-              disabled={flag(p().disabled)}
+              disabled={flag(p().disabled) || act.disabled()}
               checked={typeof checked() === "boolean" ? checked() === true : undefined}
+              detail={act.detail()}
+              title={act.title(textOf(p().label))}
               data-node={item().id}
-              onSelect={() => { props.ctx.rt.event(item().id, "select"); }}
+              submenu={submenu()}
+              onPointerEnter={(e) => { props.sub?.hovered(e.currentTarget); }}
+              onSelect={(el) => {
+                // An item holding items opens them: it sends nothing and runs nothing.
+                if (props.sub?.has() === true) {
+                  props.sub.opened(el);
+                  return;
+                }
+                act.run();
+                props.ctx.rt.event(item().id, "select");
+              }}
             />
           );
         }}
@@ -66,7 +86,7 @@ export const Menu: Part = (props) => {
       data-node={props.node.id}
       onClose={(reason) => { closeOverlay(props.ctx, props.node.id, reason); }}
     >
-      <For each={props.node.children}>{(id) => <MenuEntry id={id} ctx={props.ctx} />}</For>
+      <RemoteMenuEntries ids={props.node.children} ctx={props.ctx} level={1} item={(id, sub) => <MenuEntry id={id} ctx={props.ctx} sub={sub} />} />
     </LibMenu>
   );
 };

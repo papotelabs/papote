@@ -98,6 +98,9 @@ import type { PluginSettingsApproveParams } from "@bindings/PluginSettingsApprov
 import type { PluginSettingsParams } from "@bindings/PluginSettingsParams";
 import type { PluginSettingsResetParams } from "@bindings/PluginSettingsResetParams";
 import type { PluginSettingsSetParams } from "@bindings/PluginSettingsSetParams";
+import type { PluginStateGetParams } from "@bindings/PluginStateGetParams";
+import type { PluginStateGetResult } from "@bindings/PluginStateGetResult";
+import type { PluginStateSetParams } from "@bindings/PluginStateSetParams";
 import type { PluginReloadParams } from "@bindings/PluginReloadParams";
 import type { PluginReloadResult } from "@bindings/PluginReloadResult";
 import type { PluginRestartParams } from "@bindings/PluginRestartParams";
@@ -115,6 +118,7 @@ import type { SecretsClearParams } from "@bindings/SecretsClearParams";
 import type { SecretsListParams } from "@bindings/SecretsListParams";
 import type { SecretsRevealParams } from "@bindings/SecretsRevealParams";
 import type { SecretsRevealResult } from "@bindings/SecretsRevealResult";
+import type { SecretsRevealSettingParams } from "@bindings/SecretsRevealSettingParams";
 import type { SecretsSetParams } from "@bindings/SecretsSetParams";
 import type { SecretsSetPasswordParams } from "@bindings/SecretsSetPasswordParams";
 import type { SecretsUnlockParams } from "@bindings/SecretsUnlockParams";
@@ -147,6 +151,7 @@ import type { LearnMethods } from "./learnWire";
 import type { LevelMethods } from "./levelWire";
 import type { McpMethods } from "./mcpWire";
 import type { WindowConsoleMethods } from "./windowConsoleWire";
+import type { PluginAsksMethods } from "./pluginAsksWire";
 /** The API version this shell speaks, sent in `hello`. */
 export const API_VERSION = 1;
 
@@ -176,7 +181,7 @@ export const codes = {
 } as const;
 
 /** Every method: its params and its result (the plugin sources' in sourcesWire.ts). */
-export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, WindowConsoleMethods {
+export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, WindowConsoleMethods, PluginAsksMethods {
   hello: { params: HelloParams; result: HelloResult };
   sub: { params: TopicParams; result: SubResult };
   unsub: { params: TopicParams; result: unknown };
@@ -335,6 +340,10 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "fs.unwatch": { params: FsUnwatchParams; result: unknown };
   /** Shows a folder in the file manager; needs the plugin's `reveal` grant. */
   "plugin.reveal": { params: PluginRevealParams; result: PluginRevealResult };
+  /** A view's own store, per workspace and plugin: the values of `keys`, or every one. `-32001` NotFoundData when not added. */
+  "plugin.state.get": { params: PluginStateGetParams; result: PluginStateGetResult };
+  /** Keeps one value (`null` removes it); `-32602` for a bad key or a limit (16 KiB, 200 keys, 256 KiB). Answers `{}`. */
+  "plugin.state.set": { params: PluginStateSetParams; result: unknown };
   // The secret store (wiki: Secrets › As built). Refusals are `-32002` with `SecretsRefusalData`.
   // Never log these methods' params: they carry passwords and values.
   "secrets.status": { params: Record<string, never>; result: SecretStoreStatus };
@@ -347,6 +356,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "secrets.clear": { params: SecretsClearParams; result: PluginSecrets };
   /** The only answer that holds a value: for this window, on the press of Show or Copy. Keep it nowhere. */
   "secrets.reveal": { params: SecretsRevealParams; result: SecretsRevealResult };
+  /** A plugin's secret setting's value, for this window, on the press of Show on its settings page. Keep it nowhere. */
+  "secrets.revealSetting": { params: SecretsRevealSettingParams; result: SecretsRevealResult };
 }
 export type Method = keyof Methods;
 

@@ -21,7 +21,7 @@ import { contextMenu, type MenuEntry } from "../lib/contextMenu";
 import { NMAIN, NMETA } from "../look";
 import { EARLIER, ENTRY, ENTRY_ACTS, ENTRY_DOT, ENTRY_FOLD, ENTRY_HIT, ENTRY_SETTLED, ENTRY_TEXT, FACE_OF } from "./bellLook";
 import { EntryActions } from "./EntryActions";
-import { bellEntryEntries, rowOpenOf } from "./frameMenus";
+import { bellEntryEntries, rowLabelOf, rowOpenOf } from "./frameMenus";
 
 /** The face's sign, readable without colour (the conversation states' ⏸ and ↩). */
 export function KindSign(props: { kind: NotificationKind }) {
@@ -144,7 +144,7 @@ export function BellEntry(props: { entry: NotificationParams; earlier?: readonly
             <Button
               emphasis="low"
               class={ENTRY_HIT}
-              aria-label={nt(o().kind === "open" ? "row.open" : "row.activity", { title: props.entry.title })}
+              aria-label={rowLabelOf(o(), props.entry.title)}
               aria-describedby={`${textId()} ${metaId()}`}
               data-action="entry-row"
               onPress={() => { openRow(o().href); }}

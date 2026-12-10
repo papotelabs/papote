@@ -377,6 +377,9 @@ export const PLAN_PART = "whitespace-nowrap";
 export const NEXT_MESSAGE = "mbe-2 flex min-inline-0 items-center gap-2";
 export const NEXT_MESSAGE_LEAD = "flex-none text-xs text-muted";
 
+/** A plugin proposed the conversation and its task is unsent (ProposedNote.tsx): above the composer's box. */
+export const PROPOSED_NOTE = "mbe-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-xs text-muted [overflow-wrap:anywhere]";
+
 /** What the preset's setup asked for and the workspace lacked: above the composer's box. */
 export const PREPARED_NOTE = "mbe-2 flex items-start gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-xs text-muted";
 export const PREPARED_NOTE_LINES = "m-0 flex min-inline-0 flex-1 flex-col gap-1 p-0 list-none [overflow-wrap:anywhere]";

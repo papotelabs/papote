@@ -3,14 +3,17 @@
 // What stays here is the shell's own guard: a worker is untrusted, so everything it posts is
 // read through these parsers before the runtime or the tree acts on it.
 
-import { ANNOUNCE_TEXT_MAX, TONES, type AnnounceMessage, type MutationRecord, type Tone, type ToastMessage, type WireNode, type WorkerMessage } from "@papote/plugin";
+import { ANNOUNCE_TEXT_MAX, TONES, httpsHref, type AnnounceMessage, type MutationRecord, type Tone, type ToastMessage, type WireNode, type WorkerMessage } from "@papote/plugin";
 import { isRecord } from "../api/patch";
 import { parseNavigate, type NavigateRefusal } from "./navigate";
 import { parseSuggest, type ReadSuggest } from "./suggestions";
+import { parseAsk, type ReadAsk } from "./viewAsks";
+import { parseState, type ReadState } from "./viewState";
 
 export {
   ROOT_ID,
   VIEW_API,
+  type CallProgress,
   type MutationRecord,
   type NavigateMessage,
   type RefusalCode,
@@ -18,11 +21,19 @@ export {
   type ThemeInfo,
   type ToastMessage,
   type ViewSize,
+  type ViewWorkspace,
   type WireNode,
 } from "@papote/plugin";
 
 /** A worker's message once sorted: a batch's records are still unread (`parseRecord` reads each). */
-export type ReceivedMessage = Exclude<WorkerMessage, { t: "mutations" } | { t: "suggest" }> | { t: "mutations"; records: unknown[] } | ReadSuggest | NavigateRefusal;
+export type ReceivedMessage =
+  | Exclude<WorkerMessage, { t: "mutations" | "suggest" | "copy-text" | "propose" | "notify" | "watch-turns" | "state-get" | "state-set" }>
+  | { t: "mutations"; records: unknown[] }
+  | { t: "copy-text"; id: number; text: string | null }
+  | ReadSuggest
+  | ReadAsk
+  | ReadState
+  | NavigateRefusal;
 
 /** Sorts what a worker posted; `null` for anything that is not a message of the contract. */
 export function parseWorkerMessage(data: unknown): ReceivedMessage | null {
@@ -52,10 +63,26 @@ export function parseWorkerMessage(data: unknown): ReceivedMessage | null {
       return parseConfig(data);
     case "command":
       return parseCommand(data);
+    case "open-external":
+      return typeof data.url === "string" && isId(data.id) ? { t: "open-external", id: data.id, url: data.url } : null;
+    case "copy-text":
+      // A text that is not a string is read as null and refused (`too-large`), not dropped unanswered.
+      return isId(data.id) ? { t: "copy-text", id: data.id, text: typeof data.text === "string" ? data.text : null } : null;
+    case "propose":
+    case "notify":
+    case "watch-turns":
+      // A malformed ask with an id is read as refused (answered `invalid`), not dropped unanswered.
+      return parseAsk(data);
+    case "state-get":
+    case "state-set":
+      // As an ask: a malformed one with an id is answered `invalid`.
+      return parseState(data);
     default:
       return null;
   }
 }
+
+const isId = (id: unknown): id is number => typeof id === "number" && Number.isInteger(id);
 
 /** The arguments of a call or a command: an object, none, or null (then they are none); anything else is no message. */
 function argsOf(args: unknown): Record<string, unknown> | null {
@@ -67,7 +94,9 @@ function parseCall(data: Record<string, unknown>): ReceivedMessage | null {
   const { id, handler } = data;
   if (typeof id !== "number" || !Number.isInteger(id) || typeof handler !== "string" || handler === "") return null;
   const args = argsOf(data.args);
-  return args === null ? null : { t: "call", id, handler, args };
+  if (args === null) return null;
+  // Only `true` asks for progress: anything else is a call as before.
+  return data.progress === true ? { t: "call", id, handler, args, progress: true } : { t: "call", id, handler, args };
 }
 
 /** A hosted view writes its settings back to its host: a plain object only, its id an integer. */
@@ -99,7 +128,8 @@ export const TOAST_LABEL_MAX = 40;
 
 /**
  * Reads a `toast`: a blank text is no toast; a bad id, tone or time is left out; an action
- * without a usable id is left out (its press could not be told back).
+ * without a usable id is left out (its press could not be told back), unless it has an `open`
+ * the shell opens itself; an action whose `open` is not a well-formed `https:` address is left out.
  */
 export function parseToast(data: Record<string, unknown>): ToastMessage | null {
   if (typeof data.text !== "string" || data.text.trim() === "") return null;
@@ -108,9 +138,16 @@ export function parseToast(data: Record<string, unknown>): ToastMessage | null {
   if (typeof data.tone === "string" && (TONES as readonly string[]).includes(data.tone)) toast.tone = data.tone as Tone;
   if (typeof data.timeoutMs === "number" && Number.isFinite(data.timeoutMs)) toast.timeoutMs = data.timeoutMs;
   const action = data.action;
-  if (toast.id !== undefined && isRecord(action) && typeof action.label === "string" && action.label.trim() !== "") {
-    toast.action = { label: action.label.trim().slice(0, TOAST_LABEL_MAX) };
+  if (!isRecord(action) || typeof action.label !== "string" || action.label.trim() === "") return toast;
+  const label = action.label.trim().slice(0, TOAST_LABEL_MAX);
+  if (action.open === undefined) {
+    if (toast.id !== undefined) toast.action = { label };
+    return toast;
   }
+  // An address that may not open drops the action: its button would do nothing, or something else.
+  const open = httpsHref(action.open);
+  if (open === null) console.warn("Papote: a toast action's open must be an https: address; the action was dropped.");
+  else toast.action = { label, open };
   return toast;
 }
 

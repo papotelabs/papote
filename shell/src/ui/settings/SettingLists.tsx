@@ -5,6 +5,7 @@
 // the workspace folder (wiki: File selector, "The first plugin use: plugin settings").
 
 import { For, Show, createSignal } from "solid-js";
+import { shellBrowser } from "../../state/fs";
 import { OUTSIDE_WORKSPACE, globEntryOf, pathValueOf, withEntry } from "../../state/pluginSettings";
 import { Button, FileDialog, IconButton, PathField, TextField, type FileBrowser, type PickMode } from "../lib";
 import { relativeTo, resolveIn } from "../lib/fileBrowse";
@@ -173,6 +174,38 @@ export function SettingPath(props: {
         const rel = pathValueOf(f, pick.path);
         if (rel !== null) props.onChange(rel);
       }}
+    />
+  );
+}
+
+/**
+ * A folder of this computer (`pathScope: "absolute"`): typed or picked anywhere on the machine, kept
+ * as its absolute path, checked to exist (and to be writable when the setting needs `files.write`).
+ */
+export function SettingFolder(props: {
+  setting: string;
+  label: string;
+  value: string;
+  writable: boolean;
+  disabled: boolean;
+  error?: string | null;
+  onChange: (value: string) => void;
+}) {
+  const browser = shellBrowser();
+  return (
+    <PathField
+      label={props.label}
+      labelHidden
+      mode="folder"
+      browser={browser}
+      value={props.value}
+      writable={props.writable}
+      disabled={props.disabled}
+      error={props.error}
+      data-setting-field={props.setting}
+      data-scope="absolute"
+      start={props.value === "" ? undefined : props.value}
+      onChange={(pick) => { props.onChange(pick.path); }}
     />
   );
 }

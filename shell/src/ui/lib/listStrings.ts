@@ -18,6 +18,9 @@ const EN = {
   "move.hint": "Alt+Up or Alt+Down moves the selected items; drag a row to move it.",
   "moved.one": "Moved {count} item to position {position} of {total}",
   "moved.other": "Moved {count} items to position {position} of {total}",
+  // A `reorderable` table's or list's row: said once the view has drawn the row at its new place.
+  "row.moveHint": "Alt+Up or Alt+Down moves the row; drag a row to move it.",
+  "row.moved": "Moved to position {position} of {total}",
 } as const;
 
 type ListStringKey = keyof typeof EN;

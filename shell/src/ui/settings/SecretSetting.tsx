@@ -1,26 +1,33 @@
 // A plugin setting of type `secret` (mockup generic/plugin-settings.html, #sec-set…#sec-edit;
-// wiki: Secrets › As built): whether it is set, never its value. Set… or Replace… opens a masked
-// field that goes straight into the store (`secrets.set`) and empties on Save; Clear clears it;
-// a locked store offers Unlock…. Whether it is set follows the topic `secrets`. The value is read
-// from the field when Save is pressed and kept nowhere.
+// wiki: Secrets › The shell): whether it is set, never its value until the person asks. Set… or
+// Replace… opens a masked field that goes straight into the store (`secrets.set`, never
+// `plugin.settings.set`) and empties on Save; Clear clears it (`secrets.clear`); Show reads it
+// back (`secrets.revealSetting`) into the page for 30 s at most, as the `secret` card's Show does
+// (ui/secrets/revealWindow.ts); a locked store offers Unlock…. Whether it is set follows the topic
+// `secrets`. The value is read from the field when Save is pressed, or written into one element on
+// Show, and kept nowhere else.
 
-import { Match, Show, Switch, createResource, createSignal, createUniqueId } from "solid-js";
+import { Match, Show, Switch, createEffect, createResource, createSignal, createUniqueId, on } from "solid-js";
 import { messageOf } from "../../state/client";
 import { followLink, settingsHref } from "../../state/router";
 import { secretsErrorText, secretsRefusalOf } from "../../state/secretRules";
-import { clearSecret, listSecrets, setSecret, useSecrets } from "../../state/secrets";
+import { clearSecret, listSecrets, revealSetting, setSecret, useSecrets } from "../../state/secrets";
 import { settingAnchor } from "../../state/settingsAnchor";
 import { secx } from "../../state/secretStrings";
 import { askUnlock } from "../../state/unlockPrompt";
 import { Badge, Button, Glyph, TextField } from "../lib";
+import { cx } from "../lib/native";
 import { contextMenu } from "../lib/contextMenu";
 import { TOOL_LINK } from "../dock/look";
 import { NMAIN, NMETA } from "../look";
-import { SX_DOTS, SX_EDIT, SX_SECROW, SX_SECSET } from "../secrets/look";
+import { SX_DOTS, SX_EDIT, SX_LEFT, SX_SECROW, SX_SECSET, SX_SHOWN } from "../secrets/look";
+import { createRevealWindow } from "../secrets/revealWindow";
 import { secretSettingEntries } from "./settingsMenus";
 import { RichText } from "./WithPart";
 
 export interface SecretSettingProps {
+  /** The workspace's slug, whose settings page it is (`secrets.revealSetting`). */
+  workspace: string;
   plugin: string;
   pluginName: string;
   /** The setting's key, which is the secret's id. */
@@ -51,6 +58,12 @@ export function SecretSetting(props: SecretSettingProps) {
   const [said, setSaid] = createSignal<string | null>(null);
   const id = createUniqueId();
   let field: HTMLInputElement | undefined;
+  // Show's window: hidden after 30 s, on Hide, on leaving the page and when Papote loses focus.
+  const reveal = createRevealWindow();
+  // Hidden too when the value can no longer be the one shown: the store locked or the secret
+  // cleared (from another window too), or the row now names another secret.
+  createEffect(on(() => locked() || !isSet(), (gone) => { if (gone) reveal.hide(); }));
+  createEffect(on([() => props.workspace, () => props.plugin, () => props.setting], () => { reveal.hide(); }, { defer: true }));
 
   const unlock = () => { askUnlock({ plugin: props.pluginName, secret: reference(), workspace: props.workspaceName }); };
   const fail = (err: unknown) => {
@@ -58,6 +71,7 @@ export function SecretSetting(props: SecretSettingProps) {
     setError(secretsErrorText(err, messageOf));
   };
   const open = () => {
+    reveal.hide();
     setSaid(null);
     setError(null);
     setEditing(true);
@@ -91,6 +105,7 @@ export function SecretSetting(props: SecretSettingProps) {
   };
   const clear = async () => {
     if (busy()) return;
+    reveal.hide();
     setBusy(true);
     setError(null);
     setSaid(null);
@@ -103,14 +118,30 @@ export function SecretSetting(props: SecretSettingProps) {
       setBusy(false);
     }
   };
+  const show = async () => {
+    if (busy()) return;
+    setBusy(true);
+    setError(null);
+    setSaid(null);
+    try {
+      reveal.show(await revealSetting(props.workspace, props.plugin, props.setting));
+    } catch (err) {
+      const reason = secretsRefusalOf(err);
+      if (reason === "locked") fail(err);
+      else if (reason === "unavailable") setError(secx("setting.unavailable", { plugin: props.pluginName }));
+      else setError(secx("setting.showFailed", { message: secretsErrorText(err, messageOf) }));
+    } finally {
+      setBusy(false);
+    }
+  };
   const secretsHref = () => settingsHref("secrets");
   const menu = () => secretSettingEntries(
-    { reference: reference(), locked: locked(), isSet: isSet(), busy: busy(), known: known(), editing: editing() },
-    { unlock, open, clear: () => void clear() },
+    { reference: reference(), locked: locked(), isSet: isSet(), busy: busy(), known: known(), editing: editing(), shown: reveal.shown() },
+    { unlock, open, clear: () => void clear(), show: () => void show(), hide: reveal.hide },
   );
 
   return (
-    <div class={SX_SECROW} data-setting={props.setting} data-anchor={settingAnchor(props.setting)} data-secret-setting={reference()} data-secret-state={secretState(locked(), isSet())} ref={(el) => { contextMenu(el, menu); }}>
+    <div class={SX_SECROW} data-setting={props.setting} data-anchor={settingAnchor(props.setting)} data-secret-setting={reference()} data-secret-state={secretState(locked(), isSet())} data-secret-shown={reveal.shown() ? "" : undefined} ref={(el) => { contextMenu(el, menu); }}>
       <div class={NMAIN}>
         <b id={`${id}-label`}>{props.title}</b>
         <span class={NMETA} id={`${id}-hint`}>
@@ -139,8 +170,18 @@ export function SecretSetting(props: SecretSettingProps) {
           </Match>
           <Match when={isSet()}>
             <Badge tone="success">{secx("setting.set")}</Badge>
-            <span class={SX_DOTS} aria-hidden="true">●●●●●●●●</span>
-            <span class="sr-only">{secx("setting.hidden")}</span>
+            <Show
+              when={reveal.shown()}
+              fallback={
+                <>
+                  <span class={SX_DOTS} aria-hidden="true">●●●●●●●●</span>
+                  <span class="sr-only">{secx("setting.hidden")}</span>
+                  <Button icon="eye" disabled={busy() || known() === false} data-action="show-secret" aria-describedby={`${id}-label`} onPress={() => void show()}>{secx("setting.show")}</Button>
+                </>
+              }
+            >
+              <Button icon="eye-off" data-action="hide-secret" aria-describedby={`${id}-label`} onPress={reveal.hide}>{secx("setting.hide")}</Button>
+            </Show>
             <Button disabled={busy() || known() === false} data-action="replace-secret" aria-describedby={`${id}-label`} onPress={open}>{secx("setting.replace")}</Button>
             <Button tone="danger" disabled={busy()} data-action="clear-secret" aria-describedby={`${id}-label`} onPress={() => void clear()}>{secx("setting.clear")}</Button>
           </Match>
@@ -151,6 +192,19 @@ export function SecretSetting(props: SecretSettingProps) {
             </Show>
           </Match>
         </Switch>
+      </div>
+      {/* The value is written into this span on Show and wiped on hide; it is never in a signal. */}
+      <div
+        class={cx(SX_SHOWN, "col-span-full")}
+        hidden={!reveal.shown()}
+        role="group"
+        aria-label={secx("setting.shownLabel", { setting: props.title })}
+        data-secret-value=""
+        data-no-selection-copy=""
+        onCopy={(e) => { e.preventDefault(); }}
+      >
+        <span ref={reveal.target} class="min-inline-0 [overflow-wrap:anywhere]" />
+        <span class={SX_LEFT} aria-live="off">{secx("setting.hidesIn", { seconds: reveal.left() })}</span>
       </div>
       <Show when={editing() && !locked()}>
         <div class={SX_EDIT} data-secret-edit="">

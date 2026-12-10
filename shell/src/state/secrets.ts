@@ -6,6 +6,7 @@ import type { PluginSecrets } from "@bindings/PluginSecrets";
 import type { SecretRevealAction } from "@bindings/SecretRevealAction";
 import type { SecretStoreStatus } from "@bindings/SecretStoreStatus";
 import type { SecretsSnapshot } from "@bindings/SecretsSnapshot";
+import type { WorkspaceSlug } from "@bindings/WorkspaceSlug";
 import type { Accessor } from "solid-js";
 import type { TopicState } from "../api/topics";
 import { connection, useTopic } from "./client";
@@ -50,4 +51,9 @@ export function clearSecret(plugin: string, id: string): Promise<PluginSecrets> 
 /** A `secret` card's value, for this press of Show or Copy only: the caller keeps it nowhere. */
 export async function revealSecret(card: string, action: SecretRevealAction): Promise<string> {
   return (await connection.request("secrets.reveal", { card, action })).value;
+}
+
+/** A plugin's secret setting's value, for this press of Show on its settings page only: the caller keeps it nowhere. */
+export async function revealSetting(workspace: WorkspaceSlug, plugin: string, id: string): Promise<string> {
+  return (await connection.request("secrets.revealSetting", { workspace, plugin, id })).value;
 }

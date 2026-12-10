@@ -8,6 +8,8 @@ import { ErrorBoundary, Match, Show, Switch, createEffect, createMemo, createSig
 import type { NavigateMessage } from "../../plugins/protocol";
 import { ConfigRefusal, NOT_HOSTED, ViewRuntime, type ViewEnvironment } from "../../plugins/runtime";
 import { reasonOf } from "../../plugins/runtimeErrors";
+import { viewWorkspaceOf } from "../../plugins/viewWorkspace";
+import { workspaces } from "../../state/client";
 import { closeOverlays } from "../../plugins/overlays";
 import { currentLocale } from "../../state/locale";
 import { currentAddress } from "../../state/router";
@@ -25,6 +27,7 @@ import { GridCellEditContext } from "../lib/GridEditParts";
 import { FenceWorkspaceContext } from "../lib/diagrams/fenceWorkspace";
 import { RemoteChildren } from "./RemoteNodes";
 import { WandHostContext } from "./wandSlots";
+import { pluginOf } from "./viewHelpers";
 import { FramedContext, createCtx } from "./remoteCtx";
 import { observeShown } from "./viewShown";
 import { observeSizeClass, sizeTargetOf } from "./viewSize";
@@ -142,6 +145,9 @@ function WorkerView(props: RemoteViewProps) {
     if (!keepsPluginUp(props.slot)) return;
     onCleanup(viewOpened(workspaceId(), pluginId()));
   });
+  // The plugin's grant as the core serves it, read when the view asks to copy (`copy-text`).
+  const plugins = usePlugins(() => props.workspace);
+  const grant = () => pluginOf(plugins().data?.plugins, props.plugin)?.host;
   // One runtime per generation, only built here: the memo stays free of side effects. The plugin
   // read again (`plugin.reloaded`, its sources forgotten already) starts a new one too.
   const runtime = createMemo(() => {
@@ -152,8 +158,10 @@ function WorkerView(props: RemoteViewProps) {
         ...viewDeps(props.workspace, props.plugin, props.path, `${props.slot}:${props.viewId}`, props.pluginName),
         navigate: (m: NavigateMessage) => props.onNavigate?.(m),
         config: (config: Record<string, unknown>) => (props.onConfig ? props.onConfig(config) : Promise.reject(new ConfigRefusal("no-host", NOT_HOSTED))),
+        acts: { grant },
       };
-      return new ViewRuntime(deps, { slot: props.slot, context: props.context, ...environment() });
+      const workspace = viewWorkspaceOf(props.workspace, workspaces.list);
+      return new ViewRuntime(deps, { slot: props.slot, context: props.context, ...environment(), plugin: props.plugin, ...(workspace ? { workspace } : {}) });
     });
   });
   // The worker starts here, and stops when a reload replaces the runtime or the slot goes. Its

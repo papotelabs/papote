@@ -17,11 +17,12 @@ import type { PluginInstalledChangedParams } from "@bindings/PluginInstalledChan
 import type { PluginReloadedParams } from "@bindings/PluginReloadedParams";
 import type { ScreencastFrameParams } from "@bindings/ScreencastFrameParams";
 import type { ScreencastLiveParams } from "@bindings/ScreencastLiveParams";
+import type { TurnEndedParams } from "@bindings/TurnEndedParams";
 import type { PtyNote } from "./ptyWire";
 import { createSignal, type Accessor } from "solid-js";
 import { nativeClose, nativeSend, openNativeSocket } from "./guard";
 import { LaunchUnavailable, SERVER_HOST, launchFailureText, type Launch } from "./launch";
-import { parseIncoming, type Incoming } from "./incomingWire";
+import { parseIncoming, type CallProgress, type Incoming } from "./incomingWire";
 import { API_VERSION, RpcFailure, codes, encodeRequest, type Method, type Methods } from "./rpc";
 
 export type ConnectionStatus =
@@ -86,15 +87,21 @@ interface Pending {
   reject: (error: RpcFailure) => void;
   /** The timer of a request given a time limit, cleared when it settles. */
   timer: unknown;
+  /** Its progress reports' handler (`plugin.callProgress` naming it), gone when it settles. */
+  onProgress?: (report: CallProgress) => void;
 }
 
-/** What a request may be given: a time after which it rejects with `codes.timeout`. */
+/**
+ * What a request may be given: a time after which it rejects with `codes.timeout`, and for a
+ * `plugin.call` made with `progress: true`, what runs on each of its progress reports.
+ */
 export interface RequestOptions {
   timeoutMs?: number;
+  onProgress?: (report: CallProgress) => void;
 }
 
-/** What the server pushes, as opposed to the answer to a request. */
-type Pushed = Exclude<Incoming, { kind: "response" | "error" }>;
+/** What the server pushes, as opposed to the answer to a request (or a progress report of one). */
+type Pushed = Exclude<Incoming, { kind: "response" | "error" | "call-progress" }>;
 
 export class Connection {
   readonly status: Accessor<ConnectionStatus>;
@@ -115,6 +122,7 @@ export class Connection {
     "plugin-updates-changed": new Set(),
     "experimental-changed": new Set(),
     "general-changed": new Set(),
+    "turn-ended": new Set(),
     notification: new Set(),
     "notifications-read": new Set(),
     "notifications-settled": new Set(),
@@ -296,23 +304,22 @@ export class Connection {
 
   /** A frame of one of this connection's streams (`screencast.frame`): no `seq`, not replayed. */
   onScreencastFrame(handler: (frame: ScreencastFrameParams) => void): () => void {
-    return this.listen("screencast-frame", (message) => {
-      handler(message.frame);
-    });
+    return this.listen("screencast-frame", (message) => { handler(message.frame); });
   }
 
   /** A terminal stream's message (`pty.data`, `.replayed`, `.state`, `.detached`): this connection's only. */
   onPty(handler: (note: PtyNote) => void): () => void {
-    return this.listen("pty", (message) => {
-      handler(message.note);
-    });
+    return this.listen("pty", (message) => { handler(message.note); });
   }
 
   /** A stream's page opened or closed (`screencast.live`). */
   onScreencastLive(handler: (live: ScreencastLiveParams) => void): () => void {
-    return this.listen("screencast-live", (message) => {
-      handler(message.live);
-    });
+    return this.listen("screencast-live", (message) => { handler(message.live); });
+  }
+
+  /** A turn of a conversation in a watched workspace ended (`turn.ended`), for its plugins' views: no `seq`, not replayed. */
+  onTurnEnded(handler: (ended: TurnEndedParams) => void): () => void {
+    return this.listen("turn-ended", (message) => { handler(message.ended); });
   }
 
   private listen<K extends Pushed["kind"]>(kind: K, handler: (message: Extract<Pushed, { kind: K }>) => void): () => void {
@@ -331,10 +338,10 @@ export class Connection {
         new RpcFailure({ code: codes.disconnected, message: "Not connected to Papote's backend." }),
       );
     }
-    return this.send(method, params, opts.timeoutMs);
+    return this.send(method, params, opts.timeoutMs, opts.onProgress);
   }
 
-  private send<M extends Method>(method: M, params: Methods[M]["params"], timeoutMs?: number): Promise<Methods[M]["result"]> {
+  private send<M extends Method>(method: M, params: Methods[M]["params"], timeoutMs?: number, onProgress?: (report: CallProgress) => void): Promise<Methods[M]["result"]> {
     const socket = this.socket;
     if (!socket) {
       return Promise.reject(new RpcFailure({ code: codes.disconnected, message: "No socket." }));
@@ -345,7 +352,7 @@ export class Connection {
         if (!this.pending.delete(id)) return;
         reject(new RpcFailure({ code: codes.timeout, message: `No answer to ${method} came in time.` }));
       }, timeoutMs);
-      this.pending.set(id, { resolve: resolve, reject, timer });
+      this.pending.set(id, { resolve: resolve, reject, timer, ...(onProgress ? { onProgress } : {}) });
       try {
         socket.send(encodeRequest(id, method, params));
       } catch {
@@ -454,6 +461,12 @@ export class Connection {
   private receive(text: string): void {
     const message = parseIncoming(text);
     if (!message) return;
+    if (message.kind === "call-progress") {
+      const { requestId, ...report } = message.report;
+      const onProgress = typeof requestId === "number" ? this.pending.get(requestId)?.onProgress : undefined;
+      if (onProgress) this.each([onProgress], report);
+      return;
+    }
     if (message.kind !== "response" && message.kind !== "error") {
       // The table maps the kind to its handlers; the cast joins what the mapped type keeps apart.
       this.each(this.listeners[message.kind] as unknown as Set<(message: Pushed) => void>, message);

@@ -102,6 +102,18 @@ describe("settings rows", () => {
     expect(ids(secretSettingEntries({ ...base, editing: true }, ops))).toEqual(["secret.copy-ref"]);
   });
 
+  it("a secret setting that offers Show: Show before Replace…, Hide while shown, neither unset or locked", () => {
+    const ops = { unlock: noop, open: noop, clear: noop, show: vi.fn(), hide: vi.fn() };
+    const base = { reference: "secret:keeper/githubToken", locked: false, isSet: true, busy: false, known: true, editing: false, shown: false };
+    expect(ids(secretSettingEntries(base, ops))).toEqual(["secret.show", "secret.replace", "secret.clear", "|", "secret.copy-ref"]);
+    expect(ids(secretSettingEntries({ ...base, shown: true }, ops))).toEqual(["secret.hide", "secret.replace", "secret.clear", "|", "secret.copy-ref"]);
+    expect(action(secretSettingEntries({ ...base, busy: true }, ops), "secret.show").disabled).toBe(true);
+    expect(ids(secretSettingEntries({ ...base, isSet: false }, ops))).toEqual(["secret.set", "|", "secret.copy-ref"]);
+    expect(ids(secretSettingEntries({ ...base, locked: true }, ops))).toEqual(["secret.unlock", "|", "secret.copy-ref"]);
+    action(secretSettingEntries(base, ops), "secret.show").run();
+    expect(ops.show).toHaveBeenCalled();
+  });
+
   it("the store card: Unlock… or Lock now, as its button; none in other states", () => {
     const ops = { unlock: noop, lock: noop };
     expect(ids(storeEntries("locked", false, ops))).toEqual(["store.unlock"]);

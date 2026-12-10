@@ -6,7 +6,7 @@
 
 import { batch } from "solid-js";
 import { createStore, produce } from "solid-js/store";
-import { componentSpec } from "./components";
+import { componentSpec, sharedPropFault, takesProp } from "./components";
 import { MAX_DEPTH, ROOT_ID, parseRecord, type MutationRecord, type RefusalCode, type WireNode } from "./protocol";
 
 export type TreeNode =
@@ -38,6 +38,8 @@ export class ViewTree {
    * and removing that chain would overflow the stack.
    */
   private readonly depth = new Map<string, number>();
+  /** Per node whose spec has a `nest` cap, when it stands in its own tag: how many of it are above it. */
+  private readonly nested = new Map<string, number>();
 
   constructor() {
     const root: TreeNode = { id: ROOT_ID, kind: "element", tag: "ui-root", props: {}, events: [], children: [] };
@@ -144,14 +146,15 @@ export class ViewTree {
       const over = tooMany(parent.tag, [...held, record.node.kind === "element" ? record.node.tag : ""]);
       if (over !== null) return bad("bad-node", record.node.id, over);
     }
-    const flat: [TreeNode, number][] = [];
+    const flat: Flat[] = [];
     const top = record.parent === ROOT_ID ? 0 : (this.depth.get(record.parent) ?? 0) + 1;
-    const refusal = this.check(nodes, record.node, parent.tag, top, flat, new Set());
+    const refusal = this.check(nodes, record.node, parent.tag, top, flat, new Set(), this.nested.get(record.parent) ?? 0);
     if (refusal) return refusal;
     if (this.count + flat.length > MAX_NODES) return bad("bad-node", record.node.id, "The view has too many nodes.");
-    for (const [node, depth] of flat) {
+    for (const [node, depth, nest] of flat) {
       nodes[node.id] = node;
       this.depth.set(node.id, depth);
+      if (nest > 0) this.nested.set(node.id, nest);
     }
     this.count += flat.length;
     parent.children.splice(record.index, 0, record.node.id);
@@ -171,9 +174,12 @@ export class ViewTree {
   private applyProp(nodes: Record<string, TreeNode | undefined>, record: Extract<MutationRecord, { op: "prop" }>): Refusal | null {
     const node = nodes[record.id];
     if (node?.kind !== "element" || node.tag === "ui-root") return bad("bad-node", record.id, `No element ${record.id}.`);
-    if (!componentSpec(node.tag)?.props.includes(record.name)) {
+    const spec = componentSpec(node.tag);
+    if (!spec || !takesProp(spec, record.name)) {
       return bad("bad-prop", record.id, `${node.tag} has no prop ${record.name}.`);
     }
+    const fault = sharedPropFault(spec, record.name, record.value);
+    if (fault !== null) return bad("bad-prop", record.id, `${node.tag}: ${fault}`);
     // The shell owns a field's value: one meant for an older input than the latest is dropped.
     // The SDK stamps a value the view sets on its own with the latest input it has had, so it
     // is shown unless the person typed since (wiki: Remote rendering, "Virtual lists").
@@ -186,14 +192,18 @@ export class ViewTree {
     return null;
   }
 
-  /** Checks a subtree before any of it is inserted, flattening it into `out`. */
+  /**
+   * Checks a subtree before any of it is inserted, flattening it into `out`. `parentNest`: how
+   * many of its own tag the parent stands in (its `nested`), for a spec's `nest`.
+   */
   private check(
     nodes: Record<string, TreeNode | undefined>,
     node: WireNode,
     parentTag: string,
     depth: number,
-    out: [TreeNode, number][],
+    out: Flat[],
     seen: Set<string>,
+    parentNest: number,
   ): Refusal | null {
     if (nodes[node.id] !== undefined || seen.has(node.id)) return bad("bad-node", node.id, `The id ${node.id} is taken.`);
     if (depth > MAX_DEPTH) return bad("bad-node", node.id, `The view nests deeper than ${MAX_DEPTH}.`);
@@ -203,17 +213,22 @@ export class ViewTree {
       return bad("bad-node", node.id, `${parentTag} holds only ${only.join(", ")}.`);
     }
     if (node.kind === "text") {
-      out.push([{ id: node.id, kind: "text", data: node.data }, depth]);
+      out.push([{ id: node.id, kind: "text", data: node.data }, depth, 0]);
       return null;
     }
     const spec = componentSpec(node.tag);
     if (!spec) return bad("bad-tag", node.id, `No component ${node.tag}.`);
     if (spec.within && !spec.within.includes(parentTag)) return bad("bad-node", node.id, `${node.tag} goes only in ${spec.within.join(", ")}.`);
-    const unknown = Object.keys(node.props).find((p) => !spec.props.includes(p));
+    const unknown = Object.keys(node.props).find((p) => !takesProp(spec, p));
     if (unknown !== undefined) return bad("bad-prop", node.id, `${node.tag} has no prop ${unknown}.`);
+    const fault = sharedPropFault(spec, "anchor", node.props.anchor);
+    if (fault !== null) return bad("bad-prop", node.id, `${node.tag}: ${fault}`);
     if (!spec.children && node.children.length > 0) return bad("bad-node", node.id, `${node.tag} holds no children.`);
     const over = tooMany(node.tag, node.children.map((c) => (c.kind === "element" ? c.tag : "")));
     if (over !== null) return bad("bad-node", node.id, over);
+    // A submenu item in a submenu item: as many of its own tag above it as its spec allows.
+    const nest = spec.nest !== undefined && parentTag === node.tag ? parentNest + 1 : 0;
+    if (spec.nest !== undefined && nest > spec.nest) return bad("bad-node", node.id, `${node.tag} nests at most ${String(spec.nest)} deep in itself.`);
     out.push([{
       id: node.id,
       kind: "element",
@@ -221,9 +236,9 @@ export class ViewTree {
       props: node.props,
       events: node.events.filter((e) => spec.events.includes(e)),
       children: node.children.map((c) => c.id),
-    }, depth]);
+    }, depth, nest]);
     for (const child of node.children) {
-      const refusal = this.check(nodes, child, node.tag, depth + 1, out, seen);
+      const refusal = this.check(nodes, child, node.tag, depth + 1, out, seen, nest);
       if (refusal) return refusal;
     }
     return null;
@@ -238,9 +253,13 @@ export class ViewTree {
     this.inputSeq.delete(id);
     this.selectSeq.delete(id);
     this.depth.delete(id);
+    this.nested.delete(id);
     this.count -= 1;
   }
 }
+
+/** A node checked for insert: the node, its depth, and how many of its own tag it stands in. */
+type Flat = [TreeNode, number, number];
 
 function bad(code: RefusalCode, node: string | null, message: string): Refusal {
   return { code, node, message };

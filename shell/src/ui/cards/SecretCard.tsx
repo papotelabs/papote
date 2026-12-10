@@ -9,11 +9,10 @@
 
 import type { Card } from "@bindings/Card";
 import { cx } from "../lib/native";
-import { Match, Show, Switch, createSignal, createUniqueId, onCleanup, onMount } from "solid-js";
+import { Match, Show, Switch, createSignal, createUniqueId } from "solid-js";
 import { secretClipboard } from "../../state/clipboardGuard";
 import { messageOf } from "../../state/client";
 import { secretRefOf, secretsErrorText, secretsRefusalOf } from "../../state/secretRules";
-import { createCountdown } from "../../state/secretReveal";
 import { revealSecret, useSecrets } from "../../state/secrets";
 import { secx } from "../../state/secretStrings";
 import { askUnlock } from "../../state/unlockPrompt";
@@ -21,6 +20,7 @@ import { KSECRET, LINE_MUTED, XCARD, XCARD_BODY, XCARD_FOOT, XCARD_HEAD } from "
 import { Button, Glyph } from "../lib";
 import { BADGE_CORE, PLUG_ICO } from "../look";
 import { SX_CARD_LOCKED, SX_COPIED, SX_LEFT, SX_LEFT_ON, SX_SHOWN } from "../secrets/look";
+import { createRevealWindow } from "../secrets/revealWindow";
 import { contextMenu } from "../lib/contextMenu";
 import { secretEntries } from "./cardMenus";
 
@@ -31,41 +31,13 @@ export function SecretCard(props: { card: SecretRecord }) {
   const topic = useSecrets();
   const locked = () => topic().data?.status.locked ?? false;
   const whyId = createUniqueId();
-  const [shown, setShown] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
-  let valueEl: HTMLSpanElement | undefined;
-
-  /** Wipes the value from the page. */
-  const wipe = () => {
-    if (valueEl) valueEl.textContent = "";
-    setShown(false);
-  };
-  const countdown = createCountdown(wipe);
-  const hide = () => {
-    countdown.stop();
-    wipe();
-  };
-
-  // Hidden when Papote loses focus or the page is hidden, and when the card goes (leaving the conversation).
-  onMount(() => {
-    const away = () => { if (shown()) hide(); };
-    const hidden = () => { if (document.visibilityState === "hidden") away(); };
-    window.addEventListener("blur", away);
-    document.addEventListener("visibilitychange", hidden);
-    onCleanup(() => {
-      window.removeEventListener("blur", away);
-      document.removeEventListener("visibilitychange", hidden);
-    });
-  });
-  // The value may come back after the card went (the person left the conversation) or after
-  // Papote lost focus, when `away` has already run: it is then never written.
-  let disposed = false;
-  onCleanup(() => {
-    disposed = true;
-    hide();
-  });
-  const mayShow = () => !disposed && document.hasFocus() && document.visibilityState !== "hidden";
+  // Hidden after 30 s, on Hide, when Papote loses focus and when the card goes (leaving the
+  // conversation); a value that comes back after that is never written.
+  const reveal = createRevealWindow();
+  const shown = reveal.shown;
+  const hide = reveal.hide;
 
   const unlock = () => {
     const ref = secretRefOf(data().secret);
@@ -84,11 +56,7 @@ export function SecretCard(props: { card: SecretRecord }) {
     setBusy(true);
     setError(null);
     try {
-      const value = await revealSecret(props.card.id, "show");
-      if (!mayShow()) return;
-      if (valueEl) valueEl.textContent = value;
-      setShown(true);
-      countdown.start();
+      reveal.show(await revealSecret(props.card.id, "show"));
     } catch (err) {
       failed(err);
     } finally {
@@ -146,8 +114,8 @@ export function SecretCard(props: { card: SecretRecord }) {
         </Show>
         {/* The value is written into this span on Show and wiped on hide; it is never in a signal. */}
         <div class={SX_SHOWN} hidden={!shown()} data-secret-value="" data-no-selection-copy="" onCopy={(e) => { e.preventDefault(); }}>
-          <span ref={valueEl} class="min-inline-0 [overflow-wrap:anywhere]" />
-          <span class={SX_LEFT} aria-live="off">{secx("card.hidesIn", { seconds: countdown.left() })}</span>
+          <span ref={reveal.target} class="min-inline-0 [overflow-wrap:anywhere]" />
+          <span class={SX_LEFT} aria-live="off">{secx("card.hidesIn", { seconds: reveal.left() })}</span>
         </div>
         <Show when={!shown() && !locked()}>
           <div class={KSECRET}><span aria-hidden="true">●●●●●●●●●●●●●●●●●●●●●●●●</span><span class="sr-only">{secx("card.hiddenValue")}</span></div>

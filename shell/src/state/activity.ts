@@ -54,6 +54,9 @@ export const INTERFACE_LABEL: Record<ActivityInterface, string> = {
   filesystem: "Files",
   grant: "Grant",
   mcp: "MCP server",
+  conversation: "Conversation",
+  confirm: "Confirmation",
+  notify: "Notification",
 };
 
 export const OUTCOME_LABEL: Record<ActivityOutcome, string> = {

@@ -4,7 +4,8 @@
 // skeleton. Focus stays on the list (`aria-activedescendant`), and the list owns the keys among
 // rows: ↑ ↓ Home End Page Up/Down move, Shift extends, Ctrl moves focus alone (multiselect), Space
 // selects, Enter activates, → ← open, close and climb a tree, letters type ahead. The caller owns
-// `selected` and `focusKey`; a change calls back and the caller sets them back.
+// `selected` and `focusKey`; a change calls back and the caller sets them back. A flat list's rows
+// may move (`onReorder`, listReorder.ts): a grip, a drag or Alt+↑/↓; the caller moves them.
 
 import { For, Show, createContext, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
 import type { Density, Mods, RowRef, ScrollTo, SelectVia, Tone } from "@papote/plugin";
@@ -13,6 +14,10 @@ import { FOCUS_INSET, TONE_TEXT } from "./look";
 import { cx, inControl } from "./native";
 import { isMenuKey } from "./menuKey";
 import { Typeahead } from "./roving";
+import { createListReorder } from "./listReorder";
+import { lt } from "./listStrings";
+import { MOVE_KEYS, RowGrip } from "./RowGrip";
+import { MoveAnnouncer } from "./SelectListBar";
 import { ROW_HEIGHT, alignOf, drawnIndexes, listKeyAction, parentIndex, type ListKeyAction, scrollTopFor, selectionAfter, typeaheadAmong, windowOf } from "./virtual";
 
 /** What the list draws of a row the caller holds. */
@@ -74,6 +79,11 @@ export interface VirtualListProps {
   onKey?: (e: KeyboardEvent, row: RowRef | null) => boolean;
   /** Letters that match no held row: the caller searches on. */
   onTypeaheadMiss: (text: string, from: number) => void;
+  /**
+   * Rows move (a flat list only): a grip on each, a drag or Alt+↑/↓ asks to move `row` to index
+   * `to`. The caller moves it, or not; the list focuses it once held at `to` (listReorder.ts).
+   */
+  onReorder?: (row: RowRef, to: number) => void;
   /** The focusable list element. */
   ref?: (el: HTMLDivElement) => void;
 }
@@ -101,6 +111,7 @@ const ROW = cx(
 );
 const CHEVRON = "flex-none inline-4 block-4 grid place-items-center text-muted rtl:-scale-x-100 data-open:rotate-90 rtl:data-open:-rotate-90";
 const SKELETON = "absolute inset-x-0 flex items-center px-2";
+const GRIP = "flex-none text-muted cursor-grab";
 
 /** The `aria-expanded` of a row: only a tree's rows that can open have one. */
 function expandedAttr(tree: boolean, expanded: boolean | null): "true" | "false" | undefined {
@@ -224,6 +235,16 @@ export function VirtualList(props: VirtualListProps) {
     if (r) props.onFocusKey(r.key);
   };
 
+  const moves = () => props.onReorder !== undefined && !props.tree;
+  const reorder = createListReorder({
+    enabled: moves,
+    count: () => props.count,
+    indexOfKey: (key) => props.indexOfKey(key),
+    onReorder: (row, to) => { props.onReorder?.(row, to); },
+    landed: (index) => { focusTo(index); },
+  });
+  const hintId = () => `${props.domId}-move-hint`;
+
   const search = new Typeahead();
   const typeahead = (char: string) => {
     const typed = search.type(char);
@@ -269,6 +290,7 @@ export function VirtualList(props: VirtualListProps) {
       return;
     }
     if (props.onKey?.(e, current)) { take(); return; }
+    if (reorder.byKey(e, current)) { take(); return; }
     const action = listKeyAction({
       key: e.key, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey, alt: e.altKey,
       at, count: props.count, page: page(), tree: props.tree, multiselect: props.multiselect,
@@ -346,6 +368,7 @@ export function VirtualList(props: VirtualListProps) {
   };
 
   return (
+    <>
     <div
       ref={(el) => { list = el; props.ref?.(el); }}
       class={LIST}
@@ -353,6 +376,8 @@ export function VirtualList(props: VirtualListProps) {
       aria-label={props.label}
       aria-multiselectable={props.multiselect ? "true" : undefined}
       aria-activedescendant={activeId()}
+      aria-describedby={moves() ? hintId() : undefined}
+      aria-keyshortcuts={moves() ? MOVE_KEYS : undefined}
       tabIndex={0}
       style={{ "min-block-size": `min(${String(Math.max(1, props.count) * rowHeight())}px, ${LIST_MIN})` }}
       data-key-scope="list"
@@ -360,6 +385,7 @@ export function VirtualList(props: VirtualListProps) {
       onKeyDown={onKeyDown}
       onFocus={onListFocus}
       onContextMenu={onListMenu}
+      {...reorder.drag.handlers}
     >
       <div style={{ "block-size": `${String(props.count * rowHeight())}px` }} aria-hidden={props.count === 0 ? "true" : undefined}>
         <For each={drawn()}>
@@ -393,10 +419,11 @@ export function VirtualList(props: VirtualListProps) {
                     "--row-h": `${String(rowHeight())}px`,
                     "padding-inline-start": `calc(${String(r().depth)} * 0.75rem + 0.25rem)`,
                   }}
-                  onClick={(e) => { onRowClick(index, e); }}
+                  onClick={(e) => { if (!reorder.drag.takeClick()) onRowClick(index, e); }}
                   onDblClick={(e) => { if (!inControl(e)) props.onActivate({ key: r().key, index }); }}
                   onContextMenu={(e) => { onRowMenu(index, e); }}
                 >
+                  <Show when={moves()}><RowGrip class={GRIP} /></Show>
                   <Show when={props.tree}>
                     <span
                       class={CHEVRON}
@@ -433,5 +460,9 @@ export function VirtualList(props: VirtualListProps) {
         </For>
       </div>
     </div>
+    <Show when={moves()}>
+      <MoveAnnouncer id={hintId()} said={reorder.said()} hint={lt("row.moveHint")} />
+    </Show>
+    </>
   );
 }

@@ -15,6 +15,7 @@ import { nt } from "../../state/notificationStrings";
 import { commandList, usePlugins, useWorkFacts } from "../../state/plugins";
 import { currentSearch, navigate } from "../../state/router";
 import { runCommand } from "../../state/shellMenu";
+import { followShow } from "../../state/showFollow";
 
 export interface NotifyRun {
   /** The button's target; null without an action. */
@@ -64,6 +65,11 @@ export function useNotifyRun(workspace: Accessor<string | null>, action: Accesso
     // A link keeps the open conversation, as every link of a conversation does.
     if (t.kind === "route") {
       navigate(keepConversation(t.route, currentSearch()));
+      return true;
+    }
+    // A `show:` link: the same handler as a message's chip.
+    if (t.kind === "show") {
+      followShow(t.show);
       return true;
     }
     if (t.kind === "app") {

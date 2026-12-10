@@ -97,6 +97,7 @@ describe("activity filters and labels", () => {
   it("says the interface, access, folded uses and bytes", () => {
     expect(metaParts(log[0] ?? entry(0))).toEqual(["Files", "write", "4 uses"]);
     expect(metaParts(entry(9, { bytes: 2048 }))).toEqual(["HTTP", "2.0 KB"]);
+    expect(metaParts(entry(10, { interface: "conversation" }))).toEqual(["Conversation"]);
     expect(formatBytes(0)).toBe("");
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MB");

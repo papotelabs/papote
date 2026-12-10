@@ -9,7 +9,9 @@
 // toast's right-click menu: Dismiss | Copy text.
 
 import { For, Match, Show, Switch } from "solid-js";
+import { externalTitle } from "../../state/external";
 import { cutText } from "../../state/notificationRules";
+import { hostOf } from "../../state/storePage";
 import { entryTitle } from "../../state/bellLinks";
 import { nt } from "../../state/notificationStrings";
 import { bellOpen } from "../../state/notifications";
@@ -102,8 +104,12 @@ function ViewToastItem(props: { id: number; view: ViewToast }) {
       </div>
       <Show when={props.view.action}>
         {(label) => (
-          <Button data-action="toast-action" onPress={() => { toasts.act(props.id); }}>
+          // An action that opens an address shows its host, and the whole address on hover (as a link: externalTitle).
+          <Button data-action="toast-action" title={props.view.href ? externalTitle(props.view.href, label()) : undefined} onPress={() => { toasts.act(props.id); }}>
             {label()}
+            <Show when={props.view.href}>
+              {(href) => <span class="ms-1 text-xs text-muted" data-host="">{hostOf(href())}<span aria-hidden="true"> ↗</span></span>}
+            </Show>
           </Button>
         )}
       </Show>

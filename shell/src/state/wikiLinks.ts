@@ -6,13 +6,14 @@
 //   `[[…]]` written in code stays an example of the syntax. Nor inside a Markdown link's words.
 // - `href` is the target as written, trimmed (`Page#Heading`, `file:src/main.rs#16-17`). A target
 //   with a scheme no plugin may own (`https:`, `mailto:`, `conversation:`…), over MAX_LINK or
-//   with a control character stays text, as in a message (state/linkText.ts).
+//   with a control character stays text, as in a message (state/linkText.ts); a valid `show:`
+//   link is drawn as the shell's own chip (state/showLink.ts).
 // - A target with no scheme is the hosting plugin's: it resolves as `<its scheme>:<target>`
 //   (`wiki:Page#Heading` in the Wiki); a plugin that owns no scheme leaves it as its text.
 
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { MdBlock, MdInline } from "./markdown";
-import { MAX_LINK, linkScheme } from "./linkText";
+import { MAX_LINK, chipLink } from "./linkText";
 import { pluginViews } from "../plugins/slots";
 
 /** Most `[[…]]` links drawn in one document; the rest stay text. */
@@ -30,10 +31,10 @@ export interface WikiBudget {
   left: number;
 }
 
-/** Whether `target`, trimmed, may be drawn as a link. */
+/** Whether `target`, trimmed, may be drawn as a link: no scheme, a plugin's, or a valid `show:` link. */
 function drawable(target: string): boolean {
   if (target === "" || target.length > MAX_LINK || CONTROL.test(target)) return false;
-  return !ANY_SCHEME.test(target) || linkScheme(target) !== null;
+  return !ANY_SCHEME.test(target) || chipLink(target);
 }
 
 /** `value` cut into its texts and `wiki` links, in order. */
@@ -64,7 +65,7 @@ export function splitWikiLinks(nodes: MdInline[], budget: WikiBudget): MdInline[
  * `<scheme>:<href>` with the hosting plugin's `scheme`; null when there is none to use.
  */
 export function wikiLinkOf(href: string, scheme: string | null): string | null {
-  if (linkScheme(href) !== null) return href;
+  if (chipLink(href)) return href;
   if (scheme === null || ANY_SCHEME.test(href)) return null;
   const link = `${scheme}:${href}`;
   return link.length <= MAX_LINK ? link : null;

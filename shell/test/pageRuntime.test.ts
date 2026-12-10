@@ -174,3 +174,25 @@ describe("a page view", () => {
     expect(mount).not.toHaveBeenCalled();
   });
 });
+
+describe("a page view's workspace", () => {
+  it("is told the workspace's name beside its slug when the shell knows it", async () => {
+    const seen: PageContext[] = [];
+    const deps: PageDeps = {
+      load: () => Promise.resolve("export function mount() {}"),
+      moduleUrl: () => URL_OF_MODULE,
+      importModule: () => Promise.resolve({ mount: (_root: HTMLElement, ctx: PageContext) => { seen.push(ctx); } }),
+      call: () => Promise.resolve(null),
+      plugin: "board",
+      workspace: "dev",
+      warn: () => undefined,
+    };
+    const named = new PageRuntime(deps, { slot: "dashboard.panel", context: {}, workspace: { slug: "dev", name: "Development" }, plugin: "board" });
+    const bare = new PageRuntime(deps, { slot: "dashboard.panel", context: {} });
+    document.body.append(named.host, bare.host);
+    await named.start();
+    await bare.start();
+    expect(seen[0]).toMatchObject({ workspace: "dev", workspaceName: "Development", plugin: "board" });
+    expect(seen[1]).not.toHaveProperty("workspaceName");
+  });
+});

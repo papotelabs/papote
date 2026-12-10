@@ -24,6 +24,7 @@ import { sendMode } from "../../state/queued";
 import { dropNote, takeComposerFocus } from "../../state/preparedNotes";
 import { PreparedNote } from "./PreparedNote";
 import { NextMessage } from "./NextMessage";
+import { ProposedNote } from "./ProposedNote";
 import { useAskerName } from "../cards/askerContext";
 import { WORDS } from "../../state/images";
 import { composerHeight, setComposerHeight } from "../../state/layout";
@@ -247,6 +248,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
       />
       <DemoStrip provider={props.conversation.provider} class={L.DEMO_IN_COMPOSER} />
       <PreparedNote conversation={props.conversation} />
+      <ProposedNote conversation={props.conversation} draft={text()} onTake={take} />
       <NextMessage conversation={props.conversation} draft={text()} onTake={take} />
       <div
         class={cx(L.COMPOSER_BOX, drop.dragging() && I.DROPPING)}

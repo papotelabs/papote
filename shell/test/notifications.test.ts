@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
   read: [] as ((r: unknown) => void)[],
   log: [] as string[],
   dismissed: [] as string[],
+  navigated: [] as string[],
+  shown: [] as { route: string; anchor: string | null }[],
   signals: null as null | {
     isReady: () => boolean; setReady: (v: boolean) => void;
     onScreen: () => string | null; setOnScreen: (v: string | null) => void;
@@ -54,15 +56,16 @@ vi.mock("../src/state/appFront", () => ({ appInFront: () => true, appVisible: ()
 vi.mock("../src/state/router", () => ({
   conversationParam: () => h.signals?.onScreen() ?? null,
   framedWorkspace: () => null,
-  navigate: () => undefined,
+  navigate: (to: string) => { h.navigated.push(to); },
 }));
+vi.mock("../src/state/showFollow", () => ({ followShow: (show: { route: string; anchor: string | null }) => { h.shown.push(show); } }));
 vi.mock("../src/state/desktopNotify", () => ({ checkDesktopPermission: () => Promise.resolve(), showDesktop: () => undefined }));
 vi.mock("../src/state/sounds", () => ({ sounds: { play: () => undefined }, unlockSoundsOnGesture: () => undefined }));
 vi.mock("../src/state/toasts", () => ({
   toasts: { pushBell: () => undefined, dismissEntry: (id: string) => { h.dismissed.push(id); }, setAway: () => undefined },
 }));
 
-const { startNotifications } = await import("../src/state/notifications");
+const { openEntry, startNotifications } = await import("../src/state/notifications");
 
 const entry = (id: string, conversation: string, read = false): NotificationParams => ({ id, conversation, read, kind: "notice", title: "t", at: 0 });
 const take = () => h.log.splice(0);
@@ -104,5 +107,28 @@ describe("notifications", () => {
     expect(take()).toEqual(["markConversation c_2"]);
     s.setOnScreen(null);
     expect(take()).toEqual([]);
+  });
+});
+
+describe("a plugin's notification (no conversation, a link button)", () => {
+  const plugin = (link: string): NotificationParams => ({
+    id: "n_p", workspace: "dev", kind: "notify", title: "Runner: Build finished", action: { label: "Open runs", link }, read: false, at: 0,
+  });
+
+  // With no address given, as a desktop notification's click calls it (`openEntry(n)`).
+  it("opens its route, marks it read and takes its toast away", () => {
+    vi.stubGlobal("window", { location: { pathname: "/w/dev/files", search: "?c=c_1" } });
+    openEntry(plugin("/w/dev/runner/runs"));
+    expect(h.navigated.at(-1)).toBe("/w/dev/runner/runs");
+    expect(take()).toContain("markRead n_p");
+    expect(h.dismissed).toContain("n_p");
+    vi.unstubAllGlobals();
+  });
+
+  it("rings a show: link's anchor rather than going to its address as written", () => {
+    const before = h.navigated.length;
+    openEntry(plugin("show:/w/dev/runner#runs-list"));
+    expect(h.shown.at(-1)).toEqual({ route: "/w/dev/runner", anchor: "runs-list" });
+    expect(h.navigated.length).toBe(before);
   });
 });

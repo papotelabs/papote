@@ -1,6 +1,7 @@
 // Where a bell entry leads and what a desktop notification of it says. Pure.
 
 import type { NotificationParams } from "@bindings/NotificationParams";
+import { notifyTarget, type NotifyTarget } from "./cardOutcomes";
 import { cutText } from "./notificationRules";
 import { kindWords, nt } from "./notificationStrings";
 import { entryTarget, workspaceHref } from "./routes";
@@ -14,14 +15,39 @@ export function activityHref(slug: string, plugin: string | null = null): string
   return `${workspaceHref(slug)}?rpane=activity${filter}`;
 }
 
+/** Where a plugin's notification leads: an in-app route, or a `show:` link. */
+export type EntryLink = Extract<NotifyTarget, { kind: "route" | "show" }>;
+
+/**
+ * A plugin's notification (`plugin.notify`: a `notify` of a workspace about no conversation) whose
+ * button is a link the shell can open: opening the entry follows it, as its button does. Null for
+ * any other entry, or a link that is no route nor `show:` link.
+ */
+export function entryLink(n: NotificationParams): EntryLink | null {
+  if (n.kind !== "notify" || n.conversation !== undefined || n.workspace === undefined) return null;
+  const action = n.action;
+  if (action === undefined || !("link" in action)) return null;
+  const target = notifyTarget(action);
+  return target.kind === "route" || target.kind === "show" ? target : null;
+}
+
 /**
  * Where opening the entry leads: its conversation (needs you, a turn, a notify without a button
- * of its own), or its workspace's Activity (a notice); null when it names neither.
+ * of its own), a plugin's notification's link (its route, or its `show:` link as written), or its
+ * workspace's Activity (a notice); null when it names neither.
  */
 export function entryHref(n: NotificationParams): string | null {
   if (n.conversation !== undefined) return entryTarget(n.conversation, n.workspace ?? null, "");
+  const link = entryLink(n);
+  if (link !== null) return link.kind === "route" ? link.route : showLinkOf(n);
   if (n.workspace !== undefined) return activityHref(n.workspace);
   return null;
+}
+
+/** The entry's `show:` link as written (entryLink read it as one). */
+function showLinkOf(n: NotificationParams): string | null {
+  const action = n.action;
+  return action !== undefined && "link" in action ? action.link : null;
 }
 
 /** The toast's and desktop notification's title line. */

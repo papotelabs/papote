@@ -26,6 +26,7 @@ import { createPromiseCache } from "./promiseCache";
 import { bumpReload } from "./reloadCount";
 import { route } from "./router";
 import { toasts } from "./toasts";
+import { viewAskDeps, viewStateDeps } from "./viewAsks";
 
 export { fenceOwners, type FenceOwner } from "../plugins/fences";
 export { cardViewOf, pluginList, pluginTabs, statusItems, tabAt, tabWentAway, pluginGoneFrom, type PluginStatus, type PluginTab, type StatusPlace } from "../plugins/slots";
@@ -244,12 +245,17 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
   return {
     load: () => loadView(workspace, plugin, path),
     spawn: (source) => spawnWorker(source, `${plugin}:${path}`),
-    call: async (handler, args) => HostCalls.handles(handler)
-      ? host.call(handler, args)
-      : (await connection.request("plugin.call", { workspace, plugin, view, handler, args })).value,
+    // With `onProgress` (the view's `call` asked for it): `progress: true`, its reports routed to it by request id.
+    call: async (handler, args, onProgress) => {
+      if (HostCalls.handles(handler)) return host.call(handler, args);
+      const params = { workspace, plugin, view, handler, args };
+      return (await (onProgress ? connection.request("plugin.call", { ...params, progress: true }, { onProgress }) : connection.request("plugin.call", params))).value;
+    },
     toast: (toast, act) => { toasts.pushView(owner, toast.id ?? null, pluginName, toast, act); },
     endToasts: () => { toasts.endOwner(owner); host.end(); },
     workspace,
+    asks: viewAskDeps(workspace, plugin),
+    viewState: viewStateDeps(workspace, plugin),
   };
 }
 
@@ -307,9 +313,12 @@ export function loadPluginSettings(workspace: string, plugin: string): Promise<S
   return connection.request("plugin.settings", { workspace, plugin });
 }
 
-/** Saves one setting from the form; refused `-32602` with the schema's complaint. Answers the page. */
-export function savePluginSetting(workspace: string, plugin: string, key: string, value: unknown): Promise<SettingsPage> {
-  return connection.request("plugin.settings.set", { workspace, plugin, key, value });
+/**
+ * Saves one setting from the form; refused `-32602` with the schema's complaint. `grant`: the person
+ * accepted the item a `needs-grant` refusal named (a machine folder setting). Answers the page.
+ */
+export function savePluginSetting(workspace: string, plugin: string, key: string, value: unknown, grant = false): Promise<SettingsPage> {
+  return connection.request("plugin.settings.set", { workspace, plugin, key, value, ...(grant ? { grant: true } : {}) });
 }
 
 /** One setting back to its default (Reset to default). Answers the page. */

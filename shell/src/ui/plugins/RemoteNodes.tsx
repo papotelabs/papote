@@ -41,7 +41,8 @@ import { Breadcrumb, Picker, SplitButton, Toolbar } from "./RemoteNav";
 import { Combobox, IconPicker, KvEditor, MultiPicker, NumberField, RangeSlider, Slider, TagInput } from "./RemoteForms";
 import { Blame, CommitList, Conflict } from "./RemoteGit";
 import { NodeSwitch } from "./NodeSwitch";
-import { bind, flag, scopeOf, type Ctx, type Part } from "./remoteCtx";
+import { anchorOf, bind, flag, scopeOf, type Ctx, type Part } from "./remoteCtx";
+import { NodeAnchor } from "./NodeAnchor";
 import { WandHosted } from "./NodeWand";
 
 export type { Ctx } from "./remoteCtx";
@@ -70,7 +71,12 @@ function ReplacedOrOwn(props: { node: ElementNode; ctx: Ctx }) {
     equals: (a, b) => a === b || (a !== null && b !== null && a.plugin === b.plugin && a.view === b.view && a.shadow === b.shadow),
   });
   const [failed, setFailed] = createSignal(false);
-  const own = () => <Dynamic component={partFor(props.node.tag)} node={props.node} ctx={props.ctx} />;
+  // The shared `anchor` prop is marked here, once for every tag (NodeAnchor.tsx).
+  const own = () => (
+    <NodeAnchor anchor={anchorOf(props.ctx.plugin, props.node.tag, props.node.props.anchor)}>
+      <Dynamic component={partFor(props.node.tag)} node={props.node} ctx={props.ctx} />
+    </NodeAnchor>
+  );
   return (
     <Show when={!failed() && replacement()} keyed fallback={own()}>
       {(r) => (
@@ -159,7 +165,7 @@ const Code: Part = (props) => (
 );
 
 const Badge: Part = (props) => (
-  <LibBadge tone={toneOf(props.node.props.tone)} icon={textOf(props.node.props.icon) || undefined}>
+  <LibBadge tone={toneOf(props.node.props.tone)} icon={textOf(props.node.props.icon) || undefined} mark={flag(props.node.props.mark)}>
     <RemoteChildren ids={props.node.children} ctx={props.ctx} />
   </LibBadge>
 );

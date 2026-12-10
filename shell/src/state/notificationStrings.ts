@@ -70,6 +70,7 @@ const EN = {
   // A bell row pressed as a whole: its name, the entry's words following through aria-describedby
   "row.open": "Open conversation: {title}",
   "row.activity": "See Activity: {title}",
+  "row.link": "{label}: {title}",
   "act.runs": "Runs {command} when you press it",
   "act.runsShort": "runs {command}",
   "act.loading": "Loading the workspace's commands…",

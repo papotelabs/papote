@@ -10,6 +10,7 @@ import type { NotificationParams } from "@bindings/NotificationParams";
 import type { NotificationsReadParams } from "@bindings/NotificationsReadParams";
 import type { NotificationsSettledParams } from "@bindings/NotificationsSettledParams";
 import type { PatchNotice } from "@bindings/PatchNotice";
+import type { PluginCallProgressParams } from "@bindings/PluginCallProgressParams";
 import type { PluginEventParams } from "@bindings/PluginEventParams";
 import type { PluginInstalledChangedParams } from "@bindings/PluginInstalledChangedParams";
 import type { PluginReloadedParams } from "@bindings/PluginReloadedParams";
@@ -18,6 +19,7 @@ import { experimentalFlagsOf } from "./experimentalWire";
 import { generalChangedOf, type GeneralIncoming } from "./generalWire";
 import { isRecord, membersOf } from "./json";
 import { linkChangedOf, missingProgramOf, notificationOf, notificationsReadOf, notificationsSettledOf, refusalOf } from "./notificationWire";
+import { turnEndedOf, type PluginAsksIncoming } from "./pluginAsksWire";
 import { isPatchNotice } from "./patch";
 import { ptyIncomingOf, type PtyIncoming } from "./ptyWire";
 import { codes } from "./rpc";
@@ -50,7 +52,10 @@ export type Incoming =
   | { kind: "notifications-read"; read: NotificationsReadParams }
   /** Needs-you entries whose card settled, in any window (`notifications.settled`). */
   | { kind: "notifications-settled"; settled: NotificationsSettledParams }
+  /** A progress report of a `plugin.call` this connection made with `progress: true` (`plugin.callProgress`), before its answer. */
+  | { kind: "call-progress"; report: PluginCallProgressParams }
   | GeneralIncoming
+  | PluginAsksIncoming
   | ScreencastIncoming
   /** A terminal stream's message (`pty.*`), to this connection only: no patch `seq`. */
   | PtyIncoming;
@@ -121,6 +126,22 @@ function pluginEventOf(params: unknown): Incoming | null {
   return { kind: "plugin-event", event: { workspace, plugin, name, data: data ?? null } };
 }
 
+/** A progress report as its call's caller hears it: `plugin.callProgress` without the request id. */
+export type CallProgress = Omit<PluginCallProgressParams, "requestId">;
+
+const isAmount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+/** A `plugin.callProgress`: its request id and `progress` (a finite number ≥ 0) or none; `total` and `message` kept only when they read. */
+export function callProgressOf(value: unknown): PluginCallProgressParams | null {
+  if (!isRecord(value) || !isAmount(value.progress)) return null;
+  const { requestId } = value;
+  if (typeof requestId !== "number" && typeof requestId !== "string") return null;
+  const report: PluginCallProgressParams = { requestId, progress: value.progress };
+  if (isAmount(value.total)) report.total = value.total;
+  if (typeof value.message === "string") report.message = value.message;
+  return report;
+}
+
 /** Wraps a reader of a notification's params as a reader of an `Incoming`: a params that does not read is dropped. */
 function reading<T>(read: (params: unknown) => T | null, make: (value: T) => Incoming): (params: unknown) => Incoming | null {
   return (params) => {
@@ -133,6 +154,7 @@ function reading<T>(read: (params: unknown) => T | null, make: (value: T) => Inc
 const NOTIFICATIONS: ReadonlyMap<string, (params: unknown) => Incoming | null> = new Map([
   ["patch", (params) => (isPatchNotice(params) ? { kind: "patch", notice: params } : null)],
   ["plugin.event", pluginEventOf],
+  ["plugin.callProgress", reading(callProgressOf, (report) => ({ kind: "call-progress", report }))],
   ["link.changed", reading(linkChangedOf, (change) => ({ kind: "link-changed", change }))],
   ["plugin.reloaded", pluginReloadedOf],
   ["plugin.installedChanged", reading(installedChangedOf, (changed) => ({ kind: "plugin-installed-changed", changed }))],
@@ -144,6 +166,7 @@ const NOTIFICATIONS: ReadonlyMap<string, (params: unknown) => Incoming | null> =
   ["notification", reading(notificationOf, (notification) => ({ kind: "notification", notification }))],
   ["notifications.read", reading(notificationsReadOf, (read) => ({ kind: "notifications-read", read }))],
   ["notifications.settled", reading(notificationsSettledOf, (settled) => ({ kind: "notifications-settled", settled }))],
+  ["turn.ended", reading(turnEndedOf, (ended) => ({ kind: "turn-ended", ended }))],
 ]);
 
 /** Parses one text frame; `null` for anything that is not a response, an error or a notification the shell reads (`NOTIFICATIONS`, or a screencast message). */

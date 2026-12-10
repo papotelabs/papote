@@ -2,7 +2,8 @@
 // rendering, "Virtual lists"). The view inserts `ui-list-item` children for the ranges the shell
 // asks for; this bridge finds each by its `index`, sends `range`, `select` (with a seq: the shell
 // shows the selection at once; `via` says whether a click, a key or a right-click made it), `activate`, `toggle`, `typeahead`, `key`, `focus`, `blur` and
-// `contextmenu`, and opens the list's `menu` place with the row's `menuContext`. Focus and the
+// `contextmenu` and, for a `reorderable` `ui-list`, `reorder` (the view moves the row), and opens
+// the list's `menu` place with the row's `menuContext`. Focus and the
 // selection are written in the tree as the person moves them, so the view's props stay true.
 
 import { createMemo } from "solid-js";
@@ -160,6 +161,9 @@ export const List: Part = (props) => {
         onMenu={onMenu}
         onKey={onKey}
         onTypeaheadMiss={(text, from) => { rt().event(id(), "typeahead", { text, from }); }}
+        onReorder={props.node.tag === "ui-list" && flag(props.node.props.reorderable)
+          ? (r, to) => { rt().event(id(), "reorder", { key: r.key, from: r.index, to }); }
+          : undefined}
       />
     </div>
   );

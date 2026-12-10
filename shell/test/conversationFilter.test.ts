@@ -65,6 +65,28 @@ describe("the search", () => {
     expect(searchGroups(groups, "   ", label)).toEqual(groups);
   });
 
+  it("finds a plugin's tag, stored as `<plugin>:<tag>`, whole or by either part", () => {
+    const tagged: ConversationGroup[] = [
+      {
+        slug: null,
+        name: OUTSIDE_LABEL,
+        rows: [
+          conv("p", { tags: ["github-org:issue-123"] }),
+          conv("q", { tags: ["github-org:issue-7", "diet"] }),
+          conv("r", { tags: ["jira:issue-123"] }),
+        ],
+      },
+    ];
+    expect(queryWords("#github-org:issue-123")).toEqual(["github-org:issue-123"]);
+    expect(ids(searchGroups(tagged, "#github-org:issue-123", label))).toEqual(["p"]);
+    expect(ids(searchGroups(tagged, "github-org:issue-123", label))).toEqual(["p"]);
+    expect(ids(searchGroups(tagged, "#GitHub-Org:Issue-123", label))).toEqual(["p"]);
+    expect(ids(searchGroups(tagged, "github-org:", label))).toEqual(["p", "q"]);
+    expect(ids(searchGroups(tagged, "issue-123", label))).toEqual(["p", "r"]);
+    expect(ids(searchGroups(tagged, "#jira:issue-123", label))).toEqual(["r"]);
+    expect(ids(searchGroups(tagged, "github-org: diet", label))).toEqual(["q"]);
+  });
+
   it("drops a group left empty and keeps the groups' order", () => {
     const found = searchGroups(groups, "a", label);
     expect(found.map((g) => g.slug)).toEqual([null, "diet"]);

@@ -10,8 +10,8 @@
 //   document also keeps its relative links and `#anchors` as `local` links (markdownLinks.ts);
 //   any other (javascript:, data:, vbscript:, file:, http:, mailto:) keeps its text and loses
 //   the link. Reference-style links resolve through their definitions and pass the same check.
-//   A reply also draws a link of a plugin's scheme (`file:`) as a chip, as linkText.ts reads
-//   them (never `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's
+//   A reply also draws a link of a plugin's scheme (`file:`) or a valid `show:` link as a chip,
+//   as linkText.ts reads them (never `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's
 //   MAX_WIKI_LINKS, `[[…]]` and `[words](scheme:x)` counted together.
 // - Images: a store page shows only a relative path the manifest lists in `aboutImages`, any
 //   other keeps its alt text; a document loads none (a view serves no file, and a remote image
@@ -22,7 +22,7 @@ import type { Nodes, Parent, Root, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
-import { MAX_LINK, linkScheme } from "./linkText";
+import { chipLink } from "./linkText";
 import { limitStrayClosers } from "./markdownGuard";
 import { headingSlug, localHref } from "./markdownLinks";
 import { aboutImagePath, safeHttpsUrl } from "./storePage";
@@ -391,11 +391,6 @@ export function documentMarkdown(text: string, headingOffset = 0, wikiLinks = fa
   return render(text, documentPolicy(offset), wikiLinks);
 }
 
-/** Whether `url` is a link a plugin's scheme owns, drawable as a chip (state/linkText.ts's rules). */
-function pluginLink(url: string): boolean {
-  // eslint-disable-next-line no-control-regex
-  return url.length <= MAX_LINK && !/[\u0000-\u001f\u007f]/.test(url) && linkScheme(url) !== null;
-}
 
 /**
  * The blocks of an agent's reply in a conversation: `https:` links open outside Papote, links of a
@@ -408,7 +403,8 @@ export function messageMarkdown(text: string): MdBlock[] {
     link: external,
     image: (_url, alt) => ({ t: "picture", alt }),
     level: (depth) => depth,
-    chip: pluginLink,
+    // A plugin's scheme, or a valid `show:` link (state/linkText.ts's rules).
+    chip: chipLink,
   };
   return render(text, policy, true);
 }

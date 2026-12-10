@@ -28,6 +28,8 @@ export const CARD = {
   card: "ui-card flex min-inline-0 flex-col overflow-hidden rounded-md border border-border bg-surface",
   head: "ui-card-head flex flex-wrap items-center justify-between gap-2 border-be border-border px-3 py-2",
   titles: "flex min-inline-0 flex-col",
+  /** A view's own head content (`ui-card-header`): a row that takes the titles' room. */
+  header: "ui-card-header flex min-inline-0 flex-1 flex-wrap items-center gap-2 text-sm",
   title: "m-0 flex items-center gap-1 text-sm font-bold [overflow-wrap:anywhere]",
   subtitle: "m-0 text-xs text-muted [overflow-wrap:anywhere]",
   actions: "ui-card-actions flex flex-none items-center gap-1",
@@ -75,6 +77,12 @@ export const TABLE_PLUS = {
   chevron: cx("inline-flex inline-4 flex-none cursor-pointer items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-muted hover:text-text", FOCUS_INSET),
   spacer: "inline-block inline-4 flex-none",
   scroller: "overflow-auto max-block-[var(--scroll-max,24rem)] [&_thead_th]:sticky [&_thead_th]:inset-bs-0 [&_thead_th]:bg-surface",
+  /** A row that takes focus without being selectable (it is clicked, opens a menu or moves). */
+  focusable: cx("cursor-default hover:bg-bg", FOCUS_INSET),
+  /** A movable row's grip, at the start of its first cell: the pointer grabs the row. */
+  grip: "ui-row-grip inline-flex flex-none items-center me-1 align-middle text-muted cursor-grab [&_.ui-icon]:inline-[0.9rem] [&_.ui-icon]:block-[0.9rem]",
+  /** A span row's one cell, across every column: its content's own height. */
+  span: "ui-table-span px-3 py-2 align-top",
 } as const;
 
 /** An item list: rows of any height in the select list, with a second line. */

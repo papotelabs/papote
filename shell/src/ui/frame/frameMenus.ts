@@ -5,7 +5,7 @@
 
 import type { NotificationParams } from "@bindings/NotificationParams";
 import type { OutcomeFilter } from "../../state/activity";
-import { activityHref, entryHref } from "../../state/bellLinks";
+import { activityHref, entryHref, entryLink } from "../../state/bellLinks";
 import { fmt } from "../../state/frameMenuStrings";
 import { nt } from "../../state/notificationStrings";
 import { tabt } from "../../state/tabStrings";
@@ -25,40 +25,54 @@ export function allTabsEntries(tab: { title: string; hidden: boolean }, act: { t
   ];
 }
 
-/** What opening a bell entry does: its conversation, or a notice's workspace Activity. */
-export type EntryOpen = "open" | "activity";
+/** What opening a bell entry does: its conversation, a notice's workspace Activity, or a plugin's notification's link. */
+export type EntryOpen = "open" | "activity" | "link";
+
+/** An entry's opening: what it is, where it leads, and the words of its menu item and row. */
+export interface EntryOpening {
+  kind: EntryOpen;
+  href: string;
+  /** The item's label: Open conversation, See Activity, or the link's button label. */
+  label: string;
+}
 
 /**
  * The entry's opening: a notice's See Activity, in its workspace; Open conversation for any other
- * with a conversation (a needs-you's waiting card is in it).
+ * with a conversation (a needs-you's waiting card is in it); a plugin's notification (no
+ * conversation, a link button) follows its link, labelled as its button.
  */
-export function entryOpenOf(n: NotificationParams): { kind: EntryOpen; href: string } | null {
-  if (n.kind === "notice") return n.workspace === undefined ? null : { kind: "activity", href: activityHref(n.workspace) };
-  const href = n.conversation === undefined ? null : entryHref(n);
-  return href === null ? null : { kind: "open", href };
+export function entryOpenOf(n: NotificationParams): EntryOpening | null {
+  if (n.kind === "notice") return n.workspace === undefined ? null : { kind: "activity", href: activityHref(n.workspace), label: nt("act.activity") };
+  const href = entryHref(n);
+  if (href === null) return null;
+  if (n.conversation !== undefined) return { kind: "open", href, label: nt("act.open") };
+  const link = entryLink(n);
+  return link === null ? null : { kind: "link", href, label: link.label };
 }
 
 /**
  * What a press on the entry's row does in the bell: its opening, but not a notice whose buttons do
  * something else (Unlock…, Detect again): those are pressed for themselves.
  */
-export function rowOpenOf(n: NotificationParams): { kind: EntryOpen; href: string } | null {
+export function rowOpenOf(n: NotificationParams): EntryOpening | null {
   if (n.kind === "notice" && (n.secretStoreLocked === true || n.programMissing !== undefined)) return null;
   return entryOpenOf(n);
 }
 
-const OPEN_ITEM: Record<EntryOpen, { label: string; icon: string | undefined }> = {
-  open: { label: nt("act.open"), icon: "arrow-right" },
-  activity: { label: nt("act.activity"), icon: undefined },
-};
+/** The row's accessible name: what pressing it does, then the entry's title. */
+export function rowLabelOf(o: EntryOpening, title: string): string {
+  if (o.kind === "link") return nt("row.link", { label: o.label, title });
+  return nt(o.kind === "open" ? "row.open" : "row.activity", { title });
+}
 
-/** A bell entry: Open conversation or See Activity | Mark read (greyed once read). */
+const OPEN_ICON: Record<EntryOpen, string | undefined> = { open: "arrow-right", activity: undefined, link: "arrow-right" };
+
+/** A bell entry: Open conversation, See Activity or its link's label | Mark read (greyed once read). */
 export function bellEntryEntries(n: NotificationParams, act: { open: (href: string) => void; markRead: () => void }): MenuEntry[] {
   const open = entryOpenOf(n);
   const entries: MenuEntry[] = [];
   if (open !== null) {
-    const item = OPEN_ITEM[open.kind];
-    entries.push({ id: `entry-${open.kind}`, label: item.label, icon: item.icon, run: () => { act.open(open.href); } });
+    entries.push({ id: `entry-${open.kind}`, label: open.label, icon: OPEN_ICON[open.kind], run: () => { act.open(open.href); } });
   }
   entries.push(SEPARATOR, { id: "entry-mark-read", label: fmt("bell.markRead"), icon: "check", disabled: n.read, run: act.markRead });
   return entries;

@@ -12,10 +12,10 @@ import { MENU, MenuDivider, MenuItem } from "./Menu";
 import { MENU_ITEMS, boxOf, layerFor, menuKeys, useOverlay, usePosition } from "./overlay";
 
 /** How long the pointer rests on an item before its submenu opens, or another closes. */
-const HOVER_MS = 180;
+export const HOVER_MS = 180;
 
 /** Which way a submenu opens: as its parent did, so a deep one does not cover the menu it came from. */
-type Side = "right" | "left";
+export type Side = "right" | "left";
 
 export function MenuEntries(props: { entries: readonly MenuEntry[]; side?: Side }): JSX.Element {
   /** The submenu open at this level, and whether the keyboard opened it (it then takes focus). */
@@ -55,13 +55,16 @@ export function MenuEntries(props: { entries: readonly MenuEntry[]; side?: Side 
                 <Show when={open()?.id === s().id ? open() : null}>
                   {(o) => (
                     <SubmenuPanel
-                      submenu={s()}
+                      label={s().label}
+                      id={s().id}
                       side={props.side ?? "right"}
                       anchor={o().anchor}
                       focus={o().focus}
                       onStay={() => { clearTimeout(timer); }}
                       onClose={() => { setOpen(null); }}
-                    />
+                    >
+                      {(side) => <MenuEntries entries={s().items} side={side} />}
+                    </SubmenuPanel>
                   )}
                 </Show>
               </>
@@ -89,8 +92,23 @@ export function MenuEntries(props: { entries: readonly MenuEntry[]; side?: Side 
   );
 }
 
-/** The panel of an open submenu, beside its item. */
-function SubmenuPanel(props: { submenu: MenuSubmenu; anchor: HTMLElement; side: Side; focus: boolean; onStay: () => void; onClose: () => void }) {
+/**
+ * The panel of an open submenu, beside its item: `children` draws its entries, given the side it
+ * opened on (its own submenus open that way). Also a plugin's `ui-menu` submenus' (ui/plugins/RemoteMenu.tsx).
+ */
+export function SubmenuPanel(props: {
+  label: string;
+  /** `data-submenu`, for tests and anchors. */
+  id: string;
+  anchor: HTMLElement;
+  side: Side;
+  /** Opened by a key or a click: its first item takes the focus; by hovering: the focus stays. */
+  focus: boolean;
+  /** The pointer came into it: a pending hover of the menu it opened from is dropped. */
+  onStay: () => void;
+  onClose: () => void;
+  children: (side: Side) => JSX.Element;
+}) {
   const [panel, setPanel] = createSignal<HTMLElement>();
   const open = () => true;
   useOverlay({
@@ -126,10 +144,10 @@ function SubmenuPanel(props: { submenu: MenuSubmenu; anchor: HTMLElement; side: 
         ref={setPanel}
         class={MENU}
         role="menu"
-        aria-label={props.submenu.label}
+        aria-label={props.label}
         tabindex="-1"
         data-overlay="menu"
-        data-submenu={props.submenu.id}
+        data-submenu={props.id}
         style={{ left: `${pos()?.left ?? 0}px`, top: `${pos()?.top ?? 0}px`, opacity: pos() ? 1 : 0 }}
         onPointerEnter={() => { props.onStay(); }}
         onKeyDown={(e) => {
@@ -143,7 +161,7 @@ function SubmenuPanel(props: { submenu: MenuSubmenu; anchor: HTMLElement; side: 
           menuKeys(e, back);
         }}
       >
-        <MenuEntries entries={props.submenu.items} side={opened()} />
+        {props.children(opened())}
       </div>
     </Portal>
   );
