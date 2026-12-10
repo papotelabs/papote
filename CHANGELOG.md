@@ -6,6 +6,29 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-10
+
+### Added
+
+- Agents can point you at a place in Papote: a new core tool, `papote.find_place`, answers "where is the button to do x" with a ready `show:` link, drawn as a chip in the message. Pressing it opens the page and rings the element; a notification's button can carry one too. Plugins name the places of their tabs in their manifest.
+- A plugin can ask you itself before an action it will not take on an agent's word alone: its confirmation card is shown at every approval level, Never ask included, and may ask you to type a word before Confirm.
+- Plugins can label the conversation that called them with tags of their own and find those conversations again, raise a notification in the bell, and propose a new conversation with its task ready in the composer, which you send or not.
+- A plugin's secret setting has a Show button that reveals the value in place, hidden again after 30 seconds, on Hide or when you leave the page; each reveal is logged in Activity.
+- A plugin setting can name a folder outside the workspace, after you grant the plugin access to it. The value stays in Papote's own store, never in the workspace's settings file.
+- Plugin views gain long calls with a progress report, a small store of their own state, turn-end notices, right-click menus and row reordering in lists and tables, and opening a web address or copying text on your press. Dashboard panels can open other pages of the workspace and Settings.
+- The Git plugin compares two refs as a pull request shows them: the files changed from the merge base, and each file's diff, read-only.
+- The Claude plugin shows the account signed in to Claude Code (its email and organization), in the Claude tab only.
+
+### Changed
+
+- A plugin may request a wildcard network host such as `https://*.example.com`, sized large; a bare `*` and public suffixes are refused.
+- The 16 bundled plugins are rebuilt for Papote 0.1.10: Browser 0.1.8, Claude 0.1.8, Dashboard 0.1.10, Diagrams 0.1.8, Docker 0.0.9, Files 0.13.5, Git 0.2.5, Mockups 0.1.8, Monitor 0.1.7, Runner 0.1.6, Rust 0.0.9, Screenshot 1.0.8, Security 0.0.9, Terminal 0.1.7, TypeScript 0.0.9 and Wiki 0.3.8.
+
+### Fixed
+
+- On Windows, programs started with a cleared environment keep SystemDrive, SystemRoot and windir, so PowerShell no longer creates a folder named `%SystemDrive%` in its working folder.
+- Release builds use the toolchain `rust-toolchain.toml` pins, even when the shell sets another.
+
 ## [0.1.9] - 2026-12-09
 
 ### Added
