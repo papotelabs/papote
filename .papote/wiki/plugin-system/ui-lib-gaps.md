@@ -10,7 +10,8 @@ Most of the first audit's list is in the lib (`packages/plugin/src/components.ts
 
 - **Charts:** `ui-chart` (line, area, bar, sparkline, donut, heatmap), `ui-legend`, `niceMax`/`niceScale`, a theme palette. A series' `null` is a missing sample (`ChartSeries.values` is `(number | null)[]`): a line or an area breaks there, a lone sample between two gaps is a dot, a bar is not drawn, a donut slice counts it as 0, and the tooltip says "no sample". The shell sends theme tokens to views (`RemoteView.tsx`, `themeTokens`).
 - **Meters and status:** `ui-progress` with segments, `ui-meter`, `ui-gauge`, `ui-status-dot`, `ui-status` on one state vocabulary (`STATUS_STATES`, `toneOfState`, `iconOfState`), `ui-time` (relative, duration, countdown).
-- **Data display:** `ui-table` with sort, row kinds (total, group) and events, `ui-kv`, `ui-stat`, `ui-card`, `ui-findings`, `ui-file-icon` (`fileIconOf`), `ui-item-list` (rows with links, sort).
+- **Data display:** `ui-table` with sort, row kinds (total, group), span rows, row events (`rowclick`, `rowcontextmenu`, a row `menu`) and rows that move (`reorderable`), `ui-list` rows that move, `ui-kv`, `ui-stat`, `ui-card` (optional title, `ui-card-header`), `ui-badge` `mark`, `ui-findings`, `ui-file-icon` (`fileIconOf`), `ui-item-list` (rows with links, sort).
+- **Menus:** `ui-menu-heading` and submenus (a `ui-menu-item` holding items, 3 levels at most).
 - **Feedback:** `ui-callout`, `ui-error-state`, `ui-confirm`, `ui-form-dialog`, `ui-disclosure`.
 - **Navigation:** `ui-breadcrumb`, `ui-toolbar` with overflow, `ui-split-button`, `ui-picker`; `ui-tabs` and `ui-segmented` collapse when narrow.
 - **Forms:** `ui-slider`, `ui-range-slider`, `ui-number-field`, `ui-combobox`, `ui-multi-picker`, `ui-tag-input`, `ui-kv-editor`, `ui-icon-picker` (`ICON_CATALOGUE`), field hints and errors (`FieldNotes`), `truncate` on `ui-text`.

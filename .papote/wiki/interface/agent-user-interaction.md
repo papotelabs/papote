@@ -9,7 +9,7 @@ The person decides. Show, don't describe. One piece of news, one channel, once; 
 | Situation | Channel |
 |---|---|
 | Answer, result, status | Reply; a plugin card for results |
-| Point at a button, setting, line | Highlight (`show:` link) |
+| Point at a button, setting, line | Highlight (`show:` link from `papote.find_place`, [[Show links]]) |
 | Refer to a page, message, conversation | Link |
 | A decision the agent cannot make | Question: the turn stops, ⏸ Needs you |
 | Add a plugin, start a run, anything with reach | Confirmation card |
@@ -19,7 +19,7 @@ The person decides. Show, don't describe. One piece of news, one channel, once; 
 | Nothing left | Close the conversation |
 
 - **Replies**: short, answer first; steps as one-line rows, results as cards.
-- **Links**: a `show:` link opens a page and rings one element with a note; it relies on stable hooks, never generated classes ([[URL format]]).
+- **Links**: a `show:` link opens a page and rings one element; it relies on stable `data-anchor` marks, never generated classes ([[URL format]]). Design 2026-12-10, not built: when the person asks where something is, the agent calls `papote.find_place` and answers with the link the tool gives, never one it wrote itself ([[Show links]]).
 - **Questions**: one to four, each with a few options, recommended first; an answered card collapses to "You answered: …". The core checks the answer before it reaches the agent (`papote.ask`): a multi-select answer that names the same label twice is refused, and the typed "Other" and the notes are each capped at 4,000 characters.
 - **Notifications**: a toast, a desktop notice when Papote is not in front, a bell entry; rate-limited; an actionable one carries a button.
 - **Cards that ask** (add a plugin, question, confirmation, budget reached, turn failed, permission refused) are replaced by their outcome once answered.

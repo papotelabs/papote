@@ -70,6 +70,10 @@ The dashboard offers one **many** slot with view contributions, `dashboard.panel
 
 The panel is **a view in a worker like any other**: `init` carries `slot: "dashboard.panel"`, the `context` above, `theme`, `locale` and `size` (the class of the panel's own box). A panel draws **only its content**: no frame, no heading at the frame's level, no padding around it, so every panel sits in the same frame.
 
+**Where the panel is** *(built 2026-12-10)*. The workspace is not in `context`: like every worker view's, the panel's `init` carries `workspace` `{ slug, name }` (the hosting tab's workspace, the name as when the panel started) and `plugin`, the **lending** plugin's id (`runner`), not the dashboard's. The panel reads them with `viewWorkspace()` and builds its settings link with `settingsRoute(key?)` ([[Plugin SDK#Where the view is]]).
+
+**Leaving the panel** *(built 2026-12-10)*. A panel's `navigate { route }` moves the address itself, straight to the router, never through the dashboard's view: to its own plugin's tab (`/w/dev/runner/runs/r1`, or `papote:runner/runs/r1` without the slug), to any other page of the workspace (`/w/dev/files/src/main.rs`), or to a settings page (`papote:settings/plugins/runner#setting-token`, `/settings/plugins/runner?ws=dev#setting-token`). Its `path` and `query` are ignored (they are a tab's own part of the address), and a route out of the app is answered with `bad-navigate`. A `ui-link` in the panel follows the same routes. Test: `shell/test/panelNavigate.test.ts`.
+
 ### What a contributor writes
 In its own `plugin.json`, one entry per panel. The contributor's manifest reader checks only `view` (a `.js` or `.mjs` module inside the plugin, whose file must exist); the rest is read against the dashboard's offer when the list is asked:
 

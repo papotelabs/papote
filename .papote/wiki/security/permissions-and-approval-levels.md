@@ -63,6 +63,7 @@ Sizes come from one explicit table, **Risk sizes**, which Papote ships and you s
 | `workspace.delete` | | large |
 
 - **A glob with no row** takes the largest size of the rows it covers, and at least its kind's size. So `program:*` is large, because it covers `bash`.
+- **A kind's bare `*` row sizes only globs** (`size_of` in `permission_items/size.rs`): `network:*` large makes every network glob large, a wildcard host such as `network:https://*.githubusercontent.com` included, while one named host stays small.
 - **Editing:** you may raise or lower any row and add rows. A row Papote ships as large shows "Papote rates this large" with **Reset** when lowered. A plugin declares sizes for its own tools only, and a `tool:` row you add (`tool:git.push`, or a glob) beats what its manifest declares, so a plugin that understates a tool cannot keep the lower size. A `plugin.grant:` row is refused: a grant takes the size of what it wraps.
 - A workspace cannot change sizes, so a size means the same thing everywhere.
 
@@ -99,6 +100,7 @@ Papote's own commands and core tools have the same two lists, called **Papote's 
 - **`optional`** replaces `programs.detect`: offered unticked, or ticked when the workspace already uses the program.
 - **`programs.homes`** stays a separate key: it says how to run a program, not what is allowed.
 - The reader refuses an unknown kind, a duplicate, a glob where the kind takes none (`secret`, `capability`), `..` in a file root, and `run.person` without `run`.
+- **A network glob in a manifest** is only a wildcard host, `network:https://*.<domain>[:port]` or `network:http://*.<domain>[:port]`; `network:*` and any other network glob are refused there *(built 2026-12-10)*. Blocked lists, level rules and the Risk sizes table still take `network:*`. Grammar, matching and messages: [[Plugin manifest#Network wildcard hosts]].
 
 ### Adding and updating
 - **The add card** lists the requested items with their size, each with a checkbox, all ticked but the `optional` ones. Ticked items become **Granted**. An unticked item stays not listed, so when an agent's tool call needs it, §5 applies. The manifest is never changed.
@@ -246,6 +248,7 @@ Neither list overrules the other: no approval level can reach what is Blocked, a
 - **Files are the exception:** a running plugin's folders are fixed when it starts ([[Plugin sandbox]]). After Allow or **Add and continue** on a `files.*` item, the item is written to Granted, that access is refused this once, and the core reloads the plugin when the tool call ends. The result says `<item> was added; the plugin was reloaded: retry.`
 - **Commands:** `run_trimmed [cargo …]` is the act `program:cargo` (①). If `cargo` is not listed in Papote's permissions, ③ judges `plugin.grant:papote:program:cargo` before it runs.
 - **Your own clicks** in a view marked `actsForPerson` are not judged by an approval level, as today.
+- **A plugin's own question is never answered by a level** *(built 2026-12-10)*: a `confirm.ask` during a plugin's tool call always shows its card, **Never ask** included, and only the person answers it ([[Plugin runtime#Asking the person]]). The level still judges the tool call itself by its size.
 
 ## 6. The *Add this permission?* card
 
@@ -270,6 +273,7 @@ One card kind, `plugin-grant`, used both by ③ and by `papote.request_permissio
 | `papote.request_permission` | `plugin`, `item` (value or glob), `reason` | `Granted: <item> for <plugin>.`, or the decline's error | `plugin-grant`, by the level |
 
 - **What it is for:** asking **ahead**, before calling a tool, or for a glob (`network:https://*.docker.io`) that one access would not ask for. What a tool needs while it runs is handled by ③ without this tool.
+- **A network glob is checked as in a manifest** *(built 2026-12-10)*: for a plugin, only a wildcard host passes; `network:*`, `network:https://*`, `*.com`, `*.co.uk` and a `tcp://` wildcard are refused with `invalid params: item: <item>: permissions.network: …` (`permission_tools.rs`). For `papote`, Papote's own permissions, no glob passes.
 - **The call is the act `plugin.grant:<plugin>:<item>`**, judged by the agent's approval level like ③: Allow grants without a card (the result says `(Not asked: …)`), Ask shows the card, Deny refuses.
 - **Checked before any card:** the item parses; the plugin is added to this workspace; the item is not already granted (`already granted`); and it is not blocked (`blocked by the person: <item>`, with no card, since only you unblock, on the plugin's page).
 - **One item per call.** What it grants applies at once, except files (§5).

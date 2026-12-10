@@ -221,7 +221,7 @@ The shell draws a plugin's settings from `plugin.json`'s `settings` ([[Plugin ma
 
 - The person edits drafts; **Save** sends one `plugin.settings.set` per changed setting; a `-32602` shows on that field, any other refusal stops the save and shows beside Save. **Reset to default** and **Approve** act at once. No new method serves it: `plugin.settings`, `.set`, `.reset` and `.approve` carry the schema (with `pathMode` and `pathExtensions`) and refuse a bad path with `-32602`.
 - Below the form: **What it lends**, **What it may touch** (with **Revoke**), **Who uses it** and a link to its log ([[Plugin manifest]]).
-- The `secret` field is drawn by `SecretSetting.tsx`: a row with its state (set, unset or locked) and Set / Replace, Clear and Unlock buttons; the value is typed in a password field and saved to the secret store, never shown ([[Secrets]]).
+- The `secret` field is drawn by `SecretSetting.tsx`: a row with its state (set, unset or locked) and Show / Hide, Set / Replace, Clear and Unlock buttons; the value is typed in a password field and saved to the secret store, and shown only on Show, for 30 s at most ([[Secrets#The shell]]).
 - Not drawn: **Switch parts on and off** and **Extension slots** (no backend), and an array of anything but strings (a note names the file to edit).
 
 The settings page is the shell's own code, so it calls the library `PathField` and `FileDialog` directly, not through a worker view. Both kinds of setting below are scoped to **that plugin's granted roots** (`files.read` and `files.write`; for Files, the workspace folder) through `pluginBrowser(workspace, plugin)`, so the **server** still limits the listing by the plugin's grant.
@@ -244,6 +244,7 @@ A setting that is one path or a list of paths. The core checks it in `crates/pap
 - `type` `string`, or `array` with `items` of `type` `string`; any other type is refused when the manifest is read. Other formats are free strings (`SettingSchema.format: Option<String>`, `settings/schema.rs`).
 - Drawn as a library `PathField` with **Browse…**, in the plugin's scope; for an array, a list of rows each a `PathField`, with an add button. `mode` comes from the optional keyword `pathMode` (`"file"`, `"folder"` or `"any"`, default `"any"`), `extensions` from `pathExtensions`.
 - **The stored value is relative to the workspace folder** (`/`-separated, no `..`), **without** a trailing `/` for a folder (only glob entries get one). The core's `check` refuses an absolute path or a `..` segment, so a settings file brought by a cloned repository cannot point a plugin at a place outside the workspace. The dialog's **Choose** is disabled outside the workspace folder, as for a glob.
+- **Except an absolute folder** (`"pathScope": "absolute"`, *built 2026-12-10*): its field (`SettingFolder`, `SettingLists.tsx`) browses the whole machine in the shell's scope, keeps the absolute path, and saving it asks the person for the plugin's grant on that folder ([[Plugin manifest#8. Settings]]).
 - Typed text goes through `fs.stat` as on `ui-path-field`, with the relative value resolved against the workspace folder; the reason shows under the field.
 - Files declares no `path` setting; the first one will be a plugin's own.
 

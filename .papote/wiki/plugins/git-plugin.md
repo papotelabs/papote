@@ -70,6 +70,20 @@ Five read: `status`, `diff`, `log`, `show`, `blame`. Four write: `stage`, `unsta
 - **Edge states** shown: not a repository, a `.git` outside the workspace, git missing, a bare repository.
 - Icons: the shell lacks `git-branch` and `git-compare`, so `share-2` and `file-code` stand in.
 
+## Compare two refs
+*(Built 2026-12-10.)* A read-only view of the Git tab that shows what a pull request would: the files changed from the merge base of `base` and `head` to `head` (`base...head`, never from `base`'s tip). Another plugin opens it by address, since it cannot call Git's handlers. Code: `plugins/git/backend/src/compare.rs`, `views/compare.ts` (drawn by `gitTab.ts`), `shared/compare.ts`; tests `backend/src/tests/compare_tests.rs`, `test/compare.test.ts`; reference in `plugins/git/README.md`.
+
+| Route | Shows |
+|---|---|
+| `/w/<slug>/git?view=compare&base=<ref>&head=<ref>` | the changed files, each with its letter, `+added −removed`, `binary` and where a rename came from, each row a link to the next route; the first 1,000 rows drawn |
+| `/w/<slug>/git/<path>?view=compare&base=<ref>&head=<ref>` | that file's diff in `ui-diff` (Unified or Split, the whitespace option; binary, submodule, whitespace-only and over `maxDiffKB` said instead, with **Load the diff**); **All files** goes back |
+
+- **From a view:** `navigate({ route: workspaceLink(["git"], { view: "compare", base, head }) })`, which is `papote:git?view=compare&base=…&head=…` and needs no slug; both values are percent-encoded (`feature%2Fx`).
+- **Refs:** what `git check-ref-format --allow-onelevel` takes (a branch, a tag, `origin/x`, `refs/pull/12/head`, a hash or a prefix of one, `HEAD`), at most 256 bytes, never starting with `-`, no revision syntax (`~ ^ : @{ ..`). Resolved with `git rev-parse --verify --quiet --end-of-options <ref>^{commit}`; later commands name commits by full hash only, so nothing from the address reaches git as an option.
+- **A name no ref has** falls back to the remote-tracking branch of that name when exactly one remote has it (`x` → `origin/x`, said in the view). Otherwise `missing-ref`, naming it, with "fetch it first" (Fetch in the branch switcher, or `git fetch` in a terminal): Git never fetches for a comparison. Other answers: `bad-ref`, `no-merge-base`, and the repository's states.
+- **Caps:** at most `maxStatusFiles` files (`truncated` says when more; `more` when git's output passed the runner's cap); a side read up to 2 MiB; both handlers within the view call's 12 s (`HANDLER_MS`).
+- **Following a checkout:** the view reads again on Refresh and after a fetch (the `branch` notice), and Git already notices a checkout through `watchPaths` (above), so no "branch changed" call between plugins is needed.
+- **Not built:** a commit list of the range, comments, choosing the refs in the tab, opening the file at `head` in Files' editor.
 ## The branch switcher
 The chip shows the workspace folder's branch with ahead (↑) and behind (↓) counts. A detached HEAD is a short hash; a rebase, merge, cherry-pick or revert in progress is in amber and blocks switching. Its dropdown, with a filter:
 

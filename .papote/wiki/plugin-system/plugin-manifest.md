@@ -149,6 +149,8 @@ Every entry has an `id` (unique within plugin and kind, bare) and may have `titl
 | `conversation.workingFolder` | `handler` (at most one entry; [[Core slot handlers]]) |
 | `shell.fence` | `id`, `title?`, `langs`, `frame`, `priority`; the frame module is at most 8 MiB |
 
+**`places` on `shell.tab` (design 2026-12-10, not built):** an optional list of `{ anchor, title, description?, path?, query? }`, at most 32 per tab, naming the elements of the tab's view that `papote.find_place` may offer as `show:` links; the view marks each with the `anchor` prop of its components ([[Show links#Plugin tabs]]). The entry stays strict, so the manifest reader must learn the key.
+
 **`shell.status`:** a `handler` is the cheap default (the backend pushes `{ text, icon, tone, tooltip, link }`, drawn by the shell without a worker); a `view` is a custom drawing in a worker. `area` is `status` (the default), `header` (drawn after the tabs, on every page of the workspace, `side` ignored) or `workspace` (drawn in the top bar right after the workspace switcher, before the tabs, `side` ignored). A `view` item may `navigate` to a `route`, and its open popovers and menus close when the address moves. A top-bar item's view is told the top bar's size class; a status-bar item's is always `compact`.
 
 #### Views that act for the person
@@ -350,9 +352,9 @@ What the add card asks, with a checkbox and a size on each item, all ticked but 
 | `files.read`, `files.write` | `files.write:${workspace}/out` | A file root (below), or a glob over one. |
 | `files.cache` | `files.cache:${home}/.cargo` | File roots for caches and config folders of programs the plugin runs. |
 | `program` | `program:git`, with `version`: `">=2.40"` | A program the plugin may run. `optional: true` replaces `programs.detect`: offered unticked, or ticked when the workspace already uses it; the core grants a detected one only where it finds it, and a later one asks with a card ([[Plugin runtime]]). |
-| `network` | `network:https://host`, `network:tcp://host:port` | `https://host` for HTTP(S) (also covers the proxy's `CONNECT host:443`); `tcp://host:port` for non-HTTP traffic (database, SSH): `wasi:sockets` for plugin code, SOCKS5 through the proxy for programs. A glob (`network:https://*.docker.io`) covers more than one host and is sized large when it is `*`. |
+| `network` | `network:https://host`, `network:tcp://host:port` | `https://host` for HTTP(S) (also covers the proxy's `CONNECT host:443`); `tcp://host:port` for non-HTTP traffic (database, SSH): `wasi:sockets` for plugin code, SOCKS5 through the proxy for programs. The one glob a manifest may request is a wildcard host, `network:https://*.<domain>[:port]` or `network:http://*.<domain>[:port]` ([below](#network-wildcard-hosts)), sized large; `network:*` and every other network glob are refused *(built 2026-12-10)*. |
 | `embed` | `embed:http://localhost:*` | Origins allowed in sandboxed iframes. |
-| `secret` | `secret:token` (the plugin's own; `secret:<plugin>/token` once read) | With `label` and `why`: the name and the reason shown ([[Secrets]]). |
+| `secret` | `secret:token` (the plugin's own; `secret:<plugin>/token` once read) | With `label` and `why`: the name and the reason shown ([[Secrets]]). The secret id is an ASCII letter, then ASCII letters of either case, digits, `-` or `_`, at most 64 characters (`check_secret_id` in `crates/papote-core/src/plugin/names.rs`; camelCase such as `githubToken` is accepted, so a secret setting's key can be one). Two ids of one plugin that differ only by case are refused ("`permissions.secrets: "token" and "Token" differ only by case; declare one`"), and so is one declared twice or with an empty label. |
 | `capability` | `capability:clipboard.write` | What the plugin's views may ask the shell and the desktop app to do for them (the `host` list, below). |
 
 `programs.homes` stays a separate key, `"programs": { "homes": { … } }`: it says how to run a program, not what is allowed. It is the person's own tool folders a program is given, by program name: `{ "cargo": ["RUSTUP_HOME", "CARGO_HOME"] }`. A closed list (`ToolHome`: `RUSTUP_HOME`, `CARGO_HOME`); any other value refuses the manifest, and so does a key that is not a program of `permissions`, or an empty list. See [[Rust plugin]] for how they are resolved and shown.
@@ -367,6 +369,44 @@ What the add card asks, with a checkbox and a size on each item, all ticked but 
 - **Secret reference:** `secret:<plugin id>/<secret id>`, resolved by the runner's host so the plugin never sees the value ([[Secrets]]).
 - **What the keys mean to the runner:** the `files.read` roots are pre-opened read-only; `files.write`, `files.cache` and `${data}` read-write; nothing else is reachable. For a `wasm` plugin `network`, `programs` and `secrets` are enforced through the broker (a program outside the grant, or missing from the recorded paths, answers `program-missing`); a native backend gets only advisory proxy variables. Each `programs` name is resolved when the plugin is added and its path recorded ([[Plugin sandbox]], [[Plugin isolation]]).
 - **Sizes** replace the large-permission flags: every item the add card lists has a size from the Risk sizes table (a shell, an interpreter or `docker` is large, `network:*` is large, a `capability` is large unless listed small…), so a plugin cannot understate them ([[Permissions and approval levels]] §2, [[Plugin sandbox]]).
+
+### Network wildcard hosts
+*(built 2026-12-10)* A plugin whose download redirects to hosts it cannot name in advance (GitHub Actions logs at `<x>.actions.githubusercontent.com`, Azure blobs at `<account>.blob.core.windows.net`) may request a wildcard host. The runner and the proxy check every redirect hop, so an exact entry would refuse such a redirect. The same form is accepted in a `network:` item of the list and in the older object's `network` list. Code: `crates/papote-core/src/plugin/host_pattern.rs` (`check_wildcard_entry`, `check_wildcard_host`, `host_matches`), called by `check_network` in `plugin/permissions.rs`.
+
+**Grammar.** `https://*.<domain>[:port]` or `http://*.<domain>[:port]`:
+
+| Rule | Detail |
+|---|---|
+| The `*` | Only as the whole first label, `*.`, and nowhere else. |
+| The domain | Two labels or more; at most 253 characters. |
+| A label | Lower-case ASCII letters, digits and `-`; not starting or ending with `-`; 1 to 63 characters. A `network:` item is lower-cased when read (`network:http://*.Example.co.uk:8080` is read as `http://*.example.co.uk:8080`). |
+| Last label | Not all digits, since a name ending in a number is an address. |
+| Public suffix | The domain may not be on Papote's built-in list of public suffixes (below). |
+| International names | Compared in ASCII: write the punycode form (`*.xn--bcher-kva.example`). |
+| Port | Optional, `1`–`65535`; without it, 443 for `https` and 80 for `http`. `:*` is refused. |
+| Scheme | `https` or `http` only. `tcp://` takes no wildcard: `wasi:sockets` checks resolved addresses, and an address has no name to match. |
+
+**The public-suffix list** (`PUBLIC_SUFFIXES`, about 150 entries) is hard-coded. It is not the whole Public Suffix List, which Papote does not ship. It holds the two-level suffixes of country codes (`co.uk`, `com.au`, `co.jp`, `com.br`…), where anyone can register a name, and shared-hosting domains that give each account its own subdomain (`github.io`, `gitlab.io`, `herokuapp.com`, `pages.dev`, `vercel.app`, `netlify.app`, `workers.dev`, `azurewebsites.net`, `cloudfront.net`, `ngrok.io`…). One-label suffixes (`com`, `uk`) are already refused by the two-label rule. `githubusercontent.com` is left off the list on purpose: the Public Suffix List names it for cookie isolation, but its subdomains are GitHub's own.
+
+**Matching.** `*.<domain>` matches a host that ends in `.<domain>` with one or more labels before it, at any depth: `*.githubusercontent.com` matches `a.githubusercontent.com` and `x.actions.githubusercontent.com`, because these redirect hosts vary in depth as well as in name. The labels before the domain may hold letters, digits, `-` and `_`. It never matches the domain itself (`githubusercontent.com` needs its own exact entry), an IP address, a sibling (`evilgithubusercontent.com`) or a name that only contains the domain (`githubusercontent.com.evil.net`). Case and a trailing dot are ignored; scheme and port must match exactly. A Blocked `network:` item that a wildcard covers still wins over it ([[Plugin sandbox]], **Wildcard entries**).
+
+**Size.** Large, as every network glob is (the Risk sizes table's `network:*` row, [[Permissions and approval levels]] §2). The large card is the safeguard where the list cannot be: `*.blob.core.windows.net` is accepted, yet anyone can create a storage account under it, so such a grant can reach hosts that whoever wrote the manifest controls.
+
+**Refused.** A bare `*` (`network:*`, refused in a manifest since 2026-12-10; Blocked lists, level rules and the Risk sizes table still take it), `https://*`, `a*.example.com`, `*.*.example.com`, `*.com`, `*.co.uk`, `*.github.io`, a `:*` port and any `tcp://` wildcard. The messages, from `host_pattern.rs`, where `<entry>` is the whole entry and `<host>` the part between the scheme and the port, each quoted. In the `permissions` list they are prefixed `permissions[<i>]: network:<target>: `.
+
+| Fault | Message |
+|---|---|
+| `tcp://` with a `*` | `permissions.network: "<entry>": tcp:// takes no wildcard: wasi:sockets checks each address, which has no name to match` |
+| Another scheme, or `*` alone | `permissions.network: "<entry>": a wildcard entry is https://*.<domain>[:port] or http://*.<domain>[:port]` |
+| A bad port, `:*` included | `permissions.network: "<entry>": "<port>" is not a port (a wildcard entry takes one)` |
+| `*` misplaced, `https://*` included | ``permissions.network: "<host>": the only wildcard is a whole first label, `*.`, as in *.example.com (not `*` alone, nor `*` inside a name)`` |
+| Domain too long | `permissions.network: "<host>": the domain is over 253 characters` |
+| A bad label | ``permissions.network: "<host>": "<label>" is not a label: lower-case letters, digits and `-`, not at either end, 63 characters at most`` |
+| One label | ``permissions.network: "<host>": the domain after `*.` needs two labels or more (*.example.com)`` |
+| Last label a number | `permissions.network: "<host>": a wildcard names the hosts of a domain, not of an address` |
+| Public suffix | `permissions.network: "<host>": <domain> is a public suffix, under which anyone can register a name: name a domain under it (*.example.<domain>)` |
+
+**Where it is enforced.** A granted wildcard item is written into the older `permissions.network` block (`permissions_of` in `permission_items/legacy.rs`), which is what reaches the runner and the proxy credential; other network globs are left out of that block and so fail closed.
 
 ## 8. Settings
 A subset of JSON Schema, read strictly (an unknown keyword refuses the manifest). Papote draws the form on `/settings/plugins/<id>?ws=<ws>` ([[URL format]]) and adds a switch per contribution, which is why settings are not a slot.
@@ -384,15 +424,26 @@ A subset of JSON Schema, read strictly (an unknown keyword refuses the manifest)
 | `unit` | Text such as `"MB"` shown after the field; not converted: the stored value is in that unit. |
 | `advanced` | Goes under the collapsed Advanced section. |
 | `sensitive` | A command or a path to run, or a setting that widens what agents or programs reach (an agent share level, a safety guard, an image to run, trusting a project's code): see [Stored values](#stored-values). |
-| `pathMode`, `pathExtensions` | With `"format": "path"` only. |
+| `pathMode`, `pathExtensions`, `pathScope`, `pathAccess` | With `"format": "path"` only; `pathScope` and `pathAccess`: an absolute folder, below. |
 
 A **key** is a letter then letters, digits or `_`, at most 64, never `disabled` (so never `slot.*`).
 
-`"type": "secret"`: the key is the `id` of an entry of `permissions.secrets`. It takes no `default`, `enum`, `oneOf` or `sensitive`, and never reads or writes the settings file. The value goes through `secrets.set`; `plugin.settings.set` refuses a `secret` setting.
+`"type": "secret"`: the key is the `id` of an entry of `permissions.secrets`, written the same, case included. Since secret ids accept either case (2026-12-10), a camelCase key such as `githubToken` works; the key must also pass the key rule above, so a secret id with `-` cannot be a setting, only a reference. It takes no `default`, `enum`, `oneOf` or `sensitive`, and never reads or writes the settings file. The value goes through `secrets.set`; `plugin.settings.set` refuses a `secret` setting.
 
 **`"format": "path"`** (`settings/path_format.rs`): allowed on `"type": "string"` and on `"type": "array"` with `items` of `"type": "string"`; any other type refuses the manifest. `pathMode` is `"file"`, `"folder"` or `"any"` (default). `pathExtensions` only with `"pathMode": "file"`: 1 to 20 entries, each lowercase ASCII letters and digits without the dot, at most 16 characters. A **value** (each item of a list; checked on a `default`, on a value read from the file and on `plugin.settings.set`) is relative to the workspace folder, `/`-separated, with no empty, `.` or `..` segment, no leading `./` or `/`, no `\` and no `:`, no control character, not empty, at most 4,096 bytes; a trailing `/` is allowed. With `pathExtensions` it must end in one of them and may not end in `/`. `pathMode` is not checked against the value. The form draws a **Browse…** field ([[File selector]]).
 
 Example: `"cacheDir": { "type": "string", "format": "path", "pathMode": "folder", "title": "Cache folder", "default": ".cache/" }`.
+
+**An absolute folder** *(built 2026-12-10)*: `"pathScope": "absolute"` with `"pathAccess": "read"` or `"write"`, for a plugin that works on a folder outside the workspace (a "repositories folder"). Code: `crates/papote-core/src/plugin/settings/{folder,local,service_folder}.rs`; server `folder_probe.rs` (the disk check), `settings_methods.rs`; shell `state/folderSetting.ts`, `ui/settings/SettingLists.tsx` (`SettingFolder`).
+
+- **Keywords.** `pathScope` (`"workspace"`, the default, or `"absolute"`) and `pathAccess` only with `"format": "path"`; `pathAccess` only with, and required by, `"pathScope": "absolute"`, which also requires one `"type": "string"` (never an array or its items: one folder, one grant) and `"pathMode": "folder"`, and refuses `default`, `enum`, `oneOf`, `pattern`, `pathExtensions` and `sensitive`. Any other mix refuses the manifest.
+- **Where the value lives.** In Papote's own store (table `plugin_local_settings`, migration 26), per workspace, plugin and key, **never in the settings file**: a cloned repository cannot point a plugin at a folder. Removed when the plugin leaves the workspace and with the workspace.
+- **The checks on save.** Absolute (`C:\…` or `C:/…` on Windows, `/…` elsewhere), at most 4,096 bytes, no control character, no `..` segment, no `*`, not a network or `\\?\` path; then the folder must exist and is **resolved** on disk (links followed); the resolved folder must not be a drive or file system root, the home folder or a folder holding it, nor reach Papote's app data. A failure is `-32602`.
+- **The grant.** Saving needs `files.read:<folder>` (`read`) or `files.write:<folder>` (`write`) in the plugin's Granted list; a granted `files.write` root covers `read`, a glob never counts. Without it `plugin.settings.set` is refused `-32002` `{ reason: "needs-grant", item, size }` and nothing is saved; the page shows the item and its size on a card and, accepted, resends the same value with `grant: true`, which adds the item (origin: the person), saves the value and restarts the plugin if it runs (a file root is opened at start). A folder the Blocked list covers is `-32002` `blocked`. `files.write` outside the workspace is large.
+- **Only the person sets it**, through the shell; no agent tool writes plugin settings. **Reset to default** clears the value and keeps the grant (revoked on the plugin's page).
+- *Open question:* revoking the grant does not clear the value, which then names a folder the plugin cannot reach.
+
+Example: `"reposDir": { "type": "string", "format": "path", "pathMode": "folder", "pathScope": "absolute", "pathAccess": "read", "title": "Repositories folder" }`.
 
 How the form draws each type:
 
@@ -422,7 +473,7 @@ A plugin's settings live in a file in the workspace folder, not in the person's 
 - **Resolving:** each setting's default, replaced by the file's value when that passes its schema. A bad value is listed (`invalid`) and its default applies; an undeclared key, or a secret's, is listed (`unknown`) and kept; a file that is not JSON or not an object gives `fileError` ("is not valid JSON (line 4, column 2): …") and the defaults only. Nothing is rewritten while the file is invalid: a save is refused (`-32002`, `file-invalid`).
 - **What a cloned repository can do.** It can bring a settings file, so it can change limits, excluded globs, choices of formatter. It cannot widen what the plugin may do: grants stay in the app's store, never in the file. A setting the manifest marks `"sensitive": true` is inert when its value comes from the file: the plugin gets the default until the person approves that value on the plugin's settings page (**Approve** sends `plugin.settings.approve`). The value shown for approval has its control, bidirectional and zero-width characters written as `\u{XXXX}` (`shell/src/state/escapeHidden.ts`), so what is approved reads as it is. The approval is the SHA-256 of the value's canonical JSON, kept in SQLite (table `setting_approvals`: workspace, plugin, key, hash). A value from a `git pull` or a hand edit needs approval again; going back to the approved value does not; a value saved from the form is approved as it is saved, once the write has succeeded (a failed write records no approval and keeps the earlier one).
 - **Watcher:** the core polls each read plugin's file every second (size and modification time) and reads again a file that changed, appeared or went. A change of the workspace's folder reads every added plugin's file at once.
-- **To the plugin:** the resolved values in `initialize` as `params._meta["papote/settings"]`; on a change, the notification `papote/settings.changed` `{ changed: { key: value }, settings: { … } }` (a key that lost its value is `null`); and the request `settings.get` `{}`, answered with the same object. A native plugin sends it on stdio; a wasm one calls the WIT import `papote:plugin/settings` (`get: func() -> result<string, string>`, a JSON object as text).
+- **To the plugin:** the resolved values in `initialize` as `params._meta["papote/settings"]`, beside `papote/workspace` `{ slug, name, folder? }` and `papote/folders` `{ data, cache? }` *(built 2026-12-10, [[Plugin runtime#Protocol]])*; on a change, the notification `papote/settings.changed` `{ changed: { key: value }, settings: { … } }` (a key that lost its value is `null`); and the request `settings.get` `{}`, answered with the same object. A native plugin sends it on stdio; a wasm one calls the WIT import `papote:plugin/settings` (`get: func() -> result<string, string>`, a JSON object as text).
 - **To the shell:** each added plugin's view on `workspace/<slug>/plugins` carries `settings` (`PluginSettings`: `file`, `values`, `overridden`, `fileError`, `issues`, `readOnly`; `null` when not added). `when.setting` reads `settings.values`. Methods, each answering a `SettingsPage`: `plugin.settings` `{ workspace, plugin }`; `plugin.settings.set` `{ workspace, plugin, key, value }` (a value equal to the default removes the override); `plugin.settings.reset` `{ workspace, plugin, key }`; `plugin.settings.approve` `{ workspace, plugin, key, value }`. A bad value, or a key that is not a setting, is `-32602`. A refusal is `-32002` with `{ reason }`: `file-invalid`, `no-folder`, `folder-gone`, `changed`. A plugin not added is `-32001`.
 - **No folder:** the defaults apply, `readOnly: "noFolder"`, and a save is refused. **Folder gone:** the values last read stay in use, `readOnly: "folderGone"`, and a save is refused.
 

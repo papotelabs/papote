@@ -61,20 +61,24 @@ flowchart LR
 ```
 
 ### Context on every tool call
-The core adds `_meta` to the params of a `tools/call` it sends to a plugin, the same convention as `papote/card` on results (`tool_params` in `crates/papote-plugin-host/src/calls.rs`; the engine passes the folder from `engine/plugin_call.rs`):
+The core adds `_meta` to the params of a `tools/call` it sends to a plugin, the same convention as `papote/card` on results (`tool_params` in `crates/papote-plugin-host/src/calls.rs`; the engine passes the folder from `engine/plugin_call.rs`; the workspace key from `crates/papote-plugin-host/src/workspace_meta.rs`):
 
 ```json
 { "name": "edit", "arguments": { "path": "server/src/main.rs" },
-  "_meta": { "papote/workingFolder": "C:\\work\\dev\\.papote\\work\\fix-runner-restart",
+  "_meta": { "papote/workspace": { "slug": "dev", "name": "Dev" },
+             "papote/workingFolder": "C:\\work\\dev\\.papote\\work\\fix-runner-restart",
              "papote/conversation": { "id": "c_01JD3X9A2K0000000000000000", "title": "Fix runner restart" } } }
 ```
 
 | Key | Content |
 |---|---|
+| `papote/workspace` | *(built 2026-12-10)* The workspace the plugin runs in: `{ slug, name }`. `name` is the workspace's name in the store, read at each call, or its slug when the store does not know it. Sent on every call, calls no conversation made included. `initialize` carries a fuller form with `folder` ([[Plugin runtime#Protocol]]). |
 | `papote/workingFolder` | The absolute path of the conversation's working folder, or the workspace folder when it has none. Left out when neither exists. |
 | `papote/conversation` | The conversation making the call: `{ id, title }`. `title` is its title at the call, `""` when it has none, cut to 200 characters. Display data only: a plugin must not trust it for any decision. Not sent on calls no conversation made. |
 
 - The call carries **no step** (`papote/step` is not built, [[Roadmap]]); the conversation is the display data above, so a plugin can name who asked ("an agent: Fix runner restart") but not rely on it.
+- **Acting on the calling conversation** *(built 2026-12-10)*: a plugin labels it with the request `conversation.tags.set` while it serves the call, and finds its labelled conversations with `conversation.find` ([[Plugin runtime#Conversation tags]]). Which conversation is decided by the host from the `tools/call` the plugin is serving, never from `papote/conversation` or any params.
+- **Linking to a conversation** from a plugin: `conversation:<id>` is reserved to the core (a plugin may not declare that link scheme) but nothing opens it yet; a view links with `papote:?c=<id>` or `navigate({ route: "/c/<id>" })` ([[URL format]]).
 - **Handler calls from views** (a tab, a card, the editor widget) are the person's, not an agent's; they get the workspace folder. A handler call from a view the manifest marks `actsForPerson` ([[Plugin manifest#Views that act for the person]]) carries `params._meta["papote/actsForPerson"]: true`, set by the host alone: every `papote/…` key a view wrote into its `args._meta` is removed first, so a view cannot forge it, and a call from any other view, or one naming no view, never has it (`handler_params` in `crates/papote-plugin-host/src/calls.rs`). What the core lets a plugin do for the person is still decided by the host from the message the plugin is serving, never from this key.
 - **A plugin that ignores `_meta`** is unaffected: the key is optional in MCP. The SDK gives it to a tool as the call's `meta` (`crates/papote-plugin-sdk/src/tools.rs`).
 

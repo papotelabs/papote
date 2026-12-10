@@ -60,7 +60,7 @@ When `link.resolve`'s `conversation` works in a folder of its own in that worksp
 `no-owner` carries `scheme` and `offeredBy`: the plugins **found but not added** whose manifest opens the scheme (`{ id, name }`). The chip is dashed grey; its tooltip reads "Add <plugin> to open <scheme>: links." (else "No plugin handles <scheme>: links."), and a click opens that plugin's store page when exactly one offers it, else the Marketplace searching the scheme.
 
 ### Reserved schemes
-The core owns `conversation:` and `show:` (and `papote:`, the shell's links to a workspace's pages); the add check refuses a plugin declaring them. It also refuses `javascript:`, `vbscript:`, `data:` and `blob:`: a browser runs or embeds what they carry, and the shell never draws them as links ([The shell's side](#the-shells-side)). Any other scheme has one owner; a second claimant is a conflict at add time ([[Plugin runtime]]).
+The core owns `conversation:` and `show:` (and `papote:`, the shell's links to a workspace's pages); the add check refuses a plugin declaring them. `show:` will be read by the shell alone, with no `link.resolve` and no owner (design 2026-12-10, not built: [[Show links]]). It also refuses `javascript:`, `vbscript:`, `data:` and `blob:`: a browser runs or embeds what they carry, and the shell never draws them as links ([The shell's side](#the-shells-side)). Any other scheme has one owner; a second claimant is a conflict at add time ([[Plugin runtime]]).
 
 ### The shell's side
 Code: `shell/src/state/{linkText,linkCache,links}.ts`, `shell/src/ui/links/`, `ui-link` in `shell/src/ui/lib/Link.tsx`.

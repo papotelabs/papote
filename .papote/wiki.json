@@ -673,6 +673,46 @@
         {
           "kind": "file",
           "path": "crates/papote-store-sqlite/src/schema.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/workspace_meta.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/requests_conversation.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/conversation_tags.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/plugin_tags.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/wit/plugin.wit"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/confirm_ask.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/call_desk.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/plugin_confirm.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/requests_confirm.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-runner/src/core.rs"
         }
       ],
       "page": "wiki/plugin-system/plugin-runtime.md"
@@ -3618,6 +3658,79 @@
         }
       ],
       "page": "wiki/interface/data-table-component.md"
+    },
+    {
+      "id": "5cd61c43-df6c-41df-83aa-fc9054eb7536",
+      "name": "Show links",
+      "description": "Design (2026-12-10, not built) of `show:` links: an agent answers \"where is the button to do x\" with a chip that opens the page and rings the element, from anchors the shell and plugin tabs mark and a catalogue tool, `papote.find_place`, that gives the agent ready links.",
+      "dir": "Interface",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Person, 2026-12-10: \"Create a new tool for agents: it can link to any element of any page inside the Papote app. It's meant to cover the use case where a user asks 'where is the button to do x'. The agent can then give them a button that sends them to the right place.\" Answers: the agent gives an inline link in its message (drawn as a button/chip); targets are stable anchors plus a catalogue tool (no free CSS selectors, no generated classes); scope is the shell and plugin tabs."
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/notify.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/links.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/linkText.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/cardOutcomes.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/settingsAnchor.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/SettingsView.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/Advanced.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/categories.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/rules.md"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/url-format.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/core-slot-handlers.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/remote-rendering.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/plugin-system/plugin-manifest.md"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/backend/core-tools-and-cards.md"
+        }
+      ],
+      "page": "wiki/interface/show-links.md"
     }
   ]
 }
