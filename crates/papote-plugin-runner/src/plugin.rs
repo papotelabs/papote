@@ -40,6 +40,8 @@ pub mod bindings {
             "papote:plugin/browser/request": async,
             "papote:plugin/terminal/request": async,
             "papote:plugin/run/request": async,
+            "papote:plugin/conversation/request": async,
+            "papote:plugin/confirm/request": async,
             // The system trash blocks (COM on Windows): run off the async threads.
             "papote:plugin/trash": async,
         },
@@ -130,7 +132,10 @@ impl Plugin {
                 .call_handle(&mut self.store, message);
             tokio::pin!(call);
             loop {
-                let left = budget.remaining(&broker.held, HOST_WAIT_SLACK);
+                // A report of progress gives a view's call more than its budget.
+                let left = budget
+                    .remaining(&broker.held, HOST_WAIT_SLACK)
+                    .max(broker.progress.left(HOST_WAIT_SLACK));
                 if left.is_zero() {
                     break None;
                 }

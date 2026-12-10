@@ -152,7 +152,20 @@ async fn params_that_are_not_an_object_are_refused_before_the_core_is_asked() {
             l.core.run("run.list", Some(1), params).await.is_err(),
             "{params}"
         );
+        assert!(
+            l.core
+                .confirm("confirm.ask", Some(1), params)
+                .await
+                .is_err(),
+            "{params}"
+        );
     }
+    // The confirm import carries `confirm.*` only.
+    let not_confirm = l.core.confirm("conversation.tags.set", Some(1), "{}").await;
+    assert_eq!(
+        not_confirm,
+        Err("\"conversation.tags.set\" is not a confirm request".to_owned())
+    );
     let not_browser = l.core.browser("secret.read", None, "{}").await;
     assert_eq!(
         not_browser,

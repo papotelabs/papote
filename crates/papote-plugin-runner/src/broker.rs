@@ -22,6 +22,7 @@ use crate::core::Core;
 use crate::file_report::{FileReport, FileUse, Folding};
 use crate::held::Held;
 use crate::preopen::{Opened, Pin};
+use crate::progress_window::ProgressWindow;
 use crate::trash::Undo;
 
 /// Most program runs of one plugin at once (wiki: Plugin sandbox › Limits, 8 per plugin per
@@ -69,6 +70,8 @@ pub struct Broker {
     /// The time the calls' clocks were stopped while the core was asked about an access
     /// ([`Broker::ask_grant`]).
     pub held: Held,
+    /// The progress the handler call being served reports, which moves its end on.
+    pub progress: ProgressWindow,
     /// The identity of each pre-open's folder as opened at start, by its host path
     /// ([`Broker::pin`]): the host-side helpers that reach a pre-open by its path check it.
     pins: OnceLock<Vec<(PathBuf, Pin)>>,
@@ -105,6 +108,7 @@ impl Broker {
                     .join(config.plugin.to_string()),
             ),
             held: Held::default(),
+            progress: ProgressWindow::default(),
             pins: OnceLock::new(),
         })
     }
@@ -303,6 +307,16 @@ impl Broker {
     pub async fn ask_grant(&self, item: &str) -> GrantAskAnswer {
         let _paused = self.held.hold();
         self.core.grant_ask(item, self.serving()).await
+    }
+
+    /// The plugin's `confirm.*` request `method` with `params` (JSON object text), for the
+    /// conversation whose tool call is served ([`Core::confirm`]): the person's go-ahead, as JSON
+    /// text. The call's clocks stop while the person reads ([`Held`]), as for `grant.ask`; the
+    /// core pauses its own and logs the ask.
+    pub async fn confirm(&self, method: &str, params: &str) -> Result<String, String> {
+        let _paused = self.held.hold();
+        let answer = self.core.confirm(method, self.serving(), params).await?;
+        Ok(answer.to_string())
     }
 
     /// A `slot.call` with `params` (JSON text), asked of the core, its answer as JSON text. Not

@@ -150,6 +150,7 @@ async fn network_programs_and_secrets_go_through_the_grant() {
         scheme: NetworkScheme::Http,
         host: "localhost".into(),
         port,
+        except: Vec::new(),
     }];
     let (program, args) = shell();
     config.programs = vec![program.clone()];

@@ -40,8 +40,57 @@ fn granted(port: u16) -> (Arc<Broker>, Captured) {
         scheme: NetworkScheme::Http,
         host: "localhost".into(),
         port,
+        except: Vec::new(),
     }]);
     (b, captured)
+}
+
+/// A refusal's text, or a panic naming what came instead.
+async fn refusal(b: &Arc<Broker>, url: &str) -> String {
+    match send_checked(b, get(url, None), config()).await {
+        Err(ErrorCode::InternalError(Some(text))) if text.starts_with(REFUSED) => text,
+        other => panic!("{url}: {:?}", other.map(|r| r.resp.status())),
+    }
+}
+
+/// A `*.` entry lets every hop to a host under its domain through the allowlist, and refuses a
+/// sibling domain and a name that only contains the domain, before any lookup.
+#[tokio::test]
+async fn a_wildcard_entry_admits_hosts_under_its_domain_and_refuses_lookalikes() {
+    let (b, _captured) = broker(vec![]);
+    let wildcard = |host: &str, port: u16| NetworkEntry {
+        scheme: NetworkScheme::Http,
+        host: host.into(),
+        port,
+        except: Vec::new(),
+    };
+    b.set_network(vec![wildcard("*.githubusercontent.com", 80)]);
+    for url in [
+        "http://evilgithubusercontent.com/",
+        "http://githubusercontent.com.evil.net/",
+        "http://githubusercontent.com/",
+        "http://x.actions.githubusercontent.com:8080/",
+    ] {
+        let text = refusal(&b, url).await;
+        assert!(
+            text.contains("is not in the plugin's network grant"),
+            "{url}: {text}"
+        );
+    }
+    // Admitted: past the allowlist to the lookup, where a name under `localhost` resolves to
+    // loopback (RFC 6761) and the private-address rule refuses it instead.
+    const NAME: &str = "papote-test.localhost";
+    let (port, _head) = server().await;
+    if tokio::net::lookup_host((NAME, port)).await.is_err() {
+        eprintln!("this resolver does not answer {NAME} (RFC 6761): admission not checked");
+        return;
+    }
+    b.set_network(vec![wildcard("*.localhost", port)]);
+    let text = refusal(&b, &format!("http://{NAME}:{port}/")).await;
+    assert!(
+        text.contains("loopback"),
+        "admitted, then refused by address: {text}"
+    );
 }
 
 fn config() -> OutgoingRequestConfig {
@@ -154,6 +203,7 @@ async fn a_granted_name_resolving_inside_is_refused_and_reported() {
         scheme: NetworkScheme::Http,
         host: NAME.into(),
         port,
+        except: Vec::new(),
     }]);
     let url = format!("http://{NAME}:{port}/");
     match send_checked(&b, get(&url, None), config()).await {

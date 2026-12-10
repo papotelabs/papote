@@ -1,7 +1,8 @@
 //! What a plugin sends Papote unasked: the notifications of wiki: Plugin runtime › Protocol, and
 //! the changes to its timers (wiki: Plugin runtime › As built: timers). Both are queued while a
 //! message is handled and applied after its answer (by the component's entry, through
-//! `host.notify` and `timers`), so a native test reads them from the queue.
+//! `host.notify` and `timers`), so a native test reads them from the queue. A handler's
+//! progress ([`crate::progress`]) is the exception: a component sends it at once.
 
 use crate::rpc::notification;
 use serde_json::{Value, json};
@@ -45,6 +46,13 @@ impl Outbox {
         self.notes.push(notification(method, params));
     }
 
+    /// Queues a notification already made: natively, a progress report
+    /// ([`Outbox::progress`]), which a component sends at once instead.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn notify_line(&mut self, line: String) {
+        self.notes.push(line);
+    }
+
     /// `status.changed`: status item `id` (a `shell.status` entry of the manifest) now shows
     /// `value` (`{ text, icon?, tooltip?, tone? }`).
     pub fn status(&mut self, id: &str, value: Value) {
@@ -84,6 +92,24 @@ impl Outbox {
             params["body"] = json!(body);
         }
         self.notify("notice", params);
+    }
+
+    /// `notify`: tells the person something they wait on, as an agent's `papote.notify` does: a
+    /// bell entry, a toast, and a desktop notification while Papote is not in front, its title
+    /// signed with the plugin's name. `title` is one line of at most 120 characters, `body` at
+    /// most 2000; `link` adds a button `(label, link)` opening a place of this plugin's own
+    /// workspace (an in-app route such as `/w/<workspace>?c=<id>`, or a `show:` link), never an
+    /// outside address. At most five a minute: the rest are dropped. Activity says what became
+    /// of each.
+    pub fn notify_person(&mut self, title: &str, body: Option<&str>, link: Option<(&str, &str)>) {
+        let mut params = json!({ "title": title });
+        if let Some(body) = body {
+            params["body"] = json!(body);
+        }
+        if let Some((label, link)) = link {
+            params["action"] = json!({ "label": label, "link": link });
+        }
+        self.notify("notify", params);
     }
 
     /// `linksChanged`: the links of these schemes the shell shows may resolve otherwise now.
@@ -185,6 +211,21 @@ mod tests {
         );
         assert_eq!(out.take().len(), 3);
         assert!(out.messages().is_empty());
+    }
+
+    #[test]
+    fn notify_person_queues_a_notify_with_its_button() {
+        let mut out = Outbox::default();
+        out.notify_person("CI failed", Some("lint"), Some(("Open", "/w/dev?c=c_1")));
+        out.notify_person("Done", None, None);
+        assert_eq!(
+            sent(&out),
+            [
+                json!({ "jsonrpc": "2.0", "method": "notify", "params": { "title": "CI failed",
+                    "body": "lint", "action": { "label": "Open", "link": "/w/dev?c=c_1" } } }),
+                json!({ "jsonrpc": "2.0", "method": "notify", "params": { "title": "Done" } }),
+            ]
+        );
     }
 
     #[test]

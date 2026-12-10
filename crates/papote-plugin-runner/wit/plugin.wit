@@ -166,8 +166,9 @@ interface claude {
   /// default false. False runs nothing and answers what the core holds; true first runs the
   /// provider's Detect (joining one already running, about 10 s at most), which also chooses
   /// the default provider again as Settings' Detect does. Answers JSON text,
-  /// `{ cli: { found, path, version, signedIn, signInMethod, subscription, problem, configDir,
-  /// detectedAt }, plan }`, `plan` the latest usage report across every conversation or null;
+  /// `{ cli: { found, path, version, signedIn, signInMethod, subscription, email, orgName,
+  /// problem, configDir, detectedAt }, plan }`, `plan` the latest usage report across every
+  /// conversation or null;
   /// or why not (params that are not an object, a `refresh` that is not a boolean, the core
   /// stopping, a Detect that could not be applied).
   status: func(params: string) -> result<string, string>;
@@ -223,6 +224,39 @@ interface run {
   /// Answers the core's answer as JSON text, or why not (no grant, no caller, bad params, a
   /// limit, a script already running, a program not found, a start held for the person). Waits
   /// as long as a tool call may run: a `stop` waits for the process tree to end.
+  request: func(method: string, params: string) -> result<string, string>;
+}
+
+/// The conversations of the plugin's workspace (wiki: Plugin runtime › Protocol,
+/// `conversation.*`): the `conversation.*` request family. Open to every plugin; it reaches only
+/// the plugin's own tags, kept as `<plugin id>:<tag>`. Which conversation is never the plugin's
+/// to say: the core takes it from the call the plugin is serving, an agent's tool call.
+interface conversation {
+  /// Sends the core request `method` with `params`, a JSON object as text; a method not
+  /// starting with `conversation.` is refused here.
+  /// - `conversation.tags.set` `{ "add"?: [tag], "remove"?: [tag] }`: changes the tags of the
+  ///   conversation whose tool call is being served; answers `{ "tags": [...] }`, all its tags
+  ///   after. Refused outside such a call ("no conversation is calling") and past 12 tags.
+  /// - `conversation.find` `{ "tag": tag }`: answers `{ "conversations": [{ "id", "title" }] }`,
+  ///   the workspace's conversations carrying the plugin's tag, newest first, at most 200.
+  /// Answers the core's answer as JSON text, or why not.
+  request: func(method: string, params: string) -> result<string, string>;
+}
+
+/// The person's go-ahead, asked by the plugin itself (wiki: Plugin runtime › Protocol,
+/// `confirm.ask`): before an action it will not take without them, whatever the agent does and
+/// whatever the approval level. Open to every plugin, only while it serves a conversation's
+/// tool call, which the core takes from the call being served, never from the plugin.
+interface confirm {
+  /// Sends the core request `method` with `params`, a JSON object as text; a method not
+  /// starting with `confirm.` is refused here.
+  /// - `confirm.ask` `{ "action", "target"?, "details", "warnings"?: [string],
+  ///   "typeToConfirm"? }`: shows the person a confirmation card in the conversation and waits
+  ///   for their answer, `{ "decision": "confirmed" | "declined", "reason"? }`; a stop of the
+  ///   turn answers `declined` with the reason `stopped`. The call's timeout is paused while it
+  ///   waits, and the wait has no cap. Refused outside a conversation's tool call ("no
+  ///   conversation is calling") and while another ask of the same call waits.
+  /// Answers the core's answer as JSON text, or why not.
   request: func(method: string, params: string) -> result<string, string>;
 }
 
@@ -283,5 +317,7 @@ world plugin {
   import terminal;
   import run;
   import trash;
+  import conversation;
+  import confirm;
   export rpc;
 }

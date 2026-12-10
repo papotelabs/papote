@@ -154,6 +154,7 @@ mod tests {
             scheme: NetworkScheme::Tcp,
             host: "db.example".into(),
             port: 5432,
+            except: Vec::new(),
         }]);
         assert!(resolve(&b, "localhost"));
         b.set_network(vec![]);

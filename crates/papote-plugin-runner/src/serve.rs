@@ -1,8 +1,11 @@
 //! The runner's loop: hands the component each message from the core, in order, and each due
 //! tick of its timers ([`crate::timers`]) between them, one at a time, and relays what it answers.
+//! A handler call that carries a progress token is opened in [`crate::progress_window`] while it
+//! runs: it holds up every other message meanwhile, as any call does.
 
 use std::time::{Duration, Instant};
 
+use papote_core::plugin::handler_progress::{HANDLER_PROGRESS_CAP, PROGRESS_TOKEN};
 use papote_core::plugin::sandbox::RunnerLimits;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -57,7 +60,13 @@ pub async fn serve(
                 live.set_in_tool_call(method == "tools/call");
                 // What it asks of the core's browser acts for this message's caller.
                 live.set_serving(id.as_ref().and_then(Value::as_u64));
+                // A view's call reporting progress runs on a handler limit from each report.
+                if let Some(token) = progress_token(&incoming, &method) {
+                    live.progress
+                        .open(token, handler_limit, HANDLER_PROGRESS_CAP);
+                }
                 let outcome = plugin.handle(&incoming.line, limit).await;
+                live.progress.close();
                 live.set_serving(None);
                 live.set_in_tool_call(false);
                 relay(lines, id, &method, outcome?)?;
@@ -71,6 +80,20 @@ pub async fn serve(
             }
         }
     }
+}
+
+/// The progress token the core put in a handler call's `params._meta`; never a tool call's,
+/// which keeps its own limit.
+fn progress_token(incoming: &Incoming, method: &str) -> Option<u64> {
+    if method == "tools/call" {
+        return None;
+    }
+    incoming
+        .parsed
+        .as_ref()?
+        .pointer("/params/_meta")?
+        .get(PROGRESS_TOKEN)?
+        .as_u64()
 }
 
 /// Waits until `due`, or for ever when no timer is set.

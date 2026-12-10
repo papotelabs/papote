@@ -19,6 +19,8 @@ use std::time::Duration;
 use papote_core::plugin::activity::{ACTIVITY, Activity};
 use papote_core::plugin::browser::{BROWSER_PREFIX, RelayedRequest};
 use papote_core::plugin::claude_status::CLAUDE_STATUS;
+use papote_core::plugin::confirm_ask::CONFIRM_PREFIX;
+use papote_core::plugin::conversation_tags::CONVERSATION_PREFIX;
 use papote_core::plugin::grant_desk::{GRANT_ASK, GrantAskAnswer};
 use papote_core::plugin::live_grant::{GRANT_UPDATE, LiveGrant};
 use papote_core::plugin::run::RUN_PREFIX;
@@ -43,6 +45,10 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(30);
 /// How long the core may take to answer a [`GRANT_ASK`]: the person is asked, and the call's
 /// own timeout is paused meanwhile; the call ending ends the wait.
 const GRANT_ASK_LIMIT: Duration = Duration::from_secs(3600);
+
+/// How long the core may take to answer a `confirm.ask`: the person's own go-ahead, which has no
+/// cap of its own (a deploy confirmed after lunch). Only a bound on the runner's bookkeeping.
+const CONFIRM_LIMIT: Duration = Duration::from_secs(30 * 24 * 3600);
 
 type Pending = Mutex<HashMap<String, oneshot::Sender<Result<Value, String>>>>;
 
@@ -296,6 +302,40 @@ impl Core {
             return Err(format!("{method:?} is not a run request"));
         }
         self.for_caller(method, serving, params).await
+    }
+
+    /// Relays the plugin's `conversation.*` request `method` ([`CONVERSATION_PREFIX`]) as
+    /// [`Core::run`] relays the runs': `serving` is filled by the runner, never the plugin, and
+    /// the core turns it into the conversation whose tool call is served.
+    pub async fn conversation(
+        &self,
+        method: &str,
+        serving: Option<u64>,
+        params: &str,
+    ) -> Result<Value, String> {
+        if !method.starts_with(CONVERSATION_PREFIX) {
+            return Err(format!("{method:?} is not a conversation request"));
+        }
+        self.for_caller(method, serving, params).await
+    }
+
+    /// Relays the plugin's `confirm.*` request `method` ([`CONFIRM_PREFIX`]) as
+    /// [`Core::conversation`] relays its family: `serving` is filled by the runner, never the
+    /// plugin. The person may take as long as they need: the wait is bounded only by
+    /// [`CONFIRM_LIMIT`], and the call ending (a stop, the process gone) ends it first.
+    pub async fn confirm(
+        &self,
+        method: &str,
+        serving: Option<u64>,
+        params: &str,
+    ) -> Result<Value, String> {
+        if !method.starts_with(CONFIRM_PREFIX) {
+            return Err(format!("{method:?} is not a confirm request"));
+        }
+        let params = object(method, params)?;
+        let relayed = serde_json::to_value(RelayedRequest { serving, params })
+            .map_err(|e| format!("{method}: {e}"))?;
+        self.request_within(method, relayed, CONFIRM_LIMIT).await
     }
 
     /// Asks the core whether the plugin may reach `item` (a value such as

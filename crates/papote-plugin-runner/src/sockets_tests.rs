@@ -15,6 +15,7 @@ fn tcp(host: &str, port: u16) -> NetworkEntry {
         scheme: NetworkScheme::Tcp,
         host: host.into(),
         port,
+        except: Vec::new(),
     }
 }
 
@@ -27,6 +28,7 @@ async fn only_a_granted_tcp_address_is_connected_to() {
             scheme: NetworkScheme::Https,
             host: "localhost".into(),
             port: 443,
+            except: Vec::new(),
         },
     ]);
     assert!(any_granted(&b));

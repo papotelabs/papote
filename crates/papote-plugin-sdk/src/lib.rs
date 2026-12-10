@@ -60,6 +60,7 @@ pub mod http;
 pub mod ids;
 pub mod outbox;
 pub mod programs;
+pub mod progress;
 pub mod rpc;
 pub mod server;
 pub mod tools;
@@ -71,6 +72,7 @@ pub mod component;
 
 pub use args::Args;
 pub use outbox::{Outbox, TimerChange};
+pub use progress::ProgressToken;
 pub use rpc::RpcError;
 pub use server::{Plugin, Server};
 pub use tools::{IMAGE_PATH_META, ToolCall, ToolImage, ToolResult};

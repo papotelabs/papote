@@ -52,6 +52,7 @@ mod plugin;
 mod preopen;
 mod process_host;
 mod programs;
+mod progress_window;
 mod run_folder;
 mod serve;
 mod sockets;

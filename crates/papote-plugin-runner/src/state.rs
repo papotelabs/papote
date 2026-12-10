@@ -68,9 +68,12 @@ impl State {
         }
     }
 
-    /// What is left of the call's allowance, the time held for the person excluded.
+    /// What is left of the call's allowance, the time held for the person excluded, or of the
+    /// time its last progress report gave it, whichever is longer ([`crate::progress_window`]).
     pub fn time_left(&self) -> Duration {
-        self.budget.remaining(&self.broker.held, Duration::ZERO)
+        self.budget
+            .remaining(&self.broker.held, Duration::ZERO)
+            .max(self.broker.progress.left(Duration::ZERO))
     }
 
     /// Starts the allowance of a call, or of an instantiation, of `limit`.
@@ -205,6 +208,28 @@ impl crate::plugin::bindings::papote::plugin::run::Host for State {
     }
 }
 
+/// The `papote:plugin/conversation` import: the workspace's conversations, the one whose tool
+/// call is being served for a tag ([`crate::core::Core::conversation`]).
+impl crate::plugin::bindings::papote::plugin::conversation::Host for State {
+    async fn request(&mut self, method: String, params: String) -> Result<String, String> {
+        let serving = self.broker.serving();
+        let answer = self
+            .broker
+            .core
+            .conversation(&method, serving, &params)
+            .await?;
+        Ok(answer.to_string())
+    }
+}
+
+/// The `papote:plugin/confirm` import: the person's go-ahead, asked during the conversation's
+/// tool call being served ([`crate::broker::Broker::confirm`]); the call's clocks stop meanwhile.
+impl crate::plugin::bindings::papote::plugin::confirm::Host for State {
+    async fn request(&mut self, method: String, params: String) -> Result<String, String> {
+        self.broker.confirm(&method, &params).await
+    }
+}
+
 /// The `papote:plugin/trash` import: the system trash with an undo copy ([`crate::trash`]).
 impl crate::plugin::bindings::papote::plugin::trash::Host for State {
     async fn trash(&mut self, path: String) -> Result<Option<String>, TrashError> {
@@ -262,6 +287,8 @@ impl crate::plugin::bindings::papote::plugin::host::Host for State {
             );
             return;
         }
+        // The call's own progress moves its end, relayed or not.
+        self.broker.progress.heard(&line);
         // A core behind by a backlog (a component notifying in a tight loop) loses notifications
         // rather than holding the runner's memory.
         match self.lines.send_unless_behind(&line, NOTIFY_BACKLOG) {

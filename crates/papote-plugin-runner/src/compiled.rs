@@ -238,6 +238,11 @@ pub fn link(engine: &Engine, component: &Component) -> anyhow::Result<PluginPre<
     bindings::papote::plugin::terminal::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
     bindings::papote::plugin::run::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
     bindings::papote::plugin::trash::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
+    bindings::papote::plugin::conversation::add_to_linker::<State, HasSelf<State>>(
+        &mut linker,
+        |s| s,
+    )?;
+    bindings::papote::plugin::confirm::add_to_linker::<State, HasSelf<State>>(&mut linker, |s| s)?;
     PluginPre::new(linker.instantiate_pre(component)?)
 }
 
