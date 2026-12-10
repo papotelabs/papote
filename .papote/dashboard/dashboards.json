@@ -21,7 +21,33 @@
         {
           "column": 3,
           "config": {
-            "items": []
+            "items": [
+              {
+                "done": false,
+                "id": "t_01M9FGG22BXKKS4H5Y934W9PZK",
+                "text": "squash git"
+              },
+              {
+                "done": false,
+                "id": "t_01M9G1BRRX7GH0B2G436TRWND8",
+                "text": "wf plugin"
+              },
+              {
+                "done": false,
+                "id": "t_01M9G1C2DDMR0CYT1BB03HTGXY",
+                "text": "more dashboard widgets"
+              },
+              {
+                "done": false,
+                "id": "t_01M9G1CFAZ9F2ZXWQ8CKMFNQR0",
+                "text": "better code editor"
+              },
+              {
+                "done": false,
+                "id": "t_01M9G1CYC8HKVW9M28Y9FR3HF4",
+                "text": "visual code viewer plugin"
+              }
+            ]
           },
           "height": 6,
           "id": "p_01M801J3Y1CDGX1SNR5WJ5BDRM",
