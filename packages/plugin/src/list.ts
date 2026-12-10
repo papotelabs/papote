@@ -58,6 +58,24 @@ export interface ListProps extends Keyed {
   scope?: string;
 }
 
+/**
+ * The props of a `ui-list`: a list's, and `reorderable` (not a tree's). With it each row shows a
+ * grip, the person drags a row or presses Alt+↑/↓ on the focused one, and the list sends
+ * `reorder`. The view owns the order: the shell moves no row itself; it says the move aloud and
+ * keeps the focus on the row once the view sends it at its new `index` (a move the view refuses
+ * changes nothing). One row moves at a time, the selection included or not.
+ */
+export interface FlatListProps extends ListProps {
+  reorderable?: boolean;
+}
+
+/** `reorder`: row `key` moved from `from` to `to`, its index once moved (both in the whole list). */
+export interface ListReorderPayload {
+  key: string;
+  from: number;
+  to: number;
+}
+
 /** A row's badge letter (`ListItemProps.decoration`): 1–2 characters. */
 export interface RowDecoration {
   letter: string;
@@ -158,4 +176,9 @@ export interface ListEvents extends Pick<KeyEvents, "focus" | "blur"> {
   key: KeyPayload & Partial<RowRef>;
   /** Without `menu`: the view opens its own `ui-menu` at `x`, `y`. `key` and `index`: the row, if any. */
   contextmenu: { key?: string; index?: number; x: number; y: number; via: "mouse" | "key" };
+}
+
+/** A `ui-list`'s events: a list's, and `reorder` when it is `reorderable`. */
+export interface FlatListEvents extends ListEvents {
+  reorder: ListReorderPayload;
 }

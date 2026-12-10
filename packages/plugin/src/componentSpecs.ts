@@ -2,6 +2,7 @@
 
 import type { Tone } from "./contract.js";
 import type { Tag } from "./components.js";
+import type { SharedProps } from "./componentShared.js";
 
 /** What the shell checks a node against. */
 export interface ComponentSpec {
@@ -17,9 +18,22 @@ export interface ComponentSpec {
   readonly within?: readonly string[];
   /** When set, it holds at most this many children of each tag named. */
   readonly most?: Readonly<Record<string, number>>;
+  /**
+   * When set, it may stand inside at most this many of its own tag, one in the other (a submenu
+   * item in a submenu item): deeper is refused with `bad-node`.
+   */
+  readonly nest?: number;
 }
 
+/**
+ * How many levels a `ui-menu` shows: the menu and its submenus, each opened from an item of the
+ * level before. A `ui-menu-item` stands inside at most `MAX_MENU_DEPTH - 1` others.
+ */
+export const MAX_MENU_DEPTH = 3;
+
 const KEY_EVENTS = ["key", "focus", "blur", "contextmenu"] as const;
+/** What a menu, or a submenu item, holds. */
+const MENU_ENTRIES = ["ui-menu-item", "ui-divider", "ui-menu-heading"] as const;
 const LIST_PROPS = ["count", "label", "density", "selected", "focusKey", "scrollTo", "multiselect", "typeahead", "menu", "scope", "keys"] as const;
 const LIST_EVENTS = ["range", "select", "activate", "toggle", "typeahead", ...KEY_EVENTS] as const;
 
@@ -31,7 +45,7 @@ export const COMPONENTS = {
   "ui-text": { props: ["tone", "size", "emphasis", "truncate"], events: [], children: true },
   "ui-heading": { props: ["level", "tone", "size", "emphasis"], events: [], children: true },
   "ui-code": { props: [], events: [], children: true },
-  "ui-badge": { props: ["icon", "tone"], events: [], children: true },
+  "ui-badge": { props: ["icon", "tone", "mark"], events: [], children: true },
   "ui-chip": { props: ["icon", "tone", "selected", "disabled", "caret", "size", "label", "mono", "dashed", "maxWidth"], events: ["press"], children: true },
   "ui-button": { props: ["tone", "size", "emphasis", "icon", "disabled", "label", "keys"], events: ["press", ...KEY_EVENTS], children: true },
   "ui-icon-button": { props: ["icon", "label", "tone", "size", "disabled", "keys"], events: ["press", ...KEY_EVENTS], children: false },
@@ -52,8 +66,17 @@ export const COMPONENTS = {
     children: false,
     within: ["ui-tabs"],
   },
-  "ui-menu": { props: ["open", "anchor", "at", "label"], events: ["close"], children: true, only: ["ui-menu-item", "ui-divider"] },
-  "ui-menu-item": { props: ["label", "icon", "keys", "danger", "disabled", "checked"], events: ["select"], children: false, within: ["ui-menu"] },
+  "ui-menu": { props: ["open", "anchor", "at", "label"], events: ["close"], children: true, only: [...MENU_ENTRIES] },
+  "ui-menu-item": {
+    props: ["label", "icon", "keys", "danger", "disabled", "checked", "open", "copyText"],
+    events: ["select"],
+    // Items of its own: a submenu.
+    children: true,
+    only: [...MENU_ENTRIES],
+    within: ["ui-menu", "ui-menu-item"],
+    nest: MAX_MENU_DEPTH - 1,
+  },
+  "ui-menu-heading": { props: ["label"], events: [], children: false, within: ["ui-menu", "ui-menu-item"] },
   "ui-popover": { props: ["open", "anchor", "placement", "label", "width", "compactWidth"], events: ["close"], children: true },
   "ui-dialog": { props: ["open", "title", "size"], events: ["close"], children: true },
   "ui-rail": { props: ["label", "side", "orientation"], events: ["select"], children: true, only: ["ui-rail-item", "ui-divider"] },
@@ -85,7 +108,7 @@ export const COMPONENTS = {
   "ui-markdown": { props: ["text", "path", "wikiLinks", "scrollTo"], events: ["link", "scroll"], children: false },
   "ui-svg": { props: ["svg", "label", "fit", "zoom"], events: [], children: false },
   "ui-graph": { props: ["label", "nodes", "edges", "groups", "direction", "selected", "fit", "empty", "edgeLabels", "focus", "minimap", "legend"], events: ["select", "contextmenu", "toggle"], children: false },
-  "ui-list": { props: [...LIST_PROPS], events: [...LIST_EVENTS], children: true, only: ["ui-list-item"] },
+  "ui-list": { props: [...LIST_PROPS, "reorderable"], events: [...LIST_EVENTS, "reorder"], children: true, only: ["ui-list-item"] },
   "ui-tree": { props: [...LIST_PROPS], events: [...LIST_EVENTS], children: true, only: ["ui-list-item"] },
   "ui-list-item": {
     props: ["index", "key", "depth", "expandable", "expanded", "icon", "label", "detail", "sortKeys", "dim", "tone", "decoration", "menuContext"],
@@ -109,13 +132,19 @@ export const COMPONENTS = {
   "ui-grid-handle": { props: [], events: [], children: true },
   "ui-panel": { props: ["label", "lent", "missing", "tone"], events: [], children: true },
   "ui-scroll": { props: ["label"], events: [], children: true },
-  "ui-table": { props: ["label", "columns", "sort", "selectable", "selected", "virtual"], events: ["sort", "select", "activate", "toggle"], children: true, only: ["ui-table-row"] },
-  "ui-table-row": { props: ["key", "depth", "expandable", "expanded", "kind"], events: [], children: true, within: ["ui-table"] },
+  "ui-table": {
+    props: ["label", "columns", "sort", "selectable", "selected", "virtual", "reorderable", "menu"],
+    events: ["sort", "select", "activate", "toggle", "rowclick", "rowcontextmenu", "reorder"],
+    children: true,
+    only: ["ui-table-row"],
+  },
+  "ui-table-row": { props: ["key", "depth", "expandable", "expanded", "kind", "span", "detailOf", "menuContext"], events: [], children: true, within: ["ui-table"] },
   "ui-kv": { props: ["label", "layout"], events: [], children: true, only: ["ui-kv-item"] },
   "ui-kv-item": { props: ["label", "mono"], events: [], children: true, within: ["ui-kv"] },
   "ui-stat": { props: ["label", "value", "delta", "trend", "deltaTone", "hint", "tone"], events: [], children: false },
-  "ui-card": { props: ["title", "subtitle", "icon", "level"], events: [], children: true },
+  "ui-card": { props: ["title", "subtitle", "icon", "level", "label"], events: [], children: true, most: { "ui-card-header": 1 } },
   "ui-card-actions": { props: [], events: [], children: true, within: ["ui-card"] },
+  "ui-card-header": { props: [], events: [], children: true, within: ["ui-card"] },
   "ui-findings": { props: ["label", "groups", "empty"], events: ["open"], children: false },
   "ui-file-icon": { props: ["path", "dir"], events: [], children: false },
   "ui-item-list": {
@@ -194,6 +223,32 @@ export const COMPONENTS = {
 /** The spec of `tag`; `undefined` for a tag that is not a component (`"constructor"` included). */
 export function componentSpec(tag: string): ComponentSpec | undefined {
   return Object.hasOwn(COMPONENTS, tag) ? COMPONENTS[tag as Tag] : undefined;
+}
+
+/** The props every component takes besides its own (`SharedProps`): listed once here, not in each entry above. */
+export const SHARED_PROPS = ["anchor"] as const satisfies readonly (keyof SharedProps)[];
+
+/** An `anchor` prop: letters, digits, `_` and `-`, 1 to 64 characters (wiki: Show links). */
+export const ANCHOR_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Whether a component of `spec` takes prop `name`: one of its own, or a shared one. */
+export function takesProp(spec: ComponentSpec, name: string): boolean {
+  return spec.props.includes(name) || (SHARED_PROPS as readonly string[]).includes(name);
+}
+
+/**
+ * Whether prop `name` of a node of `spec` is the shared one. A tag's own prop of that name keeps
+ * its meaning: a `ui-popover`'s and a `ui-menu`'s `anchor` is the node they open at, and an
+ * overlay, drawn only while open, is not a place to show anyway.
+ */
+export function isSharedProp(spec: ComponentSpec, name: string): boolean {
+  return !spec.props.includes(name) && (SHARED_PROPS as readonly string[]).includes(name);
+}
+
+/** Why `value` is refused for prop `name` of a node of `spec` when it is a shared one, or null (`null` removes it; any other prop: null). */
+export function sharedPropFault(spec: ComponentSpec, name: string, value: unknown): string | null {
+  if (name !== "anchor" || !isSharedProp(spec, name) || value === null || value === undefined) return null;
+  return typeof value === "string" && ANCHOR_PATTERN.test(value) ? null : "anchor is 1 to 64 letters, digits, _ or -.";
 }
 
 /** The tones, in the order of the `Tone` type. */

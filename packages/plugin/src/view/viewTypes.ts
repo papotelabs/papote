@@ -1,10 +1,12 @@
 // The types of a view's side of the contract (`View` and what it takes), apart from their
 // implementation in view.ts, which re-exports them.
 
-import type { ComponentEvents, ComponentProps, Tag } from "../components.js";
+import type { ComponentEvents, NodeProps, Tag } from "../components.js";
 import type { CommandTag, WidgetCommands } from "../diff.js";
 import type { Tone } from "../contract.js";
-import { ROOT_ID, type InitMessage, type NavigateMessage, type ThemeInfo, type ViewSize, type MutationRecord, type SuggestItem, type WireElement, type WireText, type WorkerMessage } from "../protocol.js";
+import type { NotifyOptions, ProposeOptions, ProposeResult, TurnEnd } from "../viewAsks.js";
+import type { ViewStateStore } from "../viewState.js";
+import { ROOT_ID, type CallProgress, type InitMessage, type NavigateMessage, type ThemeInfo, type ViewSize, type ViewWorkspace, type MutationRecord, type SuggestItem, type WireElement, type WireText, type WorkerMessage } from "../protocol.js";
 
 /** What a view needs of its worker scope; a dedicated worker's `self` fits. */
 export interface Port {
@@ -31,8 +33,13 @@ export interface ToastOptions {
   /** Replaces the toast of that id if it is still shown; a fresh id otherwise. */
   id?: string;
   tone?: Tone;
-  /** One button: `label` (**Undo**) and what pressing it runs. */
-  action?: { label: string; run: () => unknown };
+  /**
+   * One button: `label` (**Undo**) and what pressing it does: `run`, and/or `open`, an `https:`
+   * address the shell opens in the system's browser (the button shows its host, the whole address
+   * on hover). An `open` that is not a well-formed `https:` address is dropped, with a console
+   * warning; an action left with neither is not shown.
+   */
+  action?: { label: string; run?: () => unknown; open?: string };
   /** How long it stays; the shell's default otherwise (6 s, 10 s with an action). */
   timeoutMs?: number;
 }
@@ -74,11 +81,21 @@ export class CallError extends Error {
   }
 }
 
+/**
+ * How {@link View.call} runs. `onProgress`: the call asks for the handler's progress (the backend's
+ * `Outbox::progress`): each report runs `onProgress`, in order, all before the promise settles,
+ * and gives the handler another 15 s from then, up to 10 minutes in all; without it a handler
+ * has 15 s. Not run after the call settles or the view goes away; a throw in it fails the view.
+ */
+export interface CallOptions {
+  onProgress?: (progress: CallProgress) => unknown;
+}
+
 export interface View {
   /** A text node; keep it to change its text with `setText`. */
   text(data: string | number): WireText;
   /** An element: a `ui-*` tag, its props, its children, and handlers of its events. */
-  el<T extends Tag>(tag: T, props?: ComponentProps[T], children?: readonly Child[], on?: EventHandlers<T>): ElementNode<T>;
+  el<T extends Tag>(tag: T, props?: NodeProps<T>, children?: readonly Child[], on?: EventHandlers<T>): ElementNode<T>;
   /**
    * Inserts `node` (and its subtree) as child `index` of `parent`. A node sent away by
    * `remove` cannot come back: this throws for it (its handlers are gone, and the shell would get
@@ -101,10 +118,10 @@ export interface View {
    * node has had is used, so the shell shows a value the view sets on its own unless the person
    * changed it since. Throws for a removed node.
    */
-  setProp<T extends Tag, K extends keyof ComponentProps[T] & string>(
+  setProp<T extends Tag, K extends keyof NodeProps<T> & string>(
     node: ElementNode<T>,
     name: K,
-    value: ComponentProps[T][K] | null,
+    value: NodeProps<T>[K] | null,
     seq?: number,
   ): MutationRecord;
   /** Sends records to the shell, in order, in one message: send one batch per update. */
@@ -112,9 +129,9 @@ export interface View {
   /**
    * Calls a handler of this plugin's backend. Resolves with its value (typed as you assert it),
    * rejects with a {@link CallError}: code `disposed` for a call still waiting when the view
-   * goes away, or made after.
+   * goes away, or made after. With `options.onProgress`, see {@link CallOptions}.
    */
-  call<T = unknown>(handler: string, args?: Record<string, unknown>): Promise<T>;
+  call<T = unknown>(handler: string, args?: Record<string, unknown>, options?: CallOptions): Promise<T>;
   /**
    * In a view another plugin hosts (a Dashboard panel): asks the host to save `config` as this
    * view's settings, replacing them. Resolves once saved (the new settings then come back in the
@@ -136,6 +153,18 @@ export interface View {
   onViewEvent(name: string, fn: (data: unknown) => unknown): void;
   /** The size class, theme and locale as the shell last told them; `null` before `init`. */
   environment(): ViewEnvironment | null;
+  /**
+   * The workspace the view is drawn in (`init.workspace`: slug and name, as when the view
+   * started); `null` before `init`, outside a workspace, or from a shell that does not send it.
+   */
+  workspace(): ViewWorkspace | null;
+  /**
+   * The route of this view's own plugin's settings page in its workspace,
+   * `/settings/plugins/<plugin>?ws=<slug>`, with `#setting-<key>` for one setting (Settings
+   * scrolls to it and rings it). For a `ui-link` `href` or `navigate`. `null` when `workspace()`
+   * is, or the shell did not send `init.plugin`.
+   */
+  settingsRoute(key?: string): string | null;
   /**
    * Runs `fn(environment, changed)` each time a later `init` changes the size class, the theme
    * or the locale (the slot was resized, the person switched theme or language); not for the
@@ -207,6 +236,57 @@ export interface View {
    * person's typing from elsewhere.
    */
   command<T extends CommandTag, N extends keyof WidgetCommands[T] & string>(node: ElementNode<T>, name: N, args?: WidgetCommands[T][N]): void;
+  /**
+   * Opens `url`, an `https:` address, in the system's browser. Call it from an event handler: the
+   * shell honours it only within about a second (`ACT_GESTURE_MS`) of the person's press or key
+   * that reached this view as an event or a toast action, and opens one address per press.
+   * Rejects with a {@link CallError}: `not-https` (checked before anything is sent), `no-gesture`,
+   * `open-failed`, `disposed`. No grant is needed. A menu item or toast action may say `open`
+   * instead, with no gesture rule: the shell opens it in the press itself.
+   */
+  openExternal(url: string): Promise<void>;
+  /**
+   * Puts `text` on the clipboard. Needs the plugin's grant `capability:clipboard.write` and,
+   * as {@link View.openExternal}, the person's press within about a second. Rejects with a
+   * {@link CallError}: `too-large` (over `COPY_TEXT_MAX_BYTES`, checked before anything is sent),
+   * `not-granted`, `no-gesture`, `clipboard-failed`, `disposed`. Saying "Copied" is the view's
+   * business (a `toast`).
+   */
+  copyText(text: string): Promise<void>;
+  /**
+   * Proposes a new conversation in the view's workspace for `agent`, its `task` put in the composer
+   * unsent, marked "Proposed by <plugin>"; the shell opens it, and the person reviews the task and
+   * presses Send (nothing is sent by itself). Call it from an event handler: as
+   * {@link View.openExternal}, the shell honours it only within about a second of the person's press
+   * in this view, one proposal per press. Resolves with the new conversation's id. Rejects with a
+   * {@link CallError}: `invalid` (checked before anything is sent), `no-gesture`, `no-workspace`,
+   * `disposed`, or the core's own code and words: -32602 (an agent the workspace lacks, the message
+   * listing those it has), -32001 (a folder outside the workspace, more than ten a minute).
+   */
+  proposeConversation(options: ProposeOptions): Promise<ProposeResult>;
+  /**
+   * Raises a notification: a bell entry "<Plugin>: <title>", with a toast and a desktop
+   * notification as the person's settings say, and an optional button opening `action.route`, a
+   * page of the view's workspace (`papote:<route>`, `/w/<workspace>/…`, `show:…`). No press needed.
+   * Rejects with a {@link CallError}: `invalid` (checked before anything is sent; a route that is
+   * none of those forms too), `no-workspace`, `disposed`, or the core's own code and words: -32602
+   * or -32001 (a link outside the workspace, more than five a minute).
+   */
+  notify(options: NotifyOptions): Promise<void>;
+  /**
+   * Runs `handler({ conversation, outcome })` each time a turn of a conversation of the view's
+   * workspace ends (`completed`, `closed` by the agent, `stopped` by the person); never for a turn
+   * waiting on a card. From now on, nothing replayed. Answers what removes it; the shell sends turn
+   * ends only to a view that has a handler. A throw fails the view, as in `onInit`.
+   */
+  onTurnEnd(handler: (end: TurnEnd) => unknown): () => void;
+  /**
+   * The view's own small store, kept by Papote for its plugin in its workspace across restarts.
+   * Each method rejects with a {@link CallError}: `invalid` (a bad key or value, checked before
+   * anything is sent), `no-workspace`, `disposed`, or the core's own code and words: -32602 (over a
+   * limit: 200 keys, 256 KiB in all), -32001 (the plugin is no longer added to the workspace).
+   */
+  readonly state: ViewStateStore;
   /** Runs `fn` when the view goes away; the worker is stopped a second later. */
   onDispose(fn: () => unknown): void;
   /** Gives up: the shell stops the view and shows `message` with Reload. */

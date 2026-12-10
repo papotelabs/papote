@@ -219,8 +219,10 @@ export interface PageContext {
   readonly theme: ThemeInfo;
   readonly locale: string;
   readonly size: ViewSize;
-  /** The workspace the view is drawn in. */
+  /** The workspace the view is drawn in: its slug, as in `/w/<slug>`. */
   readonly workspace: string;
+  /** That workspace's name, as when the view started; absent from an older shell. */
+  readonly workspaceName?: string;
   /** The view's own plugin id. */
   readonly plugin: string;
   /** Calls a handler of the plugin's backend (`plugin.call`); rejects with its error. */

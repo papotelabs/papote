@@ -6,7 +6,7 @@
 //   or kept and updated in place while its key stays (`showDrawn`).
 // - `refill`: the records that empty a parent and fill it again.
 
-import type { ComponentProps, Tag } from "../components.js";
+import type { NodeProps, Tag } from "../components.js";
 import type { MutationRecord, WireText } from "../protocol.js";
 import { el, insert, remove, setProp, setText, text } from "./index.js";
 import type { Child, ElementNode } from "./view.js";
@@ -36,7 +36,7 @@ export class LiveText {
 }
 
 /** One prop of a node that sends `setProp` only when its value changes (compared as JSON). */
-export class LiveProp<T extends Tag, K extends keyof ComponentProps[T] & string> {
+export class LiveProp<T extends Tag, K extends keyof NodeProps<T> & string> {
   readonly node: ElementNode<T>;
   readonly name: K;
   private last: string;
@@ -48,7 +48,7 @@ export class LiveProp<T extends Tag, K extends keyof ComponentProps[T] & string>
   }
 
   /** The records that set the prop to `value` (`null` removes it): none when it already is. */
-  set(value: ComponentProps[T][K] | null): MutationRecord[] {
+  set(value: NodeProps<T>[K] | null): MutationRecord[] {
     const json = JSON.stringify(value ?? null);
     if (json === this.last) return [];
     this.last = json;
@@ -72,7 +72,7 @@ export class Region {
   private drawn: Drawn<never> | null = null;
 
   /** `props`: the stack's (no gap unless given); `events`: its handlers (`blur`...). */
-  constructor(props?: ComponentProps["ui-stack"], events: Parameters<typeof el<"ui-stack">>[3] = {}) {
+  constructor(props?: NodeProps<"ui-stack">, events: Parameters<typeof el<"ui-stack">>[3] = {}) {
     this.node = el("ui-stack", props ?? { gap: 0 }, [], events);
   }
 

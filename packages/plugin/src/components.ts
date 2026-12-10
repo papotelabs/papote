@@ -23,19 +23,19 @@ import type { DiffProps } from "./diff.js";
 import type { BlameProps, CommitListProps, ConflictProps } from "./git.js";
 import type { ComboboxProps, FieldNotes, IconPickerProps, KvEditorProps, MultiPickerProps, NumberFieldProps, RangeSliderProps, SliderProps, TagInputProps } from "./forms.js";
 import type { CodeEditorProps } from "./editor.js";
-import type { ListItemProps, ListProps } from "./list.js";
+import type { FlatListProps, ListItemProps, ListProps } from "./list.js";
 import type { LogProps } from "./log.js";
 import type { MarkdownProps } from "./markdown.js";
 import type { GraphProps } from "./graph.js";
 import type { SlotProps } from "./slot.js";
 import type { TerminalProps } from "./terminal.js";
-import type { Align, Gap, Emphasis, Inset, Justify, Keyed, Look, MenuProps, Placement, Scoped, Size } from "./componentShared.js";
+import type { Align, Gap, Emphasis, Inset, Justify, Keyed, Look, MenuProps, Placement, Scoped, SharedProps, Size } from "./componentShared.js";
 
 export type { ChoiceOption, ListboxGroup, ListboxProps, PathMode, PathPicking, SelectOption } from "./choices.js";
 export type * from "./componentShared.js";
 export type { ComponentEvents } from "./componentEvents.js";
 export type { ComponentSpec } from "./componentSpecs.js";
-export { COMPONENTS, TONES, componentSpec } from "./componentSpecs.js";
+export { ANCHOR_PATTERN, COMPONENTS, MAX_MENU_DEPTH, SHARED_PROPS, TONES, componentSpec, isSharedProp, sharedPropFault, takesProp } from "./componentSpecs.js";
 
 /**
  * A tab's second mark, drawn after its label as a small pill: `icon` then `text` (a session an
@@ -66,8 +66,11 @@ export interface ComponentProps {
   /** `level` 1 is a tab's page title. */
   "ui-heading": Look & { level?: 1 | 2 | 3 | 4 | 5 | 6 };
   "ui-code": Record<never, never>;
-  /** `icon`: a Lucide name. */
-  "ui-badge": { icon?: string; tone?: Tone };
+  /**
+   * `icon`: a Lucide name, before the text. `mark`: a dot before the text (and the icon), in the
+   * badge's tone, as a state's light ("● Running"); decorative, the text says the state.
+   */
+  "ui-badge": { icon?: string; tone?: Tone; mark?: boolean };
   /** A small pill of text, or a picker's trigger: see {@link ChipProps}. */
   "ui-chip": ChipProps;
   /**
@@ -163,12 +166,32 @@ export interface ComponentProps {
     mark?: TabMark;
   };
   /**
-   * A menu of `ui-menu-item`s (and `ui-divider`s), drawn by the shell above the view. Opens by
-   * `anchor` (a node's id), or at `at` (from a `contextmenu` event).
+   * A menu of `ui-menu-item`s (and `ui-divider`s and `ui-menu-heading`s), drawn by the shell above
+   * the view. Opens by `anchor` (a node's id), or at `at` (from a `contextmenu` event). A
+   * `ui-menu-item` holding items of its own is a submenu (see {@link MAX_MENU_DEPTH}).
    */
   "ui-menu": { open?: boolean; anchor?: string; at?: { x: number; y: number }; label: string };
-  /** `keys`: shown only (`Ctrl ↵`); `checked`: a check item. */
-  "ui-menu-item": { label: string; icon?: string; keys?: string; danger?: boolean; disabled?: boolean; checked?: boolean };
+  /**
+   * `keys`: shown only (`Ctrl ↵`); `checked`: a check item. `open`: an `https:` address the shell
+   * opens in the system's browser when the item is chosen (the item shows its host, the whole
+   * address on hover; any other address draws the item disabled, with a console warning).
+   * `copyText`: text the shell puts on the clipboard when the item is chosen (at most 1,000,000
+   * characters); it needs `capability:clipboard.write`, else the item is drawn disabled. Either
+   * way the item's `select` is sent too, when listened to.
+   *
+   * Children (`ui-menu-item`s, `ui-divider`s, `ui-menu-heading`s) make it a submenu, marked `›`:
+   * a click, hovering, Enter, Space or → opens it beside the item, ← or Escape closes it back to
+   * the item. Opening it sends nothing and runs no `open` nor `copyText`; choosing an item in it
+   * closes the whole menu (`close` with `select`). A menu nests at most {@link MAX_MENU_DEPTH}
+   * levels deep: an item deeper is refused (`bad-node`).
+   */
+  "ui-menu-item": { label: string; icon?: string; keys?: string; danger?: boolean; disabled?: boolean; checked?: boolean; open?: string; copyText?: string };
+  /**
+   * A heading inside a `ui-menu` (or a submenu): text that names the items after it, up to the
+   * next heading. Not an item: the arrow keys skip it, and it is the accessible name of the
+   * group of items it heads (`role="group"`).
+   */
+  "ui-menu-heading": { label: string };
   /**
    * A panel of any nodes, drawn by the shell above the view, placed by `anchor` (a node's id).
    * `width`: its width in rem (10 to 40; any other value is none), steady as its content
@@ -261,7 +284,7 @@ export interface ComponentProps {
    * `range` (wiki: Remote rendering, "Virtual lists"). The shell owns the keys among the rows,
    * focus, selection and scrolling. Holds only `ui-list-item`s.
    */
-  "ui-list": ListProps;
+  "ui-list": FlatListProps;
   /** A virtual tree: a `ui-list` whose rows have a `depth` and may expand. */
   "ui-tree": ListProps;
   /** One row of a `ui-list` or `ui-tree`, placed by its `index`. Children: badges, text, a text field (rename). */
@@ -320,6 +343,8 @@ export interface ComponentProps {
   "ui-card": CardProps;
   /** The actions of a `ui-card`'s head, only there: buttons, icon buttons, a chip or a menu's trigger. */
   "ui-card-actions": Record<never, never>;
+  /** A `ui-card`'s own head content, only there and at most one: drawn instead of its `title` and `subtitle`. */
+  "ui-card-header": Record<never, never>;
   /** A findings list: grouped, counted, with severity and a location link; see {@link FindingsProps}. */
   "ui-findings": FindingsProps;
   /** A file's or folder's icon from its path; see {@link FileIconProps}. */
@@ -388,3 +413,9 @@ export interface ComponentProps {
 
 /** A component's tag. */
 export type Tag = keyof ComponentProps;
+
+/**
+ * What a node of `tag` takes: its own props and the shared ones (`anchor`, see {@link SharedProps});
+ * a tag's own prop of the same name wins (a `ui-popover`'s `anchor`).
+ */
+export type NodeProps<T extends Tag> = ComponentProps[T] & Omit<SharedProps, keyof ComponentProps[T]>;

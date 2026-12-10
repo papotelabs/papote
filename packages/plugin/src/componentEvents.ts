@@ -15,7 +15,7 @@ import type { DiffEvents } from "./diff.js";
 import type { BlameEvents, CommitListEvents, ConflictEvents } from "./git.js";
 import type { ComboboxEvents, IconPickerEvents, KvEditorEvents, MultiPickerEvents, NumberFieldEvents, RangeSliderEvents, SliderEvents, TagInputEvents } from "./forms.js";
 import type { CodeEditorEvents } from "./editor.js";
-import type { ListEvents } from "./list.js";
+import type { FlatListEvents, ListEvents } from "./list.js";
 import type { LogEvents } from "./log.js";
 import type { MarkdownLinkPayload, MarkdownScroll } from "./markdown.js";
 import type { SlotEvents } from "./slot.js";
@@ -66,6 +66,7 @@ export interface ComponentEvents {
   "ui-tab": Record<never, never>;
   "ui-menu": { close: ClosePayload };
   "ui-menu-item": { select: null };
+  "ui-menu-heading": Record<never, never>;
   "ui-popover": { close: ClosePayload };
   "ui-dialog": { close: ClosePayload };
   /** `key`: the item pressed. */
@@ -83,7 +84,7 @@ export interface ComponentEvents {
   "ui-svg": Record<never, never>;
   /** `select`: a node was pressed (or Enter on it): its `id`. */
   "ui-graph": GraphEvents;
-  "ui-list": ListEvents;
+  "ui-list": FlatListEvents;
   "ui-tree": ListEvents;
   "ui-list-item": Record<never, never>;
   /** `path`: the whole path, in the form of the machine the server runs on. */
@@ -107,6 +108,7 @@ export interface ComponentEvents {
   "ui-stat": Record<never, never>;
   "ui-card": Record<never, never>;
   "ui-card-actions": Record<never, never>;
+  "ui-card-header": Record<never, never>;
   "ui-findings": FindingsEvents;
   "ui-file-icon": Record<never, never>;
   "ui-item-list": ItemListEvents;

@@ -3,6 +3,9 @@
 // definition, used by the shell (which checks what a worker sends against it) and by views.
 
 import type { Tone } from "./contract.js";
+import type { CopyTextMessage, OpenExternalMessage } from "./hostActs.js";
+import type { NotifyMessage, ProposeMessage, TurnEndedMessage, WatchTurnsMessage } from "./viewAsks.js";
+import type { StateGetMessage, StateSetMessage } from "./viewState.js";
 
 /** The view contract this version speaks, sent in `init`. */
 export const VIEW_API = 1;
@@ -60,8 +63,12 @@ export interface ToastMessage {
   /** One line, at most 200 characters (longer is cut). */
   text: string;
   tone?: Tone;
-  /** `label`: at most 40 characters. */
-  action?: { label: string };
+  /**
+   * `label`: at most 40 characters. `open`: an `https:` address the shell opens in the system's
+   * browser when the button is pressed (it shows the address's host, and the whole address on
+   * hover); any other address drops the action. Without `open`, the action needs the toast's `id`.
+   */
+  action?: { label: string; open?: string };
   timeoutMs?: number;
 }
 
@@ -160,10 +167,22 @@ export const SUGGEST_MAX = 20;
 /** A suggestion's value, label and detail are cut to this many characters. */
 export const SUGGEST_TEXT_MAX = 200;
 
+/**
+ * One progress report of a long handler call (`call(handler, args, { onProgress })`): how far it
+ * is (`progress`, a finite number ≥ 0), what that reaches when done (`total`, when the plugin
+ * knows) and what it is doing (`message`, one line of at most 200 characters).
+ */
+export interface CallProgress {
+  progress: number;
+  total?: number;
+  message?: string;
+}
+
 /** What a view's worker may send. */
 export type WorkerMessage =
   | { t: "mutations"; records: MutationRecord[] }
-  | { t: "call"; id: number; handler: string; args: Record<string, unknown> }
+  /** `progress: true`: the view hears the handler's progress reports (`call-progress`) before the `result`. */
+  | { t: "call"; id: number; handler: string; args: Record<string, unknown>; progress?: true }
   | { t: "pong" }
   /** The view gave up: the shell stops it and shows `message`. */
   | { t: "error"; code: string; message: string }
@@ -172,7 +191,14 @@ export type WorkerMessage =
   | CommandMessage
   | ConfigMessage
   | AnnounceMessage
-  | SuggestMessage;
+  | SuggestMessage
+  | OpenExternalMessage
+  | CopyTextMessage
+  | ProposeMessage
+  | NotifyMessage
+  | WatchTurnsMessage
+  | StateGetMessage
+  | StateSetMessage;
 
 export interface ThemeInfo {
   mode: "light" | "dark";
@@ -198,6 +224,20 @@ export interface InitMessage {
   theme: ThemeInfo;
   locale: string;
   size: ViewSize;
+  /**
+   * The workspace the view is drawn in, as it was when the view started (a rename later is not
+   * told). In every slot: a tab, a pane, a status item, a card, a viewer, a lent view (a Dashboard
+   * panel). Absent when the view stands in no workspace, and from a shell older than this field.
+   */
+  workspace?: ViewWorkspace;
+  /** The view's own plugin id; absent from a shell older than this field. */
+  plugin?: string;
+}
+
+/** The workspace a view is drawn in (`init.workspace`): its slug, as in `/w/<slug>`, and its name. */
+export interface ViewWorkspace {
+  slug: string;
+  name: string;
 }
 
 /**
@@ -233,6 +273,8 @@ export type ShellMessage =
    */
   | { t: "result"; id: number; ok: true; value: unknown }
   | { t: "result"; id: number; ok: false; error: { code: number | string; message: string; data?: Record<string, unknown> } }
+  /** A progress report of the handler of `call` `id`, sent with `progress: true`; always before its `result`. */
+  | ({ t: "call-progress"; id: number } & CallProgress)
   /** A record was refused (the others of its batch were applied), or a command or a `navigate` was. */
   | { t: "error"; code: RefusalCode; node: string | null; message: string }
   /** The watchdog: answer `pong`, or the shell stops the view after 10 s. */
@@ -254,6 +296,8 @@ export type ShellMessage =
   | { t: "visible" }
   /** The person pressed the action of the view's toast `id`; the toast is gone. */
   | { t: "toast-action"; id: string }
+  /** A turn of the view's workspace ended; only while the view watches (`watch-turns`). */
+  | TurnEndedMessage
   /** The view goes away; its worker is stopped a second later. */
   | { t: "dispose" };
 

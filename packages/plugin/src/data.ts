@@ -28,6 +28,20 @@ export interface TableRowProps {
   expandable?: boolean;
   expanded?: boolean;
   kind?: TableRowKind;
+  /**
+   * One cell across every column, holding all the row's children (any nodes: a `ui-log`, a
+   * `ui-kv`), for a detail under a row (a run's output under the run). A span row is never
+   * selected, clicked, dragged nor counted in `reorder`; send it right after its row. Its height
+   * is its content's: in a `virtual` table, which sizes rows by the first, keep span rows out.
+   */
+  span?: boolean;
+  /**
+   * A span row's: the `key` of the row it details. That row tells assistive software it
+   * controls this one (`aria-controls`); give that row `expandable` and `expanded` too.
+   */
+  detailOf?: string;
+  /** The facts the table's `menu` opens with for this row (at most 1 KB of JSON). */
+  menuContext?: Record<string, unknown>;
 }
 
 /**
@@ -38,12 +52,37 @@ export interface TableRowProps {
  * Enter on a row with a `key` selects it (`selected`, the shell shows it at once) and sends
  * `select`; a double-click sends `activate`. `virtual`: the table draws only the rows near the
  * window (the view still sends them all, at most the view's 20,000 nodes), for a long table.
+ *
+ * A row with a `key` is focusable (one Tab stop for the table, ↑ ↓ move) once the table is
+ * `selectable` or `reorderable`, names a `menu`, or listens to `rowclick` or `rowcontextmenu`.
+ * `reorderable`: such a row shows a grip and is dragged, or moved with Alt+↑/↓, and the table
+ * sends `reorder`; the view owns the order: the shell moves nothing itself, it says the move
+ * aloud and keeps the focus on the row once the view sends the rows in their new order (a move
+ * the view refuses changes nothing). `menu`: a `shell.menu` place opened on a row (right-click,
+ * the Menu key, Shift+F10) with the row's `menuContext`; the table then sends no `rowcontextmenu`.
  */
 export interface TableExtras {
   sort?: TableSort | null;
   selectable?: boolean;
   selected?: string;
   virtual?: boolean;
+  reorderable?: boolean;
+  menu?: string;
+}
+
+/** How a row event came: the pointer, or the keyboard (Enter or Space; the Menu key or Shift+F10). */
+export type RowVia = "mouse" | "key";
+
+/**
+ * A row moved: `from` and `to` count the rows that may move (with a `key`, neither `span` nor of a
+ * `kind`) in the order the view sent them; `to` is the row's index once moved. `before`: the
+ * movable row it now stands before, null at the end.
+ */
+export interface TableReorderPayload {
+  key: string;
+  from: number;
+  to: number;
+  before: string | null;
 }
 
 /** The events of a `ui-table`. */
@@ -56,6 +95,12 @@ export interface TableEvents {
   activate: { key: string };
   /** The chevron of a tree row, or → on a closed row and ← on an open one. */
   toggle: { key: string; expanded: boolean };
+  /** A click on a row with a `key` (not on a control in it), or Enter or Space on it (`via` `key`). */
+  rowclick: { key: string; via: RowVia };
+  /** Without `menu`: a right-click, the Menu key or Shift+F10 on a row; `x`, `y` from the view's top-left corner, for a `ui-menu`'s `at`. */
+  rowcontextmenu: { key: string; x: number; y: number; via: RowVia };
+  /** A `reorderable` table's row was dragged, or moved with Alt+↑/↓; see {@link TableReorderPayload}. */
+  reorder: TableReorderPayload;
 }
 
 /** A key-value list (a `<dl>`): its children are `ui-kv-item`s, only those. */
@@ -92,15 +137,19 @@ export interface StatProps {
 }
 
 /**
- * A card: a head with `title`, `subtitle` and, from a `ui-card-actions` child, actions; the other
- * children are its body. `icon`: a Lucide name before the title. `level`: the title's heading
- * level (2 when absent); the shell adds the view's own offset.
+ * A card, a bordered box: a head with `title`, `subtitle` and, from a `ui-card-actions` child,
+ * actions; the other children are its body. `icon`: a Lucide name before the title. `level`: the
+ * title's heading level (2 when absent); the shell adds the view's own offset. A `ui-card-header`
+ * child (one) stands in the head instead of `title` and `subtitle` (a name with a status beside
+ * it). Without a title, a header or actions there is no head: a plain bordered container.
+ * `label`: its accessible name when it has no `title` (a named region); none: a plain box.
  */
 export interface CardProps {
-  title: string;
+  title?: string;
   subtitle?: string;
   icon?: string;
   level?: 2 | 3 | 4 | 5 | 6;
+  label?: string;
 }
 
 /** How serious a finding is, from the worst. */

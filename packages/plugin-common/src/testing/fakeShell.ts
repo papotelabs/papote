@@ -126,6 +126,16 @@ export class FakeShell<M = unknown> {
     this.post({ t: "view-event", name, data });
   }
 
+  /**
+   * A turn of the workspace ended: sent as the shell would, only while the view watches turns (its
+   * latest `watch-turns` said `on: true`). Answers whether it was sent.
+   */
+  turnEnded(conversation: string, outcome: "completed" | "closed" | "stopped" = "completed"): boolean {
+    const watching = this.sent("watch-turns").at(-1)?.on === true;
+    if (watching) this.post({ t: "turn-ended", conversation, outcome });
+    return watching;
+  }
+
   /** Waits until neither side has anything left to say. */
   async settle(): Promise<void> {
     for (let quiet = 0; quiet < this.settleQuietTurns; ) {
@@ -208,6 +218,19 @@ export class FakeShell<M = unknown> {
     this.messages.push(message as unknown as M);
     if (message.t === "call") return this.answer(message);
     if (message.t === "config") return this.saveConfig(message);
+    // `openExternal` and `copyText`: done, as after the person's press, unless a subclass answers
+    // them itself; a test reads them with `sent("open-external")` and `sent("copy-text")`.
+    if (message.t === "open-external" || message.t === "copy-text") {
+      if (!this.onMessage(message)) this.post({ t: "result", id: message.id, ok: true, value: null });
+      return;
+    }
+    // `proposeConversation` (a new id, `c_fake<n>`) and `notify`: done, unless a subclass answers them
+    // itself; a test reads them with `sent("propose")` and `sent("notify")`.
+    if (message.t === "propose" || message.t === "notify") {
+      const value = message.t === "propose" ? { conversation: `c_fake${this.sent("propose").length}` } : null;
+      if (!this.onMessage(message)) this.post({ t: "result", id: message.id, ok: true, value });
+      return;
+    }
     if (message.t !== "mutations" || !message.records) {
       this.onMessage(message);
       return;

@@ -10,9 +10,9 @@ const port: Port = { postMessage: () => undefined, addEventListener: () => undef
 
 describe("the table's extras", () => {
   it("sorts, selects, folds and has total rows, with its events", () => {
-    expect(COMPONENTS["ui-table"].props).toEqual(["label", "columns", "sort", "selectable", "selected", "virtual"]);
-    expect(COMPONENTS["ui-table"].events).toEqual(["sort", "select", "activate", "toggle"]);
-    expect(COMPONENTS["ui-table-row"].props).toEqual(["key", "depth", "expandable", "expanded", "kind"]);
+    expect(COMPONENTS["ui-table"].props).toEqual(["label", "columns", "sort", "selectable", "selected", "virtual", "reorderable", "menu"]);
+    expect(COMPONENTS["ui-table"].events).toEqual(["sort", "select", "activate", "toggle", "rowclick", "rowcontextmenu", "reorder"]);
+    expect(COMPONENTS["ui-table-row"].props).toEqual(["key", "depth", "expandable", "expanded", "kind", "span", "detailOf", "menuContext"]);
     expectTypeOf<ComponentEvents["ui-table"]["sort"]>().toEqualTypeOf<{ column: number; dir: "asc" | "desc" }>();
     expectTypeOf<ComponentProps["ui-table-row"]["kind"]>().toEqualTypeOf<"total" | "group" | undefined>();
     const heard: unknown[] = [];

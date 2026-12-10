@@ -8,15 +8,18 @@
 //     el("ui-text", {}, [count]),
 //   ]))));
 
-import type { ComponentProps, Tag } from "../components.js";
+import type { NodeProps, Tag } from "../components.js";
 import type { CommandTag, WidgetCommands } from "../diff.js";
 import { createLogAppender, type LogAppender, type LogAppenderOptions } from "./logAppender.js";
 import { askWith, type Outcome } from "./ask.js";
 import { createHost, type Host } from "./host.js";
 import { createPoller, type Poller, type PollerOptions } from "./poller.js";
-import type { InitMessage, MutationRecord, SuggestItem, WireElement, WireText } from "../protocol.js";
+import type { InitMessage, MutationRecord, SuggestItem, ViewWorkspace, WireElement, WireText } from "../protocol.js";
+import type { NotifyOptions, ProposeOptions, ProposeResult, TurnEnd } from "../viewAsks.js";
+import type { ViewStateStore } from "../viewState.js";
 import {
   createView,
+  type CallOptions,
   type Child,
   type ElementNode,
   type EnvironmentChange,
@@ -32,6 +35,7 @@ import {
 export {
   CallError,
   createView,
+  type CallOptions,
   type Child,
   type ElementNode,
   type EnvironmentChange,
@@ -57,6 +61,9 @@ export * from "../fileIcon.js";
 export type * from "../feedback.js";
 export * from "../slot.js";
 export * from "../links.js";
+export * from "../hostActs.js";
+export * from "../viewAsks.js";
+export * from "../viewState.js";
 export * from "../editor.js";
 export * from "../diff.js";
 export * from "../log.js";
@@ -94,7 +101,7 @@ export function text(data: string | number): WireText {
 }
 
 /** An element: a `ui-*` tag, its props, its children (strings become text), handlers of its events. */
-export function el<T extends Tag>(tag: T, props?: ComponentProps[T], children?: readonly Child[], on?: EventHandlers<T>): ElementNode<T> {
+export function el<T extends Tag>(tag: T, props?: NodeProps<T>, children?: readonly Child[], on?: EventHandlers<T>): ElementNode<T> {
   return view().el(tag, props, children, on);
 }
 
@@ -117,10 +124,10 @@ export function setText(node: WireText, data: string | number): MutationRecord {
  * Sets one prop; `null` removes it. On a text field's `value` or a list's `selected` that answers
  * an event, pass its `seq`; left out, the latest the node has had is used.
  */
-export function setProp<T extends Tag, K extends keyof ComponentProps[T] & string>(
+export function setProp<T extends Tag, K extends keyof NodeProps<T> & string>(
   node: ElementNode<T>,
   name: K,
-  value: ComponentProps[T][K] | null,
+  value: NodeProps<T>[K] | null,
   seq?: number,
 ): MutationRecord {
   return view().setProp(node, name, value, seq);
@@ -131,9 +138,14 @@ export function send(...records: MutationRecord[]): void {
   view().send(...records);
 }
 
-/** Calls a handler of this plugin's backend; rejects with a `CallError`. */
-export function call<T = unknown>(handler: string, args?: Record<string, unknown>): Promise<T> {
-  return view().call<T>(handler, args);
+/**
+ * Calls a handler of this plugin's backend; rejects with a `CallError` (its `data`: the
+ * handler's own error data, when an object). With `{ onProgress }`, each progress report the
+ * handler sends runs it, in order, before the promise settles, and keeps a long call alive
+ * (15 s from the last report, 10 minutes at most).
+ */
+export function call<T = unknown>(handler: string, args?: Record<string, unknown>, options?: CallOptions): Promise<T> {
+  return view().call<T>(handler, args, options);
 }
 
 /**
@@ -165,6 +177,25 @@ export const onNotice = onViewEvent;
 /** The slot's size class (`compact`, `regular`, `wide`), the theme and the locale as last told; `null` before `init`. */
 export function environment(): ViewEnvironment | null {
   return view().environment();
+}
+
+/**
+ * The workspace the view is drawn in, `{ slug, name }` (`init.workspace`, as when the view
+ * started); `null` before `init`, outside a workspace, or from an older shell. A route to a page of
+ * it is `/w/<slug>/<tab>/<path>`; `workspaceLink` builds one without the slug.
+ */
+export function viewWorkspace(): ViewWorkspace | null {
+  return view().workspace();
+}
+
+/**
+ * The route of this view's plugin's settings page in its workspace,
+ * `/settings/plugins/<plugin>?ws=<slug>`, and with `key` `#setting-<key>`, which brings that
+ * setting into view and rings it: a `ui-link` `href` or a `navigate` route ("Check the token in
+ * Settings"). `null` before `init` or from a shell that does not send the workspace and plugin.
+ */
+export function settingsRoute(key?: string): string | null {
+  return view().settingsRoute(key);
 }
 
 /**
@@ -217,6 +248,68 @@ export function announce(text: string, options?: AnnounceOptions): void {
 export function toast(text: string, options?: ToastOptions): string {
   return view().toast(text, options);
 }
+
+/**
+ * Opens `url`, an `https:` address, in the system's browser, from an event handler: honoured only
+ * within about a second of the person's press that reached this view, one address per press.
+ * Rejects with a `CallError`: `not-https`, `no-gesture`, `open-failed`, `disposed`. See
+ * {@link View.openExternal}.
+ */
+export function openExternal(url: string): Promise<void> {
+  return view().openExternal(url);
+}
+
+/**
+ * Puts `text` on the clipboard, from an event handler: needs `capability:clipboard.write` and the
+ * person's press within about a second. Rejects with a `CallError`: `too-large`, `not-granted`,
+ * `no-gesture`, `clipboard-failed`, `disposed`. See {@link View.copyText}.
+ */
+export function copyText(text: string): Promise<void> {
+  return view().copyText(text);
+}
+
+/**
+ * Proposes a new conversation in the view's workspace, from an event handler (the person's press
+ * within about a second, one per press): `agent`, its `task` put in the composer unsent, `title?`,
+ * `workingFolder?`. The shell opens it with "Proposed by <plugin> — review the task, then Send";
+ * nothing is sent by itself. Resolves with `{ conversation }`. Rejects with a `CallError`:
+ * `invalid`, `no-gesture`, `no-workspace`, `disposed`, or the core's code and words (-32602 for an
+ * agent the workspace lacks, -32001 for a refused folder or the rate). See {@link View.proposeConversation}.
+ */
+export function proposeConversation(options: ProposeOptions): Promise<ProposeResult> {
+  return view().proposeConversation(options);
+}
+
+/**
+ * Raises a notification in the bell, "<Plugin>: <title>", with `body?` and a button
+ * `action?: { label, route }` that opens a page of the view's workspace (`papote:<route>`, `/w/…`,
+ * `show:…`). No press needed; five a minute at most. See {@link View.notify}.
+ */
+export function notify(options: NotifyOptions): Promise<void> {
+  return view().notify(options);
+}
+
+/**
+ * Runs `handler({ conversation, outcome })` each time a turn of a conversation of the view's
+ * workspace ends; answers what removes it. Only a view with a handler hears turn ends. See
+ * {@link View.onTurnEnd}.
+ */
+export function onTurnEnd(handler: (end: TurnEnd) => unknown): () => void {
+  return view().onTurnEnd(handler);
+}
+
+/**
+ * The view's own small store, kept by Papote for its plugin in its workspace across restarts (a
+ * sort, a collapsed group, a last filter): `get(key)`, `getAll(keys?)`, `set(key, value)` with
+ * `null` removing it. Keys are 1 to 64 characters of `[A-Za-z0-9._-]`; a value is JSON of at most
+ * 16 KiB; at most 200 keys and 256 KiB in all. Every view of the plugin in the workspace shares
+ * it. See {@link View.state}.
+ */
+export const viewState: ViewStateStore = {
+  get: <T>(key: string) => view().state.get<T>(key),
+  getAll: (keys) => view().state.getAll(keys),
+  set: (key, value) => view().state.set(key, value),
+};
 
 /**
  * Runs `fn(context)` each time the shell sends the slot's context again: a tab's address moved

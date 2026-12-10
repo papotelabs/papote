@@ -102,6 +102,23 @@ export interface MenuProps {
 }
 
 /**
+ * The props every component takes besides its own, listed once (componentSpecs.ts's
+ * `SHARED_PROPS`), never in each component's entry.
+ *
+ * `anchor`: a place a person can be shown (wiki: Show links), letters, digits, `_` and `-`, 1 to
+ * 64 characters (`ANCHOR_PATTERN`); anything else is refused with `bad-prop`. The shell marks the
+ * component's root element `data-anchor="<plugin>.<anchor>"`, so a `show:` link that
+ * `papote.find_place` gives for a place the plugin declares rings it; the plugin's own id comes
+ * first, so a view can only mark under its own name. A rich widget or a `ui-frame` carries the
+ * mark on its host element only. Unique within the view: the first drawn is the one rung. A tag
+ * with its own `anchor` (`ui-popover`, `ui-menu`: the node they open at) keeps that meaning: an
+ * overlay is drawn only while open, so it is shown by its opener.
+ */
+export interface SharedProps {
+  anchor?: string;
+}
+
+/**
  * `scope`: marks the node as a focus scope, `<plugin>.<name>` (`files.explorer`), that the
  * plugin's `shell.command` keys may name; a scope with another plugin's prefix is ignored.
  */

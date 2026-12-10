@@ -1,6 +1,6 @@
 // A view's link to a page of the workspace it is drawn in, for `ui-link`'s `href` (wiki: Remote
-// rendering, "ui-link"). A view does not know its workspace's slug; the shell resolves
-// `papote:<route>` to the workspace hosting the view:
+// rendering, "ui-link"). Written without the workspace's slug (`init.workspace` gives it, but a
+// `papote:` link needs none): the shell resolves `papote:<route>` to the workspace hosting the view:
 //
 // - `papote:settings/…` is a Settings page about that workspace (`/settings/…?ws=<slug>`);
 // - `papote:<tab>/…` is a page of it (`/w/<slug>/<tab>/…`), `papote:` alone the workspace.
@@ -20,4 +20,16 @@ export function workspaceLink(segments: readonly string[], query?: Readonly<Reco
   const path = segments.map((s) => encodeURIComponent(s)).join("/");
   const search = query && Object.keys(query).length > 0 ? `?${new URLSearchParams(query).toString()}` : "";
   return `${WORKSPACE_LINK_SCHEME}:${path}${search}`;
+}
+
+/**
+ * The in-app route of `plugin`'s settings page in the workspace `workspace` (its slug):
+ * `/settings/plugins/<plugin>?ws=<workspace>`. With `key`, `#setting-<key>`: Settings brings that
+ * setting's row into view and rings it (opening Advanced when it is there). A `ui-link` `href` and
+ * a `navigate` route both take it. In a view, `settingsRoute(key?)` fills in its own plugin and
+ * workspace.
+ */
+export function pluginSettingsRoute(workspace: string, plugin: string, key?: string): string {
+  const anchor = key === undefined || key === "" ? "" : `#setting-${encodeURIComponent(key)}`;
+  return `/settings/plugins/${encodeURIComponent(plugin)}?${new URLSearchParams({ ws: workspace }).toString()}${anchor}`;
 }

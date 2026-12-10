@@ -2,11 +2,16 @@
 // records, calls the backend, and hears init (and its repeats), events, results, view events, pings and
 // dispose. `createView` takes the worker's scope as a `Port`, so tests drive it with a fake.
 
-import { ANNOUNCE_TEXT_MAX, ROOT_ID, SUGGEST_MAX, type AnnounceMessage, type InitMessage, type NavigateMessage, type SuggestItem, type ToastMessage, type ViewSize, type ThemeInfo, type MutationRecord, type WireNode, type WorkerMessage } from "../protocol.js";
-import { CallError, type ElementNode, type EnvironmentChange, type Parent, type Port, type View, type ViewEnvironment } from "./viewTypes.js";
+import { ANNOUNCE_TEXT_MAX, ROOT_ID, SUGGEST_MAX, type AnnounceMessage, type CallProgress, type InitMessage, type NavigateMessage, type SuggestItem, type ToastMessage, type ViewSize, type ViewWorkspace, type ThemeInfo, type MutationRecord, type WireNode, type WorkerMessage } from "../protocol.js";
+import { pluginSettingsRoute } from "../links.js";
+import { COPY_TEXT_MAX_BYTES, copyTextBytes, httpsHref } from "../hostActs.js";
+import { createAsks } from "./asks.js";
+import { createViewState } from "./state.js";
+import { CallError, type CallOptions, type ElementNode, type EnvironmentChange, type Parent, type Port, type ToastOptions, type View, type ViewEnvironment } from "./viewTypes.js";
 
 export {
   CallError,
+  type CallOptions,
   type Child,
   type ElementNode,
   type EnvironmentChange,
@@ -41,7 +46,8 @@ export function createView(port: Port): View {
   /** Per node: the `seq` of the latest `input` or `select` it has had, to stamp a `value` or `selected` the view sets. */
   const seen = new Map<string, number>();
   let lastCall = 0;
-  const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: CallError) => void }>();
+  /** Calls waiting for their `result`, by id; `progress`: the `onProgress` of one that asked for it. */
+  const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: CallError) => void; progress?: (p: CallProgress) => unknown }>();
   let init: InitMessage | null = null;
   let onInit: ((context: Record<string, unknown>, init: InitMessage) => unknown) | null = null;
   const disposers: (() => unknown)[] = [];
@@ -77,6 +83,21 @@ export function createView(port: Port): View {
       fail(reason(e));
     }
   }
+
+  /**
+   * Sends a message the shell answers with a `result` of its id, as a `call`'s (`config`,
+   * `open-external`, `copy-text`, `propose`, `notify`); resolves with its value when `keep`.
+   */
+  function request<T = void>(make: (id: number) => WorkerMessage, keep = false): Promise<T> {
+    if (disposed) return Promise.reject(new CallError("disposed", DISPOSED));
+    const id = ++lastCall;
+    return new Promise<T>((resolve, reject) => {
+      waiting.set(id, { resolve: (value) => { resolve((keep ? value : undefined) as T); }, reject });
+      post(make(id));
+    });
+  }
+
+  const asks = createAsks({ request: (make) => request<unknown>(make, true), post, guard });
 
   /** At dispose, no answer will come: every call still waiting rejects. */
   function settleCalls(): void {
@@ -169,6 +190,17 @@ export function createView(port: Port): View {
     else w.reject(new CallError(result.error?.code ?? "error", result.error?.message ?? "The call failed.", errorData(result.error?.data)));
   }
 
+  /** A progress report of a call still waiting that asked for it; any other is dropped. */
+  function onCallProgressMessage(data: Incoming): void {
+    const { id, progress, total, message } = data as { id?: unknown; progress?: unknown; total?: unknown; message?: unknown };
+    const fn = typeof id === "number" && !disposed ? waiting.get(id)?.progress : undefined;
+    if (!fn || !isAmount(progress)) return;
+    const report: CallProgress = { progress };
+    if (isAmount(total)) report.total = total;
+    if (typeof message === "string") report.message = message;
+    guard(() => fn(report));
+  }
+
   /** "notice" is the old tag of a view event: an older shell still sends it. */
   function onViewEventMessage(data: Incoming): void {
     // The shell sends view events after `init`; one before it has no drawn view to reach.
@@ -215,12 +247,14 @@ export function createView(port: Port): View {
     ["init", onInitMessage],
     ["event", onEventMessage],
     ["result", onResultMessage],
+    ["call-progress", onCallProgressMessage],
     ["view-event", onViewEventMessage],
     ["notice", onViewEventMessage],
     ["context", onContextMessage],
     ["hidden", () => { onVisibilityMessage(false); }],
     ["visible", () => { onVisibilityMessage(true); }],
     ["toast-action", onToastActionMessage],
+    ["turn-ended", (data) => { if (init && !disposed) asks.turnEnded(data); }],
     ["ping", () => { post({ t: "pong" }); }],
     ["dispose", onDisposeMessage],
     ["error", onErrorMessage],
@@ -285,23 +319,37 @@ export function createView(port: Port): View {
       if (records.length > 0) post({ t: "mutations", records });
     },
 
-    call<T>(handler: string, args: Record<string, unknown> = {}): Promise<T> {
+    call<T>(handler: string, args: Record<string, unknown> = {}, options: CallOptions = {}): Promise<T> {
       if (disposed) return Promise.reject(new CallError("disposed", DISPOSED));
       const id = ++lastCall;
+      const progress = options.onProgress;
       return new Promise<T>((resolve, reject) => {
-        waiting.set(id, { resolve: (value) => { resolve(value as T); }, reject });
-        post({ t: "call", id, handler, args });
+        waiting.set(id, { resolve: (value) => { resolve(value as T); }, reject, ...(progress ? { progress } : {}) });
+        post(progress ? { t: "call", id, handler, args, progress: true } : { t: "call", id, handler, args });
       });
     },
 
     saveConfig(config) {
-      if (disposed) return Promise.reject(new CallError("disposed", DISPOSED));
-      const id = ++lastCall;
-      return new Promise<void>((resolve, reject) => {
-        waiting.set(id, { resolve: () => { resolve(); }, reject });
-        post({ t: "config", id, config: { ...config } });
-      });
+      return request((id) => ({ t: "config", id, config: { ...config } }));
     },
+
+    openExternal(url) {
+      const href = httpsHref(url);
+      if (href === null) return Promise.reject(new CallError("not-https", "Only a well-formed https: address opens outside Papote."));
+      return request((id) => ({ t: "open-external", id, url: href }));
+    },
+
+    copyText(text) {
+      if (typeof text !== "string" || copyTextBytes(text) > COPY_TEXT_MAX_BYTES) {
+        return Promise.reject(new CallError("too-large", `A copied text is at most ${COPY_TEXT_MAX_BYTES} bytes.`));
+      }
+      return request((id) => ({ t: "copy-text", id, text }));
+    },
+
+    proposeConversation: (options) => asks.propose(options),
+    notify: (options) => asks.notify(options),
+    onTurnEnd: (fn) => asks.onTurnEnd(fn),
+    state: createViewState((make) => request<unknown>(make, true)),
 
     onInit(fn) {
       onInit = fn;
@@ -317,6 +365,14 @@ export function createView(port: Port): View {
     },
 
     environment: () => (init ? environmentOf(init) : null),
+
+    workspace: () => (init ? workspaceOf(init) : null),
+
+    settingsRoute(key) {
+      const ws = init ? workspaceOf(init) : null;
+      const plugin = init?.plugin;
+      return ws && typeof plugin === "string" && plugin !== "" ? pluginSettingsRoute(ws.slug, plugin, key) : null;
+    },
 
     onEnvironmentChange(fn) {
       environmentHandlers.push(fn);
@@ -346,9 +402,10 @@ export function createView(port: Port): View {
       if (options.tone !== undefined) message.tone = options.tone;
       if (options.timeoutMs !== undefined) message.timeoutMs = options.timeoutMs;
       toastActions.delete(id);
-      if (options.action) {
-        message.action = { label: options.action.label };
-        toastActions.set(id, options.action.run);
+      const action = toastAction(options.action);
+      if (action) {
+        message.action = action.open === undefined ? { label: action.label } : { label: action.label, open: action.open };
+        if (action.run) toastActions.set(id, action.run);
         const oldest = toastActions.keys().next();
         if (toastActions.size > MAX_TOAST_ACTIONS && !oldest.done) toastActions.delete(oldest.value);
       }
@@ -415,7 +472,27 @@ function sameTheme(a: ThemeInfo, b: ThemeInfo): boolean {
   return keys.length === Object.keys(b.tokens).length && keys.every((k) => a.tokens[k] === b.tokens[k]);
 }
 
+/** A progress amount as the shell checked it: a finite number, at least 0. */
+const isAmount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+
 const environmentOf = (init: InitMessage): ViewEnvironment => ({ size: init.size, theme: init.theme, locale: init.locale });
+
+/** `init.workspace` when it has the shape the shell sends (a copy), else null. */
+function workspaceOf(init: InitMessage): ViewWorkspace | null {
+  const ws: unknown = init.workspace;
+  if (typeof ws !== "object" || ws === null) return null;
+  const { slug, name } = ws as { slug?: unknown; name?: unknown };
+  return typeof slug === "string" && slug !== "" && typeof name === "string" ? { slug, name } : null;
+}
+
+/** A toast's action as sent: an `open` that is not `https:` is dropped with a warning; with neither `run` nor `open`, none. */
+function toastAction(action: ToastOptions["action"]): { label: string; run?: () => unknown; open?: string } | null {
+  if (!action) return null;
+  const open = action.open === undefined ? null : httpsHref(action.open);
+  if (action.open !== undefined && open === null) console.warn(`Papote: a toast action's open must be an https: address; dropped: ${action.open}`);
+  if (!action.run && open === null) return null;
+  return { label: action.label, ...(action.run ? { run: action.run } : {}), ...(open !== null ? { open } : {}) };
+}
 
 /** A call error's `data` when it is a plain object; the shell already capped its size. */
 function errorData(value: unknown): Readonly<Record<string, unknown>> | undefined {
