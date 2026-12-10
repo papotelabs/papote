@@ -151,7 +151,7 @@ Code: `crates/papote-core/src/outside.rs` (the port), `engine/outside.rs` (the s
 `cwd` is the conversation's working folder, else the workspace's folder (the engine's `working_folder`, `crates/papote-core/src/engine/command.rs`). A conversation **outside a workspace** gets `<app data>/claude-code/home/`, never the person's home folder. With the built-in tools off the folder only names the session's project; the model touches no file through it.
 
 ### Environment
-`env_clear`, then an **allowlist** copied from the sidecar's environment: `PATH`, `SystemRoot`, `windir`, `ComSpec`, `PATHEXT`, `TEMP`, `TMP`, `HOME`, `HOMEDRIVE`, `HOMEPATH`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `ProgramData`, `CLAUDE_CONFIG_DIR`, the proxy and certificate variables (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, their lower-case forms, `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`), `LANG`, `LC_*`. Then set:
+`env_clear` (on Windows it already keeps `SystemRoot`, `SystemDrive` and `windir`), then an **allowlist** copied from the sidecar's environment: `PATH`, `SystemRoot`, `windir`, `ComSpec`, `PATHEXT`, `TEMP`, `TMP`, `HOME`, `HOMEDRIVE`, `HOMEPATH`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `ProgramData`, `CLAUDE_CONFIG_DIR`, the proxy and certificate variables (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, their lower-case forms, `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`), `LANG`, `LC_*`. Then set:
 
 | Variable | Value | Why |
 |---|---|---|

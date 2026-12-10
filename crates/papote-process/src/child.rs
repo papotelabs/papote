@@ -118,6 +118,7 @@ pub(crate) fn configure(command: &mut tokio::process::Command, spec: &Spec) {
     command.args(&spec.args);
     if spec.clear_env {
         command.env_clear();
+        command.envs(crate::spec::cleared_base());
     }
     for (key, value) in &spec.env {
         match value {

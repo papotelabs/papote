@@ -112,7 +112,8 @@ impl Host for NativeHost {
         // A null stdin when there is nothing to write, so git never waits on one left open.
         let stdin = if run.stdin.is_some() { Stdio::piped() } else { Stdio::null() };
         command.args(&args).current_dir(cwd).env_clear().stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped());
-        for key in ["PATH", "SystemRoot"] {
+        // `SystemDrive` too: without it a Windows program may make a `%SystemDrive%` folder in its cwd.
+        for key in ["PATH", "SystemRoot", "SystemDrive", "windir"] {
             if let Ok(value) = std::env::var(key) {
                 command.env(key, value);
             }

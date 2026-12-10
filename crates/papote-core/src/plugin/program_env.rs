@@ -11,7 +11,7 @@
 //! | `HOME`, `USERPROFILE` | A folder under `${data}`, per run, removed after (a plugin's program). The core's command tool sets none here and passes the person's own instead ([`crate::command::runner::host_homes`]). |
 //! | `TEMP`, `TMP`, `TMPDIR` | A folder under `${data}`, per run, removed after. |
 //! | `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` | The core proxy, with the plugin's credential. |
-//! | `SystemRoot` (Windows only) | The OS folder: without it Windows' own network and crypto libraries fail to load in the program. |
+//! | `SystemRoot` (Windows only) | The OS folder: without it Windows' own network and crypto libraries fail to load in the program. `papote-process` keeps it, `SystemDrive` and `windir` in any cleared environment too (`Spec::env_clear`): without `SystemDrive`, PowerShell makes a `%SystemDrive%` folder where it runs. |
 //! | The plugin's `env` | Any name off the denylist ([`check_name`]); its value read by [`classify`]: a `secret:` reference resolved by the runner, a folder that must lie in a read-write root, or a literal passed as is. |
 //! | Anything else | Absent. |
 //!

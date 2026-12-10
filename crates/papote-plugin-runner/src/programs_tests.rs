@@ -158,6 +158,8 @@ async fn a_granted_program_runs_in_a_clean_environment() {
         "TMP",
         "TMPDIR",
         "SYSTEMROOT",
+        "SYSTEMDRIVE",
+        "WINDIR", // kept by `Spec::env_clear` on Windows
         "HTTPS_PROXY",
         "HTTP_PROXY",
         "ALL_PROXY",

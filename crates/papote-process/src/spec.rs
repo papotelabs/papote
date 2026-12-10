@@ -161,6 +161,12 @@ impl Spec {
     /// Starts the child from an empty environment: only the variables set with [`Spec::env`]
     /// reach it, none of this process's. For a program a plugin runs, whose environment is
     /// built, never inherited (wiki: Plugin sandbox › The clean environment).
+    ///
+    /// On Windows, but for `SystemRoot`, `SystemDrive` and `windir` ([`windows_system_vars`]):
+    /// they are kept unless the spec sets or removes them itself. Without `SystemDrive`, Windows
+    /// expands the `%SystemDrive%\ProgramData` it reads from the registry as written, and a
+    /// program given a console (PowerShell, started by the child or a descendant) makes a folder
+    /// named `%SystemDrive%` in its working folder.
     pub fn env_clear(mut self) -> Self {
         self.clear_env = true;
         self
@@ -220,6 +226,39 @@ impl Spec {
     }
 }
 
+/// What a cleared environment starts from: on Windows, this process's `SystemRoot`,
+/// `SystemDrive` and `windir` ([`windows_system_vars`]); nothing elsewhere.
+pub(crate) fn cleared_base() -> Vec<(OsString, OsString)> {
+    if cfg!(windows) {
+        windows_system_vars(|name| std::env::var_os(name))
+    } else {
+        Vec::new()
+    }
+}
+
+/// `SystemRoot`, `SystemDrive` and `windir` as `get` reads them, each one missing or empty
+/// taken from the others (`SystemDrive` is the first two characters of the OS folder when they
+/// name a drive); none when the OS folder is unknown.
+pub(crate) fn windows_system_vars(
+    get: impl Fn(&str) -> Option<OsString>,
+) -> Vec<(OsString, OsString)> {
+    let get = |name: &str| get(name).filter(|value| !value.is_empty());
+    let Some(root) = get("SystemRoot").or_else(|| get("windir")) else {
+        return Vec::new();
+    };
+    let drive = get("SystemDrive").or_else(|| {
+        let text = root.to_str()?.get(..2)?;
+        let bytes = text.as_bytes();
+        (bytes[0].is_ascii_alphabetic() && bytes[1] == b':').then(|| text.into())
+    });
+    let windir = get("windir").unwrap_or_else(|| root.clone());
+    let mut vars = vec![("SystemRoot".into(), root), ("windir".into(), windir)];
+    if let Some(drive) = drive {
+        vars.push(("SystemDrive".into(), drive));
+    }
+    vars
+}
+
 impl Io {
     pub(crate) fn stdio(self) -> std::process::Stdio {
         match self {
@@ -244,5 +283,48 @@ mod tests {
             assert_eq!(found, None);
         }
         assert_eq!(spec.env_var("anthropic_api_key"), Some("k".as_ref()));
+    }
+
+    fn system_vars(set: &[(&str, &str)]) -> Vec<(String, String)> {
+        let get = |name: &str| {
+            set.iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| OsString::from(v))
+        };
+        windows_system_vars(get)
+            .into_iter()
+            .map(|(k, v)| (k.into_string().unwrap(), v.into_string().unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn a_cleared_windows_environment_keeps_the_system_drive() {
+        let all = [
+            ("SystemRoot", r"D:\Win"),
+            ("windir", r"D:\Win"),
+            ("SystemDrive", "D:"),
+        ];
+        let expected = |drive: &str| {
+            vec![
+                ("SystemRoot".to_owned(), r"D:\Win".to_owned()),
+                ("windir".to_owned(), r"D:\Win".to_owned()),
+                ("SystemDrive".to_owned(), drive.to_owned()),
+            ]
+        };
+        assert_eq!(system_vars(&all), expected("D:"));
+        // A process that lacks some: the others give them.
+        assert_eq!(system_vars(&[("SystemRoot", r"D:\Win")]), expected("D:"));
+        assert_eq!(
+            system_vars(&[("windir", r"D:\Win"), ("SystemDrive", "")]),
+            expected("D:")
+        );
+        // No OS folder: nothing to give.
+        assert_eq!(system_vars(&[("SystemDrive", "D:")]), Vec::new());
+        // An OS folder that names no drive gives no drive.
+        assert_eq!(
+            system_vars(&[("SystemRoot", r"\\server\win")]).len(),
+            2,
+            "no SystemDrive"
+        );
     }
 }

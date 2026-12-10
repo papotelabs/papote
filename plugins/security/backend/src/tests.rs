@@ -134,7 +134,8 @@ impl Host for NativeHost {
             .stdin(if run.stdin.is_some() { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        for key in ["PATH", "SystemRoot"] {
+        // `SystemDrive` too: without it a Windows program may make a `%SystemDrive%` folder in its cwd.
+        for key in ["PATH", "SystemRoot", "SystemDrive", "windir"] {
             if let Ok(value) = std::env::var(key) {
                 command.env(key, value);
             }

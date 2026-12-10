@@ -129,7 +129,7 @@ async fn env_clear_passes_only_the_variables_set() {
         Spec::new(format!(r"{root}\System32\cmd.exe")).args([
             "/D",
             "/C",
-            "echo [%USERNAME%][%ONLY%]",
+            "echo [%USERNAME%][%ONLY%][%SystemDrive%][%windir%]",
         ])
     } else {
         Spec::new("/bin/sh").args(["-c", "echo \"[$HOME][$ONLY]\""])
@@ -139,8 +139,12 @@ async fn env_clear_passes_only_the_variables_set() {
         .unwrap();
     let out = String::from_utf8_lossy(&done.stdout).trim().to_owned();
     if cfg!(windows) {
-        // An unset variable is echoed as written.
-        assert_eq!(out, "[%USERNAME%][1]");
+        // An unset variable is echoed as written. The OS's own are kept: without
+        // `SystemDrive` a program like PowerShell makes a `%SystemDrive%` folder where it runs.
+        let root = std::env::var("SystemRoot").unwrap();
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| root[..2].to_owned());
+        let windir = std::env::var("windir").unwrap_or(root);
+        assert_eq!(out, format!("[%USERNAME%][1][{drive}][{windir}]"));
     } else {
         assert_eq!(out, "[][1]");
     }

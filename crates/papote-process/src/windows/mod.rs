@@ -103,7 +103,7 @@ pub(crate) fn spawn(spec: &Spec) -> io::Result<(RawChild, Vec<(u32, File)>)> {
     let mut line = block::command_line(spec.program.as_os_str(), &spec.args)?;
     let env = if spec.clear_env || !spec.env.is_empty() {
         let base: Vec<_> = if spec.clear_env {
-            Vec::new()
+            crate::spec::cleared_base()
         } else {
             std::env::vars_os().collect()
         };

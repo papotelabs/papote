@@ -62,8 +62,11 @@ impl Runner {
         command.current_dir(self.folder(request.cwd.as_deref()));
         let path: Vec<String> = self.programs.values().map(|p| p.parent().expect("a folder").to_string_lossy().into_owned()).collect();
         command.env_clear().env("PATH", path.join(";")).env("TEMP", &self.data).env("TMP", &self.data);
-        if let Ok(root) = std::env::var("SystemRoot") {
-            command.env("SystemRoot", root);
+        // `SystemDrive` too: without it a Windows program may make a `%SystemDrive%` folder in its cwd.
+        for key in ["SystemRoot", "SystemDrive", "windir"] {
+            if let Ok(value) = std::env::var(key) {
+                command.env(key, value);
+            }
         }
         command.envs(request.env.iter().map(|(name, value)| (name.clone(), value.clone())));
         command
