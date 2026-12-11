@@ -124,7 +124,7 @@ zip = { version = "4.6.1", default-features = false, features = ["deflate-flate2
 
 # The default browser's ProgId and its command (papote-browser on Windows only): a safe registry
 # API, already in the lock through other crates.
-windows-registry = "0.6.1"
+windows-registry = "0.101.0"
 
 # A folder's identity through a safe API (papote-plugin-runner on Windows only); already in the
 # lock through other crates.
