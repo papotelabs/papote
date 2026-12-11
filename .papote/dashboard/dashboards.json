@@ -46,6 +46,11 @@
                 "done": false,
                 "id": "t_01M9G1CYC8HKVW9M28Y9FR3HF4",
                 "text": "visual code viewer plugin"
+              },
+              {
+                "done": false,
+                "id": "t_01M9H3CRTME0S3P96F14446P9S",
+                "text": "define a dev process for the assistant, when huge task, give to project owner that write specs, then split into stories, then dev then test ..."
               }
             ]
           },

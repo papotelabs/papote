@@ -43,7 +43,7 @@ Check only the crates you changed: a workspace build takes minutes and holds car
 1. `rust.diagnostics` on the files you touched.
 2. `rust.build` with `command: "clippy"`, `allTargets: true`, `denyWarnings: true`, `packages` set to your crates.
 3. `rust.test` with `packages` set to your crates. `papote-plugin-host` tests that start node or ping fail there for that reason only: run them with `cargo test -p papote-plugin-host` through `papote.run_trimmed`.
-4. `cargo fmt -p <crate>` through `papote.run_trimmed`, per crate (never `--all`).
+4. `cargo fmt -p <crate>` through `papote.run_trimmed`, per crate (never `--all`). When git.status shows files you did not touch changed in that crate (another conversation at work), format only your own files with `rustfmt --edition <the crate's edition from Cargo.toml> <files>`.
 5. Only when you changed several crates, a `pub` item another crate uses, or a `Cargo.toml`: the same checks without `packages`, once, last.
 Never make another target folder, never `cargo clean`, never delete anything in `../papote-target`. Never stop `papote-app` or `papote-server`. Never silence a lint with `#[allow]` without a one-line reason. Never claim it compiles or passes without having run it; say plainly when something fails for reasons outside your change.
 

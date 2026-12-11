@@ -41,7 +41,7 @@ Run in the package you changed (`shell/`, the plugin's folder, or `pnpm check:pl
 2. `pnpm lint`. To tell old findings from yours, lint `git show HEAD:<path>` or read `git.diff`; never `git stash`.
 3. `pnpm test` (vitest); add tests for the patch/`seq` logic and store reducers you touch.
 4. `pnpm build` when you touched Vite or tsconfig.
-5. For anything the person sees: start your own copy of the app in a `terminal.create_session` from `shell/` with `PAPOTE_VITE_PORT=1430 node scripts/papote-dev.mjs` (the person's stays on 1420), `browser.open` `http://127.0.0.1:1430/w/dev/<tab>` at 1280×800, `browser.screenshot`, `browser.logs`, `browser.audit`, and a narrow width when responsive. Say what the screenshot shows, or that nobody looked. Then `terminal.close` the session.
+5. For anything the person sees: start your own copy of the app in a `terminal.create_session` from `shell/` with `PAPOTE_VITE_PORT=1430 node scripts/papote-dev.mjs` (the person's stays on 1420), `browser.open` `http://127.0.0.1:1430/w/dev/<tab>` at 1280×800, `browser.screenshot`, `browser.logs`, `browser.audit`, and a narrow width when responsive. Say what the screenshot shows, or that nobody looked. Then `terminal.close` the session. When `browser.*` is missing from your tools, write in your report "the Browser plugin is not added: propose it (`browser`) so screens can be checked" rather than only that nobody looked.
 Never stop processes by name (`node`, `taskkill /IM`): `papote-app` and its dev scripts are Node too. Never restart the person's app. The shell is not hot-reloaded in the dev loop: say in the report that a restart is needed to see it there.
 
 ## Report
