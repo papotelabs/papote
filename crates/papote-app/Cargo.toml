@@ -50,7 +50,7 @@ tokio = { workspace = true, features = ["io-util", "sync", "time", "macros"] }
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 # The WebView2's own right-click menu, read for its spelling items (`native_menu`): the same
 # versions tauri's wry uses (already in the lock), so its controller is the type these take.
-webview2-com = "0.38.2"
+webview2-com = "0.39.1"
 # Registering a dev build's AppUserModelID for its notifications (`flavour`).
 windows-registry = { workspace = true }
 windows-core-61 = { package = "windows-core", version = "0.61.2" }
