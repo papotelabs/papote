@@ -13,15 +13,22 @@
 //! the machine's own names, by where the page is ([`crate::top`]), so only a local page reaches
 //! the machine's services.
 //!
-//! A frame of another site and a worker run in a target of their own, whose requests the
-//! page's session does not see. The page's session auto-attaches to them
-//! (`Target.setAutoAttach`, flattened, each paused until resumed): each gets `Fetch` the same
-//! way, and its own children in turn, before it runs (`Runtime.runIfWaitingForDebugger`). One
-//! whose `Fetch` cannot be turned on is left paused, and logged.
+//! A frame of another site and a worker run in a target of their own. The page's session
+//! auto-attaches to them (`Target.setAutoAttach`, flattened, each paused until resumed), and
+//! each auto-attaches its own children in turn before it runs
+//! (`Runtime.runIfWaitingForDebugger`). A frame's requests the page's session does not see: it
+//! gets `Fetch` the same way. A dedicated worker (`new Worker`, target type `worker`, as a
+//! plugin view of Papote's shell runs) has no `Fetch` domain (`Fetch.enable` answers "wasn't
+//! found"): the browser pauses its requests, its main script's and those of the workers it
+//! starts included, on the session of the frame it belongs to (the page's, or that of the frame
+//! of another site that made it), whose guard judges them as any other. So it gets only the
+//! auto-attach; `tests/worker_origin.rs` checks on the real engine that its requests are still
+//! judged. A child that cannot be guarded so (a frame or another worker whose `Fetch` cannot be
+//! turned on, any child whose auto-attach fails) is left paused, and logged.
 //!
 //! The person's page has no guard: it is not limited.
 
-use crate::client::{CALL_TIMEOUT, CdpClient, Event};
+use crate::client::{CALL_TIMEOUT, CdpClient, CdpError, Event};
 use crate::page::lock;
 use crate::page_log::PageLog;
 use crate::resolve::Resolver;
@@ -40,6 +47,13 @@ pub(crate) type SharedAccess = Arc<Mutex<PageAccess>>;
 /// Why a target the guard could not guard is left paused, as its log says.
 const UNGUARDED: &str = "a frame or worker whose requests Papote could not guard: it was left \
                          paused, so it never ran";
+
+/// The target type of a dedicated worker, as `Target.attachedToTarget` names it. Its target
+/// has no `Fetch` domain; the browser pauses its requests, and those of the workers it starts,
+/// on the session of the frame it belongs to, whose guard decides them (checked on the real
+/// engine by `tests/worker_origin.rs`). A shared or service worker is not one: it has its own
+/// target type and is guarded as a frame is.
+const DEDICATED_WORKER: &str = "worker";
 
 /// The `Fetch` filter: every request, paused before it is sent.
 fn every_request() -> Value {
@@ -96,16 +110,29 @@ impl Guard {
     }
 
     /// Turns `Fetch` and the auto-attach on for the session. Before anything loads in it.
-    pub(crate) async fn enable(&self) -> Result<(), crate::client::CdpError> {
-        let session = Some(self.session.as_str());
-        let client = &self.ward.client;
-        client
-            .call(session, "Fetch.enable", every_request(), CALL_TIMEOUT)
-            .await?;
-        client
-            .call(session, "Target.setAutoAttach", auto_attach(), CALL_TIMEOUT)
-            .await?;
-        Ok(())
+    pub(crate) async fn enable(&self) -> Result<(), CdpError> {
+        self.call("Fetch.enable", every_request()).await?;
+        self.call("Target.setAutoAttach", auto_attach()).await
+    }
+
+    /// Turns on what a child target of type `kind` needs before it runs: as [`Guard::enable`],
+    /// but only the auto-attach for a dedicated worker, which has no `Fetch` and whose requests
+    /// its frame's session pauses ([`DEDICATED_WORKER`]). An error leaves the child paused.
+    async fn enable_child(&self, kind: &str) -> Result<(), CdpError> {
+        if kind == DEDICATED_WORKER {
+            self.call("Target.setAutoAttach", auto_attach()).await
+        } else {
+            self.enable().await
+        }
+    }
+
+    /// Sends `method` on the guard's session; its result is not needed.
+    async fn call(&self, method: &str, params: Value) -> Result<(), CdpError> {
+        self.ward
+            .client
+            .call(Some(&self.session), method, params, CALL_TIMEOUT)
+            .await
+            .map(|_| ())
     }
 
     /// Acts on one event of the session: a paused request is decided, an attached target is
@@ -120,14 +147,17 @@ impl Guard {
                 let Some(child) = event.params.get("sessionId").and_then(Value::as_str) else {
                     return;
                 };
-                let url = event
-                    .params
-                    .pointer("/targetInfo/url")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
+                let info = |key: &str| {
+                    event
+                        .params
+                        .pointer(&format!("/targetInfo/{key}"))
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned()
+                };
                 let guard = Guard::child(self.ward.clone(), child);
-                self.tasks.spawn(guard_child(guard, url));
+                self.tasks
+                    .spawn(guard_child(guard, info("type"), info("url")));
             }
             "Page.frameNavigated" if self.main_frame.is_some() => {
                 let frame = &event.params["frame"];
@@ -191,22 +221,22 @@ impl Guard {
     }
 }
 
-/// Guards a child target attached paused: its events from now on, `Fetch` and the auto-attach
-/// on it, then it runs. A child whose `Fetch` cannot be turned on, a frame or a worker, is left
+/// Guards a child target of type `kind` attached paused: its events from now on, what
+/// [`Guard::enable_child`] turns on, then it runs. A child that cannot be guarded so (a frame or
+/// a worker whose `Fetch` cannot be turned on, any child whose auto-attach fails) is left
 /// paused and logged, so it never sends a request unguarded (a frame stays blank, a worker
 /// never starts). The task ends when the child is detached (its events end).
-fn guard_child(mut guard: Guard, url: String) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+fn guard_child(
+    mut guard: Guard,
+    kind: String,
+    url: String,
+) -> Pin<Box<dyn Future<Output = ()> + Send>> {
     Box::pin(async move {
         let client = guard.ward.client.clone();
         let mut events = client.events(&guard.session);
-        if guard.enable().await.is_ok() {
-            let _ = client
-                .call(
-                    Some(&guard.session),
-                    "Runtime.runIfWaitingForDebugger",
-                    json!({}),
-                    CALL_TIMEOUT,
-                )
+        if guard.enable_child(&kind).await.is_ok() {
+            let _ = guard
+                .call("Runtime.runIfWaitingForDebugger", json!({}))
                 .await;
         } else {
             let url = if url.is_empty() { "about:blank" } else { &url };
