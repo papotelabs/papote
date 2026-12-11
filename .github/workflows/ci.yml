@@ -56,7 +56,7 @@ jobs:
           rustup show active-toolchain
           cargo --version
 
-      - uses: pnpm/action-setup@v4 # the version is package.json's packageManager
+      - uses: pnpm/action-setup@v6 # the version is package.json's packageManager
 
       - uses: actions/setup-node@v4
         with:
@@ -115,7 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
       - uses: actions/setup-node@v4
         with:
@@ -175,7 +175,7 @@ jobs:
           echo "::error::clang not found: the Monitor backend's ring dependency needs clang and llvm-ar to build for wasm32-wasip2"
           exit 1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
       - uses: actions/setup-node@v4
         with:
