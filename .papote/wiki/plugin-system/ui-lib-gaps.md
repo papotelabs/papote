@@ -13,7 +13,7 @@ Most of the first audit's list is in the lib (`packages/plugin/src/components.ts
 - **Data display:** `ui-table` with sort, row kinds (total, group), span rows, row events (`rowclick`, `rowcontextmenu`, a row `menu`) and rows that move (`reorderable`), `ui-list` rows that move, `ui-kv`, `ui-stat`, `ui-card` (optional title, `ui-card-header`), `ui-badge` `mark`, `ui-findings`, `ui-file-icon` (`fileIconOf`), `ui-item-list` (rows with links, sort).
 - **Menus:** `ui-menu-heading` and submenus (a `ui-menu-item` holding items, 3 levels at most).
 - **Feedback:** `ui-callout`, `ui-error-state`, `ui-confirm`, `ui-form-dialog`, `ui-disclosure`.
-- **Navigation:** `ui-breadcrumb`, `ui-toolbar` with overflow, `ui-split-button`, `ui-picker`; `ui-tabs` and `ui-segmented` collapse when narrow.
+- **Navigation:** `ui-breadcrumb`, `ui-toolbar` with overflow, `ui-split-button`, `ui-picker`; `ui-tabs` and `ui-segmented` collapse when narrow. `ui-page-header` (with `ui-page-meta`) and `ui-page-toolbar` (built 2026-12-11, [[Remote rendering]]): the one head of every plugin tab and sub-view; no plugin uses them yet, each still draws its own `ui-heading` and `ui-toolbar` head until moved onto them.
 - **Forms:** `ui-slider`, `ui-range-slider`, `ui-number-field`, `ui-combobox`, `ui-multi-picker`, `ui-tag-input`, `ui-kv-editor`, `ui-icon-picker` (`ICON_CATALOGUE`), field hints and errors (`FieldNotes`), `truncate` on `ui-text`.
 - **Graph:** `ui-graph` has groups, a legend, toggles and a context menu.
 - **Copy:** `ui-copy-button`, `ui-code-block`.
@@ -28,7 +28,7 @@ Most plugins use them: wiki and mockups (breadcrumb, confirm, form dialog, combo
 - **Events instead of polling** for the terminal session list, `ui-browser` navigation, agent pages, security scan progress and docker containers. Not checked again on 2026-12-07.
 - **`ui-panel` clips its content:** runner `form.ts:155` still avoids it for that reason.
 - **A hosted view's `navigate` is ignored** (runner `panel/runs.ts`). Not checked again.
-- **Sub-views in the tab header** like AIDE's `useTabViews` (guess, no equivalent found).
+- **Sub-views in the tab header** like a `useTabViews` hook (guess, no equivalent found).
 
 ## Plugins still off the lib
 - **Security** (`views/tab.ts`): findings drawn as `ui-stack`/`ui-badge`/`ui-text` rows instead of `ui-findings`; Mark safe and the TruffleHog consent built on `ui-dialog` instead of `ui-form-dialog`/`ui-confirm`; section filters as `ui-chip`s instead of `ui-segmented`; "show more" buttons instead of `ui-disclosure`; the whole view rebuilt by `render()` on each change.

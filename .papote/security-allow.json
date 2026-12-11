@@ -425,6 +425,118 @@
       "reason": "Dockerfile of the short-lived scanners image, run as a one-shot command per scan with no service or port; a HEALTHCHECK has no meaning for it.",
       "by": "agent",
       "at": "2026-12-07"
+    },
+    {
+      "id": "7cd734444bbdba00",
+      "path": "crates/papote-core/src/export/tests.rs",
+      "what": "password in a connection string",
+      "reason": "Test input for the redaction function: a made-up password (\"hunter2\") in a fake URL with no real host, asserted to be redacted.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "f2bb958338e01ada",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "Anthropic API key",
+      "reason": "Placeholder-pattern string (abcdefghijklmnop1234) in a unit test of the redactor; not a real key.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "16a14f9e13e4a51a",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "GitHub token",
+      "reason": "Alphabet/digit sequence fixture in a redaction unit test; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "bca1cc461060aedd",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "GitHub token",
+      "reason": "Alphabet/digit sequence fixture in a redaction unit test; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "2cd93d5ca0fb4f68",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "GitHub token",
+      "reason": "Patterned fixture (11ABCDEFG0abcdefghij_klmnop...) in a redaction unit test; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "95f07a066b36a3bd",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "Slack token",
+      "reason": "Sequential-digit and alphabet fixture in a redaction unit test; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "bbc4cec2cacf84b3",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "Slack token",
+      "reason": "Sequential-digit and alphabet fixture in a redaction unit test; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "5970b1ec0ae93071",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "AWS access key id",
+      "reason": "AWS's published documentation example key id (ends in EXAMPLE); belongs to no account.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "eb5e48400b51c4bb",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "GitLab token",
+      "reason": "Alphabet/digit sequence fixture in a redaction unit test; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "4fcad107a8816492",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "password in a connection string",
+      "reason": "Test input for the redactor: made-up password \"hunter2\" on a fake host \"h\", asserted to be redacted.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "f45783b7995fcc03",
+      "path": "plugins/git/backend/src/tests/parse_tests.rs",
+      "what": "password in a connection string",
+      "reason": "Fixture for a remote-URL parser test: made-up user \"ada\" and password \"s3cret\" on a URL the test asserts is stripped; not a real credential.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "d9bcfe8bd65a6682",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "JSON Web Token",
+      "reason": "Test fixture in each_token_shape_is_redacted: decodes to {\"alg\":\"HS256\"}.{\"sub\":\"1234\"} with the literal signature \"signature\"; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "f35d7dace40bedf0",
+      "path": "crates/papote-core/src/secret_text.rs",
+      "what": "slack legacy workspace token",
+      "reason": "Test fixture in each_token_shape_is_redacted: sequential digit and alphabet filler; not a real token.",
+      "by": "agent",
+      "at": "2026-12-11"
+    },
+    {
+      "id": "0531b969eb23af38",
+      "path": "crates/papote-core/src/export/tests.rs",
+      "what": "curl auth header",
+      "reason": "Test fixture in token_shaped_text_is_scrubbed_and_ordinary_text_kept: Basic dXNlcjpwYXNz is base64 of \"user:pass\", a made-up credential the test asserts is redacted.",
+      "by": "agent",
+      "at": "2026-12-11"
     }
   ]
 }

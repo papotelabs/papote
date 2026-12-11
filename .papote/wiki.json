@@ -438,7 +438,7 @@
     {
       "id": "dbdb2543-f4c4-4c87-8754-fb9c60509e79",
       "name": "Updates and distribution",
-      "description": "How Papote is distributed and updated: a TUF repository of static files published with papote-publish, Papote's own updates through Tauri's updater, plugin sources, installs and updates, and the hosted server's image, stop and database snapshot. Says which parts sit behind the Experimental flags (remote Marketplace, updates), off by default.",
+      "description": "How Papote is distributed and updated: a TUF repository of static files published with papote-publish, Papote's own updates through Tauri's updater, plugin sources, installs and updates, and the hosted server's image, stop and database snapshot. Says which parts sit behind the Experimental flags: Papote's own updates (`updates`) are on by default since 2026-12-04; the remote Marketplace and plugin updates (`remoteMarketplace`) and experimental plugins are off.",
       "dir": "Backend",
       "sources": [
         {
@@ -3474,7 +3474,7 @@
     {
       "id": "8b6fa3fb-bf7f-43c3-b79f-be3cb919a7af",
       "name": "UI lib gaps",
-      "description": "Audit of 2026-12-06: what the UI lib, the SDK view helpers, the shell and the core lack for every plugin (the 18 under plugins/, the music app and AIDE's Docker plugin) to be built from lib components alone. Rule: every UI component lives in the lib, and a family is added whole.",
+      "description": "Audit of 2026-12-06: what the UI lib, the SDK view helpers, the shell and the core lack for every plugin (the 18 under plugins/, the music plugin to port and a Docker plugin) to be built from lib components alone. Rule: every UI component lives in the lib, and a family is added whole.",
       "dir": "Plugin system",
       "sources": [
         {
@@ -3491,7 +3491,7 @@
     {
       "id": "1b74c8b7-58e0-484c-ad99-15811781568f",
       "name": "Music plugin needs",
-      "description": "Audit of 2026-12-06: what only the music/piano plugin (C:\\projects\\music, an AIDE plugin to port) needs and Papote lacks: piano keyboard, piano roll, staff, transport components, and an audio service, Web MIDI and other shell/core features. Shared needs stay on UI lib gaps.",
+      "description": "Audit of 2026-12-06: what only the music/piano plugin to port needs and Papote lacks: piano keyboard, piano roll, staff, transport components, and an audio service, Web MIDI and other shell/core features. Shared needs stay on UI lib gaps.",
       "dir": "Plugin system",
       "sources": [
         {
@@ -3508,7 +3508,7 @@
     {
       "id": "1108eeab-baba-41ea-9daa-3a51e2aabc80",
       "name": "Permissions and approval levels",
-      "description": "Design, not built (2026-12-06): one vocabulary of permission items (run a program, write in a folder, open a page…), each a value or a glob, with a risk size (small, medium, large). A plugin's permissions are two plain lists, granted and blocked; an agent's approval level is one ordered list of Allow, Ask or Deny rules, first match wins, editable and extensible in Settings › Agents, with workspace overrides. Plus an MCP tool for an agent to ask that a plugin be given a permission.",
+      "description": "Built (checked 2026-12-11): one vocabulary of permission items (run a program, write in a folder, open a page…), each a value or a glob, with a risk size (small, medium, large). A plugin's permissions are two plain lists, granted and blocked; an agent's approval level is one ordered list of Allow, Ask or Deny rules, first match wins, editable and extensible in Settings › Agents, with workspace overrides. Plus the papote.request_permission tool for an agent to ask that a plugin be given a permission. Says what is built and where, and which parts differ from the design or are unconfirmed.",
       "dir": "Security",
       "sources": [
         {

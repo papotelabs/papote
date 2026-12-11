@@ -1,9 +1,9 @@
-What the music/piano plugin (`C:\projects\music`, an AIDE plugin to port to Papote) needs that Papote does not have, for whoever extends the lib, the shell or the core. It is the music half of the audit in [[UI lib gaps]]; what other plugins need as well stays there.
+What the music/piano plugin to port to Papote needs that Papote does not have, for whoever extends the lib, the shell or the core. It is the music half of the audit in [[UI lib gaps]]; what other plugins need as well stays there.
 
 **Audited 2026-12-06.** The plugin cannot be built in Papote today: plugin views run in a worker with no DOM, canvas, audio, MIDI or clipboard, so everything below must be a lib component animated by the shell, or a shell/core service. Items marked **(guess)** were inferred, not confirmed in the code. File references come from the audit and were not all re-checked; line numbers drift. Same rule as the gaps page: **every UI component lives in the lib, and a family is added whole.** See [[Plugin SDK]] for the SDK.
 
 ## Instruments and playback
-From `C:\projects\music` (`player/*.js`). These must be lib components animated by the shell.
+From the music/piano plugin to port (`player/*.js`). These must be lib components animated by the shell.
 
 | Family | What it needs | Seen in |
 |---|---|---|

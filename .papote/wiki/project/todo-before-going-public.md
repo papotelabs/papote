@@ -1,54 +1,51 @@
 # TODO before going public
 
-What must be done before the repository (`github.com/papotelabs/papote`) and the first release are public. The release's own work is on [[MVP scope]]; what comes after it, on [[Roadmap]]; the work before a private beta with a few testers, on [[TODO before beta testing]]. Checked against the repository on 2026-12-03 (files only, no build): `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and `CHANGELOG.md` exist at the repository root. Remove an item when done.
+What must be done before the repository (`github.com/papotelabs/papote`) and the first release are public. Checked against the repository on 2026-12-11 (Papote 0.1.11). See also [[MVP scope]], [[Roadmap]] and [[TODO before beta testing]]. Remove an item when done.
 
 ## Licence
 
-- Have a lawyer review the Additional Use Grant in `LICENSE` and `CLA.md` before the repository goes public, including whether "Papote Labs", not a registered company today (unverified), can be the Licensor, or the person's own name must be.
-- Once on GitHub: check the CLA workflow (`.github/workflows/cla.yml`) runs on the first outside pull request. It needs Actions allowed to write to the repository, and the `cla-signatures` branch it creates left unprotected.
-- Third-party notices: list the licences of every bundled dependency (a `cargo deny` or `cargo about` check, and the same for npm), and ship them with the app. Bundled pieces with their own terms: axe-core (MPL-2.0, `crates/papote-browser/vendor/axe-core`), `rtk`, CodeMirror, Mermaid, Lucide icons.
-- Check the name "Papote" is free to use (trademarks, an existing product), and consider registering "Papote" as a trademark: it is what stops clones selling under the name.
+- Have a lawyer review the Additional Use Grant in `LICENSE` and `CLA.md`, including whether "Papote Labs" (also in `NOTICE`) can be the Licensor, or the person's own name must be.
+- Once on GitHub: check the CLA workflow (`.github/workflows/cla.yml`) runs on the first outside pull request, with Actions allowed to write and the `cla-signatures` branch left unprotected.
+- Third-party notices: list the licences of every bundled dependency (choose and set up `cargo deny` or `cargo about`, and the same for npm) and ship them with the app, including axe-core (MPL-2.0, `crates/papote-browser/vendor/axe-core`), `rtk`, CodeMirror, Mermaid and Lucide icons.
+- Check the name "Papote" is free to use, and consider registering it as a trademark.
 
-## Secrets and history
+## Secrets
 
-- Rerun Gitleaks and TruffleHog of the [[Security plugin]] on the current commit; they need Docker Desktop running. Review `.aide/security-allow.json`.
-- GitHub still serves the pre-squash commits by hash, and they carry the personal e-mail. Accepted (2026-12-03). If it ever matters, GitHub Support can garbage-collect them, or the repository can be deleted and recreated.
+- Review what the Rust and JavaScript audits and Semgrep find (started 2026-12-11 in Docker).
+- Run Trivy (images): it needs Docker Compose v2 (`docker compose`) to read `docker/compose.sonar.yml`.
 
 ## What the repository holds
 
-- Decide what of `.papote/` (wiki, design mockups, agents, instructions, settings) goes public; move internal notes out.
-- `SECURITY.md` and `CONTRIBUTING.md` link pages of `.papote/wiki/`: if the wiki does not go public, change those links.
-- Remove references to private paths and projects.
-- No local data, logs, screenshots or `target/` output committed; check `.gitignore` covers each plugin.
-- The Demo and dice-faces plugins: keep as examples, clearly marked, or remove; `tools/` (`release-test`, `triangle-morph`): keep or remove.
+- Decide what of `.papote/` (wiki, design mockups, agents, instructions, runner scripts) goes public; move internal notes out.
+- If the wiki or design do not go public, change the links to `.papote/wiki/` in `SECURITY.md` and `CONTRIBUTING.md`, and to `.papote/design/` and `.papote/wiki/` in `README.md`.
+- Private paths and hosts left: `C:\projects\papote-target-agent` in `.papote/runner/runner.json`; the release tools' defaults, the ssh host `ovh` (`tools/release/paths.mjs`, its test) and `C:\projects\keys\release` and the OVH VPS in `tools/release/README.md`.
+- Un-ignore `docs/images/` in `.gitignore`, or put the README screenshots elsewhere.
+- Decide on the example plugins Demo and dice-faces (keep, clearly marked, or remove) and on `tools/release-test` and `tools/triangle-morph`.
 
 ## Community files
 
-- A public `README.md`: what Papote is, a screenshot, install, build from source, the state of the project.
-- Settle the commit convention and write it in `CONTRIBUTING.md`: the history is one squashed commit, so it gives a generic one today.
-- `CONTRIBUTING.md` does not say which OSes are supported; add it once CI decides.
-- Plugins' changelogs (`plugins/*/CHANGELOG.md`) follow no shared format, and only some plugins have one: align them on Keep a Changelog, as the root `CHANGELOG.md` is. Move the root entry from `[Unreleased]` to `[0.1.0]` with its date on release.
-- GitHub: issue and pull request templates, labels, branch protection on `main`, Dependabot or Renovate, private vulnerability reporting on (`SECURITY.md` relies on it).
+- `README.md`: add a screenshot, install, build from source and the state of the project.
+- `CONTRIBUTING.md`: settle and write the commit convention; state the supported OSes.
+- Plugins' changelogs: align Dashboard's, Demo's and Files' on Keep a Changelog and add the missing ones, or drop them for the root `CHANGELOG.md`.
+- GitHub settings: labels (the issue templates use `bug` and `enhancement`), branch protection on `main` with the CI checks "Rust (windows-latest)", "Shell (windows-latest)" and "Plugins (windows-latest)" required, Dependabot alerts on (`.github/dependabot.yml` exists), private vulnerability reporting on (`SECURITY.md` and the issue template link rely on it). If the organisation requires actions pinned by commit SHA, pin those in `.github/workflows/ci.yml`.
 
 ## CI
 
-- A public CI: Rust build, clippy with `-D warnings`, tests, `cargo fmt --check`; the shell's typecheck and vitest; every plugin's backend for `wasm32-wasip2` and its tests.
-- The rules the design says CI enforces: no IO crates in `papote-core`, no raw process spawns outside `papote-process`, the 500-line cap ([[Backend design]]).
-- Each OS the release supports, Windows at least; say which OSes are supported.
+- Run `.github/workflows/ci.yml` on GitHub once pushed and fix what fails: it was only checked locally, where tests needing `cmd`, `powershell` or a loopback server could not run, nor the Monitor plugin's wasm build (needs `clang`, which the Windows runner has).
+- Decide the OSes the release supports and add them to the workflow's `os` list.
 
 ## Release builds
 
-- Code signing: a Windows certificate; Apple notarisation if macOS ships.
-- The updater's signing key and the TUF root keys kept offline, with who holds them and how to rotate ([[Updates and distribution]]).
-- Root rotation in `papote-publish`: write `<N+1>.root.json` signed by the old and the new root keys, then re-sign the other roles. Today the root is signed only by `init`, and it expires after 3 years ([[Updates and distribution#Keys: rotation and loss]]).
-- The installer tried on a clean machine with no dev tools, including the first run with no provider set up (the "No AI provider found" dialog, [[Providers#No AI provider found dialog]]).
-- The release built from CI, not from a dev machine; `papote-publish` documented.
+- A Windows code-signing certificate for the installers; Apple notarisation if macOS ships.
+- Keep the updater key and the TUF root keys offline, backed up in two places, with who holds them written down ([[Updates and distribution#Keys: rotation and loss]]).
+- Try the installer on a clean machine with no dev tools, including the first run with no provider ([[Providers#No AI provider found dialog]]), a real update end to end, and a `release.mjs build` after a `rotate-root` that changes a key.
+- Build the release from CI rather than the person's PC.
 
 ## Privacy and safety
 
-- A privacy note: what Papote sends to providers, that there is no telemetry (or what there is), where conversations, secrets and logs are kept.
-- A short "what a plugin can do" page for users, from [[Plugin sandbox]] and [[Threat model]], including the accepted risks (the DNS side channel of a `tcp://` grant).
-- The [[MVP scope]] items closed or accepted in writing.
+- Review `PRIVACY.md` and check its folders (`%APPDATA%\app.papote`, `%LOCALAPPDATA%\app.papote\logs`) against an installed app. It says the update check is on by default and lists the Monitor plugin's public-IP lookup (`api.ipify.org`).
+- Review `docs/what-a-plugin-can-do.md`.
+- Close or accept in writing the [[MVP scope]] items.
 
 ## Docs
 

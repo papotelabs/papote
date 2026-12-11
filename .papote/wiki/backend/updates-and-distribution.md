@@ -3,7 +3,7 @@
 Papote's releases, its server image and plugin packages are distributed from a TUF repository of static files, published with `papote-publish` (`crates/papote-artifacts`). Papote updates itself with Tauri's updater (`crates/papote-app`); plugins are installed, and updated, from saved sources by the server.
 
 ## Experimental flags
-Two Papote-wide switches gate most of this page. **`updates` is on by default (since 2026-12-04); `remoteMarketplace` is off by default.** They are for this computer, not per workspace, and are set in Settings › Experimental (`/settings/experimental`, [[URL format]]). A third flag, `experimentalPlugins`, only shows plugins whose manifest says `"experimental": true` in the Marketplace.
+Two Papote-wide switches gate most of this page. **`updates` is on by default (since 2026-12-04); `remoteMarketplace` is off by default.** They are for this computer, not per workspace, and are set in Settings › Experimental (`/settings/experimental`, [[URL format]]). A third flag, `experimentalPlugins`, only shows plugins whose manifest says `"experimental": true` in the Marketplace, and is off by default. Plugin updates need both `updates` and `remoteMarketplace`, so on a fresh install Papote's own updates are checked and plugin updates are not. Checked 2026-12-11 against `ExperimentalFlags::default` in `crates/papote-core/src/experimental.rs` (`updates` on, the others off); the file's top comment still says "all off by default", which the code contradicts.
 
 | Flag | Turns on | Needs |
 |---|---|---|
@@ -78,14 +78,15 @@ updater/<channel>/latest.json     Tauri's feed, one per channel
 | `refresh --key …` | Re-signs the metadata with new expiry dates. It re-signs `targets.json` too, so it needs the targets key as well as snapshot and timestamp |
 | `refresh --only timestamp --key <timestamp>` | Re-signs `timestamp.json` alone (7 days, version +1); snapshot, targets and root stay byte-identical |
 | `refresh --only snapshot --key <snapshot> --key <timestamp>` | Re-signs `snapshot.json` (30 days, +1) and `timestamp.json`, which names the new snapshot; targets stay byte-identical |
+| `rotate-root --old-root-key <k> --root-key <k> --targets-key <k> --snapshot-key <k> --timestamp-key <k>` | Writes `metadata/<N+1>.root.json` signed by the old and the new root key, then re-signs targets, snapshot and timestamp under it (Keys: rotation and loss below) |
 | `export <dest> [--channel stable] [--plugins-only]` | An offline copy: all metadata and the files the channel offers |
 | `feed --base-url <https url>` | Writes each channel's `latest.json` |
 
 - **Writes are atomic and checked.** Every metadata file a change writes (root, targets, snapshot, timestamp, in that order, the timestamp last) is written under a new random name, opened with `create_new`, then renamed over the old one; a leftover temporary file is swept. `commit` stages each new target file inside `targets/` and checks it against the hash about to be signed: a file that changed after it was hashed signs and writes nothing. `export` copies each file beside its place, hashes it as it streams, checks it against the signed length and SHA-256, then renames it: a file changed after signing is refused.
 - **Expiry:** root 3 years, targets 365 days, snapshot 30 days, **timestamp 7 days** (`repo.rs`). Something must re-sign the timestamp more often than every 7 days, or clients that verify the metadata refuse the repository. Editing ignores expiry, so the full `refresh` works after a lapse.
 - **Partial refresh** (`crates/papote-artifacts/src/ops_refresh.rs`, `main.rs`). **Built 2026-12-03.** Decided by the person: a scheduled job on the release server (the OVH VPS) holds **only the timestamp key** and runs `refresh --only timestamp` more often than every 7 days. The snapshot, targets and root keys stay on the person's PC, from which they run `refresh --only snapshot` at least monthly and the full `refresh` yearly (targets). Rules:
-  - It loads and verifies against `metadata/1.root.json` with expiry not enforced, so a lapsed timestamp can be mended.
-  - It refuses, writing nothing: a key inside the repository; a key the root does not list; a key of a role other than those being signed, even beside the right one (a file serving several roles is accepted when one of them is a role signed); missing keys; an expired snapshot at timestamp level (the message says to run `--only snapshot` or the full `refresh`); an expired targets at either level (full `refresh`); an expired root (needs a new root, see Keys: rotation and loss below).
+  - It loads and verifies against `metadata/1.root.json`, following the chain to the newest root, with expiry not enforced, so a lapsed timestamp can be mended.
+  - It refuses, writing nothing: a key inside the repository; a key the root does not list; a key of a role other than those being signed, even beside the right one (a file serving several roles is accepted when one of them is a role signed); missing keys; an expired snapshot at timestamp level (the message says to run `--only snapshot` or the full `refresh`); an expired targets at either level (full `refresh`); an expired root (needs `rotate-root`, see Keys: rotation and loss below).
   - It prints "Re-signed timestamp.json (version N, naming snapshot version M), valid until <date>." and warns on stderr when the snapshot or targets will expire before the new timestamp, so the job's log says which refresh is due.
 - **Plugin targets:** the plugin's logo is published beside the zip as `plugins/<id>/<version>/logo.<ext>` with its own record. A logo the reader dropped publishes the version without one. `add-plugin` sets `published`; `add-release` sets it too.
 - **Feed:** one installer per platform, NSIS preferred over MSI. A channel that offers nothing has its `latest.json` removed. `beta` also sees `stable`. A yanked version is never offered. When the newest version lacks a platform, each platform gets its own newest installer and the feed announces the oldest of those versions: a platform no longer built holds the announced version back for every platform.
@@ -445,13 +446,16 @@ The runbook for changing a key or losing one. Checked 2026-12-03 against `crates
 ### TUF keys
 **What trusts the root.** The Papote catalogue's root is embedded in `papote-server` at build time (`PAPOTE_CATALOGUE_ROOT`); the built-in source trusts the root of the export the installer carries, and a new root there replaces the old one; a source the person added trusts the root they confirmed; a hosted operator passes `verify-image --root`.
 
-**Planned rotation, old root key at hand.** Not built: `papote-publish` re-signs the root only by a new `init` (`repo.rs`). Clients already follow a rotation (Trust, fingerprint and badges above). To build, then to run:
+**Planned rotation, old root key at hand.** `papote-publish rotate-root` (`ops_rotate.rs`, built 2026-12-11). Clients follow it as they follow any new root (Trust, fingerprint and badges above). The production how-to is `tools/release/README.md` (Rotate the root key).
 1. Make the new key(s) outside the repository.
-2. Write `metadata/<N+1>.root.json` listing the new keys, signed by the old root key and the new one.
-3. Re-sign targets, snapshot and timestamp with the new keys; regenerate the feed; publish.
-4. Clients follow the chain on their next load. The next install records the new fingerprint.
+2. Run `papote-publish rotate-root --old-root-key <current root key> --root-key <new root key> --targets-key <k> --snapshot-key <k> --timestamp-key <k>` (or `--key` for every role not given its own, as for `init`). A role that keeps its key gets its current file. It writes `metadata/<N+1>.root.json`, which lists the keys given, one per role at a threshold of one, and expires in 3 years. It is signed by the old root key and the new one (one signature when they are the same). Both signatures are checked as a client checks them before anything is written. It then re-signs targets, snapshot and timestamp with the keys the new root lists, every version bumped and every expiry fresh.
+3. It refuses, writing nothing: an old root key that the newest root does not list for its root role; any key inside the repository.
+4. Regenerate the feed if needed, and publish the folder (`<N+1>.root.json` before the other metadata). A new timestamp key must also reach the release server's job, which refuses the old key once the new root is there.
+5. Clients follow the chain from `1.root.json` on their next load. A source's index then shows the new root's fingerprint (it names the targets key, so it changes only when that key does).
 
-A lost targets, snapshot or timestamp key is the same procedure: the new root names a replacement for that role. The root expires after 3 years, so this is needed before then even with no key lost.
+Every later change (`add-*`, `promote`, `yank`, `refresh`) signs under the newest root of the chain, not `1.root.json`, so the old keys sign nothing after a rotation. `1.root.json` stays the trust anchor that `PAPOTE_CATALOGUE_ROOT` embeds.
+
+A lost targets, snapshot or timestamp key is the same procedure: the new root names a replacement for that role, with the same root key as old and new. The root expires after 3 years, so before then run it with the same keys to renew it.
 
 **Root key lost, or rotation without the command.**
 1. Make new keys; `papote-publish init` a new repository at the same address; add the releases and plugins again (`add-release`, `add-plugin`, `add-image`); `feed`.

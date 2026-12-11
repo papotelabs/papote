@@ -1,6 +1,6 @@
 # Permissions and approval levels
 
-**Design, not built (2026-12-06).** One vocabulary says what may be done in Papote: **items** such as *run `cargo`*, *write in `.papote/runner`* or *open any page*. Two lists use it, and they belong to two different things:
+**Designed 2026-12-06; mostly built, checked against the code 2026-12-11 (see [Built](#built-and-where)).** One vocabulary says what may be done in Papote: **items** such as *run `cargo`*, *write in `.papote/runner`* or *open any page*. Two lists use it, and they belong to two different things:
 
 - **A plugin's permissions** say what its **code** may reach: a **Granted** list and a **Blocked** list, per workspace (§3).
 - **An agent's approval level** says what the **agent** may do without asking you: one ordered list of rules, each **Allow**, **Ask** or **Deny** (§4).
@@ -13,6 +13,29 @@ This replaces four mechanisms of today: the manifest's `permissions` block with 
 - Approval levels are global, with workspace overrides. Presets keep today's behaviour, are editable, and you can create your own levels in Settings › Agents.
 - Adding a permission to a plugin is itself an item, `plugin.grant`, judged by the agent's approval level. When a plugin needs something not listed during an agent's tool call, Allow adds it with no card, and Ask asks **once**, then uses the answer.
 - An approval level is one list, first match wins. A plugin's lists are plain: a value beats a glob.
+
+## Built, and where
+Checked 2026-12-11 in the code. The sections below keep the design's words; where the code differs, the table says so.
+
+| Part | State | Where |
+|---|---|---|
+| Items (`kind:target`, value or glob), matching and precision, sentences for the person (§1) | **Built** | `crates/papote-core/src/permission_items/` (`item.rs`, `target.rs`, `cover.rs`, `words.rs`) |
+| Risk sizes table and `size_of` (§2) | **Built** | `permission_items/size.rs`; shell `state/riskSizes.ts`, `ui/settings/RiskSizes.tsx`; RPC `settings.riskSizes`, `settings.saveRiskSizes`, `settings.resetRiskSizes` (`crates/papote-server/src/levels_methods.rs`) |
+| Granted and Blocked lists, which list answers (§3) | **Built** | `permission_items/list.rs` (`Permissions`, `Decision`); shipped to every agent as `crates/papote-core/src/permissions.md` |
+| Approval levels: rules, size conditions, two locked rows, Everything else, the four presets, never-used detection (§4) | **Built** | `permission_items/level.rs` (`ApprovalLevel`, `Rule`, `Preset`, `locked_rules`) |
+| Levels stored globally with workspace overrides, custom levels, delete and reset (§4) | **Built** | `crates/papote-core/src/approval_levels.rs` (`LevelStore`, `resolve`); RPC `settings.levels`, `settings.level`, `settings.saveLevel`, `settings.newLevel`, `settings.resetLevel`, `settings.levelUses`, `settings.deleteLevel` and the override methods |
+| The engine judges a tool call, a command's program and a grant by the level (§4, §5 ①) | **Built** | `crates/papote-core/src/engine/levels.rs`, `gate.rs`, `command_run.rs`; `choice::ApprovalMode` is still the type that names a preset |
+| Step ③: a plugin's unlisted access is held while the level judges `plugin.grant:<plugin>:<item>`; Allow adds to Granted, Ask raises one card, Deny refuses (§5) | **Built** | `crates/papote-core/src/engine/grant_hold.rs`, `plugin/grant_desk.rs`, `plugin/grant_items.rs`; the answers add to Granted or Blocked; a plugin's call is held with its clock paused |
+| The *Add this permission?* card with **Add and continue**, **Only this time**, **Decline**, **Never** (§6) | **Built under another name** | The wire card kind is still `permission-refused` (`CardBody::PermissionRefused` in `crates/papote-core/src/card.rs`); no `plugin-grant` kind exists. The buttons map to *Always allow*, *Allow once*, *Keep refused* and *Never* in `Engine::answer_refused` |
+| `papote.list_permissions` and `papote.request_permission` (§7) | **Built** | `crates/papote-core/src/permission_tools.rs` (schemas, parsing, `standing`), `permission_outcome.rs` (`outcome`, shared by the request and by every result that reports a missing grant), `engine/permission_tools.rs` |
+| Manifest `permissions` as a list of items, and `tools` with a `size` (§3) | **Built** | `plugin/manifest.rs` (`tool_sizes`, and `confirm` derived from it); `plugins/monitor/plugin.json` uses the item strings and `"tools": { "processes": {} }`. Grammar: [[Plugin manifest#7. Permissions]] |
+| Migration (§9): the old `permissions` object and `confirm` still read | **Partly built** | `permission_items/legacy.rs` converts both ways (`items_of`, `permissions_of`). The old block is still the shape the runner's start configuration, the RPCs and the cards read; an item it cannot express (a glob other than a folder's `/**` or a `*.` wildcard host) is left out there, so it fails closed. *Unconfirmed:* the warning on the details page and the move of every bundled plugin |
+| Settings › Agents › Approval levels and Risk sizes; Settings › This workspace › Approval levels (overrides) (§8) | **Built** | `shell/src/ui/settings/ApprovalLevels.tsx`, `LevelRules.tsx`, `RiskSizes.tsx`, `WorkspaceLevels.tsx`, `Agents.tsx` |
+| A plugin's page › What it may touch, and Settings › This workspace › Permissions (Papote's own lists) (§8) | **Built** | `PermissionLists.tsx` drawn by `PluginGrants.tsx` and `CoreGrant.tsx` (RPC `settings.corePermissions`, `settings.changeCoreGrant`). `ThisWorkspace.tsx` also keeps the separate `CommandSettings` card |
+| Ask **once a turn** (§4) | **Partly built** | The rule carries a `once_a_turn` flag (`level.rs`); *unconfirmed:* that the engine's turn behaviour matches `ask-large` as described |
+| The open questions (§11) | **Not decided** | Unchanged |
+
+Docs step of the build order (§10, step 7): this page's rewrite is it; [[Plugin manifest]], [[Core tools and cards]], [[Agent protocol]] and [[Threat model]] were not re-read for this check.
 
 ## 1. Items
 
