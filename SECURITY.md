@@ -30,6 +30,7 @@ The design pages explain the model:
 
 - [Threat model](.papote/wiki/security/threat-model.md): what Papote protects, who may be hostile, and the mitigation for each threat.
 - [Plugin sandbox](.papote/wiki/security/plugin-sandbox.md): how a plugin's backend is isolated.
+- [What a plugin can and cannot do](docs/what-a-plugin-can-do.md): the same, in plain words for a user, with the accepted risks.
 
 ### Known and accepted risks
 

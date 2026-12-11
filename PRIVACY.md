@@ -1,0 +1,82 @@
+# Privacy
+
+Papote runs on your computer. It has no account, no server of its own that your work is sent to, and no telemetry. This page says what leaves your computer, to whom, and where Papote keeps what stays.
+
+It describes the code in this repository. If you build a different version, or install a plugin from somewhere else, check that one.
+
+## What goes to a model provider
+
+A conversation is sent to the provider you chose for it. Three providers are built today.
+
+| Provider | What happens | Sent to |
+|---|---|---|
+| **Anthropic API** | Papote calls the API itself, with the key in the `ANTHROPIC_API_KEY` environment variable. | `https://api.anthropic.com` |
+| **Claude Code** | Papote runs the `claude` command on your computer, on your Claude subscription. Papote holds no key for it and never reads its login. `claude` then talks to Anthropic by its own means. | Whatever `claude` contacts |
+| **Demo** | Echoes what you type and calls no model. Nothing is sent. | Nowhere |
+
+For the two real providers, a turn sends what the model needs to answer:
+
+- the conversation so far, including your messages and the agent's earlier replies;
+- the agent's instructions (its agent file and `.papote/instructions.md`, when the workspace has them) and the definitions of the tools it may call;
+- the results of the tools it called. These can hold file contents, command output and page text from your workspace, and anything else a tool returned.
+
+A model can therefore see any file or output an agent reads during a turn. Approval levels decide which tool calls ask you first; see [What a plugin can and cannot do](docs/what-a-plugin-can-do.md).
+
+Secrets are kept out of prompts by design: agents hold references, not values (see [Secrets](#secrets) below). This only holds for secrets that were set through Papote's store.
+
+Claude Code is Anthropic's program, not Papote's. Papote starts it with the settings sources and Claude's own built-in tools turned off, and from a restricted environment (an allowlist of variables, without `ANTHROPIC_API_KEY`). What `claude` itself reports or stores is governed by Anthropic's terms for it, not by this page.
+
+Providers that Papote detects but does not support yet (OpenAI, Ollama, Codex) receive nothing: **Detect** only looks for them. The Ollama check is a request to `127.0.0.1:11434` on your own computer.
+
+## Telemetry and analytics
+
+None. A search of `crates/`, `shell/src/` and `plugins/` finds no analytics library, no crash reporter, no usage counter and no code that reports what you do to anyone. The network requests Papote makes are the ones listed on this page.
+
+What Papote does keep about your use stays on your computer: a log, an Activity record of what plugins and agents did, and usage and cost figures for the budget. See [Where things are kept](#where-things-are-kept).
+
+## Other network requests
+
+Papote makes a request that is not to a provider only in these cases:
+
+| What | When | To |
+|---|---|---|
+| **Update check** for Papote itself | On by default. Off if you turn **Updates** off in Settings › Experimental. The first check is 20 seconds after start, then daily. | `https://papotelabs.com/releases`, and `https://51.79.72.130/releases` if the first does not answer. It fetches `updater/<channel>/latest.json`, then downloads an installer that is signed with Papote's update key. |
+| **Plugin catalogue and plugin updates** | Off by default (Settings › Experimental › `remoteMarketplace`). Plugin updates need this and **Updates** both on. | The Papote catalogue at the same release address, and any plugin source you add. |
+| **Outside MCP servers** | Only if you add a link to one. | The address you gave. Calls to it carry the arguments the agent passes. |
+| **A plugin's own network grant** | Only for a plugin you added, and only to the hosts you granted it. | See below. |
+
+The update check is a plain `GET` of a static file. Papote adds no identifier to it. As with any HTTPS request, the server sees your IP address. Papote does not run a service that logs these requests; whoever hosts the release address may.
+
+### Plugins that reach the network
+
+A plugin reaches only the hosts in its grant. The plugins in this repository ask for:
+
+| Plugin | Host | Why |
+|---|---|---|
+| Claude | `status.claude.com` | Shows the service status. |
+| Git | `github.com` | Pushes and fetches to GitHub remotes. |
+| Monitor | `api.ipify.org` | Looks up your public IP, one request at start and then on its refresh interval. Turn it off with the setting **Show the public IP**. |
+| Rust | `index.crates.io`, `static.crates.io` | The crates index and downloads. |
+
+The other plugins in the repository declare no network grant. A program a plugin runs (such as `git`, `cargo` or `docker`) is not held to that list and can reach the network on its own: see [What a plugin can and cannot do](docs/what-a-plugin-can-do.md).
+
+The Browser plugin loads the pages an agent opens, which is what it is for.
+
+## Where things are kept
+
+Everything below is on your computer, unless you run Papote's server on another machine, in which case it is on that one.
+
+On Windows a release build uses these folders. A development build uses a `dev` subfolder of the same ones. Other systems use the folders Tauri gives the app.
+
+| What | Where |
+|---|---|
+| **Conversations, messages, cards, settings, Activity, budgets** | `papote.db` (SQLite) in the app data folder, `%APPDATA%\app.papote`. Before a database migration Papote copies it to `papote.db.before-v<N>.<time>.sqlite` beside it and keeps the last three. A conversation you delete stays in those copies until they are pruned. |
+| **Secrets** | `secrets.json` in the app data folder. Values and names are encrypted with XChaCha20-Poly1305. The key is in the operating system's vault (Credential Manager on Windows), or wrapped by a master password you set. |
+| **Papote's own switches** | `experimental.json`, `updates.json` and the plugin source list `plugins/sources.json`, in the app data folder. |
+| **Plugin data and cache** | `<app data>/plugin-data/<workspace>/<plugin id>/`, one folder per plugin per workspace. Compiled plugin code is in `<app data>/compiled/<plugin id>/`. |
+| **Workspace files** | In the folder you chose for the workspace: `.papote/` holds the wiki, agent files, mockups and plugin settings files. These are ordinary files and go into git with your repository if you commit them. |
+| **Log** | `papote.log` in `%LOCALAPPDATA%\app.papote\logs`. At 4 MiB at start it becomes `papote.old.log`, and one session writes at most 16 MiB. The token and the API key are never written to it. |
+
+**Secrets.** A value is never written to settings, manifests, conversations, model history or logs, and the interface sees names, not values, until you press **Show**. Plugins use a secret by reference, or read it through a logged call. The Anthropic API key is the exception to the store: it comes from the `ANTHROPIC_API_KEY` environment variable, not from `secrets.json`.
+
+**Deleting.** Removing Papote's data folder and log folder removes what Papote itself stores. Files a plugin wrote inside your workspace folder are yours to delete.

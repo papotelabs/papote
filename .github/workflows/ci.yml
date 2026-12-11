@@ -1,0 +1,206 @@
+# Continuous integration: the checks CONTRIBUTING.md asks for before a pull request, on the
+# platform the scripts are written for (Windows). Each job has an `os` matrix of one entry, so
+# another OS is one more line; the steps already run in bash, which every runner has.
+#
+# - rust:    cargo fmt --check, clippy -D warnings, cargo test for the workspace (the papote-guards
+#            architecture checks included), and bindings/ as cargo test regenerates it.
+# - shell:   the SolidJS shell's typecheck, lint and vitest.
+# - plugins: @papote/plugin and every plugin built (backends for wasm32-wasip2), then their
+#            typecheck, lint (clippy -D warnings on the backends) and tests (vitest, cargo fmt
+#            --check and cargo test on the backends), as `pnpm check:plugins` runs them.
+#
+# Cargo builds into `../papote-target`, beside the checkout (`build.target-dir` in
+# .cargo/config.toml); the plugin backends into its `plugins/` (plugins/.cargo/config.toml).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A new push to a pull request cancels the run it replaces; runs on main all finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      # rustup reads rust-toolchain.toml (1.89.0 with rustfmt and clippy). wasm32-wasip2 builds
+      # the demo plugin's backend, which papote-server's and papote-plugin-host's tests run.
+      - name: Install the Rust toolchain
+        run: |
+          rustup set profile minimal
+          rustup toolchain install
+          rustup target add wasm32-wasip2
+          rustup show active-toolchain
+          cargo --version
+
+      - uses: pnpm/action-setup@v4 # the version is package.json's packageManager
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # engines.node: >=22.6
+          cache: pnpm
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> ../papote-target
+          # Pull requests read main's cache and never write their own (the repository's quota).
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: cargo fmt --check
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      # papote-server's and papote-plugin-host's tests start the demo as it ships:
+      # plugins/demo/dist/backend/demo.wasm and its views. `...` builds what it depends on first
+      # (@papote/plugin).
+      - name: Build the demo plugin
+        run: pnpm --filter "papote-plugin-demo..." run build
+
+      # The pinned rtk (tools/rtk/pin.json, hash-checked), placed beside the test binaries:
+      # without it papote-server's command_process tests skip their rtk cases.
+      - name: Fetch rtk
+        run: node tools/rtk/fetch.mjs debug
+
+      - name: cargo test
+        run: cargo test --locked
+
+      # cargo test regenerates the ts-rs bindings (TS_RS_EXPORT_DIR); they are committed with the
+      # Rust change that alters them. `git status` also catches a new file, which `git diff` would not.
+      - name: Check bindings/ is up to date
+        run: |
+          changed="$(git status --porcelain -- bindings)"
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            git diff -- bindings
+            echo "::error::cargo test changed bindings/: run cargo test and commit the regenerated files with the Rust change"
+            exit 1
+          fi
+
+  shell:
+    name: Shell (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      # The shell reads @papote/plugin from its source and bindings/ as committed: nothing to build.
+      - name: Typecheck
+        working-directory: shell
+        run: pnpm typecheck
+
+      - name: Lint
+        working-directory: shell
+        run: pnpm lint
+
+      - name: Test
+        working-directory: shell
+        run: pnpm test
+
+  plugins:
+    name: Plugins (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup set profile minimal
+          rustup toolchain install
+          rustup target add wasm32-wasip2
+          rustup show active-toolchain
+          cargo --version
+
+      # ring, a dependency of the Monitor plugin's backend, compiles C for wasm32-wasip2 with clang
+      # and llvm-ar. The Windows runner image ships LLVM; this fails early and plainly if it stops.
+      # Another OS in the matrix needs its own clang here.
+      - name: Find clang
+        run: |
+          if command -v clang >/dev/null 2>&1; then
+            clang --version
+            exit 0
+          fi
+          llvm="/c/Program Files/LLVM/bin"
+          if [ -x "$llvm/clang.exe" ]; then
+            "$llvm/clang.exe" --version
+            cygpath -w "$llvm" >> "$GITHUB_PATH"
+            exit 0
+          fi
+          echo "::error::clang not found: the Monitor backend's ring dependency needs clang and llvm-ar to build for wasm32-wasip2"
+          exit 1
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Each backend is a workspace of its own; all build into one folder. The demo's stands for
+      # them, and the key follows every backend's lockfile.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: plugins/demo/backend -> ../../../../papote-target/plugins
+          key: ${{ hashFiles('plugins/*/backend/Cargo.lock', 'plugins/shared/*/Cargo.lock') }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      # @papote/plugin first (the plugins typecheck against its dist/), then every plugin: its views
+      # with esbuild and its backend with `cargo build --release --target wasm32-wasip2`.
+      # PAPOTE_CARGO_LOCKED: each backend's Cargo.lock must already hold its dependencies, as for a
+      # release (tools/release-plugins/build.mjs).
+      - name: Build the plugins
+        run: pnpm build:plugins
+        env:
+          PAPOTE_CARGO_LOCKED: "1"
+
+      - name: Typecheck, lint and test the plugins
+        run: pnpm check:plugins
